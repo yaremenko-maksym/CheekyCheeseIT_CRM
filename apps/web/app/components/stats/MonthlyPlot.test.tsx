@@ -41,7 +41,7 @@ describe('MonthlyPlot', () => {
 
   it('round ticks from zero, in the unit of the legend, with the decimal sign of the language', async () => {
     const { container, unmount } = draw([7800, -1100])
-    expect(axis(container)).toEqual(['0', '4', '8'])
+    expect(axis(container)).toEqual(['−4', '0', '4', '8'])
     unmount()
     await loadCatalog('en')
     expect(axis(draw([-1000000]).container)).toEqual(['−0.8', '−0.4', '0'])

@@ -31,10 +31,11 @@ export function chartScale(values: readonly number[]): ChartScale {
   const step = Math.max(roundStep(range / 4), 0.01)
   // The larger side gets a tick at or past its bar, the smaller one only the ticks it reaches.
   const last = -min > max ? Math.floor(max / step) : Math.ceil(max / step)
-  const first = Math.ceil(min / step)
+  // A loss always gets a negative tick, however small it is.
+  const first = min < 0 ? Math.min(Math.ceil(min / step), -1) : 0
   return {
     // A tenth of the range under the lowest loss holds its value label.
-    domain: [min < 0 ? min - range / 10 : 0, Math.max(max, last * step)],
+    domain: [min < 0 ? Math.min(min - range / 10, first * step) : 0, Math.max(max, last * step)],
     ticks: Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step),
     unit,
   }

@@ -2381,10 +2381,6 @@ msgstr "Зображення завантажується"
 msgid "Локація (необов’язково)"
 msgstr "Локація (необов’язково)"
 
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховано доходів"
-msgstr "Зараховано доходів"
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
@@ -7025,6 +7021,10 @@ msgstr "Чек зберігається за зовнішнім посиланн
 msgid "Супровідний лист не пройшов перевірку фактів."
 msgstr "Супровідний лист не пройшов перевірку фактів."
 
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Проєкти з доходом"
+msgstr "Проєкти з доходом"
+
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співбесід"
 msgstr "Співбесід"
@@ -7440,10 +7440,6 @@ msgstr "Додати особистий email"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Нарахування"
 msgstr "Нарахування"
-
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
-msgstr "{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Вакансію не вдалося перевірити"
@@ -9207,10 +9203,6 @@ msgstr "Не вдалося завантажити реквізити компа
 msgid "текст виходить за поле"
 msgstr "текст виходить за поле"
 
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "проти попер. місяця"
-msgstr "проти попер. місяця"
-
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "Пошук за ім’ям або email…"
 msgstr "Пошук за ім’ям або email…"
@@ -9699,6 +9691,10 @@ msgstr "Схоже, у файлі немає текстового шару (ск
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
 msgstr "Аватар профілю"
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}"
+msgstr "{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "не перекладено"
@@ -11745,6 +11741,10 @@ msgstr "Цільова посада"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
+
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "проти {comparedMonth}"
+msgstr "проти {comparedMonth}"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -14636,10 +14636,6 @@ msgstr "Видалити не можна: чек видаляється разо
 msgid "Розширена інформація доступна в таблиці доходів нижче"
 msgstr "Розширена інформація доступна в таблиці доходів нижче"
 
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць."
-msgstr "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць."
-
 #: apps/web/app/routes/_authenticated/finance/components/Pagination.tsx
 msgid "Перша сторінка"
 msgstr "Перша сторінка"
@@ -15836,6 +15832,10 @@ msgstr "Усі суми в USD."
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "PDF не пройшов перевірку читабельності для ATS."
 msgstr "PDF не пройшов перевірку читабельності для ATS."
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату."
+msgstr "Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на добу"

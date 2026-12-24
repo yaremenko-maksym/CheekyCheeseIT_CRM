@@ -90,12 +90,12 @@ describe('IncomeComplianceSection — figures', () => {
       within(kpis)
         .getAllByRole('term')
         .map((e) => e.textContent),
-    ).toEqual(['Зараховано доходів', 'Закриті повністю', 'Відстають', 'На валідації'])
+    ).toEqual(['Проєкти з доходом', 'Закриті повністю', 'Відстають', 'На валідації'])
     expect(
       within(kpis)
         .getAllByRole('definition')
         .map((e) => e.textContent),
-    ).toEqual(['8 з 13', 'покриття 62%', '2', 'отримувачі', '4', 'отримувачі', '1', 'дохід'])
+    ).toEqual(['8 з 13', 'покриття 62%', '2', 'отримувачі', '4', 'отримувачі', '1', 'проєкт'])
     expect(screen.getByText('листопад 2026 р.')).toBeInTheDocument()
   })
 
@@ -111,10 +111,10 @@ describe('IncomeComplianceSection — figures', () => {
   })
 
   it.each([
-    [1, 'отримувач', 'дохід'],
-    [2, 'отримувачі', 'доходи'],
-    [5, 'отримувачів', 'доходів'],
-  ])('%d: every counter names its unit', (count, people, incomes) => {
+    [1, 'отримувач', 'проєкт'],
+    [2, 'отримувачі', 'проєкти'],
+    [5, 'отримувачів', 'проєктів'],
+  ])('%d: every counter names its unit', (count, people, projects) => {
     renderWith({
       data: overview([receiver('a')], {
         completeReceivers: count,
@@ -123,12 +123,18 @@ describe('IncomeComplianceSection — figures', () => {
       }),
     })
     expect(screen.getAllByText(people)).toHaveLength(2)
-    expect(screen.getByText(incomes)).toBeInTheDocument()
+    expect(screen.getByText(projects)).toBeInTheDocument()
   })
 
   it.each([
-    ['uk', 'Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць.'],
-    ['en', 'An income entry counts once it is “Validated” or “Paid” for the current month.'],
+    [
+      'uk',
+      'Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату.',
+    ],
+    [
+      'en',
+      'Counts each receiver’s projects with a validated or paid income this month, also one in a payout request.',
+    ],
   ] as const)('says which income counts (%s)', async (locale, note) => {
     await loadCatalog(locale)
     renderWith({ data: overview([receiver('a')]) })
@@ -259,10 +265,10 @@ describe('IncomeComplianceSection — layouts', () => {
 describe('IncomeComplianceSection — states', () => {
   it('loading: the labels and bars, no figures, no month', () => {
     renderWith({ isFetching: true })
-    expect(screen.getByText('Зараховано доходів')).toBeInTheDocument()
+    expect(screen.getByText('Проєкти з доходом')).toBeInTheDocument()
     // Nothing but the labels: no figure, no unit without its number.
     expect(screen.getByTestId('compliance-kpis').textContent.replace(/\s/g, '')).toBe(
-      'ЗарахованодоходівЗакритіповністюВідстаютьНавалідації',
+      'ПроєктиздоходомЗакритіповністюВідстаютьНавалідації',
     )
     expect(screen.getByTestId('compliance-skeleton')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByTestId('compliance-skeleton')).not.toBeEmptyDOMElement()
@@ -301,14 +307,14 @@ describe('IncomeComplianceSection — states', () => {
     const stale = screen.getByTestId('income-compliance-stale')
     expect(stale).toHaveTextContent('Не оновлено')
     // The note still holds its lines, so the figures do not move.
-    expect(screen.getByText(/^Зараховується дохід/)).toHaveClass('invisible')
+    expect(screen.getByText(/^Рахуються проєкти/)).toHaveClass('invisible')
     await userEvent.click(within(stale).getByTestId('income-compliance-stale-retry'))
     expect(refetch).toHaveBeenCalledTimes(1)
 
     useQueryMock.mockReturnValue({ data: { ...data }, errorUpdateCount: 1, isRefetchError: false })
     rerender(section())
     expect(screen.queryByTestId('income-compliance-stale')).not.toBeInTheDocument()
-    expect(screen.getByText(/^Зараховується дохід/)).not.toHaveClass('invisible')
+    expect(screen.getByText(/^Рахуються проєкти/)).not.toHaveClass('invisible')
   })
 
   it('the retry of a failed refresh ignores presses while it runs', async () => {

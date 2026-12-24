@@ -5,9 +5,9 @@ const K = 1_000
 const M = 1_000_000
 
 describe('chartScale', () => {
-  // The first two are the frames of the design; #1762 is the third.
+  // The first is the frame of the design plus its negative tick, the second a frame; #1762 is the third.
   it.each<[string, number[], number[], number]>([
-    ['profit with one loss', [7800, 3200, -1100], [0, 4 * K, 8 * K], K],
+    ['profit with one loss', [7800, 3200, -1100], [-4 * K, 0, 4 * K, 8 * K], K],
     ['income', [21300, 12800], [0, 8 * K, 16 * K, 24 * K], K],
     ['losses of nearly the same size', [-M, -1005 * K, -1010 * K], [-800 * K, -400 * K, 0], M],
     ['a big loss beside a small gain', [83 * K, -67896724], [-60 * M, -40 * M, -20 * M, 0], M],
@@ -22,6 +22,8 @@ describe('chartScale', () => {
     ['a loss of a million', [-M], [-800 * K, -400 * K, 0], M],
     ['a round maximum is the top tick', [8 * K], [0, 2 * K, 4 * K, 6 * K, 8 * K], K],
     ['cents: no tick finer than one', [0.02], [0, 0.01, 0.02], 1],
+    ['a loss below a cent still gets a negative tick', [-0.009], [-0.01, 0], 1],
+    ['a loss far smaller than the gain', [K, -1], [-400, 0, 400, 800, 1200], K],
     ['nothing but zeros', [0, 0], [0], 1],
     ['no months', [], [0], 1],
   ])('%s', (_name, values, ticks, unit) => {
@@ -34,7 +36,8 @@ describe('chartScale', () => {
 
   it.each<[string, number[], [number, number]]>([
     // 10 % of the range below the lowest bar holds its label.
-    ['a loss leaves room for its label', [7800, -1100], [-1990, 8000]],
+    ['a small loss: down to its tick, so the label has room too', [7800, -1100], [-4000, 8000]],
+    ['a loss past its tick leaves room for its label', [7800, -5000], [-6280, 8000]],
     ['gains stand on zero and reach the top tick', [21300], [0, 24000]],
     ['losses hang from zero', [-1000], [-1100, 0]],
     ['mostly a loss: the top is the gain itself', [100, -900], [-1000, 100]],
@@ -59,6 +62,8 @@ describe('chartScale', () => {
           expect(ticks.length).toBeGreaterThan(1)
           expect(ticks.length).toBeLessThan(8)
           expect(domain[0]).toBeLessThanOrEqual(low * size)
+          expect(domain[0]).toBeLessThanOrEqual(ticks[0]!)
+          expect(ticks[0]! < 0).toBe(low < 0)
           expect(domain[1]).toBeGreaterThanOrEqual(high * size)
           const labels = ticks.map((t) => formatTick(t, unit, 'uk'))
           expect(new Set(labels).size).toBe(labels.length)

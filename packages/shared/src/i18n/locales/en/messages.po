@@ -2381,10 +2381,6 @@ msgstr "Loading the image"
 msgid "Локація (необов’язково)"
 msgstr "Location (optional)"
 
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховано доходів"
-msgstr "Income counted"
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
@@ -7025,6 +7021,10 @@ msgstr "The receipt is stored at an external link — it will open in a new tab"
 msgid "Супровідний лист не пройшов перевірку фактів."
 msgstr "The cover letter failed the fact check."
 
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Проєкти з доходом"
+msgstr "Projects with income"
+
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співбесід"
 msgstr "Interviews"
@@ -7440,10 +7440,6 @@ msgstr "Add personal email"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Нарахування"
 msgstr "Accrual"
-
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
-msgstr "{count, plural, one {income entry} other {income entries}}"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Вакансію не вдалося перевірити"
@@ -9207,10 +9203,6 @@ msgstr "Could not load the company details."
 msgid "текст виходить за поле"
 msgstr "text runs past the margin"
 
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "проти попер. місяця"
-msgstr "vs prev. month"
-
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "Пошук за ім’ям або email…"
 msgstr "Search by name or email…"
@@ -9699,6 +9691,10 @@ msgstr "It looks like the file has no text layer (a scan or an image). Paste the
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
 msgstr "Profile avatar"
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}"
+msgstr "{count, plural, one {project} other {projects}}"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "не перекладено"
@@ -11745,6 +11741,10 @@ msgstr "Target role"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "остання сторінка майже порожня"
 msgstr "the last page is almost empty"
+
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "проти {comparedMonth}"
+msgstr "vs. {comparedMonth}"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -14636,10 +14636,6 @@ msgstr "Can’t delete: a receipt is deleted together with its transaction"
 msgid "Розширена інформація доступна в таблиці доходів нижче"
 msgstr "Full detail is available in the income table below"
 
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць."
-msgstr "An income entry counts once it is “Validated” or “Paid” for the current month."
-
 #: apps/web/app/routes/_authenticated/finance/components/Pagination.tsx
 msgid "Перша сторінка"
 msgstr "First page"
@@ -15836,6 +15832,10 @@ msgstr "All amounts in USD."
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "PDF не пройшов перевірку читабельності для ATS."
 msgstr "The PDF failed the ATS readability check."
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату."
+msgstr "Counts each receiver’s projects with a validated or paid income this month, also one in a payout request."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на добу"

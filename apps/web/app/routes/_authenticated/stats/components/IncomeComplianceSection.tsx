@@ -49,7 +49,7 @@ const ROLE_LABEL_MESSAGES = {
 
 // ICU strings, not `<Plural>`: a KPI's third line is a plain string.
 const RECEIVERS: MessageDescriptor = msg`{count, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}`
-const INCOMES: MessageDescriptor = msg`{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}`
+const PROJECTS: MessageDescriptor = msg`{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}`
 
 export function receiverInitials(name: string): string {
   const parts = name.split(/\s/).filter(Boolean)
@@ -505,7 +505,8 @@ export function IncomeComplianceSection() {
         }
       >
         <Trans>
-          Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць.
+          Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений
+          дохід, також у заявці на виплату.
         </Trans>
       </NoteLine>
       {body}
@@ -544,13 +545,13 @@ function ComplianceBody({ data }: { data: IncomeComplianceOverviewDto | undefine
         testId="compliance-kpis"
         items={[
           {
-            label: t`Зараховано доходів`,
+            label: t`Проєкти з доходом`,
             value: totals && t`${counted} з ${expected}`,
             sub: totals ? t`покриття ${coverage}%` : null,
           },
           count(t`Закриті повністю`, totals?.completeReceivers, RECEIVERS),
           count(t`Відстають`, totals?.laggingReceivers, RECEIVERS),
-          count(t`На валідації`, totals?.pendingProjects, INCOMES),
+          count(t`На валідації`, totals?.pendingProjects, PROJECTS),
         ]}
       />
       <Card className="overflow-hidden">

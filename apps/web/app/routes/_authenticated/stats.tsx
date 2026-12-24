@@ -8,7 +8,7 @@ import { formatMonthLabel } from '@crm/shared'
 import { monthsInPeriod, type ChartPeriod } from '@/components/stats/chart-months'
 import { FinanceChart } from '@/components/stats/FinanceChart'
 import { formatUsd, isNegativeAmount } from '@/components/stats/format-usd'
-import { monthCountLabel, periodLabel } from '@/components/stats/period-label'
+import { monthCountLabel, monthInSentence, periodLabel } from '@/components/stats/period-label'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -34,7 +34,7 @@ export const Route = createFileRoute('/_authenticated/stats')({
   component: StatsPage,
 })
 
-/** «+50.0% проти попер. місяця»; null when there is no previous month to compare with. */
+/** «+50.0% проти травня 2026»; null when there is no earlier month to compare with. */
 function trendLabel(trend: number | null | undefined, suffix: string): string | null {
   if (typeof trend !== 'number') return null
   return `${trend >= 0 ? '+' : '−'}${Math.abs(trend).toFixed(1)}% ${suffix}`
@@ -84,6 +84,8 @@ export function StatsPage() {
   const months = summary && monthsInPeriod(summary.monthly, period)
   const extra = (months && computeExtraStats({ monthly: months })) ?? undefined
   const isEmpty = months?.length === 0
+  // Months without data are absent, so the one compared with may be older than a month.
+  const comparedMonth = extra?.prevMonth && monthInSentence(extra.prevMonth.month, locale)
   const usd = (value: number | undefined, signed = false) =>
     value === undefined ? undefined : formatUsd(value, locale, { signed })
 
@@ -130,7 +132,7 @@ export function StatsPage() {
                   {
                     label: t`Загальний дохід`,
                     value: usd(summary?.totalIncome),
-                    sub: trendLabel(extra?.incomeTrend, t`проти попер. місяця`),
+                    sub: trendLabel(extra?.incomeTrend, t`проти ${comparedMonth}`),
                     // Stryker disable next-line BooleanLiteral: reserves a line at 1024 px; measured by the E2E «nothing moves».
                     longSub: true,
                   },
