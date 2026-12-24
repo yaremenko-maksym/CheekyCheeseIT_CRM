@@ -46,6 +46,8 @@ describe('CascadeUnarchiveModal', () => {
     expect(paragraph.textContent).toBe(
       'Для відновлення проєкту Alpha потрібно також відновити пару:',
     )
+    // A long name without spaces must not widen the grid of the dialog.
+    expect(screen.getByRole('dialog').innerHTML).toContain('min-w-0 space-y-3 text-sm break-words')
   })
 
   it('labels a user-type entity "Користувач (сеньйор)", not the team label', () => {

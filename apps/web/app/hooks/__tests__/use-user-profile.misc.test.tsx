@@ -5,10 +5,10 @@
  * `useUnarchiveUser`) had zero coverage on their real callbacks — component
  * tests either mock the hook module or never assert on the toast text.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({
@@ -48,8 +48,9 @@ function MutationProbe<TVariables>({
 function renderProbe<TVariables>(
   hook: () => { mutate: (variables: TVariables) => void },
   arg: TVariables,
+  mutations: { retry: number; retryDelay?: number } = { retry: 0 },
 ) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations } })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
@@ -63,6 +64,8 @@ beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
 })
+
+afterEach(() => onlineManager.setOnline(true))
 
 describe('seniorShareErrorMessage — own default fallback (no `fallback` argument passed)', () => {
   it('a non-404/409 error with no message at all falls through to the OWN generic fallback', () => {
@@ -154,4 +157,38 @@ describe('useUnarchiveUser', () => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),
     )
   })
+})
+
+describe('offline', () => {
+  // One retry, so that a mode which waits for the network between the tries fails here too.
+  it.each([
+    [
+      'useArchiveUser',
+      'delete',
+      () => useArchiveUser('user-1'),
+      'Не вдалося заархівувати. Спробуйте ще раз',
+    ],
+    [
+      'useUnarchiveUser',
+      'post',
+      () => useUnarchiveUser('user-1', 'DROP'),
+      'Не вдалося відновити користувача. Спробуйте ще раз',
+    ],
+  ] as const)(
+    '%s: the error shows at once and nothing is sent after the reconnect',
+    async (_name, method, hook, expected) => {
+      onlineManager.setOnline(false)
+      const send = api[method] as ReturnType<typeof vi.fn>
+      send.mockRejectedValue({})
+      renderProbe(hook, undefined, { retry: 1, retryDelay: 0 })
+      await userEvent.click(screen.getByTestId('fire'))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expected))
+      expect(send).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        onlineManager.setOnline(true)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(send).toHaveBeenCalledTimes(2)
+    },
+  )
 })
