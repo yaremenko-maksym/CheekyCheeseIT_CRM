@@ -682,7 +682,9 @@ test.describe('Statistics — ADMIN /stats screen', () => {
     await mockPartnerList(asAdmin, [account()])
     let broken = true
     await asAdmin.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
-      broken ? jsonOk(r, {}, 500) : r.fallback(),
+      broken
+        ? r.fulfill({ status: 502, contentType: 'text/html', body: 'Bad gateway' })
+        : r.fallback(),
     )
     await asAdmin.goto('/stats')
     const view = asAdmin.getByTestId('stats-page-admin')

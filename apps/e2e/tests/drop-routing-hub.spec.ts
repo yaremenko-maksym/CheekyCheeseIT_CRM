@@ -37,6 +37,8 @@
  */
 
 import { test, expect, API_GLOB, API_RE } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
+import { dropProjectDtoSchema } from '../../../packages/shared/src/schemas/finance/reports'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // CRM root, anchored on the WHOLE url — matches `/` (and `/?x`) but NOT `/team` etc.
@@ -241,11 +243,7 @@ test.describe('A. DROP hub — / root render', () => {
       r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
     )
     await page.route(`${API_GLOB}/projects/drop/me`, (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(DROP_PROJECTS),
-      }),
+      jsonValid(r, dropProjectDtoSchema.array(), DROP_PROJECTS),
     )
 
     await page.goto('/')
