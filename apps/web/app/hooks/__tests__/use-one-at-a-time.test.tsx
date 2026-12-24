@@ -17,23 +17,33 @@ function setup(send: (value: string) => Promise<string>, onError = vi.fn()) {
   return { result, rerender, onError }
 }
 
+/** Requests that are answered by hand: `answer.a()` resolves the request sent with 'a'. */
+function byHand() {
+  const answer: Record<string, () => void> = {}
+  const send = vi.fn(
+    (value: string) =>
+      new Promise<string>((resolve) => (answer[value] = () => resolve(`${value} saved`))),
+  )
+  return { answer, send, sent: () => send.mock.calls.map(([value]) => value) }
+}
+
 describe('useOneAtATime', () => {
-  it('two presses before the next render send one request, and the next one goes after the answer', async () => {
-    let answer = (_: string) => {}
-    const send = vi.fn((_: string) => new Promise<string>((resolve) => (answer = resolve)))
+  it('two presses before the next render send one request, each time', async () => {
+    const { answer, send, sent } = byHand()
     const { result } = setup(send)
     act(() => {
       result.current.mutate('a')
       result.current.mutate('b')
     })
     await waitFor(() => expect(result.current.isPending).toBe(true))
-    act(() => result.current.mutate('c'))
-    expect(send.mock.calls.map(([value]) => value)).toEqual(['a'])
-
-    await act(async () => answer('ok'))
-    await waitFor(() => expect(result.current.data).toBe('ok'))
-    act(() => result.current.mutate('d'))
-    await waitFor(() => expect(send.mock.calls.map(([value]) => value)).toEqual(['a', 'd']))
+    await act(async () => answer.a!())
+    await waitFor(() => expect(result.current.data).toBe('a saved'))
+    act(() => {
+      result.current.mutate('c')
+      result.current.mutate('d')
+    })
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    expect(sent()).toEqual(['a', 'c'])
   })
 
   it('both callers of mutateAsync get the answer of the one request', async () => {
@@ -48,6 +58,65 @@ describe('useOneAtATime', () => {
     })
     expect(answers).toEqual(['a saved', 'a saved'])
     expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('the next row goes out while the first is on its way, and each caller gets its own answer', async () => {
+    const { answer, send, sent } = byHand()
+    const { result } = setup(send)
+    let first: Promise<string>
+    let second: Promise<string>
+    act(() => void (first = result.current.mutateAsync('a')))
+    await waitFor(() => expect(result.current.variables).toBe('a'))
+    act(() => {
+      second = result.current.mutateAsync('b')
+      // Its own second press still joins it, although the component shows a pending call.
+      void result.current.mutateAsync('b')
+    })
+    await waitFor(() => expect(result.current.variables).toBe('b'))
+    expect(sent()).toEqual(['a', 'b'])
+    await act(async () => {
+      answer.b!()
+      answer.a!()
+      expect(await Promise.all([first!, second!])).toEqual(['a saved', 'b saved'])
+    })
+  })
+
+  it('a dialog that forgets the running call (`reset`) can send the next one', async () => {
+    const { send, sent } = byHand()
+    const { result } = setup(send)
+    act(() => result.current.mutate('a'))
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    act(() => result.current.reset())
+    await waitFor(() => expect(result.current.isIdle).toBe(true))
+    act(() => result.current.mutate('b'))
+    await waitFor(() => expect(result.current.variables).toBe('b'))
+    expect(sent()).toEqual(['a', 'b'])
+  })
+
+  it('the answer of the first row does not open the second press of the next one', async () => {
+    const { answer, send, sent } = byHand()
+    const { result } = setup(send)
+    let first: Promise<string>
+    act(() => void (first = result.current.mutateAsync('a')))
+    await waitFor(() => expect(result.current.variables).toBe('a'))
+    await act(async () => {
+      result.current.mutate('b')
+      answer.a!()
+      await first!
+      result.current.mutate('b')
+    })
+    expect(sent()).toEqual(['a', 'b'])
+  })
+
+  it('one handler can send one call after another', async () => {
+    const send = vi.fn((value: string) => Promise.resolve(`${value} saved`))
+    const { result } = setup(send)
+    const answers: string[] = []
+    await act(async () => {
+      answers.push(await result.current.mutateAsync('a'))
+      answers.push(await result.current.mutateAsync('b'))
+    })
+    expect(answers).toEqual(['a saved', 'b saved'])
   })
 
   it('after a refusal the next press works; the refusal goes to onError and to the caller that waits', async () => {

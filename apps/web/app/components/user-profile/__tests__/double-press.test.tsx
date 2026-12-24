@@ -99,3 +99,15 @@ it('the availability of a senior', async () => {
   press(screen.getByTestId('senior-availability-save'))
   expect(await oneRequest()).toBe(1)
 })
+
+it('the availability of a senior, Enter while the save is on its way', async () => {
+  show(<SeniorAvailabilitySection userId="u1" canEdit />)
+  fireEvent.click(await screen.findByTestId('senior-availability-status-busy'))
+  const save = screen.getByTestId('senior-availability-save')
+  fireEvent.click(save)
+  await waitFor(() => expect(sent()).toBe(1))
+  await waitFor(() => expect(save.hasAttribute('disabled')).toBe(true))
+  fireEvent.submit(save)
+  await act(async () => {})
+  expect(sent()).toBe(1)
+})

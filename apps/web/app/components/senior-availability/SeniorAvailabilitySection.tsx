@@ -112,7 +112,7 @@ function AvailabilityForm({
     },
     onSubmit: ({ value }) => {
       const body = toBody(value.status, value.day)
-      if (body !== null) save.mutate(body)
+      if (body !== null && !save.isPending) save.mutate(body)
     },
   })
 
