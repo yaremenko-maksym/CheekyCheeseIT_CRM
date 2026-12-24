@@ -193,6 +193,44 @@ inside the cascade transaction that already reopens a paid share.
 - **F2** adds no lock: the share check runs before any write, after the idempotency lookup, so a replay of a
   committed row is answered by the existing replay path.
 
+### H2. Nightly read-only check of the invariants on production
+
+Owner decision 2026-12-23: a nightly read-only check of the finance invariants on the production database
+is allowed; its figures never appear in public logs.
+
+1. `finance-invariants-nightly.yml` runs nightly and on `workflow_dispatch`, from `main` only, at a time
+   clear of the restore drill, the backup and the other nightlies. It pins the host key to the restore
+   drill's fingerprint and alerts through `resolve-alert-channel.sh` and `post-merge-alert.sh`.
+2. All SQL is one versioned file, `scripts/devops/finance-invariants.sql`: one `BEGIN TRANSACTION READ
+   ONLY` with `statement_timeout` and `lock_timeout`, under `ON_ERROR_STOP`, ending in `ROLLBACK`;
+   SELECT only; the database name is confirmed in the same session and a wrong one is refused. The session
+   runs as the built-in role `pg_read_all_data`, proves it, and proves the database holds finance rows
+   (`HAS_ROWS=true`). `row_security=off` makes a table under row-level security raise an error rather
+   than return filtered rows. The statement timeout is 15 s; the remote timeout is shorter than the ssh
+   timeout, and that is shorter than the job's.
+3. Each invariant is a named query that returns a violation count, included only where the current code
+   guarantees it for every row, or with a stated cut-off: the end of the deploy that made the guaranteeing
+   code live on production. Each invariant is traced over every write path; a writer the code does not
+   bound is excluded by a recorded fact (the journalled direct admin amount edit of a share). Money is
+   compared as numeric with the code's tolerance. Candidates considered and dropped are listed with the
+   reason in the PR.
+4. The public log prints one verdict line: `ok`, `violations` or `not_run`. Which invariant failed, and
+   its row count, go only to the private alert issue (one open issue, updated, closed on the next `ok`).
+5. Missing output, fewer results than invariants, a malformed result line, an SSH failure, a timeout, a
+   wrong database, a wrong session role, a table under row-level security and no finance rows are each
+   `not_run`, and red.
+6. Paired controls on a real Postgres in CI, on the schema CI builds: per invariant, a clean seed gives
+   `ok` and one seeded violation gives `violations` naming only it; each exclusion predicate has a green
+   seed that turns red when the predicate is neutralised; a write in the session is refused; the role holds
+   no write privilege on the tables read and none of them has row-level security, and a table with it is
+   `not_run`; neutralising each query is caught by its red control; every percent column the SQL judges
+   and every branch of a sum or sign check has its own red seed counted once.
+7. A guard test in the restore drill's style, wired into the guard-test job. The scheduled-workflow
+   health check discovers the workflow by its `schedule:` key.
+8. A runbook section next to the restore drill's: what each verdict means, who acts, and that a
+   violation is never fixed by editing production data from the job.
+9. This section.
+
 ## I. New kinds of UI tests
 
 - I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
@@ -369,3 +407,8 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (M1): the Flow Gate jobs (`flow-gate.yml` `gate` and `owner_verdict`, `flow-gate-relay.yml` `relay`) use `CI_RUNNER_TRUSTED` although they hold no secret and no write scope, because they decide whether a PR can merge. The guard allows `CI_RUNNER_TRUSTED` for any job and does not enforce this choice.
 - A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
 - A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
+- A1 (H2): the check runs over plain `ssh` with the restore drill's pinned host key rather than the drill's ssh action, so the remote output stays in a runner temp file and the job log holds only the verdict line. The interpreter accepts an exact repeat of the output and refuses a differing one.
+- A1 (H2): an invariant the code guarantees only from a given change judges rows created after that change was live on production (the end of the deploy that carried it is the cut-off in the SQL file); older rows are not judged. An income with a share whose amount was set by a direct admin edit (journalled on the share row) is not judged either, because that edit is not bounded by the income.
+- A1 (H2): the SQL lint is an allow-list (allowed statement lines, a fixed list of function names, computed proof lines), not a keyword deny-list.
+- A1 (H2): the `finance-invariants-red` label is added to `.github/labels.yml` (outside `.github/workflows/**`), because the label sync deletes any label the file does not list.
+- A1 (H2): the session is read-only twice: the file's own `BEGIN TRANSACTION READ ONLY` and `default_transaction_read_only=on` passed to psql. It also runs as the built-in role `pg_read_all_data` (set through `PGOPTIONS`, proven by a `ROLE=` line); no new database role is created on production. `row_security=off` is passed with the role, so a table under row-level security ends the run as `not_run`.
