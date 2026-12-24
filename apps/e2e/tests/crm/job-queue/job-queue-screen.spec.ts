@@ -44,6 +44,9 @@ async function serve(page: Page) {
       listResponse(state.hidden ? [PLAIN] : [FULL, PLAIN]),
     ),
   )
+  await page.route(new RegExp(`${API_RE}/job-queue/${OPP}/tailored(\\?|$)`), (route) =>
+    route.fulfill({ json: [] }),
+  )
   const answer = (hidden: boolean, scope: 'TEAM' | 'STUDIO', version: number) => ({
     opportunityId: OPP,
     scope,
@@ -234,6 +237,8 @@ test.describe('by touch', () => {
     await expect(hide).not.toHaveAttribute('inert', /.*/)
     await page.touchscreen.tap(60, (await row.boundingBox())!.y + 20)
     await expect(hide).toHaveAttribute('inert', /.*/)
+    // The row slides back under the next finger first.
+    await settled(page)
     await expect(page).not.toHaveURL(/card=/)
 
     await swipe()

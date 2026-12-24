@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { settled } from '../../fixtures/settled'
 
 /** One width of every device class, plus the narrowest phone and the widest desktop. */
 export const WIDTHS = [320, 375, 768, 1024, 1440, 1920]
@@ -74,22 +75,20 @@ export async function onEveryWidth(
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 768 ? 720 : 900 })
     await expect(root).toBeVisible()
-    await root.evaluate((el) =>
-      Promise.all(
-        el
-          .getAnimations({ subtree: true })
-          // A spinner never ends.
-          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ),
-    )
+    // A panel mounts anew at some widths and slides in: its place counts once it stands.
+    await expect
+      .poll(async () => {
+        await settled(page)
+        const at = await root.boundingBox()
+        return (at?.x ?? 0) + (at?.width ?? 0)
+      }, `right edge at ${width}`)
+      .toBeLessThanOrEqual(width)
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(wide, `page overflow at ${width}`).toBeLessThanOrEqual(0)
     const box = await root.boundingBox()
     expect(box?.x, `left edge at ${width}`).toBeGreaterThanOrEqual(0)
-    expect((box?.x ?? 0) + (box?.width ?? 0), `right edge at ${width}`).toBeLessThanOrEqual(width)
     await extra?.(width)
     // A segment is a shared input, as above; a row that is one button has its text to the edge.
     const cramped = await root.evaluate((el) =>

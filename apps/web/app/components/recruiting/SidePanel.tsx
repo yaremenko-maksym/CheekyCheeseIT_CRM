@@ -84,7 +84,8 @@ export function SidePanel({
         data-testid={testId}
         aria-busy={busy || undefined}
         showCloseButton={dismissible || beside}
-        className="flex w-full flex-col sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:w-[480px] min-[90rem]:max-w-[480px]"
+        // Docked it stands under the snackbars, whose corner it shares: their undo stays in reach.
+        className="flex w-full flex-col data-[presentation=docked]:z-40 sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:w-[480px] min-[90rem]:max-w-[480px]"
         // The list beside the panel is there to be used; pressing it is no way out of the panel.
         onInteractOutside={beside ? (event) => event.preventDefault() : undefined}
         {...(onEscapeKeyDown ? { onEscapeKeyDown } : {})}
