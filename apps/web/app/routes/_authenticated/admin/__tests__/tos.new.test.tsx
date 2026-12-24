@@ -69,6 +69,8 @@ describe('the page', () => {
   it('starts from the active text and names the version it will get', async () => {
     await show()
     expect(await text()).toHaveValue(OLD)
+    // the text has no outline of its own: its frame shows where the keyboard is
+    expect(screen.getByTestId('tos-editor-wrapper')).toHaveClass('focus-within:border-ring')
     expect(screen.getByRole('heading', { level: 2, name: 'Нова версія умов' })).toBeVisible()
     expect(screen.getByTestId('tos-next-version')).toHaveTextContent('Версія 4')
     expect(screen.getByTestId('back-button')).toHaveAttribute('href', '/admin/tos')
@@ -144,6 +146,23 @@ describe('the page', () => {
     fireEvent.click(within(dialog).getByTestId('preview-dialog-close'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
+
+  it('a preview that draws nothing is offered as a file with a name', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await show()
+      await type('mine')
+      fireEvent.click(screen.getByTestId('preview-tos-button'))
+      await screen.findByRole('dialog')
+      await act(() => vi.advanceTimersByTimeAsync(4000))
+      expect(await screen.findByRole('link', { name: /Завантажити/ })).toHaveAttribute(
+        'download',
+        'tos-preview.pdf',
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('publishing', () => {
@@ -151,6 +170,7 @@ describe('publishing', () => {
     const { client, router } = await show()
     client.setQueryData(['tos-versions-all'], server.versions)
     client.setQueryData(['onboarding-status'], {})
+    client.setQueryData(['other'], [])
     await type('# Terms\n\nNew text.\nAnd more.\n')
     const dialog = await openConfirm()
     expect(
@@ -184,6 +204,27 @@ describe('publishing', () => {
     ])
     expect(client.getQueryState(['tos-versions-all'])?.isInvalidated).toBe(true)
     expect(client.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['other'])?.isInvalidated).toBe(false)
+  })
+
+  it('a history that already holds the new version shows it once', async () => {
+    const { client } = await show()
+    server.answer = (sent) => {
+      const row = accept(sent)
+      client.setQueryData(['tos-versions-all'], server.versions)
+      return Promise.resolve(row)
+    }
+    await type('new')
+    await openConfirm()
+    fireEvent.click(publishButton())
+    await screen.findByText('terms page')
+    const list = client.getQueryData<typeof server.versions>(['tos-versions-all'])!
+    expect(list.map(({ version, isActive }) => [version, isActive])).toEqual([
+      [4, true],
+      [3, false],
+      [2, false],
+      [1, false],
+    ])
   })
 
   it('a history that was never loaded stays unloaded', async () => {
@@ -208,11 +249,13 @@ describe('publishing', () => {
 
   it('while there is no answer leaving says that it is not known', async () => {
     server.answer = () => new Promise(() => {})
-    const { router } = await show()
+    const { client, router } = await show()
     await type('new')
     await openConfirm()
     fireEvent.click(publishButton())
     await waitFor(() => expect(server.posts).toHaveLength(1))
+    // the name by which a second publish finds this one
+    expect(client.isMutating({ mutationKey: ['publish-tos'] })).toBe(1)
     act(() => void router.navigate({ to: '/admin/tos' } as never))
     expect(
       await screen.findByText(
@@ -551,8 +594,14 @@ describe('the focus and the way it looks while it waits', () => {
     await type('mine')
     const dialog = await openConfirm()
     expect(order(dialog)).toEqual(['Опублікувати', 'Скасувати', 'Показати зміни'])
+    // last and quiet by its place: it keeps the colour of a link
+    expect(button('Показати зміни')).toHaveClass('text-primary')
     await waitFor(() =>
       expect(within(dialog).getByRole('heading', { name: /Опублікувати/ })).toHaveFocus(),
+    )
+    expect(within(dialog).getByRole('heading', { name: /Опублікувати/ })).toHaveAttribute(
+      'tabindex',
+      '-1',
     )
   })
 })
@@ -573,6 +622,7 @@ describe('the size of a change', () => {
     await type('mine')
     const dialog = await openConfirm()
     expect(within(dialog).getAllByRole('definition').at(-1)).toHaveTextContent(/^Текст змінено$/)
+    expect(within(dialog).getAllByRole('term').at(-1)).toHaveTextContent(/^Зміни$/)
     fireEvent.click(button('Показати зміни'))
     expect(screen.getByTestId('markdown-diff')).toHaveTextContent(
       '- # Terms - - Text of version 3.+ mine',

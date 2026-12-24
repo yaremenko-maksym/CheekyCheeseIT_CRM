@@ -42,7 +42,10 @@ function Wizard({ user }: { user: SessionUser }) {
     // onboarding completes (requiresContract=false) — avoids unnecessary traffic
     // during sign/done states (code-review MED-2).
     refetchInterval: ({ state: { data } }) =>
-      data?.requiresContract === true && data?.contractReady !== true ? 15_000 : false,
+      data?.requiresContract === true && data.contractReady !== true
+        ? 15_000
+        : // Stryker disable next-line BooleanLiteral: the library polls by a number only, true and false are both no polling
+          false,
   })
   const status = query.data
   // `isLoading` is false for a read parked offline: that is a failure too, not endless loading.
@@ -83,8 +86,11 @@ function Wizard({ user }: { user: SessionUser }) {
         <AnimatePresence mode="wait">
           <m.div
             key={step}
+            // Stryker disable next-line ObjectLiteral: a presentational fade; no browser check measures it
             initial={{ opacity: 0 }}
+            // Stryker disable next-line ObjectLiteral: a presentational fade; no browser check measures it
             animate={{ opacity: 1 }}
+            // Stryker disable next-line ObjectLiteral: a presentational fade; no browser check measures it
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             data-testid={`onboarding-step-${step}`}

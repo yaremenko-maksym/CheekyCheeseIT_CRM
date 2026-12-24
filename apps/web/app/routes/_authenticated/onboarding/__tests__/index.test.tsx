@@ -316,6 +316,15 @@ describe('while the contract is prepared', () => {
     await act(() => vi.advanceTimersByTimeAsync(40_000))
     expect(statusCalls()).toBe(after)
   })
+
+  it('a contract that is behind is not waited for', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await openWizard(() => tosOnly)
+    await screen.findByTestId('accept-tos-form')
+    const before = statusCalls()
+    await act(() => vi.advanceTimersByTimeAsync(40_000))
+    expect(statusCalls()).toBe(before)
+  })
 })
 
 describe('the frame', () => {
@@ -344,6 +353,16 @@ describe('the frame', () => {
     await openWizard(() => both, { url: '/onboarding?step=tos' })
     await screen.findByTestId('accept-tos-form')
     expect(within(byId('onboarding-progress')).queryByText('виконано')).not.toBeInTheDocument()
+  })
+
+  it('marks the terms as done when only the contract is left', async () => {
+    await openWizard(() => contractOnly)
+    expect(await screen.findByTestId('onboarding-step-contract')).toBeInTheDocument()
+    const steps = within(byId('onboarding-progress')).getAllByRole('listitem')
+    expect(steps.map((step) => within(step).queryByText('виконано') !== null)).toEqual([
+      false,
+      true,
+    ])
   })
 
   it('names the product and the year on a desktop only', async () => {

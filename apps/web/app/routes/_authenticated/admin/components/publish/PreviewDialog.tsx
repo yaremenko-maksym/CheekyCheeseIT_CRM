@@ -40,7 +40,6 @@ function ServerPdf({ request: asked }: { request: PreviewRequest }) {
           setPdf({ url, failed: null })
         })
         .catch((error: unknown) => {
-          // Stryker disable next-line ConditionalExpression: seen only when development mounts twice
           if (request.signal.aborted) return
           setPdf({ url: null, failed: getAxiosStatus(error) === 429 ? 'often' : 'other' })
         })

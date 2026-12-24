@@ -13,7 +13,15 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('sonner', () => ({ toast }))
 
 import { SignContractStep } from './SignContractStep'
-import { byId, click, FORBIDDEN, renderStep, readContract } from './__tests__/onboarding-harness'
+import {
+  byId,
+  click,
+  FORBIDDEN,
+  otherReads,
+  renderStep,
+  readContract,
+  UNTOUCHED,
+} from './__tests__/onboarding-harness'
 import {
   api,
   asked,
@@ -98,6 +106,8 @@ describe('what is shown', () => {
       'src',
       expect.stringContaining('blob:1'),
     )
+    fireEvent.load(dialog.getByTitle('Попередній перегляд персонального контракту'))
+    expect(dialog.queryByText(/Завантаження PDF/)).not.toBeInTheDocument()
     expect(byId('contract-download')).toHaveAttribute('href', 'blob:1')
     expect(byId('contract-download')).toHaveAttribute(
       'download',
@@ -170,6 +180,9 @@ describe('what holds the signature back', () => {
     click('open-contract-button')
     expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument()
     expect(byId('open-contract-button')).toHaveAttribute('aria-busy', 'true')
+    // on its way is no failure
+    expect(screen.queryByTestId('pdf-error')).not.toBeInTheDocument()
+    expect(byId('open-contract-button')).toHaveTextContent('Попередній перегляд')
     expectRefused('sign-contract-document')
   })
 
@@ -223,9 +236,11 @@ describe('what holds the signature back', () => {
   it('a contract taken back to draft: the account and the status are read again', async () => {
     server.pdf = () => Promise.reject(refusal(409, 'CONTRACT_NOT_READY'))
     const { client } = open()
+    const others = otherReads(client)
     await screen.findByTestId('pdf-error')
     expect(client.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true)
     await waitFor(() => expect(asked('/auth/me')).toBe(1))
+    expect(others()).toEqual(UNTOUCHED)
   })
 
   it.each([null, '  '])('there is no legal name in the profile: %j', async (legalFullName) => {
@@ -259,6 +274,24 @@ describe('what holds the signature back', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:1')
     unmount()
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:2')
+  })
+
+  it('the open contract goes away with the data it was made for', async () => {
+    const { show } = open()
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
+    click('open-contract-button')
+    expect(byId('contract-preview-dialog')).toBeInTheDocument()
+    server.pdf = () => later().promise
+    await show(person({ legalFullName: 'Петренко Іван Іванович' }))
+    await waitFor(() =>
+      expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('a page left before the contract came has nothing to give back', () => {
+    server.pdf = () => later().promise
+    open().unmount()
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
   })
 
   it('an answer for the old data never replaces the new contract', async () => {
@@ -422,7 +455,7 @@ describe('signing', () => {
 
   it('another account of this browser is refused, and gets its own page', async () => {
     server.write = () => Promise.reject(refusal(409, 'CONTRACT_SIGN_ACCOUNT_CHANGED'))
-    open()
+    const others = otherReads(open().client)
     await ready()
     server.me = () => person({ id: 'u2', legalFullName: 'Борис Другий' })
     click('sign-button')
@@ -436,6 +469,7 @@ describe('signing', () => {
       userId: 'u1',
     })
     expect(asked('/onboarding/status')).toBe(0)
+    expect(others()).toEqual(UNTOUCHED)
   })
 
   it('refuses offline at the press and sends nothing by itself later', async () => {
@@ -458,7 +492,7 @@ describe('signing', () => {
 
   it('a changed contract is shown, read and ticked again, and only then signed', async () => {
     server.write = () => Promise.reject(refusal(409, 'CONTRACT_TEXT_CHANGED'))
-    open()
+    const others = otherReads(open().client)
     await ready()
     server.pdf = () => 'hash-2'
     click('sign-button')
@@ -470,6 +504,7 @@ describe('signing', () => {
     expect(byId('confirm-checkbox')).not.toBeChecked()
     // the changed text can carry another legal name
     expect(asked('/auth/me')).toBe(1)
+    expect(others()).toEqual(UNTOUCHED)
 
     server.write = () => ({ contractNumber: 'CHK-1-2026' })
     await sign()
@@ -565,7 +600,7 @@ describe('a signature without an answer', () => {
     server.write = () => Promise.reject(NO_ANSWER)
     const read = later<object>()
     server.status = () => read.promise
-    open()
+    const others = otherReads(open().client)
     await sign()
     await waitFor(() => expect(asked('/onboarding/status')).toBe(1))
     expect(byId('sign-button')).toHaveAttribute('aria-busy', 'true')
@@ -573,6 +608,7 @@ describe('a signature without an answer', () => {
     fireEvent.click(byId('sign-button'))
     await act(async () => read.resolve(status()))
     expect(await screen.findByTestId('sign-contract-error')).toHaveTextContent('Спробуйте ще раз.')
+    expect(others()).toEqual(UNTOUCHED)
     expect(byId('confirm-checkbox')).toBeChecked()
     expect(byId('sign-button')).toHaveAttribute('aria-disabled', 'false')
     expect(api.post).toHaveBeenCalledTimes(1)

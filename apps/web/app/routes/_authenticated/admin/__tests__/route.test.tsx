@@ -58,7 +58,7 @@ function Body({ path }: { path: string }) {
   )
 }
 
-async function open(path: string, width: number, ready = 'admin-content') {
+async function open(path: string, width: number, ready = 'admin-content', load = true) {
   installMatchMedia(width)
   const root = createRootRoute({ component: Outlet })
   const admin = createRoute({
@@ -94,7 +94,7 @@ async function open(path: string, width: number, ready = 'admin-content') {
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
   })
-  await router.load()
+  if (load) await router.load()
   render(<RouterProvider router={router as never} />, { wrapper: I18nTestProvider })
   await screen.findByTestId(ready)
   return { router, user: userEvent.setup() }
@@ -227,6 +227,22 @@ describe('the strip, from 640 px', () => {
     await open('/admin/company', 1024)
 
     expect(document.body).toHaveFocus()
+  })
+
+  it('draws the layout before the router has finished its first load', async () => {
+    await open('/admin/company', 1024, 'admin-content', false)
+    expect(await screen.findByText('own heading')).toBeInTheDocument()
+    await settle()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('leaves the strip where it was scrolled while the section stays the same', async () => {
+    const { router } = await open('/admin/tos', 1024)
+    scrollIntoView.mockClear()
+    await act(() => router.navigate({ to: '/admin/tos', search: { v: 2 } } as never))
+    await settle()
+    expect(router.state.location.href).toBe('/admin/tos?v=2')
+    expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('leaves the focus alone when the session is known only after the page has loaded', async () => {

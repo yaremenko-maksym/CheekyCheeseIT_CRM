@@ -77,7 +77,6 @@ import { ResumeErasure, noResume, sourceKeyIs } from './resume-erase'
 import { ResumeExtractionRuns } from './resume-extraction-run'
 import { ResumeRenderRuns, type ResumeOwner } from './resume-render-run'
 
-export { BASE_ERASE_TIMEOUT_MS } from './resume-erase'
 export { STUCK_EXTRACTION_TIMEOUT_MS } from './resume-extraction-run'
 export { STUCK_RENDER_CLAIM_TIMEOUT_MS, STUCK_RENDER_TIMEOUT_MS } from './resume-render-run'
 

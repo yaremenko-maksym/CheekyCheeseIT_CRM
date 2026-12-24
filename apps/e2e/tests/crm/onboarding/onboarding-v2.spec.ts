@@ -124,6 +124,8 @@ const readyToSign = async (page: Page) => {
 
 /** The contract has to be opened before the consent; the terms stand on the page. */
 const unlockConsent = async (page: Page, checkbox: string) => {
+  // A font that arrives between the two measurements changes the size by itself.
+  await page.evaluate(() => document.fonts.ready.then(() => null))
   const before = await page.getByTestId(checkbox).boundingBox()
   await expect(page.getByTestId(checkbox)).toBeDisabled()
   await expect(page.getByTestId('consent-hint')).toBeVisible()

@@ -35,16 +35,16 @@ function renderPreview(props: PdfPreviewProps) {
 describe.each([
   {
     locale: 'uk' as const,
-    loading: 'Завантаження PDF…',
-    error: 'Не вдалося завантажити PDF — спробуйте відкрити файл ще раз',
+    loading: 'Завантаження PDF',
+    error: 'Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз',
     iframeTitle: 'Попередній перегляд: document.pdf',
     blocked: 'Браузер заблокував вбудований перегляд PDF',
     download: 'Завантажити PDF',
   },
   {
     locale: 'en' as const,
-    loading: 'Loading PDF…',
-    error: 'Couldn’t load the PDF — try opening the file again',
+    loading: 'Loading PDF',
+    error: 'Couldn’t load the PDF. Try opening the file again',
     iframeTitle: 'Preview: document.pdf',
     blocked: 'Your browser blocked the built-in PDF viewer',
     download: 'Download PDF',
@@ -121,13 +121,13 @@ describe.each([
 })
 
 const UK = {
-  loading: 'Завантаження PDF…',
+  loading: 'Завантаження PDF',
   iframeTitle: 'Попередній перегляд: document.pdf',
   blocked: 'Браузер заблокував вбудований перегляд PDF',
   iosCopy: 'Вбудований перегляд PDF недоступний на цьому пристрої',
   open: 'Відкрити PDF',
   download: 'Завантажити PDF',
-  error: 'Не вдалося завантажити PDF — спробуйте відкрити файл ще раз',
+  error: 'Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз',
 }
 
 function stubDevice(kind: 'iphone' | 'desktop') {
@@ -424,4 +424,15 @@ describe('SW cache: контракт не попадает в media-cache', () =
     const apiUrl = new URL('http://localhost:3001/api/documents/123/download')
     expect(mediaUrlPattern(apiUrl, 'GET', '')).toBe(false)
   })
+})
+
+it('a caller that does not ask whether it was seen gets a preview that loads', async () => {
+  await loadCatalog('uk')
+  const failed = vi.fn()
+  window.addEventListener('error', failed)
+  renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, label: 'Перегляд' })
+  fireEvent.load(screen.getByTitle('Перегляд'))
+  window.removeEventListener('error', failed)
+  expect(failed).not.toHaveBeenCalled()
+  expect(screen.queryByText(/^Завантаження PDF/)).not.toBeInTheDocument()
 })

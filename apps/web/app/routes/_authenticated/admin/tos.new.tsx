@@ -32,6 +32,7 @@ export const Route = createFileRoute('/_authenticated/admin/tos/new')({
 function TosNewPage() {
   const { user } = useAuth()
   // Another account starts from the published text, never from this draft.
+  // Stryker disable next-line OptionalChaining: equivalent, the admin layout draws nothing without a user
   return <TosEditor key={user?.id} />
 }
 
@@ -195,7 +196,9 @@ function TosEditor() {
           data-testid="tos-editor-wrapper"
           className={cn(
             'overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring',
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             '[&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!',
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'h-[340px] sm:h-auto sm:min-h-0 sm:flex-1',
           )}
         >

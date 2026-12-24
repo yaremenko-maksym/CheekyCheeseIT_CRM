@@ -52,3 +52,8 @@ it('is a named text field with line numbers and nothing that types or searches b
     searchKeymap: false,
   })
 })
+
+it('works for a page that needs neither the view nor the variables', () => {
+  render(<CodeEditor value="line one" onChange={() => {}} label="Текст умов" />)
+  expect(screen.getByRole('textbox', { name: 'Текст умов' })).toHaveTextContent('line one')
+})

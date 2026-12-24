@@ -32,6 +32,7 @@ import {
   managerReceiptWriteGuard,
   sameReceiptState,
 } from './manager-cash-write.policy'
+import { assertReceiptDocumentLive } from './receipt.util'
 import { resolveSoleAdmin } from './sole-admin'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -430,6 +431,7 @@ export async function settleObligationInTx(
       managerParty,
     )
   }
+  await assertReceiptDocumentLive(dbtx, funding?.receiptDocumentId)
   // A MANAGER's PAY entry commits with the flip: his paid-row visibility (D-RECEIPT) reads it, so a
   // lost entry would hide the row from him (SO2-2). An ADMIN's stays post-commit best-effort.
   if (plan.managerScopeId) {

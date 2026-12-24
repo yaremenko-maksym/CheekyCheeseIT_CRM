@@ -33,6 +33,11 @@ const toast = vi.hoisted(() => ({
   info: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast }))
+const reportCaughtError = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/telemetry/errors', async (original) => ({
+  ...(await original<object>()),
+  reportCaughtError,
+}))
 
 import { DocumentsPage as Page } from '../DocumentsPage'
 
@@ -147,6 +152,9 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
     expect(rowOf(body, 'Категорія')).toHaveTextContent('Резюме')
     expect(rowOf(body, 'Власник')).toHaveTextContent('Олексій Коваленко')
     expect(rowOf(body, 'Додав')).toHaveTextContent('Олексій Коваленко')
+    // Only receipts and invoices say why they cannot be deleted; here nothing holds an empty line.
+    for (const line of within(body).queryAllByRole('paragraph'))
+      expect(line).not.toBeEmptyDOMElement()
     expect(rowOf(body, 'Дата')!.textContent).toMatch(new RegExp(`^17 січ. ${year} р., \\d\\d:00$`))
     expect(rowOf(body, 'Розмір')).toHaveTextContent('2,0')
     await waitFor(() => expect(rowOf(body, 'Проєкт')).toHaveTextContent('Платформа курсів'))
@@ -927,6 +935,8 @@ describe('delete', () => {
       await act(async () => {})
       expect(api.post).not.toHaveBeenCalled()
     }
+    // Refused in silence, not by a failure.
+    expect(reportCaughtError).not.toHaveBeenCalled()
     client.setQueryData(['auth', 'me'], { id: 'viewer' })
     expect(toast.success).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Резюме.pdf' })).toBeNull())

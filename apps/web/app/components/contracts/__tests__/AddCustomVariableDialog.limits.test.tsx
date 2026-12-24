@@ -100,6 +100,8 @@ it('says what is left in the text when a variable is deleted', () => {
     />,
     { wrapper: I18nTestProvider },
   )
+  // the description a reader gets has its own spaces, the text on the screen needs these
+  expect(screen.getByRole('dialog')).toHaveTextContent('Змінну {{city}} буде видалено')
   expect(screen.getByRole('dialog', { name: 'Видалити змінну?' })).toHaveAccessibleDescription(
     'Змінну {{city}} буде видалено зі списку власних. У тексті вона лишиться нерозпізнаною. Видаліть її з тексту вручну.',
   )

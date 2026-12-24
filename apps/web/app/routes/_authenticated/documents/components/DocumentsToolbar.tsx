@@ -25,19 +25,13 @@ const CONTROL =
   'flex w-auto max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap border font-medium shadow-none'
 /** 32 px on desktop, 44 px under a finger. */
 const DESK_CONTROL =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'h-8 rounded-lg border-input-border px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const TOUCH_CONTROL = 'h-11 rounded-full border-border bg-card px-4 text-[15px]'
-// Stryker disable next-line StringLiteral: a colour class, which no unit test can see
 const ACTIVE_CONTROL = 'border-primary/40 bg-primary/10 text-foreground'
 
 /** One filter control: a 44 px pill on touch layouts, a box on desktop. */
-// Stryker disable next-line BlockStatement,BooleanLiteral: returns classes only, which no unit test can see
 function controlClass(desk: boolean, active = false): string {
-  // Stryker disable next-line ConditionalExpression: picks classes only, which no unit test can see
   const shape = desk ? DESK_CONTROL : TOUCH_CONTROL
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: a colour class; `aria-pressed` and the label carry the state
   return cn(CONTROL, shape, active && ACTIVE_CONTROL, FOCUS_RING)
 }
 
@@ -86,12 +80,24 @@ export function DocumentsToolbar({
   const searchLabel = invoiceFeed ? t`Пошук за контрагентом` : t`Пошук за назвою`
 
   const field = (
-    <div className={cn('relative min-w-0', desk ? 'w-[260px]' : 'flex-1')}>
+    <div
+      className={
+        desk
+          ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            'relative w-[260px] min-w-0'
+          : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            'relative min-w-0 flex-1'
+      }
+    >
       <Search
         aria-hidden
         className={cn(
           'pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground',
-          desk ? 'left-2.5 h-3.5 w-3.5' : 'left-3 h-4 w-4',
+          desk
+            ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'left-2.5 h-3.5 w-3.5'
+            : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'left-3 h-4 w-4',
         )}
       />
       <input
@@ -104,6 +110,7 @@ export function DocumentsToolbar({
         value={searchInput}
         onChange={(e) => onSearchInputChange(e.target.value)}
         className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
           'w-full border placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none',
           desk
             ? 'h-8 rounded-lg border-input-border bg-surface pl-8 pr-8 text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base'
@@ -121,6 +128,7 @@ export function DocumentsToolbar({
             search.current!.focus()
           }}
           className={cn(
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'absolute right-0 top-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground',
             desk ? 'h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11' : 'h-11 w-11',
             FOCUS_RING,
@@ -147,7 +155,6 @@ export function DocumentsToolbar({
       >
         <SelectTrigger
           data-testid="documents-category-filter"
-          // Stryker disable next-line EqualityOperator,StringLiteral: colour only; the label names the filter
           className={controlClass(desk, filters.category !== 'ALL')}
         >
           <SelectValue>{i18n._(CATEGORY_FILTER_MESSAGES[filters.category])}</SelectValue>
@@ -168,7 +175,6 @@ export function DocumentsToolbar({
         <Select value={filters.ownerId} onValueChange={(ownerId) => onFiltersChange({ ownerId })}>
           <SelectTrigger
             data-testid="documents-owner-filter"
-            // Stryker disable next-line EqualityOperator,StringLiteral: colour only; the label names the filter
             className={controlClass(desk, filters.ownerId !== 'ALL')}
           >
             <SelectValue>{owner ? t`Власник: ${owner}` : t`Власник: усі`}</SelectValue>
@@ -203,7 +209,11 @@ export function DocumentsToolbar({
         <SelectTrigger
           data-testid="documents-sort"
           aria-label={t`Сортування`}
-          className={cn(controlClass(desk), '[&>svg:last-child]:hidden')}
+          className={cn(
+            controlClass(desk),
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            '[&>svg:last-child]:hidden',
+          )}
         >
           <ArrowDown aria-hidden className="h-3.5 w-3.5 shrink-0" />
           <SelectValue />

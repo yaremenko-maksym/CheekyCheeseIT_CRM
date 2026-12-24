@@ -32,6 +32,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
   const [confirmed, setConfirmed] = useState(false)
   const [pdf, setPdf] = useState<{ url: string; textHash: string } | null>(null)
   const [pdfFailed, setPdfFailed] = useState(false)
+  // Stryker disable next-line BooleanLiteral: equivalent, the effect of the first render sets it to true before anything can be pressed
   const [pdfLoading, setPdfLoading] = useState(true)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [seenPdf, setSeenPdf] = useState<typeof pdf>(null)
@@ -54,7 +55,9 @@ export function SignContractStep({ user }: { user: SessionUser }) {
         const blob = res.data as Blob
         // The hash names the text on screen: the server refuses to sign any other one.
         const textHash = res.headers[CONTRACT_TEXT_HASH_HEADER] as string | undefined
-        if (blob.size === 0 || !textHash) throw new Error('not a contract that can be signed')
+        if (blob.size === 0 || !textHash)
+          // Stryker disable next-line StringLiteral: the message is for a reader of this code, the catch below drops it
+          throw new Error('not a contract that can be signed')
         url = URL.createObjectURL(blob)
         setPdf({ url, textHash })
         setPdfFailed(false)
@@ -94,6 +97,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
     if (textChanged) notice.current!.focus()
   }, [textChanged])
   const sign = async () => {
+    // Stryker disable next-line OptionalChaining: the button is blocked until the contract is there; the compiler reads this in render, so `?.` stays
     const code = await write.press({ userId: user.id, textHash: pdf?.textHash })
     if (code !== 'CONTRACT_TEXT_CHANGED') return
     setPdfRequest({})

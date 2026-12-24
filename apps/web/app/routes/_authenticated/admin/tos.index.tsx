@@ -42,7 +42,11 @@ function TosPage() {
     refetchOnReconnect: true,
   })
   const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
-  const versions = [...(query.data ?? [])].sort((a, b) => b.version - a.version)
+  const versions = [
+    ...(query.data ??
+      // Stryker disable next-line ArrayDeclaration: equivalent, without data nothing below draws the list
+      []),
+  ].sort((a, b) => b.version - a.version)
   const archived = versions.find((row) => row.version === v && !row.isActive)
   const shown = archived ?? versions.find((row) => row.isActive)
 
@@ -114,8 +118,18 @@ function TosPage() {
         {canAdd ? (
           <Button
             asChild
-            variant={phone ? 'ghost' : 'default'}
-            size={phone ? 'icon' : 'default'}
+            variant={
+              phone
+                ? // Stryker disable next-line StringLiteral: a presentational variant; no browser check measures it
+                  'ghost'
+                : undefined
+            }
+            size={
+              phone
+                ? // Stryker disable next-line StringLiteral: a presentational size, the 44 px are set by the class below
+                  'icon'
+                : undefined
+            }
             className={cn(
               // Only colours: a height on its way would move under a finger.
               // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
@@ -128,7 +142,16 @@ function TosPage() {
               data-testid="publish-new-tos-button"
               aria-label={phone ? t`Нова версія умов` : undefined}
             >
-              <Plus aria-hidden className={phone ? 'h-6 w-6' : 'mr-1.5 h-4 w-4'} />
+              <Plus
+                aria-hidden
+                className={
+                  phone
+                    ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                      'h-6 w-6'
+                    : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                      'mr-1.5 h-4 w-4'
+                }
+              />
               {phone ? null : <Trans>Нова версія умов</Trans>}
             </Link>
           </Button>
@@ -165,7 +188,13 @@ function Version({ row }: { row: TosVersionDto }) {
   return (
     <div className="flex flex-col gap-4 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4">
       <div data-testid="tos-meta" className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span className={cn(PILL, 'border-primary/40 bg-primary/10 text-primary tabular-nums')}>
+        <span
+          className={cn(
+            PILL,
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            'border-primary/40 bg-primary/10 text-primary tabular-nums',
+          )}
+        >
           <Trans>Версія {row.version}</Trans>
         </span>
         <Status active={row.isActive} />

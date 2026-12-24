@@ -50,7 +50,6 @@ export function DocumentsPager({
             key={slot}
             type="button"
             variant={
-              // Stryker disable next-line ConditionalExpression,EqualityOperator: colour only; `aria-current` below carries the state
               slot === page
                 ? // Stryker disable next-line StringLiteral: colour only; `aria-current` below carries the state
                   'default'

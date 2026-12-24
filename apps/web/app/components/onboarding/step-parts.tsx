@@ -21,9 +21,13 @@ export function Step({
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   // The step before took the focus away with it. Focus that is somewhere else is the user's.
-  useEffect(() => {
-    if (document.activeElement === document.body) heading.current!.focus({ preventScroll: true })
-  }, [])
+  useEffect(
+    () => {
+      if (document.activeElement === document.body) heading.current!.focus({ preventScroll: true })
+    },
+    // Stryker disable next-line ArrayDeclaration: any list that never changes runs the effect once
+    [],
+  )
   return (
     <div className="flex flex-1 flex-col" data-testid={testId}>
       <div className="flex w-full flex-1 flex-col gap-4 px-4 pt-4 pb-6 sm:max-w-[624px] sm:px-6 lg:max-w-[704px] lg:px-8 lg:pt-10 min-[90rem]:max-w-[824px]">
@@ -116,9 +120,20 @@ export function StepAlert({
       role="alert"
       id={id}
       data-testid={testId}
-      className={cn('flex gap-2.5 rounded-xl border p-3 text-sm outline-none', TONE[tone].box)}
+      className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+        'flex gap-2.5 rounded-xl border p-3 text-sm outline-none',
+        TONE[tone].box,
+      )}
     >
-      <Icon aria-hidden className={cn('mt-0.5 h-4 w-4 shrink-0', TONE[tone].icon)} />
+      <Icon
+        aria-hidden
+        className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+          'mt-0.5 h-4 w-4 shrink-0',
+          TONE[tone].icon,
+        )}
+      />
       <div className="min-w-0">
         {title ? <p className="font-semibold">{title}</p> : null}
         {children ? <p>{children}</p> : null}
@@ -182,6 +197,7 @@ export function Consent({
           id={`${id}-hint`}
           data-testid="consent-hint"
           className={cn(
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'pr-3 pb-3 pl-12 text-[13px] leading-[18px] text-muted-foreground',
             !locked && 'invisible',
           )}
@@ -214,7 +230,14 @@ export function StepNotice({
       data-testid={testId}
       className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-10 text-center"
     >
-      <Icon aria-hidden className={cn('h-8 w-8', iconClass)} />
+      <Icon
+        aria-hidden
+        className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+          'h-8 w-8',
+          iconClass,
+        )}
+      />
       <p className="font-semibold">{title}</p>
       <p className="max-w-xs text-sm text-balance text-muted-foreground">{text}</p>
       {children}

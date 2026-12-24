@@ -128,6 +128,12 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     renderPage(DocumentsPage, 'ADMIN')
     await list()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    // the large title belongs to a phone alone
+    expect(screen.getByRole('heading', { level: 1 }).classList.contains('text-[28px]')).toBe(
+      device === 'mobile',
+    )
+    for (const name of ['Договір.pdf', 'Резюме.pdf', 'Паспорт.jpg'])
+      expect(screen.getByRole('button', { name })).not.toHaveClass('text-muted-foreground')
     expect(names()).toEqual(['Договір.pdf', 'Резюме.pdf', 'Паспорт.jpg'])
     expect(screen.getAllByTestId('documents-section').map((el) => el.textContent)).toEqual([
       'Договори1',
@@ -236,6 +242,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     await waitFor(() => expect(names()).toEqual(['Старе.pdf']))
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('document-row')).toHaveTextContent('Видалено')
+    expect(screen.getByRole('button', { name: 'Старе.pdf' })).toHaveClass('text-muted-foreground')
     expect(requests('/documents')).toEqual([{}, { includeDeleted: 'true' }])
   })
 
@@ -473,12 +480,16 @@ describe('state for a screen reader', () => {
     const retry = await screen.findByRole('button', { name: 'Повторити' })
     expect(live()).toBeEmptyDOMElement()
     expect(retry).not.toHaveAttribute('aria-busy')
+    // eslint-disable-next-line testing-library/no-node-access -- a decorative icon has no role to ask for
+    const icon = retry.querySelector('svg')
+    expect(icon).not.toHaveClass('animate-spin')
     server.get['/documents'] = () => new Promise(() => {})
     fireEvent.click(retry)
     await waitFor(() => expect(requests('/documents')).toHaveLength(2))
     // The failure stays on the screen: the button keeps its place and its words.
     expect(screen.getByRole('button', { name: 'Повторити' })).toBe(retry)
     expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(icon).toHaveClass('animate-spin')
   })
 })
 

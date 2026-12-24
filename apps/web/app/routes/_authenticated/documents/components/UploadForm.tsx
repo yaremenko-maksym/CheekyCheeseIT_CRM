@@ -121,14 +121,8 @@ export function UploadForm({
 
   /** One form sends one file: a second press may come before the render that closes the form. */
   const sent = useRef(false)
-  const submit = () => {
+  const submit = (file: File, category: DocumentCategory, ownerId: string) => {
     if (sent.current) return
-    // Stryker disable next-line ConditionalExpression: narrows the type; the form is drawn only with a file
-    if (!file) return
-    // Stryker disable next-line ConditionalExpression: narrows the type; the form is drawn only with a target
-    if (!category) return
-    // Stryker disable next-line ConditionalExpression: narrows the type; the form is drawn only with a target
-    if (!ownerId) return
     sent.current = true
     enqueueUpload(file.name, (onProgress) =>
       upload.mutateAsync({
@@ -148,7 +142,8 @@ export function UploadForm({
       data-testid="upload-submit"
       className={BUTTON}
       disabled={!file || (isContract && !projectId)}
-      onClick={submit}
+      // Drawn only with a target, and disabled without a file.
+      onClick={() => submit(file!, category!, ownerId!)}
     >
       <Trans>Додати</Trans>
     </Button>

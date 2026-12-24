@@ -87,7 +87,6 @@ export function DocumentsLoadFailure({
           className={cn(
             // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
             'mr-2 h-4 w-4 motion-reduce:animate-none',
-            // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
             busy && 'animate-spin',
           )}
         />
@@ -205,8 +204,8 @@ export function DocumentsEmpty({
     }
   }
 
-  // Stryker disable next-line ConditionalExpression,StringLiteral: for the types; the table has no name for `ALL`, and Lingui answers a missing message with nothing
-  const categoryName = category === 'ALL' ? null : i18n._(SECTION_MESSAGES[category])
+  // `ALL` has no name here, and Lingui gives an empty text for what it does not know.
+  const categoryName = i18n._(SECTION_MESSAGES[category as keyof typeof SECTION_MESSAGES])
   return (
     <StateBlock
       icon={SearchX}
