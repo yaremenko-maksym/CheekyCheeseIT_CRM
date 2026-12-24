@@ -6,7 +6,7 @@ import type { SessionUser } from '@crm/shared'
 import { installMatchMedia } from '@/components/shell/__tests__/shell-test-utils'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { I18nTestProvider } from '@/test/i18n'
-import { api, person, server, status } from './onboarding-server'
+import { api, later, person, server, status } from './onboarding-server'
 
 /** One step alone, for the account of the session, with the caches the wizard would have filled. */
 export function renderStep(step: (user: SessionUser) => ReactElement, user = person()) {
@@ -42,6 +42,17 @@ export function renderStep(step: (user: SessionUser) => ReactElement, user = per
     })
   return { ...view, client, show }
 }
+
+/** Another page's reads: one that is done and one on its way. A step must leave both alone. */
+export function otherReads(client: QueryClient) {
+  client.setQueryData(['other'], 1)
+  void client.fetchQuery({ queryKey: ['other-pending'], queryFn: () => later().promise })
+  return () => ({
+    refreshed: client.getQueryState(['other'])!.isInvalidated,
+    stopped: client.isFetching({ queryKey: ['other-pending'] }) === 0,
+  })
+}
+export const UNTOUCHED = { refreshed: false, stopped: false }
 
 /** Opens the contract, sees it load, and closes it again: that opens the consent. */
 export async function readContract() {

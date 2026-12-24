@@ -57,10 +57,16 @@ export function OnboardingFrame({
     <ol
       aria-label={t`Кроки онбордингу`}
       data-testid="onboarding-progress"
-      className={cn(
-        'flex',
-        phone ? 'gap-1 px-4' : desktop ? 'flex-col gap-3' : 'flex-wrap gap-x-6 gap-y-2 px-6 pt-4',
-      )}
+      className={
+        phone
+          ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            'flex gap-1 px-4'
+          : desktop
+            ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'flex flex-col gap-3'
+            : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'flex flex-wrap gap-x-6 gap-y-2 px-6 pt-4'
+      }
     >
       {steps.map(({ id, label, done: behind }, index) => (
         <li
@@ -70,6 +76,7 @@ export function OnboardingFrame({
             phone
               ? cn('h-1 flex-1 rounded-full', behind || step === id ? 'bg-primary' : 'bg-accent')
               : cn(
+                  // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                   'flex items-center gap-2.5 text-sm',
                   step === id ? 'font-semibold' : !behind && 'text-muted-foreground',
                 )
@@ -79,6 +86,7 @@ export function OnboardingFrame({
             <span
               aria-hidden
               className={cn(
+                // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[13px] tabular-nums',
                 behind
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
@@ -108,7 +116,11 @@ export function OnboardingFrame({
       data-testid="onboarding-logout"
       className={cn(
         'h-11 text-muted-foreground lg:pointer-fine:h-9',
-        desktop ? '-ml-3 self-start px-3' : '-mr-3 px-3',
+        desktop
+          ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            '-ml-3 self-start px-3'
+          : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            '-mr-3 px-3',
       )}
     >
       <LogOut aria-hidden className="mr-2 h-4 w-4" />
@@ -161,8 +173,13 @@ export function OnboardingFrame({
         <header key="chrome" className="shrink-0">
           <div
             className={cn(
+              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
               'relative flex items-center gap-3',
-              phone ? 'h-11 justify-end px-4' : 'h-16 px-6',
+              phone
+                ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                  'h-11 justify-end px-4'
+                : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                  'h-16 px-6',
             )}
           >
             {indicator}

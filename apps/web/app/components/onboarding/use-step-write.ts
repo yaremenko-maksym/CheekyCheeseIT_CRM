@@ -95,9 +95,8 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
     setChecking(true)
     try {
       // Whose status it is comes first: that of another account says nothing about this step.
-      await inTime(
-        client.refetchQueries({ queryKey: AUTH_ME, exact: true }, { throwOnError: true }),
-      )
+      await inTime(client.refetchQueries({ queryKey: AUTH_ME }, { throwOnError: true }))
+      // Stryker disable next-line OptionalChaining: equivalent, signed out takes this page away and a throw here ends in the same place
       if (client.getQueryData<SessionUser | null>(AUTH_ME)?.id !== userId) return
       await client.cancelQueries({ queryKey: ONBOARDING_STATUS })
       const status = await client.fetchQuery<OnboardingStatusDto>({

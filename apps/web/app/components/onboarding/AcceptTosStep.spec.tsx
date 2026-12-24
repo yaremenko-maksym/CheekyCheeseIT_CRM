@@ -1,6 +1,7 @@
 /** Accepting the terms: the version on the screen, by the account that read it, once. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import { API_ERROR_MESSAGES, type SessionUser } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { loadCatalog } from '@/test/i18n'
@@ -12,7 +13,14 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('sonner', () => ({ toast }))
 
 import { AcceptTosStep } from './AcceptTosStep'
-import { byId, click, FORBIDDEN, renderStep } from './__tests__/onboarding-harness'
+import {
+  byId,
+  click,
+  FORBIDDEN,
+  otherReads,
+  renderStep,
+  UNTOUCHED,
+} from './__tests__/onboarding-harness'
 import {
   api,
   asked,
@@ -182,7 +190,7 @@ describe('accepting', () => {
   })
 
   it('a version published meanwhile is shown, read and ticked before anything is sent', async () => {
-    open()
+    const others = otherReads(open().client)
     fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
     server.terms = () => terms(4)
     click('accept-tos-button')
@@ -196,9 +204,12 @@ describe('accepting', () => {
     expect(byId('accept-tos-button')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByTestId('accept-tos-error')).not.toBeInTheDocument()
     expect(api.post).not.toHaveBeenCalled()
+    expect(others()).toEqual(UNTOUCHED)
 
-    await accept()
-    expect(screen.queryByTestId('tos-changed-alert')).not.toBeInTheDocument()
+    // read and ticked again: nothing has failed, so nothing says so
+    click('accept-tos-checkbox')
+    expect(screen.queryAllByRole('alert')).toEqual([])
+    click('accept-tos-button')
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
   })
 
@@ -209,6 +220,17 @@ describe('accepting', () => {
     await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
     expect(await screen.findByTestId('tos-changed-alert')).toBeInTheDocument()
     expect(byId('accept-tos-checkbox')).not.toBeChecked()
+  })
+
+  it('looks for a new version when the connection is back', async () => {
+    open()
+    await screen.findByTestId('accept-tos-checkbox')
+    server.terms = () => terms(4)
+    act(() => {
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+    })
+    await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.'))
   })
 
   it('a version that arrives during the last look is not the one that was ticked', async () => {
