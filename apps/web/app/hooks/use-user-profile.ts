@@ -154,6 +154,8 @@ export function useArchiveUser(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
+    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
+    networkMode: 'always',
     mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
@@ -430,6 +432,8 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
   // `toastMessage` instead.
   const { t } = useLingui()
   return useMutation({
+    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
+    networkMode: 'always',
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
