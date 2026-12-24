@@ -4,7 +4,7 @@
  */
 import { createPortal } from 'react-dom'
 import { Inbox } from 'lucide-react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -163,12 +163,59 @@ describe.each(['desk', 'touch'] as const)('%s row', (layout) => {
 
 describe('approval in a row', () => {
   const draft = project('Alpha', { status: 'DRAFT', dropId: 'drop-1', dropName: 'Dmytro' })
+  const SENIOR: ProjectsViewer = { id: 'senior-anna', role: 'SENIOR' }
 
   it('the one who owes the answer gets the names and both buttons', () => {
     show('desk', draft, { id: 'senior-anna', role: 'SENIOR' })
     expect(part(draft, 'status-caption')).toHaveTextContent('Підтверджують: Dmytro, Anna Kit')
     expect(screen.getByTestId('actions')).toHaveTextContent('Alpha/Alpha')
   })
+
+  it.each([
+    [
+      'desk',
+      'the row stays',
+      () => [{ ...draft, seniorApprovalPending: false }],
+      'project-link-Alpha',
+    ],
+    [
+      'touch',
+      'the row stays',
+      () => [{ ...draft, seniorApprovalPending: false }],
+      'project-link-Alpha',
+    ],
+    ['desk', 'the row left the list', () => [project('Beta')], 'projects-heading'],
+    ['touch', 'the row left the list', () => [project('Beta')], 'projects-heading'],
+  ] as const)(
+    '%s, answered and %s: the focus goes on from there',
+    async (layout, _what, after, id) => {
+      const page = (projects: ProjectDto[]) => (
+        <>
+          <h1 id="projects-heading" tabIndex={-1}>
+            Проєкти
+          </h1>
+          {layout === 'desk' ? (
+            <ProjectsDeskTable
+              projects={projects}
+              loading={false}
+              viewer={SENIOR}
+              reasonPending={false}
+            />
+          ) : (
+            <ProjectsTouchList projects={projects} viewer={SENIOR} reasonPending={false} />
+          )}
+        </>
+      )
+      const target = () =>
+        id === 'projects-heading'
+          ? screen.getByRole('heading', { name: 'Проєкти' })
+          : screen.getByRole('link', { name: /Alpha/ })
+      const { rerender } = render(page([draft]), { wrapper: I18nTestProvider })
+      within(screen.getByTestId('actions')).getByRole('button').focus()
+      rerender(page([...after()]))
+      await waitFor(() => expect(target()).toHaveFocus())
+    },
+  )
 
   it('anyone else gets the names alone', () => {
     show('desk', draft)
