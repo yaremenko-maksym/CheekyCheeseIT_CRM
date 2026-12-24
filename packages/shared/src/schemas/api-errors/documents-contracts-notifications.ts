@@ -543,7 +543,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   INTERVIEW_PROJECT_ALREADY_EXISTS: /* i18n */ {
     id: 'api-error.INTERVIEW_PROJECT_ALREADY_EXISTS',
-    message: 'Проєкт для цього кандидата вже існує. Перевірте його дані в проєкті.',
+    message: 'Для цієї співбесіди вже є проєкт. Введені дані не збережено, перевірте їх у проєкті.',
   },
   INTERVIEW_HR_SUMMARY_FORBIDDEN: /* i18n */ {
     id: 'api-error.INTERVIEW_HR_SUMMARY_FORBIDDEN',
@@ -666,7 +666,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   INTERVIEW_JUNIOR_FORBIDDEN: "Juniors can't access interviews",
   INTERVIEW_NOT_FOUND: 'Interview not found. Refresh the page.',
   INTERVIEW_PROJECT_ALREADY_EXISTS:
-    'A project for this candidate already exists. Check its values in the project.',
+    'This interview already has a project. Your values were not saved, so check them in the project.',
   INTERVIEW_HR_SUMMARY_FORBIDDEN: 'Only HR and administrators can see the HR summary',
   INTERVIEW_DROP_FORBIDDEN: "Drops can't access interviews",
   INTERVIEW_SENIOR_ID_INVALID: "Couldn't recognize the selected senior — pick one from the list",

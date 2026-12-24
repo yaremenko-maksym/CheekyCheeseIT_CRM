@@ -649,9 +649,10 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await card.click()
         const sheet = page.getByTestId('interview-detail-sheet')
         await expect(sheet).toBeVisible({ timeout: 8_000 })
-        // His exclusive senior's card is editable: the Save button is there (a shared board's is not).
+        // His exclusive senior's card is editable: the read view offers «Редагувати» (a shared board's
+        // does not). The redesign moved Save into the edit form behind that button.
         await expect(
-          sheet.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }),
+          sheet.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }),
         ).toBeVisible()
         await page.keyboard.press('Escape')
 
@@ -721,9 +722,11 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await page.goto(`/interviews?seniorId=${shared.seniorId}`)
         await seniorsRead
         // The selector holds this senior, so `canWrite` is already read when the absences below are.
-        await expect(page.getByTestId('interviews-page').locator('select')).toHaveValue(
-          shared.seniorId,
-        )
+        await expect(
+          page
+            .getByTestId('interviews-page')
+            .getByRole('combobox', { name: assertInCatalog(uk, 'Сеньйор') }),
+        ).toHaveValue(shared.seniorId)
         const card = page.getByRole('button').filter({ hasText: shared.companyName }).first()
         await expect(card).toBeVisible({ timeout: 10_000 })
         await expect(card).not.toHaveAttribute('aria-roledescription', 'sortable')
@@ -733,8 +736,10 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await card.click()
         const sheet = page.getByTestId('interview-detail-sheet')
         await expect(sheet).toBeVisible({ timeout: 8_000 })
+        // The visible read view proves the sheet rendered, so the absence below is read from it.
+        await expect(sheet.getByRole('heading', { name: shared.companyName })).toBeVisible()
         await expect(
-          sheet.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }),
+          sheet.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }),
         ).toHaveCount(0)
         await page.keyboard.press('Escape')
       })
