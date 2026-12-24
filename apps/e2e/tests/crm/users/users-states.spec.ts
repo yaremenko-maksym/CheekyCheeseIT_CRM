@@ -5,7 +5,7 @@
 import type { Page, Route } from '@playwright/test'
 import { test, expect, USERS } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
-import { onEveryWidth } from '../../fixtures/screen-check'
+import { onEveryWidth, stickingOut } from '../../fixtures/screen-check'
 import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 
@@ -43,10 +43,13 @@ async function saveName(page: Page, how: (route: Route) => Promise<void>) {
   await page.getByTestId('user-dialog-submit').click()
 }
 
-async function create(page: Page) {
+async function create(
+  page: Page,
+  person = { email: 'daryna@example.com', name: 'Дарина Ярошенко' },
+) {
   await page.goto('/users')
   await openCreateForm(page)
-  await fillPerson(page, { email: 'daryna@example.com', name: 'Дарина Ярошенко' })
+  await fillPerson(page, person)
   await toStep(page, 3)
   await page.getByTestId('user-dialog-legal-full-name').fill('Ярошенко Дарина Іванівна')
   await page.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
@@ -116,6 +119,29 @@ test.describe('Users: states of the form', () => {
       expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThanOrEqual(1)
     })
     await expect(page.getByTestId('wizard-back-btn')).toHaveCount(0)
+  })
+
+  // DS-M-8 (PR #1857): a long value stuck out of its row on the narrowest phone.
+  test('after the create at 320: a long name and email wrap inside the result', async ({
+    asAdmin: page,
+  }) => {
+    const long = {
+      name: 'Олександра Константинопольська-Переяславська',
+      email: 'oleksandra.konstantynopolska.pereiaslavska@cheekycheese-people.example.com',
+    }
+    await page.setViewportSize({ width: 320, height: 720 })
+    await create(page, long)
+    await page.getByTestId('user-dialog-submit').click()
+    const result = page.getByTestId('user-create-result')
+    await expect(result).toBeVisible()
+    await expect(result).toContainText(long.email)
+    await expect(result).toContainText(long.name)
+    expect(await stickingOut(result)).toEqual([])
+    const box = (await result.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(320)
+    const shots = process.env['USERS_SCREENSHOTS_DIR']
+    if (shots) await page.screenshot({ path: `${shots}/create-result-long-320.png` })
   })
 })
 

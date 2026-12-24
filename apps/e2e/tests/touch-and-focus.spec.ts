@@ -2,8 +2,10 @@
  * Shared UI parts: the touch size of the small segmented toggle, the select focus ring, and where
  * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row.
  */
+import type { Locator } from '@playwright/test'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
+import { assertInCatalog, loadMessages } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 
 const TABS = [
@@ -57,6 +59,41 @@ for (const width of [320, 375, 768]) {
     }
   })
 }
+
+// DS-L-1 (PR #1857): the controls of the profile are 44 px tall for a finger, on an iPad too.
+test.describe('the profile under a finger', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  const heights = async (controls: Locator) =>
+    Promise.all((await controls.all()).map(async (one) => (await one.boundingBox())!.height))
+  const tall = async (controls: Locator) => {
+    await expect(controls.first()).toBeVisible()
+    for (const height of await heights(controls)) expect(height).toBeGreaterThanOrEqual(44)
+  }
+
+  test('the sections beside the profile, the contacts and «Скинути»', async ({ asAdmin: page }) => {
+    const uk = await loadMessages('uk')
+    await page.goto(`/profile/${USERS.senior.id}`)
+    const sections = page.getByRole('navigation', {
+      name: assertInCatalog(uk, 'Розділи профілю'),
+    })
+    await tall(sections.getByRole('button'))
+    await page.setViewportSize({ width: 375, height: 812 })
+    await tall(page.getByTestId('profile-contacts').getByRole('link'))
+    await page.goto(`/profile/${USERS.senior.id}?tab=finance`)
+    await page.getByRole('textbox', { name: assertInCatalog(uk, 'Пошук') }).fill('немає такого')
+    await tall(page.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }))
+  })
+
+  test('«Повторити» of the notification settings', async ({ asAdmin: page }) => {
+    test.slow()
+    await page.route('**/api/notifications/preferences', (route) => route.abort())
+    await page.goto('/profile?tab=notifications')
+    const failed = page.getByTestId('notification-settings-error')
+    await expect(failed).toBeVisible({ timeout: 20_000 })
+    await tall(failed.getByRole('button'))
+  })
+})
 
 test('a select shows a 2px ring for the keyboard', async ({ asAdmin: page }) => {
   await page.goto('/projects')

@@ -15,7 +15,7 @@ export interface CreatedUser {
   seniorSharePercent: number
 }
 
-/** The email may break before «@» only, never inside a word. */
+/** The email breaks before «@» first; inside a word only when a part is wider than the line. */
 function Email({ value }: { value: string }) {
   const at = value.lastIndexOf('@')
   return (

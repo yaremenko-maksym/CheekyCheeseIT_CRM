@@ -158,6 +158,15 @@ describe('FinanceSection — SENIOR', () => {
     expect(screen.getByRole('slider')).toHaveValue('40')
   })
 
+  it('a new senior has nothing to confirm yet: only the edit says when the share takes force (SP-M-4)', () => {
+    const { unmount } = render(<Harness isCreate />)
+    expect(screen.getByText('Те, що сеньйор залишає собі.')).toBeInTheDocument()
+    expect(screen.queryByText(/підтвердження сеньйора/)).toBeNull()
+    unmount()
+    render(<Harness />)
+    expect(screen.getByText(/набуде чинності після підтвердження сеньйора/)).toBeInTheDocument()
+  })
+
   it('keeps an existing senior share in create mode too (a set value is never replaced)', () => {
     render(<Harness isCreate defaults={{ seniorSharePercent: 26 }} />)
     expect(screen.getByRole('spinbutton')).toHaveValue(26)
