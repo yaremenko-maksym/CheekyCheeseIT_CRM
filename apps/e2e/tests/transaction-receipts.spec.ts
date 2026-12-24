@@ -583,9 +583,7 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
       .fill('https://drive.example.com/attach-1.pdf')
     await sheet.getByTestId('attach-receipt-sheet-submit').click()
     await expect(sheet).not.toBeVisible()
-    await expect(
-      page.getByText(assertInCatalog(uk, 'Чек прикріплено. {what}').split('.')[0]!),
-    ).toBeVisible()
+    await expect(page.getByText(/^Чек прикріплено\. Зарплата .*500/)).toBeVisible()
 
     // Second click — now a REPLACE (existing receipt) → confirm dialog gate.
     await openRowMenu(page, salaryTx.id)
@@ -603,9 +601,7 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     await expect(confirm).toBeVisible()
     await confirm.getByTestId('attach-receipt-confirm-act').click()
     await expect(confirm).not.toBeVisible()
-    await expect(
-      page.getByText(assertInCatalog(uk, 'Чек замінено. {what}').split('.')[0]!),
-    ).toBeVisible()
+    await expect(page.getByText(/^Чек замінено\. Зарплата .*500/)).toBeVisible()
   })
 
   // Note: `canAttachReceipt` allows the author on ANY non-PAID row regardless

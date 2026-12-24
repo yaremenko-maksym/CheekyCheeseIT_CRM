@@ -1016,8 +1016,13 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     await openRowMenu(seniorPage, rejectedTx.id)
     await seniorPage.getByTestId(`tx-row-edit-${rejectedTx.id}`).click()
     await expect(seniorPage.getByTestId('edit-senior-income-rejection-panel')).toBeVisible()
-    await seniorPage.getByRole('dialog').getByTestId('receipt-input-mode-url').click()
-    await seniorPage
+    // The rejected receipt is shown first; «Замінити» offers a file or a link in its place.
+    const editDialog = seniorPage.getByRole('dialog')
+    await expect(editDialog.getByTestId('current-receipt')).toBeVisible()
+    await editDialog.getByTestId('current-receipt-replace').click()
+    await expect(editDialog.getByTestId('receipt-input-file')).toBeAttached()
+    await editDialog.getByTestId('receipt-input-mode-url').click()
+    await editDialog
       .getByTestId('receipt-input-url-field')
       .fill('https://drive.google.com/new-receipt.pdf')
     await seniorPage.getByTestId('edit-senior-income-resubmit').click()

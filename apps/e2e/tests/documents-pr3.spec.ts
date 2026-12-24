@@ -168,7 +168,10 @@ test.describe('PR-3 receipt replace — AC1: SENIOR resubmit flow', () => {
     const uk = await loadMessages('uk')
     await expect(dialog.getByText(assertInCatalog(uk, 'Виправити дохід'))).toBeVisible()
 
-    // Switch to URL mode and enter new receipt URL
+    // The rejected receipt is shown first; «Замінити» offers a file or a link in its place.
+    await expect(dialog.getByTestId('current-receipt')).toBeVisible()
+    await dialog.getByTestId('current-receipt-replace').click()
+    await expect(dialog.getByTestId('receipt-input-file')).toBeAttached()
     await dialog.getByTestId('receipt-input-mode-url').click()
     const urlField = dialog.getByTestId('receipt-input-url-field')
     const submit = dialog.getByTestId('edit-senior-income-resubmit')

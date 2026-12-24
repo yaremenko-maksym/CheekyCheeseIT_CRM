@@ -138,10 +138,18 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     await expect(page).toHaveURL(/status=PENDING/)
     await page.getByRole('button', { name: 'Сортування: Сума' }).click()
     await expect(page).toHaveURL(/sort=/)
-    await toolbar.getByRole('searchbox').fill('0')
-    await expect(page).toHaveURL(/q=0/)
+    // Digits only: the router writes them as a JSON string, so a reload reads a text, not a number.
+    const NO_SUCH = '909090909090'
+    const found = page.getByText(/Нічого не знайдено/)
+    await toolbar.getByRole('searchbox').fill(NO_SUCH)
+    await expect(page).toHaveURL(new RegExp(`q=%22${NO_SUCH}%22`))
+    await expect(found.first()).toBeVisible()
     await expect(ask(page)).toHaveCount(0)
     await expect(amount(page)).toHaveValue('42,00')
+
+    await page.reload()
+    await expect(toolbar.getByRole('searchbox')).toHaveValue(NO_SUCH)
+    await expect(found.first()).toBeVisible()
   })
 
   test('with input another row and another page ask first, and a yes takes the person there', async ({

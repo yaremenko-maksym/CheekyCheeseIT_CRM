@@ -271,21 +271,21 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
     await expect(dialog.getByTestId('admin-edit-tx-date-locked-note')).toBeVisible()
     await expect(dialog.getByTestId('admin-edit-tx-date-reason')).toHaveCount(0)
 
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
     await dialog.getByTestId('admin-edit-save').click()
     await expect(dialog).toBeHidden()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).not.toHaveProperty('txDate')
+    expect(patches).toEqual([{ notes: 'Оренда сервера' }])
   })
 
   test('a notes-only save does not send txDate at all', async ({ asAdmin }) => {
     const patches = await mockEdit(asAdmin, expenseRow('tx-date-untouched'))
     const dialog = await openEdit(asAdmin)
 
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
     await dialog.getByTestId('admin-edit-save').click()
     await expect(dialog).toBeHidden()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).not.toHaveProperty('txDate')
-    expect(patches[0]).not.toHaveProperty('backdateReason')
+    // Neither `txDate` nor `backdateReason`: only what changed is sent.
+    expect(patches).toEqual([{ notes: 'Оренда сервера' }])
   })
 })
 
@@ -375,14 +375,18 @@ test.describe('Admin edit: the answer of a save is lost', () => {
     await dialog.getByLabel('Опис').fill('Оренда сервера')
     await dialog.getByTestId('admin-edit-save').click()
 
+    // Without an answer the form closes by itself and the pill keeps the question.
+    await expect(dialog).toHaveCount(0)
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'unknown')
+    await pill.click()
     const outcome = dialog.getByTestId('edit-outcome')
     await expect(outcome).toHaveAttribute('data-phase', 'unknown')
     await expect(dialog.getByTestId('admin-edit-save')).toBeDisabled()
 
     // Hiding the form does not lift the hold: the pill brings back the same question.
     await dialog.getByTestId('admin-edit-cancel').click()
-    await expect(dialog).toBeHidden()
-    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(dialog).toHaveCount(0)
     await expect(pill).toHaveAttribute('data-phase', 'unknown')
     await pill.click()
     await expect(outcome).toHaveAttribute('data-phase', 'unknown')
@@ -406,10 +410,13 @@ test.describe('Admin edit: the answer of a save is lost', () => {
     await dialog.getByLabel('Опис').fill('Оренда сервера')
     await dialog.getByTestId('admin-edit-save').click()
 
-    const outcome = dialog.getByTestId('edit-outcome')
-    await expect(outcome).toHaveAttribute('data-phase', 'unknown')
+    await expect(dialog).toHaveCount(0)
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'unknown')
     await asAdmin.clock.runFor(SERVER_LIMIT_MS + 1000)
-    await expect(outcome).toHaveAttribute('data-phase', 'check')
+    await expect(pill).toHaveAttribute('data-phase', 'check')
+    await pill.click()
+    await expect(dialog.getByTestId('edit-outcome')).toHaveAttribute('data-phase', 'check')
     await expect(dialog.getByLabel('Опис')).toHaveValue('Змінив інший партнер')
     await expect(dialog.getByTestId('edit-entered')).toContainText('Оренда сервера')
     expect(sent).toHaveLength(1)
@@ -466,6 +473,9 @@ test.describe('Admin edit: beside somebody else', () => {
     await storeEdits(asAdmin, expenseRow('e2000000-0000-4000-8000-000000000023'))
     const dialog = await openEdit(asAdmin)
     await dialog.getByLabel('Опис').fill(NOTES)
+    // The menu that opened the form fades out for 150 ms and still takes a press as one outside it;
+    // no person presses «…» again that fast.
+    await expect(asAdmin.getByRole('menu')).toHaveCount(0)
     await asAdmin
       .getByTestId(/^tx-row-menu-/)
       .first()
