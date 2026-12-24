@@ -25,6 +25,9 @@ let deviceClass: DeviceClass = 'mobile'
 let hasRoom = false
 vi.mock('@/hooks/use-device-class', () => ({
   useDeviceClass: () => deviceClass,
+}))
+vi.mock('@/hooks/use-media-query', async (orig) => ({
+  ...(await orig<object>()),
   useMediaQuery: (query: string) => query === '(min-width: 90rem)' && hasRoom,
 }))
 

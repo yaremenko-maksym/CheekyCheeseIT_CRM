@@ -8,6 +8,9 @@ const env = vi.hoisted(() => ({ device: 'mobile' as DeviceClass, fine: false }))
 vi.mock('@/hooks/use-device-class', async (original) => ({
   ...(await original<object>()),
   useDeviceClass: () => env.device,
+}))
+vi.mock('@/hooks/use-media-query', async (orig) => ({
+  ...(await orig<object>()),
   useMediaQuery: () => env.fine,
 }))
 

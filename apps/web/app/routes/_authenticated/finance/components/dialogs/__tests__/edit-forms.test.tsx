@@ -46,8 +46,11 @@ vi.mock('@/hooks/use-leave-guard', () => ({
 }))
 vi.mock('@/hooks/use-device-class', async (original) => ({
   ...(await original<typeof import('@/hooks/use-device-class')>()),
-  useMediaQuery: () => media.fine,
   useDeviceClass: () => media.device,
+}))
+vi.mock('@/hooks/use-media-query', async (orig) => ({
+  ...(await orig<object>()),
+  useMediaQuery: () => media.fine,
 }))
 vi.mock('@/lib/undo-toast', () => feedback)
 vi.mock('@/components/ui/date-picker', () => ({

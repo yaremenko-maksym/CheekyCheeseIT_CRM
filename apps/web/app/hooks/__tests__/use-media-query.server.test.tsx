@@ -1,7 +1,7 @@
 /** `useMediaQuery` on the server: no window, so every query reads false. */
 import { describe, expect, it } from 'vitest'
 import { renderToString } from 'react-dom/server'
-import { useMediaQuery } from '../use-device-class'
+import { useMediaQuery } from '../use-media-query'
 
 describe('useMediaQuery server snapshot', () => {
   it('reads false when rendered on the server', () => {

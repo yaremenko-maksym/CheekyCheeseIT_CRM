@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { useDeviceClass, useMediaQuery, type DeviceClass } from '@/hooks/use-device-class'
+import { useDeviceClass, type DeviceClass } from '@/hooks/use-device-class'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
 import { BottomSheet, type SheetDetents } from './bottom-sheet'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'

@@ -15,6 +15,9 @@ const { env, apiGet, navigate, blocker } = vi.hoisted(() => ({
 vi.mock('@/hooks/use-device-class', async (orig) => ({
   ...(await orig<object>()),
   useDeviceClass: () => env.device,
+}))
+vi.mock('@/hooks/use-media-query', async (orig) => ({
+  ...(await orig<object>()),
   useMediaQuery: () => env.wide,
 }))
 vi.mock('@/context/auth', () => ({

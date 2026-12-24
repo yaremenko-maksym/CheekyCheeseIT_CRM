@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
-import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
+import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { Button } from '@/components/ui/button'

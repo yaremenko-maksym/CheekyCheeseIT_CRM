@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { PANE_QUERY, useMediaQuery } from '../use-device-class'
+import { PANE_QUERY, useMediaQuery } from '../use-media-query'
 
 let width = 768
 const listeners = new Set<() => void>()

@@ -25,7 +25,8 @@ import { TransactionsTable } from './components/TransactionsTable'
 import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
 import { TransactionList } from './components/TransactionList'
 import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
-import { PANE_QUERY, useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
+import { useDeviceClass } from '@/hooks/use-device-class'
+import { PANE_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { TwoPane } from '@/components/ui/two-pane'
 import {
   parseFinanceSearch,

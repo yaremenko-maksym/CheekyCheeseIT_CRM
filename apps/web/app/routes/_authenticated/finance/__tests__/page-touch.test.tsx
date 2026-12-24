@@ -19,6 +19,9 @@ const { device, viewer, rows, url } = vi.hoisted(() => ({
 vi.mock('@/hooks/use-device-class', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-device-class')>()),
   useDeviceClass: () => device.current,
+}))
+vi.mock('@/hooks/use-media-query', async (orig) => ({
+  ...(await orig<object>()),
   useMediaQuery: () => device.wide,
 }))
 
