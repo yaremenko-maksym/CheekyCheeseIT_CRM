@@ -5,12 +5,14 @@ import {
 } from '../../../../packages/shared/src/schemas/contracts'
 
 /**
- * Answers `GET /onboarding/contract/pdf`: without the hash of its text nothing can be signed. As the
- * API does, it answers 400 to a request that does not name the account.
+ * Answers `GET /onboarding/contract/pdf`: without the hash of its text nothing can be signed. The
+ * API refuses a request that does not name the account, so that fails the test.
  */
 export const contractPdf = (route: Route, textHash = 'hash-1') => {
   const query = Object.fromEntries(new URL(route.request().url()).searchParams)
-  if (!contractPreviewQuerySchema.safeParse(query).success) return route.fulfill({ status: 400 })
+  expect
+    .soft(contractPreviewQuerySchema.safeParse(query).success, 'the preview names its account')
+    .toBe(true)
   return route.fulfill({
     status: 200,
     contentType: 'application/pdf',
