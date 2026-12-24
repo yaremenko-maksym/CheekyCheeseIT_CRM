@@ -4744,6 +4744,11 @@ msgstr "You're signed in as another employee — only they can accept the terms.
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "The terms have changed, so they were not accepted. Read the new version and accept it"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "The user is already archived"
 
@@ -5251,6 +5256,7 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -9220,6 +9226,10 @@ msgstr "Mid-level"
 #: apps/web/app/components/onboarding/TosUpdateBanner.tsx
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "A new version of the Terms of Service was published. <0>Read →</0>"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Не вдалося завантажити Умови використання"
+msgstr "Could not load the Terms of Service"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Хеш звільнено"

@@ -1,9 +1,9 @@
-import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Trans } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
-import { fetchOnboardingStatus } from '@/context/onboarding'
+import { fetchOnboardingStatus, onboardingStep } from '@/context/onboarding'
 import { useLogout } from '@/lib/use-logout'
 import type { OnboardingStatusDto } from '@crm/shared'
 import { BrandMark } from '@/components/brand-mark'
@@ -43,14 +43,21 @@ function OnboardingRoot() {
   }, [user, authLoading, navigate])
 
   // A step that ends takes the focused control with it: the next one, also of another account, gets
-  // the focus. The first step of a visit leaves it where the browser put it.
+  // the focus. The first step of a visit leaves it where the browser put it, and so does a status
+  // that changes while its step stays.
+  // Stryker disable next-line ObjectLiteral, BooleanLiteral: `strict` only sets the type here
+  const { step: asked } = useSearch({ strict: false })
   const card = useRef<HTMLElement>(null)
   const seenStep = useRef(false)
-  const step = user && status && `${user.id} ${status.requiresContract} ${status.requiresTos}`
+  const step = user && status && `${user.id} ${onboardingStep(status, asked)}`
   useEffect(() => {
     if (!step) return
-    // Stryker disable next-line OptionalChaining: the card is on the page whenever there is a step
-    if (seenStep.current) card.current?.focus()
+    if (seenStep.current) {
+      // Stryker disable next-line OptionalChaining: the card is on the page whenever there is a step
+      card.current?.focus()
+      // The button was at the end of a long text: the step starts under the header with the account.
+      window.scrollTo(0, 0)
+    }
     seenStep.current = true
   }, [step])
 
