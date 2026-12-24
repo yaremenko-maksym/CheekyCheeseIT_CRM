@@ -426,10 +426,6 @@ msgstr "select"
 msgid "(HR може створювати лише сеньйорів)"
 msgstr "(HR can only create seniors)"
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Некоректний URL"
-msgstr "Invalid URL"
-
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Підписаний"
 msgstr "Signed"
@@ -686,10 +682,6 @@ msgstr "Enter an expense category"
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Невідомо, чи контракт позначено готовим до підписання: {name}"
 msgstr "It's unclear whether the contract was marked ready to sign: {name}"
-
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Не вдалося зберегти профіль. Спробуйте ще раз"
-msgstr "Could not save the profile. Try again"
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Ключ зарезервовано системою"
@@ -2465,10 +2457,6 @@ msgstr "Could not copy the script. Try again, or add the bookmark on a computer.
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середній дохід / міс."
 msgstr "Average income / mo."
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Завантажте файл (PNG, JPEG, GIF, WebP, до 5 МБ) або вкажіть пряме https-посилання"
-msgstr "Upload a file (PNG, JPEG, GIF, WebP, up to 5 MB) or provide a direct https link"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Нотатки про досягнення"
@@ -5280,6 +5268,10 @@ msgstr "Your browser does not support PDF preview."
 msgid "триває"
 msgstr "in progress"
 
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Не вдалося повернути стандартний аватар"
+msgstr "Could not restore the default avatar"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 1 з 2: вибір доходів до виплати"
 msgstr "Step 1 of 2: select income entries for the payout"
@@ -5814,7 +5806,6 @@ msgid "Джерело відсотка частки: {0}"
 msgstr "Share percentage source: {0}"
 
 #: apps/web/app/components/ui/image-upload-field.tsx
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Посилання"
 msgstr "Link"
@@ -6225,10 +6216,6 @@ msgstr "HR — interview pipeline"
 msgid "Без розкладу"
 msgstr "No schedule"
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Файл {size} — максимум {limit}, виберіть менший"
-msgstr "File is {size} — the maximum is {limit}, choose a smaller one"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Транзакція знову з’явиться в загальному списку та в усіх розрахунках."
 msgstr "The transaction will reappear in the general list and in all calculations."
@@ -6362,10 +6349,6 @@ msgstr "resume"
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Новий ({newCount})"
 msgstr "New ({newCount})"
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Перетягніть зображення і скористайтеся повзунком для масштабування — кадр зберігається колом 512×512"
-msgstr "Drag the image and use the slider to zoom — the crop is saved as a 512×512 circle"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Сторінка {n}"
@@ -7478,7 +7461,6 @@ msgid "вже є сеньйор"
 msgstr "already has a senior"
 
 #: apps/web/app/hooks/use-notification-preferences.ts
-#: apps/web/app/hooks/use-user-profile.ts
 msgid "Збережено"
 msgstr "Saved"
 
@@ -8305,6 +8287,10 @@ msgstr "The invoice is out of step with the amount — it needs a manual check"
 msgid "Дохід від {0}"
 msgstr "Income from {0}"
 
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Вказати посилання"
+msgstr "Use a link"
+
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело заблоковано політикою"
 msgstr "the source is blocked by policy"
@@ -8820,10 +8806,6 @@ msgstr "We don’t know whether the drop was created"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Звільнено {date}. Причина: {reason}"
 msgstr "Released on {date}. Reason: {reason}"
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Джерело зображення"
-msgstr "Image source"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Місце роботи {n}"
@@ -9544,6 +9526,10 @@ msgstr "<0>{entityName}</0> and team “<1>{0}</1>” are a linked pair: one can
 msgid "Мідл"
 msgstr "Mid-level"
 
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Некоректне посилання"
+msgstr "Invalid link"
+
 #: apps/web/app/components/onboarding/TosUpdateBanner.tsx
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "A new version of the Terms of Service was published. <0>Read →</0>"
@@ -10059,6 +10045,7 @@ msgstr "Click to choose a file"
 msgid "Схоже, у файлі немає текстового шару (скан або картинка). Вставте текст резюме — розпізнавання спрацює так само."
 msgstr "It looks like the file has no text layer (a scan or an image). Paste the resume text — recognition will work the same way."
 
+#: apps/web/app/components/user-profile/avatar-change.ts
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
 msgstr "Profile avatar"
@@ -10258,6 +10245,10 @@ msgstr "The vacancy will disappear from every team’s queue."
 msgid "По одній нотатці в рядку"
 msgstr "One note per line"
 
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Посилання на зображення"
+msgstr "Image link"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Назва команди"
 msgstr "Team name"
@@ -10355,7 +10346,7 @@ msgstr "Saving…"
 msgid "Перевіряємо резюме…"
 msgstr "Checking the resume…"
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+#: apps/web/app/components/user-profile/avatar-change.ts
 msgid "Аватар оновлено"
 msgstr "Avatar updated"
 
@@ -10917,7 +10908,7 @@ msgstr "Could not add the password. Try again"
 msgid "Придумайте коротку URL-адресу (латиниця, цифри, дефіс)."
 msgstr "Come up with a short URL (Latin letters, digits, hyphen)."
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+#: apps/web/app/components/user-profile/avatar-change.ts
 msgid "Повернуто стандартний аватар"
 msgstr "Default avatar restored"
 
@@ -11228,6 +11219,10 @@ msgstr "Password saved"
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "код {code}"
 msgstr "code {code}"
+
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Розмір файлу: {size}. Виберіть файл до {limit}"
+msgstr "File size: {size}. Choose a file up to {limit}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
@@ -12095,6 +12090,10 @@ msgstr "Try saving the share again"
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Part of the text cannot be read from the PDF. Shorten the fields in the list or choose another template."
 
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "PNG, JPEG, GIF або WebP, до {limit}"
+msgstr "PNG, JPEG, GIF or WebP, up to {limit}"
+
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Завантажити ще раз"
 msgstr "Upload again"
@@ -12281,10 +12280,6 @@ msgstr "Tue"
 msgid "Статус відгуку кандидата {0}"
 msgstr "Application status for {0}"
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Поточний аватар"
-msgstr "Current avatar"
-
 #: apps/web/app/routes/login.tsx
 msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
 msgstr "This link doesn't work. Open the link from the latest email — if there isn't one, ask an admin to resend the invitation."
@@ -12376,10 +12371,6 @@ msgstr "Users"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Активна"
 msgstr "Active"
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Читання файлу…"
-msgstr "Reading the file…"
 
 #. placeholder {0}: obligationTxs.length
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
@@ -12661,10 +12652,6 @@ msgstr "matches"
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "по одному пункту в рядку"
 msgstr "one bullet per line"
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Не вдалося зберегти аватар"
-msgstr "Could not save the avatar"
 
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Ви маєте сплатити компанії"
@@ -14465,10 +14452,6 @@ msgstr "Can't archive yourself"
 msgid "Профіль <0>{entityName}</0> піде в архів, його буде прибрано з {0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}."
 msgstr "The profile <0>{entityName}</0> will be archived and removed from {0, plural, one {# team} other {# teams}}."
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Не вдалося очистити аватар"
-msgstr "Could not clear the avatar"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
@@ -14792,10 +14775,6 @@ msgstr "Managed from project settings."
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Сервер ще може обробляти запит. Перевірте ще раз за хвилину."
 msgstr "The server may still be processing the request. Check again in a minute."
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Спочатку виберіть область"
-msgstr "Select an area first"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Доступність збережено"
@@ -15193,10 +15172,6 @@ msgstr "Delete link {position}"
 msgid "немає заголовка розділу"
 msgstr "section heading missing"
 
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Перетягніть файл у вікно або натисніть кнопку вище"
-msgstr "Drag a file into the window or click the button above"
-
 #: apps/web/app/routes/_authenticated/routing/components/SeniorDashboard.tsx
 msgid "Проєкти, де ви сеньйор"
 msgstr "Your projects as senior"
@@ -15252,6 +15227,10 @@ msgstr "The final payout will be in USDT — converted at the NBU rate at the ti
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "порожньо"
 msgstr "empty"
+
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Читаємо файл"
+msgstr "Reading the file"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Лід"
@@ -15918,7 +15897,6 @@ msgid "Сторони"
 msgstr "Parties"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
@@ -16289,7 +16267,6 @@ msgid "Реєстрація"
 msgstr "Registration"
 
 #: apps/web/app/components/ui/image-upload-field.tsx
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Файл"
 msgstr "File"

@@ -3,13 +3,7 @@ import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import type {
-  PaymentRequisites,
-  ProjectDetailDto,
-  SetNoteDto,
-  UpdateProfileDto,
-  UserWithPermissionsResponse,
-} from '@crm/shared'
+import type { ProjectDetailDto, UserWithPermissionsResponse } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage, getAxiosStatus, hasNoAnswer } from '@/lib/axios-utils'
 import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
@@ -67,7 +61,9 @@ import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 export function seniorShareErrorMessage(err: unknown, fallback?: string): string {
   const status = getAxiosStatus(err)
   if (status === 404) {
-    return i18n._(msg`Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.`)
+    return i18n._(
+      msg`Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.`,
+    )
   }
   if (status === 409) {
     return i18n._(msg`Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.`)
@@ -91,8 +87,7 @@ export function useUser(
 ) {
   return useQuery({
     queryKey: ['user-profile', userId],
-    queryFn: () =>
-      api.get<UserWithPermissionsResponse>(`/users/${userId}`).then((r) => r.data),
+    queryFn: () => api.get<UserWithPermissionsResponse>(`/users/${userId}`).then((r) => r.data),
     enabled: enabled && !!userId,
     staleTime: 30_000,
     refetchOnMount,
@@ -102,28 +97,9 @@ export function useUser(
 export function useMe(enabled = true) {
   return useQuery({
     queryKey: ['user-profile', 'me'],
-    queryFn: () =>
-      api.get<UserWithPermissionsResponse>('/users/me').then((r) => r.data),
+    queryFn: () => api.get<UserWithPermissionsResponse>('/users/me').then((r) => r.data),
     enabled,
     staleTime: 30_000,
-  })
-}
-
-export function useUpdateMe() {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  return useMutation({
-    mutationKey: ['update-me'],
-    mutationFn: (data: UpdateProfileDto) =>
-      api.patch('/users/me', data).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
-      // Refresh /auth/me — avatar / displayName feed the global header dropdown.
-      qc.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(t`Збережено`)
-    },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося зберегти профіль. Спробуйте ще раз`)),
   })
 }
 
@@ -167,7 +143,9 @@ export function useResendPersonalEmailInvite(userId: string) {
       if (data.delivered) {
         toast.success(t`Запрошення надіслано на особистий email`)
       } else {
-        toast.error(t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`)
+        toast.error(
+          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+        )
       }
     },
     onError: (e: Error) =>
@@ -205,7 +183,9 @@ export function useChangePersonalEmail(userId: string) {
       } else if (data.delivered) {
         toast.success(t`Запрошення надіслано на особистий email`)
       } else {
-        toast.error(t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`)
+        toast.error(
+          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+        )
       }
     },
     onError: (e: Error) =>
@@ -291,7 +271,9 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
     mutationFn: () =>
       api
         .post<UserWithPermissionsResponse | ProjectDetailDto>(
-          scope === 'user' ? `/users/${id}/senior-share/approve` : `/projects/${id}/senior-share/approve`,
+          scope === 'user'
+            ? `/users/${id}/senior-share/approve`
+            : `/projects/${id}/senior-share/approve`,
         )
         .then((r) => r.data),
     onSuccess: (data) => {
@@ -344,7 +326,9 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
     // Stryker disable next-line ArrowFunction: the mutated node here is the WHOLE `mutationFn` value — `onSuccess` below takes no argument (a rejection has no confirmed percent to name), so the resolved response body is never read by anything downstream.
     mutationFn: async (reason: string) => {
       const response = await api.post<unknown>(
-        scope === 'user' ? `/users/${id}/senior-share/reject` : `/projects/${id}/senior-share/reject`,
+        scope === 'user'
+          ? `/users/${id}/senior-share/reject`
+          : `/projects/${id}/senior-share/reject`,
         { reason },
       )
       return response.data
@@ -493,7 +477,8 @@ export function useGuardedUnarchive(userId: string, opts: { name: string; isSeni
       for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
         const rows = query.state.data
         if (!Array.isArray(rows)) continue
-        const archiveOnly = (query.queryKey[1] as { archived?: string } | undefined)?.archived === 'true'
+        const archiveOnly =
+          (query.queryKey[1] as { archived?: string } | undefined)?.archived === 'true'
         qc.setQueryData(
           query.queryKey,
           archiveOnly

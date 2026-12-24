@@ -1,9 +1,8 @@
 /**
  * use-user-profile.ts — mutation-gate gap-fill (task-i18n-stage3a, Task 2).
- * `seniorShareErrorMessage`'s own default fallback and four mutation hooks
- * (`useUpdateMe`, `useUpdateMeRequisites`, `useAdminSetNote`,
- * `useUnarchiveUser`) had zero coverage on their real callbacks — component
- * tests either mock the hook module or never assert on the toast text.
+ * `seniorShareErrorMessage`'s own default fallback and `useUnarchiveUser` had zero coverage on
+ * their real callbacks — component tests either mock the hook module or never assert on the toast
+ * text.
  */
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -21,12 +20,7 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import {
-  seniorShareErrorMessage,
-  useUpdateMe,
-  useUnarchiveUser,
-  useUser,
-} from '../use-user-profile'
+import { seniorShareErrorMessage, useUnarchiveUser, useUser } from '../use-user-profile'
 
 function MutationProbe<TVariables>({
   hook,
@@ -47,7 +41,9 @@ function renderProbe<TVariables>(
   hook: () => { mutate: (variables: TVariables) => void },
   arg: TVariables,
 ) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
@@ -89,24 +85,6 @@ describe('useUser', () => {
   })
 })
 
-describe('useUpdateMe', () => {
-  it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUpdateMe(), { displayName: 'New Name' })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Збережено'))
-  })
-
-  it('error toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUpdateMe(), { displayName: 'New Name' })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти профіль. Спробуйте ще раз'),
-    )
-  })
-})
-
 describe('useUnarchiveUser', () => {
   it('isSenior=true → names both the senior and the team', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
@@ -121,9 +99,7 @@ describe('useUnarchiveUser', () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
     renderProbe(() => useUnarchiveUser('user-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
   })
 
   it('error toast', async () => {
@@ -131,7 +107,9 @@ describe('useUnarchiveUser', () => {
     renderProbe(() => useUnarchiveUser('user-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося відновити користувача. Спробуйте ще раз',
+      ),
     )
   })
 })

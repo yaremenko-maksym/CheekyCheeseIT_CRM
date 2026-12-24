@@ -41,16 +41,18 @@ vi.mock('../ProfileIdentity', () => ({
   ),
 }))
 vi.mock('../AvatarUploadDialog', () => ({
-  AvatarUploadDialog: (p: {
-    open: boolean
+  AvatarUploadDialog: ({
+    user,
+    onClose,
+  }: {
+    user: { avatarDocumentId: string | null }
     onClose: () => void
-    avatarDocumentId: string | null
   }) => (
     <button
+      type="button"
       data-testid="avatar-dialog"
-      data-open={p.open}
-      data-document={p.avatarDocumentId}
-      onClick={p.onClose}
+      data-document={user.avatarDocumentId}
+      onClick={onClose}
     />
   ),
 }))
@@ -77,18 +79,17 @@ async function settleLazy() {
 }
 
 describe('UserProfileShell — avatar dialog', () => {
-  it('mounts on the first open and stays mounted after a close', async () => {
+  it('is there only while it is open', async () => {
     render(shell('self'), { wrapper: I18nTestProvider })
     await settleLazy()
     expect(screen.queryByTestId('avatar-dialog')).toBeNull()
 
     fireEvent.click(screen.getByTestId('open-avatar'))
     const dialog = await screen.findByTestId('avatar-dialog')
-    expect(dialog).toHaveAttribute('data-open', 'true')
     expect(dialog).toHaveAttribute('data-document', 'doc-1')
 
     fireEvent.click(dialog)
-    expect(screen.getByTestId('avatar-dialog')).toHaveAttribute('data-open', 'false')
+    expect(screen.queryByTestId('avatar-dialog')).toBeNull()
   })
 
   it("is not offered on somebody else's profile", async () => {

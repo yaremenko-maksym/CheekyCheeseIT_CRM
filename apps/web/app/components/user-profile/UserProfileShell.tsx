@@ -176,8 +176,7 @@ function LoadedProfile({
   const pushed = !aside && active !== 'overview' && sections.includes('overview')
   const label = i18n._(sectionLabel(active, user.role))
 
-  /** `undefined`: never opened, so its code is not loaded yet. */
-  const [avatarOpen, setAvatarOpen] = useState<boolean>()
+  const [avatarOpen, setAvatarOpen] = useState(false)
   // Read when a section is left, never drawn.
   const dirty = useRef<Partial<Record<EditedInPlace, boolean>>>({})
   // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
@@ -305,16 +304,9 @@ function LoadedProfile({
         </section>
       </div>
 
-      {/* Loaded on the first opening, then kept: closed during a save it must still report it. */}
-      {self && avatarOpen !== undefined && (
+      {self && avatarOpen && (
         <Suspense fallback={null}>
-          <AvatarUploadDialog
-            open={avatarOpen}
-            onClose={() => setAvatarOpen(false)}
-            userId={user.id}
-            avatarDocumentId={user.avatarDocumentId ?? null}
-            avatarUrl={user.avatarUrl}
-          />
+          <AvatarUploadDialog user={user} onClose={() => setAvatarOpen(false)} />
         </Suspense>
       )}
 
