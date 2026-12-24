@@ -176,11 +176,14 @@ describe('a refresh of a profile that did load', () => {
 })
 
 describe('leaving a section with something typed', () => {
-  it('nothing typed: no question', async () => {
-    const router = await show('contract')
-    await screen.findByText('contract form')
+  it.each([
+    ['contract', 'contract form'],
+    ['resume', 'type resume'],
+  ])('nothing typed in %s: no question', async (tab, text) => {
+    const router = await show(tab)
+    await screen.findByText(text)
     act(() => void router.navigate({ to: '/profile', search: { tab: 'overview' } } as never))
-    await waitFor(() => expect(screen.queryByText('contract form')).toBeNull())
+    await waitFor(() => expect(screen.queryByText(text)).toBeNull())
     expect(question()).toBeNull()
   })
 
@@ -214,12 +217,15 @@ describe('leaving a section with something typed', () => {
     expect(question()).toBeNull()
   })
 
-  it('what was typed in a section that is closed by now asks nothing', async () => {
-    const router = await show('contract')
-    fireEvent.click(await screen.findByText('type'))
+  it.each([
+    ['contract', 'type'],
+    ['resume', 'type resume'],
+  ])('what was typed in %s, closed by now, asks nothing', async (tab, text) => {
+    const router = await show(tab)
+    fireEvent.click(await screen.findByText(text))
     press('Огляд')
     fireEvent.click(await screen.findByTestId('contract-dirty-guard-confirm'))
-    await waitFor(() => expect(screen.queryByText('contract form')).toBeNull())
+    await waitFor(() => expect(screen.queryByText(text)).toBeNull())
     act(() => void router.navigate({ to: '/' } as never))
     expect(await screen.findByText('home')).toBeInTheDocument()
   })

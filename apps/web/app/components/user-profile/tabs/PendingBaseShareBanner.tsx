@@ -19,7 +19,6 @@ import {
   useIsAnsweringShare,
   useRejectSeniorShareChange,
 } from '@/hooks/use-user-profile'
-import { cn } from '@/lib/utils'
 
 /** In the button's own padding, so neither the label nor the width moves. */
 const Spinner = () => (
@@ -79,10 +78,7 @@ export function PendingBaseShareBanner({
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           // Dimmed only when it is the other answer that runs: its own press shows the spinner.
-          className={cn(
-            'h-11 px-5 aria-disabled:cursor-default',
-            !approve.isPending && 'aria-disabled:opacity-45',
-          )}
+          className="h-11 px-5 aria-disabled:cursor-default not-aria-busy:aria-disabled:opacity-45"
           onClick={() => !answering && approve.mutate()}
           aria-disabled={answering || undefined}
           aria-busy={approve.isPending || undefined}

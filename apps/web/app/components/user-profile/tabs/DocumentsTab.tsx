@@ -36,6 +36,7 @@ export function DocumentsTab({ userId, viewer }: DocumentsTabProps) {
         <>
           {query.isError && <StaleNotice query={query} />}
           <DocumentList
+            // Stryker disable next-line ArrayDeclaration: equivalent, without data only the skeleton is drawn
             documents={query.data ?? []}
             loading={query.isLoading}
             viewer={viewer}

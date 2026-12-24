@@ -211,3 +211,16 @@ it('a failed first load is an error with a retry', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
   expect(await screen.findByText('GitHub')).toBeInTheDocument()
 })
+
+it('none stored: it says so, without an error', async () => {
+  http.get.mockResolvedValue({ data: [] })
+  render(<ProfileCredentialsSection userId="u1" />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    ),
+  })
+  expect(await screen.findByText('Немає збережених паролів')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).toBeNull()
+})

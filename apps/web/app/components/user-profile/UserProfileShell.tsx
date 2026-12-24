@@ -313,6 +313,7 @@ function LoadedProfile({
 
       <AlertDialog
         open={leaving.status === 'blocked'}
+        // Stryker disable next-line OptionalChaining: equivalent, open means blocked, and then there is one
         onOpenChange={(next) => !next && leaving.reset?.()}
       >
         <AlertDialogContent data-testid="contract-dirty-guard-dialog">
@@ -330,6 +331,7 @@ function LoadedProfile({
             </AlertDialogCancel>
             <AlertDialogAction
               className="h-11 lg:pointer-fine:h-9"
+              // Stryker disable next-line OptionalChaining: equivalent, open means blocked, and then there is one
               onClick={() => leaving.proceed?.()}
               data-testid="contract-dirty-guard-confirm"
             >

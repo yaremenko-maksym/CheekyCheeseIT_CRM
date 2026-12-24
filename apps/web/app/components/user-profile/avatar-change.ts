@@ -20,6 +20,7 @@ export function useAvatarChange(userId: string) {
 
   /** Is this still the newest change, by the same account? */
   const begin = () => {
+    // Stryker disable next-line UpdateOperator: equivalent, only the difference from the others is read
     const change = ++latest
     const session = feedbackSession()
     return () => change === latest && session === feedbackSession()
@@ -57,7 +58,6 @@ export function useAvatarChange(userId: string) {
           documentId = (await uploadDocument(input)).id
           void qc.invalidateQueries({ queryKey: ['documents'] })
         }
-        if (!isCurrent()) return
         await setAvatar(documentId, isCurrent, msg`Аватар оновлено`)
       },
       SUBJECT,
