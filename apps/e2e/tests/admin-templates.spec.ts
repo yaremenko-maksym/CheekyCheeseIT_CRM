@@ -395,7 +395,9 @@ test('a variable goes in at the cursor, and the publish is one request', async (
 
   const sent = await countPublishes(page)
   await editor.click()
-  await page.keyboard.press('ControlOrMeta+Home')
+  // The start of the text on every system: macOS has no Ctrl+Home.
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('ArrowLeft')
   await page.getByTestId('system-vars-toggle').click()
   await page.getByTestId('insert-var-role').click()
   await expect(editor).toBeFocused()
@@ -637,7 +639,9 @@ test('a phone publishes the terms with one request and returns to them', async (
   await page.getByRole('link', { name: 'Нова версія умов' }).click()
   const editor = page.getByRole('textbox', { name: 'Текст умов' })
   await editor.click()
-  await page.keyboard.press('ControlOrMeta+Home')
+  // The start of the text on every system: macOS has no Ctrl+Home.
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('ArrowLeft')
   // Letters that are shortcuts elsewhere in the CRM.
   await page.keyboard.type('c/?gd ')
   await expect(page.getByRole('dialog')).toHaveCount(0)
