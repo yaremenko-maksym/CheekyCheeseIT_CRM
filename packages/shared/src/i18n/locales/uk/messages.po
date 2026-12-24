@@ -4261,7 +4261,7 @@ msgstr "Сповіщення не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
+msgstr "Ви увійшли як інший співробітник, тому налаштування сповіщень лише для перегляду. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
