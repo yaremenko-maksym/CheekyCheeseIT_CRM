@@ -12410,6 +12410,10 @@ msgstr "Company (owner only)"
 msgid "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
 msgstr "Writing the text · Checking against the facts · Building the PDF · ATS check · Visual check"
 
+#: apps/web/app/hooks/use-document-download.ts
+msgid "Файл не завантажено. Спробуйте ще раз"
+msgstr "The file was not downloaded. Try again"
+
 #: apps/web/app/components/job-queue/PossibleDuplicates.tsx
 msgid "Уже подано: {seniors}"
 msgstr "Already submitted: {seniors}"
