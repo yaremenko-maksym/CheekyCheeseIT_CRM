@@ -189,6 +189,25 @@ export function ProjectsEmpty({
   }
 }
 
+const NOTICES = {
+  list: {
+    stale: msg`Не вдалося оновити список. Показано проєкти, завантажені раніше.`,
+    offline: msg`Немає з’єднання. Показано останні завантажені проєкти. Зміни зараз не збережуться.`,
+  },
+  project: {
+    stale: msg`Не вдалося оновити проєкт. Показано дані, завантажені раніше.`,
+    offline: msg`Немає з’єднання. Показано останні завантажені дані. Зміни зараз не збережуться.`,
+  },
+  mine: {
+    stale: msg`Не вдалося оновити проєкт. Показано дані, завантажені раніше.`,
+    offline: msg`Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні.`,
+  },
+  decisions: {
+    stale: msg`Не вдалося оновити список. Показано рішення, завантажені раніше.`,
+    offline: msg`Немає з’єднання. Показано останній список. Рішення зараз не збережуться.`,
+  },
+}
+
 /** Old data stays on the screen; this line above it says why it may be old. */
 export function ProjectsNotice({
   of = 'list',
@@ -197,12 +216,13 @@ export function ProjectsNotice({
   busy,
   onRetry,
 }: {
-  of?: 'list' | 'project' | 'mine'
+  of?: keyof typeof NOTICES
   online: boolean
   failed: boolean
   busy: boolean
   onRetry: () => void
 }) {
+  const { i18n } = useLingui()
   if (online && !failed) return null
   return (
     <div
@@ -212,13 +232,7 @@ export function ProjectsNotice({
     >
       {online ? (
         <>
-          <span className="flex-1 self-center">
-            {of === 'list' ? (
-              <Trans>Не вдалося оновити список. Показано проєкти, завантажені раніше.</Trans>
-            ) : (
-              <Trans>Не вдалося оновити проєкт. Показано дані, завантажені раніше.</Trans>
-            )}
-          </span>
+          <span className="flex-1 self-center">{i18n._(NOTICES[of].stale)}</span>
           <button
             type="button"
             aria-busy={busy || undefined}
@@ -231,19 +245,7 @@ export function ProjectsNotice({
       ) : (
         <>
           <WifiOff aria-hidden className="mt-px size-4 shrink-0 text-amber-400" />
-          {of === 'list' ? (
-            <Trans>
-              Немає з’єднання. Показано останні завантажені проєкти. Зміни зараз не збережуться.
-            </Trans>
-          ) : of === 'project' ? (
-            <Trans>
-              Немає з’єднання. Показано останні завантажені дані. Зміни зараз не збережуться.
-            </Trans>
-          ) : (
-            <Trans>
-              Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні.
-            </Trans>
-          )}
+          {i18n._(NOTICES[of].offline)}
         </>
       )}
     </div>

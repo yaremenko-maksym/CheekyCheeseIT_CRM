@@ -365,11 +365,6 @@ msgstr "Персону ще не заповнено"
 msgid "активна"
 msgstr "активна"
 
-#. placeholder {0}: item.waitingFor.join(', ')
-#: apps/web/app/components/pending/PendingItemRow.tsx
-msgid "Чекаємо: {0}"
-msgstr "Чекаємо: {0}"
-
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Відкрита"
 msgstr "Відкрита"
@@ -400,6 +395,7 @@ msgstr "Борг перед компанією"
 msgid "Увімкнути"
 msgstr "Увімкнути"
 
+#: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectConfirm.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Було"
@@ -625,6 +621,10 @@ msgstr "HR ще немає — спершу додайте HR"
 msgid "Покинути вкладку «{0}»?"
 msgstr "Покинути вкладку «{0}»?"
 
+#: apps/web/app/routes/_authenticated/pending/index.tsx
+msgid "Пропозицію вже закрито або змінено. Причину не надіслано."
+msgstr "Пропозицію вже закрито або змінено. Причину не надіслано."
+
 #: apps/web/app/routes/_authenticated/projects/components/ProjectIncomeSplit.tsx
 msgid "Дропу, {dropPercent}%"
 msgstr "Дропу, {dropPercent}%"
@@ -822,7 +822,6 @@ msgstr "Не вдалося завантажити ще"
 msgid "Розмір шрифту"
 msgstr "Розмір шрифту"
 
-#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 msgid "Відхилення…"
 msgstr "Відхилення…"
@@ -1219,6 +1218,10 @@ msgctxt "senior availability"
 msgid "Вільно"
 msgstr "Вільно"
 
+#: apps/web/app/routes/_authenticated/pending/index.tsx
+msgid "Завантаження рішень"
+msgstr "Завантаження рішень"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Перевірте хеш і спробуйте знову."
 msgstr "Перевірте хеш і спробуйте знову."
@@ -1374,6 +1377,8 @@ msgstr "Всього зароблено · за весь час"
 
 #. placeholder {0}: derivative.receiverName
 #. placeholder {0}: interview.seniorName
+#. placeholder {0}: item.seniorName
+#: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Сеньйор: {0}"
@@ -5688,6 +5693,7 @@ msgid "Податок"
 msgstr "Податок"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Не вдалося оновити проєкт. Показано дані, завантажені раніше."
 msgstr "Не вдалося оновити проєкт. Показано дані, завантажені раніше."
 
@@ -5984,6 +5990,7 @@ msgstr "Розрахунок із дропом проведено"
 msgid "Не вдалося зібрати PDF"
 msgstr "Не вдалося зібрати PDF"
 
+#: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Частка"
@@ -6093,6 +6100,10 @@ msgstr "Доступність"
 #: apps/web/app/routes/_authenticated/documents.tsx
 msgid "Документи вам не відкриті. Потрібен доступ — напишіть адміну"
 msgstr "Документи вам не відкриті. Потрібен доступ — напишіть адміну"
+
+#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
+msgid "Наприклад, помилилися з розрахунком"
+msgstr "Наприклад, помилилися з розрахунком"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Рік початку, місце роботи {position}"
@@ -6650,6 +6661,7 @@ msgstr "Підписаний контракт може переглядати л
 msgid "Підключення створено, але секрет не вдалося зберегти"
 msgstr "Підключення створено, але секрет не вдалося зберегти"
 
+#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectFormPanel.tsx
 msgid "Введене у формі буде втрачено."
 msgstr "Введене у формі буде втрачено."
@@ -7278,6 +7290,7 @@ msgstr "Немає доступних команд дропа."
 msgid "Ви винні менеджеру"
 msgstr "Ви винні менеджеру"
 
+#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectFormPanel.tsx
 msgid "Повернутися до форми"
 msgstr "Повернутися до форми"
@@ -7475,10 +7488,6 @@ msgstr "<0>{0}</0> і її сеньйор <1>{1}</1> — пов’язана п�
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перегенерувати CV і лист?"
 msgstr "Перегенерувати CV і лист?"
-
-#: apps/web/app/components/pending/PendingItemRow.tsx
-msgid "{variant, select, proposedFrom {Зараз {cur}% → запропоновано {pct}%} proposedNew {Запропоновано {pct}%} proposingFrom {Зараз {cur}% → пропонують {pct}%} proposingNew {Пропонують {pct}%} other {{pct}%}}"
-msgstr "{variant, select, proposedFrom {Зараз {cur}% → запропоновано {pct}%} proposedNew {Запропоновано {pct}%} proposingFrom {Зараз {cur}% → пропонують {pct}%} proposingNew {Пропонують {pct}%} other {{pct}%}}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 msgid "Виправити транзакцію"
@@ -7743,10 +7752,6 @@ msgstr "Командне меню"
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 msgid "— оберіть отримувача —"
 msgstr "— оберіть отримувача —"
-
-#: apps/web/app/components/pending/PendingItemRow.tsx
-msgid "Частка не прийшла із сервера. Не підтверджуйте наосліп — запитайте адміна"
-msgstr "Частка не прийшла із сервера. Не підтверджуйте наосліп — запитайте адміна"
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "чек"
@@ -8414,6 +8419,7 @@ msgstr "Це тимчасово. Спробуйте ще раз за кільк�
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
+#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/ui/bottom-sheet.tsx
 #: apps/web/app/components/ui/crm-dialog.tsx
@@ -8754,6 +8760,10 @@ msgstr "Не вдалося скопіювати. Виділіть адресу 
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Проєкти ↓"
 msgstr "Проєкти ↓"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+msgid "Не вдалося оновити список. Показано рішення, завантажені раніше."
+msgstr "Не вдалося оновити список. Показано рішення, завантажені раніше."
 
 #: apps/web/app/components/ui/share-slider.tsx
 msgid "компанії"
@@ -9459,7 +9469,6 @@ msgstr "Співбесіду збережено"
 msgid "Вплив, USD"
 msgstr "Вплив, USD"
 
-#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Підтвердження…"
@@ -9501,6 +9510,10 @@ msgstr "Підтвердження"
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
 msgstr "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
+
+#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
+msgid "Причина відмови, обов’язково"
+msgstr "Причина відмови, обов’язково"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Помилка аналізу"
@@ -10298,6 +10311,7 @@ msgid "текст стоїть не у своєму місці роботи"
 msgstr "текст стоїть не у своєму місці роботи"
 
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Чекають рішення"
 msgstr "Чекають рішення"
 
@@ -10331,6 +10345,10 @@ msgstr "Не вдалося завантажити запис."
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "Повернути значення з профілю"
 msgstr "Повернути значення з профілю"
+
+#: apps/web/app/components/pending/PendingItemRow.tsx
+msgid "Чекаємо: {waitingFor}"
+msgstr "Чекаємо: {waitingFor}"
 
 #: apps/web/app/lib/telemetry/ErrorBoundary.tsx
 msgid "Оновити сторінку"
@@ -10915,6 +10933,10 @@ msgstr "Не вдалося завантажити підключення Meetin
 msgid "Чек із Фінансів"
 msgstr "Чек із Фінансів"
 
+#: apps/web/app/routes/_authenticated/pending/index.tsx
+msgid "Рішення з’являться, щойно з’єднання повернеться."
+msgstr "Рішення з’являться, щойно з’єднання повернеться."
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Адреса посилання"
 msgstr "Адреса посилання"
@@ -10957,6 +10979,7 @@ msgstr "Поля заповнено з відкритої сторінки. Пе
 msgid "Форма містить помилки"
 msgstr "Форма містить помилки"
 
+#: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Немає з’єднання"
@@ -11723,6 +11746,7 @@ msgstr "Найнято"
 msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 msgstr "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 
+#: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectConfirm.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Стане"
@@ -12068,7 +12092,7 @@ msgstr "Частка за замовчуванням"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/pending-title-registry.ts
 msgid "pending.title.SHARE_BASE_OTHER"
-msgstr "Частка за замовчуванням — {seniorName}"
+msgstr "Частка за замовчуванням, {seniorName}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/pending-title-registry.ts
@@ -12085,7 +12109,6 @@ msgstr "Я ({name})"
 
 #. placeholder {0}: item.viewerSharePercent
 #. placeholder {1}: item.seniorName
-#: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Ваша частка: {0}% · сеньйор: {1}"
 msgstr "Ваша частка: {0}% · сеньйор: {1}"
@@ -12991,7 +13014,6 @@ msgstr "Лист"
 msgid "Логін"
 msgstr "Логін"
 
-#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
@@ -14531,10 +14553,6 @@ msgstr "Дані для контракту"
 msgid "Цей token показується лише один раз. Скопіюйте його в налаштування CRM destination у розширенні. Після заміни попередній token одразу перестає працювати."
 msgstr "Цей token показується лише один раз. Скопіюйте його в налаштування CRM destination у розширенні. Після заміни попередній token одразу перестає працювати."
 
-#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
-msgid "Наприклад: помилилися з розрахунком"
-msgstr "Наприклад: помилилися з розрахунком"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TypeSelector.tsx
 msgid "Тип операції"
 msgstr "Тип операції"
@@ -14682,6 +14700,7 @@ msgstr "Категорія витрати"
 msgid "Запис додано"
 msgstr "Запис додано"
 
+#: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectFormPanel.tsx
 msgid "Закрити без збереження?"
 msgstr "Закрити без збереження?"
@@ -15599,6 +15618,7 @@ msgstr "Виберіть тип оплати"
 msgid "Підтвердити розрахунок"
 msgstr "Підтвердити розрахунок"
 
+#: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Сервер не надіслав список. Спробуйте ще раз."
 msgstr "Сервер не надіслав список. Спробуйте ще раз."
@@ -15679,6 +15699,10 @@ msgstr "Не вдалося завантажити вакансію"
 msgid "Показано {found} з {total}"
 msgstr "Показано {found} з {total}"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+msgid "Немає з’єднання. Показано останній список. Рішення зараз не збережуться."
+msgstr "Немає з’єднання. Показано останній список. Рішення зараз не збережуться."
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Переклади (необов’язково)"
 msgstr "Переклади (необов’язково)"
@@ -15752,6 +15776,10 @@ msgstr "На незнайомому сайті виділіть текст ва�
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "До доплати"
 msgstr "До доплати"
+
+#: apps/web/app/components/pending/PendingItemRow.tsx
+msgid "Частка не прийшла із сервера. Не підтверджуйте наосліп, запитайте адміна."
+msgstr "Частка не прийшла із сервера. Не підтверджуйте наосліп, запитайте адміна."
 
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 msgid "Не вдалося повернути вакансію. Спробуйте ще раз."

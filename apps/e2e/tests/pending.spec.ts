@@ -195,11 +195,7 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     // The title is the client-rendered `pending.title.SHARE_BASE_MINE`
     // catalog entry (the server only sends titleKind + titleParams).
     await expect(shareRow).toContainText(assertInCatalog(uk, 'Частка за замовчуванням'))
-    // The row's share phrase is one ICU `select` message («Зараз N% →
-    // пропонують 31%»), so there is no single catalog string to look up —
-    // the unit tests pin all four variants × uk/en; here the proposed
-    // figure is matched inside THIS row's meta block.
-    await expect(page.getByTestId(`pending-item-meta-${senior.id}`)).toContainText(/пропонують 31%/)
+    await expect(page.getByTestId(`pending-share-change-${senior.id}`)).toContainText(/Стане\s*31%/)
 
     await page.getByTestId(`senior-share-approve-user-${senior.id}`).click()
 
@@ -221,13 +217,12 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
 
     await page.goto('/pending')
     // Row-anchored: the person's name is in the row title («Частка за
-    // замовчуванням — {ім’я}», COPY-M-4), and the same name also appears in the
+    // замовчуванням, {ім’я}», COPY-M-4), and the same name also appears in the
     // users list this ADMIN view renders elsewhere — matching it as free
     // text is a strict-mode violation by construction.
     // (Before COPY-M-4 the name was printed twice inside this row alone:
     // as the whole title AND in the «ждём: …» meta. That duplicate is what
-    // the finding removed; the meta here is now «Сейчас X% → предложено Y%»
-    // on one line and the давность on the next.)
+    // the finding removed.)
     const row = page.getByTestId(`pending-item-row-SHARE_APPROVAL-${senior.id}`)
     await expect(row).toBeVisible()
     await expect(row).toContainText(senior.displayName)
@@ -315,8 +310,14 @@ test.describe('/pending — AC7: responsive', () => {
 
     try {
       await loginViaApi(page, senior.email)
+      const reads: string[] = []
+      page.on('request', (request) => {
+        if (/\/api\/pending(\?|$)/.test(request.url())) reads.push(request.url())
+      })
       await page.goto('/pending')
       await expect(page.getByTestId(`pending-item-row-PROJECT_APPROVAL-${projectId}`)).toBeVisible()
+      // The badge of the shell and the page share one request.
+      expect(reads).toHaveLength(1)
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
@@ -336,6 +337,7 @@ test.describe('/pending — AC7: responsive', () => {
           `row right edge past viewport at ${width}px`,
         ).toBeLessThanOrEqual(width + 1)
       }
+      expect(reads, 'a new width must not read the list again').toHaveLength(1)
 
       // Separate loop (not a branch inside the one above — playwright/no-
       // conditional-expect forbids expect() under an if): touch-target

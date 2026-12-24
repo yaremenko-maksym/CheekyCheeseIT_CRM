@@ -33,7 +33,7 @@ export const PENDING_TITLE_MESSAGES = {
   },
   SHARE_BASE_OTHER: /* i18n */ {
     id: 'pending.title.SHARE_BASE_OTHER',
-    message: 'Частка за замовчуванням — {seniorName}',
+    message: 'Частка за замовчуванням, {seniorName}',
   },
   PROJECT_APPROVAL: /* i18n */ {
     id: 'pending.title.PROJECT_APPROVAL',

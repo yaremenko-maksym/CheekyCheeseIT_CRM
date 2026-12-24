@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -13,6 +13,7 @@ import type {
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { extractBackendMessage, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { assertOnline, writeErrorMessage } from '@/lib/write-errors'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -79,7 +80,7 @@ export function seniorShareErrorMessage(err: unknown, fallback?: string): string
   // fix-round 1 (COPY-M-2): identical to `api-error.GENERIC` in both
   // languages — this branch fires exactly when the server explained
   // nothing (no code, no message), the same situation GENERIC covers.
-  return getApiErrorMessage(err, fallback ?? i18n._(msg`Не вдалося виконати дію. Спробуйте ще раз`))
+  return writeErrorMessage(err, fallback ?? i18n._(msg`Не вдалося виконати дію. Спробуйте ще раз`))
 }
 
 export function useUser(userId: string | undefined, enabled = true) {
@@ -285,6 +286,14 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
+// Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
+export const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
+
+/** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
+export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
+  return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
+}
+
 /**
  * task-pending-share (position 5, design spec §4.3), generalized by
  * task-pending-screen addendum item 2 (2026-09-07) to cover BOTH the
@@ -313,12 +322,18 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
   }
   return useMutation({
     // Stryker disable next-line ArrowFunction: `.then((r) => r.data)`'s resolved value IS consumed now (onSuccess reads the confirmed percent for the toast — task-648-fix-round-1 COPY-M-3), so this directive only needs to cover the narrower "the callback identity itself" mutant, not "the value is never read".
-    mutationFn: () =>
-      api
-        .post<UserWithPermissionsResponse | ProjectDetailDto>(
-          scope === 'user' ? `/users/${id}/senior-share/approve` : `/projects/${id}/senior-share/approve`,
-        )
-        .then((r) => r.data),
+    mutationKey: shareAnswerKey(scope, id),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      const response = await api.post<UserWithPermissionsResponse | ProjectDetailDto>(
+        scope === 'user'
+          ? `/users/${id}/senior-share/approve`
+          : `/projects/${id}/senior-share/approve`,
+      )
+      return response.data
+    },
     onSuccess: (data) => {
       invalidate()
       const percent = confirmedPercentOf(scope, data)
@@ -367,7 +382,11 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
   }
   return useMutation({
     // Stryker disable next-line ArrowFunction: the mutated node here is the WHOLE `mutationFn` value — `onSuccess` below takes no argument (a rejection has no confirmed percent to name), so the resolved response body is never read by anything downstream.
+    mutationKey: shareAnswerKey(scope, id),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (reason: string) => {
+      assertOnline()
       const response = await api.post<unknown>(
         scope === 'user' ? `/users/${id}/senior-share/reject` : `/projects/${id}/senior-share/reject`,
         { reason },

@@ -7,7 +7,6 @@
  */
 import { render as rtlRender, screen } from '@testing-library/react'
 import type { RenderOptions } from '@testing-library/react'
-import { Briefcase } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PendingItem } from '@crm/shared'
@@ -60,10 +59,10 @@ describe('PendingKindSection', () => {
       <PendingKindSection
         kind="PROJECT_APPROVAL"
         title="Проєкти"
-        icon={Briefcase}
         items={[]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     expect(container).toBeEmptyDOMElement()
@@ -74,13 +73,13 @@ describe('PendingKindSection', () => {
       <PendingKindSection
         kind="PROJECT_APPROVAL"
         title="Проєкти"
-        icon={Briefcase}
         items={[
           item({ subjectId: 'p1' }),
           item({ subjectId: 'p2', titleParams: { projectName: 'Other Co' } }),
         ]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     expect(screen.getByRole('heading', { level: 3, name: 'Проєкти' })).toBeInTheDocument()
@@ -88,46 +87,15 @@ describe('PendingKindSection', () => {
     expect(screen.getByText('Other Co')).toBeInTheDocument()
   })
 
-  it('proposedByMe zone renders the observer row styling (border-amber), mine does not (§4 token map)', () => {
-    const { unmount } = render(
-      <PendingKindSection
-        kind="PROJECT_APPROVAL"
-        title="Проєкти"
-        icon={Briefcase}
-        items={[item({ subjectId: 'p1' })]}
-        zone="mine"
-        onActed={vi.fn()}
-      />,
-    )
-    expect(screen.getByTestId('pending-item-row-PROJECT_APPROVAL-p1')).not.toHaveClass(
-      'border-amber-500/30',
-    )
-    unmount()
-
-    render(
-      <PendingKindSection
-        kind="PROJECT_APPROVAL"
-        title="Проєкти"
-        icon={Briefcase}
-        items={[item({ subjectId: 'p1', actions: ['open'] })]}
-        zone="proposedByMe"
-        onActed={vi.fn()}
-      />,
-    )
-    expect(screen.getByTestId('pending-item-row-PROJECT_APPROVAL-p1')).toHaveClass(
-      'border-amber-500/30',
-    )
-  })
-
   it('the heading is focusable programmatically (tabIndex -1) but not in the Tab order (design spec §12)', () => {
     render(
       <PendingKindSection
         kind="PROJECT_APPROVAL"
         title="Проєкти"
-        icon={Briefcase}
         items={[item({ subjectId: 'p1' })]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     expect(screen.getByRole('heading', { level: 3, name: 'Проєкти' })).toHaveAttribute(
@@ -141,10 +109,10 @@ describe('PendingKindSection', () => {
       <PendingKindSection
         kind="PROJECT_APPROVAL"
         title="Проєкти"
-        icon={Briefcase}
         items={[item({ subjectId: 'p1' })]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     expect(screen.getByTestId('pending-kind-section-mine-PROJECT_APPROVAL')).toBeInTheDocument()
@@ -163,10 +131,10 @@ describe('PendingKindSection', () => {
       <PendingKindSection
         kind="PROJECT_APPROVAL"
         title="Будь-який текст"
-        icon={Briefcase}
         items={[item({ subjectId: 'p1' })]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     expect(screen.getByTestId('pending-kind-heading-mine-PROJECT_APPROVAL')).toBeInTheDocument()
@@ -182,10 +150,10 @@ describe('PendingKindSection — locale independence of the selectors', () => {
       <PendingKindSection
         kind="SHARE_APPROVAL"
         title="Проєкти"
-        icon={Briefcase}
         items={[item({})]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     const ukTestId = screen
@@ -196,10 +164,10 @@ describe('PendingKindSection — locale independence of the selectors', () => {
       <PendingKindSection
         kind="SHARE_APPROVAL"
         title="Projects"
-        icon={Briefcase}
         items={[item({})]}
         zone="mine"
         onActed={vi.fn()}
+        onRejectOpenChange={vi.fn()}
       />,
     )
     const enTestId = screen

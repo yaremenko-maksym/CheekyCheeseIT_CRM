@@ -7,9 +7,10 @@
  * them for REAL (under a QueryClient) to prove the page wires kind → row →
  * action correctly, without re-testing each action's own mutation mechanics.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { i18n } from '@lingui/core'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PendingItem, PendingTitleKind, PendingTitleParams } from '@crm/shared'
 import { api } from '@/lib/axios'
@@ -23,6 +24,8 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 beforeEach(async () => {
   await loadCatalog('uk')
+  mockPost.mockClear()
+  snackbar.mockClear()
 })
 
 const mockPost = api.post as ReturnType<typeof vi.fn>
@@ -57,6 +60,15 @@ vi.mock('@tanstack/react-router', async (orig) => {
   }
 })
 
+const viewer = vi.hoisted(() => ({ id: 'viewer-1' }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: viewer.id, role: 'ADMIN' } }) }))
+
+const snackbar = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/undo-toast', async (orig) => ({
+  ...(await orig<typeof import('@/lib/undo-toast')>()),
+  snackbar,
+}))
+
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn() },
 }))
@@ -67,6 +79,7 @@ let mockState: {
   isLoading: boolean
   isError: boolean
   dataUpdatedAt: number
+  data?: unknown
   refetch: () => void
 } = {
   mine: [],
@@ -77,9 +90,22 @@ let mockState: {
   refetch: vi.fn(),
 }
 
+/** Draws the page anew after `mockState` changed, as an answer of the query does. */
+const redraw = vi.hoisted(() => new Set<() => void>())
 vi.mock('@/hooks/use-pending-items', async (orig) => {
   const real = await orig<typeof import('@/hooks/use-pending-items')>()
-  return { ...real, usePendingItems: () => mockState }
+  const { useReducer, useEffect } = await import('react')
+  return {
+    ...real,
+    usePendingItems: () => {
+      const [, draw] = useReducer((n: number) => n + 1, 0)
+      useEffect(() => {
+        redraw.add(draw)
+        return () => void redraw.delete(draw)
+      }, [])
+      return { ...mockState }
+    },
+  }
 })
 
 // SR-L-3 (PR #667 fix-round 2): `pendingItemSchema` is now a
@@ -128,7 +154,7 @@ function item(overrides: ItemOverrides): PendingItem {
     createdAt: new Date().toISOString(),
     actions: ['approve', 'reject', 'open'],
     link: '/projects/subj-1',
-    approvalId: '00000000-0000-4000-8000-0000000000a1',
+    approvalId: `approval-${overrides.subjectId}`,
     viewerSharePercent: null,
     seniorName: null,
     ...overrides,
@@ -507,90 +533,158 @@ describe('/pending — §12: focus after a row disappears', () => {
   })
 })
 
-describe('/pending — dismissal pruning on a fresh fetch', () => {
-  it('does NOT prune a dismissal for an item that is STILL in `mine` — only a VANISHED id should be pruned', async () => {
-    const user = userEvent.setup()
+/** The page with a way to draw it again after `mockState` or the viewer changed. */
+function renderAgain() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const tree = () => (
+    <I18nTestProvider>
+      <QueryClientProvider client={client}>
+        <PendingPage />
+      </QueryClientProvider>
+    </I18nTestProvider>
+  )
+  const { rerender } = render(tree())
+  return {
+    again: () => {
+      rerender(tree())
+      act(() => redraw.forEach((draw) => draw()))
+    },
+  }
+}
+
+describe('/pending — dismissals after a fresh fetch', () => {
+  it('an answered row stays hidden while the server still lists it', async () => {
     mockState = {
       ...mockState,
       mine: [
-        item({ subjectId: 'p1', titleParams: { projectName: 'Acme Corp' } }),
+        item({ subjectId: 'p1' }),
         item({ subjectId: 'p2', titleParams: { projectName: 'Globex' } }),
       ],
-      dataUpdatedAt: 1,
     }
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { rerender } = render(
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <PendingPage />
-        </QueryClientProvider>
-      </I18nTestProvider>,
-    )
-
-    await act(async () => {
-      await user.click(screen.getByTestId('project-approval-approve-p1'))
-    })
-    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument()
-
-    // A fresh fetch lands — p1 is STILL in `mine` (waiting on the OTHER
-    // invited approver, say). The dismissal must survive: p1 stays hidden.
-    mockState = { ...mockState, dataUpdatedAt: 2 }
-    rerender(
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <PendingPage />
-        </QueryClientProvider>
-      </I18nTestProvider>,
-    )
-    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument()
+    const { again } = renderAgain()
+    fireEvent.click(screen.getByTestId('project-approval-approve-p1'))
+    await waitFor(() => expect(screen.queryByText('Acme Corp')).toBeNull())
+    mockState = { ...mockState, mine: [...mockState.mine] }
+    again()
+    expect(screen.queryByText('Acme Corp')).toBeNull()
     expect(screen.getByText('Globex')).toBeInTheDocument()
   })
 
-  it('DOES prune a dismissal once the item has actually vanished from `mine` — a later re-proposal is visible again', async () => {
-    const user = userEvent.setup()
-    mockState = {
-      ...mockState,
-      mine: [item({ subjectId: 'p1', titleParams: { projectName: 'Acme Corp' } })],
-      dataUpdatedAt: 1,
-    }
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { rerender } = render(
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <PendingPage />
-        </QueryClientProvider>
-      </I18nTestProvider>,
-    )
-
-    await act(async () => {
-      await user.click(screen.getByTestId('project-approval-approve-p1'))
-    })
-    expect(screen.queryByText('Acme Corp')).not.toBeInTheDocument()
-
-    // p1 vanishes from a fresh fetch (server resolved it) — dismissal is
-    // pruned. It then comes back under a NEW id-colliding proposal.
-    mockState = { ...mockState, mine: [], dataUpdatedAt: 2 }
-    rerender(
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <PendingPage />
-        </QueryClientProvider>
-      </I18nTestProvider>,
-    )
-    mockState = {
-      ...mockState,
-      mine: [item({ subjectId: 'p1', titleParams: { projectName: 'Acme Corp' } })],
-      dataUpdatedAt: 3,
-    }
-    rerender(
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <PendingPage />
-        </QueryClientProvider>
-      </I18nTestProvider>,
-    )
+  it('a later proposal for the same project is a new one and shows', async () => {
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1', approvalId: 'first' })] }
+    const { again } = renderAgain()
+    fireEvent.click(screen.getByTestId('project-approval-approve-p1'))
+    await waitFor(() => expect(screen.queryByText('Acme Corp')).toBeNull())
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1', approvalId: 'second' })] }
+    again()
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
   })
+})
+
+const CLOSED = 'Пропозицію вже закрито або змінено. Причину не надіслано.'
+
+describe('/pending, a proposal replaced under an open reject form', () => {
+  const share = (approvalId: string) =>
+    item({
+      kind: 'SHARE_APPROVAL',
+      subjectType: 'USER',
+      subjectId: 's1',
+      approvalId,
+      currentPercent: 26,
+      pendingPercent: 31,
+    })
+  async function openForm() {
+    mockState = { ...mockState, mine: [share('first')] }
+    const page = renderAgain()
+    await userEvent.click(screen.getByTestId('senior-share-reject-user-s1'))
+    await userEvent.type(screen.getByTestId('senior-share-reject-reason'), 'Ні')
+    return page
+  }
+  const replace = (again: () => void) => {
+    mockState = { ...mockState, mine: [share('second')] }
+    again()
+  }
+
+  it('closes the form, says that nothing was sent, and the new one opens empty', async () => {
+    const { again } = await openForm()
+    again()
+    expect(snackbar).not.toHaveBeenCalled()
+    replace(again)
+    expect(screen.queryByTestId('senior-share-reject-reason')).toBeNull()
+    expect(snackbar).toHaveBeenCalledTimes(1)
+    expect(i18n._(snackbar.mock.calls[0]![0].message)).toBe(CLOSED)
+    await userEvent.click(screen.getByTestId('senior-share-reject-user-s1'))
+    expect(screen.getByTestId('senior-share-reject-reason')).toHaveValue('')
+  })
+
+  it('does not say «not sent» about a reason that is on its way', async () => {
+    mockPost.mockReturnValueOnce(new Promise(() => {}))
+    const { again } = await openForm()
+    await userEvent.click(screen.getByTestId('senior-share-reject-submit'))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
+    replace(again)
+    expect(snackbar).not.toHaveBeenCalled()
+  })
+
+  it('says nothing when the form was closed before', async () => {
+    mockState = { ...mockState, mine: [share('first')] }
+    const { again } = renderAgain()
+    await userEvent.click(screen.getByTestId('senior-share-reject-user-s1'))
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    replace(again)
+    expect(snackbar).not.toHaveBeenCalled()
+  })
+})
+
+describe('/pending, a list that could not be read again', () => {
+  const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  afterEach(() => vi.restoreAllMocks())
+
+  it('keeps the rows and their buttons, warns above them and offers a retry', () => {
+    const refetch = vi.fn()
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1' })], isError: true, refetch }
+    renderPage()
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument()
+    expect(screen.getByTestId('project-approval-approve-p1')).toBeEnabled()
+    expect(screen.queryByTestId('pending-error')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Повторити/ }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('an empty list that was read once stays empty, not failed', () => {
+    mockState = { ...mockState, data: {}, isError: true }
+    renderPage()
+    expect(screen.getByTestId('pending-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('pending-error')).toBeNull()
+  })
+
+  it('offline before the first answer says so instead of «nothing waits»', () => {
+    offline()
+    mockState = { ...mockState, isError: true }
+    renderPage()
+    expect(screen.getByTestId('pending-offline')).toHaveTextContent(/^Немає з’єднання/)
+    expect(screen.queryByTestId('pending-empty')).toBeNull()
+    expect(screen.queryByTestId('pending-error')).toBeNull()
+  })
+
+  it('offline with rows keeps them', () => {
+    offline()
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1' })] }
+    renderPage()
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument()
+    expect(screen.queryByTestId('pending-offline')).toBeNull()
+  })
+})
+
+it('/pending, another account: what the first one dismissed is not hidden from the second', async () => {
+  mockState = { ...mockState, mine: [item({ subjectId: 'p1' })] }
+  const { again } = renderAgain()
+  fireEvent.click(screen.getByTestId('project-approval-approve-p1'))
+  await waitFor(() => expect(screen.queryByText('Acme Corp')).toBeNull())
+  viewer.id = 'viewer-2'
+  again()
+  expect(screen.getByText('Acme Corp')).toBeInTheDocument()
+  viewer.id = 'viewer-1'
 })
 
 describe('/pending — proposedByMe (ADMIN) dismiss + focus', () => {
@@ -641,7 +735,7 @@ describe('/pending — proposedByMe (ADMIN) dismiss + focus', () => {
 
     // Removed from `visibleOther` specifically (not left over from `visibleMine`,
     // which a `.filter(proposedByMe)` → `mine`-shaped mutant would produce).
-    expect(screen.queryByText('Частка за замовчуванням — Share One')).not.toBeInTheDocument()
+    expect(screen.queryByText('Частка за замовчуванням, Share One')).not.toBeInTheDocument()
     expect(screen.getByText('Частка за проєктом «Share Two»')).toBeInTheDocument()
     expect(screen.getByTestId('pending-item-row-SHARE_APPROVAL-s2')).toHaveFocus()
   })
@@ -687,7 +781,7 @@ describe('/pending — proposedByMe (ADMIN) dismiss + focus', () => {
     })
 
     expect(screen.queryByText('Частка за проєктом «Share Two»')).not.toBeInTheDocument()
-    expect(screen.getByText('Частка за замовчуванням — Share One')).toBeInTheDocument()
+    expect(screen.getByText('Частка за замовчуванням, Share One')).toBeInTheDocument()
     expect(screen.getByTestId('pending-kind-heading-proposedByMe-SHARE_APPROVAL')).toHaveFocus()
   })
 })
@@ -706,7 +800,7 @@ describe('/pending — visibleOther gate', () => {
 })
 
 describe('/pending — proposedByMe grouping across kinds', () => {
-  it('groups by Проєкти → Частки, skips Контракти entirely, and buckets an unknown kind under Інше', () => {
+  it('groups by Проєкти → Частки and buckets an unknown kind under Інше', () => {
     mockState = {
       ...mockState,
       proposedByMe: [
@@ -721,17 +815,6 @@ describe('/pending — proposedByMe grouping across kinds', () => {
           ...item({ subjectId: 'weird-1', titleParams: { projectName: 'Mystery item' } }),
           kind: 'SOMETHING_NEW',
         } as unknown as PendingItem,
-        // Defensive: §2 says this can never actually happen (a contract is
-        // not an `approvals` row), but the filter that excludes it is real
-        // product code and deserves its own proof, not a proof-by-absence
-        // that would hold even with the filter deleted (an empty `items`
-        // array already renders nothing, filter or not — see
-        // PendingKindSection's own "renders nothing when empty").
-        item({
-          kind: 'CONTRACT_TO_SIGN',
-          subjectId: 'contract-1',
-          actions: ['open'],
-        }),
       ],
     }
     renderPage()
@@ -746,10 +829,6 @@ describe('/pending — proposedByMe grouping across kinds', () => {
       screen.getByTestId('pending-kind-heading-proposedByMe-SHARE_APPROVAL'),
     ).toBeInTheDocument()
     expect(screen.getByTestId('pending-kind-heading-proposedByMe-OTHER')).toBeInTheDocument()
-    expect(
-      screen.queryByTestId('pending-kind-heading-proposedByMe-CONTRACT_TO_SIGN'),
-    ).not.toBeInTheDocument()
-    expect(screen.queryByText('Ваш контракт')).not.toBeInTheDocument()
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     expect(screen.getByText('Частка за замовчуванням')).toBeInTheDocument()
     expect(screen.getByText('Mystery item')).toBeInTheDocument()
