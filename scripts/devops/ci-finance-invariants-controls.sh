@@ -166,7 +166,7 @@ SPLIT="split_shares_exceed_income"
 SETTLED="settled_exceeds_amount"
 # A second income of 100 whose linked rows sum to 120.
 inc2() { echo "INSERT INTO transactions ($COLS, created_at, deleted_at) VALUES ('$I2', 'ADMIN_INCOME', 'VALIDATED', 100.000000, 'USDT', now(), '2026-12', '$U', ${1:-now()}, ${2:-NULL});"; }
-share() { echo "INSERT INTO transactions ($COLS, source_income_transaction_id, deleted_at, settled_amount, settled_currency) VALUES ('$1', '$2', 'PENDING_PAYMENT', $3, '$4', now(), '2026-12', '$U', '$I2', ${5:-NULL}, ${6:-NULL});"; }
+share() { echo "INSERT INTO transactions ($COLS, source_income_transaction_id, deleted_at, settled_amount, settled_currency) VALUES ('$1', '$2', 'PENDING_PAYMENT', $3, '$4', now(), '2026-12', '$U', '$I2', ${5:-NULL}, ${6:-NULL}, ${7:-NULL});"; }
 exclusion "income before the cut-off" "$SPLIT" "i.created_at >= TIMESTAMPTZ '2026-12-23 19:26:00+00'" \
   "$(inc2 "TIMESTAMPTZ '2026-12-23 19:25:00+00'")
 $(share "$S4" SENIOR_PENDING_PAYOUT 120.000000 USDT)"

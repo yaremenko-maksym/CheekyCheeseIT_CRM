@@ -1235,10 +1235,12 @@ production container, database, volume or compose project.
 script `scripts/devops/check-finance-invariants.sh`, queries
 `scripts/devops/finance-invariants.sql`). Nightly (04:47 UTC) and on
 `workflow_dispatch` from `main`. It runs the query file in one read-only
-transaction on the production database and rolls it back. Each query counts
-the rows that break one invariant the code guarantees. The run log prints one
-line, `finance invariants verdict: <verdict>`, and nothing else from the
-database.
+transaction on the production database, as the built-in role
+`pg_read_all_data`, and rolls it back. Each query counts the rows that break
+one invariant the code guarantees. The run log prints one line,
+`finance invariants verdict: <verdict>`, and nothing else from the database.
+When the alert falls back to the public channel, only the verdict word is
+posted there.
 
 - **`ok`**: every invariant holds. The run is green and closes the
   `finance-invariants-red` issue.
@@ -1249,13 +1251,19 @@ database.
   reviewed one-off change, never by editing production data from this job or
   its workflow.
 - **`not_run`**: the check proved nothing (SSH failed, a timeout, the wrong
-  database, missing or incomplete output, or the query file failed its static
-  check). It is red, like `violations`. Fix the cause and re-run:
-  `gh workflow run finance-invariants-nightly.yml --ref main`.
+  database or role, no finance rows, missing or incomplete output, or the
+  query file failed its static check). It is red, like `violations`. The
+  session that owns the red signal on `main` fixes the cause and re-runs:
+  `gh workflow run finance-invariants-nightly.yml --ref main`. The owner acts
+  only when the cause is a host or key change.
+- The host key fingerprint is pinned twice: in `restore-drill.yml` and in
+  `check-finance-invariants.sh`. When the host key rotates, change both; the
+  guard test `test-check-finance-invariants.sh` fails while they differ.
 - An invariant is added or changed only together with its paired controls in
   `scripts/devops/ci-finance-invariants-controls.sh` (a clean seed gives `ok`,
-  one seeded violation gives `violations` naming only it); CI runs them on the
-  head schema.
+  one seeded violation gives `violations` naming only it, and each exclusion
+  has a seed that only that exclusion keeps out); CI runs them on the head
+  schema.
 
 ---
 
