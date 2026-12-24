@@ -84,6 +84,10 @@ SELECT 'INV|share_percent_out_of_range|' || (
 -- once a share is paid, the edit cascade floors it at what was paid, so the sum
 -- may legally pass the income. Cut-off 2026-12-23 19:26:00 UTC: the deploy that
 -- carried #1829 (a split over 100 % refused on declaration) ended at 19:25:53.
+-- Not judged: an income with a share whose amount was set by a direct admin edit
+-- (journalled AMOUNT_OR_RECEIVER_CHANGE with an amount entry on the share row).
+-- That edit is an operator's explicit figure and is not bounded by the income,
+-- so the split guarantee does not cover it.
 SELECT 'INV|split_shares_exceed_income|' || count(*) FROM (
   SELECT i.id
     FROM transactions i
@@ -96,6 +100,7 @@ SELECT 'INV|split_shares_exceed_income|' || count(*) FROM (
   HAVING bool_and(s.type IN ('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'))
      AND bool_and(s.currency = i.currency)
      AND bool_and(COALESCE(s.settled_amount, 0) = 0)
+     AND bool_and(NOT EXISTS (SELECT 1 FROM transaction_audit_log a WHERE a.target_id = s.id AND a.action = 'AMOUNT_OR_RECEIVER_CHANGE' AND a.metadata ? 'amount'))
      AND (sum(s.amount) - i.amount > 0.000001 OR min(s.amount) < 0)
 ) split_violations;
 

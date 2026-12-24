@@ -416,9 +416,12 @@ if [ "$RESULT" = "failure" ]; then
       printf '**Result:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
       printf '`not_run` means the check proved nothing tonight (connection, host key, timeout,\n'
-      printf 'wrong database, incomplete output); `violations` names each invariant and its row\n'
-      printf 'count. Neither is a pass. The check only reads, in a read-only transaction.\n'
-      printf 'On the public fallback channel only the verdict word is posted.\n\n'
+      printf 'wrong database or role, a table under row level security, no finance rows,\n'
+      printf 'incomplete output, or a query file that failed its static check). `violations`\n'
+      printf 'means at least one invariant has rows that break it. Invariant names and row\n'
+      printf 'counts appear in the result only on the private alert channel; on the public\n'
+      printf 'fallback channel only the verdict word is posted. Neither is a pass. The check\n'
+      printf 'only reads, in a read-only transaction.\n\n'
       printf '## What to do\n\n'
       printf '1. Follow `docs/runbooks/deployment.md`, section "Nightly finance invariant check".\n'
       printf '2. Never correct a violation by editing production data from the job; find the writer.\n'

@@ -260,8 +260,8 @@ assert_green "driver: pinned host key and a clean block: ok" -- drive ok "$PIN" 
 assert_green "driver: ssh pins the host key strictly" -- grep -qx 'StrictHostKeyChecking=yes' "$SSH_LOG"
 assert_green "driver: ssh never asks for a password" -- grep -qx 'BatchMode=yes' "$SSH_LOG"
 assert_green "driver: ssh stdin is exactly the sql file" -- cmp -s "$SQL" "$SSH_LOG.stdin"
-assert_green "driver: the remote psql session is read-only by default and runs as the read role" \
-  -- grep -qF "PGOPTIONS='-c default_transaction_read_only=on -c role=pg_read_all_data'" "$SSH_LOG"
+assert_green "driver: the remote psql session is read-only, runs as the read role and refuses row level security" \
+  -- grep -qF "PGOPTIONS='-c default_transaction_read_only=on -c role=pg_read_all_data -c row_security=off'" "$SSH_LOG"
 assert_green "driver: ssh reads no global known_hosts file" -- grep -qx 'GlobalKnownHostsFile=/dev/null' "$SSH_LOG"
 assert_green "driver: the remote psql stops on the first error" -- grep -qF 'ON_ERROR_STOP=1' "$SSH_LOG"
 assert_red "driver: an EXPECTED_DB of another shape is not ok" \
@@ -286,6 +286,31 @@ assert_red "driver: a broken sql file is never sent" \
   -- eval 'FI_SQL_FILE="$WS/commit.sql" drive ok "$PIN" "$WS/clean.txt" 0'
 assert_green "driver: a broken sql file is not_run before ssh" \
   -- eval 'FI_SQL_FILE="$WS/commit.sql" drive not_run "$PIN" "$WS/clean.txt" 0 "sql lint" && test ! -e "$SSH_LOG"'
+
+# Bounds nest: the remote timeout fires before the ssh timeout, and the ssh
+# timeout before the job's timeout-minutes, so each layer reports its own cause.
+# bounds_problem <check> <workflow>: prints the first problem, non-zero.
+bounds_problem() {
+  local r s j
+  r="$(sed -n 's/^REMOTE="timeout -k 10 \([0-9][0-9]*\) .*/\1/p' "$1")"
+  s="$(sed -n 's/^timeout -k 10 "${FI_SSH_TIMEOUT:-\([0-9][0-9]*\)}" ssh .*/\1/p' "$1")"
+  j="$(sed -n 's/^    timeout-minutes: \([0-9][0-9]*\)$/\1/p' "$2")"
+  { [ -n "$r" ] && [ -n "$s" ] && [ -n "$j" ]; } || { echo "a bound not found"; return 1; }
+  [ "$r" -lt "$s" ] || { echo "remote bound $r is not below ssh bound $s"; return 1; }
+  [ "$s" -lt $((j * 60)) ] || { echo "ssh bound $s is not below the job bound $((j * 60))"; return 1; }
+}
+assert_green "bounds: remote < ssh < job timeout-minutes" -- bounds_problem "$CHECK" "$WF"
+sed 's/^REMOTE="timeout -k 10 [0-9]* /REMOTE="timeout -k 10 240 /' "$CHECK" >"$WS/bounds-remote.sh"
+assert_red "bounds: a remote bound raised to the ssh bound is red" --contains "remote bound" \
+  -- bounds_problem "$WS/bounds-remote.sh" "$WF"
+sed 's/FI_SSH_TIMEOUT:-[0-9]*}" ssh/FI_SSH_TIMEOUT:-600}" ssh/' "$CHECK" >"$WS/bounds-ssh.sh"
+assert_red "bounds: an ssh bound raised to the job bound is red" --contains "ssh bound" \
+  -- bounds_problem "$WS/bounds-ssh.sh" "$WF"
+sed 's/^    timeout-minutes: [0-9]*$/    timeout-minutes: 4/' "$WF" >"$WS/bounds-job.yml"
+assert_red "bounds: a job bound lowered below the ssh bound is red" --contains "job bound" \
+  -- bounds_problem "$CHECK" "$WS/bounds-job.yml"
+grep -v '^REMOTE=' "$CHECK" >"$WS/bounds-none.sh"
+assert_red "bounds: a missing bound is red" --contains "not found" -- bounds_problem "$WS/bounds-none.sh" "$WF"
 
 # ── the workflow ─────────────────────────────────────────────────────────────
 # wf_problem <file>: prints the first problem, non-zero; silent and 0 when fine.

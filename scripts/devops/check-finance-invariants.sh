@@ -262,7 +262,9 @@ done <"$WORK/scanned"
 # PGOPTIONS makes every transaction of the session read-only as a second layer
 # under the file's own BEGIN TRANSACTION READ ONLY, and runs the session as the
 # built-in role pg_read_all_data (SELECT only, no superuser rights).
-REMOTE="timeout -k 10 150 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T -e PGOPTIONS='-c default_transaction_read_only=on -c role=pg_read_all_data' postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
+# row_security=off makes a table with row level security raise an error
+# instead of returning filtered rows, so such a run ends not_run.
+REMOTE="timeout -k 10 150 docker compose -f /opt/crm/docker-compose.prod.yml -f /opt/crm/docker-compose.ghcr.yml --env-file /opt/crm/.env.production exec -T -e PGOPTIONS='-c default_transaction_read_only=on -c role=pg_read_all_data -c row_security=off' postgres psql -X -q -At -v ON_ERROR_STOP=1 -v expected_db=${EXPECTED_DB} -U crm_user -d ${EXPECTED_DB} --no-password"
 
 set +e
 # shellcheck disable=SC2086 # SSH_EXTRA_OPTS is a test hook, split on purpose
