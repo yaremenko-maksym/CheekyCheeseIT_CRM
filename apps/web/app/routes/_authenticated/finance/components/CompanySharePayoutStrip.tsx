@@ -4,7 +4,7 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { buildAmountLabel, buildPreviewRows } from '../utils/company-share'
+import { buildAmountLabel, buildPreviewRows, payableByCurrency } from '../utils/company-share'
 
 /**
  * CompanySharePayoutStrip — quiet yellow-accent CTA strip surfacing
@@ -45,11 +45,7 @@ export function CompanySharePayoutStrip({
   )
 
   const { projectsCount, amountLabel, isMixedCurrency } = useMemo(() => {
-    const rows = buildPreviewRows(outstanding, userSeniorSharePercent)
-    const byCurrency = new Map<string, number>()
-    for (const row of rows) {
-      byCurrency.set(row.tx.currency, (byCurrency.get(row.tx.currency) ?? 0) + row.payable)
-    }
+    const byCurrency = payableByCurrency(buildPreviewRows(outstanding, userSeniorSharePercent))
     const projectIds = new Set(outstanding.map((t) => t.projectId ?? 'unassigned'))
     return {
       projectsCount: projectIds.size,

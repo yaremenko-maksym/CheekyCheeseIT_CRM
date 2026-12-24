@@ -137,6 +137,23 @@ describe('CompanySharePayoutStrip', () => {
     expect(screen.getByRole('button', { name: 'Сплатити компанії' })).toBeInTheDocument()
   })
 
+  it('shares of 0.70 and 0.105 print 0,81', () => {
+    render(
+      <CompanySharePayoutStrip
+        transactions={[
+          makeTx({ id: 's1', amount: '1.4', seniorSharePercent: 50 }),
+          makeTx({ id: 's2', amount: '0.21', seniorSharePercent: 50 }),
+        ]}
+        isLoading={false}
+        currentUserId={ME}
+        userSeniorSharePercent={26}
+        onOpen={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('0,81 USDT')
+  })
+
   it('counts distinct projects, not distinct transactions', () => {
     render(
       <CompanySharePayoutStrip

@@ -492,6 +492,25 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(total).toHaveTextContent('EUR')
   })
 
+  it('shares of 0.70 and 0.105 are 0,81 in the total and in the line of their currency', () => {
+    const half = { projectId: PROJECT_A, seniorSharePercent: 50 }
+    const small = [
+      makeTx({ id: 's1', amount: '1.4', ...half }),
+      makeTx({ id: 's2', amount: '0.21', ...half }),
+    ]
+    const text = () =>
+      screen.getByTestId('company-share-selection-total').textContent!.replace(/\s/g, ' ')
+    const { unmount } = renderModal({ validatedTxs: small })
+    expect(text()).toContain('Загальна сума1,61 USDT')
+    expect(text()).toContain('Залишається вам0,81 USDT')
+    expect(text()).toContain('Разом до сплати0,81 USDT')
+    unmount()
+    const eur = makeTx({ id: 'e1', amount: '10', currency: 'EUR', ...half })
+    renderModal({ validatedTxs: [...small, eur] })
+    expect(text()).toContain('USDT1,61 USDTРазом до сплати0,81 USDT')
+    expect(text()).toContain('EUR10,00 EURРазом до сплати5,00 EUR')
+  })
+
   it('groups projects (from different projects) as separate cards', () => {
     renderModal()
     expect(screen.getByTestId(`company-share-project-checkbox-${PROJECT_A}`)).toBeInTheDocument()

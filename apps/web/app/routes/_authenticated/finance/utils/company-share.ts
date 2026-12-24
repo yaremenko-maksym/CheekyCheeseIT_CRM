@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
-import type { TransactionDto } from '@crm/shared'
+import { MONEY_SCALE, roundShareAmount, type TransactionDto } from '@crm/shared'
 import { fmtAmount } from '../constants'
 
 /** Same non-component pattern as `constants.ts`'s `activeLocale()` — a
@@ -146,15 +146,31 @@ export function buildPreviewRows(
       tx,
       sharePercent,
       isApproximate,
-      ownShare: amount * (sharePercent / 100),
-      payable: amount * (1 - sharePercent / 100),
+      // Rounded per row, as `createPayoutRequest` rounds each income before it adds them.
+      ownShare: roundShareAmount(amount, sharePercent),
+      payable: roundShareAmount(amount, 100 - sharePercent),
     }
   })
 }
 
 /** Sum of `payable` across a set of preview rows — the "к оплате" total. */
 export function sumPayable(rows: CompanySharePreviewRow[]): number {
-  return rows.reduce((sum, r) => sum + r.payable, 0)
+  return sumMoney(rows.map((r) => r.payable))
+}
+
+/** Adds amounts of one currency in whole millionths: 0.70 and 0.105 make 0.805, not 0.80499…. */
+export function sumMoney(amounts: (string | number)[]): number {
+  return (
+    amounts.reduce<number>((sum, a) => sum + Math.round(Number(a) * MONEY_SCALE), 0) / MONEY_SCALE
+  )
+}
+
+/** The "к оплате" total of each currency, in the order the currencies first appear. */
+export function payableByCurrency(rows: CompanySharePreviewRow[]): Map<string, number> {
+  const currencies = new Set(rows.map((r) => r.tx.currency))
+  return new Map(
+    [...currencies].map((cur) => [cur, sumPayable(rows.filter((r) => r.tx.currency === cur))]),
+  )
 }
 
 // ---------------------------------------------------------------------------

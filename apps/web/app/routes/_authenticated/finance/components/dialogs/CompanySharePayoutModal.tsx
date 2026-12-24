@@ -36,6 +36,9 @@ import {
   buildPreviewRows,
   groupByProject,
   isBundledIncomeTransaction,
+  payableByCurrency,
+  sumMoney,
+  sumPayable,
   type ProjectIncomeGroup,
 } from '../../utils/company-share'
 import { useFormSession } from '../../hooks/useFormSession'
@@ -99,7 +102,7 @@ function ProjectRow({
   const selectedCount = incomeIds.filter((id) => selected.has(id)).length
   const allSelected = selectedCount === incomeIds.length
   const noneSelected = selectedCount === 0
-  const projectTotal = project.incomes.reduce((sum, income) => sum + parseFloat(income.amount), 0)
+  const projectTotal = sumMoney(project.incomes.map((income) => income.amount))
   const currency = project.incomes[0]?.currency ?? 'USDT'
 
   useEffect(() => {
@@ -312,17 +315,15 @@ export function CompanySharePayoutModal({
   const hasMixedCurrencies = selectedCurrencies.size > 1
   const batchCurrency =
     selectedCurrencies.size === 1 ? ([...selectedCurrencies][0] as string) : 'USDT'
-  const payable = previewRows.reduce((sum, r) => sum + r.payable, 0)
-  const totalOwn = previewRows.reduce((sum, r) => sum + r.ownShare, 0)
-  const totalIncome = selectedTxs.reduce((sum, tx) => sum + parseFloat(tx.amount), 0)
+  const payable = sumPayable(previewRows)
+  const totalOwn = sumMoney(previewRows.map((r) => r.ownShare))
+  const totalIncome = sumMoney(selectedTxs.map((tx) => tx.amount))
 
-  const perCurrencyBreakdown: Record<string, { income: number; payable: number }> = {}
-  for (const row of previewRows) {
-    const cur = row.tx.currency
-    perCurrencyBreakdown[cur] ??= { income: 0, payable: 0 }
-    perCurrencyBreakdown[cur]!.income += parseFloat(row.tx.amount)
-    perCurrencyBreakdown[cur]!.payable += row.payable
-  }
+  const perCurrencyBreakdown = [...payableByCurrency(previewRows)].map(([cur, total]) => ({
+    cur,
+    income: sumMoney(selectedTxs.filter((tx) => tx.currency === cur).map((tx) => tx.amount)),
+    payable: total,
+  }))
 
   function toggleTx(id: string) {
     setSelected((prev) => {
@@ -585,7 +586,7 @@ export function CompanySharePayoutModal({
                       <p className="text-xs text-muted-foreground">
                         <Trans>Розбивка за валютами:</Trans>
                       </p>
-                      {Object.entries(perCurrencyBreakdown).map(([cur, totals]) => (
+                      {perCurrencyBreakdown.map(({ cur, ...totals }) => (
                         <div key={cur} className="space-y-0.5 pl-2 border-l-2 border-border/60">
                           <div className="flex justify-between font-medium">
                             <span>{cur}</span>

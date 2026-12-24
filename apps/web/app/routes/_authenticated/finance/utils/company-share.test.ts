@@ -5,6 +5,8 @@ import {
   buildPreviewRows,
   groupByProject,
   resolveSharePercent,
+  payableByCurrency,
+  sumMoney,
   sumPayable,
 } from './company-share'
 
@@ -103,7 +105,48 @@ describe('buildPreviewRows — AC1: payable = COMPANY share, not gross income', 
     )
     // 1000*0.74 + 500*0.74 = 740 + 370 = 1110 — matches the backend's own
     // regression fixture (senior-payout-no-dup.spec.ts scenario C).
-    expect(sumPayable(rows)).toBeCloseTo(1110, 5)
+    expect(sumPayable(rows)).toBe(1110)
+  })
+
+  it('shares of 0.70 and 0.105 make 0.805: whole millionths, not floats', () => {
+    const rows = buildPreviewRows(
+      [
+        makeTx({ id: 't1', amount: '1.4', seniorSharePercent: 50 }),
+        makeTx({ id: 't2', amount: '0.21', seniorSharePercent: 50 }),
+      ],
+      26,
+    )
+    expect(sumPayable(rows)).toBe(0.805)
+    expect(sumMoney(rows.map((r) => r.ownShare))).toBe(0.805)
+    expect(sumMoney(['1.4', '0.21'])).toBe(1.61)
+  })
+
+  it('each row is rounded to millionths before the sum, as the server does', () => {
+    // 0.000001 at 50 %: half a millionth each. The server asks for 0.000002, not 0.000001.
+    const rows = buildPreviewRows(
+      ['t1', 't2'].map((id) => makeTx({ id, amount: '0.000001', seniorSharePercent: 50 })),
+      26,
+    )
+    expect(rows.map((r) => [r.payable, r.ownShare])).toEqual([
+      [0.000001, 0.000001],
+      [0.000001, 0.000001],
+    ])
+    expect(sumPayable(rows)).toBe(0.000002)
+  })
+
+  it('totals are kept apart per currency', () => {
+    const rows = buildPreviewRows(
+      [
+        makeTx({ id: 't1', amount: '1.4', currency: 'USDT', seniorSharePercent: 50 }),
+        makeTx({ id: 't2', amount: '10', currency: 'EUR', seniorSharePercent: 40 }),
+        makeTx({ id: 't3', amount: '0.21', currency: 'USDT', seniorSharePercent: 50 }),
+      ],
+      26,
+    )
+    expect([...payableByCurrency(rows)]).toEqual([
+      ['USDT', 0.805],
+      ['EUR', 6],
+    ])
   })
 })
 
