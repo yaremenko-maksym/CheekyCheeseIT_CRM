@@ -52,8 +52,12 @@ function OnboardingRoot() {
   const step = user && status && `${user.id} ${onboardingStep(status, asked)}`
   useEffect(() => {
     if (!step) return
-    // Stryker disable next-line OptionalChaining: the card is on the page whenever there is a step
-    if (seenStep.current) card.current?.focus()
+    if (seenStep.current) {
+      // Stryker disable next-line OptionalChaining: the card is on the page whenever there is a step
+      card.current?.focus()
+      // The button was at the end of a long text: the step starts under the header with the account.
+      window.scrollTo(0, 0)
+    }
     seenStep.current = true
   }, [step])
 

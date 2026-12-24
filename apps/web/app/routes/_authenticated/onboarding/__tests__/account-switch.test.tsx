@@ -239,13 +239,16 @@ it.each([
 })
 
 it('a finished step hands the focus to the next one, the first step of a visit takes none', async () => {
+  const scrollTo = vi.spyOn(window, 'scrollTo')
   await openWizard()
   await preview('anna')
   expect(document.body).toHaveFocus()
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 0)
 
   await press('confirm-checkbox', 'sign-button')
   await screen.findByTestId('accept-tos-form')
   expect(screen.getByRole('main')).toHaveFocus()
+  expect(scrollTo).toHaveBeenCalledWith(0, 0) // the top of the page, not of the card
   expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1') // no stop of its own for Tab
 })
 
