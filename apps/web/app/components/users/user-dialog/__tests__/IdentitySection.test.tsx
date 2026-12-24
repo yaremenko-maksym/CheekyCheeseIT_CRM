@@ -26,7 +26,7 @@ interface HarnessProps {
   originalEmail?: string
   email?: string
   role?: string
-  onEmailChangeIntent?: (email: string) => void
+  onEmailChangeIntent?: (email: string, next: HTMLElement | null) => void
 }
 
 function Harness({
@@ -155,7 +155,11 @@ describe('IdentitySection — role options (RBAC)', () => {
 describe('IdentitySection — email change intent (parent owns the warning)', () => {
   async function blurEmailWith(value: string, props: HarnessProps) {
     const onEmailChangeIntent = vi.fn()
-    render(<Harness {...props} onEmailChangeIntent={onEmailChangeIntent} />)
+    render(
+      <div role="dialog">
+        <Harness {...props} onEmailChangeIntent={onEmailChangeIntent} />
+      </div>,
+    )
     const input = screen.getByTestId('user-dialog-email')
     fireEvent.change(input, { target: { value } })
     fireEvent.blur(input)
@@ -167,7 +171,18 @@ describe('IdentitySection — email change intent (parent owns the warning)', ()
   it('edit mode + changed email -> onEmailChangeIntent with the trimmed new value', async () => {
     const spy = await blurEmailWith('new@example.com', {})
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(spy).toHaveBeenCalledWith('new@example.com')
+    // Nothing is named as the next control (Safari, a click on a button): the edit dialog.
+    expect(spy).toHaveBeenCalledWith('new@example.com', screen.getByRole('dialog'))
+  })
+
+  it('names the next control, and does so before the click on it can run', () => {
+    const spy = vi.fn()
+    render(<Harness onEmailChangeIntent={spy} />)
+    const next = screen.getByTestId('user-dialog-role-trigger')
+    const input = screen.getByTestId('user-dialog-email')
+    fireEvent.change(input, { target: { value: 'new@example.com' } })
+    fireEvent.blur(input, { relatedTarget: next })
+    expect(spy).toHaveBeenCalledExactlyOnceWith('new@example.com', next)
   })
 
   it('edit mode + unchanged email -> no intent', async () => {

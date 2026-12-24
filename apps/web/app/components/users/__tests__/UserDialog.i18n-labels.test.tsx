@@ -14,6 +14,7 @@
  * team-mode radios need a click to reach their second branch.
  */
 import {
+  act,
   render as rtlRender,
   screen,
   waitFor,
@@ -479,6 +480,23 @@ describe('UserDialog — email-change confirmation dialog (edit mode)', () => {
     await user.click(screen.getByTestId('email-change-confirm'))
     await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
     expect(emailInput).toHaveValue('new@example.dev')
+  })
+
+  it.each([
+    ['the control the admin was heading for', 'user-dialog-submit'],
+    ['the edit dialog when the browser names no control', null],
+  ])('gives the focus back to %s, and does not open again', async (_name, testId) => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="edit" user={seniorProfile} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+    const emailInput = screen.getByTestId('user-dialog-email')
+    await user.clear(emailInput)
+    await user.type(emailInput, 'new@example.dev')
+    const next = testId ? screen.getByTestId(testId) : null
+    act(() => (next ? next.focus() : emailInput.blur()))
+    await user.click(screen.getByTestId('email-change-confirm'))
+    await waitFor(() => expect(next ?? dialog).toHaveFocus())
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
   })
 
   it('Escape dismisses the warning without reverting the email', async () => {

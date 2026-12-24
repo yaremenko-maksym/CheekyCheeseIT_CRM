@@ -21,6 +21,8 @@ interface EmailChangeWarningDialogProps {
   onConfirm: () => void
   /** Dismiss (Esc / overlay): the parent clears the pending change only. */
   onDismiss: () => void
+  /** The warning opens in the middle of a focus move, so only the parent knows where it was going. */
+  onCloseAutoFocus?: () => void
 }
 
 /**
@@ -35,10 +37,11 @@ export function EmailChangeWarningDialog({
   onCancel,
   onConfirm,
   onDismiss,
+  onCloseAutoFocus,
 }: EmailChangeWarningDialogProps) {
   return (
     <AlertDialog open={!!pendingEmailChange} onOpenChange={(o) => !o && onDismiss()}>
-      <AlertDialogContent data-testid="email-change-warning">
+      <AlertDialogContent data-testid="email-change-warning" onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             <Trans>Змінити email?</Trans>

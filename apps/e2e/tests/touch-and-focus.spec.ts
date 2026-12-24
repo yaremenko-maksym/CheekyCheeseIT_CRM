@@ -88,6 +88,55 @@ test('the email warning hands the focus on to the field the user was heading for
   await expect(email).not.toBeFocused()
 })
 
+test('the email warning gives the focus to the edit dialog when no field was named', async ({
+  asAdmin: page,
+}) => {
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+  const email = page.getByTestId('user-dialog-email')
+  await email.fill('senior-changed@cheekycheese.dev')
+  // What Safari does for a click on a button: the focus leaves for nowhere.
+  await email.evaluate((el) => el.blur())
+  await page.getByTestId('email-change-confirm').press('Enter')
+  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
+  await expect(page.getByTestId('user-dialog')).toBeFocused()
+})
+
+test.describe('a tap straight from the changed email', () => {
+  test.use({ hasTouch: true })
+  for (const name of ['Save', 'Cancel', 'the close button'] as const) {
+    test(`on ${name} opens the warning first, and nothing is sent`, async ({ asAdmin: page }) => {
+      const writes: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'PATCH') writes.push(r.url())
+      })
+      await page.goto('/users')
+      await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+      const dialog = page.getByTestId('user-dialog')
+      const email = page.getByTestId('user-dialog-email')
+      await email.fill('senior-changed@cheekycheese.dev')
+      const button = {
+        Save: dialog.getByTestId('user-dialog-submit'),
+        Cancel: dialog.getByText('Скасувати', { exact: true }),
+        'the close button': dialog.getByTestId('dialog-close'),
+      }[name]
+      await button.tap()
+
+      const warning = page.getByTestId('email-change-warning')
+      await expect(warning).toContainText(USERS.senior.displayName)
+      await expect(warning).toContainText(USERS.senior.email)
+      await expect(warning).toContainText('senior-changed@cheekycheese.dev')
+      await expect(dialog).toBeVisible()
+      await warning.getByRole('button', { name: 'Скасувати' }).tap()
+      await expect(warning).toHaveCount(0)
+      await expect(dialog).toBeVisible()
+      await expect(email).toHaveValue(USERS.senior.email)
+      await expect(button).toBeFocused()
+      expect(writes).toEqual([])
+    })
+  }
+})
+
 test('a dialog opened from the profile menu gives focus back to the menu button on Esc', async ({
   asAdmin: page,
 }) => {
