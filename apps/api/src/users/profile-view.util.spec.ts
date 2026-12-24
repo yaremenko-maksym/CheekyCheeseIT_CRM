@@ -310,7 +310,7 @@ describe('toProfileResponse (audit §K)', () => {
 
   it('keeps exactly the response-schema keys and drops every other key', () => {
     const declared = Object.fromEntries(schemaKeys.map((k) => [k, `v-${k}`]))
-    expect(toProfileResponse({ ...declared, updatedAt: 'u', googleId: 'g' })).toEqual(declared)
+    expect(toProfileResponse({ ...declared, updatedAt: 'u', notInSchema: 'n' })).toEqual(declared)
   })
 
   it('adds no key the projection did not carry', () => {

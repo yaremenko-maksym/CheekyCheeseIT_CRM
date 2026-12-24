@@ -19,7 +19,7 @@ const JUNIOR = as('junior-1', 'JUNIOR')
 const T = 'target-1'
 const WALLET = '0x1234567890abcdef1234567890abcdef12345678'
 
-const ROW = { id: T, role: 'JUNIOR', googleId: 'g-raw', managerSharePercent: 10 }
+const ROW = { id: T, role: 'JUNIOR', notInSchema: 'row-only' }
 // The read projection; `updatedAt` is the one key it carries that the schema does not declare.
 const VIEW_USER = { id: T, displayName: 'Projected', updatedAt: new Date(0) }
 const ANSWER = { id: T, displayName: 'Projected' }

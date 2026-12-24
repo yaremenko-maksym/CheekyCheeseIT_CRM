@@ -476,7 +476,9 @@ Acceptance criteria:
 4. `PATCH /api/teams/:id` and `POST /api/teams/:id/rotate-senior` are described by
    `teamWriteResponseSchema` (the team without `members`, with `managerId`). A unit test pins the
    service's response columns to its keys; the web types both calls with it; the E2E team-write mocks
-   are served through `jsonValid(teamWriteResponseSchema)`.
+   are served through `jsonValid(teamWriteResponseSchema)`. `POST /api/teams` (no web caller) returns
+   the same columns. Team archive and unarchive answer the team read; add and remove member send no
+   body.
 5. Unit doubles cover every changed controller branch (the mutation gate does not run real-database
    specs), and a shared-schema spec covers the two new schemas.
 6. No change to who may call what, no new response fields, no visible string, no migration.
