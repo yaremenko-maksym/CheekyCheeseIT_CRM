@@ -492,6 +492,13 @@ describe('attachReceiptSchema', () => {
     expect(attachReceiptSchema.safeParse({ receiptDocumentId: UUID }).success).toBe(true)
   })
 
+  it('gives a document id in lower case, the form it is stored in', () => {
+    const id = 'abcdef00-0000-4000-aa00-00000000000f'
+    expect(attachReceiptSchema.parse({ receiptDocumentId: id.toUpperCase() })).toEqual({
+      receiptDocumentId: id,
+    })
+  })
+
   it('accepts an external url', () => {
     expect(attachReceiptSchema.safeParse({ receiptExternalUrl: EXPLORER_URL }).success).toBe(true)
   })
