@@ -220,4 +220,13 @@ describe('FundingSourceFields — cash-parties load error', () => {
     expect(await screen.findByTestId('fsf-account-admin-admin-a')).toBeInTheDocument()
     expect(screen.queryByTestId('fsf-payer-skeleton')).toBeNull()
   })
+
+  it('the payers are a named group and the chosen one is told apart', async () => {
+    getMock.mockResolvedValueOnce(ADMINS)
+    renderFields({ account: 'admin-a' })
+    const chosen = await screen.findByTestId('fsf-account-admin-admin-a')
+    expect(screen.getByRole('group', { name: 'З якого рахунку оплачено' })).toContainElement(chosen)
+    expect(chosen).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('fsf-account-admin-admin-b')).toHaveAttribute('aria-pressed', 'false')
+  })
 })

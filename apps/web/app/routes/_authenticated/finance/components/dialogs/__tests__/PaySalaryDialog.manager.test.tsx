@@ -352,6 +352,7 @@ describe('PaySalaryDialog — any other role gets no default payer', () => {
       target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
     })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-account-error')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
       'Оберіть рахунок, з якого оплачено',
     )

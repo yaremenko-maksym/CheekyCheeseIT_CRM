@@ -126,4 +126,15 @@ describe('ValidateDialog', () => {
     fireEvent.click(button(pressed))
     expect(validateTransaction).toHaveBeenCalledTimes(1)
   })
+
+  it('the reason has a name, and a refusal is announced', async () => {
+    validateTransaction.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 409 } }),
+    )
+    setup(Q[0]!)
+    const reason = screen.getByRole('textbox', { name: 'Причина відмови (у разі відмови)' })
+    fireEvent.change(reason, { target: { value: 'не той проєкт' } })
+    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
+    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement()
+  })
 })

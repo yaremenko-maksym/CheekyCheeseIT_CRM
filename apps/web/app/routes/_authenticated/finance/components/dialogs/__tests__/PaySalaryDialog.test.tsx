@@ -676,4 +676,11 @@ describe('PaySalaryDialog — notes and outcomes (mutation round 4)', () => {
     expect(await screen.findByText('Сервер відмовив')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('the notes have a name', async () => {
+    renderDialog()
+    expect(await screen.findByRole('textbox', { name: 'Примітки' })).toBe(
+      screen.getByTestId('pay-salary-notes'),
+    )
+  })
 })

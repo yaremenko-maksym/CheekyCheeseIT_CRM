@@ -388,7 +388,11 @@ export function PaySalaryDialog({
             selfPayer={selfPayer}
           />
           {accountError && !account && (
-            <p className="text-[11px] text-destructive" data-testid="pay-salary-account-error">
+            <p
+              role="alert"
+              className="text-[11px] text-destructive"
+              data-testid="pay-salary-account-error"
+            >
               {accountError}
             </p>
           )}
@@ -492,10 +496,11 @@ export function PaySalaryDialog({
           )}
 
           <div className="space-y-1">
-            <Label className="text-xs">
+            <Label htmlFor="pay-salary-notes" className="text-xs">
               <Trans>Примітки</Trans>
             </Label>
             <Textarea
+              id="pay-salary-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               // Stryker disable next-line StringLiteral: cosmetic placeholder text, not asserted by any test in this suite (the field is optional and never validated).

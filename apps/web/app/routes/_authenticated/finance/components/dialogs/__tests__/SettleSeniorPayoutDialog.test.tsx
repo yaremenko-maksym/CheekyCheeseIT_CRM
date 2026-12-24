@@ -1031,4 +1031,14 @@ describe('SettleSeniorPayoutDialog — outcomes (mutation round 4)', () => {
     expect(await screen.findByText(getApiErrorMessage(err))).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('the date has a name, and a missing account is announced', async () => {
+    renderDialog()
+    expect(await screen.findByLabelText('Дата розрахунку')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await screen.findByTestId('settle-senior-error-account')).toHaveAttribute(
+      'role',
+      'alert',
+    )
+  })
 })

@@ -270,8 +270,12 @@ export function ValidateDialog({
             {(tx.receiptDocumentId || tx.receiptExternalUrl) && <ReceiptPanel tx={tx} compact />}
 
             <div className="space-y-1">
-              <Label className="text-xs">{t`Причина відмови (у разі відмови)`}</Label>
+              <Label
+                htmlFor="validate-reason"
+                className="text-xs"
+              >{t`Причина відмови (у разі відмови)`}</Label>
               <Textarea
+                id="validate-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`Вкажіть причину у разі відмови`}
@@ -280,7 +284,11 @@ export function ValidateDialog({
               />
             </div>
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
           </CrmDialogBody>
 
           <WriteDialogFooter>

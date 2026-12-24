@@ -139,15 +139,20 @@ export function FundingSourceFields({
     <>
       {/* Account selector — з якого рахунку оплачено */}
       <div className="space-y-2" data-testid={`${testIdPrefix}-account-section`}>
-        <Label className="text-xs text-muted-foreground">
+        <Label id={`${testIdPrefix}-payers`} className="text-xs text-muted-foreground">
           <Trans>З якого рахунку оплачено</Trans>
         </Label>
-        <div className="grid grid-cols-1 gap-1.5">
+        <div
+          role="group"
+          aria-labelledby={`${testIdPrefix}-payers`}
+          className="grid grid-cols-1 gap-1.5"
+        >
           {/* Admin partners — personal accounts */}
           {payers.map((u) => (
             <button
               key={u.id}
               type="button"
+              aria-pressed={account === u.id}
               onClick={() => onSelectAccount(u.id)}
               className={cn(
                 'flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-all',

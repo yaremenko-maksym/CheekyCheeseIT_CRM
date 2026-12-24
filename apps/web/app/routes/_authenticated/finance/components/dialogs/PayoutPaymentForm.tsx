@@ -131,7 +131,7 @@ export function PayoutPaymentForm({
       )}
 
       {payoutQuery.isError && (
-        <p className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive">
           <Trans>Не вдалося завантажити дані виплати. Спробуйте пізніше.</Trans>
         </p>
       )}
@@ -721,7 +721,9 @@ export function PayoutPaymentForm({
           )}
 
           {payError && onChainStatus !== 'rejected' && (
-            <p className="text-xs text-destructive">{payError}</p>
+            <p role="alert" className="text-xs text-destructive">
+              {payError}
+            </p>
           )}
         </>
       )}
