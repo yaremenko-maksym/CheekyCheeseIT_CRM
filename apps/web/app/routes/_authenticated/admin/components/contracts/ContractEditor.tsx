@@ -17,28 +17,30 @@ import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { LoadFailed, StaleNotice } from './LoadFailed'
+import { ConflictNotice } from '../publish/ConflictNotice'
+import { LoadFailed, StaleNotice } from '../publish/LoadFailed'
+import { MarkdownText } from '../publish/MarkdownText'
+import { PreviewDialog } from '../publish/PreviewDialog'
+import { Question } from '../publish/Question'
+import { isBlank } from '../publish/use-versioned-publish'
+import { TemplateConfirm } from './TemplateConfirm'
 import { VariablesSheet } from './VariablesSheet'
-import { PreviewDialog } from './PreviewDialog'
-import { PublishConfirm } from './PublishConfirm'
-import { Question } from './Question'
-import { TemplateText } from './TemplateText'
-import { isBlank, useTemplatePublish, type TemplatePublish } from './use-template-publish'
+import { useTemplatePublish, type TemplatePublish } from './use-template-publish'
 
-const CodeEditor = lazy(() => import('./CodeEditor'))
+const CodeEditor = lazy(() => import('../publish/CodeEditor'))
 
 // Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const ACTION = 'h-11 lg:pointer-fine:h-9'
 
 /** One contract template: the source with its variables from 640 px, a reading view on a phone. */
 export function ContractEditor({ role }: { role: ContractTargetRole }) {
-  const { i18n } = useLingui()
+  const { t, i18n } = useLingui()
   const device = useDeviceClass()
   const phone = device === 'mobile'
   const roleLabel = i18n._(ROLE_LABEL_MESSAGES[role])
   const page = useTemplatePublish(role)
-  const { query, template, content, dirty, conflict, unknown, pending } = page
-  const [open, setOpen] = useState<'preview' | 'publish' | 'variables' | 'theirs' | null>(null)
+  const { query, current: template, content, dirty, conflict, unknown, pending } = page
+  const [open, setOpen] = useState<'preview' | 'publish' | 'variables' | null>(null)
   const leaving = useLeaveGuard(dirty || pending || unknown)
   const close = () => setOpen(null)
   const { pending: loading, showSkeleton } = useRoutePending(query.isLoading)
@@ -117,29 +119,12 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
 
       {query.isError && !failed ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
       {conflict ? (
-        <div
-          role="alert"
-          data-testid="template-conflict"
-          className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center"
-        >
-          <p className="min-w-0 flex-1">
-            {template ? (
-              <Trans>
-                Поки ви редагували, опубліковано версію {template.version}. Ваш текст лишився тут.
-              </Trans>
-            ) : (
-              <Trans>Поки ви редагували, шаблон змінився. Ваш текст лишився тут.</Trans>
-            )}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" className={ACTION} onClick={() => setOpen('theirs')}>
-              <Trans>Взяти нову версію</Trans>
-            </Button>
-            <Button variant="secondary" className={ACTION} onClick={page.keepMine}>
-              <Trans>Лишити мій текст</Trans>
-            </Button>
-          </div>
-        </div>
+        <ConflictNotice
+          version={template?.version}
+          gone={<Trans>Поки ви редагували, шаблон змінився. Ваш текст лишився тут.</Trans>}
+          onTheirs={page.takeTheirs}
+          onMine={page.keepMine}
+        />
       ) : null}
 
       {loading ? (
@@ -152,7 +137,10 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
           <div className="min-h-40" aria-busy="true" />
         )
       ) : failed ? (
-        <LoadFailed onRetry={() => void query.refetch()} />
+        <LoadFailed
+          title={<Trans>Не вдалося завантажити шаблони</Trans>}
+          onRetry={() => void query.refetch()}
+        />
       ) : phone ? (
         <>
           <p className="flex gap-2.5 rounded-xl border border-border bg-card p-3 text-[13px] leading-[18px]">
@@ -162,7 +150,11 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
             </Trans>
           </p>
           <div className="flex-1">
-            <TemplateText body={content.body} />
+            <MarkdownText
+              body={content.body}
+              label={t`Текст шаблону`}
+              testId="contract-template-text"
+            />
           </div>
           <div className="sticky bottom-0 z-10 -mx-4 -mb-6 flex gap-2 border-t border-border bg-background px-4 py-2">
             <Button
@@ -197,22 +189,24 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
       <PreviewDialog
         open={open === 'preview'}
         onClose={close}
-        body={content.body}
-        role={role}
-        roleLabel={roleLabel}
-      />
-      <PublishConfirm open={open === 'publish'} onClose={close} roleLabel={roleLabel} page={page} />
-      <Question
-        open={open === 'theirs'}
-        title={<Trans>Відкинути ваші зміни?</Trans>}
-        text={<Trans>Замість вашого тексту відкриється опублікована версія.</Trans>}
-        keep={<Trans>Лишити мій текст</Trans>}
-        drop={<Trans>Відкинути</Trans>}
-        onKeep={close}
-        onDrop={() => {
-          page.takeTheirs()
-          close()
+        title={<Trans>Попередній перегляд PDF: {roleLabel}</Trans>}
+        text={
+          <Trans>
+            Так виглядатиме договір у PDF. Змінні лишаються видимими: значення підставляться
+            автоматично під час підписання.
+          </Trans>
+        }
+        request={{
+          path: '/contracts/templates/preview-pdf',
+          payload: { bodyMarkdown: content.body, role },
+          filename: `contract-preview-${role}.pdf`,
         }}
+      />
+      <TemplateConfirm
+        open={open === 'publish'}
+        onClose={close}
+        roleLabel={roleLabel}
+        page={page}
       />
       <Question
         open={leaving.status === 'blocked'}

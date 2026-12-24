@@ -1,7 +1,6 @@
 import { Children, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useLingui } from '@lingui/react/macro'
 
 const TOKEN = /(\{\{[a-zA-Z0-9_]+\}\})/
 
@@ -44,13 +43,20 @@ const COMPONENTS: Components = {
   ),
 }
 
-/** The template as a reader sees it, with every variable marked. The phone's view of the text. */
-export function TemplateText({ body }: { body: string }) {
-  const { t } = useLingui()
+/** The document as a reader sees it, with every template variable marked. */
+export function MarkdownText({
+  body,
+  label,
+  testId,
+}: {
+  body: string
+  label: string
+  testId: string
+}) {
   return (
     <article
-      aria-label={t`Текст шаблону`}
-      data-testid="contract-template-text"
+      aria-label={label}
+      data-testid={testId}
       className="prose prose-sm dark:prose-invert max-w-none [overflow-wrap:anywhere] text-base"
     >
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>

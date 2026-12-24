@@ -5,19 +5,19 @@ import { oneDark } from '@codemirror/theme-one-dark'
 
 const LANGUAGE = markdown()
 
-/** The template's markdown source. A chunk of its own: heavy, and never loaded on a phone. */
+/** The markdown source of a document. A chunk of its own: heavy, and only an editor needs it. */
 export default function CodeEditor({
   value,
   onChange,
   label,
   viewRef,
-  tokens,
+  tokens = [],
 }: {
   value: string
   onChange: (value: string) => void
   label: string
-  viewRef: RefObject<EditorView | null>
-  tokens: Extension
+  viewRef?: RefObject<EditorView | null>
+  tokens?: Extension
 }) {
   return (
     <CodeMirror
@@ -31,7 +31,7 @@ export default function CodeEditor({
         EditorView.contentAttributes.of({ 'aria-label': label }),
       ]}
       onCreateEditor={(view) => {
-        viewRef.current = view
+        if (viewRef) viewRef.current = view
       }}
       basicSetup={{
         lineNumbers: true,
@@ -56,7 +56,7 @@ export default function CodeEditor({
       height="100%"
       className="h-full"
       style={{ fontSize: '13px' }}
-      data-testid="contract-editor-codemirror"
+      data-testid="markdown-editor"
     />
   )
 }

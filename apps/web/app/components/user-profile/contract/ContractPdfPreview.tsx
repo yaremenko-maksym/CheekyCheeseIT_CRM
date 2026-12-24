@@ -58,8 +58,7 @@ export function ContractPdfPreview({ userId, isDirty, className }: ContractPdfPr
         setIsDownloading(false)
       }
     },
-    // MUT-1 (fix-round B, PR #717 CR-M-1) — same reasoning as
-    // `TosPdfPreview.tsx`'s `[i18n]` comment: `t` (from `useLingui()`)
+    // MUT-1 (fix-round B, PR #717 CR-M-1): `t` (from `useLingui()`)
     // resolves through the SAME `i18n` singleton (`@/lib/i18n`'s `i18n`,
     // mutated in place by `activateLocale`, never reconstructed) — a
     // locale switch changes what `t` PRODUCES, not the closure's own
@@ -108,8 +107,7 @@ export function ContractPdfPreview({ userId, isDirty, className }: ContractPdfPr
       }
     },
     // MUT-1 (fix-round B, PR #717 CR-M-1) — same reasoning as the comment on
-    // `downloadPdf`'s deps above (and `TosPdfPreview.tsx`'s `[i18n]`
-    // comment): `t` resolves through the stable `i18n` singleton, so a
+    // `downloadPdf`'s deps above: `t` resolves through the stable `i18n` singleton, so a
     // locale switch changes what `t` PRODUCES, not this closure's own
     // reference identity.
     // Stryker disable next-line ArrayDeclaration: t resolves through the stable i18n singleton, see comment above

@@ -21,6 +21,7 @@ import {
   contractTemplateSchema,
   createContractTemplateSchema,
 } from '../../../packages/shared/src/schemas/contracts'
+import { tosVersionSchema } from '../../../packages/shared/src/schemas/tos'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -48,7 +49,8 @@ const ALL_CONTRACT_TEMPLATES = [
 ]
 
 const TOS_VERSION = {
-  id: 'tos-v1',
+  id: 'b0000000-0000-4000-8000-000000000001',
+  createdByUserId: 'b0000000-0000-4000-8000-0000000000aa',
   version: 1,
   bodyMarkdown: '# Terms of Service\n\nBy accepting you agree.',
   isActive: true,
@@ -97,10 +99,12 @@ async function mockTemplateApis(page: Page) {
   )
 
   // GET /tos/versions
-  await page.route(`${API_GLOB}/tos/versions`, (r) => jsonOk(r, [TOS_VERSION]))
+  await page.route(`${API_GLOB}/tos/versions`, (r) =>
+    jsonValid(r, tosVersionSchema.array(), [TOS_VERSION]),
+  )
 
   // GET /tos/current
-  await page.route(`${API_GLOB}/tos/current`, (r) => jsonOk(r, TOS_VERSION))
+  await page.route(`${API_GLOB}/tos/current`, (r) => jsonValid(r, tosVersionSchema, TOS_VERSION))
 
   // POST /contracts/templates/preview-pdf and /tos/preview-pdf — server-rendered PDF
   // previews. Unmocked they hit the real API, 401 and bounce the page to /login.
@@ -203,8 +207,8 @@ test('ADMIN publishes new ToS, soft-notify banner visible for onboarded user', a
   // Current active ToS should show in viewer
   await expect(page.getByTestId('publish-new-tos-button')).toBeVisible()
 
-  // Check history list renders (1 version)
-  await expect(page.getByTestId('tos-history-list')).not.toBeVisible()
+  // The history names the active version too
+  await expect(page.getByTestId('tos-history-item-v1')).toContainText('Активна')
 
   // Navigate to publish new ToS
   await page.getByTestId('publish-new-tos-button').click()
@@ -215,11 +219,11 @@ test('ADMIN publishes new ToS, soft-notify banner visible for onboarded user', a
 
   // Click publish → confirmation dialog
   await page.getByTestId('publish-tos-button').click()
-  await expect(page.getByTestId('publish-tos-confirm-dialog')).toBeVisible()
+  await expect(page.getByTestId('publish-confirm-dialog')).toBeVisible()
 
   // Cancel
   await page.getByTestId('cancel-button').click()
-  await expect(page.getByTestId('publish-tos-confirm-dialog')).not.toBeVisible()
+  await expect(page.getByTestId('publish-confirm-dialog')).not.toBeVisible()
 
   // Override onboarding/status to return tosUpdateAvailable=true AFTER publish
   // so a fresh page load for an onboarded user shows the soft-notify banner.
@@ -236,17 +240,19 @@ test('ADMIN publishes new ToS, soft-notify banner visible for onboarded user', a
 
   // Confirm publish
   await page.getByTestId('publish-tos-button').click()
-  await expect(page.getByTestId('publish-tos-confirm-dialog')).toBeVisible()
+  await expect(page.getByTestId('publish-confirm-dialog')).toBeVisible()
 
-  // Diff panel visible inside the confirm dialog
+  // The diff opens inside the confirm dialog on request
+  await page.getByRole('button', { name: 'Показати зміни' }).click()
   await expect(page.locator('[data-testid^="markdown-diff"]')).toBeVisible()
 
-  await page.getByTestId('confirm-publish-tos-button').click()
+  await page.getByTestId('confirm-publish-button').click()
 
-  // Success toast («Нову версію умов використання опубліковано…») — scoped to the toast region.
+  // Success toast («Нову версію умов опубліковано»), scoped to the toast region.
   await expect(
     page.getByRole('region', { name: /Notifications/ }).getByText(/опубліковано/),
   ).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/tos$/)
 })
 
 // ---------------------------------------------------------------------------
@@ -271,7 +277,7 @@ test('non-ADMIN navigating to /admin is redirected to /', async ({ asSenior: pag
 test('ADMIN can preview archived ToS version in history list', async ({ asAdmin: page }) => {
   const TOS_V2 = {
     ...TOS_VERSION,
-    id: 'tos-v2',
+    id: 'b0000000-0000-4000-8000-000000000002',
     version: 2,
     bodyMarkdown: '# ToS v2\n\nUpdated terms.',
     isActive: true,
@@ -279,7 +285,9 @@ test('ADMIN can preview archived ToS version in history list', async ({ asAdmin:
   const TOS_V1_ARCHIVED = { ...TOS_VERSION, isActive: false }
 
   // Override with 2 versions
-  await page.route(`${API_GLOB}/tos/versions`, (r) => jsonOk(r, [TOS_V2, TOS_V1_ARCHIVED]))
+  await page.route(`${API_GLOB}/tos/versions`, (r) =>
+    jsonValid(r, tosVersionSchema.array(), [TOS_V2, TOS_V1_ARCHIVED]),
+  )
 
   await page.goto('/admin/tos')
 
@@ -287,13 +295,16 @@ test('ADMIN can preview archived ToS version in history list', async ({ asAdmin:
   await expect(page.getByTestId('tos-history-list')).toBeVisible()
   await expect(page.getByTestId('tos-history-item-v1')).toBeVisible()
 
-  // Click archived version → amber «Перегляд архівної версії» banner appears
+  // Click archived version → the banner says it is archived, and the address holds it
   await page.getByTestId('tos-history-item-v1').click()
-  await expect(page.getByText(/Перегляд архівної версії v1/)).toBeVisible()
+  await expect(page.getByText('Ви переглядаєте архівну версію')).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/tos\?v=1$/)
+  await expect(page.getByTestId('tos-text')).toContainText('By accepting you agree.')
 
   // Back to active button returns to active view
   await page.getByTestId('back-to-active-tos').click()
-  await expect(page.getByText(/Перегляд архівної версії/)).not.toBeVisible()
+  await expect(page.getByText('Ви переглядаєте архівну версію')).toHaveCount(0)
+  await expect(page.getByTestId('tos-text')).toContainText('Updated terms.')
 })
 
 // ---------------------------------------------------------------------------
@@ -466,7 +477,7 @@ test('an unanswered publish is checked before it can be sent again', async ({ as
   })
   await page.getByTestId('publish-template-button').click()
   await page.getByTestId('confirm-publish-button').click()
-  await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('невідомо')
+  await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('Невідомо')
   await expect(page.getByTestId('confirm-publish-button')).toHaveCount(0)
   await page.getByTestId('check-publish-button').click()
   await expect(page.getByTestId('confirm-publish-button')).toBeVisible()
@@ -518,7 +529,7 @@ test('a failed refresh of the list keeps the rows and says that they are old', a
   await page.clock.fastForward(60_000)
   await page.context().setOffline(true)
   await page.context().setOffline(false)
-  const notice = page.getByTestId('templates-stale')
+  const notice = page.getByTestId('stale-notice')
   await expect(notice).toBeVisible()
   await expect(page.getByTestId('contract-template-row-senior')).toBeVisible()
   await expectNoPageOverflow(page)
@@ -545,4 +556,100 @@ test('from the list the focus goes to the role and stays there while the templat
   answer()
   await expect(page.getByRole('textbox', { name: 'Текст шаблону' })).toBeVisible()
   await expect(heading).toBeFocused()
+})
+
+// ---------------------------------------------------------------------------
+// Redesign v2, Task 3.5: the terms of use on every width
+// ---------------------------------------------------------------------------
+
+async function countTermsPublishes(page: Page, answer: (r: Route) => Promise<void>) {
+  const sent: unknown[] = []
+  await page.route(`${API_GLOB}/tos`, async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    sent.push(r.request().postDataJSON())
+    return answer(r)
+  })
+  return sent
+}
+
+test('the terms and a new version of them fit every width, with 44 px targets for touch', async ({
+  asAdmin: page,
+}) => {
+  await page.goto('/admin/tos')
+  await expect(page.getByTestId('tos-text')).toBeVisible()
+  for (const width of [1440, 1024, 768, 640, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const text = (await page.getByTestId('tos-text').boundingBox())!
+    const list = (await page.getByTestId('tos-history-list').boundingBox())!
+    if (width >= 1024) expect(list.x).toBeGreaterThan(text.x + text.width)
+    else if (width >= 640) expect(list.y).toBeLessThan(text.y)
+    else expect(list.y).toBeGreaterThan(text.y)
+    await expectNoPageOverflow(page)
+    if (width < 1024)
+      for (const id of ['publish-new-tos-button', 'tos-history-item-v1'])
+        expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+
+  await page.goto('/admin/tos/new')
+  await expect(page.locator('.cm-editor')).toHaveCount(1)
+  for (const width of [320, 375, 640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(page.locator('.cm-editor')).toHaveCount(1)
+    await expectNoPageOverflow(page)
+    if (width < 1024)
+      for (const id of ['publish-tos-button', 'preview-tos-button'])
+        expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('a phone publishes the terms with one request and returns to them', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  const sent = await countTermsPublishes(page, async (r) => {
+    // Long enough for a second press on the same button.
+    await new Promise((done) => setTimeout(done, 300))
+    return jsonValid(
+      r,
+      tosVersionSchema,
+      {
+        ...TOS_VERSION,
+        ...(r.request().postDataJSON() as { bodyMarkdown: string }),
+        id: 'b0000000-0000-4000-8000-000000000002',
+        version: 2,
+      },
+      201,
+    )
+  })
+  await page.goto('/admin/tos')
+  await page.getByRole('link', { name: 'Нова версія умов' }).click()
+  const editor = page.getByRole('textbox', { name: 'Текст умов' })
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  // Letters that are shortcuts elsewhere in the CRM.
+  await page.keyboard.type('c/?gd ')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await page.getByTestId('publish-tos-button').click()
+  const question = page.getByTestId('publish-confirm-dialog')
+  await expect(question).toContainText('Опублікувати нову версію умов (v2)?')
+  await expect(page.getByTestId('cancel-button')).toBeFocused()
+  await page.getByTestId('confirm-publish-button').dblclick()
+  await expect(page).toHaveURL(/\/admin\/tos$/)
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(sent).toEqual([{ bodyMarkdown: `c/?gd ${TOS_VERSION.bodyMarkdown}` }])
+})
+
+test('terms published without an answer are checked, not sent again', async ({ asAdmin: page }) => {
+  const sent = await countTermsPublishes(page, (r) => r.abort('connectionreset'))
+  await page.goto('/admin/tos/new')
+  await page.getByRole('textbox', { name: 'Текст умов' }).click()
+  await page.keyboard.type('NEW')
+  await page.getByTestId('publish-tos-button').click()
+  await page.getByTestId('confirm-publish-button').click()
+  await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('Невідомо')
+  await expect(page.getByTestId('confirm-publish-button')).toHaveCount(0)
+  await page.getByTestId('check-publish-button').click()
+  await expect(page.getByTestId('confirm-publish-button')).toBeVisible()
+  expect(sent).toHaveLength(1)
 })

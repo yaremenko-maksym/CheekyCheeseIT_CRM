@@ -33,8 +33,7 @@ function AdminLayout() {
       void navigate({ to: '/' })
     }
     // `t`/`roleLabel` deliberately omitted from deps — both read the CURRENT
-    // locale on every call (see `i18n._()` singleton note in
-    // TosPdfPreview.tsx); including them would just re-run this redirect
+    // locale on every call (`i18n` is one object, changed in place); including them would just re-run this redirect
     // check on every locale switch for no behavioral difference.
   }, [user, isLoading, navigate])
 

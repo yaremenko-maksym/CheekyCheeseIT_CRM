@@ -77,25 +77,25 @@ export function resetServer(): void {
   })
 }
 
-export async function renderAt(
-  path: string,
+/** Admin routes by path, opened one after another; the last one is on the screen. */
+export async function renderRoutes(
+  entries: string[],
   width: number,
-  pages: { list: RouteComponent; editor: RouteComponent; layout?: RouteComponent },
+  routes: Record<string, RouteComponent>,
+  layout: RouteComponent = Outlet,
 ) {
   installMatchMedia(width)
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
   })
-  const root = createRootRoute({ component: pages.layout ?? Outlet })
-  const page = (to: string, component: RouteComponent) =>
-    createRoute({ getParentRoute: () => root, path: to, component })
+  const root = createRootRoute({ component: layout })
   const router = createRouter({
-    routeTree: root.addChildren([
-      page('/admin/contracts', pages.list),
-      page('/admin/contracts/$role', pages.editor),
-      page('/admin/company', () => <p>company page</p>),
-    ]),
-    history: createMemoryHistory({ initialEntries: ['/admin/contracts', path] }),
+    routeTree: root.addChildren(
+      Object.entries(routes).map(([path, component]) =>
+        createRoute({ getParentRoute: () => root, path, component }),
+      ),
+    ),
+    history: createMemoryHistory({ initialEntries: entries }),
   })
   await router.load()
   render(
@@ -106,5 +106,21 @@ export async function renderAt(
   )
   return { client, router }
 }
+
+export const renderAt = (
+  path: string,
+  width: number,
+  pages: { list: RouteComponent; editor: RouteComponent; layout?: RouteComponent },
+) =>
+  renderRoutes(
+    ['/admin/contracts', path],
+    width,
+    {
+      '/admin/contracts': pages.list,
+      '/admin/contracts/$role': pages.editor,
+      '/admin/company': () => <p>company page</p>,
+    },
+    pages.layout,
+  )
 
 export const publishButton = () => screen.getByTestId('confirm-publish-button')

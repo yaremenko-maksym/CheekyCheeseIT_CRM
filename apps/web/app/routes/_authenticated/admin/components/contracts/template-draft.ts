@@ -1,15 +1,10 @@
 import type { ContractTemplateRow, CustomVariable } from '@crm/shared'
-import { diffText } from '@/lib/text-diff'
 
-/** What the admin has changed, and the published version the change was made from. */
-export interface TemplateDraft {
-  /** `null`: the role had no template yet. */
-  base: ContractTemplateRow | null
+/** What an admin edits and a publish sends. */
+export interface TemplateContent {
   body: string
   variables: CustomVariable[]
 }
-
-export type TemplateContent = Pick<TemplateDraft, 'body' | 'variables'>
 
 export function contentOf(template: ContractTemplateRow | null): TemplateContent {
   return { body: template?.bodyMarkdown ?? '', variables: template?.customVariables ?? [] }
@@ -23,17 +18,6 @@ export function sameContent(a: TemplateContent, b: TemplateContent): boolean {
 }
 
 const variablesText = ({ variables }: TemplateContent) => variables.map(variableText).join()
-
-/** Lines added and removed, as the diff in the confirm draws them. */
-export function countLines(was: string, now: string): { added: number; removed: number } {
-  let added = 0
-  let removed = 0
-  for (const part of diffText(was, now)) {
-    if (part.added) added += part.count
-    if (part.removed) removed += part.count
-  }
-  return { added, removed }
-}
 
 export interface VariableChange {
   key: string

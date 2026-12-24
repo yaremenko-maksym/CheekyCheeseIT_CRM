@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
@@ -7,7 +8,7 @@ export function StaleNotice({ onRetry }: { onRetry: () => void }) {
   return (
     <div
       role="alert"
-      data-testid="templates-stale"
+      data-testid="stale-notice"
       className="flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[13px] leading-5"
     >
       <span className="flex-1">
@@ -25,17 +26,15 @@ export function StaleNotice({ onRetry }: { onRetry: () => void }) {
 }
 
 /** A new try of a page without data is a first load again, so this gives way to the loading state. */
-export function LoadFailed({ onRetry }: { onRetry: () => void }) {
+export function LoadFailed({ title, onRetry }: { title: ReactNode; onRetry: () => void }) {
   return (
     <div
       role="alert"
-      data-testid="templates-load-failed"
+      data-testid="load-failed"
       className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-center"
     >
       <AlertTriangle aria-hidden className="h-8 w-8 text-destructive" />
-      <p className="font-semibold">
-        <Trans>Не вдалося завантажити шаблони</Trans>
-      </p>
+      <p className="font-semibold">{title}</p>
       <p className="text-sm text-muted-foreground">
         <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
       </p>

@@ -46,7 +46,7 @@ const view = vi.hoisted(() => ({
   tokens: undefined as unknown,
   state: { replaceSelection: (text: string) => ({ insert: text }) },
 }))
-vi.mock('../components/contracts/CodeEditor', () => ({
+vi.mock('../components/publish/CodeEditor', () => ({
   default: function Editor(props: {
     value: string
     label: string
@@ -139,7 +139,7 @@ describe('opening', () => {
     api.get.mockRejectedValueOnce(refused(500))
     await show()
 
-    expect(await screen.findByTestId('templates-load-failed')).toBeInTheDocument()
+    expect(await screen.findByTestId('load-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
     await userEvent.setup().click(button('Спробувати ще'))
     expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
@@ -173,7 +173,7 @@ describe('opening', () => {
   it('a failed load keeps the name of the role and the way back', async () => {
     api.get.mockRejectedValueOnce(refused(500))
     await show()
-    await screen.findByTestId('templates-load-failed')
+    await screen.findByTestId('load-failed')
     expect(screen.getByRole('heading', { level: 2, name: 'Сеньйор' })).toBeInTheDocument()
     expect(screen.getByTestId('back-button')).toBeInTheDocument()
   })
@@ -182,7 +182,7 @@ describe('opening', () => {
     setOnline(false)
     api.get.mockRejectedValue(noAnswer())
     await show()
-    expect(await screen.findByTestId('templates-load-failed')).toBeInTheDocument()
+    expect(await screen.findByTestId('load-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
 
     api.get.mockResolvedValue({ data: server.current })
@@ -246,7 +246,7 @@ describe('the draft', () => {
       )
     })
     await waitFor(async () => expect(await text()).toHaveValue('theirs'))
-    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('version-conflict')).not.toBeInTheDocument()
   })
 
   it('closing the tab with changes asks too', async () => {
@@ -578,7 +578,7 @@ describe('a version published meanwhile', () => {
     await openConfirm()
     fireEvent.click(publishButton())
 
-    expect(await screen.findByTestId('template-conflict')).toHaveTextContent(
+    expect(await screen.findByTestId('version-conflict')).toHaveTextContent(
       'Поки ви редагували, опубліковано версію 4. Ваш текст лишився тут.',
     )
     expect(server.posts).toEqual([])
@@ -597,7 +597,7 @@ describe('a version published meanwhile', () => {
       client.setQueryData(['contract-template', 'SENIOR'], server.current)
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Лишити мій текст' }))
-    await waitFor(() => expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByTestId('version-conflict')).not.toBeInTheDocument())
 
     const dialog = await openConfirm()
     expect(dialog).toHaveTextContent('СтанеВерсія 5')
@@ -626,7 +626,7 @@ describe('a version published meanwhile', () => {
     fireEvent.click(button('Взяти нову версію'))
     fireEvent.click(await screen.findByRole('button', { name: 'Відкинути' }))
     await waitFor(async () => expect(await text()).toHaveValue('theirs'))
-    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('version-conflict')).not.toBeInTheDocument()
   })
 
   it('without own changes the page follows the new version', async () => {
@@ -638,7 +638,7 @@ describe('a version published meanwhile', () => {
     await waitFor(async () => expect(await text()).toHaveValue('theirs'))
     expect(server.posts).toEqual([])
     expect(toast.info).toHaveBeenCalledWith('Уже опубліковано новішу версію')
-    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('version-conflict')).not.toBeInTheDocument()
   })
 
   it('the check before the publish that fails sends nothing and is a plain failure', async () => {
@@ -738,7 +738,7 @@ describe('a publish without an answer', () => {
       await waitFor(() =>
         expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано'),
       )
-      expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('version-conflict')).not.toBeInTheDocument()
       expect(await text()).toHaveValue('mine and more')
       expect(screen.getByText('Є неопубліковані зміни')).toBeInTheDocument()
 
@@ -783,7 +783,7 @@ describe('a publish without an answer', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(await text()).toHaveValue('mine and more')
     expect(screen.getByText('Є неопубліковані зміни')).toBeInTheDocument()
-    expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('version-conflict')).not.toBeInTheDocument()
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано')
   })
 
@@ -859,7 +859,7 @@ describe('a publish without an answer', () => {
     await sendUnanswered(false)
     server.current = row({ id: 'theirs', version: 1, bodyMarkdown: 'theirs' })
     fireEvent.click(screen.getByTestId('check-publish-button'))
-    expect(await screen.findByTestId('template-conflict')).toBeInTheDocument()
+    expect(await screen.findByTestId('version-conflict')).toBeInTheDocument()
     expect(toast.success).not.toHaveBeenCalled()
   })
 
@@ -889,7 +889,7 @@ describe('a publish without an answer', () => {
     await sendUnanswered(false)
     server.current = row({ id: 'theirs', version: 4, bodyMarkdown: 'theirs' })
     fireEvent.click(screen.getByTestId('check-publish-button'))
-    expect(await screen.findByTestId('template-conflict')).toBeInTheDocument()
+    expect(await screen.findByTestId('version-conflict')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.info).not.toHaveBeenCalled()

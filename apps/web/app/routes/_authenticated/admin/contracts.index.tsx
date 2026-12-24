@@ -12,7 +12,7 @@ import { ByDevice } from '@/hooks/use-device-class'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { api } from '@/lib/axios'
 import { useLocale } from '@/lib/i18n'
-import { LoadFailed, StaleNotice } from './components/contracts/LoadFailed'
+import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/contracts/')({
   component: ContractsListPage,
@@ -52,7 +52,12 @@ function ContractsListPage() {
     )
   } else if (query.isError && !query.data) {
     // Without this every role would read «Не налаштовано».
-    body = <LoadFailed onRetry={() => void query.refetch()} />
+    body = (
+      <LoadFailed
+        title={<Trans>Не вдалося завантажити шаблони</Trans>}
+        onRetry={() => void query.refetch()}
+      />
+    )
   } else {
     body = (
       <>

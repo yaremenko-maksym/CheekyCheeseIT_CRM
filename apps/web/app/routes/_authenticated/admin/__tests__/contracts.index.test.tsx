@@ -128,7 +128,7 @@ describe('/admin/contracts', () => {
     setOnline(false)
     api.get.mockRejectedValue(noAnswer())
     await show(1024)
-    expect(await screen.findByTestId('templates-load-failed')).toBeInTheDocument()
+    expect(await screen.findByTestId('load-failed')).toBeInTheDocument()
     expect(screen.queryByText('Не налаштовано')).not.toBeInTheDocument()
 
     api.get.mockResolvedValue({ data: TEMPLATES })

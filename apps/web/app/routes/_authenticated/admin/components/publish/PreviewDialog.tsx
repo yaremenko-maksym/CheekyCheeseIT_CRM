@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Eye } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
-import type { ContractTargetRole } from '@crm/shared'
 import { PdfPreview } from '@/components/documents/pdf-preview'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,20 +16,23 @@ import { api } from '@/lib/axios'
 type Pdf = { url: string | null; failed: boolean }
 const LOADING: Pdf = { url: null, failed: false }
 
+/** Where the server draws the PDF, and what it is asked. */
+export interface PreviewRequest {
+  path: string
+  payload: Record<string, string>
+  filename: string
+}
+
 /** The server's PDF of the text as it was when the dialog opened; «Оновити» asks for a new one. */
-function TemplatePdf({ body, role }: { body: string; role: ContractTargetRole }) {
+function ServerPdf({ request: asked }: { request: PreviewRequest }) {
   const [pdf, setPdf] = useState(LOADING)
-  const [sent] = useState(body)
+  const [sent] = useState(asked)
   useEffect(
     () => {
       const request = new AbortController()
       let url: string | null = null
       api
-        .post<Blob>(
-          '/contracts/templates/preview-pdf',
-          { bodyMarkdown: sent, role },
-          { responseType: 'blob', signal: request.signal },
-        )
+        .post<Blob>(sent.path, sent.payload, { responseType: 'blob', signal: request.signal })
         .then((res) => {
           if (request.signal.aborted) return
           url = URL.createObjectURL(res.data)
@@ -45,17 +47,17 @@ function TemplatePdf({ body, role }: { body: string; role: ContractTargetRole })
         if (url) URL.revokeObjectURL(url)
       }
     },
-    // Stryker disable next-line ArrayDeclaration: neither changes while this is on the page
-    [sent, role],
+    // Stryker disable next-line ArrayDeclaration: it does not change while this is on the page
+    [sent],
   )
   return (
     <PdfPreview
       blobUrl={pdf.url}
       isLoading={pdf.url === null && !pdf.failed}
       hasError={pdf.failed}
-      filename={`contract-preview-${role}.pdf`}
+      filename={sent.filename}
       className="h-[65vh]"
-      testId="contract-preview-pdf"
+      testId="preview-pdf"
     />
   )
 }
@@ -63,15 +65,15 @@ function TemplatePdf({ body, role }: { body: string; role: ContractTargetRole })
 export function PreviewDialog({
   open,
   onClose,
-  body,
-  role,
-  roleLabel,
+  title,
+  text,
+  request,
 }: {
   open: boolean
   onClose: () => void
-  body: string
-  role: ContractTargetRole
-  roleLabel: string
+  title: ReactNode
+  text: ReactNode
+  request: PreviewRequest
 }) {
   const [attempt, setAttempt] = useState(0)
   return (
@@ -83,17 +85,12 @@ export function PreviewDialog({
         <DialogHeader className="pr-8">
           <DialogTitle className="flex items-center gap-2">
             <Eye aria-hidden className="h-4 w-4 shrink-0" />
-            <Trans>Попередній перегляд PDF: {roleLabel}</Trans>
+            <span>{title}</span>
           </DialogTitle>
-          <DialogDescription>
-            <Trans>
-              Так виглядатиме договір у PDF. Змінні лишаються видимими: значення підставляться
-              автоматично під час підписання.
-            </Trans>
-          </DialogDescription>
+          <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-hidden" data-testid="preview-dialog-document">
-          <TemplatePdf key={attempt} body={body} role={role} />
+          <ServerPdf key={attempt} request={request} />
         </div>
         <DialogFooter className="grid grid-cols-2 gap-2 sm:space-x-0">
           <Button

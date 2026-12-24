@@ -15,7 +15,7 @@ vi.mock('@uiw/react-codemirror', async (original) => {
   }
 })
 
-import CodeEditor from '../components/contracts/CodeEditor'
+import CodeEditor from '../components/publish/CodeEditor'
 
 it('is a named text field with line numbers and nothing that types or searches by itself', () => {
   const viewRef = { current: null as EditorView | null }

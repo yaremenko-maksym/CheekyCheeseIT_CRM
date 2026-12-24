@@ -320,7 +320,7 @@ const ADMIN_PAGES = [
   { path: '/admin/contracts/hr', section: 'contracts', back: 'topbar-back' },
   { path: '/admin/company', section: 'company', back: 'admin-back' },
   { path: '/admin/tos', section: 'tos', back: 'admin-back' },
-  { path: '/admin/tos/new', section: 'tos', back: 'back-button' },
+  { path: '/admin/tos/new', section: 'tos', back: 'topbar-back' },
   { path: '/admin/login-as', section: 'login-as', back: 'admin-back' },
   { path: '/admin/integrations', section: 'integrations', back: 'admin-back' },
   { path: '/admin/sources', section: 'sources', back: 'admin-back' },
@@ -360,8 +360,7 @@ test.describe('admin sections', () => {
         await expect(strip).toHaveCount(0)
         await expect(page.getByTestId(back)).toBeVisible()
         const box = (await page.getByTestId(back).boundingBox())!
-        // The page's own button of «tos/new» keeps its old size until Task 3.5.
-        expect(box.height).toBeGreaterThanOrEqual(back === 'back-button' ? 24 : 44)
+        expect(box.height).toBeGreaterThanOrEqual(44)
         await expectNoOverflow(page)
       }
       await expect(page).toHaveURL((url) => url.pathname === path)
