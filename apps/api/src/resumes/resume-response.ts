@@ -15,7 +15,7 @@ export function resumeDto(
   updatedByName: string | null,
   pdfUpToDate: boolean,
   verification: VerificationDtoFields,
-  logger: Logger,
+  logger: Pick<Logger, 'warn'>,
 ): SeniorResumeDto {
   return {
     id: row.id,

@@ -1,7 +1,6 @@
 /**
  * `resumeDto`: every field of the stored row that the client gets, and only those.
  */
-import type { Logger } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT, EMPTY_RESUME_HEADER } from '@crm/shared'
 import type { SeniorResume } from '../database/schema'
@@ -76,7 +75,7 @@ const DTO = {
 
 function dtoOf(row: SeniorResume) {
   const logger = { warn: vi.fn() }
-  const dto = resumeDto(row, OWNER, 'Helen', true, VERIFICATION, logger as unknown as Logger)
+  const dto = resumeDto(row, OWNER, 'Helen', true, VERIFICATION, logger)
   return { dto, logger }
 }
 
@@ -112,5 +111,10 @@ describe('resumeDto', () => {
     const { dto, logger } = dtoOf({ ...ROW, content: { summary: 1 } as never })
     expect(dto.content).toStrictEqual(EMPTY_RESUME_CONTENT)
     expect(logger.warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the default layout for a stored layout that is not valid', () => {
+    const { dto } = dtoOf({ ...ROW, layout: { density: 'huge' } as never })
+    expect(dto.layout).toStrictEqual(DEFAULT_RESUME_LAYOUT)
   })
 })
