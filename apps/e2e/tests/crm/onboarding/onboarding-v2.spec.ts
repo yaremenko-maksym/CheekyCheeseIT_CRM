@@ -3,20 +3,20 @@
  * two legal writes when the network, the contract or the terms do not stay as they were.
  */
 import { test, expect, type Page } from '@playwright/test'
-import { USERS, mockAuthAs, API_GLOB } from './fixtures'
-import { readContract } from './fixtures/read-contract'
-import { jsonOk, jsonValid } from './fixtures/route-helpers'
+import { USERS, mockAuthAs, API_GLOB } from '../../fixtures'
+import { readContract } from '../../fixtures/read-contract'
+import { jsonOk, jsonValid } from '../../fixtures/route-helpers'
 import {
   CONTRACT_TEXT_HASH_HEADER,
   signContractSchema,
   signedContractSchema,
-} from '../../../packages/shared/src/schemas/contracts'
-import { onboardingStatusSchema } from '../../../packages/shared/src/schemas/onboarding'
+} from '../../../../../packages/shared/src/schemas/contracts'
+import { onboardingStatusSchema } from '../../../../../packages/shared/src/schemas/onboarding'
 import {
   acceptTosSchema,
   tosAcceptanceSchema,
   tosVersionSchema,
-} from '../../../packages/shared/src/schemas/tos'
+} from '../../../../../packages/shared/src/schemas/tos'
 
 const CRM_ROOT = /^https?:\/\/[^/]+\/?(\?.*)?$/
 const id = (n: number) => `b0000000-0000-4000-8000-00000000000${n}`
