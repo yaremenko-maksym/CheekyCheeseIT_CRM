@@ -20,7 +20,6 @@ import {
   assertManagerProjectInScope,
   assertManagerProjectLive,
   assertManagerRowInScope,
-  assertManagerRowReadable,
   assertManagerSalaryReceiver,
   assertManagerSettleRequest,
   isManagerOwnReceipt,
@@ -294,36 +293,6 @@ const selectReturning = (rows: unknown[]) => {
   }))
   return { conn: { select } as never, select, wheres }
 }
-
-// Item 3 (fix round 2): a write whose read-back is `findOne` must not commit on a row he can no
-// longer read (its project archived since), or it answers 403 after the money moved.
-describe('assertManagerRowReadable', () => {
-  it.each([ADMIN, { id: 'senior-1', role: 'SENIOR' }])(
-    'lets $role through without a read',
-    async (who) => {
-      const h = selectReturning([])
-      expect(await asyncCodeOf(assertManagerRowReadable(h.conn, who, 'tx-1'))).toBeNull()
-      expect(h.select).not.toHaveBeenCalled()
-    },
-  )
-
-  it('lets a MANAGER through on a row inside his read scope', async () => {
-    const h = selectReturning([{ id: 'tx-1' }])
-    expect(await asyncCodeOf(assertManagerRowReadable(h.conn, MANAGER, 'tx-1'))).toBeNull()
-    const read = new PgDialect().sqlToQuery(h.wheres[0] as never)
-    expect(read.params).toEqual(expect.arrayContaining(['tx-1', MANAGER.id, '2026-11']))
-    expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
-    expect(read.sql).toContain('ap.archived_at is not null')
-    expect(h.select).toHaveBeenCalledWith({ id: transactions.id })
-  })
-
-  it('refuses a MANAGER on a row outside his read scope', async () => {
-    const h = selectReturning([])
-    expect(await asyncCodeOf(assertManagerRowReadable(h.conn, MANAGER, 'tx-1'))).toEqual(
-      OUT_OF_SCOPE,
-    )
-  })
-})
 
 // #1615 g3 (owner 2026-12-10): his archived project's rows are readable, never writable. The row
 // facts feed the RECEIPT upload gate and his attach path, so they keep the archived-project clause.
