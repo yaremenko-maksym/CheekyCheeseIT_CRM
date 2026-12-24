@@ -5,6 +5,7 @@ import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
 
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { HOME_BOX } from '@/routes/_authenticated/routing/components/HomeSection'
 import {
   MoneyRow,
@@ -78,7 +79,7 @@ const REACH_DOWN = 'after:top-0 after:-bottom-1'
 function Person({ id, name, reach }: { id: string | null; name: string; reach: string }) {
   if (!id) return name
   return (
-    <Link to="/profile/$userId" params={{ userId: id }} className={`${LINK_CLASS} ${reach}`}>
+    <Link to="/profile/$userId" params={{ userId: id }} className={cn(LINK_CLASS, reach)}>
       {name}
     </Link>
   )
@@ -187,7 +188,7 @@ export function ActiveTransactionsTable({
                 <Link
                   to="/projects/$projectId"
                   params={{ projectId: project }}
-                  className={`${LINK_CLASS} ${REACH_DOWN}`}
+                  className={cn(LINK_CLASS, REACH_DOWN)}
                 >
                   {tx.projectName}
                 </Link>

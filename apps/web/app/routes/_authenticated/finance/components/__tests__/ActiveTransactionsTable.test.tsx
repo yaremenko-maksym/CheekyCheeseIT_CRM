@@ -181,6 +181,13 @@ describe('ActiveTransactionsTable: who and what', () => {
     expect(screen.queryByText('Альфа')).not.toBeInTheDocument()
   })
 
+  it('a project without a name has no empty link', () => {
+    show([row({ projectId: 'project-1' })])
+    expect(screen.getAllByRole('link').map((el) => el.getAttribute('href'))).toEqual([
+      '/profile/user-1',
+    ])
+  })
+
   // The day the finance page and the pickers show, whatever the zone of the browser.
   it.each(['America/Los_Angeles', 'Pacific/Auckland'])('the business day in %s', (zone) => {
     vi.stubEnv('TZ', zone)

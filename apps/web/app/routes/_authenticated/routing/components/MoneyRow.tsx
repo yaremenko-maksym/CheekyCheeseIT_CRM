@@ -102,6 +102,7 @@ export function MoneyRow({
         .filter(Boolean)
         .join(', ')}
       data-testid={testId}
+      // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
       className={`@container ${ROW_CLASS}`}
     >
       <RowGrid

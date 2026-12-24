@@ -354,6 +354,15 @@ describe('ProjectApprovalActions — Confirm', () => {
     expect(mockToastError).not.toHaveBeenCalled()
   })
 
+  it('an "already responded" 409 leaves no error text beside the buttons', () => {
+    const error = conflictError()
+    approveState = { isPending: false, isError: true, error }
+    render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+      wrapper: I18nTestProvider,
+    })
+    expect(screen.queryByText(getUserFacingErrorMessage(error))).not.toBeInTheDocument()
+  })
+
   it('any other 409 on approve shows its own message and does not call onActed', async () => {
     const user = userEvent.setup()
     const onActed = vi.fn()

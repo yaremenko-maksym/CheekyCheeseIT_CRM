@@ -14,9 +14,6 @@ interface EarningsStatsBlockProps {
   activeProjects: { id: string; name: string; companyName: string; sharePercent: number }[]
 }
 
-// Stryker disable next-line StringLiteral: colour and motion only, no test can tell these classes from none.
-const PULSE = 'motion-reduce:animate-none'
-
 /** «Мій заробіток» while it loads: the same block, line for line, so its neighbours stay in place. */
 export function EarningsSkeleton() {
   return (
@@ -26,20 +23,20 @@ export function EarningsSkeleton() {
           <p className="text-[13px] leading-[18px] text-muted-foreground">
             <Trans>Усього зароблено за весь час</Trans>
           </p>
-          <Skeleton className={`mt-1 h-9 w-44 ${PULSE}`} />
-          <Skeleton className={`mt-4 h-[82px] w-full ${PULSE}`} />
+          <Skeleton className="mt-1 h-9 w-44 motion-reduce:animate-none" />
+          <Skeleton className="mt-4 h-[82px] w-full motion-reduce:animate-none" />
         </div>
         <div className="border-t border-border p-4">
           <p className="text-[13px] leading-[18px] text-muted-foreground">
             <Trans>Надходження від компаній за цей місяць</Trans>
           </p>
-          <Skeleton className={`mt-2 h-1.5 w-full rounded-full ${PULSE}`} />
+          <Skeleton className="mt-2 h-1.5 w-full rounded-full motion-reduce:animate-none" />
         </div>
         <div className="border-t border-border p-4">
           <p className="text-[13px] leading-[18px] text-muted-foreground">
             <Trans>Мої проєкти</Trans>
           </p>
-          <Skeleton className={`mt-3 h-[38px] w-full ${PULSE}`} />
+          <Skeleton className="mt-3 h-[38px] w-full motion-reduce:animate-none" />
         </div>
       </div>
     </HomeSection>

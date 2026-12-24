@@ -49,13 +49,17 @@ export function RetryButton({
   className?: string
 }) {
   const ref = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => {
-    const button = ref.current
-    return () => {
-      // The button is still in the document here: ask once it is gone.
-      if (document.activeElement === button) queueMicrotask(keepFocusOnPage)
-    }
-  }, [])
+  useLayoutEffect(
+    () => {
+      const button = ref.current
+      return () => {
+        // The button is still in the document here: ask once it is gone.
+        if (document.activeElement === button) queueMicrotask(keepFocusOnPage)
+      }
+    },
+    // Stryker disable next-line ArrayDeclaration: a constant in the list never changes, so the effect still runs once.
+    [],
+  )
   return (
     <Button
       ref={ref}

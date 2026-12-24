@@ -15,8 +15,8 @@ export function monthsInPeriod(
   monthly: readonly SummaryMonth[],
   period: ChartPeriod,
 ): SummaryMonth[] {
-  // Stryker disable next-line ConditionalExpression,StringLiteral: without the check `slice(-NaN)` also returns every month.
-  return period === 'all' ? [...monthly] : monthly.slice(-Number(period))
+  // 'all' is NaN, and a slice from NaN starts at the first month.
+  return monthly.slice(-Number(period))
 }
 
 export function metricTotal(months: readonly SummaryMonth[], metric: ChartMetric): number {

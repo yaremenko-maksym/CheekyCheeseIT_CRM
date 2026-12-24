@@ -82,6 +82,7 @@ function Stepper({
       aria-disabled={disabled || undefined}
       onClick={onClick}
       className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
         'flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-40 lg:pointer-fine:size-8 max-[359px]:absolute max-[359px]:top-0',
         className,
       )}
@@ -329,7 +330,10 @@ export function FinanceChart({
         >
           {selected ? (
             <>
-              <p className={cn('font-semibold text-foreground', MONTH_BAND)}>
+              <p
+                // Stryker disable next-line StringLiteral: weight and colour only, no test can tell these classes from none.
+                className={cn('font-semibold text-foreground', MONTH_BAND)}
+              >
                 {formatMonthLabel(selected.month, locale)}
               </p>
               <dl>

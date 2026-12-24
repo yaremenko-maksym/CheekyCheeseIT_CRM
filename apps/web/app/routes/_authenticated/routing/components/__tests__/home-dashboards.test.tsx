@@ -506,6 +506,16 @@ describe.each([
     expect(screen.getByTestId('pending-project-approvals-error')).toBeInTheDocument()
   })
 
+  it('the connection is lost with only the summary loaded: its figures are the last data', async () => {
+    for (const url of ['/pending', '/transactions', '/projects/drop/me']) answers[url] = FAIL
+    show(Dashboard)
+    await screen.findByTestId(`${prefix}-kpi-grid`)
+    act(() => onlineManager.setOnline(false))
+    expect(screen.getByTestId('home-offline')).toHaveTextContent(
+      'Показано останні завантажені дані',
+    )
+  })
+
   it('the block that waits for the viewer has an orange heading, the others do not', async () => {
     show(Dashboard)
     expect(await screen.findByRole('heading', { name: 'Очікують вашого рішення' })).toHaveClass(

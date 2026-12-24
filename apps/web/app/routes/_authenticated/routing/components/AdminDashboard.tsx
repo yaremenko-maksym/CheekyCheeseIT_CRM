@@ -33,9 +33,7 @@ export function AdminDashboard() {
   const retry = () => void refetch()
   const close = () => {
     // A late answer closes the window it belongs to, never another one opened meanwhile.
-    setPaying((open) =>
-      open?.action === paying?.action && open?.tx.id === paying?.tx.id ? null : open,
-    )
+    setPaying((open) => (open === paying ? null : open))
     // The dialogs refresh the finance lists; this one is of Home only.
     void qc.invalidateQueries({ queryKey: ADMIN_SUMMARY_QUERY_KEY })
   }
