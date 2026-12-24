@@ -241,7 +241,7 @@ PINS
 # A step-level `if:` at the step-key indentation (8 spaces, as in deploy.yml):
 # plain, quoted, spaced, or as the first key on the step's dash line.
 SMOKE_IF_RX="^      [- ] [\"']?if[\"']?[ \\t]*:"
-# No word `set` at all (allow-list: none), whatever follows it; a comment, echo or `set-output` holding it is red too.
+# No word `set` at all (allow-list: none), read with comment lines kept; a comment, echo or `set-output` holding it is red.
 SMOKE_SET_RX='\bset\b'
 SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
@@ -258,7 +258,7 @@ SMOKE_ARGS=(--job smoke \
     --forbid '^\s+continue-on-error:' \
     --forbid "$SMOKE_IF_RX" \
     --forbid '\|\|\s*true\b' \
-    --forbid "$SMOKE_SET_RX" \
+    --raw-forbid "$SMOKE_SET_RX" \
     --forbid '^\s+shell:' \
     --forbid "^\\s+(-\\s+)?[\"']?(continue-on-error|shell)[\"']?\\s*:" \
     --forbid "[{,]\\s*[\"']?(continue-on-error|shell)[\"']?\\s*:" \
@@ -332,7 +332,7 @@ assert_red "wiring: a flow-style step with shell, on its own line, is red" --con
   -- add_smoke "steps:" 0 $'      -\n        { run: "true",\n          shell: bash }'
 assert_red "wiring: a YAML complex key on the smoke step is red" --contains 'must not contain /^\s*\?(\s|$)/' \
   -- add_smoke "$SMOKE_STEP" 0 $'        ? continue-on-error\n        : true'
-SET_MSG="must not contain /$SMOKE_SET_RX/"
+SET_MSG="with comment lines kept must not contain /$SMOKE_SET_RX/"
 assert_red "wiring: set +o errexit in the smoke step is red" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: set +o errexit'
 assert_red "wiring: set -u 2>&1 +e in the smoke job is red" --contains "$SET_MSG" \
@@ -349,8 +349,16 @@ assert_red "wiring: set +x in the smoke job is red (no set command at all)" --co
   -- add_smoke "steps:" 0 '      - run: set +x'
 assert_red "wiring: the rule is not anchored: set +e in an echo in the smoke job is red" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: echo "no set +e here"'
-assert_green "wiring: reset and offset in the smoke job stay green" \
-  -- add_smoke "steps:" 0 '      - run: echo reset offset'
+assert_red "wiring: set-output in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: echo "::set-output name=x::y"'
+assert_red "wiring: set on a line starting with # inside a quoted string in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 $'      - run: |\n          eval \'true\n          #\'; set +e'
+assert_red "wiring: a whole-line comment holding set in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      # set +e'
+assert_green "wiring: a whole-line comment without the word in the smoke job stays green" \
+  -- add_smoke "steps:" 0 '      # a note'
+assert_green "wiring: reset, offset, settings and setup in the smoke job stay green" \
+  -- add_smoke "steps:" 0 '      - run: echo reset offset settings setup'
 IF_MSG="must not contain /$SMOKE_IF_RX/"
 assert_red "wiring: a step-level if: on the smoke step is red" --contains "$IF_MSG" \
   -- add_smoke "$SMOKE_STEP" 0 "        if: false"

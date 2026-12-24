@@ -791,8 +791,8 @@ PINS
 # Elsewhere an added line is red only when a count, step rule or forbid below
 # matches it (each has a red case); any other added line passes this check.
 FINAL_STEP_RX='\A      - name: Fail the run unless the drill verdict is ok\n        if: always\(\)\n        env:\n          VERDICT: \$\{\{ steps\.drill_status\.outputs\.verdict \}\}\n        run: \|\n          if \[ "\$VERDICT" != "ok" \]; then\n            echo "::error::restore drill verdict: \$\{VERDICT:-unknown\}"\n            exit 1\n          fi\n*\Z'
-# Allow-list: the one line holding the word `set` is `set -euo pipefail` alone on its line; any
-# other `set`, whatever follows it, is red, including a comment, echo or `set-output` holding it.
+# Allow-list: the one line holding the word `set` is `set -euo pipefail` alone on its line; read with
+# comment lines kept, any other `set` is red, including a comment, echo or `set-output` holding it.
 DRILL_SET_RX='^(?![ \t]*set -euo pipefail$).*\bset\b'
 DRILL_ARGS=(--job drill \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
@@ -821,7 +821,7 @@ DRILL_ARGS=(--job drill \
     --step-require 'id: drill_ssh::^        continue-on-error: true\s*$' \
     --step-require "name: Fail the run unless the drill verdict is ok::$FINAL_STEP_RX" \
     --forbid '\|\|\s*true\b' \
-    --forbid "$DRILL_SET_RX" \
+    --raw-forbid "$DRILL_SET_RX" \
     --forbid '^\s+shell:' \
     --forbid '\bexit 0\b' \
     --forbid '^\s*\?(\s|$)' \
@@ -928,7 +928,7 @@ assert_red "wiring: environment: added to the drill job is red" \
   -- add_drill "timeout-minutes: 70" 0 "    environment: production"
 assert_red "wiring: shell: added to the interpret step is red" --contains 'must not contain /^\s+shell:/' \
   -- add_drill "- name: Interpret the drill result" 0 "        shell: bash {0}"
-SET_MSG="must not contain /$DRILL_SET_RX/"
+SET_MSG="with comment lines kept must not contain /$DRILL_SET_RX/"
 assert_red "wiring: set +e added to the interpret step is red" --contains "$SET_MSG" \
   -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          set +e\n          bash scripts/devops/check-backup-restore.sh --interpret'
 assert_red "wiring: exit 0 added to the interpret step is red" --contains 'must not contain /\bexit 0\b/' \
@@ -1002,8 +1002,16 @@ assert_red "wiring: set +x in a drill step is red (only the one allowed line)" -
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +x'
 assert_red "wiring: the rule is not anchored: set +e in a trailing comment in a drill step is red" --contains "$SET_MSG" \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          true # no set +e here'
-assert_green "wiring: reset and offset in a drill step stay green" \
-  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo reset offset'
+assert_red "wiring: set-output in a drill step is red" --contains "$SET_MSG" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo "::set-output name=x::y"'
+assert_red "wiring: set on a line starting with # inside a quoted string in a drill step is red" --contains "$SET_MSG" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 $'          eval \'true\n          #\'; set +e'
+assert_red "wiring: a whole-line comment holding set in a drill step is red" --contains "$SET_MSG" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          # set +e'
+assert_green "wiring: a whole-line comment without the word in a drill step stays green" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          # a note'
+assert_green "wiring: reset, offset, settings and setup in a drill step stay green" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo reset offset settings setup'
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"
