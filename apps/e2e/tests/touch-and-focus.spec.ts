@@ -6,6 +6,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { adminActiveTransactionSchema } from '../../../packages/shared/src/schemas/admin'
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
+import { totalEarnedSchema } from '../../../packages/shared/src/schemas/finance/payout'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
@@ -80,6 +81,18 @@ test.describe('the profile under a finger', () => {
     await page.route(
       new RegExp(`${API_RE}/users/${USERS.senior.id}/transactions(\\?.*)?$`),
       (route) => jsonValid(route, adminActiveTransactionSchema.array().max(0), []),
+    )
+    // Not mocked, the real API answers 401 and the app leaves for the sign-in.
+    await page.route(
+      new RegExp(`${API_RE}/balances/total-earned/${USERS.senior.id}(\\?.*)?$`),
+      (route) =>
+        jsonValid(route, totalEarnedSchema, {
+          userId: USERS.senior.id,
+          role: 'SENIOR',
+          totalEarned: 0,
+          currency: 'USD',
+          breakdown: {},
+        }),
     )
     await page.goto(`/profile/${USERS.senior.id}`)
     const sections = page.getByRole('navigation', {

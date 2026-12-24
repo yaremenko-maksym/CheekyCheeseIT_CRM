@@ -1018,7 +1018,26 @@ test.describe('Users desktop table geometry', () => {
     if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
   }
 
-  // 1246: a 1280 px window less the 34 px that two classic scrollbars take on CI.
+  /**
+   * 1246 stands for the room of a 1280 px window beside two classic scrollbars, 34 px at most. Where
+   * the scrollbars do take room, as on CI, the window is that much wider: they are not counted twice.
+   */
+  const giveRoomOf1246 = async (page: Page) => {
+    await page.goto('/users')
+    const taken = await page.getByTestId('users-desk-table').evaluate((table) => {
+      let sum = 0
+      for (let up = table.parentElement; up; up = up.parentElement) {
+        const { borderLeftWidth, borderRightWidth } = getComputedStyle(up)
+        sum +=
+          up.offsetWidth -
+          up.clientWidth -
+          parseFloat(borderLeftWidth) -
+          parseFloat(borderRightWidth)
+      }
+      return Math.round(sum)
+    })
+    await page.setViewportSize({ width: 1246 + taken, height: 800 })
+  }
   for (const width of [1246, 1280, 1440, 1920]) {
     test.describe(`fine pointer, ${width}`, () => {
       test.use({ viewport: { width, height: 800 } })
@@ -1027,6 +1046,7 @@ test.describe('Users desktop table geometry', () => {
         asAdmin: page,
       }) => {
         await serveTechRows(page, TECH_ROWS)
+        if (width === 1246) await giveRoomOf1246(page)
         await page.goto('/users')
         await expect(page.getByTestId('users-list')).toBeVisible()
         const cells = page.getByTestId('user-tech')
@@ -1091,6 +1111,7 @@ test.describe('Users desktop table geometry', () => {
         const head = table.locator('thead tr')
         let rows: ReadonlyArray<Record<string, unknown>> = TECH_ROWS
         await serveTechRows(page, rows)
+        if (width === 1246) await giveRoomOf1246(page)
         const release = await holdUsersList(page)
         await page.goto('/users')
         const skeleton = page.getByTestId('users-skeleton-row').first()

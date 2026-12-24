@@ -423,7 +423,8 @@ test.describe('Verified base resume — check and confirm', () => {
       }
       // 488 px at 1024 is one column; from 1264 the panel stands beside the form.
       expect(await beside(form, panel)).toBe(width > 1024)
-      expect((await form.boundingBox())!.width).toBeGreaterThan(400)
+      // Beside it from a 700 px section, less the 320 px panel; a scrollbar takes from the section.
+      expect((await form.boundingBox())!.width).toBeGreaterThanOrEqual(380)
 
       server.current = hr({ version: 2, verificationStatus: 'AWAITING_CONFIRM', staged: STAGED })
       await page.reload()
