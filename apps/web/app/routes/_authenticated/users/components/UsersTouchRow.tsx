@@ -89,6 +89,9 @@ export const AVATAR_TINT =
   '[&>span]:bg-primary/15 [&>span]:text-sm [&>span]:font-semibold [&>span]:text-primary'
 
 /** The keyboard focus ring of every control of the touch list. */
+/** The tracks of a tablet row, loaded or loading. Under 768 px the contacts are its second line. */
+export const TABLET_ROW =
+  'grid min-h-[74px] grid-cols-[36px_minmax(0,1fr)_104px_44px] items-center gap-x-3 px-4 py-2 md:grid-cols-[36px_minmax(0,1fr)_196px_104px_44px]'
 export const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const ICON_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
@@ -378,7 +381,10 @@ export function UsersTouchRow({
       <li
         {...rowProps}
         // Under 768 px the contacts go under the name: beside it they left the name 68 px (DS-H-1).
-        className="group relative grid min-h-[74px] grid-cols-[36px_minmax(0,1fr)_104px_44px] items-center gap-x-3 px-4 py-2 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] md:grid-cols-[36px_minmax(0,1fr)_196px_104px_44px] [&+li]:before:absolute [&+li]:before:left-16 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
+        className={cn(
+          TABLET_ROW,
+          'group relative data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] [&+li]:before:absolute [&+li]:before:left-16 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60',
+        )}
       >
         <div data-testid="user-dim" className="group-data-[archived=true]:opacity-60">
           <UserAvatar
@@ -426,7 +432,8 @@ export function UsersTouchRow({
             className={cn(
               // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
               'flex items-center gap-1',
-              wraps ? 'min-h-5 flex-wrap' : 'h-5',
+              // The 44 px of «+N» on a line of its own end with the row, not in the next one.
+              wraps ? 'min-h-5 flex-wrap pb-1' : 'h-5',
             )}
           >
             {shown.map((tech) => (

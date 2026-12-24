@@ -1230,7 +1230,7 @@ describe('UsersTouchList: review fixes', () => {
     const more = senior.getByRole('button', { name: `Ще 1: ${label(second!)}` })
     expect(more).toHaveTextContent('+1')
     expect(more).toHaveClass('justify-start')
-    expect(senior.getByTestId('user-chips')).toHaveClass('min-h-5', 'flex-wrap')
+    expect(senior.getByTestId('user-chips')).toHaveClass('min-h-5', 'flex-wrap', 'pb-1')
     expect(senior.queryByText('Cobol')).not.toBeInTheDocument()
     const junior = within(screen.getByTestId('user-row-jun'))
     expect(junior.getByText('Fortran')).toHaveClass('whitespace-nowrap')
@@ -1642,10 +1642,27 @@ describe('UsersTouchList: review fixes', () => {
     const row = (device: 'mobile' | 'tablet') => {
       cleanup()
       setup({ device, users: undefined, filtered: [], showSkeleton: true })
-      return screen.getAllByTestId('users-skeleton-row').at(-1)?.innerHTML
+      return screen.getAllByTestId('users-skeleton-row').at(-1)!
     }
-    expect(row('mobile')).not.toContain('w-[104px]')
-    expect(row('tablet')).toContain('w-[104px]')
+    const tracks = [
+      'grid',
+      'min-h-[74px]',
+      'grid-cols-[36px_minmax(0,1fr)_104px_44px]',
+      'md:grid-cols-[36px_minmax(0,1fr)_196px_104px_44px]',
+    ]
+    const line = '[&+div]:before:h-px'
+    expect(row('mobile')).toHaveClass('flex', 'min-h-[84px]', line)
+    expect(row('mobile')).not.toHaveClass('grid')
+    expect(row('mobile').innerHTML).not.toContain('col-start-3')
+    expect(row('tablet')).toHaveClass(...tracks, line)
+    expect(row('tablet').innerHTML).toContain('col-start-2 row-start-2')
+    expect(row('tablet').innerHTML).toContain('col-start-3 row-start-1')
+    cleanup()
+    setup({ device: 'tablet' })
+    expect(screen.getAllByTestId(/^user-row-/)[0]).toHaveClass(
+      ...tracks,
+      'data-[selected=true]:bg-accent',
+    )
   })
 })
 

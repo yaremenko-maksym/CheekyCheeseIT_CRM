@@ -29,7 +29,7 @@ import {
   type UsersStatus,
 } from '../users-search'
 import { OptionPicker } from './OptionPicker'
-import { FOCUS_RING, UsersTouchRow } from './UsersTouchRow'
+import { FOCUS_RING, TABLET_ROW, UsersTouchRow } from './UsersTouchRow'
 
 export interface UsersTouchListProps {
   device: 'mobile' | 'tablet'
@@ -460,7 +460,10 @@ export function UsersTouchList({
               <div
                 key={i}
                 data-testid="users-skeleton-row"
-                className="relative flex min-h-[74px] items-center gap-3 px-4 group-data-[rows=phone]/users:min-h-[84px] [&+div]:before:absolute [&+div]:before:left-16 group-data-[rows=phone]/users:[&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60"
+                className={cn(
+                  phoneRows ? 'flex min-h-[84px] items-center gap-3 px-4' : TABLET_ROW,
+                  'relative [&+div]:before:absolute [&+div]:before:left-16 group-data-[rows=phone]/users:[&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60',
+                )}
               >
                 <Skeleton className="h-9 w-9 shrink-0 rounded-full group-data-[rows=phone]/users:h-10 group-data-[rows=phone]/users:w-10" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -468,17 +471,16 @@ export function UsersTouchList({
                   <Skeleton className="h-3 w-3/5" />
                 </div>
                 {phoneRows ? null : (
-                  // The tracks of the loaded row: contacts, then the date over the role.
+                  // The cells of the loaded row: contacts, then the date over the role.
                   <>
-                    <div className="hidden w-[196px] shrink-0 flex-col gap-2 md:flex">
+                    <div className="col-start-2 row-start-2 flex h-10 flex-col justify-center gap-2 md:col-start-3 md:row-start-1">
                       <Skeleton className="h-3 w-24" />
                       <Skeleton className="h-4 w-32" />
                     </div>
-                    <div className="flex w-[104px] shrink-0 flex-col items-end gap-2">
+                    <div className="col-start-3 row-start-1 flex h-[46px] flex-col items-end justify-center gap-2 md:col-start-4">
                       <Skeleton className="h-3 w-16" />
                       <Skeleton className="h-5 w-20 rounded-full" />
                     </div>
-                    <div className="w-11 shrink-0" />
                   </>
                 )}
               </div>
