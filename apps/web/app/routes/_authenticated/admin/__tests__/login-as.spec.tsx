@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
 
@@ -249,7 +249,7 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     renderPage()
     await screen.findByTestId(`login-as-row-${SENIOR_USER.id}`)
 
-    expect(screen.getByPlaceholderText('Пошук за іменем, email, telegram…')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Ім’я, email або telegram')).toBeInTheDocument()
   })
 })
 
@@ -280,10 +280,7 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
       screen.getByRole('heading', { name: `Увійти як «${SENIOR_USER.displayName}»?` }),
     ).toBeInTheDocument()
 
-    // MUT-1: the OK button's idle-state label — the OTHER branch of
-    // `impersonateMutation.isPending ? t\`Входимо…\` : t\`Увійти як\`` — L11
-    // only exercises the pending branch.
-    expect(screen.getByTestId('login-as-confirm-ok')).toHaveTextContent('Увійти як')
+    expect(screen.getByTestId('login-as-confirm-ok')).toHaveTextContent(/^Увійти$/)
   })
 
   it('the target user\'s "Увійти як" button carries the catalog aria-label with their name (MUT-1)', async () => {
@@ -352,17 +349,23 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     await waitFor(() => expect(window.location.href).toBe('/'))
   })
 
-  it('L11. confirm OK shows the pending catalog label while in-flight, not the idle one (MUT-1)', async () => {
+  it('L11. confirm OK keeps its label and the focus while in-flight, and the status says so', async () => {
     vi.mocked(api.post).mockImplementation(() => new Promise(() => {}))
     const user = userEvent.setup()
     await openDialogFor(user, SENIOR_USER.id)
 
-    await user.click(screen.getByTestId('login-as-confirm-ok'))
+    const ok = screen.getByTestId('login-as-confirm-ok')
+    const status = screen.getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    expect(ok).not.toHaveAttribute('aria-busy')
+    expect(ok).not.toHaveAttribute('aria-disabled')
+    await user.click(ok)
 
-    await waitFor(() => {
-      expect(screen.getByTestId('login-as-confirm-ok')).toBeDisabled()
-    })
-    expect(screen.getByTestId('login-as-confirm-ok')).toHaveTextContent('Входимо…')
+    await waitFor(() => expect(ok).toHaveAttribute('aria-disabled', 'true'))
+    expect(ok).toHaveAttribute('aria-busy', 'true')
+    expect(ok).toHaveTextContent(/^Увійти$/)
+    expect(ok).toHaveFocus()
+    expect(status).toHaveTextContent(/^Входимо$/)
   })
 
   it('L12. impersonate failure shows the catalog error toast with the server message interpolated (MUT-1)', async () => {
@@ -480,5 +483,70 @@ describe('LoginAsPage: the way into another account', () => {
     await waitFor(() =>
       expect(api.post).toHaveBeenLastCalledWith('/auth/impersonate', { userId: JUNIOR_USER.id }),
     )
+  })
+})
+
+describe('LoginAsPage: the new layout (Task 7.2)', () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER, JUNIOR_USER] })
+    vi.mocked(api.post).mockReset()
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('every row says who it is: name, whole email and role', async () => {
+    renderPage()
+    const list = await screen.findByRole('list')
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Иван Синьорsenior@crm.devСеньйор'),
+      expect.stringContaining('Петя Джунjunior@crm.devДжуніор'),
+    ])
+    expect(list.innerHTML).toContain('senior@<wbr>crm.<wbr>dev<')
+    expect(screen.getByRole('searchbox', { name: 'Пошук користувача' })).toBeInTheDocument()
+  })
+
+  it('a search without a match says so, and the counter keeps the whole number', async () => {
+    renderPage()
+    await screen.findByRole('list')
+    fireEvent.change(screen.getByTestId('login-as-search'), { target: { value: 'ткачено' } })
+    expect(screen.getByText('Користувачів не знайдено')).toBeInTheDocument()
+    expect(screen.getByText('0 із 2')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('two presses before the next render send one request', async () => {
+    vi.mocked(api.post).mockImplementation(() => new Promise(() => {}))
+    renderPage()
+    fireEvent.click(await screen.findByTestId(`login-as-btn-${SENIOR_USER.id}`))
+    const ok = await screen.findByTestId('login-as-confirm-ok')
+    act(() => {
+      ok.click()
+      ok.click()
+    })
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('without a connection nothing is sent, now or after the reconnect', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => onlineManager.setOnline(false))
+    try {
+      // The list came before the connection went.
+      const qc = newClient()
+      qc.setQueryData(['login-as-users'], [SENIOR_USER])
+      renderPage(qc)
+      fireEvent.click(await screen.findByTestId(`login-as-btn-${SENIOR_USER.id}`))
+      fireEvent.click(await screen.findByTestId('login-as-confirm-ok'))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          'Не вдалося увійти: Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться',
+        ),
+      )
+      online.mockReturnValue(true)
+      await act(async () => onlineManager.setOnline(true))
+      expect(api.post).not.toHaveBeenCalled()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
   })
 })

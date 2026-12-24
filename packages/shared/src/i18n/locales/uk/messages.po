@@ -284,6 +284,10 @@ msgstr "Контракт підписано"
 msgid "Сеньйора та команду відновлено"
 msgstr "Сеньйора та команду відновлено"
 
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Пошук користувача"
+msgstr "Пошук користувача"
+
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 msgid "Ваш баланс тимчасово невідомий. Зверніться до адміністратора."
 msgstr "Ваш баланс тимчасово невідомий. Зверніться до адміністратора."
@@ -354,6 +358,10 @@ msgstr "Додав"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Паролі проєкту"
 msgstr "Паролі проєкту"
+
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Ім’я, email або telegram"
+msgstr "Ім’я, email або telegram"
 
 #: apps/web/app/lib/documents-filter-sort.ts
 msgid "Спочатку менші"
@@ -721,6 +729,7 @@ msgstr "Запуски"
 #: apps/web/app/components/onboarding/use-step-write.ts
 #: apps/web/app/hooks/use-documents.ts
 #: apps/web/app/routes/_authenticated/admin/components/publish/use-versioned-publish.ts
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 msgstr "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 
@@ -840,10 +849,6 @@ msgstr "Відхилення…"
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "дозвіл джерела не підтверджено"
 msgstr "дозвіл джерела не підтверджено"
-
-#: apps/web/app/routes/_authenticated/admin/login-as.tsx
-msgid "Пошук за іменем, email, telegram…"
-msgstr "Пошук за іменем, email, telegram…"
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 #: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
@@ -4880,6 +4885,10 @@ msgstr "Вакансію створено"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Архівувати"
 msgstr "Архівувати"
+
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс. Натисніть «Повернутися до свого профілю», щоб вийти."
+msgstr "Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс. Натисніть «Повернутися до свого профілю», щоб вийти."
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Не вдалося отримати пароль. Спробуйте ще раз."
@@ -10805,7 +10814,6 @@ msgstr "Редагування транзакції"
 
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
-#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти як"
 msgstr "Увійти як"
 
@@ -12503,10 +12511,6 @@ msgstr "Наступна сторінка"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Моя зарплата"
 msgstr "Моя зарплата"
-
-#: apps/web/app/routes/_authenticated/admin/login-as.tsx
-msgid "Входимо…"
-msgstr "Входимо…"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Не вдалося завантажити записи."
@@ -14641,6 +14645,7 @@ msgid "Немає команд дропа без активного сеньйо
 msgstr "Немає команд дропа без активного сеньйора."
 
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти"
 msgstr "Увійти"
 
@@ -14708,6 +14713,10 @@ msgstr "Відновити"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ваш HR"
 msgstr "Ваш HR"
+
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Входимо"
+msgstr "Входимо"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
 msgid "За замовчуванням — {defaultDropSharePercent}%. Те саме значення знімає індивідуальну частку дропа по проєкту."
@@ -15492,10 +15501,6 @@ msgstr "Витрата за вашим проєктом ділиться з Chee
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Скрипт скопійовано"
 msgstr "Скрипт скопійовано"
-
-#: apps/web/app/routes/_authenticated/admin/login-as.tsx
-msgid "Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс — натисніть «Повернутися до свого профілю», щоб вийти."
-msgstr "Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс — натисніть «Повернутися до свого профілю», щоб вийти."
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/DismissMenu.tsx

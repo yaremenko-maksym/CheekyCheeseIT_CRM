@@ -1,8 +1,9 @@
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, UserCheck } from 'lucide-react'
-import { useState } from 'react'
+import { Loader2, Search, SearchX } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { UserProfileDto } from '@crm/shared'
@@ -10,7 +11,6 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { purgePersistedBeforeReload } from '@/lib/persister'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -23,7 +23,6 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { UserAvatar } from '@/components/users/UserAvatar'
-import { ROLE_VARIANT } from '@/components/users/constants'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
 export const Route = createFileRoute('/_authenticated/admin/login-as')({
@@ -51,6 +50,40 @@ interface ConfirmState {
   user: UserProfileDto
 }
 
+/** One set of tracks for the rows and their skeleton: on a phone the role stands under the email. */
+const ROW =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+  'grid grid-cols-[36px_minmax(0,1fr)_88px] items-center gap-x-3 px-4 py-3 sm:min-h-[60px] sm:grid-cols-[36px_minmax(0,1fr)_96px_104px] sm:px-3 sm:py-2'
+
+/** An email may break after a dot, an underscore or the @; on a phone it stays on one line. */
+function Email({ value }: { value: string }) {
+  return (
+    <span className="block text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere] max-sm:truncate">
+      {value.split(/([._@])/).map((part, i) => (
+        <Fragment key={i}>
+          {part}
+          {/* The marks stand on the odd places. */}
+          {i % 2 ? <wbr /> : null}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+function SkeletonRow() {
+  return (
+    <div aria-hidden className={ROW}>
+      <Skeleton className="h-9 w-9 rounded-full max-sm:row-span-2" />
+      <div className="flex h-[38px] flex-col justify-around">
+        <Skeleton className="h-3.5 w-32" />
+        <Skeleton className="h-2.5 w-40 max-w-full" />
+      </div>
+      <Skeleton className="h-[22px] w-16 rounded-full max-sm:col-start-2 max-sm:mt-1" />
+      <Skeleton className="h-11 rounded-lg max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1 lg:pointer-fine:h-8" />
+    </div>
+  )
+}
+
 function LoginAsPageContent({ meId }: { meId: string }) {
   const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState('')
@@ -63,8 +96,15 @@ function LoginAsPageContent({ meId }: { meId: string }) {
     placeholderData: keepPreviousData,
   })
 
-  const impersonateMutation = useMutation({
+  const impersonating = useMutation({
+    // Offline it fails at once: a parked request would change the account after the reconnect.
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (userId: string) => {
+      if (!navigator.onLine)
+        throw new Error(
+          t`Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться`,
+        )
       await api.post('/auth/impersonate', { userId })
     },
     onSuccess: async () => {
@@ -82,6 +122,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
       setConfirm(null)
     },
   })
+  const impersonateMutation = useOneAtATime(impersonating)
 
   const { pending, showSkeleton } = useRoutePending(isLoading)
   const filtered = (users ?? []).filter((u) => {
@@ -96,114 +137,96 @@ function LoginAsPageContent({ meId }: { meId: string }) {
 
   return (
     <>
-      <div className="space-y-4" data-testid="login-as-page">
-        {/* Toolbar */}
-        <div>
-          <Card>
-            <CardContent className="flex items-center gap-3 pt-4 pb-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  type="search"
-                  enterKeyHint="search"
-                  placeholder={t`Пошук за іменем, email, telegram…`}
-                  className="pl-8"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  data-testid="login-as-search"
-                />
-              </div>
-              {!isLoading && (
-                <p className="shrink-0 text-sm text-muted-foreground">
-                  <Trans>
-                    {filtered.length} із {users?.length ?? 0}
-                  </Trans>
-                </p>
-              )}
-            </CardContent>
-          </Card>
+      <div className="max-w-[760px]" data-testid="login-as-page">
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            enterKeyHint="search"
+            aria-label={t`Пошук користувача`}
+            placeholder={t`Ім’я, email або telegram`}
+            className="h-12 rounded-xl pl-10 text-base lg:pointer-fine:h-10"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            data-testid="login-as-search"
+          />
+        </div>
+        <div className="my-3 flex h-5 items-center text-[13px] text-muted-foreground">
+          {showSkeleton ? <Skeleton className="h-3 w-14" /> : null}
+          {pending ? null : (
+            <p role="status" className="tabular-nums">
+              <Trans>
+                {filtered.length} із {users?.length ?? 0}
+              </Trans>
+            </p>
+          )}
         </div>
 
-        {/* User list */}
-        <div>
-          <Card>
-            <CardContent className="p-3 space-y-1" data-testid="login-as-list">
-              {pending && !showSkeleton ? null : pending ? (
-                <div className="space-y-2">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-3 px-3 py-3 rounded-md">
-                      <Skeleton className="h-9 w-9 rounded-full shrink-0" />
-                      <div className="flex-1 space-y-1.5">
-                        <Skeleton className="h-4 w-36" />
-                        <Skeleton className="h-3 w-48" />
-                      </div>
-                      <Skeleton className="h-5 w-20 rounded-full" />
-                      <Skeleton className="h-8 w-24 rounded-md" />
-                    </div>
-                  ))}
-                </div>
-              ) : filtered.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
-                  <Search className="h-8 w-8 opacity-30" />
-                  <p className="text-sm">
-                    <Trans>Користувачів не знайдено</Trans>
-                  </p>
-                </div>
-              ) : (
-                filtered.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-muted/50 transition-colors"
-                    data-testid={`login-as-row-${u.id}`}
-                  >
-                    <UserAvatar
-                      avatarDocumentId={u.avatarDocumentId}
-                      avatarUrl={u.avatarUrl}
-                      displayName={u.displayName}
-                      className="h-9 w-9 shrink-0"
-                    />
-
-                    {/* Name + email */}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{u.displayName}</p>
-                      <p className="text-xs text-muted-foreground truncate">{u.email}</p>
-                    </div>
-
-                    {/* Role badge */}
-                    <Badge
-                      variant={ROLE_VARIANT[u.role] ?? 'secondary'}
-                      className="shrink-0 hidden sm:inline-flex"
-                    >
-                      {ROLE_LABEL_MESSAGES[u.role] ? i18n._(ROLE_LABEL_MESSAGES[u.role]) : u.role}
-                    </Badge>
-
-                    {/* Action button */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="shrink-0 min-h-[44px] sm:min-h-0"
-                      aria-label={t`Увійти як ${u.displayName}`}
-                      data-testid={`login-as-btn-${u.id}`}
-                      disabled={u.id === meId}
-                      onClick={() => setConfirm({ user: u })}
-                    >
-                      <UserCheck className="h-3.5 w-3.5 mr-1.5 sm:hidden" aria-hidden />
-                      <span className="hidden sm:inline">
-                        <Trans>Увійти як</Trans>
-                      </span>
-                      <span className="sm:hidden">
-                        <Trans>Увійти</Trans>
-                      </span>
-                    </Button>
+        <div data-testid="login-as-list" aria-busy={pending || undefined}>
+          {pending ? (
+            showSkeleton ? (
+              <div className="divide-y divide-border rounded-xl border border-border bg-card">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <SkeletonRow key={i} />
+                ))}
+              </div>
+            ) : null
+          ) : filtered.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 pt-12 pb-6">
+              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-xl border border-border bg-muted/40">
+                <SearchX aria-hidden className="h-5 w-5 text-muted-foreground" />
+              </span>
+              <p className="text-base font-semibold">
+                <Trans>Користувачів не знайдено</Trans>
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+              {filtered.map((u) => (
+                <li key={u.id} className={ROW} data-testid={`login-as-row-${u.id}`}>
+                  <UserAvatar
+                    avatarDocumentId={u.avatarDocumentId}
+                    avatarUrl={u.avatarUrl}
+                    displayName={u.displayName}
+                    className="h-9 w-9 max-sm:row-span-2"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]">
+                      {u.displayName}
+                    </p>
+                    <Email value={u.email} />
                   </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+                  <Badge
+                    variant="outline"
+                    className="h-[22px] justify-self-start rounded-full px-2 text-xs font-medium max-sm:col-start-2 max-sm:mt-1"
+                  >
+                    {ROLE_LABEL_MESSAGES[u.role] ? i18n._(ROLE_LABEL_MESSAGES[u.role]) : u.role}
+                  </Badge>
+                  <Button
+                    variant="secondary"
+                    className="h-11 px-0 text-[13px] font-semibold transition-colors max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1 lg:pointer-fine:h-8"
+                    aria-label={t`Увійти як ${u.displayName}`}
+                    data-testid={`login-as-btn-${u.id}`}
+                    disabled={u.id === meId}
+                    onClick={() => setConfirm({ user: u })}
+                  >
+                    <span className="hidden sm:inline">
+                      <Trans>Увійти як</Trans>
+                    </span>
+                    <span className="sm:hidden">
+                      <Trans>Увійти</Trans>
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 
-      {/* Confirm dialog */}
       <Dialog
         open={confirm !== null}
         onOpenChange={(open) => {
@@ -211,30 +234,30 @@ function LoginAsPageContent({ meId }: { meId: string }) {
         }}
       >
         <DialogContent
-          className="sm:max-w-sm"
+          showCloseButton={false}
+          className="rounded-xl bg-card max-sm:top-auto max-sm:bottom-[var(--modal-bottom)] max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]"
           data-testid="login-as-confirm-dialog"
           onInteractOutside={(e) => {
             if (impersonateMutation.isPending) e.preventDefault()
           }}
         >
-          <DialogHeader>
-            <DialogTitle>
+          <DialogHeader className="text-left">
+            <DialogTitle className="[overflow-wrap:anywhere]">
               <Trans>Увійти як «{confirm?.user.displayName}»?</Trans>
             </DialogTitle>
             <DialogDescription>
-              {/* COPY-M-core-12: references the impersonation banner's own
-                  return-button label verbatim (ImpersonationBanner.tsx —
-                  t`Повернутися до свого профілю`), not a generic paraphrase. */}
+              {/* COPY-M-core-12: names the banner's own button (ImpersonationBanner.tsx). */}
               <Trans>
-                Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс —
-                натисніть «Повернутися до свого профілю», щоб вийти.
+                Ви працюватимете від імені цього користувача. Банер нагадає про активний сеанс.
+                Натисніть «Повернутися до свого профілю», щоб вийти.
               </Trans>
             </DialogDescription>
           </DialogHeader>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2 sm:grid sm:grid-cols-2 sm:space-x-0">
             <Button
-              variant="ghost"
+              variant="secondary"
+              className="h-11 lg:pointer-fine:h-9"
               disabled={impersonateMutation.isPending}
               data-testid="login-as-confirm-cancel"
               onClick={() => setConfirm(null)}
@@ -242,15 +265,28 @@ function LoginAsPageContent({ meId }: { meId: string }) {
               <Trans>Скасувати</Trans>
             </Button>
             <Button
-              disabled={impersonateMutation.isPending}
+              className="relative h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9"
+              // Not `disabled`: the focus stays on it while the request runs.
+              aria-disabled={impersonateMutation.isPending || undefined}
+              aria-busy={impersonateMutation.isPending || undefined}
               data-testid="login-as-confirm-ok"
               onClick={() => {
-                if (confirm) impersonateMutation.mutate(confirm.user.id)
+                if (confirm && !impersonateMutation.isPending)
+                  impersonateMutation.mutate(confirm.user.id)
               }}
             >
-              {impersonateMutation.isPending ? t`Входимо…` : t`Увійти як`}
+              {impersonateMutation.isPending ? (
+                <Loader2
+                  aria-hidden
+                  className="absolute left-4 h-4 w-4 animate-spin motion-reduce:animate-none"
+                />
+              ) : null}
+              <Trans>Увійти</Trans>
             </Button>
           </DialogFooter>
+          <span role="status" className="sr-only">
+            {impersonateMutation.isPending ? <Trans>Входимо</Trans> : null}
+          </span>
         </DialogContent>
       </Dialog>
     </>
