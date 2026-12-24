@@ -1029,10 +1029,23 @@ export const STEPS = Object.freeze([
   },
 ])
 
-const firstLine = (m) =>
+// A commit subject: the text up to its first line end (CR, LF or CRLF), cut to 72 characters. The
+// other PR texts the gate quotes come from line regexes that already stop at a CR.
+export const firstLine = (m) =>
   String(m ?? '')
-    .split('\n')[0]
+    .split(/\r\n|\r|\n/)[0]
     .slice(0, 72)
+
+// Workflow-command escaping, as the Actions toolkit does it (`@actions/core` `escapeData` and
+// `escapeProperty`).
+export const escapeData = (s) =>
+  String(s ?? '')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A')
+export const escapeProperty = (s) => escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C')
+const command = (kind, title, message) =>
+  `::${kind} title=${escapeProperty(title)}::${escapeData(message)}`
 
 /** Commits are in PR order (oldest first). Merge commits and `wip` commits are not final work. */
 export function lastWorkCommit(commits) {
@@ -1273,7 +1286,9 @@ function main(argv) {
       const shas = comparePlan(JSON.parse(readFileSync(input, 'utf8')))
       if (shas.length) process.stdout.write(shas.join('\n') + '\n')
     } catch (e) {
-      console.log(`::error title=Flow Gate::could not plan the drift measurements — ${e.message}`)
+      console.log(
+        command('error', 'Flow Gate', `could not plan the drift measurements — ${e.message}`),
+      )
       return 2
     }
     return 0
@@ -1282,16 +1297,16 @@ function main(argv) {
     pr = JSON.parse(readFileSync(input, 'utf8'))
     result = evaluate(pr)
   } catch (e) {
-    console.log(`::error title=Flow Gate::could not evaluate — ${e.message}`)
+    console.log(command('error', 'Flow Gate', `could not evaluate — ${e.message}`))
     return 2
   }
   const text = render(result, pr)
   process.stdout.write(text)
   const summary = arg('--summary')
   if (summary) appendFileSync(summary, text)
-  for (const f of result.failures) console.log(`::error title=Flow Gate::${f}`)
+  for (const f of result.failures) console.log(command('error', 'Flow Gate', f))
   for (const s of result.skips)
-    console.log(`::notice title=Flow Gate skip::${s.step} — ${s.reason}`)
+    console.log(command('notice', 'Flow Gate skip', `${s.step} — ${s.reason}`))
   return result.pass ? 0 : 1
 }
 

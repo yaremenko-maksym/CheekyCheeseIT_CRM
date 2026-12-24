@@ -818,7 +818,7 @@ DRILL_ARGS=(--job drill \
     --step-require 'id: drill_ssh::^        continue-on-error: true\s*$' \
     --step-require "name: Fail the run unless the drill verdict is ok::$FINAL_STEP_RX" \
     --forbid '\|\|\s*true\b' \
-    --forbid '^\s*set \+e' \
+    --forbid '\bset(?:[ \t]+(?:[-+]o[ \t]+\w+|[-+][a-zA-Z]+))*[ \t]+\+[a-zA-Z]*e' \
     --forbid '\bset\s+\+o\s+errexit\b' \
     --forbid '^\s+shell:' \
     --forbid '\bexit 0\b' \
@@ -926,7 +926,7 @@ assert_red "wiring: environment: added to the drill job is red" \
   -- add_drill "timeout-minutes: 70" 0 "    environment: production"
 assert_red "wiring: shell: added to the interpret step is red" --contains 'must not contain /^\s+shell:/' \
   -- add_drill "- name: Interpret the drill result" 0 "        shell: bash {0}"
-assert_red "wiring: set +e added to the interpret step is red" --contains 'must not contain /^\s*set \+e/' \
+assert_red "wiring: set +e added to the interpret step is red" --contains 'must not contain /\bset(?:[ \t]+(?:[-+]o[ \t]+\w+|[-+][a-zA-Z]+))*[ \t]+\+[a-zA-Z]*e/' \
   -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          set +e\n          bash scripts/devops/check-backup-restore.sh --interpret'
 assert_red "wiring: exit 0 added to the interpret step is red" --contains 'must not contain /\bexit 0\b/' \
   -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          bash scripts/devops/check-backup-restore.sh --interpret\n          exit 0'
@@ -981,6 +981,14 @@ assert_red "wiring: a YAML complex key at the top level is red" \
   --contains 'top level must not contain /^\s*\?(\s|$)/' -- top_drill before '? env\n:\n  VERDICT: ok'
 assert_red "wiring: set +o errexit in a drill step is red" --contains 'must not contain /\bset\s+\+o\s+errexit\b/' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +o errexit'
+assert_red "wiring: set +xe in a drill step is red" --contains 'must not contain /\bset(' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +xe'
+assert_red "wiring: set +u +e in a drill step is red" --contains 'must not contain /\bset(' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +u +e'
+assert_red "wiring: set -o pipefail +e in a drill step is red" --contains 'must not contain /\bset(' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -o pipefail +e'
+assert_green "wiring: set -u and set +x in a drill step stay green" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 $'          set -u\n          set +x'
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"

@@ -256,7 +256,7 @@ SMOKE_ARGS=(--job smoke \
     --forbid '^\s+continue-on-error:' \
     --forbid "$SMOKE_IF_RX" \
     --forbid '\|\|\s*true\b' \
-    --forbid '^\s*set \+e' \
+    --forbid '\bset(?:[ \t]+(?:[-+]o[ \t]+\w+|[-+][a-zA-Z]+))*[ \t]+\+[a-zA-Z]*e' \
     --forbid '^\s+shell:' \
     --forbid "^\\s+(-\\s+)?[\"']?(continue-on-error|shell)[\"']?\\s*:" \
     --forbid "[{,]\\s*[\"']?(continue-on-error|shell)[\"']?\\s*:" \
@@ -333,6 +333,14 @@ assert_red "wiring: a YAML complex key on the smoke step is red" --contains 'mus
   -- add_smoke "$SMOKE_STEP" 0 $'        ? continue-on-error\n        : true'
 assert_red "wiring: set +o errexit in the smoke step is red" --contains 'must not contain /\bset\s+\+o\s+errexit\b/' \
   -- add_smoke "steps:" 0 '      - run: set +o errexit'
+assert_red "wiring: set +xe in the smoke job is red" --contains 'must not contain /\bset(' \
+  -- add_smoke "steps:" 0 '      - run: set +xe'
+assert_red "wiring: set +u +e in the smoke job is red" --contains 'must not contain /\bset(' \
+  -- add_smoke "steps:" 0 '      - run: set +u +e'
+assert_red "wiring: set -o pipefail +e in the smoke job is red" --contains 'must not contain /\bset(' \
+  -- add_smoke "steps:" 0 '      - run: set -o pipefail +e'
+assert_green "wiring: set -euo pipefail and set +x in the smoke job stay green" \
+  -- add_smoke "steps:" 0 $'      - run: |\n          set -euo pipefail\n          set +x'
 IF_MSG="must not contain /$SMOKE_IF_RX/"
 assert_red "wiring: a step-level if: on the smoke step is red" --contains "$IF_MSG" \
   -- add_smoke "$SMOKE_STEP" 0 "        if: false"
@@ -350,7 +358,7 @@ assert_red "wiring: environment: added to the smoke job is red" \
 assert_red "wiring: a write permission added to the smoke job is red" \
   --contains 'must not contain /^      (issues|packages|pull-requests|id-token): write/' \
   -- add_smoke "contents: read" 0 "      issues: write"
-assert_red "wiring: set +e added to the smoke job is red" --contains 'must not contain /^\s*set \+e/' \
+assert_red "wiring: set +e added to the smoke job is red" --contains 'must not contain /\bset(?:[ \t]+(?:[-+]o[ \t]+\w+|[-+][a-zA-Z]+))*[ \t]+\+[a-zA-Z]*e/' \
   -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" 0 \
   $'      - name: Extra\n        run: |\n          set +e\n          true'
 assert_red "wiring: exit 0 added to the smoke job is red" --contains 'must not contain /\bexit 0\b/' \

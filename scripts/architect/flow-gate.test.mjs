@@ -31,6 +31,9 @@ import {
   isInertDoc,
   MAX_COMPARES,
   MAX_COMPARE_FILES,
+  escapeData,
+  escapeProperty,
+  firstLine,
 } from './flow-gate.mjs'
 
 // `headSha` defaults to the last listed commit, which is what GitHub reports for a real PR. A
@@ -687,6 +690,7 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     'Security review: see the security-reviewer report',
     'Security reviewer: no findings',
     'Security review of the payout export change: APPROVE',
+    'Security review: not needed, APPROVE',
     'Security review covered: auth, RBAC',
     'Security review (required): clean',
     'Security review required checks: all clean',
@@ -714,6 +718,7 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     'Security review: covered by the security-reviewer',
     'Security review: skipped, docs only',
     'Security review covered by the security-reviewer',
+    'Security reviewer not needed',
     'Security review n/a: docs only',
     '| Security review | not needed |',
     'The security reviewer: see below.',
@@ -752,6 +757,26 @@ test('a Review step that drops an APPROVE for a security-review line says so and
   const prose = step(rv('Verdict: APPROVE\n\nSecurity review: not required', at(12)))
   assert.equal(prose.status, 'satisfied')
   assert.doesNotMatch(prose.detail, /was not counted/)
+  // a stale step says so too, and of two dropped bodies it quotes the newer one
+  const old = '1'.repeat(40)
+  const stale = ev(
+    good({
+      reviews: [
+        spec,
+        rv('Verdict: APPROVE', { commit_id: old, ...at(10) }),
+        rv('Security review: first pass\n\nVerdict: APPROVE', at(11)),
+        rv('Security review: second pass\n\nVerdict: APPROVE', at(12)),
+      ],
+      commits: [
+        commit('wip: first cut', { sha: old }),
+        commit('feat(api): follow-up\n\nac_verified: 1,2'),
+      ],
+      compares: [{ base: old, paths: [API], ownedAt: [API, API_SPEC], truncated: false }],
+    }),
+  ).steps.find((s) => s.key === 'Review')
+  assert.equal(stale.status, 'stale')
+  assert.match(stale.detail, /security-review line "Security review: second pass"/)
+  assert.doesNotMatch(stale.detail, /first pass/)
 })
 
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {
@@ -1075,6 +1100,45 @@ test('CLI: FAIL exits 1 with one ::error:: line per missing step', () => {
   const errs = r.stdout.match(/^::error title=Flow Gate::/gm) ?? []
   assert.equal(errs.length, 3) // Task, Plan, Review (Spec-Review not required without Task)
   assert.match(r.sum, /## Flow Gate: FAIL/)
+})
+
+test('workflow-command data and properties are escaped as the Actions toolkit does', () => {
+  assert.equal(escapeData('100% a\r\nb\rc\nd'), '100%25 a%0D%0Ab%0Dc%0Ad')
+  assert.equal(escapeProperty('a:b,c%\n'), 'a%3Ab%2Cc%25%0A')
+  assert.equal(escapeData('plain text: a, b'), 'plain text: a, b')
+})
+
+test('firstLine ends a line at CR, LF or CRLF', () => {
+  assert.equal(firstLine('feat: a\rsecond part'), 'feat: a')
+  assert.equal(firstLine('feat: b\r\n\r\nbody'), 'feat: b')
+  assert.equal(firstLine('feat: c\nbody'), 'feat: c')
+  assert.equal(firstLine('x'.repeat(80)), 'x'.repeat(72))
+})
+
+test('CLI: no PR text splits a line of the log or the summary, and workflow-command data is escaped', () => {
+  const r = runCli(
+    good({
+      files: [API],
+      body: 'Task: .claude/tasks/task-x.md\rsecond part\nPlan: in the task file\rsecond part\nSkip-Tests: covered by 100% of the integration spec\rsecond part\n',
+      reviews: [rv('Spec Review: PASS'), rv('Security review: no findings\n\nVerdict: APPROVE')],
+      commits: [commit('feat(api): x\rsecond part\r\n\r\nno marker line')],
+    }),
+  )
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.ok(!r.stdout.includes('\r'), JSON.stringify(r.stdout))
+  assert.ok(!r.sum.includes('\r'), JSON.stringify(r.sum))
+  assert.doesNotMatch(r.stdout + r.sum, /second part/)
+  assert.match(r.sum, /"feat\(api\): x"/)
+  assert.match(r.sum, /security-review line "Security review: no findings"/)
+  assert.match(
+    r.stdout,
+    /^::notice title=Flow Gate skip::Tests — covered by 100%25 of the integration spec$/m,
+  )
+  assert.match(r.sum, /covered by 100% of the integration spec/)
+  const errs = r.stdout.match(/^::error title=Flow Gate::.*$/gm) ?? []
+  assert.equal(errs.length, 2, r.stdout) // Review and AC
+  for (const e of errs)
+    assert.doesNotMatch(e.slice('::error title=Flow Gate::'.length), /%(?!25|0D|0A)/)
 })
 
 test('CLI: malformed input exits 2, never 0', () => {
