@@ -478,6 +478,7 @@ describe.skipIf(!hasDatabaseUrl())(
           ip: '127.0.0.1',
           userAgent: 'vitest-integration',
           impersonatorId: ADMIN.id,
+          openedByUserId: DMYTRO.id,
         }),
       ).rejects.toMatchObject({
         status: 403,
@@ -512,6 +513,7 @@ describe.skipIf(!hasDatabaseUrl())(
         ip: '127.0.0.1',
         userAgent: 'vitest-integration',
         impersonatorId: null,
+        openedByUserId: DMYTRO.id,
       })
 
       expect(result.contractNumber).toBeTruthy()

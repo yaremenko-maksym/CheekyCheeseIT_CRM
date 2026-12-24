@@ -100,12 +100,9 @@ describe('ResumeErasure.erase', () => {
     expect(deletes()).toEqual([])
   })
 
-  // The answer of today for a row that another request removed between two tries.
-  it('a resume that another request removed after the first try', async () => {
-    const { erasure } = build([ROW], () => false)
-    await expect(erasure.erase(HR, 'user-1')).rejects.toMatchObject({
-      status: 409,
-      response: { code: 'RESUME_DELETE_BUSY' },
-    })
+  it('a resume that another request removed after the first try: done, like a normal delete', async () => {
+    const { erasure, deletes } = build([ROW], () => false)
+    await expect(erasure.erase(HR, 'user-1')).resolves.toBeUndefined()
+    expect(deletes()).toHaveLength(1)
   })
 })

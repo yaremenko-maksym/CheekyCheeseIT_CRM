@@ -23,7 +23,6 @@ import { and, eq } from 'drizzle-orm'
 import {
   EMPTY_RESUME_CONTENT,
   RESUME_SOURCE_MAX_BYTES,
-  parseResumeHeader,
   resolveResumeHeader,
   resumeContentSchema,
   type ConfirmResumeInput,
@@ -34,7 +33,6 @@ import {
   type ResumeHeaderOverrides,
   type ResumeLayoutOptions,
   type ResumeTemplateName,
-  type SeniorResumeDto,
   type SeniorResumeResponse,
   type SessionUser,
 } from '@crm/shared'
@@ -68,16 +66,16 @@ import {
   lookWriteGuard,
   notVerificationBusy,
 } from './verification/resume-verification.service'
-import { ResumeTypstService, resolveTemplateName } from './resume-typst.service'
+import { ResumeTypstService } from './resume-typst.service'
 import { ResumeTextExtractionService } from './resume-text-extraction.service'
 import { detectResumeSourceMime } from './resume-source.util'
-import { safeResumeContent, safeResumeLayout, sanitizeFileName } from './resume-sanitize'
+import { sanitizeFileName } from './resume-sanitize'
 import { ownHeaderOverrides } from './resume-header-extraction'
 import { ResumeErasure, noResume, sourceKeyIs } from './resume-erase'
 import { ResumeExtractionRuns } from './resume-extraction-run'
 import { ResumeRenderRuns, type ResumeOwner } from './resume-render-run'
+import { resumeDto } from './resume-response'
 
-export { BASE_ERASE_TIMEOUT_MS } from './resume-erase'
 export { STUCK_EXTRACTION_TIMEOUT_MS } from './resume-extraction-run'
 export { STUCK_RENDER_CLAIM_TIMEOUT_MS, STUCK_RENDER_TIMEOUT_MS } from './resume-render-run'
 
@@ -751,47 +749,24 @@ export class SeniorResumesService {
         })
       : undefined
 
-    const layout = safeResumeLayout(row.layout)
     const owner = await this.ownerFor(row.userId)
+    // Freshness is a COMPARISON of fingerprints, not a status check: a
+    // READY render of yesterday's content is not an up-to-date PDF.
+    // The name is the resume OWNER's — it is printed at the top of the
+    // document, so it is part of the render input like any other field.
+    const pdfUpToDate =
+      Boolean(row.pdfS3Key) &&
+      row.pdfFingerprint === this.typst.fingerprint(this.renders.renderInputFor(row, owner))
 
     return {
-      resume: {
-        id: row.id,
-        userId: row.userId,
-        content: safeResumeContent(row.content, this.logger),
-        status: row.status,
-        errorCode: (row.errorCode as SeniorResumeDto['errorCode']) ?? null,
-        errorMessage: row.errorMessage,
-        quotaResetsAt: row.quotaResetsAt?.toISOString() ?? null,
-        sourceFileName: row.sourceFileName,
-        sourceFileSizeBytes: row.sourceFileSizeBytes,
-        hasSourceFile: Boolean(row.sourceS3Key),
-        version: row.version,
-        updatedByUserId: row.updatedByUserId,
-        updatedByName: editor?.displayName ?? null,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-
-        layout,
-        // A LABEL. `template_source` is never serialised: the template is code,
-        // it stays server-side, and keeping it out of the DTO is what makes
-        // "the template is not part of the data" true rather than intended.
-        templateName: resolveTemplateName(row.templateName),
-        hasCustomTemplate: row.templateSource !== null,
-
-        renderStatus: row.pdfRenderStatus,
-        renderError: row.pdfRenderError,
-        // Freshness is a COMPARISON of fingerprints, not a status check: a
-        // READY render of yesterday's content is not an up-to-date PDF.
-        // The name is the resume OWNER's — it is printed at the top of the
-        // document, so it is part of the render input like any other field.
-        pdfUpToDate:
-          Boolean(row.pdfS3Key) &&
-          row.pdfFingerprint === this.typst.fingerprint(this.renders.renderInputFor(row, owner)),
-        ...(await this.verification.toDtoFields(row)),
-        header: parseResumeHeader(row.header),
-        headerDefaults: owner,
-      },
+      resume: resumeDto(
+        row,
+        owner,
+        editor?.displayName ?? null,
+        pdfUpToDate,
+        await this.verification.toDtoFields(row),
+        this.logger,
+      ),
       // Server-computed, never echoed from the client.
       ...resumeRights(viewer, row.userId, scope),
     }
