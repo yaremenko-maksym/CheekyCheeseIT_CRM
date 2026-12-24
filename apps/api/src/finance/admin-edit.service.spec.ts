@@ -78,7 +78,14 @@ function tableOf(t: unknown): string {
   return 'transactions'
 }
 
-function makeCtx(opts: { row?: Record<string, unknown> | undefined; noRow?: boolean } = {}) {
+function makeCtx(
+  opts: {
+    row?: Record<string, unknown> | undefined
+    noRow?: boolean
+    receiptDeleted?: boolean
+  } = {},
+) {
+  const receiptLive = !opts.receiptDeleted
   const row = opts.noRow ? undefined : txRow(opts.row)
   const updates: Array<{ table: string; set: Record<string, unknown>; where: unknown }> = []
   const inserts: Written[] = []
@@ -88,7 +95,12 @@ function makeCtx(opts: { row?: Record<string, unknown> | undefined; noRow?: bool
     // PR #1598 CR-L-1: a cutoff move re-reads the row's manager share under `FOR UPDATE`.
     select: vi.fn(() => ({
       from: () => ({
-        where: () => ({ for: () => ({ limit: async () => (row ? [row] : []) }) }),
+        where: () => ({
+          for: () =>
+            Object.assign(Promise.resolve(receiptLive ? [{ id: 'doc' }] : []), {
+              limit: async () => (row ? [row] : []),
+            }),
+        }),
       }),
     })),
     update: vi.fn((t: unknown) => ({
@@ -284,6 +296,22 @@ describe('AdminEditService.adminUpdateTransaction — receipt XOR', () => {
     const set = txUpdate(ctx).set
     expect(set.receiptDocumentId).toBe('d1')
     expect(set.receiptExternalUrl).toBeNull()
+  })
+
+  it('a new document that was deleted before the write is refused', async () => {
+    const ctx = makeCtx({ receiptDeleted: true })
+    await expect(
+      ctx.svc.adminUpdateTransaction(TX_ID, { receiptDocumentId: 'd1' }, ADMIN),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND' },
+    })
+  })
+
+  it('a document that stays the same is not checked again', async () => {
+    const ctx = makeCtx({ row: { receiptDocumentId: 'd0' }, receiptDeleted: true })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'n', receiptDocumentId: 'd0' }, ADMIN)
+    expect(txUpdate(ctx).set.receiptDocumentId ?? 'd0').toBe('d0')
   })
 
   it('clearing the document keeps the stored url', async () => {

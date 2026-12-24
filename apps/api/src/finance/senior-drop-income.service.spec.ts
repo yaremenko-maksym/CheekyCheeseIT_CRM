@@ -30,6 +30,7 @@ import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { TransactionsService } from './transactions.service'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -139,6 +140,7 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
       consumedTxHashes: { findFirst: consumedFindFirst },
     },
     insert,
+    select: liveReceiptSelect,
     // The insert runs in its own transaction (#1578); the double hands the same executor in.
     transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(conn)),
   }

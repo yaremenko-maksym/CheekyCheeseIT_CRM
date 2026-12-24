@@ -13,7 +13,9 @@
  */
 
 import { test, expect, type Page } from '@playwright/test'
+import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
 
 // ---------------------------------------------------------------------------
 // API base (mirrors fixtures.ts)
@@ -431,6 +433,46 @@ test.describe('Onboarding flow', () => {
       await expect(page.getByTestId('onboarding-title')).toHaveCount(0)
     })
   }
+
+  // -------------------------------------------------------------------------
+  // PR #1825 review: focus after an accepted step; on a phone the refusal that asks to check who is
+  // signed in must not cover the header that says it.
+  // -------------------------------------------------------------------------
+  test('phone: the next step takes the focus, the account-changed notice leaves the header free', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mockAuthAs(page, USERS.senior)
+    await mockOnboardingApi(page, { initialStatus: statusUnboarded('SENIOR') })
+    await page.route(`${API_GLOB}/tos/accept`, (r) =>
+      jsonValid(
+        r,
+        apiErrorEnvelopeSchema,
+        { statusCode: 409, code: 'TOS_ACCEPT_ACCOUNT_CHANGED', message: 'Account changed' },
+        409,
+      ),
+    )
+
+    await page.goto('/onboarding')
+    await page.getByTestId('confirm-checkbox').check()
+    await page.getByTestId('sign-button').click()
+    await expect(page.getByTestId('onboarding-step-tos')).toBeVisible()
+    await expect.soft(page.getByRole('main')).toBeFocused()
+
+    await page.getByTestId('accept-tos-checkbox').check()
+    await page.getByTestId('accept-tos-button').click()
+    const notice = page.locator('[data-sonner-toast][data-type="error"]')
+    // Fully in view: it has finished sliding in.
+    await expect(notice).toBeInViewport({ ratio: 1 })
+    // The button is far down on a phone: back up to the header the notice asks to check.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(page.getByTestId('onboarding-user-email')).toBeInViewport({ ratio: 1 })
+    const noticeBox = await notice.boundingBox()
+    for (const id of ['onboarding-user-email', 'onboarding-logout']) {
+      const box = await page.getByTestId(id).boundingBox()
+      expect(box!.y + box!.height).toBeLessThanOrEqual(noticeBox!.y)
+    }
+  })
 
   // -------------------------------------------------------------------------
   // A3-4 wait-path: contractReady=false → ContractWaitScreen shown

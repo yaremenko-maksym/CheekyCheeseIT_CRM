@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { transactionAuditLog, transactions } from '../database/schema'
 import { TransactionEntryService } from './transaction-entry.service'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
 const dialect = new PgDialect()
 const sqlOf = (where: unknown) => dialect.sqlToQuery(where as never)
@@ -37,6 +38,7 @@ function make(opts: { receiver?: Record<string, unknown> | null; updated?: unkno
   const audits: Record<string, unknown>[] = []
   const updates: { set: Record<string, unknown>; where: unknown; returning: unknown }[] = []
   const dbtx = {
+    select: liveReceiptSelect,
     update: (table: unknown) => {
       expect(table).toBe(transactions)
       return {
@@ -51,6 +53,16 @@ function make(opts: { receiver?: Record<string, unknown> | null; updated?: unkno
       }
     },
     insert: (table: unknown) => {
+      if (table === transactions) {
+        return {
+          values: (row: Record<string, unknown>) => ({
+            returning: async () => {
+              inserted.push(row)
+              return [{ id: 'tx-1', ...row }]
+            },
+          }),
+        }
+      }
       expect(table).toBe(transactionAuditLog)
       return { values: async (row: Record<string, unknown>) => void audits.push(row) }
     },
@@ -67,14 +79,6 @@ function make(opts: { receiver?: Record<string, unknown> | null; updated?: unkno
         // Task 1.1: the create reads for a replay first; these cases have none.
         transactions: { findFirst: vi.fn(async () => undefined) },
       },
-      insert: () => ({
-        values: (row: Record<string, unknown>) => ({
-          returning: async () => {
-            inserted.push(row)
-            return [{ id: 'tx-1', ...row }]
-          },
-        }),
-      }),
     },
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }

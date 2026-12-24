@@ -31,7 +31,11 @@ import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util
 import { managerPayableSalaryScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
-import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  rethrowReceiptAlreadyBound,
+} from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
 import {
@@ -442,6 +446,9 @@ export class SalaryPaymentService {
       // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
       // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
       // his read scope of the row hangs on that entry's `payingManagerId`.
+      if (rows.length === 1) {
+        await assertReceiptDocumentLive(conn, data.receiptDocumentId)
+      }
       if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
       // Issue #1697: the claim commits with the flip, after winning the row, so a payment that
       // lost or rolled back claims nothing.

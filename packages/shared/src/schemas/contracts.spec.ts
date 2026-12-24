@@ -304,21 +304,25 @@ describe('createContractTemplateSchema', () => {
 
 describe('signContractSchema.textHash', () => {
   it('takes a sha256 hex, refuses anything longer and any unknown field', () => {
-    expect(signContractSchema.safeParse({ textHash: 'a'.repeat(64) }).success).toBe(true)
-    expect(signContractSchema.safeParse({ textHash: 'a'.repeat(65) }).success).toBe(false)
-    expect(signContractSchema.safeParse({ hash: 'a' }).success).toBe(false)
+    const takes = (extra: object) =>
+      signContractSchema.safeParse({ userId: '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f', ...extra })
+        .success
+    expect(takes({ textHash: 'a'.repeat(64) })).toBe(true)
+    expect(takes({ textHash: 'a'.repeat(65) })).toBe(false)
+    expect(takes({ hash: 'a' })).toBe(false)
   })
 
   it('takes the id of an account, and nothing else in its place', () => {
     const userId = '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f'
     expect(signContractSchema.parse({ userId })).toEqual({ userId })
     expect(signContractSchema.safeParse({ userId: 'someone' }).success).toBe(false)
+    expect(signContractSchema.safeParse({}).success).toBe(false)
   })
 
-  it('the preview takes the id of one account, or none', () => {
+  it('the preview takes the id of one account', () => {
     const userId = '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f'
     expect(contractPreviewQuerySchema.parse({ userId })).toEqual({ userId })
-    expect(contractPreviewQuerySchema.parse({})).toEqual({})
+    expect(contractPreviewQuerySchema.safeParse({}).success).toBe(false)
     expect(contractPreviewQuerySchema.safeParse({ userId: [userId, userId] }).success).toBe(false)
     expect(contractPreviewQuerySchema.safeParse({ userId: 'someone' }).success).toBe(false)
   })
