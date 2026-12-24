@@ -81,7 +81,7 @@ export interface UsersDeskTableProps {
 }
 
 const SKELETON_ROWS = 10
-/** More chips than the widest «Технології» track (302 px) holds: the rest is never measured. */
+/** More chips than the widest «Технології» track (324 px) holds: the rest is never measured. */
 const TECH_CHIPS = 10
 /** The narrowest track without its cell padding: the budget until the cell itself is measured. */
 const TECH_BUDGET_PX = TRACK.tech - 24
