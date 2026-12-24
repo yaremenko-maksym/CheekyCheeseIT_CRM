@@ -1168,8 +1168,8 @@ JSON error envelope), and every same-origin asset the served `index.html`
 references (200 with a matching content type; an HTML body behind a `.js` URL
 or zero assets fails). A page whose redirects end on another scheme or host
 fails. One wall-clock limit (7 minutes) covers the whole run, retries
-included, so the job fails instead of timing out (a timed-out job is
-`cancelled`, which `deploy-alert.yml` ignores).
+included, so the job fails instead of timing out (a timed-out job ends
+`cancelled`; `deploy-alert.yml` alerts and names it `Post-deploy smoke (timed out)`).
 
 - **Red smoke** turns the Deploy run red, so `deploy-alert.yml` opens or
   comments on the `deploy-broken` issue with the failed leg

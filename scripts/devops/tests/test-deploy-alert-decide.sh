@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# test-deploy-alert-decide.sh — proves scripts/devops/deploy-alert-decide.py
+# (task-audit-hardening J7) stays silent on a Deploy run superseded on its
+# concurrency group, and alerts on a failed run, a job cut by its own
+# timeout-minutes (named "(timed out)"), a cancel it cannot prove is supersession,
+# and an unreadable job list or annotation (the gh error is printed). Fixture
+# shapes are real: supersession from Deploy run 51402124704, a job timeout from
+# run 51371263528 (both runs end `cancelled`). `gh` is a fake through GH_CMD.
+# Also pins the deploy-alert.yml wiring, with a red mutation per line.
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+
+WS="$(guard_test_workspace)"
+trap 'rm -rf "$WS"' EXIT
+native() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
+
+SCRIPT="$(native "$GUARD_DIR/deploy-alert-decide.py")"
+REPO_ROOT="$(cd "$GUARD_DIR/../.." && pwd)"
+
+# Fake gh: `api <path>` -> jobs.json for .../jobs, ann-<id>.json for
+# .../check-runs/<id>/annotations; fail-jobs / fail-ann-<id> make the call fail.
+cat >"$WS/fake-gh.py" <<'PY'
+import os, re, sys
+d = os.environ["FAKE_DIR"]
+with open(os.path.join(d, "calls.log"), "a", encoding="utf-8") as log:
+    log.write(" ".join(sys.argv[1:]) + "\n")
+path = sys.argv[2] if sys.argv[1:2] == ["api"] else ""
+m = re.search(r"check-runs/(\d+)/annotations$", path)
+name, fail = ("ann-%s.json" % m.group(1), "fail-ann-" + m.group(1)) if m else ("jobs.json", "fail-jobs")
+if os.path.exists(os.path.join(d, fail)):
+    sys.stderr.write("HTTP 403: Resource not accessible by integration\n")
+    sys.exit(1)
+p = os.path.join(d, name)
+sys.stdout.write(open(p, encoding="utf-8").read() if os.path.exists(p) else "[]")
+PY
+
+# new_case <name> <jobs json>: sets CASE.
+new_case() {
+  CASE="$WS/$1"
+  mkdir -p "$CASE"
+  printf '{"jobs":%s}' "$2" >"$CASE/jobs.json"
+}
+ann() { printf '%s' "$2" >"$CASE/ann-$1.json"; } # ann <job id> <annotations json>
+job() { printf '{"id":%s,"name":"%s","conclusion":"%s"}' "$1" "$2" "$3"; }
+decide() { # decide <conclusion> [group]
+  : >"$CASE/out.txt"
+  RUN_CONCLUSION="$1" RUN_ID=42 REPO=acme/app GROUP="${2:-deploy-production}" \
+    GITHUB_OUTPUT="$(native "$CASE/out.txt")" GH_CMD="python3 $(native "$WS/fake-gh.py")" \
+    FAKE_DIR="$(native "$CASE")" python3 "$SCRIPT"
+  echo "EXIT=$?"
+  echo "-- output file:"
+  cat "$CASE/out.txt"
+}
+
+SUPERSEDED='[{"annotation_level":"failure","message":"Canceling since a higher priority waiting request for deploy-production exists"}]'
+TIMEOUT='[{"annotation_level":"failure","message":"The job has exceeded the maximum execution time of 10m0s"},{"annotation_level":"failure","message":"The operation was canceled."}]'
+ALL_CANCELLED="[$(job 1 'Build & Push to GHCR' cancelled),$(job 2 'Write .env.production on VPS' cancelled),$(job 3 'Copy compose files to VPS' cancelled),$(job 4 'Deploy Stack on VPS' cancelled),$(job 5 'Post-deploy smoke' cancelled)]"
+SMOKE_CUT="[$(job 1 'Build & Push to GHCR' success),$(job 2 'Write .env.production on VPS' success),$(job 3 'Copy compose files to VPS' success),$(job 4 'Deploy Stack on VPS' success),$(job 5 'Post-deploy smoke' cancelled)]"
+
+echo "== test-deploy-alert-decide.sh =="
+echo
+
+# ── silent ────────────────────────────────────────────────────────────────────
+new_case superseded "$ALL_CANCELLED"
+ann 1 "$SUPERSEDED"
+assert_green "cancelled, superseded on deploy-production (run 51402124704 shape) -> skip" \
+  --contains "result=skip" --contains "EXIT=0" --not-contains "result=failure" -- decide cancelled
+new_case success "[]"
+assert_green "success -> success, no API read" --contains "result=success" -- decide success
+assert_green "success reads nothing" --contains "no API call" -- \
+  bash -c "test ! -e '$CASE/calls.log' && echo 'no API call'"
+
+# ── alert ─────────────────────────────────────────────────────────────────────
+new_case timeout "$SMOKE_CUT"
+ann 5 "$TIMEOUT"
+assert_green "cancelled, a job cut by its timeout (run 51371263528 shape) -> failure, named" \
+  --contains "result=failure" --contains "failed_legs=Post-deploy smoke (timed out)" -- decide cancelled
+new_case timeout-and-superseded "$SMOKE_CUT"
+printf '[%s,%s]' "$(sed 's/^\[//; s/\]$//' <<<"$TIMEOUT")" "$(sed 's/^\[//; s/\]$//' <<<"$SUPERSEDED")" >"$CASE/ann-5.json"
+assert_green "a timeout beats a supersession annotation in the same run -> failure" \
+  --contains "result=failure" --contains "(timed out)" -- decide cancelled
+new_case manual "$ALL_CANCELLED"
+ann 1 '[{"annotation_level":"failure","message":"The run was canceled by @someone."}]'
+assert_green "cancelled with no supersession annotation (manual) -> failure" \
+  --contains "result=failure" --contains "not superseded by a newer run" -- decide cancelled
+new_case other-group "$ALL_CANCELLED"
+ann 1 "$SUPERSEDED"
+assert_green "supersession on another concurrency group is not proof -> failure" \
+  --contains "result=failure" -- decide cancelled deploy-staging
+new_case no-annotation "$ALL_CANCELLED"
+assert_green "cancelled, no annotation at all -> failure" --contains "result=failure" -- decide cancelled
+new_case jobs-unreadable "[]"
+touch "$CASE/fail-jobs"
+assert_green "job list unreadable -> failure with the generic leg, the gh error printed" \
+  --contains "result=failure" --contains "failed_legs=deploy" \
+  --contains "::warning::" --contains "Resource not accessible by integration" -- decide cancelled
+new_case ann-unreadable "$ALL_CANCELLED"
+ann 1 "$SUPERSEDED"
+touch "$CASE/fail-ann-1"
+assert_green "annotation unreadable -> failure (supersession unproven)" \
+  --contains "result=failure" --contains "Resource not accessible by integration" -- decide cancelled
+new_case failed "[$(job 1 'Build & Push to GHCR' success),$(job 4 'Deploy Stack on VPS' failure),$(job 5 'Post-deploy smoke' skipped)]"
+assert_green "failure -> failure, the failed job named" \
+  --contains "result=failure" --contains "failed_legs=Deploy Stack on VPS" -- decide failure
+new_case failed-and-timeout "[$(job 4 'Deploy Stack on VPS' failure),$(job 5 'Post-deploy smoke' cancelled)]"
+ann 5 "$TIMEOUT"
+assert_green "failure with a timed-out job -> both named" \
+  --contains "failed_legs=Deploy Stack on VPS, Post-deploy smoke (timed out)" -- decide failure
+new_case run-timed-out "[$(job 5 'Post-deploy smoke' timed_out)]"
+assert_green "run conclusion timed_out -> failure, the job named" \
+  --contains "result=failure" --contains "failed_legs=Post-deploy smoke (timed out)" -- decide timed_out
+
+# ── refusals ──────────────────────────────────────────────────────────────────
+new_case unknown "[]"
+assert_red "an unhandled conclusion is an error, not a silent pass" --contains "is not handled" -- \
+  env RUN_CONCLUSION=skipped RUN_ID=1 REPO=a/b GROUP=g python3 "$SCRIPT"
+assert_red "a missing env value is an error" --contains "missing RUN_ID" -- \
+  env RUN_CONCLUSION=cancelled RUN_ID= REPO=a/b GROUP=g python3 "$SCRIPT"
+
+# ── deploy-alert.yml wiring ───────────────────────────────────────────────────
+cat >"$WS/wiring.py" <<'PY'
+import re, sys
+alert, deploy = (open(p, encoding="utf-8").read() for p in sys.argv[1:3])
+group = re.search(r"(?m)^concurrency:\n(?:  .*\n)*?  group: (\S+)", deploy)
+checks = {
+    "job if admits cancelled": "github.event.workflow_run.conclusion == 'cancelled'" in alert,
+    "job if admits timed_out": "github.event.workflow_run.conclusion == 'timed_out'" in alert,
+    "checks: read": re.search(r"(?m)^      checks: read\b", alert) is not None,
+    "decide step runs the script": "run: python3 scripts/devops/deploy-alert-decide.py" in alert,
+    "GROUP is deploy.yml's concurrency group": bool(group) and f"GROUP: {group.group(1)}\n" in alert,
+    "alert step skips only on skip": "if: steps.decide.outputs.result != 'skip'" in alert,
+    "RESULT from decide": "RESULT: ${{ steps.decide.outputs.result }}" in alert,
+    "FAILED_LEGS from decide": "FAILED_LEGS: ${{ steps.decide.outputs.failed_legs }}" in alert,
+    "fail step keyed on decide": "if: steps.decide.outputs.result == 'failure'" in alert,
+    "no stderr discarded": "2>/dev/null" not in alert,
+}
+bad = [k for k, ok in checks.items() if not ok]
+print("wiring checks: %d" % len(checks))
+print("FAIL: " + "; ".join(bad) if bad else "OK: wiring")
+sys.exit(1 if bad else 0)
+PY
+ALERT_YML="$REPO_ROOT/.github/workflows/deploy-alert.yml"
+DEPLOY_YML="$REPO_ROOT/.github/workflows/deploy.yml"
+assert_green "the real deploy-alert.yml is wired" --contains "wiring checks: 10" --contains "OK: wiring" \
+  -- python3 "$WS/wiring.py" "$ALERT_YML" "$DEPLOY_YML"
+mutate() { # mutate <name> <sed expression>: prints a mutated copy of deploy-alert.yml
+  sed "$2" "$ALERT_YML" >"$WS/alert-$1.yml"
+  printf '%s' "$WS/alert-$1.yml"
+}
+for m in \
+  "nocancelled|s/github.event.workflow_run.conclusion == 'cancelled' || //" \
+  "notimedout|s/ || github.event.workflow_run.conclusion == 'timed_out'//" \
+  "nochecks|/^      checks: read/d" \
+  "norun|/run: python3 scripts\/devops\/deploy-alert-decide.py/d" \
+  "group|s/GROUP: deploy-production/GROUP: other/" \
+  "skipif|s/if: steps.decide.outputs.result != 'skip'/if: always()/" \
+  "result|s/RESULT: \${{ steps.decide.outputs.result }}/RESULT: x/" \
+  "legs|s/FAILED_LEGS: \${{ steps.decide.outputs.failed_legs }}/FAILED_LEGS: x/" \
+  "failif|s/if: steps.decide.outputs.result == 'failure'/if: false/" \
+  "devnull|s/run: python3 scripts\/devops\/deploy-alert-decide.py/run: python3 scripts\/devops\/deploy-alert-decide.py 2>\/dev\/null/"; do
+  assert_red "wiring mutation ${m%%|*} -> red" --contains "FAIL:" \
+    -- python3 "$WS/wiring.py" "$(mutate "${m%%|*}" "${m#*|}")" "$DEPLOY_YML"
+done
+
+guard_test_summary "test-deploy-alert-decide.sh"
