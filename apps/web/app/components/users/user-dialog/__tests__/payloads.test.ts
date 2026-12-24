@@ -967,7 +967,7 @@ describe('buildEditUpdatePayload', () => {
       bankUahRnokpp: '123',
       bankUahBankName: 'B',
     } as unknown as UserProfileDto
-    const send = (over: Partial<EditUserFormValue> = {}) =>
+    const send = (over: Partial<EditUserFormValue> = {}, was: Partial<UserProfileDto> = {}) =>
       buildEditUpdatePayload(
         makeEditValue({
           role,
@@ -980,7 +980,7 @@ describe('buildEditUpdatePayload', () => {
           bankUahBankName: 'B',
           ...over,
         }),
-        { ...EDIT_DEPS, editingUser: stored },
+        { ...EDIT_DEPS, editingUser: { ...stored, ...was } },
       )
     const payout = (p: object) =>
       Object.entries(p).filter(([key]) => /payment|wallet|bank/.test(key))
@@ -996,8 +996,57 @@ describe('buildEditUpdatePayload', () => {
     it('the stored bank method alone is no change', () => {
       expect(payout(send())).toEqual([])
       expect(payout(send({ bankUahIban: 'UA2', bankUahBankName: 'C' }))).toEqual([])
+      expect(payout(send({ displayName: 'Інше Ім’я' }))).toEqual([])
+    })
+
+    // With the method the API would erase the stored bank account.
+    it.each([
+      ['changed', 'основний', 'основний'],
+      ['cleared', '', null],
+    ])('a %s label goes alone, without the method', (_, typed, sent) => {
+      const wallet = { walletUsdtErc20: '0xOLD', walletUsdtLabel: 'старий' }
+      expect(payout(send({ ...wallet, walletUsdtLabel: typed }, wallet))).toEqual([
+        ['walletUsdtLabel', sent],
+      ])
     })
   })
+
+  // The form was filled with the default of the stored role, so that is what it is compared with.
+  it.each([
+    ['SENIOR', 'USDT_ERC20', 'JUNIOR'],
+    ['ADMIN', 'USDT_ERC20', 'DROP'],
+    ['JUNIOR', 'BANK_UAH_FOP', 'SENIOR'],
+    ['JUNIOR', 'BANK_UAH_FOP', 'DROP'],
+  ] as const)(
+    'no method stored: %s (%s) to %s alone sends no payout field',
+    (was, filled, role) => {
+      const none = {
+        walletUsdtErc20: null,
+        walletUsdtLabel: null,
+        bankUahRecipient: null,
+        bankUahIban: null,
+        bankUahRnokpp: null,
+        bankUahBankName: null,
+      }
+      const p = buildEditUpdatePayload(
+        makeEditValue({
+          role,
+          paymentMethod: filled,
+          walletUsdtErc20: '',
+          walletUsdtLabel: '',
+          bankUahRecipient: '',
+          bankUahIban: '',
+          bankUahRnokpp: '',
+          bankUahBankName: '',
+        }),
+        {
+          ...EDIT_DEPS,
+          editingUser: { ...SNAPSHOT, ...none, role: was, paymentMethod: null } as UserProfileDto,
+        },
+      )
+      expect(Object.keys(p).filter((key) => /payment|wallet|bank/.test(key))).toEqual([])
+    },
+  )
 
   describe('BANK_UAH_FOP server snapshot', () => {
     const BANK_SNAPSHOT = {
@@ -1148,7 +1197,7 @@ describe('buildEditUpdatePayload', () => {
     // JUNIOR default is BANK_UAH_FOP -> USDT form value counts as changed
     const diff = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR' }), {
       ...EDIT_DEPS,
-      editingUser: snap,
+      editingUser: { ...snap, role: 'JUNIOR' },
     })
     expect(diff.paymentMethod).toBe('USDT_ERC20')
   })

@@ -346,7 +346,11 @@ export function buildEditUpdatePayload(
     !!editingUser &&
     // A bank account stored under an earlier role is no change by itself: only the wallet tells.
     (paymentMethod !==
-      payoutMethod(value.role, editingUser.paymentMethod ?? defaultPaymentMethod(value.role)) ||
+      // With none stored the form was filled with the default of the stored role.
+      payoutMethod(
+        value.role,
+        editingUser.paymentMethod ?? defaultPaymentMethod(editingUser.role),
+      ) ||
       (usdt
         ? differs('walletUsdtErc20')
         : differs('bankUahRecipient') || differs('bankUahIban') || differs('bankUahRnokpp')))

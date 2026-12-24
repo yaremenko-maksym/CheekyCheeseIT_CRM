@@ -601,6 +601,20 @@ describe('requisites', () => {
       )
     })
 
+    // The endpoint takes the whole set only, and the bank account is lost with it: it asks first.
+    it('a label alone does not replace the bank account without a question', async () => {
+      open('requisites', { ...BANK, walletUsdtErc20: WALLET })
+      type(/^Мітка гаманця/, 'основний')
+      await save()
+      expect(screen.getByTestId('money-change-paymentMethod')).toHaveTextContent('ФОП (UAH)')
+      await userEvent.click(
+        within(screen.getByTestId('user-dialog-money-confirm')).getByRole('button', {
+          name: 'Повернутися до форми',
+        }),
+      )
+      expect(http.patch).not.toHaveBeenCalled()
+    })
+
     it('an untouched form sends nothing', async () => {
       open('requisites', BANK)
       await save()
