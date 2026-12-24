@@ -25,6 +25,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
+import { cn } from '@/lib/utils'
 import { BusyButton } from '@/components/ui/busy-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -398,7 +400,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
             <AlertDialogAction
               // Losing the typed details is the destructive choice, so it does not look like the main action.
               // Outline, not filled: white on --destructive fails AA contrast (foundation.md "Ink vs fill").
-              className="h-11 border border-destructive bg-transparent text-destructive hover:bg-destructive/10 lg:pointer-fine:h-9"
+              className={cn(OUTLINE_DESTRUCTIVE, 'h-11 lg:pointer-fine:h-9')}
               // Stryker disable next-line OptionalChaining: the button exists only while blocked, when `proceed` exists.
               onClick={() => blocker.proceed?.()}
             >

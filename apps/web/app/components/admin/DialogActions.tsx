@@ -3,6 +3,7 @@ import { Trans } from '@lingui/react/macro'
 import { AlertDialogCancel } from '@/components/ui/alert-dialog'
 import { BusyButton } from '@/components/ui/busy-button'
 import { Button } from '@/components/ui/button'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { useDeviceClass } from '@/hooks/use-device-class'
 
 /** A sheet at the bottom of a phone, a 440 px box from 640 px. */
@@ -42,12 +43,7 @@ export function DialogActions({
       disabled={disabled}
       data-testid={testId}
       variant={danger ? 'outline' : 'default'}
-      className={
-        danger
-          ? // Outline, not filled: white on --destructive fails AA contrast (foundation.md "Ink vs fill").
-            'border-destructive bg-transparent text-destructive hover:bg-destructive/10 hover:text-destructive'
-          : undefined
-      }
+      className={danger ? OUTLINE_DESTRUCTIVE : undefined}
       onClick={onRun}
     >
       {label}
