@@ -163,10 +163,9 @@ are production credentials or settings and therefore yours:
    workflow reads. **This key is also the precondition for the journal** (see "What the gate can
    and cannot trust"): reading the journal needs `exec`, so the forced command must pin the exact
    `cat` invocation and the key must not be allowed `exec` in general.
-2. **A GitHub Environment** (for example `monitoring`) holding that key, with a deployment branch
-   policy limited to `main`. Today the `production` environment has no secrets, reviewers or branch
-   policy, and anyone with write access can run a branch version of a workflow with the repo
-   secrets. That is inherent to repo-level secrets and no change in this workflow can close it.
+2. **Where the key lives.** Secrets and variables are repository-level only: no job uses a GitHub
+   Environment (task-audit-hardening §M2), so the dedicated key from item 1 is a repository secret
+   that replaces `VPS_SSH_KEY` in this workflow.
 3. **`VPS_KNOWN_HOSTS`** as a repository **variable** (public host-key lines, not a secret; get
    them with `ssh-keyscan -t ed25519 <host>` from a network you trust). Set it **before the schedule
    goes live**. Without it the driver fetches the host key with `ssh-keyscan` seconds before the
