@@ -46,14 +46,19 @@ export function formatTick(value: number, unit: ChartUnit, locale: Locale): stri
   return formatNumber(value / unit, locale, { maximumFractionDigits: 2 }).replace('-', MINUS)
 }
 
-/** Value label of a bar in the unit: `+7,8`; a value too small for the unit prints as a bare zero. */
-export function formatBarValue(value: number, unit: ChartUnit, locale: Locale): string {
+/** Value label of a bar in the unit, `signed`: `+7,8`; one too small for the unit is a bare zero. */
+export function formatBarValue(
+  value: number,
+  unit: ChartUnit,
+  locale: Locale,
+  signed: boolean,
+): string {
   const digits =
     unit === 1
       ? { maximumFractionDigits: 2 }
       : { minimumFractionDigits: 1, maximumFractionDigits: 1 }
-  return formatNumber(value / unit, locale, { ...digits, signDisplay: 'exceptZero' }).replace(
-    '-',
-    MINUS,
-  )
+  return formatNumber(value / unit, locale, {
+    ...digits,
+    signDisplay: signed ? 'exceptZero' : 'negative',
+  }).replace('-', MINUS)
 }

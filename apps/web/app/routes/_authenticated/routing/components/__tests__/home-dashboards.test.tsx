@@ -28,7 +28,7 @@ const dialogs = vi.hoisted(() => ({ close: () => {} }))
 vi.mock('@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog', () => ({
   CreateTransactionDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) => {
     if (open) dialogs.close = onClose
-    return open ? <div data-testid="create-dialog" /> : null
+    return open ? <input data-testid="create-dialog" /> : null
   },
 }))
 vi.mock('@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal', () => ({
@@ -290,7 +290,43 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     await screen.findByTestId(`${prefix}-kpi-grid`)
     expect(screen.queryByTestId('home-offline')).not.toBeInTheDocument()
     act(() => onlineManager.setOnline(false))
-    expect(screen.getByTestId('home-offline')).toHaveTextContent('Немає з’єднання')
+    expect(screen.getByTestId('home-offline')).toHaveTextContent(
+      /^Немає з’єднання\. Показано останні завантажені дані\.$/,
+    )
+    expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+  })
+
+  it('opened without a connection: nothing is loaded and nothing is called empty', () => {
+    onlineManager.setOnline(false)
+    show(Dashboard)
+    expect(screen.getByTestId('home-offline')).toHaveTextContent(
+      /^Немає з’єднання\. Дані ще не завантажено\.$/,
+    )
+    expect(screen.getByTestId(`${prefix}-kpi-error`)).toBeInTheDocument()
+    expect(screen.getByTestId(`${prefix}-dashboard-hub`)).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByTestId(`${prefix}-in-progress-empty`)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('admin-active-tx-empty')).not.toBeInTheDocument()
+    expect(requests).toEqual([])
+  })
+
+  it('the connection is back: the blocks stay until the figures come, no skeleton', async () => {
+    onlineManager.setOnline(false)
+    let answer = () => {}
+    const network = api.defaults.adapter as (config: { url?: string }) => Promise<unknown>
+    api.defaults.adapter = async (config) => {
+      if (config.url === summary) await new Promise<void>((resolve) => (answer = resolve))
+      return network(config) as never
+    }
+    show(Dashboard)
+    act(() => onlineManager.setOnline(true))
+    expect(screen.queryByTestId('home-offline')).not.toBeInTheDocument()
+    // Longer than the delay after which a first load shows its placeholders.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250)))
+    expect(screen.getByTestId(`${prefix}-kpi-error`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`${prefix}-kpi-loading`)).not.toBeInTheDocument()
+    act(() => answer())
+    // A DROP keeps the grid all the time, so the error is what tells.
+    await waitFor(() => expect(screen.queryByTestId(`${prefix}-kpi-error`)).not.toBeInTheDocument())
     expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
   })
 })
@@ -334,6 +370,35 @@ describe('Home of ADMIN', () => {
   )
 })
 
+describe('Home of ADMIN: a late answer', () => {
+  const press = async (button: string, n: number) =>
+    userEvent.click(await screen.findByTestId(`${button}-${UUID.replace(/0$/, String(n))}`))
+
+  it.each([
+    ['another action', 'confirm-payout-button', 2, 'confirm-dialog'],
+    ['another row, the same action', 'tx-row-pay-salary', 4, 'salary-dialog'],
+  ])('leaves the window of %s open; the list is asked for again', async (_n, button, n, dialog) => {
+    answers['/admin/summary'] = {
+      ...ADMIN,
+      activeTransactions: [...ADMIN.activeTransactions, activeTx(4, 'SALARY', 'PENDING')],
+    }
+    show(AdminDashboard)
+    await press('tx-row-pay-salary', 3)
+    const answerOfRow3 = dialogs.close
+    act(() => dialogs.close())
+    await press(button, n)
+    await waitFor(() => expect(requests).toHaveLength(2))
+
+    requests = []
+    act(answerOfRow3)
+    expect(screen.getByTestId(dialog)).toHaveTextContent(UUID.replace(/0$/, String(n)))
+    await waitFor(() => expect(requests).toEqual(['/admin/summary']))
+
+    act(() => dialogs.close())
+    expect(screen.queryByTestId(dialog)).not.toBeInTheDocument()
+  })
+})
+
 describe('Home of SENIOR', () => {
   it('the figures', async () => {
     show(SeniorDashboard)
@@ -357,6 +422,28 @@ describe('Home of SENIOR', () => {
     show(SeniorDashboard)
     await userEvent.click(await screen.findByTestId('company-share-cta-button'))
     expect(screen.getByTestId('payout-dialog')).toHaveTextContent('[[],["a","c"]]')
+  })
+
+  it('the placeholder has the blocks of the page; what may be absent is not promised', async () => {
+    answers['/finance/senior-summary'] = HANG
+    answers['/pending'] = { mine: [DECISION], proposedByMe: [] }
+    answers['/transactions'] = [tx('a', 'SENIOR_INCOME', 'VALIDATED')]
+    show(SeniorDashboard)
+    const earnings = await screen.findByTestId('earnings-loading')
+    // Beside the list from 1280 px, as when loaded: both stand in one grid.
+    /* eslint-disable testing-library/no-node-access -- the grid has no role or label */
+    const grid = earnings.parentElement!
+    expect(grid).toContainElement(screen.getByTestId('senior-in-progress-panel'))
+    expect(screen.queryByTestId('company-share-cta-strip')).not.toBeInTheDocument()
+    expect(screen.queryByText('Очікують вашого рішення')).not.toBeInTheDocument()
+    cleanup()
+
+    answers['/finance/senior-summary'] = SENIOR
+    show(SeniorDashboard)
+    const loaded = (await screen.findByTestId('earnings-stats-grid')).parentElement!
+    expect(loaded.className).toBe(grid.className)
+    /* eslint-enable testing-library/no-node-access */
+    expect(screen.queryByTestId('earnings-loading')).not.toBeInTheDocument()
   })
 
   it('without the summary the share strip stays; the earnings, which need it, do not', async () => {
@@ -401,6 +488,22 @@ describe.each([
     const grid = await screen.findByTestId(`${prefix}-kpi-loading`)
     await waitFor(() => expect(client.isFetching()).toBe(1))
     expect(plain(grid)).not.toMatch(/\d/)
+  })
+
+  it('opened offline: the decision is not passed over, and a form keeps its text on reconnect', async () => {
+    onlineManager.setOnline(false)
+    answers['/pending'] = HANG
+    show(Dashboard)
+    expect(screen.getByTestId('pending-project-approvals-error')).toBeInTheDocument()
+    expect(screen.getByTestId(`${prefix}-in-progress-error`)).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId(`${prefix}-add-income`))
+    await userEvent.type(screen.getByTestId('create-dialog'), '1200')
+
+    act(() => onlineManager.setOnline(true))
+    expect(await screen.findByTestId(`${prefix}-in-progress-row-a`)).toBeInTheDocument()
+    expect(screen.getByTestId('create-dialog')).toHaveValue('1200')
+    // Still asked for: the line stays until the answer.
+    expect(screen.getByTestId('pending-project-approvals-error')).toBeInTheDocument()
   })
 
   it('the block that waits for the viewer has an orange heading, the others do not', async () => {
@@ -556,7 +659,7 @@ describe('Home of DROP', () => {
   it('the figures; what the company owes is never added to the balance', async () => {
     show(DropDashboard)
     expect(await tile('drop-kpi-active-projects')).toBe('Активні проєкти3Проєкти, де ви дроп')
-    expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)3 200,00 USDЧастка 30 %')
+    expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)3 200,00 USDЧастка 30%')
     expect(await tile('drop-kpi-pending-obligation')).toBe('Очікує виплати800,48 USD2 зобов’язання')
     expect(await tile('drop-kpi-pending')).toBe('Доходи в роботі8Очікують валідації')
   })

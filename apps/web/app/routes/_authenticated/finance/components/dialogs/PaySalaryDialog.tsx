@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -168,11 +168,8 @@ export function PaySalaryDialog({
     setPayoutDate(kyivToday())
     // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
     mutation.reset()
-    submittingRef.current = false
   }
 
-  // Two presses in one tick never see the disabled button.
-  const submittingRef = useRef(false)
   const mutation = useMutation({
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
@@ -197,9 +194,6 @@ export function PaySalaryDialog({
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       onClose()
       resetState()
-    },
-    onSettled: () => {
-      submittingRef.current = false
     },
   })
 
@@ -261,8 +255,6 @@ export function PaySalaryDialog({
       scrollToReceiptError()
       return
     }
-    if (submittingRef.current) return
-    submittingRef.current = true
     mutation.mutate()
   }
 

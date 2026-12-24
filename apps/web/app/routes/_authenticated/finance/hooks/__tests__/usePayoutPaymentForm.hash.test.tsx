@@ -102,41 +102,6 @@ it('a manual confirmation succeeds in a form that has no close callback', async 
   expect(toast.error).not.toHaveBeenCalled()
 })
 
-describe('two presses before the next render', () => {
-  it.each([
-    ['submitPayment', pay],
-    ['submitManual', manualConfirm],
-  ] as const)('%s sends one request, and a new one after the answer', async (press, sent) => {
-    sent.mockRejectedValue(new Error('refused'))
-    const { result } = renderForm()
-    act(() => {
-      result.current.setSimulateMode('error')
-    })
-    const twice = () =>
-      act(async () => {
-        result.current[press]()
-        result.current[press]()
-      })
-    await twice()
-    expect(sent).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    await twice()
-    expect(sent).toHaveBeenCalledTimes(2)
-  })
-
-  it('the next payout does not wait for the answer of the one before', async () => {
-    pay.mockReturnValue(new Promise(() => {}))
-    const { result, rerender } = renderForm()
-    act(() => {
-      result.current.setSimulateMode('error')
-    })
-    await act(async () => result.current.submitPayment())
-    rerender({ payoutId: 'payout-b' })
-    await act(async () => result.current.submitPayment())
-    expect(pay.mock.calls.map(([id]) => id as string)).toEqual(['payout-a', 'payout-b'])
-  })
-})
-
 describe('the next payout starts clean', () => {
   it('drops the error of both mutations', async () => {
     pay.mockRejectedValue(new Error('refused'))

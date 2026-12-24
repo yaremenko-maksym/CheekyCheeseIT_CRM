@@ -19,8 +19,13 @@ vi.mock('recharts', async (original) => ({
 
 const months = (values: number[]) =>
   values.map((value, i) => ({ month: `2026-${String(i + 1).padStart(2, '0')}`, value }))
-const plot = (values: number[], selectedIndex = -1) => (
-  <MonthlyPlot data={months(values)} selectedIndex={selectedIndex} scale={chartScale(values)} />
+const plot = (values: number[], selectedIndex = -1, signed = true) => (
+  <MonthlyPlot
+    data={months(values)}
+    selectedIndex={selectedIndex}
+    scale={chartScale(values)}
+    signed={signed}
+  />
 )
 const draw = (values: number[], selectedIndex = -1) =>
   render(plot(values, selectedIndex), { wrapper: I18nTestProvider })
@@ -97,6 +102,12 @@ describe('MonthlyPlot', () => {
     expect(bars(container)).toHaveLength(12)
     rerender(plot([100, 200, 300, 400, 500, 600]))
     expect(bars(container)).toHaveLength(6)
+  })
+
+  it('a turnover has no plus at its bar', () => {
+    render(plot([7800, 1100], -1, false), { wrapper: I18nTestProvider })
+    expect(screen.getByText('7,8', { selector: 'text' })).toBeInTheDocument()
+    expect(screen.queryByText('+7,8')).not.toBeInTheDocument()
   })
 
   it('each band is where the press handler looks for it', () => {

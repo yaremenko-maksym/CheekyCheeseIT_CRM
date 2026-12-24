@@ -25,10 +25,12 @@ export interface MonthlyPlotProps {
   /** -1: no month is selected. */
   selectedIndex: number
   scale: ChartScale
+  /** A gain is labelled with a plus. */
+  signed: boolean
 }
 
 /** The drawing only: selection, keyboard and the readable values live in `FinanceChart`. */
-export function MonthlyPlot({ data, selectedIndex, scale }: MonthlyPlotProps) {
+export function MonthlyPlot({ data, selectedIndex, scale, signed }: MonthlyPlotProps) {
   const locale = useLocale()
   const hatchId = useId()
   return (
@@ -85,7 +87,7 @@ export function MonthlyPlot({ data, selectedIndex, scale }: MonthlyPlotProps) {
                 width={width}
                 height={height}
                 value={value}
-                label={formatBarValue(value, scale.unit, locale)}
+                label={formatBarValue(value, scale.unit, locale, signed)}
                 lossFill={`url(#${hatchId})`}
                 state={
                   selectedIndex < 0 ? undefined : index === selectedIndex ? 'selected' : 'dimmed'

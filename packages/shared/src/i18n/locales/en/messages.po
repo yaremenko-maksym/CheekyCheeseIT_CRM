@@ -189,6 +189,10 @@ msgstr "Add variable"
 msgid "Виберіть співробітника"
 msgstr "Select an employee"
 
+#: apps/web/app/routes/_authenticated/routing/components/EarningsBars.tsx
+msgid "Заробіток за місяцями: {months}"
+msgstr "Earnings by month: {months}"
+
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Доступ лише для адміністратора"
 msgstr "Admin access only"
@@ -1567,6 +1571,10 @@ msgstr "Couldn't load partner accounts"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Транзакцію буде підтверджено і переведено у статус «Підтверджено»."
 msgstr "The transaction will be confirmed and moved to “Validated” status."
+
+#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+msgid "Немає з’єднання. Дані ще не завантажено."
+msgstr "No connection. Nothing has been loaded yet."
 
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Учасники ↓"
@@ -5381,6 +5389,7 @@ msgid "Технічна"
 msgstr "Technical"
 
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
+#: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Мій заробіток"
 msgstr "My earnings"
 
@@ -5459,7 +5468,9 @@ msgid "Активних транзакцій немає"
 msgstr "No active transactions"
 
 #. placeholder {0}: user.displayName
+#. placeholder {0}: who.name
 #: apps/web/app/components/users/UserRow.tsx
+#: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 msgid "Відкрити профіль {0}"
 msgstr "Open {0}'s profile"
 
@@ -6152,6 +6163,10 @@ msgstr "From the CRM profile"
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Компанія або стадія"
 msgstr "Company or stage"
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Рахуємо проєкти, за якими цього місяця є підтверджений або оплачений дохід. Дохід у заявці на виплату теж враховано."
+msgstr "We count projects with a validated or paid income this month. Income in a payout request counts too."
 
 #: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
@@ -9341,6 +9356,7 @@ msgid "Помилка аналізу"
 msgstr "Analysis failed"
 
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
+#: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Мої проєкти"
 msgstr "My projects"
 
@@ -10095,7 +10111,7 @@ msgstr "Senior created, team formed"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Контроль доходів"
-msgstr "Income tracking"
+msgstr "Income control"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Частка сеньйора ({seniorPct}%)"
@@ -10164,7 +10180,7 @@ msgstr "Your edits to the contract text will be replaced with the current templa
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "На руках у вас"
-msgstr "In your hands"
+msgstr "Held by you"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Сховати"
@@ -12629,11 +12645,6 @@ msgstr "No members"
 msgid "Нічого не чекає на ваше рішення"
 msgstr "Nothing is waiting for your decision"
 
-#. placeholder {0}: shown.dropSharePercent
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Частка {0} %"
-msgstr "Share {0}%"
-
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "Поле «{field}» порожнє або перевищує ліміт."
 msgstr "The “{field}” field is empty or over the limit."
@@ -12790,10 +12801,6 @@ msgstr "Replace the existing receipt?"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Разом"
 msgstr "Total"
-
-#: apps/web/app/routes/_authenticated/routing/components/EarningsBars.tsx
-msgid "Заробіток за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}}, від {from} до {to}"
-msgstr "Earnings over the last {count, plural, one {# month} other {# months}}, from {from} to {to}"
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Усе отримано"
@@ -13136,6 +13143,7 @@ msgstr "Confirm"
 msgid "Відв’язати"
 msgstr "Detach"
 
+#: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Усього зароблено за весь час"
 msgstr "Total earned, all time"
@@ -13838,6 +13846,11 @@ msgstr "Resetting…"
 msgid "Транскрипт ще обробляється."
 msgstr "The transcript is still being processed."
 
+#. placeholder {0}: shown.dropSharePercent
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Частка {0}%"
+msgstr "Share {0}%"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Виконується"
 msgstr "Running"
@@ -14231,6 +14244,11 @@ msgstr "The end cannot be in the future. If you still work here, tick “I work 
 msgid "Перетягніть файл сюди або натисніть, щоб обрати"
 msgstr "Drag a file here or click to choose one"
 
+#. placeholder {0}: shown.receiverLabel
+#: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
+msgid "Отримувач: {0}"
+msgstr "Recipient: {0}"
+
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Редагувати кавер-сторі"
 msgstr "Edit the cover story"
@@ -14251,6 +14269,10 @@ msgstr "A share will be created for drop {beneficiary}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок із сеньйором проведено"
 msgstr "The settlement with the senior has been completed"
+
+#: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
+msgid "Це платник"
+msgstr "This is the payer"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Перевірте правильність посилання або QR-коду. Якщо документ існує — можливо, його ще не згенеровано або не підписали обидві сторони."
@@ -14388,7 +14410,7 @@ msgstr "Could not load the contract preview — contact an admin"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "На руках у власника"
-msgstr "In the owner’s hands"
+msgstr "Held by the owner"
 
 #: apps/web/app/routes/_authenticated/routing/components/AdminDashboard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
@@ -14461,6 +14483,8 @@ msgid "За замовчуванням — {defaultDropSharePercent}%. Те са
 msgstr "The default is {defaultDropSharePercent}%. Setting the same value clears the project-level drop share override."
 
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/stats.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Статистика"
 msgstr "Statistics"
@@ -14518,6 +14542,7 @@ msgid "Підключення перейменовано"
 msgstr "Connection renamed"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 msgid "Відкрити проєкт"
 msgstr "Open project"
 
@@ -14579,6 +14604,7 @@ msgstr "Create a contract template for this role to generate a contract"
 msgid "Транзакцію підтверджено"
 msgstr "The transaction has been confirmed"
 
+#: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Надходження від компаній за цей місяць"
@@ -15522,7 +15548,7 @@ msgstr "Drop"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/OwnerHoldings.tsx
 msgid "На руках у власника з {month}"
-msgstr "In the owner’s hands since {month}"
+msgstr "Held by the owner since {month}"
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "На незнайомому сайті виділіть текст вакансії — так CRM точно візьме потрібне."
@@ -15905,10 +15931,6 @@ msgstr "All amounts in USD."
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "PDF не пройшов перевірку читабельності для ATS."
 msgstr "The PDF failed the ATS readability check."
-
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату."
-msgstr "Counts each receiver’s projects with a validated or paid income this month, also one in a payout request."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на добу"

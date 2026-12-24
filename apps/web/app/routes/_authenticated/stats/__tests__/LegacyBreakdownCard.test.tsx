@@ -56,9 +56,9 @@ describe('LegacyBreakdownCard (en)', () => {
     expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent(
       'Earlier period (to 30 Nov)',
     )
-    expect(card).toHaveTextContent('In the owner’s hands')
+    expect(card).toHaveTextContent('Held by the owner')
     expect(screen.getByTestId('manager-legacy-owner-holding')).toHaveTextContent('105,502.22 USD')
-    expect(card).toHaveTextContent('In your hands')
+    expect(card).toHaveTextContent('Held by you')
     expect(screen.getByTestId('manager-legacy-partner-holding')).toHaveTextContent('100,809.70 USD')
     expect(card).toHaveTextContent('Earlier balance (half the difference)')
     expect(screen.getByTestId('manager-legacy-figure')).toHaveTextContent('2,346.26 USD')

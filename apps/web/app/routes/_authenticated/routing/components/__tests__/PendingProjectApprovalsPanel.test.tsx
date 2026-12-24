@@ -44,8 +44,9 @@ let mockState: {
   isError: boolean
   isFetching?: boolean
   data?: unknown
-  errorUpdateCount?: number
-} = { mine: [], isLoading: false, isError: false }
+  /** The answer; `undefined` while there is none. */
+  data?: unknown
+} = { mine: [], data: {}, isLoading: false, isError: false }
 
 const mockApprove = vi.fn()
 const mockReject = vi.fn()
@@ -129,7 +130,7 @@ function renderPanel() {
 }
 
 beforeEach(async () => {
-  mockState = { mine: [], isLoading: false, isError: false }
+  mockState = { mine: [], data: {}, isLoading: false, isError: false }
   for (const spy of Object.values(toast)) spy.mockReset()
   refetch.mockReset()
   mockApprove.mockReset()
@@ -150,7 +151,7 @@ describe('PendingProjectApprovalsPanel', () => {
 
   // TanStack puts a retry without data back to `pending`, so `isError` alone would drop the line.
   it('a running retry keeps the line and ignores more presses', async () => {
-    mockState = { ...mockState, isError: false, errorUpdateCount: 1, isFetching: true }
+    mockState = { ...mockState, isError: false, data: undefined, isFetching: true }
     renderPanel()
     const retry = screen.getByRole('button', { name: 'Повторити' })
     expect(retry).toHaveAttribute('aria-disabled', 'true')
@@ -473,7 +474,7 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       isError: false,
     }
     renderPanel()
-    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^9 %$/)
+    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^9%$/)
     expect(screen.getByText('Сеньйор').nextElementSibling).toHaveTextContent('Олексій Коваленко')
   })
 
@@ -484,7 +485,7 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       isError: false,
     }
     renderPanel()
-    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^26 %$/)
+    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^26%$/)
     expect(screen.queryByText('Сеньйор')).not.toBeInTheDocument()
   })
 

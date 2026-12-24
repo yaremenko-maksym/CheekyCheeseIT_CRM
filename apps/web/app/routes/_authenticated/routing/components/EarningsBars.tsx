@@ -1,17 +1,13 @@
-import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatMoney, type SeniorMonthlyEarningDto } from '@crm/shared'
+import { formatMoney, formatMonthLabel, type SeniorMonthlyEarningDto } from '@crm/shared'
 
 import { shortMonth } from '@/components/stats/chart-months'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-// Module-level `msg`, not the `plural()` macro: that one breaks under Stryker (see DropDashboard).
-const CHART_NAME = msg`Заробіток за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}}, від {from} до {to}`
-
 /** The senior's months as labelled bars, oldest first; the newest one is the current month. */
 export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[] }) {
-  const { i18n } = useLingui()
+  const { t } = useLingui()
   const locale = useLocale()
   const first = data[0]
   if (!first)
@@ -23,13 +19,16 @@ export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[
 
   const last = data.at(-1) ?? first
   const max = Math.max(...data.map((d) => d.amount))
-  const name = i18n._(CHART_NAME.id, {
-    count: data.length,
-    from: formatMoney(first.amount, 'USD', locale),
-    to: formatMoney(last.amount, 'USD', locale),
-  })
+  const months = data
+    .map((d) => `${formatMonthLabel(d.month, locale)} ${formatMoney(d.amount, 'USD', locale)}`)
+    .join(', ')
   return (
-    <div role="img" aria-label={name} className="flex gap-1 sm:gap-2" data-testid="earnings-chart">
+    <div
+      role="img"
+      aria-label={t`Заробіток за місяцями: ${months}`}
+      className="flex gap-1 sm:gap-2"
+      data-testid="earnings-chart"
+    >
       {data.map((d) => (
         <div key={d.month} className="min-w-0 flex-1">
           <div className="flex h-16 items-end">

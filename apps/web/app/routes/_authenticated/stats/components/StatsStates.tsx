@@ -1,8 +1,9 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
-import { onlineManager } from '@tanstack/react-query'
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { onlineManager, type FetchStatus } from '@tanstack/react-query'
 import { BarChart3, CloudAlert, RotateCw, WifiOff, type LucideIcon } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -12,14 +13,28 @@ const isOnline = () => onlineManager.isOnline()
 export const useOnline = (): boolean => useSyncExternalStore(subscribeOnline, isOnline, isOnline)
 
 /**
- * Nothing to show because the load failed. TanStack puts a retry without data back to `pending`,
- * so the count of errors tells it from a first load and the error stays in place during a retry.
+ * Nothing to show because the load failed, or never went out: without a connection TanStack parks it
+ * as `paused`, neither loading nor an error. A retry without data goes back to `pending`, so the count
+ * of errors tells it from a first load and the error stays in place during a retry.
  */
-export function hasFailed(query: { data: unknown; errorUpdateCount: number }): boolean {
-  return query.data === undefined && query.errorUpdateCount > 0
+export function hasFailed(query: {
+  data: unknown
+  errorUpdateCount: number
+  fetchStatus: FetchStatus
+}): boolean {
+  return query.data === undefined && (query.errorUpdateCount > 0 || query.fetchStatus === 'paused')
 }
 
-/** Busy keeps the label, the width and the focus: it only ignores the press. */
+/** The focused control left the page: focus goes on from the content, not from the document top. */
+export function keepFocusOnPage(): void {
+  if (document.activeElement === document.body)
+    document.getElementById(SHELL_CONTENT_ID)?.focus({ preventScroll: true })
+}
+
+/**
+ * Busy keeps the label, the width and the focus: it only ignores the press. A retry that works takes
+ * its own button away, so the focus it had goes to the page.
+ */
 export function RetryButton({
   onRetry,
   busy,
@@ -33,8 +48,17 @@ export function RetryButton({
   variant?: 'secondary' | 'link'
   className?: string
 }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const button = ref.current
+    return () => {
+      // The button is still in the document here: ask once it is gone.
+      if (document.activeElement === button) queueMicrotask(keepFocusOnPage)
+    }
+  }, [])
   return (
     <Button
+      ref={ref}
       type="button"
       variant={variant}
       aria-disabled={busy || undefined}
@@ -155,7 +179,14 @@ export function StatsEmpty() {
   )
 }
 
-export function OfflineNotice({ testId = 'stats-offline' }: { testId?: string }) {
+export function OfflineNotice({
+  loaded,
+  testId = 'stats-offline',
+}: {
+  /** Some loaded data is on screen. */
+  loaded: boolean
+  testId?: string
+}) {
   return (
     <div
       role="status"
@@ -163,7 +194,11 @@ export function OfflineNotice({ testId = 'stats-offline' }: { testId?: string })
       className="flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-[13px] leading-5"
     >
       <WifiOff className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
-      <Trans>Немає з’єднання. Показано останні завантажені дані.</Trans>
+      {loaded ? (
+        <Trans>Немає з’єднання. Показано останні завантажені дані.</Trans>
+      ) : (
+        <Trans>Немає з’єднання. Дані ще не завантажено.</Trans>
+      )}
     </div>
   )
 }

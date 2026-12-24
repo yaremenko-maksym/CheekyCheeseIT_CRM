@@ -129,11 +129,11 @@ describe('IncomeComplianceSection — figures', () => {
   it.each([
     [
       'uk',
-      'Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату.',
+      'Рахуємо проєкти, за якими цього місяця є підтверджений або оплачений дохід. Дохід у заявці на виплату теж враховано.',
     ],
     [
       'en',
-      'Counts each receiver’s projects with a validated or paid income this month, also one in a payout request.',
+      'We count projects with a validated or paid income this month. Income in a payout request counts too.',
     ],
   ] as const)('says which income counts (%s)', async (locale, note) => {
     await loadCatalog(locale)
@@ -307,14 +307,14 @@ describe('IncomeComplianceSection — states', () => {
     const stale = screen.getByTestId('income-compliance-stale')
     expect(stale).toHaveTextContent('Не оновлено')
     // The note still holds its lines, so the figures do not move.
-    expect(screen.getByText(/^Рахуються проєкти/)).toHaveClass('invisible')
+    expect(screen.getByText(/^Рахуємо проєкти/)).toHaveClass('invisible')
     await userEvent.click(within(stale).getByTestId('income-compliance-stale-retry'))
     expect(refetch).toHaveBeenCalledTimes(1)
 
     useQueryMock.mockReturnValue({ data: { ...data }, errorUpdateCount: 1, isRefetchError: false })
     rerender(section())
     expect(screen.queryByTestId('income-compliance-stale')).not.toBeInTheDocument()
-    expect(screen.getByText(/^Рахуються проєкти/)).not.toHaveClass('invisible')
+    expect(screen.getByText(/^Рахуємо проєкти/)).not.toHaveClass('invisible')
   })
 
   it('the retry of a failed refresh ignores presses while it runs', async () => {

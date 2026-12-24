@@ -5,10 +5,9 @@ import { toast } from 'sonner'
 
 import { resolveProposer } from '@/components/pending/pending-title'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
-import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import type { usePendingItems } from '@/hooks/use-pending-items'
 import { cn } from '@/lib/utils'
-import { hasFailed, RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
+import { keepFocusOnPage, RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HOME_BOX, HomeSection } from './HomeSection'
 
 /** The card stands on the tracks of the tiles beside it; `wide` is a cell that takes all but the last. */
@@ -26,12 +25,6 @@ function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
       <dd className="[overflow-wrap:anywhere]">{children}</dd>
     </div>
   )
-}
-
-/** The focused control left with its card: focus goes on from the page, not from the document top. */
-function keepFocusOnPage(): void {
-  if (document.activeElement === document.body)
-    document.getElementById(SHELL_CONTENT_ID)?.focus({ preventScroll: true })
 }
 
 /**
@@ -79,7 +72,7 @@ export function PendingProjectApprovalsPanel({
   const visible = pending.filter((item) => !dismissedIds.has(item.approvalId))
   // Silence would say that nobody waits for the viewer. Cards already on screen stay: one may hold a
   // reason half typed, and the dashboard says that the refresh failed.
-  if ((isError || hasFailed(items)) && visible.length === 0)
+  if ((isError || items.data === undefined) && visible.length === 0)
     return (
       <div
         role="status"
@@ -138,7 +131,7 @@ export function PendingProjectApprovalsPanel({
                       <Trans>Ваша частка</Trans>
                     </p>
                     <p className="text-[22px] leading-7 font-semibold tabular-nums">
-                      {`${item.viewerSharePercent}\u00a0%`}
+                      {`${item.viewerSharePercent}%`}
                     </p>
                   </>
                 )}

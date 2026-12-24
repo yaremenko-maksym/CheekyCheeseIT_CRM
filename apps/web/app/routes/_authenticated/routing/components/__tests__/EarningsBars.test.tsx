@@ -36,13 +36,19 @@ describe('EarningsBars', () => {
   })
 
   it.each([
-    ['uk', 'Заробіток за останні 3 місяці, від 500,00 USD до 700,00 USD'],
-    ['en', 'Earnings over the last 3 months, from 500.00 USD to 700.00 USD'],
-  ] as const)('is one picture with a name, %s', async (locale, name) => {
-    await loadCatalog(locale)
-    draw([500, 1000, 700])
-    expect(screen.getByRole('img').getAttribute('aria-label')!.replace(/\s/g, ' ')).toBe(name)
-  })
+    [
+      'uk',
+      'Заробіток за місяцями: квітень 2026 р. 500,00 USD, травень 2026 р. 1 000,00 USD, червень 2026 р. 700,00 USD',
+    ],
+    ['en', 'Earnings by month: April 2026 500.00 USD, May 2026 1,000.00 USD, June 2026 700.00 USD'],
+  ] as const)(
+    'is one picture; its name lists every month with its amount, %s',
+    async (locale, name) => {
+      await loadCatalog(locale)
+      draw([500, 1000, 700])
+      expect(screen.getByRole('img').getAttribute('aria-label')!.replace(/\s/g, ' ')).toBe(name)
+    },
+  )
 
   it('no income yet: flat bars, no division by zero', () => {
     const { container } = draw([0, 0])

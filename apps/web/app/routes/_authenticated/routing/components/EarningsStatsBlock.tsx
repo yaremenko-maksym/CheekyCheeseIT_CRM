@@ -1,6 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMoney, type SeniorEarningsStatsDto } from '@crm/shared'
 
+import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
 import { EarningsBars } from './EarningsBars'
 import { HOME_BOX, HomeSection } from './HomeSection'
@@ -11,6 +12,38 @@ interface EarningsStatsBlockProps {
   totalEarned: number
   thisMonthEarned: number
   activeProjects: { id: string; name: string; companyName: string; sharePercent: number }[]
+}
+
+// Stryker disable next-line StringLiteral: colour and motion only, no test can tell these classes from none.
+const PULSE = 'motion-reduce:animate-none'
+
+/** «Мій заробіток» while it loads: the same block, line for line, so its neighbours stay in place. */
+export function EarningsSkeleton() {
+  return (
+    <HomeSection title={<Trans>Мій заробіток</Trans>} testId="earnings-loading">
+      <div aria-hidden="true" className={HOME_BOX}>
+        <div className="p-4">
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            <Trans>Усього зароблено за весь час</Trans>
+          </p>
+          <Skeleton className={`mt-1 h-9 w-44 ${PULSE}`} />
+          <Skeleton className={`mt-4 h-[82px] w-full ${PULSE}`} />
+        </div>
+        <div className="border-t border-border p-4">
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            <Trans>Надходження від компаній за цей місяць</Trans>
+          </p>
+          <Skeleton className={`mt-2 h-1.5 w-full rounded-full ${PULSE}`} />
+        </div>
+        <div className="border-t border-border p-4">
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            <Trans>Мої проєкти</Trans>
+          </p>
+          <Skeleton className={`mt-3 h-[38px] w-full ${PULSE}`} />
+        </div>
+      </div>
+    </HomeSection>
+  )
 }
 
 /** «Мій заробіток» of a SENIOR: the total, the months, which companies paid this month, the shares. */
@@ -106,7 +139,7 @@ export function EarningsStatsBlock({
                 >
                   <span className="text-[15px] leading-5 font-medium">{project.name}</span>
                   <span className="text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums">
-                    {`${project.sharePercent}\u00a0%`}
+                    {`${project.sharePercent}%`}
                   </span>
                   <span className="text-[13px] leading-[18px] text-muted-foreground">
                     {project.companyName}

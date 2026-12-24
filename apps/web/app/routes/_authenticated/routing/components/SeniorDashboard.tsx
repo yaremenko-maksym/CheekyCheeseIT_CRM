@@ -9,10 +9,9 @@ import { useLocale } from '@/lib/i18n'
 import { CompanySharePayoutStrip } from '@/routes/_authenticated/finance/components/CompanySharePayoutStrip'
 import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
-import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
-import { EarningsStatsBlock } from './EarningsStatsBlock'
+import { EarningsSkeleton, EarningsStatsBlock } from './EarningsStatsBlock'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
+import { HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -31,9 +30,9 @@ export function SeniorDashboard() {
 
   // One skeleton until every block knows its size: the first two blocks may be absent, and a late one
   // would push the figures down.
-  const loading = [summaryQuery, pendingItems, work.query].some(isFirstLoad)
+  const loading = useFirstLoad([summaryQuery, pendingItems, work.query])
   const { showSkeleton } = useRoutePending(loading)
-  const failed = hasFailed(summaryQuery)
+  const failed = !loading && !summary
   const retry = () => {
     void summaryQuery.refetch()
     if (pendingItems.isError) pendingItems.refetch()
@@ -86,7 +85,7 @@ export function SeniorDashboard() {
       rows={work.rows}
       hasPayable={work.validated.length > 0}
       loading={loading}
-      failed={hasFailed(work.query)}
+      failed={!loading && !work.query.data}
       retrying={work.query.isFetching}
       onRetry={() => void work.query.refetch()}
       onRefresh={work.refresh}
@@ -96,17 +95,15 @@ export function SeniorDashboard() {
   )
 
   return (
-    <HomePage testId="senior-dashboard-hub" loading={loading}>
-      {loading ? (
-        showSkeleton && (
-          <>
-            {figures}
-            {list}
-          </>
-        )
-      ) : (
+    <HomePage
+      testId="senior-dashboard-hub"
+      loading={loading}
+      loaded={!loading && Boolean(summary ?? work.query.data ?? pendingItems.mine[0])}
+    >
+      {(!loading || showSkeleton) && (
         <>
-          {user && work.query.data && (
+          {/* The strip and the decisions may be absent: no placeholder promises them. */}
+          {!loading && user && work.query.data && (
             <CompanySharePayoutStrip
               transactions={work.query.data}
               isLoading={false}
@@ -115,11 +112,12 @@ export function SeniorDashboard() {
               onOpen={() => work.openPayout([])}
             />
           )}
-          <PendingProjectApprovalsPanel items={pendingItems} columns={3} />
+          {!loading && <PendingProjectApprovalsPanel items={pendingItems} columns={3} />}
           {figures}
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_25rem] xl:gap-4">
             {list}
-            {summary && (
+            {loading && <EarningsSkeleton />}
+            {!loading && summary && (
               <EarningsStatsBlock
                 stats={summary.earningsStats}
                 totalEarned={summary.seniorShareIncome.total}

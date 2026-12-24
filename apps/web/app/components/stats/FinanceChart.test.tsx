@@ -21,12 +21,19 @@ vi.mock('./MonthlyPlot', () => ({
     data,
     selectedIndex,
     scale,
+    signed,
   }: {
     data: unknown
     selectedIndex: number
     scale: { unit: number }
+    signed: boolean
   }) => (
-    <div data-testid="plot-stub" data-selected={selectedIndex} data-unit={scale.unit}>
+    <div
+      data-testid="plot-stub"
+      data-selected={selectedIndex}
+      data-unit={scale.unit}
+      data-signed={signed}
+    >
       {JSON.stringify(data)}
     </div>
   ),
@@ -95,6 +102,11 @@ describe('FinanceChart — metric and total', () => {
     expect(await screen.findByTestId('plot-stub')).toHaveTextContent(
       `{"month":"2026-01","value":${first}}`,
     )
+    // Only the profit is labelled with a plus.
+    expect(screen.getByTestId('plot-stub')).toHaveAttribute('data-signed', 'false')
+    await userEvent.click(screen.getByRole('radio', { name: 'Прибуток' }))
+    expect(screen.getByTestId('plot-stub')).toHaveAttribute('data-signed', 'true')
+    await userEvent.click(screen.getByRole('radio', { name: label }))
     expect(screen.queryByText('Збиток')).not.toBeInTheDocument()
     const legend = within(screen.getByTestId('finance-chart-legend')).getAllByRole('listitem')
     expect(legend.map((item) => item.textContent)).toEqual(['USD', label])

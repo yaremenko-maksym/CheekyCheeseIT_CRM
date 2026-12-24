@@ -24,7 +24,7 @@
  * two instances (mirrors `CreateTransactionDialog.usdt-income.test.tsx` /
  * `PaySalaryDialog.test.tsx`). Only the API boundary is mocked.
  */
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -226,26 +226,6 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
       /Вкажіть повне посилання на транзакцію/,
     )
     expect(settleMock).not.toHaveBeenCalled()
-  })
-
-  it('two presses before the next render settle once; a refused one can be sent again', async () => {
-    let refuse!: (error: Error) => void
-    settleMock.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
-    renderDialog()
-    await pickPayer()
-    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
-      target: { value: `https://etherscan.io/tx/0x${'62'.padEnd(64, '0')}` },
-    })
-    const submit = screen.getByTestId('settle-senior-submit')
-    await act(async () => {
-      submit.click()
-      submit.click()
-    })
-    expect(settleMock).toHaveBeenCalledTimes(1)
-    await act(async () => refuse(new Error('refused')))
-    await waitFor(() => expect(submit).toBeEnabled())
-    await act(async () => submit.click())
-    expect(settleMock).toHaveBeenCalledTimes(2)
   })
 
   it('every press brings the receipt error into view, once a payer is picked', async () => {

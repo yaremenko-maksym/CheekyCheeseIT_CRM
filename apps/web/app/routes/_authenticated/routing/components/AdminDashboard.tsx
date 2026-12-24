@@ -10,11 +10,15 @@ import { ActiveTransactionsTable } from '@/routes/_authenticated/finance/compone
 import { PaySalaryDialog } from '@/routes/_authenticated/finance/components/dialogs/PaySalaryDialog'
 import { SettleSeniorPayoutDialog } from '@/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
-import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
+import { HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 
-type PayAction = 'settle' | 'confirm' | 'salary'
+const PAY_DIALOGS = {
+  settle: SettleSeniorPayoutDialog,
+  confirm: ConfirmPayoutDialog,
+  salary: PaySalaryDialog,
+}
+type PayAction = keyof typeof PAY_DIALOGS
 
 /** Home of an ADMIN: four counts and the active transactions, each paid in the finance dialog of its kind. */
 export function AdminDashboard() {
@@ -22,21 +26,24 @@ export function AdminDashboard() {
   const { t } = useLingui()
   const query = useAdminSummary()
   const { data: summary, isFetching, refetch } = query
-  const { showSkeleton } = useRoutePending(query.isLoading)
+  const loading = useFirstLoad([query])
+  const { showSkeleton } = useRoutePending(loading)
   const [paying, setPaying] = useState<{ action: PayAction; tx: TransactionDto } | null>(null)
 
-  const failed = hasFailed(query)
   const retry = () => void refetch()
   const close = () => {
-    setPaying(null)
+    // A late answer closes the window it belongs to, never another one opened meanwhile.
+    setPaying((open) =>
+      open?.action === paying?.action && open?.tx.id === paying?.tx.id ? null : open,
+    )
     // The dialogs refresh the finance lists; this one is of Home only.
     void qc.invalidateQueries({ queryKey: ADMIN_SUMMARY_QUERY_KEY })
   }
-  const txOf = (action: PayAction) => (paying?.action === action ? paying.tx : null)
+  const PayDialog = paying && PAY_DIALOGS[paying.action]
 
   return (
-    <HomePage testId="admin-dashboard-hub" loading={isFirstLoad(query)}>
-      {failed ? (
+    <HomePage testId="admin-dashboard-hub" loading={loading} loaded={summary !== undefined}>
+      {!loading && !summary ? (
         <HomeError testId="admin-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (
         (summary || showSkeleton) && (
@@ -87,9 +94,8 @@ export function AdminDashboard() {
         )
       )}
 
-      <SettleSeniorPayoutDialog tx={txOf('settle')} onClose={close} />
-      <ConfirmPayoutDialog tx={txOf('confirm')} onClose={close} />
-      <PaySalaryDialog tx={txOf('salary')} onClose={close} />
+      {/* A window of its own for each transaction: a late answer cannot clear the form of the next. */}
+      {PayDialog && <PayDialog key={paying.tx.id} tx={paying.tx} onClose={close} />}
     </HomePage>
   )
 }

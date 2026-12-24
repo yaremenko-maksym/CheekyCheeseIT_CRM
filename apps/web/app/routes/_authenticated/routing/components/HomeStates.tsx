@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CloudAlert } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 
@@ -11,23 +11,33 @@ import {
   useOnline,
 } from '@/routes/_authenticated/stats/components/StatsStates'
 
+type LoadState = { isLoading: boolean } & Parameters<typeof hasFailed>[0]
+
 /**
- * Not answered even once. A retry after a failure is `isLoading` too, but the error of that one block
- * stands meanwhile and the others stay.
+ * One of the queries has not answered even once. When every one has answered, failed or found no
+ * connection the blocks are shown, and they stay: a skeleton in their place later, for example when
+ * the connection is back, would take the form open in a block along. From then on a query without
+ * data is an error of its own block.
  */
-export const isFirstLoad = (
-  query: { isLoading: boolean } & Parameters<typeof hasFailed>[0],
-): boolean => query.isLoading && !hasFailed(query)
+export function useFirstLoad(queries: readonly LoadState[]): boolean {
+  const waiting = queries.some((query) => query.isLoading && !hasFailed(query))
+  const [shown, setShown] = useState(false)
+  if (!waiting && !shown) setShown(true)
+  return waiting && !shown
+}
 
 /** The scroll pane of Home; the notice about a lost connection stands above every block. */
 export function HomePage({
   testId,
   loading,
+  loaded,
   children,
 }: {
   testId: string
   /** The first load: said to a screen reader, which cannot see the placeholders. */
   loading: boolean
+  /** Some loaded data is on screen. */
+  loaded: boolean
   children: ReactNode
 }) {
   const online = useOnline()
@@ -47,7 +57,7 @@ export function HomePage({
             <Trans>Завантаження дашборда</Trans>
           </p>
         )}
-        {!online && <OfflineNotice testId="home-offline" />}
+        {!online && <OfflineNotice testId="home-offline" loaded={loaded} />}
         {children}
       </div>
     </div>

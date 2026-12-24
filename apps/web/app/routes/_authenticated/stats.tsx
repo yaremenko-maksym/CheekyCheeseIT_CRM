@@ -79,7 +79,7 @@ export function StatsPage() {
   if (!user || !isAdmin) return null
 
   const summary = pending ? undefined : query.data
-  const failed = hasFailed(query) || (!online && query.data === undefined)
+  const failed = hasFailed(query)
   // The API returns every month; the period slices them here, so changing it sends no request.
   const months = summary && monthsInPeriod(summary.monthly, period)
   const extra = (months && computeExtraStats({ monthly: months })) ?? undefined
@@ -92,8 +92,15 @@ export function StatsPage() {
   return (
     <div className="flex flex-col h-full" data-testid="stats-page-admin">
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-6 sm:px-6 lg:pt-6">
+        {/* The title in the bar of the shell is not a heading. */}
+        <h1 className="sr-only">
+          <Trans>Статистика</Trans>
+        </h1>
         {failed ? (
-          <StatsError onRetry={() => void query.refetch()} busy={query.isFetching} />
+          <div className="space-y-6">
+            {!online && <OfflineNotice loaded={false} />}
+            <StatsError onRetry={() => void query.refetch()} busy={query.isFetching} />
+          </div>
         ) : (
           <div
             // The placeholders keep their place from the first frame and shimmer only on a slow load.
@@ -105,7 +112,7 @@ export function StatsPage() {
             aria-busy={pending || undefined}
             data-testid="stats-body"
           >
-            {!online && <OfflineNotice />}
+            {!online && <OfflineNotice loaded={summary !== undefined} />}
             {pending && (
               <p role="status" className="sr-only">
                 <Trans>Завантаження статистики</Trans>

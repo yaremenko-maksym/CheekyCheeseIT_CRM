@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -296,8 +296,6 @@ export function SettleSeniorPayoutDialog({
     setAccountError(null)
   }
 
-  // Two presses in one tick never see the disabled button.
-  const submittingRef = useRef(false)
   const mutation = useMutation({
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
@@ -349,9 +347,6 @@ export function SettleSeniorPayoutDialog({
       resetState()
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
-    onSettled: () => {
-      submittingRef.current = false
-    },
   })
 
   // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
@@ -360,7 +355,6 @@ export function SettleSeniorPayoutDialog({
   const resetMutation = mutation.reset
   useEffect(() => {
     resetMutation()
-    submittingRef.current = false
   }, [tx?.id, resetMutation])
 
   function handleClose() {
@@ -393,8 +387,6 @@ export function SettleSeniorPayoutDialog({
       scrollToReceiptError()
       return
     }
-    if (submittingRef.current) return
-    submittingRef.current = true
     mutation.mutate()
   }
 

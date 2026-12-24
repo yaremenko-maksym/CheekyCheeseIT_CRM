@@ -3,21 +3,21 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useHrSummary } from '@/hooks/use-hr-summary'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
-import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
+import { HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 
 /** Home of an HR: three recruiting counts. The API answers 403 to any role but HR and ADMIN. */
 export function HRDashboard() {
   const { t } = useLingui()
   const query = useHrSummary()
   const { data: summary, isFetching, refetch } = query
-  const { showSkeleton } = useRoutePending(query.isLoading)
+  const loading = useFirstLoad([query])
+  const { showSkeleton } = useRoutePending(loading)
   const retry = () => void refetch()
 
   return (
-    <HomePage testId="hr-dashboard-hub" loading={isFirstLoad(query)}>
-      {hasFailed(query) ? (
+    <HomePage testId="hr-dashboard-hub" loading={loading} loaded={summary !== undefined}>
+      {!loading && !summary ? (
         <HomeError testId="hr-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (
         (summary || showSkeleton) && (

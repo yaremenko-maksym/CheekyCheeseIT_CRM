@@ -57,8 +57,9 @@ const TOUCH_TARGET = 44
 const MONTH_BAND = 'max-[359px]:flex max-[359px]:h-11 max-[359px]:items-center max-[359px]:px-12'
 
 /** A profit carries its sign, a turnover does not. */
+const isSigned = (metric: ChartMetric) => metric === 'profit'
 const formatMetric = (value: number, metric: ChartMetric, locale: Locale) =>
-  formatUsd(value, locale, { signed: metric === 'profit' })
+  formatUsd(value, locale, { signed: isSigned(metric) })
 
 function Stepper({
   label,
@@ -394,6 +395,7 @@ export function FinanceChart({
               data={shown.map((m) => ({ month: m.month, value: m[metric] }))}
               selectedIndex={selectedIndex}
               scale={scale}
+              signed={isSigned(metric)}
             />
           </Suspense>
         )}

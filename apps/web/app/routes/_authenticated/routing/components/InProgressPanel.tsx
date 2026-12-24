@@ -4,13 +4,12 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, type TransactionDto } from '@crm/shared'
 
 import { Button } from '@/components/ui/button'
-import { RowSkeleton } from '@/components/ui/skeletons'
 import { useLocale } from '@/lib/i18n'
 import { CreateTransactionDialog } from '@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog'
 import { PayoutDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog'
 import { RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HOME_BOX, HomeSection } from './HomeSection'
-import { MoneyRow, type MoneyRowAction } from './MoneyRow'
+import { MoneyRow, MoneyRowSkeleton, type MoneyRowAction } from './MoneyRow'
 import { isPayable } from './use-in-progress'
 
 /** «Транзакції в роботі» of a SENIOR and a DROP: income on its way and the payouts to pay. */
@@ -92,7 +91,7 @@ export function InProgressPanel({
     >
       <div className={HOME_BOX}>
         {loading ? (
-          [0, 1, 2].map((i) => <RowSkeleton key={i} lead />)
+          [0, 1, 2].map((i) => <MoneyRowSkeleton key={i} />)
         ) : failed ? (
           <div
             role="alert"

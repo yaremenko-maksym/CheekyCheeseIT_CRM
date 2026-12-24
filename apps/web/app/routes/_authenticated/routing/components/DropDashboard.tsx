@@ -9,9 +9,8 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { useLocale } from '@/lib/i18n'
 import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
-import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HomeSection } from './HomeSection'
-import { HomePage, HomeStale, isFirstLoad } from './HomeStates'
+import { HomePage, HomeStale, useFirstLoad } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -39,10 +38,10 @@ export function DropDashboard() {
   const work = useInProgress('DROP_INCOME', DROP_SUMMARY_QUERY_KEY)
 
   // One skeleton until every block knows its size (see SeniorDashboard).
-  const loading = [summaryQuery, projectsQuery, pendingItems, work.query].some(isFirstLoad)
+  const loading = useFirstLoad([summaryQuery, projectsQuery, pendingItems, work.query])
   const { showSkeleton } = useRoutePending(loading)
-  const failed = hasFailed(summaryQuery)
-  const projectsFailed = hasFailed(projectsQuery)
+  const failed = !loading && !summary
+  const projectsFailed = !loading && !projects
   const retry = () => {
     void summaryQuery.refetch()
     if (projectsQuery.isError) void projectsQuery.refetch()
@@ -54,15 +53,16 @@ export function DropDashboard() {
   const shown = loading ? undefined : summary
   // Not a zero: the figure is unknown. The count of projects has its own request.
   const unknown = t`Невідомо`
-  const missing = failed && !loading ? unknown : undefined
+  const missing = failed ? unknown : undefined
   const figures = (
     <HomeSection
       title={<Trans>Зведення</Trans>}
       trailing={
         (failed ||
           projectsFailed ||
-          [summaryQuery, projectsQuery, pendingItems, work.query].some((q) => q.isRefetchError)) &&
-        !loading && (
+          [summaryQuery, projectsQuery, pendingItems, work.query].some(
+            (q) => q.isRefetchError,
+          )) && (
           <HomeStale
             testId={failed ? 'drop-kpi-error' : 'drop-stale'}
             missing={failed || projectsFailed}
@@ -84,7 +84,7 @@ export function DropDashboard() {
           {
             label: t`Мій баланс (частка)`,
             value: shown ? usd(shown.balance) : missing,
-            sub: shown ? t`Частка ${shown.dropSharePercent} %` : null,
+            sub: shown ? t`Частка ${shown.dropSharePercent}%` : null,
             testId: 'drop-kpi-balance',
           },
           {
@@ -112,7 +112,7 @@ export function DropDashboard() {
       rows={work.rows}
       hasPayable={work.validated.length > 0}
       loading={loading}
-      failed={hasFailed(work.query)}
+      failed={!loading && !work.query.data}
       retrying={work.query.isFetching}
       onRetry={() => void work.query.refetch()}
       onRefresh={work.refresh}
@@ -122,19 +122,16 @@ export function DropDashboard() {
   )
 
   return (
-    <HomePage testId="drop-dashboard-hub" loading={loading}>
-      {loading ? (
-        showSkeleton && (
-          <>
-            {figures}
-            {list}
-          </>
-        )
-      ) : (
+    <HomePage
+      testId="drop-dashboard-hub"
+      loading={loading}
+      loaded={!loading && Boolean(summary ?? projects ?? work.query.data ?? pendingItems.mine[0])}
+    >
+      {(!loading || showSkeleton) && (
         <>
           {figures}
           {/* A DROP has no access to /projects: this is their one place to decide on a project. */}
-          <PendingProjectApprovalsPanel items={pendingItems} columns={4} />
+          {!loading && <PendingProjectApprovalsPanel items={pendingItems} columns={4} />}
           {list}
         </>
       )}

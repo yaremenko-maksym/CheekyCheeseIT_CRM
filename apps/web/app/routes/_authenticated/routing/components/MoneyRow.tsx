@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { RowGrid } from '@/components/ui/list-row'
+import { RowSkeleton } from '@/components/ui/skeletons'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import {
   STATUS_COLORS,
@@ -45,9 +46,22 @@ export interface MoneyRowAction {
   run: () => void
 }
 
+/** The row and the column of its action, the same on every row, so the amounts end on one edge. */
+const ROW_CLASS =
+  // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+  'grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_15rem]'
+
+export function MoneyRowSkeleton() {
+  return (
+    <div className={ROW_CLASS}>
+      <RowSkeleton lead />
+    </div>
+  )
+}
+
 /**
- * One money row of Home. The action has one trailing column on every row, also on a row without one,
- * so the amounts end on one edge: a button from 640 px, «Дії» with the same action on the phone.
+ * One money row of Home. The action has one trailing column, also on a row without one: a button from
+ * 640 px, on the phone the menu «Дії» with the action and the places a link would lead to.
  */
 export function MoneyRow({
   tx,
@@ -57,6 +71,7 @@ export function MoneyRow({
   date,
   note,
   action,
+  places = [],
   testId,
   statusTestId,
 }: {
@@ -70,6 +85,8 @@ export function MoneyRow({
   /** One more fact on its own line under the others. */
   note?: ReactNode
   action?: MoneyRowAction | undefined
+  /** Links for the menu of the phone, where a name in the row is too small to press. */
+  places?: ReactElement[]
   testId: string
   statusTestId: string
 }) {
@@ -85,7 +102,7 @@ export function MoneyRow({
         .filter(Boolean)
         .join(', ')}
       data-testid={testId}
-      className="@container grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_15rem]"
+      className={`@container ${ROW_CLASS}`}
     >
       <RowGrid
         leadFromWide
@@ -115,36 +132,44 @@ export function MoneyRow({
           </Badge>
         }
       />
-      {action &&
-        (phone ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="size-11 p-0" aria-label={t`Дії: ${name}`}>
-                <Ellipsis className="size-5" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                className="min-h-11"
-                onSelect={action.run}
-                data-testid={action.testId}
-              >
-                <action.icon className="size-4" aria-hidden="true" />
-                {action.label}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <Button
-            variant="secondary"
-            className="mr-4 h-11 px-2 text-[13px] lg:pointer-fine:h-9"
-            onClick={action.run}
-            data-testid={action.testId}
-          >
-            <action.icon className="size-4" aria-hidden="true" />
-            {action.label}
-          </Button>
-        ))}
+      {phone
+        ? (action || places.length > 0) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="size-11 p-0" aria-label={t`Дії: ${name}`}>
+                  <Ellipsis className="size-5" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {action && (
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={action.run}
+                    data-testid={action.testId}
+                  >
+                    <action.icon className="size-4" aria-hidden="true" />
+                    {action.label}
+                  </DropdownMenuItem>
+                )}
+                {places.map((place) => (
+                  <DropdownMenuItem key={place.key} asChild className="min-h-11">
+                    {place}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        : action && (
+            <Button
+              variant="secondary"
+              className="mr-4 h-11 px-2 text-[13px] lg:pointer-fine:h-9"
+              onClick={action.run}
+              data-testid={action.testId}
+            >
+              <action.icon className="size-4" aria-hidden="true" />
+              {action.label}
+            </Button>
+          )}
     </li>
   )
 }

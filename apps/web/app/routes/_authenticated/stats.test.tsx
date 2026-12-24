@@ -333,7 +333,7 @@ describe('StatsPage — layout', () => {
     ].map((id) => screen.getByTestId(id))
     for (const [i, el] of order.slice(1).entries())
       expect(order[i]!.compareDocumentPosition(el)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'За весь час',
       'Місяці',
       'Контроль доходів',
@@ -456,9 +456,28 @@ describe('StatsPage — empty, error, offline', () => {
 
   it('offline with nothing loaded: the alert, never "showing the last data"', () => {
     network.online = false
-    setupQuery('ADMIN', {})
+    setupQuery('ADMIN', { fetchStatus: 'paused' })
     expect(screen.getByRole('alert')).toBeInTheDocument()
-    expect(screen.queryByTestId('stats-offline')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('stats-body')).not.toBeInTheDocument()
+    expect(screen.getByTestId('stats-offline')).toHaveTextContent(
+      /^Немає з’єднання\. Дані ще не завантажено\.$/,
+    )
+  })
+
+  it('the connection is lost while the first load runs: nothing is called loaded', () => {
+    network.online = false
+    setupQuery('ADMIN', { isLoading: true, isFetching: true, fetchStatus: 'fetching' })
+    expect(screen.getByTestId('stats-body')).toBeInTheDocument()
+    expect(screen.getByTestId('stats-offline')).toHaveTextContent('Дані ще не завантажено')
+  })
+
+  it.each([
+    ['loaded', { data: makeSummary() }],
+    ['loading', { isLoading: true, isFetching: true }],
+    ['failed', { errorUpdateCount: 1 }],
+  ])('%s: one hidden page heading', (_name, state) => {
+    setupQuery('ADMIN', state)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Статистика$/)
   })
 })
 

@@ -91,6 +91,7 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
     summaryMock.mockResolvedValue({ partnerAccount: account() })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Statistics$/)
     expect(balance).toHaveTextContent(/^Balance120\.00 USD/)
     expect(within(balance).getByText('120.00 USD')).toHaveClass('text-blue-500')
     // eslint-disable-next-line testing-library/no-node-access

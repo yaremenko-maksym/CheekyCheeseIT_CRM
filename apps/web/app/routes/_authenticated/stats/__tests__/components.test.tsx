@@ -6,9 +6,10 @@
  * the extraction stays coverage-neutral under the mutation gate.
  */
 import { describe, expect, it, beforeAll } from 'vitest'
-import { render as rtlRender, screen, type RenderResult } from '@testing-library/react'
+import { render as rtlRender, screen, waitFor, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import type { FinanceSummaryDto } from '@crm/shared'
+import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 beforeAll(async () => {
@@ -230,6 +231,37 @@ describe('KpiGroup and StatsHeading', () => {
 })
 
 // ── StatsStates ───────────────────────────────────────────────────────────────
+
+describe('RetryButton: the focus after a retry that worked', () => {
+  const page = (retry: boolean) => (
+    <main id={SHELL_CONTENT_ID} tabIndex={-1}>
+      <input aria-label="search" />
+      {retry && <RetryButton onRetry={() => {}} busy={false} testId="retry" />}
+    </main>
+  )
+
+  it('goes to the content of the page', async () => {
+    const { rerender } = render(page(true))
+    screen.getByTestId('retry').focus()
+    rerender(page(false))
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+  })
+
+  it('stays where the viewer has it', async () => {
+    const { rerender } = render(page(true))
+    screen.getByRole('textbox').focus()
+    rerender(page(false))
+    await Promise.resolve()
+    expect(screen.getByRole('textbox')).toHaveFocus()
+  })
+
+  it('is not taken when nothing had it', async () => {
+    const { rerender } = render(page(true))
+    rerender(page(false))
+    await Promise.resolve()
+    expect(document.body).toHaveFocus()
+  })
+})
 
 describe('RetryButton and NoteLine', () => {
   it('the retry is a 44 px secondary button; a link only when asked', () => {

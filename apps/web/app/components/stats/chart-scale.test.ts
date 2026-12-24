@@ -103,10 +103,18 @@ describe('formatBarValue', () => {
     [0.02, 1, '+0,02'],
     [52.567, 1, '+52,57'],
   ])('%d in units of %d -> %s', (value, unit, text) => {
-    expect(formatBarValue(value, unit, 'uk')).toBe(text)
+    expect(formatBarValue(value, unit, 'uk', true)).toBe(text)
+  })
+
+  it.each<[number, string]>([
+    [7800, '7,8'],
+    [-1100, '−1,1'],
+    [-4, '0,0'],
+  ])('unsigned, %d has no plus and keeps a minus -> %s', (value, text) => {
+    expect(formatBarValue(value, K, 'uk', false)).toBe(text)
   })
 
   it('follows the language', () => {
-    expect(formatBarValue(-1100, K, 'en')).toBe('−1.1')
+    expect(formatBarValue(-1100, K, 'en', true)).toBe('−1.1')
   })
 })
