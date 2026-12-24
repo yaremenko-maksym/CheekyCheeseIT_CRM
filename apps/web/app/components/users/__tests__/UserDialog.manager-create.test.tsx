@@ -243,19 +243,20 @@ describe('UserDialog — MANAGER create', () => {
     for (const key of PRIVATE_KEYS) expect(key in body, key).toBe(false)
   })
 
-  it('DROP: POST /users/drops with no private keys', async () => {
+  it('DROP: POST /users/drops with the chosen language and no private keys', async () => {
     const user = userEvent.setup()
     mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, team: { id: 't1' } } })
     const onClose = vi.fn()
     render(<UserDialog mode="create" open={true} onClose={onClose} />)
     await fillBasics(user, 'drop@example.com')
     await selectRole(user, label('DROP'))
+    await user.click(screen.getByTestId('user-locale-select-en'))
     await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     const [url, body] = mockPost.mock.calls[0] as [string, Record<string, unknown>]
     expect(url).toBe('/users/drops')
-    expect(body).toMatchObject({ email: 'drop@example.com', hrIds: [HR_ID] })
+    expect(body).toMatchObject({ email: 'drop@example.com', hrIds: [HR_ID], locale: 'en' })
     for (const key of PRIVATE_KEYS) expect(key in body, key).toBe(false)
   })
 })

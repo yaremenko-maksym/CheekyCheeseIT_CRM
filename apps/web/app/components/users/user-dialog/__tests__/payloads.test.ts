@@ -614,6 +614,7 @@ function makeDropValue(overrides: Partial<CreateDropFormValue> = {}): CreateDrop
   return {
     email: 'drop@example.com',
     displayName: 'Drop User',
+    locale: 'uk',
     telegram: '',
     phone: '',
     techStack: [],
@@ -638,6 +639,7 @@ describe('buildCreateDropPayload', () => {
     expect(buildCreateDropPayload(makeDropValue(), DROP_DEPS)).toStrictEqual({
       email: 'drop@example.com',
       displayName: 'Drop User',
+      locale: 'uk',
       telegram: undefined,
       phone: undefined,
       dropSharePercent: 5,
@@ -664,6 +666,7 @@ describe('buildCreateDropPayload', () => {
     ).toStrictEqual({
       email: 'a@b.co',
       displayName: 'Name',
+      locale: 'uk',
       telegram: '@handle',
       phone: '+380501234567',
       dropSharePercent: 12,
@@ -672,6 +675,10 @@ describe('buildCreateDropPayload', () => {
       walletUsdtLabel: 'main',
       hrIds: ['hr-1', 'hr-2'],
     })
+  })
+
+  it('sends the interface language chosen in the wizard', () => {
+    expect(buildCreateDropPayload(makeDropValue({ locale: 'en' }), DROP_DEPS).locale).toBe('en')
   })
 
   it('keeps an already @-prefixed telegram and treats a blank one as absent', () => {
@@ -697,6 +704,7 @@ describe('buildCreateDropPayload', () => {
     expect(payload).toStrictEqual({
       email: 'drop@example.com',
       displayName: 'Drop User',
+      locale: 'uk',
       telegram: undefined,
       phone: undefined,
       dropSharePercent: 5,
@@ -723,6 +731,7 @@ describe('buildCreateDropPayload', () => {
     ).toStrictEqual({
       email: 'drop@example.com',
       displayName: 'Drop User',
+      locale: 'uk',
       telegram: undefined,
       phone: undefined,
       dropSharePercent: 5,
@@ -773,6 +782,7 @@ describe('buildCreateDropPayload', () => {
     ).toStrictEqual({
       email: 'drop@example.com',
       displayName: 'Drop User',
+      locale: 'uk',
       telegram: undefined,
       phone: undefined,
       dropSharePercent: 5,

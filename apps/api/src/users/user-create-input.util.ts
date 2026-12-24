@@ -158,6 +158,7 @@ export function adminCreateDropInput(dto: CreateDropDto): CreateDropInput {
     // ФИО / registration address the admin typed (previously dropped).
     legalFullName: dto.legalFullName ?? null,
     registrationAddress: dto.registrationAddress ?? null,
+    ...(dto.locale !== undefined && { locale: dto.locale }),
     hrIds: dto.hrIds,
   }
 }
@@ -176,6 +177,7 @@ export function managerCreateDropInput(
     ...(dto.dropSharePercent !== undefined && { dropSharePercent: dto.dropSharePercent }),
     legalFullName: dto.legalFullName ?? null,
     registrationAddress: dto.registrationAddress ?? null,
+    ...(dto.locale !== undefined && { locale: dto.locale }),
     hrIds: dto.hrIds,
   }
 }
