@@ -81,7 +81,9 @@ test('the connections keep their values in one column on every width', async ({
   await page.goto('/admin/integrations')
   const cards = page.getByTestId('connection-card')
   await expect(cards).toHaveCount(2)
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Інтеграції')
+  await expect(page.getByTestId('admin-content').getByRole('heading', { level: 2 })).toHaveText(
+    'Інтеграції',
+  )
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height })
     await expectNoPageOverflow(page)
@@ -89,12 +91,16 @@ test('the connections keep their values in one column on every width', async ({
     const values = await Promise.all((await cards.getByRole('definition').all()).map(box))
     expect(values).toHaveLength(10)
     expect(new Set(values.map(({ x }) => x)).size).toBe(1)
-    const buttons = await Promise.all((await cards.getByRole('button').all()).map(box))
-    const smallest = Math.min(...buttons.flatMap((one) => [one.width, one.height]))
-    expect(smallest).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
-    expect((await box(page.getByRole('button', { name: 'Додати підключення' }))).height).toBe(
-      width < 1024 ? 44 : 36,
-    )
+    // Polled: a button changes its height over 150 ms when the width crosses a breakpoint.
+    const target = width < 1024 ? 44 : 36
+    await expect
+      .poll(async () => {
+        const buttons = await Promise.all((await cards.getByRole('button').all()).map(box))
+        return Math.min(...buttons.flatMap((one) => [one.width, one.height]))
+      })
+      .toBeGreaterThanOrEqual(target)
+    const add = page.getByRole('button', { name: 'Додати підключення' })
+    await expect.poll(async () => (await box(add)).height).toBe(target)
   }
 })
 
@@ -118,6 +124,8 @@ for (const width of [375, 1440]) {
     asAdmin: page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
+    // A dialog that is still growing has no size to compare with.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await serveConnections(page)
     let sent = 0
     let answer = () => {}
