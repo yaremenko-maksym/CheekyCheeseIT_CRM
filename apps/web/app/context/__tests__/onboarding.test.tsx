@@ -12,7 +12,7 @@
  */
 import { renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import React from 'react'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
@@ -24,7 +24,11 @@ vi.mock('@/context/auth', async (orig) => {
 })
 
 import { api } from '@/lib/axios'
-import { confirmOnboardingStep, useOnboardingGate } from '../onboarding'
+import {
+  confirmOnboardingStep,
+  ONBOARDING_STATUS_TIMEOUT_MS,
+  useOnboardingGate,
+} from '../onboarding'
 
 const mockGet = api.get as ReturnType<typeof vi.fn>
 
@@ -78,6 +82,28 @@ describe('confirmOnboardingStep', () => {
 
     expect(qc.getQueryState(['auth', 'me'])?.isInvalidated).toBe(true)
     expect(qc.getQueryState(['projects'])?.isInvalidated).toBe(false)
+  })
+
+  it('an account check without an answer holds the status for its time limit and no longer', async () => {
+    vi.useFakeTimers()
+    try {
+      const qc = new QueryClient()
+      const ask = vi.fn(async () => ({}))
+      const never = () => new Promise<never>(() => {})
+      new QueryObserver(qc, { queryKey: ['auth', 'me'], queryFn: never }).subscribe(() => {})
+      new QueryObserver(qc, { queryKey: ['onboarding-status'], queryFn: ask }).subscribe(() => {})
+      await vi.advanceTimersByTimeAsync(0)
+      ask.mockClear()
+
+      const confirmed = confirmOnboardingStep(qc, 'u1', {})
+      await vi.advanceTimersByTimeAsync(ONBOARDING_STATUS_TIMEOUT_MS - 1)
+      expect(ask).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(ask).toHaveBeenCalledTimes(1)
+      await confirmed
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

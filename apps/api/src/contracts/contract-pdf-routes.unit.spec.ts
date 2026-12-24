@@ -123,7 +123,7 @@ describe('contract PDF routes render the signed text', () => {
       { getReadyForSigning: vi.fn().mockResolvedValue(row) } as never,
       own.pdf,
       own.db,
-    ).getOwnPdf(signer, own.reply, {})
+    ).getOwnPdf(signer, own.reply, { userId: USER_ID })
     const users = harness()
     await new EmployeeContractsController(
       { getActiveForUser: vi.fn().mockResolvedValue(row) } as never,
@@ -160,7 +160,7 @@ describe('contract PDF routes render the signed text', () => {
       { getReadyForSigning: vi.fn().mockResolvedValue(contract) } as never,
       own.pdf,
       own.db,
-    ).getOwnPdf(signer, own.reply, {})
+    ).getOwnPdf(signer, own.reply, { userId: USER_ID })
     const users = harness()
     await new EmployeeContractsController(
       { getActiveForUser: vi.fn().mockResolvedValue(contract) } as never,

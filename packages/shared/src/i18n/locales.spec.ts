@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LOCALE, LOCALE_COOKIE_NAME, localeSchema, resolveLocale } from './locales'
 
@@ -19,7 +20,7 @@ describe('locale constants', () => {
 // Texts of the users screens that a review corrected: `extract` never touches a translation, so
 // only this test notices one that goes back.
 describe('the en catalog', () => {
-  const po = readFileSync(new URL('./locales/en/messages.po', import.meta.url), 'utf8')
+  const po = readFileSync(join(__dirname, 'locales/en/messages.po'), 'utf-8')
   it.each([
     [
       'Статус контракту змінився. Ваші незбережені зміни скасовано',

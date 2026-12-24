@@ -265,6 +265,7 @@ describe('AC5 SEC-13 — assertCanReadAdminBalance: ADMIN scoped to own target',
 import { SalaryService } from './salary.service'
 import { SummaryService } from './summary.service'
 import { TransactionsService } from './transactions.service'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
 function makeAdminTransferService(
   userMap: Record<string, { id: string; role: string }>,
@@ -311,43 +312,47 @@ function makeAdminTransferService(
           },
         },
       },
-      insert: (_table: unknown) => ({
-        values: (row: { senderId: string; receiverId?: string }) => {
-          capturedInserts.push({ senderId: row.senderId })
-          lastInserted = {
-            id: 'new-tx-id',
-            type: 'ADMIN_TRANSFER',
-            status: 'PAID',
-            amount: '100',
-            currency: 'USDT',
-            senderId: row.senderId,
-            receiverId: row.receiverId ?? null,
-            senderLabel: null,
-            receiverLabel: null,
-            payoutRequestId: null,
-            projectId: null,
-            fundingSource: null,
-            notes: null,
-            salaryMonth: null,
-            txHash: null,
-            validatedBy: null,
-            validatedAt: null,
-            rejectionReason: null,
-            createdBy: null,
-            seniorSharePercent: null,
-            seniorSharePercentSource: null,
-            receiptDocumentId: null,
-            receiptExternalUrl: null,
-            txDate: null,
-            recipientId: null,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          }
-          return {
-            returning: async () => [lastInserted],
-          }
-        },
-      }),
+      transaction: async (cb: (dbtx: unknown) => Promise<unknown>) =>
+        cb({
+          select: liveReceiptSelect,
+          insert: (_table: unknown) => ({
+            values: (row: { senderId: string; receiverId?: string }) => {
+              capturedInserts.push({ senderId: row.senderId })
+              lastInserted = {
+                id: 'new-tx-id',
+                type: 'ADMIN_TRANSFER',
+                status: 'PAID',
+                amount: '100',
+                currency: 'USDT',
+                senderId: row.senderId,
+                receiverId: row.receiverId ?? null,
+                senderLabel: null,
+                receiverLabel: null,
+                payoutRequestId: null,
+                projectId: null,
+                fundingSource: null,
+                notes: null,
+                salaryMonth: null,
+                txHash: null,
+                validatedBy: null,
+                validatedAt: null,
+                rejectionReason: null,
+                createdBy: null,
+                seniorSharePercent: null,
+                seniorSharePercentSource: null,
+                receiptDocumentId: null,
+                receiptExternalUrl: null,
+                txDate: null,
+                recipientId: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+              }
+              return {
+                returning: async () => [lastInserted],
+              }
+            },
+          }),
+        }),
     },
   } as never
 
@@ -819,16 +824,17 @@ describe('AC7 SEC-19 — sign schema: .strict() rejects unknown fields', () => {
   it('signContractSchema rejects unknown fields', async () => {
     // Import dynamically to keep test self-contained
     const { signContractSchema } = await import('@crm/shared')
-    // Empty body is valid (typedName is optional)
-    expect(() => signContractSchema.parse({})).not.toThrow()
+    const userId = randomUUID()
+    // The account alone is valid (typedName is optional)
+    expect(() => signContractSchema.parse({ userId })).not.toThrow()
     // typedName field is valid
-    expect(() => signContractSchema.parse({ typedName: 'John Doe' })).not.toThrow()
+    expect(() => signContractSchema.parse({ userId, typedName: 'John Doe' })).not.toThrow()
     // Unknown field must throw in strict mode
     expect(() =>
-      signContractSchema.parse({ typedName: 'John Doe', unknownField: 'should-fail' }),
+      signContractSchema.parse({ userId, typedName: 'John Doe', unknownField: 'should-fail' }),
     ).toThrow()
     // Unknown-only field must also throw
-    expect(() => signContractSchema.parse({ contractId: 'anything' })).toThrow()
+    expect(() => signContractSchema.parse({ userId, contractId: 'anything' })).toThrow()
   })
 })
 

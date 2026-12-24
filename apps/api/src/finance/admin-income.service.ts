@@ -22,7 +22,11 @@ import {
 import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { assertShareSumWithin100 } from './drop-distribution.util'
-import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  receiptAlreadyBound,
+} from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { findTransactionCreateReplay, replayConflict } from './transaction-create-replay'
@@ -429,6 +433,7 @@ export class AdminIncomeService {
             }),
           )
           .returning()
+        await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         reclaimed = await this.claimIncomeTxHash(
           dbtx,
           'createAdminIncome',

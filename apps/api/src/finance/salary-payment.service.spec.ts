@@ -126,6 +126,8 @@ function make(
      * snapshot predicate is what rejected the write.
      */
     postClaimRow?: { status: string; deletedAt: Date | null } | null
+    /** The receipt document was deleted before the write transaction. */
+    receiptDeleted?: boolean
     auditError?: Error
     /** claim INSERT results, one per createAutomaticSalary call */
     claims?: Array<Array<{ id: string }>>
@@ -179,10 +181,16 @@ function make(
       selectArgs.push(arg)
       return {
         from: () => ({
-          where: async (w: unknown) => {
+          where: (w: unknown) => {
             freshSelectWheres.push(w)
-            if (isPostClaimRead(arg)) return postClaimRows()
-            return opts.freshStatus === null ? [] : [{ status: opts.freshStatus ?? 'PENDING' }]
+            const rows = isPostClaimRead(arg)
+              ? postClaimRows()
+              : opts.freshStatus === null
+                ? []
+                : [{ status: opts.freshStatus ?? 'PENDING' }]
+            return Object.assign(Promise.resolve(rows), {
+              for: async () => (opts.receiptDeleted ? [] : [{ id: 'doc' }]),
+            })
           },
         }),
       }
@@ -482,6 +490,31 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
       ADMIN,
     )
     expect(assertBindableMock).toHaveBeenCalledWith(expect.anything(), 'doc-1', ADMIN)
+  })
+
+  it('refuses a receipt document that was deleted before the write', async () => {
+    const withDoc = {
+      fundingSource: 'ADMIN_PERSONAL' as const,
+      currency: 'EUR' as const,
+      receiptDocumentId: 'doc-1',
+    }
+    await expect(
+      make({ receiptDeleted: true }).svc.paySalary(SALARY_ID, withDoc, ADMIN),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND' },
+    })
+
+    // The salary itself left PENDING: that is the answer, not the document.
+    await expect(
+      make({
+        receiptDeleted: true,
+        flipRows: [],
+        postClaimRow: { status: 'PAID', deletedAt: null },
+      }).svc.paySalary(SALARY_ID, withDoc, ADMIN),
+    ).rejects.not.toMatchObject({
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND' },
+    })
   })
 
   it('requires the explicit payer to be an ADMIN', async () => {
