@@ -12,14 +12,19 @@ multiple build incidents.
 
 Both are **peer-matched pairs**, and both fail in a way that does not say "version".
 
-### TanStack Router 1.170.15 + router-plugin 1.168.18
+### TanStack Router 1.170.46 + router-plugin 1.168.48
 
 The trap is that the two numbers **do not match, deliberately**. The plugin's `peerDependencies`
-declares react-router `^1.170.15` — so the plugin's own version lags the library's. Someone tidying
+declares react-router `^1.170.46` — so the plugin's own version lags the library's. Someone tidying
 the `package.json` "aligns" them, and gets:
 
 - a peer conflict in pnpm (`pnpm install` fails outright under strict peer-deps validation), or
 - silently broken route types — specifically route `from` paths.
+
+**Do not go back to 1.170.15 (2026-12-23).** There, a second navigation during a pending one could throw
+`undefined`, which empties the whole app, or `reading '_nonReactive'`: 16 of 144 normal walks on a
+production build, against 0 of 288 on 1.170.46. Upstream: TanStack/router #7753 and #7759, closed by
+#7805 (react-router 1.170.19); thrown empty values are contained since router-core 1.171.28 (#8209).
 
 The correct upgrade procedure is to derive the pair anew rather than guess:
 

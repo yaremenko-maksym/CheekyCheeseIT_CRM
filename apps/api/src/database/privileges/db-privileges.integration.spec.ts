@@ -47,12 +47,8 @@ import { splitSqlStatements } from '../manual-sql-statements'
 import { assertNotLiveDb } from '../../test/assert-not-live-db'
 import { assertRealDbSchema, hasDatabaseUrl } from '../../test/require-real-db'
 import { extractDbName } from '../seed-db-guard'
-import {
-  CHECK_FILE,
-  GRANTS_FILE,
-  ROLES_FILE,
-  collectorSequenceGrantSql,
-} from './generate-privilege-sql'
+import { CHECK_FILE } from './generate-privilege-check-sql'
+import { GRANTS_FILE, ROLES_FILE, collectorSequenceGrantSql } from './generate-privilege-sql'
 import { ROLES, retentionOwnerFunctions } from './privilege-classes'
 import { scramSha256Verifier } from './scram'
 import {
