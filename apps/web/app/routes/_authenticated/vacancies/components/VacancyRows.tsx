@@ -40,15 +40,16 @@ function RowMenu({
   )
 }
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 /** Tile, text, count and status, menu: the same tracks in every row and in the skeleton. */
 const TOUCH_ROW =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'relative grid min-h-24 grid-cols-[40px_minmax(0,1fr)_auto_44px] items-start gap-x-3 gap-y-0.5 py-3 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
 const TILE =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'row-span-2 flex size-10 items-center justify-center rounded-[10px] border border-border bg-surface'
 const ROW_LINK =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'text-base font-medium leading-[22px] wrap-anywhere before:absolute before:inset-0 before:content-[""] active:before:bg-accent/40 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring'
-// Stryker restore StringLiteral
 
 /** Phone and tablet (spec §3.1): the whole row is the link, the menu sits above it. */
 export function VacanciesTouchList({ vacancies, ...rest }: RowsProps) {
@@ -129,15 +130,18 @@ export function VacanciesTouchSkeleton() {
   )
 }
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TH =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-9 whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TD = 'border-b border-border/70 px-3 py-2 align-top text-sm leading-5'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const NUM = 'whitespace-nowrap tabular-nums'
 /** «Опубліковано» needs a wide table: it goes at 1024 px and beside a docked form. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const WIDE = 'hidden @min-[1000px]:table-cell'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const WIDE_COL = 'hidden @min-[1000px]:table-column'
-// Stryker restore StringLiteral
 
 function DeskRow({
   vacancy,

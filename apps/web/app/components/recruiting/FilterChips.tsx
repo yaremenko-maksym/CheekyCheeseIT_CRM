@@ -1,16 +1,19 @@
 import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TOUCH_ROW = 'flex gap-2 overflow-x-auto px-4 pb-1.5 [scrollbar-width:none]'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const DESK_ROW = 'flex w-fit gap-1 rounded-xl border border-border bg-surface p-1'
 const CHIP =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'relative flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring'
 const TOUCH_CHIP =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-11 rounded-full border-border bg-surface px-3.5 text-[15px] has-[:checked]:border-primary/30 has-[:checked]:bg-yellow-subtle'
 const DESK_CHIP =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-8 rounded-lg border-transparent px-3 text-sm text-muted-foreground hover:text-foreground has-[:checked]:bg-accent has-[:checked]:text-foreground pointer-coarse:h-11'
-// Stryker restore StringLiteral
 
 /**
  * One choice out of a few with the count of each: a row of chips that scrolls sideways under 1024 px,

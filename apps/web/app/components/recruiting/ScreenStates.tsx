@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 export const STATE_BUTTON = 'mt-3.5 h-11 px-5 text-base font-semibold lg:pointer-fine:text-sm'
 const NOTICE_ACTION =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'min-h-11 shrink-0 rounded-sm px-2 font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-6'
-// Stryker restore StringLiteral
 
 /** One centred block in place of the rows: icon tile, title, a line of text, the way out. */
 export function StateBlock({

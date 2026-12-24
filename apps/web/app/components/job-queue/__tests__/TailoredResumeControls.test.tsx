@@ -814,8 +814,14 @@ describe('TailoredResumeControls', () => {
     fireEvent.change(screen.getByLabelText('Beta, Lead'), {
       target: { value: 'Ran the team\nHired four' },
     })
-    await u.click(screen.getByRole('button', { name: 'Зберегти' }))
-    expect(put).toHaveBeenCalledWith(`/job-queue/${OPP}/seniors/${S1}/tailored`, {
+    // two presses before the next render are one request
+    const save = screen.getByRole('button', { name: 'Зберегти' })
+    act(() => {
+      save.click()
+      save.click()
+    })
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put).toHaveBeenCalledExactlyOnceWith(`/job-queue/${OPP}/seniors/${S1}/tailored`, {
       summary: 'Senior frontend engineer.',
       skills: ['React', 'Node.js'],
       bullets: [

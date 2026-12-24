@@ -46,16 +46,18 @@ export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({
 
 type VacancyTab = 'details' | 'applications'
 
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 /** The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies. */
 const DESK_PAGE =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5'
 /** The docked panel takes 480 px at the window's edge; a wide window has part of it free already. */
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const TOUCH_PAGE = 'max-w-[680px] pb-22 pt-3 sm:pb-6'
 const TAB =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'h-11 gap-2 rounded-[9px] px-3.5 text-[15px] data-[state=active]:bg-accent data-[state=active]:shadow-none lg:pointer-fine:h-8 lg:text-sm'
-// Stryker restore StringLiteral
 
 /** Keyed by the account: a form or an application of the one who left never meets the one who came. */
 function VacancyDetailPage() {

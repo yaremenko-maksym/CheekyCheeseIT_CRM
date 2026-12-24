@@ -12,6 +12,7 @@ import type {
 } from '@crm/shared'
 import { ConfirmCard } from '@/components/recruiting/ConfirmCard'
 import { PendingButton } from '@/components/recruiting/PendingButton'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { Button } from '@/components/ui/button'
 import type { QueueScopeSignature } from '@/hooks/use-job-queue'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
@@ -97,10 +98,12 @@ export function TailoredResumeControls({
   const render = useRef<{ id: string; from: string | null } | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
-  const generate = useGenerateTailored(scope, opportunityId, seniorId, (at) => {
-    run.current = at
-  })
-  const edit = useEditTailored(scope, opportunityId, seniorId)
+  const generate = useOneAtATime(
+    useGenerateTailored(scope, opportunityId, seniorId, (at) => {
+      run.current = at
+    }),
+  )
+  const edit = useOneAtATime(useEditTailored(scope, opportunityId, seniorId))
   const download = () => downloadTailoredPdf(scope, opportunityId, seniorId)
   const onFetched = (d: TailoredResumeRowDto, sentAt: number) => {
     if (runActive(d)) {

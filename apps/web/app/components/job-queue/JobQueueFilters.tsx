@@ -485,11 +485,11 @@ function FilterFields({
   )
 }
 
-// Stryker disable StringLiteral: layout and colour only; the count in the label says that filters apply
 export const TOOL_CHIP =
+  // Stryker disable next-line StringLiteral: layout and colour only; the count in the label says that filters apply
   'h-11 shrink-0 gap-2 rounded-full border-border bg-surface px-3.5 text-[15px] font-normal lg:pointer-fine:h-8 lg:pointer-fine:rounded-lg lg:pointer-fine:text-[13px]'
+// Stryker disable next-line StringLiteral: layout and colour only; the count in the label says that filters apply
 const TOOL_CHIP_ON = 'border-yellow-muted bg-yellow-subtle text-primary'
-// Stryker restore StringLiteral
 
 /** «Фільтри» and its panel: a sheet on a phone, a side panel from 640. */
 export function JobQueueFilters({

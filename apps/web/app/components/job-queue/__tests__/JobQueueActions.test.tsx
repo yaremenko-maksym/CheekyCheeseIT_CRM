@@ -1153,7 +1153,12 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     // the question names what it is about
     expect(dialog).toHaveTextContent('ВакансіяSenior React EngineerКомпанія')
     expect(post).not.toHaveBeenCalled()
-    await user.click(within(dialog).getByRole('button', { name: 'Приховати для всіх' }))
+    // the second press comes before the button can show that it waits
+    const button = within(dialog).getByRole('button', { name: 'Приховати для всіх' })
+    act(() => {
+      button.click()
+      button.click()
+    })
     await waitFor(() => expect(sent(`/job-queue/${OPP}/suppress`)).toHaveLength(1))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(vi.mocked(snackbar).mock.calls.map(([{ message }]) => i18n._(message))).toEqual([
@@ -1253,9 +1258,14 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     post.mockResolvedValueOnce({
       data: { submission: submission({ seniorId: PETRO, state: 'RELEASED', version: 2 }) },
     })
-    await user.click(within(dialog).getByRole('button', { name: 'Скасувати подачу' }))
+    const button = within(dialog).getByRole('button', { name: 'Скасувати подачу' })
+    act(() => {
+      button.click()
+      button.click()
+    })
     const path = `/job-queue/${OPP}/submissions/${submission().id}/cancel`
-    await waitFor(() => expect(sent(path)).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(sent(path)).toHaveLength(1)
     expect(sent(path)[0]).toMatchObject({ expectedVersion: 1 })
     expect(sent(path)[0]).not.toHaveProperty('teamId')
   })
@@ -1584,7 +1594,11 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
     const trigger = screen.getByRole('button', { name: 'Дії адміністратора' })
     const dialog = await openAssign(user)
     await fill(user, dialog)
-    await user.click(assign(dialog))
+    const button = assign(dialog)
+    act(() => {
+      button.click()
+      button.click()
+    })
     await waitFor(() => expect(sent(GRANT)).toHaveLength(1))
     const [body] = sent(GRANT)
     expect(body).toEqual({
@@ -1597,7 +1611,8 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
     })
     expect(jobQueueTeamTriageGrantRequestSchema.parse(body)).toEqual(body)
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    expect(toast.success).toHaveBeenCalledWith('Призначено: Бета', JOB_QUEUE_TOAST)
+    expect(sent(GRANT)).toHaveLength(1)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Призначено: Бета', JOB_QUEUE_TOAST)
     expect(trigger).toHaveFocus()
     expect(onClose).not.toHaveBeenCalled()
     // the same grant again is a new attempt: the answered one released its key

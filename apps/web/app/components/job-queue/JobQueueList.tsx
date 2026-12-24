@@ -60,13 +60,14 @@ const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescri
   },
 }
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const SKELETON_WIDTHS = ['w-[220px]', 'w-40', 'w-[190px]', 'w-[220px]', 'w-40']
 const DESK_HEAD =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'flex h-9 items-center border-b border-border bg-card pr-1 text-xs font-semibold text-muted-foreground'
 // clipped so a hovered row stays inside the rounded corners
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const DESK_CARD = 'overflow-hidden rounded-xl border border-border bg-card'
-// Stryker restore StringLiteral
 
 /** The column names, for the eye: every cell says its own to a screen reader. */
 function DeskHead() {

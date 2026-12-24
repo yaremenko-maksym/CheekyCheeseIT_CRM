@@ -95,20 +95,25 @@ export const SENIORITY_LABEL: Record<JobSeniorityLevel, MessageDescriptor | null
   UNKNOWN: null,
 }
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 /** Icon, vacancy, level, match, sources, date: the same tracks in the header, the rows and the skeleton. */
 export const DESK_TRACKS =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'grid grid-cols-[16px_minmax(0,1fr)_72px_60px_120px] items-start gap-x-3 @min-[1132px]:grid-cols-[16px_minmax(0,1fr)_72px_60px_88px_120px]'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 export const DESK_WIDE = 'hidden @min-[1132px]:block'
 /** Tile, vacancy, match. The menu has a track of its own beside the button. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 export const TOUCH_TRACKS = 'grid grid-cols-[40px_minmax(0,1fr)_40px] items-start gap-x-3 gap-y-0.5'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 export const MENU_TRACK = 'w-11 shrink-0 lg:pointer-fine:w-12'
 /** Spans, not <Badge>: Badge renders a <div>, invalid inside the row's <button>. */
 const CHIP =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'inline-flex h-[22px] items-center rounded-md border border-border bg-surface px-2 text-xs leading-none'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const WARN_CHIP = 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const DONE_CHIP = 'border-green-500/30 bg-green-500/10 text-green-400'
-// Stryker restore StringLiteral
 
 export interface JobQueueRowProps {
   item: JobQueueListItemDto

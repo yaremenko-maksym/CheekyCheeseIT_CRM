@@ -123,15 +123,16 @@ function RowMenu({
 
 const SKELETON_WIDTHS = ['w-40', 'w-48', 'w-36', 'w-44', 'w-32']
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 /** Initials, name over date and status, menu: the same tracks in every row and in the skeleton. */
 const TOUCH_ROW =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'relative grid min-h-16 grid-cols-[40px_minmax(0,1fr)_auto_44px] items-center gap-x-3 gap-y-0.5 py-2 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
 const TILE =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'row-span-2 flex size-10 items-center justify-center self-start rounded-full border border-border bg-surface text-sm font-semibold'
 const ROW_BUTTON =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'col-span-2 text-left text-base font-medium leading-[22px] wrap-anywhere before:absolute before:inset-0 before:content-[""] active:before:bg-accent/40 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring'
-// Stryker restore StringLiteral
 
 /** Phone and tablet (spec §3.1): the whole row opens the application, the menu sits above it. */
 export function ApplicationsTouchList({ applications, onOpen, ...rest }: RowsProps) {
@@ -187,12 +188,13 @@ export function ApplicationsTouchSkeleton() {
   )
 }
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TH =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-9 whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TD = 'border-b border-border/70 px-3 py-2 align-top text-sm leading-5'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const QUIET = 'whitespace-nowrap tabular-nums text-muted-foreground'
-// Stryker restore StringLiteral
 
 /** The desktop table (spec §3.3). Fixed tracks: loading, loaded and filtered rows share one grid. */
 export function ApplicationsDeskTable({

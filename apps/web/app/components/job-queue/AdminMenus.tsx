@@ -117,8 +117,11 @@ function ConfirmDialog({
   confirm: ReactNode
   pending: boolean
   testId: string
-  onConfirm: () => void
+  /** Settles, never rejects, once the write is answered. */
+  onConfirm: () => Promise<void>
 }) {
+  // the pending state reaches the DOM a render later; a second press in between must not send
+  const inFlight = useRef(false)
   return (
     <ConfirmCard
       open={open}
@@ -130,7 +133,13 @@ function ConfirmDialog({
       pending={pending}
       testId={testId}
       onBack={() => onOpenChange(false)}
-      onAct={onConfirm}
+      onAct={() => {
+        if (inFlight.current) return
+        inFlight.current = true
+        void onConfirm().finally(() => {
+          inFlight.current = false
+        })
+      }}
     >
       {children}
     </ConfirmCard>
@@ -264,7 +273,7 @@ export function AdminVacancyMenu({
           pending={suppress.isPending}
           testId="job-queue-suppress"
           onConfirm={() =>
-            void suppress.mutateAsync({ opportunityId }).then(
+            suppress.mutateAsync({ opportunityId }).then(
               () => {
                 snackbar({ message: msg`Вакансію приховано для всіх` })
                 onClose()
@@ -447,36 +456,45 @@ function TriageGrantForm({
   })
   const incomplete = !draft.success && !none
 
+  // the pending state reaches the DOM a render later; a second press in between must not send
+  const inFlight = useRef(false)
   const send = () => {
+    if (inFlight.current) return
+    inFlight.current = true
     // named now: the list may change before the answer, and the toast names what was sent
     const team = chosen!.name
     setNote(null)
     onRefused(null)
     // the promise settles after an unmount too (per-call `mutate` callbacks do not), so the success
     // toast survives the user leaving the page, as the submit's does (QA-MED-1 r3)
-    void grant.mutateAsync({ ...draft.data!, opportunityId: card.opportunityId }).then(
-      () => {
-        toast.success(t`Призначено: ${team}`, JOB_QUEUE_TOAST)
-        onGranted()
-      },
-      (error: unknown) => {
-        const refused = grantRefusal(error, locale)
-        const conflict = isQueueConflict(error)
-        const failed = failureOf(
-          error,
-          t`Не вдалося призначити вакансію команді. Спробуйте ще раз.`,
-        )
-        if (body.current === null || !visible.current) {
-          const text = refused ?? (conflict ? null : failed)
-          if (text !== null) toast.error(text, JOB_QUEUE_TOAST)
-          return
-        }
-        onRefused(refused)
-        if (refused !== null) setNote({ refused })
-        else if (conflict) setNote('conflict')
-        else if (failed !== null) setNote({ failed })
-      },
-    )
+    void grant
+      .mutateAsync({ ...draft.data!, opportunityId: card.opportunityId })
+      .then(
+        () => {
+          toast.success(t`Призначено: ${team}`, JOB_QUEUE_TOAST)
+          onGranted()
+        },
+        (error: unknown) => {
+          const refused = grantRefusal(error, locale)
+          const conflict = isQueueConflict(error)
+          const failed = failureOf(
+            error,
+            t`Не вдалося призначити вакансію команді. Спробуйте ще раз.`,
+          )
+          if (body.current === null || !visible.current) {
+            const text = refused ?? (conflict ? null : failed)
+            if (text !== null) toast.error(text, JOB_QUEUE_TOAST)
+            return
+          }
+          onRefused(refused)
+          if (refused !== null) setNote({ refused })
+          else if (conflict) setNote('conflict')
+          else if (failed !== null) setNote({ failed })
+        },
+      )
+      .finally(() => {
+        inFlight.current = false
+      })
   }
 
   return (
@@ -634,7 +652,7 @@ export function CancelSubmissionMenu({
           testId="job-queue-cancel-submission"
           onConfirm={() => {
             onConflict(false)
-            void cancel
+            return cancel
               .mutateAsync({
                 opportunityId,
                 submissionId: submission.id,
