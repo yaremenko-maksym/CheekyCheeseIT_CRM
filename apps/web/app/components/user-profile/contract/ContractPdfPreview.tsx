@@ -129,11 +129,11 @@ export function ContractPdfPreview({ userId, isDirty, className }: ContractPdfPr
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <div className="flex items-center justify-between rounded-t-lg border-x border-t border-border/60 bg-muted/30 px-3 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 rounded-t-lg border-x border-t border-border/60 bg-muted/30 px-3 py-1.5">
         <span className="text-xs font-medium text-muted-foreground">
           <Trans>Попередній перегляд PDF</Trans>
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             type="button"
             size="sm"

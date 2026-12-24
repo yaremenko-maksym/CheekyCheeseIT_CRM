@@ -313,7 +313,7 @@ export function ResumeLayoutPanel({
           </ul>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @min-[600px]:grid-cols-2">
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">
               <Trans>Щільність</Trans>

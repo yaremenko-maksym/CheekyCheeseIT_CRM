@@ -148,16 +148,16 @@ test.describe('Requisites edit form', () => {
   })
 
   // UX-H-1 (PR #717): the longest label once ran out of its card on a phone.
-  for (const [width, locale, label] of [
-    [320, 'en', 'Sole proprietor (UAH)'],
-    [375, 'en', 'Sole proprietor (UAH)'],
-    [320, 'uk', 'ФОП (UAH)'],
+  for (const [width, locale, label, heading] of [
+    [320, 'en', 'Sole proprietor (UAH)', 'Payout details'],
+    [375, 'en', 'Sole proprietor (UAH)', 'Payout details'],
+    [320, 'uk', 'ФОП (UAH)', 'Реквізити'],
   ] as const) {
     test(`the bank account stays reachable at ${width}px in ${locale}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await mockAuthAs(page, { ...USERS.junior, locale })
       // On a phone a section is a page of its own: its h1 is the section, not the person.
-      await openForm(page, assertInCatalog(await loadMessages(locale), 'Реквізити'))
+      await openForm(page, assertInCatalog(await loadMessages(locale), heading))
       await expect(fopTab(page, label)).toBeInViewport({ ratio: 1 })
       await fopTab(page, label).click()
       await expect(page.getByTestId('user-dialog-bank-recipient')).toBeVisible()

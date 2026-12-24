@@ -98,10 +98,21 @@ async function standsStill(root: Locator): Promise<void> {
 export async function stickingOut(root: Locator): Promise<string[]> {
   return root.evaluate((el) =>
     [el, ...el.querySelectorAll('*')].flatMap((one) => {
-      const out = one.scrollWidth - one.clientWidth
-      // An inline element has no box of its own here.
-      if (one.clientWidth === 0 || out <= 1) return []
+      // An inline element has no box of its own here, a drawing has no content.
+      if (one.clientWidth === 0 || one instanceof SVGElement) return []
       if (getComputedStyle(one).overflowX !== 'visible') return []
+      const box = one.getBoundingClientRect()
+      // Children and text, not `scrollWidth`: that one counts the unseen hit area of an `::after`.
+      const out = Math.max(
+        ...[...one.childNodes].map((child) => {
+          const range = document.createRange()
+          range.selectNode(child)
+          const rect =
+            child instanceof Element ? child.getBoundingClientRect() : range.getBoundingClientRect()
+          return rect.width === 0 ? 0 : Math.max(rect.right - box.right, box.left - rect.left)
+        }),
+      )
+      if (out <= 1) return []
       const id = one.getAttribute('data-testid')
       return [`${id ?? one.tagName.toLowerCase()}.${one.className} +${out}`]
     }),
