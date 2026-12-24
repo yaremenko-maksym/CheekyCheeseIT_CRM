@@ -12,7 +12,7 @@ import {
   within,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
 import { ROUTE_PENDING_DELAY, ROUTE_PENDING_MINIMUM } from '@/hooks/use-route-pending'
@@ -97,6 +97,26 @@ describe('/admin/sources — loading', () => {
     expect(screen.getAllByTestId('job-source-skeleton-row')).toHaveLength(4)
     expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
     expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+    expect(screen.getByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
+    // The name of the section does not wait for its list.
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^Джерела вакансій$/)
+  })
+
+  it('a list opened offline is asked for at once and fails, it is not parked', async () => {
+    apiGetMock.mockRejectedValue(new Error('Network Error'))
+    onlineManager.setOnline(false)
+    try {
+      render(<SourcesHealthPage />)
+      expect(await screen.findByTestId('job-source-admin-error')).toBeInTheDocument()
+      // Asked for real: a parked read would leave «Повторити» without any effect.
+      expect(apiGetMock).toHaveBeenCalledTimes(1)
+      serve(null)
+      act(() => onlineManager.setOnline(true))
+      // The row of a list takes the focus back from a control that is gone.
+      expect(await screen.findByTestId('job-source-health-row')).toHaveAttribute('data-list-row')
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('a slow load that fails keeps the skeleton its minimum time before the error replaces it', async () => {

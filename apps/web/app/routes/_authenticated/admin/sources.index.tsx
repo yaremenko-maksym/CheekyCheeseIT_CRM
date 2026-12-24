@@ -13,6 +13,7 @@ import {
 } from '@/components/job-sourcing/SourceAdminControls'
 import { SourceTypeName } from '@/components/job-sourcing/SourceTypeName'
 import { Badge } from '@/components/ui/badge'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useJobSourceHealth } from '@/hooks/use-job-source-admin'
 import {
@@ -44,10 +45,10 @@ function useFreshness() {
   }
 }
 
-/** One set of tracks for the rows and their skeleton; on a phone the facts stand under each other. */
+/** One set of tracks for the rows and their skeleton; under 1024 px the facts stand under the status. */
 const TRACKS =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
-  'grid grid-cols-[minmax(0,1fr)_20px] items-start gap-x-3 gap-y-2 sm:grid-cols-[220px_176px_minmax(0,1fr)_20px]'
+  'grid grid-cols-[minmax(0,1fr)_20px] items-start gap-x-3 gap-y-2 sm:grid-cols-[220px_minmax(0,1fr)_20px] lg:grid-cols-[220px_176px_minmax(0,1fr)_20px]'
 
 function SourceRow({
   source,
@@ -66,6 +67,7 @@ function SourceRow({
   return (
     <li
       data-testid="job-source-health-row"
+      data-list-row
       data-source-type={source.type}
       data-state={source.state ?? 'NONE'}
     >
@@ -75,7 +77,7 @@ function SourceRow({
         // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes neither
         className={`${TRACKS} rounded-xl py-3 pr-3 pl-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`}
       >
-        <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-col gap-0.5 sm:max-lg:row-span-2">
           <span className="text-sm font-semibold">
             <SourceTypeName type={source.type} />
           </span>
@@ -96,7 +98,7 @@ function SourceRow({
             </span>
           )}
         </span>
-        <span className="flex min-w-0 flex-col gap-0.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums max-sm:col-start-1">
+        <span className="flex min-w-0 flex-col gap-0.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums max-sm:col-start-1 sm:max-lg:col-start-2">
           <span>{profileSummaryText(source.profileSummary)}</span>
           <span>
             {lastAttempt ? (
@@ -118,7 +120,7 @@ function SourceRow({
         </span>
         <ChevronRight
           aria-hidden
-          className="col-start-2 row-start-1 mt-0.5 h-[18px] w-[18px] text-muted-foreground sm:col-start-4"
+          className="col-start-2 row-start-1 mt-0.5 h-[18px] w-[18px] text-muted-foreground sm:col-start-3 lg:col-start-4"
         />
       </Link>
       {/* Not in the link: a control inside a link is not reachable on its own. */}
@@ -141,12 +143,12 @@ function SkeletonRow() {
     <div aria-hidden data-testid="job-source-skeleton-row">
       {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes none */}
       <div className={`${TRACKS} py-3 pr-3 pl-4`}>
-        <div className="flex h-10 flex-col justify-around">
+        <div className="flex h-10 flex-col justify-around sm:max-lg:row-span-2">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="h-2.5 w-16" />
         </div>
         <Skeleton className="h-[22px] w-20 rounded-full max-sm:col-start-1" />
-        <div className="flex h-[78px] flex-col justify-around max-sm:col-start-1">
+        <div className="flex h-[78px] flex-col justify-around max-sm:col-start-1 sm:max-lg:col-start-2">
           <Skeleton className="h-2.5 w-20" />
           <Skeleton className="h-2.5 w-44 max-w-full" />
           <Skeleton className="h-2.5 w-52 max-w-full" />
@@ -168,6 +170,9 @@ function SourcesHealthPage() {
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-admin-list">
+      <h2 className="text-xl leading-7 font-semibold">
+        <Trans>Джерела вакансій</Trans>
+      </h2>
       <p className="text-sm text-muted-foreground">
         <Trans>
           Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою
@@ -181,11 +186,11 @@ function SourcesHealthPage() {
 
       {pending ? (
         showSkeleton ? (
-          <div className="divide-y divide-border rounded-xl border border-border bg-card">
+          <LoadingSkeleton className="animate-none divide-y divide-border rounded-xl border border-border bg-card">
             {[0, 1, 2, 3].map((i) => (
               <SkeletonRow key={i} />
             ))}
-          </div>
+          </LoadingSkeleton>
         ) : null
       ) : !data ? (
         <div data-testid="job-source-admin-error">

@@ -23,6 +23,10 @@ export const jobSourceHealthQueryKey = ['job-source-admin', 'health'] as const
 export const jobSourceDetailQueryKey = (id: string) =>
   ['job-source-admin', 'detail', id] as const
 
+/** Offline a read fails at once: a parked one shows a placeholder for ever. */
+// Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+const FAILS_OFFLINE = { networkMode: 'always', refetchOnReconnect: true } as const
+
 /** Every source with its current health state, freshness and cadence summary. */
 export function useJobSourceHealth(enabled = true) {
   return useQuery<JobSourceOperationalListDto>({
@@ -34,6 +38,7 @@ export function useJobSourceHealth(enabled = true) {
     enabled,
     // Freshness is the point — a stale cached state shown as current would mislead an operator.
     staleTime: 0,
+    ...FAILS_OFFLINE,
   })
 }
 
@@ -47,6 +52,7 @@ export function useJobSourceDetail(id: string | undefined, enabled = true) {
     },
     enabled: enabled && !!id,
     staleTime: 0,
+    ...FAILS_OFFLINE,
   })
 }
 

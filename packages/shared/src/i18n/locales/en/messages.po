@@ -1328,7 +1328,7 @@ msgstr "General information"
 msgid "Записи"
 msgstr "Recordings"
 
-#. placeholder {0}: confirm?.user.displayName
+#. placeholder {0}: chosen?.displayName
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти як «{0}»?"
 msgstr "Log in as “{0}”?"
@@ -5053,7 +5053,7 @@ msgstr "Try again. If it happens again, change the template or contact an admin.
 #: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+#: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Джерела вакансій"
 msgstr "Vacancy sources"
 
@@ -5275,6 +5275,10 @@ msgstr "Step 1 of 2: select income entries for the payout"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Вид витрати"
 msgstr "Expense type"
+
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Джерело вакансій"
+msgstr "Vacancy source"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
@@ -6194,6 +6198,10 @@ msgstr "Recognize the text"
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
 msgstr "Uploading…"
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Невідомо, чи реквізити збережено. Збережіть ще раз. Якщо побачите повідомлення про нові значення, завантажте їх і перевірте"
+msgstr "We don’t know whether the company details were saved. Save again. If you are told there are new values, load and check them"
 
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 msgid "Проєкт відхилено, адмін побачить причину"
@@ -10868,6 +10876,7 @@ msgstr "Editing a transaction"
 
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти як"
 msgstr "Log in as"
 
@@ -11864,7 +11873,7 @@ msgstr "Title or company"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Замінюємо"
-msgstr ""
+msgstr "Replacing"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "(використано {used})"
@@ -13768,9 +13777,10 @@ msgstr "Signing is available to the counterparty only"
 msgid "Нд"
 msgstr "Sun"
 
+#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Скидаємо"
-msgstr ""
+msgstr "Resetting"
 
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Неприв’язаних записів немає"
@@ -16105,10 +16115,6 @@ msgstr "Sender"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Вакансія «{0}» буде видалена назавжди. Цю дію не можна скасувати."
 msgstr "The vacancy “{0}” will be deleted permanently. This action cannot be undone."
-
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз"
-msgstr "It is not known whether the company details were saved. Try to save again"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"

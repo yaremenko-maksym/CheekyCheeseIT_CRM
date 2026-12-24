@@ -90,7 +90,10 @@ test('the connections keep their values in one column on every width', async ({
     expect((await box(cards.first())).width).toBeLessThanOrEqual(760)
     const values = await Promise.all((await cards.getByRole('definition').all()).map(box))
     expect(values).toHaveLength(10)
-    expect(new Set(values.map(({ x }) => x)).size).toBe(1)
+    // On a phone the address stands under its name, over the whole card.
+    const inColumn = values.filter((_, i) => width >= 640 || i % 5 > 0)
+    expect(new Set(inColumn.map(({ x }) => x)).size).toBe(1)
+    expect(values[0]!.width).toBeGreaterThanOrEqual(width < 640 ? width - 80 : 400)
     // Polled: a button changes its height over 150 ms when the width crosses a breakpoint.
     const target = width < 1024 ? 44 : 36
     await expect
@@ -103,6 +106,62 @@ test('the connections keep their values in one column on every width', async ({
     await expect.poll(async () => (await box(add)).height).toBe(target)
   }
 })
+
+test('nothing jumps when the connections arrive, with an address as long as the real one', async ({
+  asAdmin: page,
+}) => {
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await serveConnections(page)
+  await page.route(CONNECTIONS_URL, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/admin/integrations')
+  const skeleton = page.getByRole('status', { name: 'Завантаження' })
+  await expect(skeleton).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => null))
+  const heights = (rows: Locator) =>
+    rows.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().height)))
+  const before: number[][] = []
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    before.push((await heights(skeleton.locator('.divide-y > div'))).slice(0, 5))
+  }
+  answer()
+  const card = page.getByTestId('connection-card').first()
+  await expect(card).toBeVisible()
+  await card
+    .getByText(CONNECTION.webhookPath)
+    .evaluate((address) => (address.textContent = `https://crm.example.test/${'a'.repeat(83)}`))
+  const after: number[][] = []
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    after.push(await heights(card.locator('.divide-y > div')))
+  }
+  expect(after).toEqual(before)
+})
+
+for (const width of [375, 1440]) {
+  test(`${width}: a question opened by keyboard has the focus on its cancel, and gives it back`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serveConnections(page)
+    await page.goto('/admin/integrations')
+    const menu = page.getByRole('button', { name: 'Дії з підключенням' }).first()
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    await page
+      .getByRole(width < 640 ? 'button' : 'menuitem', { name: 'Замінити media token' })
+      .press('Enter')
+    const question = page.getByRole('alertdialog', { name: 'Замінити media token?' })
+    await expect(question.getByRole('button', { name: 'Скасувати' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(question).toHaveCount(0)
+    await expect(menu).toBeFocused()
+  })
+}
 
 test('a copied address says so without moving anything', async ({ asAdmin: page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

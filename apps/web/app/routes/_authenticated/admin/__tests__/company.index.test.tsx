@@ -152,6 +152,20 @@ describe('company details page — loading', () => {
     await userEvent.click(retry)
 
     expect(await screen.findByTestId('company-details-form')).toBeInTheDocument()
+    expect(screen.queryByTestId('stale-notice')).not.toBeInTheDocument()
+  })
+
+  it('a refresh that fails keeps the form and what is typed, and says that it is old', async () => {
+    const { client, user } = await renderLoaded()
+    await user.type(field('companyName'), ' 2')
+    apiMock.get.mockRejectedValueOnce(new Error('boom'))
+    await act(() => client.refetchQueries())
+
+    const notice = await screen.findByTestId('stale-notice')
+    expect(field('companyName')).toHaveValue('Test Company 2')
+    await user.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(screen.queryByTestId('stale-notice')).not.toBeInTheDocument())
+    expect(field('companyName')).toHaveValue('Test Company 2')
   })
 })
 
@@ -352,7 +366,7 @@ describe('company details page: one save at a time', () => {
     await user.click(saveButton())
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        'Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз',
+        'Невідомо, чи реквізити збережено. Збережіть ще раз. Якщо побачите повідомлення про нові значення, завантажте їх і перевірте',
       ),
     )
     expect(toast.error).not.toHaveBeenCalled()

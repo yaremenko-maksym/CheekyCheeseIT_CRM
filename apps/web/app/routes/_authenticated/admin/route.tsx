@@ -53,14 +53,13 @@ function AdminLayout() {
 }
 
 function AdminSections() {
-  const { i18n } = useLingui()
   const phone = useDeviceClass() === 'mobile'
   const root = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const shownPath = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
   const hub = pathname === '/admin'
-  const section = ADMIN_SECTIONS.find(({ value }) => pathname === `/admin/${value}`)
+  const inSection = ADMIN_SECTIONS.some(({ value }) => pathname === `/admin/${value}`)
 
   // A new section is drawn: the focus goes to its heading, or to the page name while it loads.
   const focusedFor = useRef(shownPath)
@@ -84,7 +83,7 @@ function AdminSections() {
         </h1>
       )}
       {phone ? null : <AdminStrip />}
-      {phone && section ? (
+      {phone && inSection ? (
         <Link
           to="/admin"
           data-testid="admin-back"
@@ -103,9 +102,6 @@ function AdminSections() {
           !(phone && hub) && 'px-4 pt-2 pb-6 sm:px-6 sm:pt-4',
         )}
       >
-        {section && !section.namesItself ? (
-          <h2 className="mb-4 text-lg font-semibold">{i18n._(section.name ?? section.label)}</h2>
-        ) : null}
         <Outlet />
       </div>
     </div>

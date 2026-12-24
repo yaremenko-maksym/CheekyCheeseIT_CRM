@@ -140,13 +140,13 @@ test.describe('Meeting Recorder CRM UI', () => {
     await expect(createDialog).toBeVisible()
     await createDialog.getByLabel('Назва').fill('Recruiting recorder')
     await createDialog
-      .getByLabel('Signing secret')
+      .getByLabel('Секрет підпису')
       .fill(`whsec_${Buffer.alloc(32, 7).toString('base64')}`)
     await createDialog.getByRole('button', { name: 'Створити' }).click()
 
     await expect(page.getByText('Recruiting recorder')).toBeVisible()
     await expect(page.getByText('Секрет налаштовано')).toBeVisible()
-    await expect(page.getByLabel('Signing secret')).toHaveCount(0)
+    await expect(page.getByLabel('Секрет підпису')).toHaveCount(0)
   })
 
   test('ADMIN links an unmatched recording and the removed row yields focus to the page heading', async ({

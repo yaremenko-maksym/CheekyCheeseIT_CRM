@@ -47,15 +47,12 @@ const LABELS = [
   ['sources', 'Джерела'],
 ] as const
 
-/** Sections that draw their own h2; the layout must not add a second one. */
-const NAMES_ITSELF = ['integrations', 'contracts', 'company', 'tos']
-
 function Body({ path }: { path: string }) {
   mounts(path)
-  const section = path.split('/')[1]!
   return (
     <div>
-      {NAMES_ITSELF.includes(section) || path.split('/').length > 2 ? <h2>own heading</h2> : null}
+      {/* Every section draws its own h2; the layout must not add a second one. */}
+      <h2>own heading</h2>
       <p>{path}</p>
     </div>
   )
@@ -205,7 +202,7 @@ describe('the strip, from 640 px', () => {
 
     expect(router.state.location.pathname).toBe('/admin/login-as')
     expect(active()).toEqual(['Увійти як'])
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Увійти як' })
+    const heading = screen.getByRole('heading', { level: 2, name: 'own heading' })
     await waitFor(() => expect(heading).toHaveFocus())
     expect(heading).toHaveAttribute('tabindex', '-1')
     // One box scrolls every section; the next one starts at its top.
@@ -254,19 +251,12 @@ describe('the strip, from 640 px', () => {
   })
 
   it.each([
-    ['login-as', 'Увійти як'],
-    ['sources', 'Джерела вакансій'],
-  ])('names /admin/%s, which has no heading of its own', async (value, name) => {
-    await open(`/admin/${value}`, 1024)
-
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([name])
-    expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).toHaveClass('sr-only')
-  })
-
-  it.each([
     '/admin/contracts',
     '/admin/company',
     '/admin/tos',
+    '/admin/login-as',
+    '/admin/integrations',
+    '/admin/sources',
     '/admin/tos/new',
     '/admin/contracts/hr',
   ])('%s keeps its own heading only', async (path) => {
@@ -275,6 +265,7 @@ describe('the strip, from 640 px', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'own heading',
     ])
+    expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).toHaveClass('sr-only')
   })
 
   it('/admin opens the contracts, and has no list of sections', async () => {
@@ -334,7 +325,7 @@ describe('the list of sections, on the phone', () => {
 
     await user.click(screen.getByRole('link', { name: /Увійти як/ }))
     await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 2, name: 'Увійти як' })).toHaveFocus(),
+      expect(screen.getByRole('heading', { level: 2, name: 'own heading' })).toHaveFocus(),
     )
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 

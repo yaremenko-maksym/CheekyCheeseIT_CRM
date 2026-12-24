@@ -174,6 +174,25 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     renderPage()
     await expectRoutePendingPhases()
     expect(screen.getByTestId('login-as-list')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveAccessibleName('Завантаження')
+    // The name of the section does not wait for its list.
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^Увійти як$/)
+  })
+
+  it('a list opened offline is asked for at once and fails, it is not parked', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('Network Error'))
+    onlineManager.setOnline(false)
+    try {
+      renderPage()
+      expect(await screen.findByRole('button', { name: 'Повторити' })).toBeInTheDocument()
+      // Asked for real: a parked read would leave «Повторити» without any effect.
+      expect(api.get).toHaveBeenCalledTimes(1)
+      vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
+      act(() => onlineManager.setOnline(true))
+      expect(await screen.findByTestId(`login-as-row-${SENIOR_USER.id}`)).toBeInTheDocument()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('L1/L2. excludes ADMIN and archived users, L6. shows the "N із M" count for the rest', async () => {
@@ -224,7 +243,7 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     expect(failure).toBeInTheDocument()
   })
 
-  it('a refresh that fails leaves the list that was read before', async () => {
+  it('a refresh that fails leaves the list that was read before, and says that it is old', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
     const qc = newClient()
     renderPage(qc)
@@ -234,7 +253,11 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     expect(qc.getQueryState(['login-as-users'])?.status).toBe('error')
     expect(screen.getByTestId(`login-as-row-${SENIOR_USER.id}`)).toBeInTheDocument()
     expect(screen.getByText('1 із 1')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).toBeNull()
+    const notice = await screen.findByTestId('stale-notice')
+    vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER, JUNIOR_USER] })
+    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId(`login-as-row-${JUNIOR_USER.id}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
   })
 
   it('L3. search filter narrows by displayName (case-insensitive)', async () => {
@@ -332,6 +355,22 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
       expect(screen.queryByTestId('login-as-confirm-dialog')).not.toBeInTheDocument()
     })
     expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('the question keeps the name while it closes', async () => {
+    const user = userEvent.setup()
+    await openDialogFor(user, SENIOR_USER.id)
+    const title = screen.getByRole('heading', { name: `Увійти як «${SENIOR_USER.displayName}»?` })
+    const said: (string | null)[] = []
+    new MutationObserver(() => said.push(title.textContent)).observe(title, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+    await user.click(screen.getByTestId('login-as-confirm-cancel'))
+    await waitFor(() => expect(title).not.toBeInTheDocument())
+    expect(said).toEqual([])
+    expect(title).toHaveTextContent(`Увійти як «${SENIOR_USER.displayName}»?`)
   })
 
   it('L10. confirm OK calls POST /auth/impersonate with the correct userId', async () => {

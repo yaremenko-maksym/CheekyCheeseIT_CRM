@@ -227,9 +227,10 @@ function MeetingRecorderIntegrationsPage() {
           key={shown.key}
           onCloseAutoFocus={(event) => {
             // The button of an empty list is gone after the first connection.
-            if (addedFrom.current!.isConnected) return
+            // The title is gone too when the whole page is left.
+            if (addedFrom.current!.isConnected || !title.current) return
             event.preventDefault()
-            title.current!.focus()
+            title.current.focus()
           }}
         />
       ) : dialog.kind === 'rename' ? (

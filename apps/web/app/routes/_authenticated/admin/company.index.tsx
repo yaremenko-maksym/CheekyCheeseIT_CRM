@@ -3,7 +3,7 @@ import { Trans } from '@lingui/react/macro'
 import { CompanyDetailsForm, CompanyDetailsSkeleton } from '@/components/admin/CompanyDetailsForm'
 import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { LoadFailed } from './components/publish/LoadFailed'
+import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 // Stryker disable next-line StringLiteral: the generated route tree sets the path; this literal only types it.
 export const Route = createFileRoute('/_authenticated/admin/company/')({
@@ -31,6 +31,7 @@ function CompanyDetailsPage() {
           <Trans>Збережені значення діють для контрактів, які ще не надіслано на підпис.</Trans>
         </p>
       </div>
+      {query.isError && query.data ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
       {pending ? (
         showSkeleton && <CompanyDetailsSkeleton />
       ) : query.data ? (

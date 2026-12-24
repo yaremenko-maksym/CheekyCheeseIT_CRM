@@ -4,7 +4,14 @@
  */
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -343,19 +350,28 @@ describe('SourceResetFailures', () => {
     expect(screen.getByRole('textbox')).toHaveValue('')
   })
 
-  it('does not submit a blank reason, even when the form is submitted directly', async () => {
-    render(<SourceResetFailures source={row({ consecutiveFailures: 2 })} />)
-    await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
-    await userEvent.type(screen.getByRole('textbox'), '   ')
+  it('stays open while the reset runs, says so, and has no way out but its answer', async () => {
+    let settle!: (value: unknown) => void
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (settle = resolve)) as never)
+    const submit = await openWithReason()
+    const dialog = screen.getByRole('dialog')
+    // Two answers, as in the other dialogs of the admin: no cross in the corner.
+    expect(within(dialog).getAllByRole('button')).toHaveLength(2)
+    expect(within(dialog).getByRole('status')).toBeEmptyDOMElement()
+    await userEvent.click(submit)
+    await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent('Resetting'))
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(dialog).toBeInTheDocument()
+    await act(async () => settle({ data: undefined }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+  })
 
-    // A submit event on the textarea bubbles to the enclosing form, where React's onSubmit listens.
-    fireEvent.submit(screen.getByRole('textbox'))
-    // A mutation that ran anyway would fail its schema parse asynchronously: let that settle first.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-
+  it('Cancel closes the dialog and sends nothing', async () => {
+    await openWithReason()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.post).not.toHaveBeenCalled()
-    expect(toast.error).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
   })
 
   const openWithReason = async () => {
@@ -396,7 +412,7 @@ describe('SourceResetFailures', () => {
       await userEvent.click(submit)
       await waitFor(() =>
         expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
-          'It is not known whether the failures were reset. Check the state of the source',
+          'We don’t know whether the failures were reset. Check the state of the source',
         ),
       )
       expect(toast.error).not.toHaveBeenCalled()

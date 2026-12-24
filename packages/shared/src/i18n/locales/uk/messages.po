@@ -1328,7 +1328,7 @@ msgstr "Загальна інформація"
 msgid "Записи"
 msgstr "Записи"
 
-#. placeholder {0}: confirm?.user.displayName
+#. placeholder {0}: chosen?.displayName
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти як «{0}»?"
 msgstr "Увійти як «{0}»?"
@@ -5053,7 +5053,7 @@ msgstr "Спробуйте ще раз. Якщо повториться — зм
 #: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+#: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Джерела вакансій"
 msgstr "Джерела вакансій"
 
@@ -5275,6 +5275,10 @@ msgstr "Крок 1 з 2: вибір доходів до виплати"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Вид витрати"
 msgstr "Вид витрати"
+
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Джерело вакансій"
+msgstr "Джерело вакансій"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
@@ -6194,6 +6198,10 @@ msgstr "Розпізнати текст"
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
 msgstr "Завантаження…"
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Невідомо, чи реквізити збережено. Збережіть ще раз. Якщо побачите повідомлення про нові значення, завантажте їх і перевірте"
+msgstr "Невідомо, чи реквізити збережено. Збережіть ще раз. Якщо побачите повідомлення про нові значення, завантажте їх і перевірте"
 
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 msgid "Проєкт відхилено, адмін побачить причину"
@@ -10868,6 +10876,7 @@ msgstr "Редагування транзакції"
 
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти як"
 msgstr "Увійти як"
 
@@ -13768,6 +13777,7 @@ msgstr "Підпис доступний лише контрагенту"
 msgid "Нд"
 msgstr "Нд"
 
+#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Скидаємо"
 msgstr "Скидаємо"
@@ -16105,10 +16115,6 @@ msgstr "Відправник"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Вакансія «{0}» буде видалена назавжди. Цю дію не можна скасувати."
 msgstr "Вакансія «{0}» буде видалена назавжди. Цю дію не можна скасувати."
-
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз"
-msgstr "Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"

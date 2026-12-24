@@ -152,7 +152,9 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
       if (getApiErrorCode(err) === 'COMPANY_DETAILS_STALE') return
       // Safe to send again: if the first one was saved, the version check stops the second.
       if (hasNoAnswer(err))
-        toast.warning(t`Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз`)
+        toast.warning(
+          t`Невідомо, чи реквізити збережено. Збережіть ще раз. Якщо побачите повідомлення про нові значення, завантажте їх і перевірте`,
+        )
       else toast.error(getUserFacingErrorMessage(err))
     }
   }

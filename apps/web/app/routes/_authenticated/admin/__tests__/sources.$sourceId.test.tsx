@@ -3,7 +3,7 @@
  * its runs (Task 7.3). The page is rendered for real; only the HTTP client is a double.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -29,6 +29,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
   ),
 }))
 
+import { jobSourceHealthQueryKey } from '@/hooks/use-job-source-admin'
 import { Route } from '../sources.$sourceId'
 
 vi.spyOn(Route, 'useParams').mockReturnValue({ sourceId: ID } as never)
@@ -98,8 +99,9 @@ const serve = (over: Record<string, unknown> = {}) =>
     data: { source: SOURCE, runs: [RUN], events: [EVENT, NOTE], ...over },
   })
 
-function show() {
+function show(before: (client: QueryClient) => void = () => {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  before(client)
   render(<SourceDetailPage />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
@@ -268,6 +270,32 @@ describe('loading and failing', () => {
     expect(screen.getAllByTestId('job-source-skeleton-row')).toHaveLength(6)
     expect(screen.queryByTestId('job-source-detail-error')).toBeNull()
     expect(screen.queryByTestId('job-source-facts')).toBeNull()
+    expect(screen.getByRole('status')).toHaveAccessibleName('Завантаження')
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^Джерело вакансій$/)
+  })
+
+  it('opened from the list it carries the name of the source before it is loaded', async () => {
+    apiGet.mockReturnValue(new Promise(() => {}))
+    show((client) =>
+      client.setQueryData(jobSourceHealthQueryKey, {
+        items: [{ ...SOURCE, id: 'another', type: 'ARBEITNOW_API' }, SOURCE],
+        sourcingNotice: null,
+      }),
+    )
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^REMOTIVE_API$/)
+  })
+
+  it('a source opened offline is asked for at once and fails, it is not parked', async () => {
+    apiGet.mockRejectedValue(new Error('Network Error'))
+    onlineManager.setOnline(false)
+    try {
+      show()
+      expect(await screen.findByTestId('job-source-detail-error')).toBeInTheDocument()
+      // Asked for real: a parked read would leave «Повторити» without any effect.
+      expect(apiGet).toHaveBeenCalledTimes(1)
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('another try keeps the failure on the screen, its button busy and focused', async () => {
@@ -340,6 +368,7 @@ describe('the note', () => {
     fireEvent.click(save())
     expect(await screen.findByRole('alert')).toHaveTextContent('Введіть нотатку (до 500 символів).')
     expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus())
     expect(apiPost).not.toHaveBeenCalled()
   })
 

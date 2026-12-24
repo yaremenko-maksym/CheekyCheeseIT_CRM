@@ -11,8 +11,6 @@ export interface AdminSection {
   /** What is inside; the phone list only. */
   hint: MessageDescriptor
   icon: LucideIcon
-  /** The page draws its own h2. */
-  namesItself?: boolean
 }
 
 export const ADMIN_SECTIONS: AdminSection[] = [
@@ -22,7 +20,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: msg`Контракти`,
     hint: msg`Шаблони договорів за ролями`,
     icon: FileText,
-    namesItself: true,
   },
   {
     value: 'company',
@@ -30,7 +27,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: msg`Реквізити компанії`,
     hint: msg`Назва, адреса й дані для контрактів`,
     icon: Building2,
-    namesItself: true,
   },
   {
     value: 'tos',
@@ -38,7 +34,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: msg`Умови використання`,
     hint: msg`Версії та публікація`,
     icon: ScrollText,
-    namesItself: true,
   },
   {
     value: 'login-as',
@@ -53,7 +48,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: msg`Інтеграції`,
     hint: msg`Підключені сервіси`,
     icon: Plug,
-    namesItself: true,
   },
   {
     value: 'sources',

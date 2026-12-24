@@ -1,15 +1,14 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { JOB_SOURCE_RESET_REASON_MAX, type JobSourceOperationalRowDto } from '@crm/shared'
+import { DIALOG_SURFACE, DialogActions } from '@/components/admin/DialogActions'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -151,9 +150,8 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
     setOpen(false)
   }
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!trimmed || mutation.isPending || refusedOffline()) return
+  const submit = () => {
+    if (refusedOffline()) return
     mutation.mutate(trimmed, {
       onSuccess: () => {
         toast.success(t`Помилки скинуто`)
@@ -169,7 +167,7 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => !mutation.isPending && setOpen(next)}>
       <DialogTrigger asChild>
         <Button
           variant="outline"
@@ -183,54 +181,42 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
           <Trans>Скинути помилки</Trans>
         </Button>
       </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>
-              <Trans>Скинути помилки джерела: {name}</Trans>
-            </DialogTitle>
-            <DialogDescription>
-              <Trans>
-                Лічильник помилок і охолодження буде скинуто. Збір піде за розкладом. Вкажіть
-                причину: вона записується в журнал.
-              </Trans>
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={reasonId}>
-              <Trans>Причина</Trans>
-            </Label>
-            <Textarea
-              id={reasonId}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              maxLength={JOB_SOURCE_RESET_REASON_MAX}
-              required
-              readOnly={mutation.isPending}
-              rows={3}
-              data-testid="job-source-reset-reason"
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              type="submit"
-              disabled={!trimmed}
-              // Not `disabled` while it runs: the focus stays on it.
-              aria-disabled={mutation.isPending || undefined}
-              aria-busy={mutation.isPending || undefined}
-              className="relative h-11 min-w-32 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9"
-              data-testid="job-source-reset-submit"
-            >
-              {mutation.isPending ? (
-                <Loader2
-                  aria-hidden
-                  className="absolute left-3 h-4 w-4 animate-spin motion-reduce:animate-none"
-                />
-              ) : null}
-              <Trans>Скинути</Trans>
-            </Button>
-          </DialogFooter>
-        </form>
+      <DialogContent showCloseButton={false} className={DIALOG_SURFACE}>
+        <DialogHeader className="text-left">
+          <DialogTitle>
+            <Trans>Скинути помилки джерела: {name}</Trans>
+          </DialogTitle>
+          <DialogDescription>
+            <Trans>
+              Лічильник помилок і охолодження буде скинуто. Збір піде за розкладом. Вкажіть причину:
+              вона записується в журнал.
+            </Trans>
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={reasonId}>
+            <Trans>Причина</Trans>
+          </Label>
+          <Textarea
+            id={reasonId}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={JOB_SOURCE_RESET_REASON_MAX}
+            required
+            readOnly={mutation.isPending}
+            rows={3}
+            data-testid="job-source-reset-reason"
+          />
+        </div>
+        <DialogActions
+          busy={mutation.isPending}
+          disabled={!trimmed}
+          label={t`Скинути`}
+          status={<Trans>Скидаємо</Trans>}
+          testId="job-source-reset-submit"
+          onRun={submit}
+          onCancel={() => setOpen(false)}
+        />
       </DialogContent>
     </Dialog>
   )

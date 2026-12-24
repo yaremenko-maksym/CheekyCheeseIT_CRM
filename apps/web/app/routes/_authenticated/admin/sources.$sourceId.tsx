@@ -1,4 +1,5 @@
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
+import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight, ChevronLeft, Loader2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -7,6 +8,7 @@ import {
   createJobSourceNoteSchema,
   JOB_SOURCE_NOTE_MAX,
   type JobSourceDetailDto,
+  type JobSourceOperationalListDto,
   type JobSourceRunDto,
   type JobSourceTimelineEventDto,
 } from '@crm/shared'
@@ -18,10 +20,16 @@ import {
   useSourceHealthLabels,
 } from '@/components/job-sourcing/use-source-health-labels'
 import { Button } from '@/components/ui/button'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useDeviceClass } from '@/hooks/use-device-class'
-import { useAddJobSourceNote, useJobSourceDetail } from '@/hooks/use-job-source-admin'
+import { answeredSubmits, useInvalidFocus } from '@/hooks/use-invalid-focus'
+import {
+  jobSourceHealthQueryKey,
+  useAddJobSourceNote,
+  useJobSourceDetail,
+} from '@/hooks/use-job-source-admin'
 import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
@@ -37,7 +45,7 @@ function RunRow({ run, fmt }: { run: JobSourceRunDto; fmt: Format }) {
   const { outcomeLabel } = useSourceHealthLabels()
   return (
     <li
-      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 px-4 py-3 text-[13px] leading-[18px] sm:grid-cols-[152px_104px_minmax(0,1fr)]"
+      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 px-4 py-3 text-[13px] leading-[18px] sm:grid-cols-[176px_104px_minmax(0,1fr)]"
       data-testid="job-source-run-row"
     >
       <span className="text-sm font-medium tabular-nums">{fmt(run.startedAt)}</span>
@@ -72,7 +80,7 @@ function EventRow({ event, fmt }: { event: JobSourceTimelineEventDto; fmt: Forma
 
   return (
     <li
-      className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-[13px] leading-[18px] text-muted-foreground sm:grid-cols-[152px_minmax(0,1fr)]"
+      className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-[13px] leading-[18px] text-muted-foreground sm:grid-cols-[176px_minmax(0,1fr)]"
       data-testid="job-source-event-row"
       data-event-kind={event.kind}
     >
@@ -137,8 +145,11 @@ function NoteForm({ sourceId }: { sourceId: string }) {
     },
   })
 
+  const box = useInvalidFocus<HTMLFormElement>(useStore(form.store, answeredSubmits))
+
   return (
     <form
+      ref={box}
       data-testid="job-source-note-form"
       className="flex flex-col gap-2 px-4 pt-3 pb-4"
       onSubmit={(e) => {
@@ -250,15 +261,17 @@ function Facts({ source, fmt }: { source: JobSourceDetailDto['source']; fmt: For
 
 function DetailSkeleton() {
   return (
-    <div aria-hidden className="flex flex-col gap-4">
+    <LoadingSkeleton className="flex animate-none flex-col gap-4 bg-transparent">
       <div className="rounded-xl border border-border bg-card px-4 pt-4 pb-1">
         <Skeleton className="h-[22px] w-20 rounded-full" />
         <div className="divide-y divide-border">
-          {[0, 1, 2, 3].map((i) => (
+          {/* A long name takes two or three lines of its track. */}
+          {['h-11', 'h-16', 'h-[84px]', 'h-16'].map((height, i) => (
             <div
               key={i}
               data-testid="job-source-skeleton-row"
-              className="grid h-11 grid-cols-[112px_minmax(0,1fr)] items-center gap-x-4"
+              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+              className={`grid ${height} grid-cols-[112px_minmax(0,1fr)] content-start gap-x-4 pt-4`}
             >
               <Skeleton className="h-3 w-24" />
               <Skeleton className="h-3 w-40" />
@@ -272,7 +285,7 @@ function DetailSkeleton() {
           <div
             key={i}
             data-testid="job-source-skeleton-row"
-            className="grid gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[152px_minmax(0,1fr)]"
+            className="grid gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[176px_minmax(0,1fr)]"
           >
             <Skeleton className="h-3 w-28" />
             <div className="flex flex-col gap-2">
@@ -282,7 +295,7 @@ function DetailSkeleton() {
           </div>
         ))}
       </div>
-    </div>
+    </LoadingSkeleton>
   )
 }
 
@@ -293,6 +306,11 @@ function SourceDetailPage() {
     useJobSourceDetail(sourceId)
   const fmt = useDateTime()
   const { pending, showSkeleton } = useRoutePending(isLoading && errorUpdateCount === 0)
+  // Opened from the list its type is known before the page is loaded.
+  const listed = useQueryClient()
+    .getQueryData<JobSourceOperationalListDto>(jobSourceHealthQueryKey)
+    ?.items.find(({ id }) => id === sourceId)
+  const type = (data?.source ?? listed)?.type
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-detail">
@@ -309,7 +327,7 @@ function SourceDetailPage() {
           </Link>
         )}
         <h2 className="text-xl leading-7 font-semibold">
-          {data ? <SourceTypeName type={data.source.type} /> : <Trans>Джерела вакансій</Trans>}
+          {type ? <SourceTypeName type={type} /> : <Trans>Джерело вакансій</Trans>}
         </h2>
       </div>
 

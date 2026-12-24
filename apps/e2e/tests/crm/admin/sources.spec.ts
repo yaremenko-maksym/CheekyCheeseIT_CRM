@@ -157,6 +157,65 @@ test('one source fits every width and keeps its keys in one column', async ({ as
   }
 })
 
+/** Without the lines that are only sometimes there: they have no placeholder. */
+const PLAIN: JobSourceDetailDto['source'] = {
+  ...SOURCE,
+  state: 'HEALTHY',
+  reasonCode: null,
+  consecutiveFailures: 0,
+}
+
+/** Heights on every width: of the placeholder first, then of what replaces it. */
+async function heightsOnEveryWidth(page: Page, rows: Locator): Promise<number[][]> {
+  const all: number[][] = []
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    all.push(
+      await rows.evaluateAll((found) =>
+        found.map((row) => Math.round(row.getBoundingClientRect().height)),
+      ),
+    )
+  }
+  return all
+}
+
+test('nothing jumps when the list arrives', async ({ asAdmin: page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(HEALTH_URL, async (route) => {
+    await held
+    await jsonValid(route, jobSourceOperationalListSchema, { items: [PLAIN], sourcingNotice: null })
+  })
+  await page.goto('/admin/sources')
+  const skeleton = page.getByTestId('job-source-skeleton-row')
+  await expect(skeleton.first()).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => null))
+  const before = await heightsOnEveryWidth(page, skeleton.first())
+  answer()
+  const row = page.getByTestId('job-source-health-row')
+  await expect(row).toHaveCount(1)
+  expect(await heightsOnEveryWidth(page, row)).toEqual(before)
+})
+
+test('nothing jumps when the facts of a source arrive', async ({ asAdmin: page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(DETAIL_URL, async (route) => {
+    await held
+    await jsonValid(route, jobSourceDetailSchema, { ...DETAIL, source: PLAIN })
+  })
+  await page.goto(`/admin/sources/${ID}`)
+  const skeleton = page.getByTestId('job-source-skeleton-row')
+  await expect(skeleton.first()).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => null))
+  const before = (await heightsOnEveryWidth(page, skeleton)).map((one) => one.slice(0, 4))
+  answer()
+  const facts = page.getByTestId('job-source-facts')
+  await expect(facts).toBeVisible()
+  const rows = facts.locator('div:has(> dd)')
+  expect(await heightsOnEveryWidth(page, rows)).toEqual(before)
+})
+
 for (const width of [375, 1440]) {
   test(`${width}: a note is sent once, the button keeps its size, and a lost answer is told`, async ({
     asAdmin: page,

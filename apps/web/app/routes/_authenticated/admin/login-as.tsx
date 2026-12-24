@@ -20,11 +20,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { LoadFailed } from './components/publish/LoadFailed'
+import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/login-as')({
   component: LoginAsPage,
@@ -45,10 +46,6 @@ function LoginAsPage() {
   if (!me || me.role !== 'ADMIN') return null
 
   return <LoginAsPageContent meId={me.id} />
-}
-
-interface ConfirmState {
-  user: UserProfileDto
 }
 
 /** One set of tracks for the rows and their skeleton: on a phone the role stands under the email. */
@@ -88,19 +85,26 @@ function SkeletonRow() {
 function LoginAsPageContent({ meId }: { meId: string }) {
   const queryClient = useQueryClient()
   const [searchQuery, setSearchQuery] = useState('')
-  const [confirm, setConfirm] = useState<ConfirmState | null>(null)
+  // The last one stays while the question closes: its name is in the title.
+  const [chosen, setChosen] = useState<UserProfileDto | null>(null)
+  const [asked, setAsked] = useState(false)
   const { t, i18n } = useLingui()
 
   const {
     data: users,
     isLoading,
     isFetching,
+    isError,
     errorUpdateCount,
     refetch,
   } = useQuery({
     queryKey: ['login-as-users'],
     queryFn: fetchNonAdminUsers,
     placeholderData: keepPreviousData,
+    // Offline a read fails at once: a parked one shows a placeholder for ever.
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
 
   const impersonating = useMutation({
@@ -126,7 +130,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
     onError: (err: unknown) => {
       const errMessage = err instanceof Error ? err.message : String(err)
       toast.error(t`Не вдалося увійти: ${errMessage}`)
-      setConfirm(null)
+      setAsked(false)
     },
   })
   const impersonateMutation = useOneAtATime(impersonating)
@@ -146,6 +150,9 @@ function LoginAsPageContent({ meId }: { meId: string }) {
   return (
     <>
       <div className="max-w-[760px]" data-testid="login-as-page">
+        <h2 className="mb-3 text-xl leading-7 font-semibold">
+          <Trans>Увійти як</Trans>
+        </h2>
         <div className="relative">
           <Search
             aria-hidden
@@ -173,14 +180,19 @@ function LoginAsPageContent({ meId }: { meId: string }) {
           )}
         </div>
 
+        {isError && users ? (
+          <div className="mb-3">
+            <StaleNotice onRetry={() => void refetch()} />
+          </div>
+        ) : null}
         <div data-testid="login-as-list" aria-busy={pending || undefined}>
           {pending ? (
             showSkeleton ? (
-              <div className="divide-y divide-border rounded-xl border border-border bg-card">
+              <LoadingSkeleton className="animate-none divide-y divide-border rounded-xl border border-border bg-card">
                 {Array.from({ length: 5 }, (_, i) => (
                   <SkeletonRow key={i} />
                 ))}
-              </div>
+              </LoadingSkeleton>
             ) : null
           ) : failed ? (
             <LoadFailed
@@ -226,7 +238,10 @@ function LoginAsPageContent({ meId }: { meId: string }) {
                     aria-label={t`Увійти як ${u.displayName}`}
                     data-testid={`login-as-btn-${u.id}`}
                     disabled={u.id === meId}
-                    onClick={() => setConfirm({ user: u })}
+                    onClick={() => {
+                      setChosen(u)
+                      setAsked(true)
+                    }}
                   >
                     <span className="hidden sm:inline">
                       <Trans>Увійти як</Trans>
@@ -243,9 +258,9 @@ function LoginAsPageContent({ meId }: { meId: string }) {
       </div>
 
       <Dialog
-        open={confirm !== null}
+        open={asked}
         onOpenChange={(open) => {
-          if (!open && !impersonateMutation.isPending) setConfirm(null)
+          if (!open && !impersonateMutation.isPending) setAsked(false)
         }}
       >
         <DialogContent
@@ -258,7 +273,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
         >
           <DialogHeader className="text-left">
             <DialogTitle className="[overflow-wrap:anywhere]">
-              <Trans>Увійти як «{confirm?.user.displayName}»?</Trans>
+              <Trans>Увійти як «{chosen?.displayName}»?</Trans>
             </DialogTitle>
             <DialogDescription>
               {/* COPY-M-core-12: names the banner's own button (ImpersonationBanner.tsx). */}
@@ -275,7 +290,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
               className="h-11 lg:pointer-fine:h-9"
               disabled={impersonateMutation.isPending}
               data-testid="login-as-confirm-cancel"
-              onClick={() => setConfirm(null)}
+              onClick={() => setAsked(false)}
             >
               <Trans>Скасувати</Trans>
             </Button>
@@ -286,8 +301,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
               aria-busy={impersonateMutation.isPending || undefined}
               data-testid="login-as-confirm-ok"
               onClick={() => {
-                if (confirm && !impersonateMutation.isPending)
-                  impersonateMutation.mutate(confirm.user.id)
+                if (chosen && !impersonateMutation.isPending) impersonateMutation.mutate(chosen.id)
               }}
             >
               {impersonateMutation.isPending ? (
