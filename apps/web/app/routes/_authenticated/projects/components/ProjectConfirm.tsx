@@ -11,8 +11,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const BUTTON =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'relative mt-0 h-auto min-h-11 w-full whitespace-normal px-7 sm:mt-0 lg:pointer-fine:min-h-9'
 
 /**

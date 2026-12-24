@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { useActiveTeam } from '@/hooks/use-active-team'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useOnline } from '@/hooks/use-online'
+import { PROJECTS_DEFAULT_QUERY_KEY } from '@/hooks/use-project-approvals'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { canManageProjects, PROJECTS_PAGE_ROLES } from '@/lib/route-access'
@@ -70,15 +71,16 @@ type UserOption = {
   avatarDocumentId: string | null
 }
 
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 /** The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies. */
 const DESK_PAGE =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5'
 const DESK_CARD =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   '@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
 /** The docked create form takes 480 px at the window's edge; a wide window has part of it free already. */
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
-// Stryker restore StringLiteral
 
 /** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
 function ProjectsPage() {
@@ -127,7 +129,7 @@ function ProjectsScreen() {
   // never the rows of the view before.
   const archive = view === 'ARCHIVED'
   const list = useQuery({
-    queryKey: ['projects', { archived: archive ? 'true' : 'active' }],
+    queryKey: archive ? ['projects', { archived: 'true' }] : PROJECTS_DEFAULT_QUERY_KEY,
     queryFn: () =>
       api.get<ProjectDto[]>(`/projects${archive ? '?archived=true' : ''}`).then((r) => r.data),
     enabled: !!user,
@@ -155,11 +157,12 @@ function ProjectsScreen() {
     () => (list.data ? projectsOfView(list.data, view) : []),
     [list.data, view],
   )
-  // Seniors, and the admins who lead a project of this view.
+  // Seniors, and whoever else leads a project of this view: an admin.
   const owners = useMemo(() => {
     const leads = new Set(inView.map((p) => p.seniorId))
+    // Stryker disable next-line ArrayDeclaration: a string is nobody's senior, the filter drops it
     return (people.data ?? [])
-      .filter((u) => u.role === 'SENIOR' || (u.role === 'ADMIN' && leads.has(u.id)))
+      .filter((u) => u.role === 'SENIOR' || leads.has(u.id))
       .sort((a, b) => compareNames(locale)(a.displayName, b.displayName))
   }, [people.data, inView, locale])
   const ownerName = people.data?.find((u) => u.id === ownerId)?.displayName
@@ -233,7 +236,7 @@ function ProjectsScreen() {
   const total = inView.length
   const found = shown.length
   const count =
-    pending || failed || found === 0 ? null : (
+    found === 0 ? null : (
       <span
         data-testid="projects-count"
         className="whitespace-nowrap text-[13px] tabular-nums text-muted-foreground"
@@ -245,7 +248,7 @@ function ProjectsScreen() {
     )
 
   const loadingRows = desk ? (
-    <ProjectsDeskTable projects={[]} loading viewer={viewer} reasonPending={false} />
+    <ProjectsDeskTable projects={shown} loading viewer={viewer} reasonPending={reasonPending} />
   ) : (
     <ProjectsTouchSkeleton />
   )

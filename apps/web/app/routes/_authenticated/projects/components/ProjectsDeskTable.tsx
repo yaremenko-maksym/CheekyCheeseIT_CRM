@@ -11,15 +11,18 @@ import { activeJuniors, projectRate, type ProjectsViewer } from '../projects-lis
 import { ApprovalNote, DropPill, StatusPills } from './ProjectMarks'
 import { LOGO_TILE } from './ProjectsTouchList'
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TH =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-9 whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TD = 'border-b border-border/70 px-3 py-2.5 align-top text-sm leading-5'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const NUM = 'whitespace-nowrap text-right tabular-nums'
 /** «Джуніори» and «Старт» need a wide table: they go at 1024 px and beside a docked panel. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const WIDE = 'hidden @min-[1000px]:table-cell'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const WIDE_COL = 'hidden @min-[1000px]:table-column'
-// Stryker restore StringLiteral
 
 function DeskRow({
   project,
@@ -77,7 +80,10 @@ function DeskRow({
           </div>
         </div>
       </td>
-      <td className={cn(TD, 'wrap-anywhere')}>
+      <td
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        className={cn(TD, 'wrap-anywhere')}
+      >
         {project.seniorId === null ? null : (
           <Link
             to="/profile/$userId"
@@ -100,8 +106,11 @@ function DeskRow({
       <td data-testid={`project-row-${project.id}-rate`} className={cn(TD, NUM)}>
         {projectRate(project, locale)}
       </td>
-      <td className={cn(TD, WIDE, 'whitespace-nowrap tabular-nums text-muted-foreground')}>
-        {formatDate(project.startDate, locale, 'short')}
+      <td
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        className={cn(TD, WIDE, 'whitespace-nowrap tabular-nums text-muted-foreground')}
+      >
+        {formatDate(project.startDate, locale)}
       </td>
       <td className={TD}>
         <div className="flex flex-col items-start gap-1">
@@ -114,6 +123,7 @@ function DeskRow({
   )
 }
 
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const SKELETON_WIDTHS = ['w-[220px]', 'w-40', 'w-[190px]', 'w-[220px]', 'w-40']
 
 /** The desktop table (spec §3.3). Fixed tracks: loading, loaded and filtered rows share one grid. */
@@ -139,8 +149,10 @@ export function ProjectsDeskTable({
       <colgroup>
         <col />
         <col className="w-[168px]" />
+        {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
         <col className={cn(WIDE_COL, 'w-24')} />
         <col className="w-28" />
+        {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
         <col className={cn(WIDE_COL, 'w-26')} />
         <col className="w-[150px]" />
       </colgroup>
@@ -152,9 +164,11 @@ export function ProjectsDeskTable({
           <th scope="col" className={TH}>
             <Trans>Сеньйор</Trans>
           </th>
+          {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
           <th scope="col" className={cn(TH, WIDE, 'text-right')}>
             <Trans>Джуніори</Trans>
           </th>
+          {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
           <th scope="col" className={cn(TH, 'text-right')}>
             <Trans>Ставка</Trans>
           </th>
@@ -174,6 +188,7 @@ export function ProjectsDeskTable({
                   <div className="flex items-start gap-2.5">
                     <Skeleton className="size-8 shrink-0 rounded-[10px]" />
                     <div className="min-w-0 flex-1 space-y-2 pt-1">
+                      {/* Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom */}
                       <Skeleton className={cn('h-3 max-w-full', width)} />
                       <Skeleton className="h-2.5 w-32 max-w-full" />
                     </div>

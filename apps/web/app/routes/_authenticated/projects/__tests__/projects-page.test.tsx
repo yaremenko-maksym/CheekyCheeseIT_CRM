@@ -2,7 +2,7 @@
  * The states of `/projects` through the REAL page: phone, tablet and desktop controls, a failed or
  * offline read, empty views, a change of width or of account. Mocked: auth, router, axios.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -133,6 +133,9 @@ describe('controls by width', () => {
     renderPage()
     await waitFor(() => expect(rows()).toEqual(['Alpha', 'Beta']))
     expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(
+      screen.getByRole('navigation', { name: 'Фільтр проєктів за статусом' }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Активні' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Архів' })).not.toHaveAttribute('aria-current')
     expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 2 з 2')
@@ -168,6 +171,13 @@ describe('controls by width', () => {
     route.search = { status }
     renderPage()
     expect(await screen.findByRole('combobox', { name: label })).toHaveTextContent(label)
+  })
+
+  it('a phone creates from the round button', async () => {
+    setWidth(375)
+    renderPage()
+    await userEvent.click(screen.getByTestId('projects-create'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
   it('a role with one view gets no chip', async () => {
@@ -238,6 +248,15 @@ describe('search, filter and order', () => {
     await userEvent.click(within(block).getByRole('button', { name: 'Скинути фільтри' }))
     expect(rows()).toEqual(['Alpha', 'Beta'])
     expect(screen.getByTestId('projects-search-input')).toHaveValue('')
+  })
+
+  it('without the people the create form offers no drop', async () => {
+    replies.users = down
+    renderPage()
+    await screen.findByTestId('projects-owners-retry')
+    await userEvent.click(screen.getByTestId('projects-create'))
+    await screen.findByRole('dialog')
+    expect(screen.queryByTestId('create-project-drop-select')).toBeNull()
   })
 
   it('people who did not load leave the list alone and can be asked for again', async () => {
@@ -370,6 +389,60 @@ describe('views and accounts', () => {
     renderPage('SENIOR')
     expect(screen.getByTestId('projects-teamless-empty-state')).toBeInTheDocument()
     expect(screen.queryByTestId('projects-search-input')).toBeNull()
+  })
+
+  it('the way back into a team opens', async () => {
+    team.isTeamless = true
+    renderPage('SENIOR')
+    await userEvent.click(screen.getByRole('button', { name: 'Створити або обрати команду' }))
+    expect(await screen.findByTestId('rejoin-team-dialog')).toBeInTheDocument()
+  })
+
+  it('an address that turns into a view the role does not have is corrected', async () => {
+    renderPage('SENIOR')
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(route.navigate).not.toHaveBeenCalled()
+    route.search = { status: 'REJECTED' }
+    act(() => route.listeners.forEach((listener) => listener()))
+    expect(route.navigate).toHaveBeenCalledWith({ to: '/projects', search: {}, replace: true })
+  })
+
+  it('both reads live under the keys the rest of the app refreshes', async () => {
+    const active = renderPage().client
+    await waitFor(() =>
+      expect(active.getQueryData(['projects', { archived: 'active' }])).toHaveLength(2),
+    )
+    cleanup()
+    route.search = { status: 'ARCHIVED' }
+    const archived = renderPage().client
+    await waitFor(() =>
+      expect(archived.getQueryData(['projects', { archived: 'true' }])).toEqual([]),
+    )
+  })
+
+  it('the one who owes a decision gets its buttons', async () => {
+    viewer.id = ANNA
+    route.search = { status: 'PENDING' }
+    replies.active = ok([project('Alpha', { status: 'DRAFT' })])
+    renderPage('SENIOR')
+    expect(await screen.findByTestId('project-approval-approve-Alpha')).toBeInTheDocument()
+  })
+
+  it('a missing reason is awaited only while the list is being read', async () => {
+    route.search = { status: 'REJECTED' }
+    replies.active = ok([project('Alpha', { status: 'REJECTED' })])
+    const { client } = renderPage()
+    await waitFor(() => expect(rows()).toEqual(['Alpha']))
+    expect(screen.queryByTestId('project-row-Alpha-status-reason-loading')).toBeNull()
+    replies.active = never
+    act(() => void client.invalidateQueries({ queryKey: ['projects'] }))
+    expect(await screen.findByTestId('project-row-Alpha-status-reason-loading')).toBeInTheDocument()
+  })
+
+  it('nothing is counted before the list is there', () => {
+    replies.active = never
+    renderPage()
+    expect(screen.queryByTestId('projects-count')).toBeNull()
   })
 
   it('only a senior can be without a team', async () => {

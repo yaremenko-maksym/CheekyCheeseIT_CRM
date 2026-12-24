@@ -10,14 +10,15 @@ import { cn } from '@/lib/utils'
 import { activeJuniors, projectRate, type ProjectsViewer } from '../projects-list'
 import { ApprovalNote, DropPill, StatusPills } from './ProjectMarks'
 
-// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 /** Tile, text, amount. The same tracks in every row and in the skeleton. */
 const ROW =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'relative grid min-h-18 grid-cols-[36px_minmax(0,1fr)_max-content] items-start gap-x-2.5 gap-y-0.5 p-3 after:absolute after:bottom-0 after:left-[58px] after:right-0 after:h-px after:bg-border/70 min-[360px]:grid-cols-[40px_minmax(0,1fr)_max-content] min-[360px]:gap-x-3 min-[360px]:px-4 min-[360px]:after:left-[68px]'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const TILE = 'size-9 min-[360px]:size-10'
 export const LOGO_TILE =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'shrink-0 rounded-[10px] border border-border bg-surface [&_[data-slot=avatar-fallback]]:rounded-[10px] [&_[data-slot=avatar-fallback]]:bg-surface'
-// Stryker restore StringLiteral
 
 function TouchRow({
   project,
@@ -135,6 +136,7 @@ export function ProjectsTouchList({
   )
 }
 
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const SKELETON_WIDTHS = ['w-[150px]', 'w-[120px]', 'w-[170px]', 'w-[150px]', 'w-[120px]']
 
 /** Five rows in the tracks and the height of real ones, so nothing moves when they arrive. */
@@ -143,9 +145,10 @@ export function ProjectsTouchSkeleton() {
     <div aria-hidden data-testid="projects-skeleton">
       {SKELETON_WIDTHS.map((width, i) => (
         <div key={i} className={ROW}>
-          {/* Stryker disable next-line StringLiteral: size only */}
+          {/* Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom */}
           <Skeleton className={cn(TILE, 'row-span-3 rounded-[10px]')} />
           <span className="flex h-[22px] items-center">
+            {/* Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom */}
             <Skeleton className={cn('h-3.5 max-w-full', width)} />
           </span>
           <span className="flex h-[22px] items-center">

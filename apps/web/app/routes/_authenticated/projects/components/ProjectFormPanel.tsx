@@ -18,8 +18,8 @@ import { ProjectConfirm } from './ProjectConfirm'
 import { UnansweredWrite } from './UnansweredWrite'
 
 /** The fields of the frames: 48 px, in one place for the shared inputs, selects and native ones. */
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const FIELDS =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'space-y-5 pb-2 [&_:is(input:not([type=range]),select,[role=combobox])]:h-12 [&_:is(input:not([type=range]),select,textarea,[role=combobox])]:rounded-[10px] [&_:is(input:not([type=range]),select,textarea,[role=combobox])]:text-base max-lg:[&_button]:min-h-11'
 
 /** From here the create form stands beside the list instead of over it (spec §3.3). */

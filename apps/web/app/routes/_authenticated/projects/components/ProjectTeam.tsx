@@ -13,10 +13,10 @@ import { projectTeam, type TeamPerson } from '../project-team'
 import { BlockFailure } from '@/components/projects/BlockFailure'
 import { Section } from './Section'
 
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const HEAD_BUTTON = 'h-11 px-3 lg:pointer-fine:h-8'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const ROW_BUTTON = '-mr-2.5 h-11 px-2.5 text-destructive hover:text-destructive lg:pointer-fine:h-8'
-// Stryker restore StringLiteral
 
 /** The handles the E2E specs know these rows by. */
 const ROW_TEST_ID = {

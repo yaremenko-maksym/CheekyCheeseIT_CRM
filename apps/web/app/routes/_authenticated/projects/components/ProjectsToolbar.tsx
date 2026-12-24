@@ -24,24 +24,27 @@ const STATUS_CHIP_MESSAGES = {
   ARCHIVED: msg`Статус: архів`,
 } satisfies Record<ProjectStatusFilter, MessageDescriptor>
 
-// Stryker disable StringLiteral: the ring and the touch height only; happy-dom computes neither
+// Stryker disable next-line StringLiteral: the ring and the touch height only; happy-dom computes neither
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+// Stryker disable next-line StringLiteral: the ring and the touch height only; happy-dom computes neither
 const OPTION_CLASS = 'pointer-coarse:min-h-11 pointer-coarse:text-base'
-// Stryker restore StringLiteral
 
 /** One filter control: a 44 px pill on phone and tablet, a 32 px box on desktop (44 px under a finger). */
 // Stryker disable next-line BlockStatement,BooleanLiteral: classes only, see below
 function controlClass(desk: boolean, active = false): string {
-  // Stryker disable StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
   return cn(
+    // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
     'flex w-auto shrink-0 items-center gap-1 whitespace-nowrap border font-medium shadow-none',
+    // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
     desk
-      ? 'h-8 max-w-60 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
-      : 'h-11 rounded-full border-border bg-surface px-3.5 text-[15px]',
+      ? // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
+        'h-8 max-w-60 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
+      : // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
+        'h-11 rounded-full border-border bg-surface px-3.5 text-[15px]',
+    // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
     active && 'border-primary/30 bg-yellow-subtle text-foreground',
     FOCUS_RING,
   )
-  // Stryker restore StringLiteral,ConditionalExpression,LogicalOperator
 }
 
 export interface ProjectOwner {

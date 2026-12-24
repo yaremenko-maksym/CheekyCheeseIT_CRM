@@ -7,21 +7,23 @@ import { resolveProjectApprovalCaption } from '@/components/projects/project-app
 import { cn } from '@/lib/utils'
 import { listedSeniorShare, owesDecision, showsDrop, type ProjectsViewer } from '../projects-list'
 
-// Stryker disable StringLiteral: colour only; the word of the pill carries the state
+// Stryker disable next-line ObjectLiteral: colour only; the word of the pill carries the state
 const TONE = {
+  // Stryker disable next-line StringLiteral,ObjectLiteral: colour only; the word of the pill carries the state
   neutral: 'border-border bg-surface text-foreground',
+  // Stryker disable next-line StringLiteral,ObjectLiteral: colour only; the word of the pill carries the state
   warn: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  // Stryker disable next-line StringLiteral,ObjectLiteral: colour only; the word of the pill carries the state
   error: 'border-destructive/40 bg-destructive/15 text-red-300',
 }
-// Stryker restore StringLiteral
 
 /** 20 px high, one word or two, never wrapped. */
 export function ProjectPill({
+  // Stryker disable next-line StringLiteral: colour only, see above
   tone = 'neutral',
   testId,
   children,
 }: {
-  // Stryker disable next-line StringLiteral: colour only, see above
   tone?: keyof typeof TONE
   testId?: string
   children: ReactNode
@@ -100,7 +102,8 @@ export function ApprovalNote({
   // Only an ADMIN ever receives a reason, so only an ADMIN waits for one.
   const waits = project.status === 'REJECTED' && !caption && viewer.role === 'ADMIN'
   const acts = owesDecision(project, viewer.id)
-  if (!caption && !acts && !(waits && reasonPending)) return null
+  // Whoever owes the answer always has a caption: it names the ones the project waits for.
+  if (!caption && !(waits && reasonPending)) return null
   return (
     <div
       data-testid={`project-row-${project.id}-approval`}
@@ -114,14 +117,14 @@ export function ApprovalNote({
         >
           {caption}
         </p>
-      ) : waits && reasonPending ? (
+      ) : (
         <p
           data-testid={`project-row-${project.id}-status-reason-loading`}
           className="text-[13px] leading-[18px] text-muted-foreground"
         >
           {t`Причина завантажується`}
         </p>
-      ) : null}
+      )}
       {acts ? (
         <div
           // The buttons lie above the row's link. 44 px wherever a finger may press them.

@@ -3,6 +3,7 @@
  * what a press does. Approval actions and the logo have their own tests and are stubbed.
  */
 import { createPortal } from 'react-dom'
+import { Inbox } from 'lucide-react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDto } from '@crm/shared'
@@ -43,7 +44,9 @@ vi.mock('@/components/projects/ProjectApprovalActions', () => ({
 }))
 
 import { ProjectsDeskTable } from '../components/ProjectsDeskTable'
-import { ProjectsTouchList } from '../components/ProjectsTouchList'
+import { hasApprovalNote } from '../components/ProjectMarks'
+import { ProjectsNotice, StateBlock } from '../components/ProjectsState'
+import { ProjectsTouchList, ProjectsTouchSkeleton } from '../components/ProjectsTouchList'
 import type { ProjectsViewer } from '../projects-list'
 import { member, project } from './project-fixture'
 
@@ -92,6 +95,11 @@ describe.each(['desk', 'touch'] as const)('%s row', (layout) => {
     // An active project says nothing about its status.
     expect(row).not.toHaveTextContent(/Активний|Чернетка/)
     expect(part(p, 'approval')).toBeNull()
+  })
+
+  it('an archived project says so to the styles and the tests of the row', () => {
+    const p = project('Alpha', { archivedAt: '2026-04-01' })
+    expect(show(layout, p)).toHaveAttribute('data-archived', 'true')
   })
 
   it('leaves masked fields empty, and does not pass the persona off as the senior', () => {
@@ -173,6 +181,11 @@ describe('approval in a row', () => {
     expect(screen.queryByTestId('actions')).toBeNull()
   })
 
+  it('an active project keeps no room for an approval', () => {
+    expect(hasApprovalNote(project('Alpha'))).toBe(false)
+    expect(hasApprovalNote(draft)).toBe(true)
+  })
+
   it('an archived draft waits for nobody', () => {
     show('desk', { ...draft, archivedAt: '2026-04-01' }, { id: 'senior-anna', role: 'SENIOR' })
     expect(part(draft, 'approval')).toBeNull()
@@ -192,7 +205,9 @@ describe('approval in a row', () => {
   ] as const)('a missing reason: %s', (_who, role, pending, waits) => {
     const p = project('Alpha', { status: 'REJECTED' })
     show('desk', p, { id: 'x', role }, pending)
-    expect(part(p, 'status-reason-loading') !== null).toBe(waits)
+    expect(part(p, 'status-reason-loading')?.textContent).toBe(
+      waits ? 'Причина завантажується' : undefined,
+    )
     expect(part(p, 'approval') !== null).toBe(waits)
   })
 
@@ -246,5 +261,70 @@ describe('the desktop table', () => {
     show('desk', p)
     expect(part(p, 'juniors')?.textContent).toBe('0')
     expect(part(p, 'juniors')).not.toHaveAttribute('title')
+  })
+})
+
+describe('the rows while they load', () => {
+  it('five in the list, hidden from a screen reader', () => {
+    render(<ProjectsTouchSkeleton />)
+    const list = screen.getByTestId('projects-skeleton')
+    expect(list).toHaveAttribute('aria-hidden', 'true')
+    // eslint-disable-next-line testing-library/no-node-access -- grey bars have no role and no text
+    expect(list.children).toHaveLength(5)
+  })
+
+  it.each([
+    [true, 5],
+    [false, 1],
+  ])('five in the table, hidden from a screen reader: %s', (loading, count) => {
+    render(
+      <ProjectsDeskTable
+        projects={[project('Alpha')]}
+        loading={loading}
+        viewer={ADMIN}
+        reasonPending={false}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    const [, body] = screen.getAllByRole('rowgroup', { hidden: true })
+    expect(within(body!).getAllByRole('row', { hidden: true })).toHaveLength(count)
+    expect(body!.getAttribute('aria-hidden')).toBe(loading ? 'true' : null)
+  })
+})
+
+describe('what stands above or in place of the rows', () => {
+  it.each([
+    [true, 'list', 'Не вдалося оновити список. Показано проєкти, завантажені раніше.'],
+    [true, 'project', 'Не вдалося оновити проєкт. Показано дані, завантажені раніше.'],
+    [false, undefined, 'Показано останні завантажені проєкти.'],
+    [false, 'list', 'Показано останні завантажені проєкти.'],
+    [false, 'project', 'Показано останні завантажені дані.'],
+  ] as const)('old data, online %s, of %s', (online, of, text) => {
+    render(
+      <ProjectsNotice
+        {...(of ? { of } : {})}
+        online={online}
+        failed
+        busy={false}
+        onRetry={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByRole(online ? 'alert' : 'status')).toHaveTextContent(text)
+  })
+
+  it.each([true, false])('the retry of old data says that it is on its way: %s', (busy) => {
+    render(<ProjectsNotice online failed busy={busy} onRetry={vi.fn()} />, {
+      wrapper: I18nTestProvider,
+    })
+    expect(screen.getByRole('button', { name: 'Повторити' }).getAttribute('aria-busy')).toBe(
+      busy ? 'true' : null,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося оновити список')
+  })
+
+  it('an empty place is no alarm', () => {
+    render(<StateBlock icon={Inbox} title="Empty" testId="block" />)
+    expect(screen.getByTestId('block')).not.toHaveAttribute('role')
   })
 })

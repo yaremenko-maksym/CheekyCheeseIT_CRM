@@ -43,11 +43,11 @@ export const Route = createFileRoute('/_authenticated/projects/$projectId')({
 
 type ProjectTab = 'overview' | 'members' | 'finance'
 
-// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
 /** From here the overview shows the team beside the facts (spec §3.3). */
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const TWO_COLUMNS = '(min-width: 1440px)'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const COLUMN = 'flex min-w-0 flex-col gap-3'
-// Stryker restore StringLiteral
 
 /** Keyed by the account: a tab or a form of the one who left never meets the one who came. */
 function ProjectDetailPage() {
