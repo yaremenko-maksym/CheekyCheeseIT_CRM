@@ -2445,7 +2445,7 @@ jobs:
           # (backlog 135.2, 2026-12-15, from misc): mock-only (mockAuthAs / asAdmin + page.route,
           # no loginViaApi), so no seeded-DB coupling; ~31 s off misc. Predicted leg specs ~153 s.
           - name: cache-docs-money
-            files: tests/cache/ tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts tests/admin-actions.spec.ts tests/admin-templates.spec.ts tests/onboarding-flow.spec.ts tests/polish-regressions.spec.ts
+            files: tests/cache/ tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts tests/admin-actions.spec.ts tests/admin-templates.spec.ts tests/onboarding-flow.spec.ts tests/polish-regressions.spec.ts
           # task-landing-e2e-in-ci.md Part 2. Different stack shape than every
           # other leg above (no apps/web dev server; apps/landing prerender +
           # `vite preview` instead — see the matrix.shard.name == 'landing'
@@ -2482,7 +2482,7 @@ jobs:
           # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): the same
           # mobile-shell surface, matched by the `webkit-iphone` project.
           - name: webkit-iphone
-            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
+            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
