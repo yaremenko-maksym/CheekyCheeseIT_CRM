@@ -445,6 +445,13 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-runner-variable.py
 
+      # Required checks (task-audit-hardening §M2): every name in .github/required-checks.json is
+      # a job of a pull-request workflow, and both merge workflows read the list only through
+      # resolve-required-checks.sh. Its test runs in the `guard_tests` job.
+      - name: Required checks list guard
+        if: steps.scope.outputs.code == 'true'
+        run: python3 scripts/devops/check-required-checks-file.py
+
       # Guard tests (run-guard-tests.sh) moved to the parallel `guard_tests` job
       # and the ci-failed labelling moved to the `ci_failed_label` job below
       # (audit #5/#6, 2026-10): this job is now only the "core" leg.
@@ -1741,8 +1748,8 @@ jobs:
   #
   # WHY NOT A NEW REQUIRED CHECK YET: branch protection names required
   # contexts by their job `name:`, and `GITHUB_TOKEN` has no `administration`
-  # scope to read or write that list (see `check-required-checks-complete.sh`'s
-  # own header for the wall this repo has already hit on that). This job's
+  # scope to read or write that list (see the header of
+  # `scripts/devops/resolve-required-checks.sh` for how the merge jobs read it). This job's
   # `name:` below — "Mutation Gate" — is the exact string the owner adds to
   # branch protection by hand after this PR merges. Until then it runs and
   # reports on every PR, but a red result does not by itself block a merge —
@@ -2024,7 +2031,7 @@ jobs:
         with:
           name: mutation-report-pr-${{ github.event.pull_request.number }}-${{ matrix.package.slug }}
           path: reports/mutation/
-          retention-days: 7
+          retention-days: 2
           if-no-files-found: ignore
 
       - name: Docs-only short-circuit
@@ -2438,7 +2445,7 @@ jobs:
           # (backlog 135.2, 2026-12-15, from misc): mock-only (mockAuthAs / asAdmin + page.route,
           # no loginViaApi), so no seeded-DB coupling; ~31 s off misc. Predicted leg specs ~153 s.
           - name: cache-docs-money
-            files: tests/cache/ tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts tests/admin-actions.spec.ts tests/admin-templates.spec.ts tests/onboarding-flow.spec.ts tests/polish-regressions.spec.ts
+            files: tests/cache/ tests/documents-pr1.spec.ts tests/documents-pr3.spec.ts tests/invoice-public-verify.spec.ts tests/invoices-signing-flow.spec.ts tests/invoice-aggregate.spec.ts tests/invoice-signing-real.spec.ts tests/payout-admin-projectid-regression.spec.ts tests/payout-auto-cascade-invoice.spec.ts tests/payout-manual-confirm-method.spec.ts tests/phase2-auto-distribution-regression.spec.ts tests/senior-confirm-payout.spec.ts tests/senior-payout-no-dup.spec.ts tests/senior-project-distribution-regression.spec.ts tests/meeting-recorder.spec.ts tests/interviews.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts tests/admin-actions.spec.ts tests/admin-templates.spec.ts tests/onboarding-flow.spec.ts tests/polish-regressions.spec.ts
           # task-landing-e2e-in-ci.md Part 2. Different stack shape than every
           # other leg above (no apps/web dev server; apps/landing prerender +
           # `vite preview` instead — see the matrix.shard.name == 'landing'
@@ -2475,7 +2482,7 @@ jobs:
           # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): the same
           # mobile-shell surface, matched by the `webkit-iphone` project.
           - name: webkit-iphone
-            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts
+            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
@@ -2996,7 +3003,7 @@ jobs:
         with:
           name: playwright-report-${{ matrix.shard.name }}-${{ github.sha }}
           path: apps/e2e/playwright-report/
-          retention-days: 7
+          retention-days: 3
 
       - name: Print logs on failure
         if: failure() && steps.scope.outputs.code == 'true'

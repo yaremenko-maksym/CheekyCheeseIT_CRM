@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -139,6 +139,7 @@ export function CreateProjectFromHiredDialog({
   })
 
   const [isPending, setIsPending] = useState(false)
+  const inFlightRef = useRef(false)
 
   const form = useForm({
     defaultValues: {
@@ -157,46 +158,58 @@ export function CreateProjectFromHiredDialog({
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
     onSubmit: async ({ value }) => {
+      // CR-L-4: a second Save in flight would send a second hire move (409). The ref, not the
+      // state, because a double click lands before the pending render. Checked outside the try,
+      // so a refused second call cannot release the first one's guard.
+      if (inFlightRef.current) return
+      inFlightRef.current = true
       setIsPending(true)
-      const hired = await onHire({
-        name: value.name.trim(),
-        companyName: value.companyName.trim(),
-        domain: value.domain,
-        logoDocumentId: value.logoDocumentId,
-        logoExternalUrl: value.logoExternalUrl,
-        rate: Number(value.rate),
-        currency: value.currency,
-        startDate: new Date(value.startDate).toISOString(),
-      }).finally(() => setIsPending(false))
-      // A failed move moved and created nothing; the dialog stays open and Save is the same call.
-      if (!hired) return
+      try {
+        const hired = await onHire({
+          name: value.name.trim(),
+          companyName: value.companyName.trim(),
+          domain: value.domain,
+          logoDocumentId: value.logoDocumentId,
+          logoExternalUrl: value.logoExternalUrl,
+          rate: Number(value.rate),
+          currency: value.currency,
+          startDate: new Date(value.startDate).toISOString(),
+        })
+        // A failed move moved and created nothing; the dialog stays open and Save is the same call.
+        if (!hired) return
 
-      const projectId = hired.createdProjectId ?? null
-      if (projectId === null) {
-        toast.error(
-          t`Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».`,
-        )
-        onClose()
-        return
-      }
-
-      // The card is hired now, so a refused member must not keep the dialog open: a second Save
-      // would only move the card again. The seed already seats the senior's team HR.
-      const membersToAdd = [...hrMembers, ...juniors]
-      for (const member of membersToAdd) {
-        try {
-          await api.post(`/projects/${projectId}/members`, { userId: member.id })
-        } catch (err) {
-          if (getApiErrorCode(err) === 'ALREADY_ACTIVE_PROJECT_MEMBER') continue
-          const memberName = member.displayName
+        const projectId = hired.createdProjectId ?? null
+        if (projectId === null) {
           toast.error(
-            t`Проєкт створено, але не вдалося додати до складу: ${memberName}. Спробуйте ще раз на сторінці проєкту.`,
+            t`Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».`,
           )
+          onClose()
+          return
         }
-      }
 
-      await queryClient.invalidateQueries({ queryKey: ['projects'] })
-      onClose()
+        // The card is hired now, so a refused member must not keep the dialog open: a second Save
+        // would only move the card again. The seed already seats the senior's team HR.
+        const membersToAdd = [...hrMembers, ...juniors]
+        for (const member of membersToAdd) {
+          try {
+            await api.post(`/projects/${projectId}/members`, { userId: member.id })
+          } catch (err) {
+            if (getApiErrorCode(err) === 'ALREADY_ACTIVE_PROJECT_MEMBER') continue
+            const memberName = member.displayName
+            toast.error(
+              t`Проєкт створено, але не вдалося додати до складу: ${memberName}. Спробуйте ще раз на сторінці проєкту.`,
+            )
+          }
+        }
+
+        await queryClient.invalidateQueries({ queryKey: ['projects'] })
+        onClose()
+      } finally {
+        // Pending until the members are in and the dialog is closed, or until a refused hire
+        // leaves it open for a retry.
+        inFlightRef.current = false
+        setIsPending(false)
+      }
     },
   })
 

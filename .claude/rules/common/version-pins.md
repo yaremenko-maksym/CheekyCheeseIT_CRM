@@ -35,8 +35,8 @@ comments** — link here.
 ### Frontend
 
 - **Vite:** `^6.4` (NOT 7.x).
-- **TanStack Router** `1.170.15` + **`@tanstack/router-plugin`** `1.168.18` — **peer-matched pair,
-  EXACT-pinned**. The plugin `peerDependencies` = react-router `^1.170.15`, i.e. the plugin number
+- **TanStack Router** `1.170.46` + **`@tanstack/router-plugin`** `1.168.48` — **peer-matched pair,
+  EXACT-pinned**. The plugin `peerDependencies` = react-router `^1.170.46`, i.e. the plugin number
   deliberately LAGS the lib — they do NOT match by number. Do NOT bump them separately and do NOT
   convert to a caret range; on upgrade, derive the pair anew from
   `npm view @tanstack/router-plugin peerDependencies`. A mismatch = a peer conflict in pnpm + broken

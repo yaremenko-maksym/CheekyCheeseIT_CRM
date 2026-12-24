@@ -40,7 +40,9 @@ function renderDialog(onClose = vi.fn()) {
 async function submitRefusedWith(code: string, onClose = vi.fn()) {
   vi.mocked(api.post).mockRejectedValueOnce(refusal(code))
   const invalidate = renderDialog(onClose)
-  fireEvent.change(screen.getByPlaceholderText('Назва компанії'), { target: { value: 'Acme' } })
+  fireEvent.change(screen.getByPlaceholderText('Наприклад, Northwind Pay'), {
+    target: { value: 'Acme' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Створити' }))
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
   // the mutation settles after the rejected post; wait for its onError to have run
@@ -74,7 +76,7 @@ describe('CreateInterviewDialog — a refused create tells the user', () => {
       ['Співбесіду не знайдено. Оновіть сторінку.'],
     ])
     expect(onClose).not.toHaveBeenCalled()
-    expect(screen.getByPlaceholderText('Назва компанії')).toHaveValue('Acme')
+    expect(screen.getByPlaceholderText('Наприклад, Northwind Pay')).toHaveValue('Acme')
   })
 })
 
@@ -87,9 +89,9 @@ describe('CreateInterviewDialog — client-side checks are localized', () => {
   }
 
   it.each([
-    ['Назва компанії', 'a'.repeat(256), 'Один із текстів задовгий — скоротіть його'],
-    ['Назва компанії', '  ', 'Вкажіть назву компанії'],
-    ['https://...', 'nope', 'Введіть повне посилання, яке починається з https://'],
+    ['Наприклад, Northwind Pay', 'a'.repeat(256), 'Один із текстів задовгий — скоротіть його'],
+    ['Наприклад, Northwind Pay', '  ', 'Вкажіть назву компанії'],
+    ['https://', 'nope', 'Введіть повне посилання, яке починається з https://'],
     ['https://meet.google.com/...', 'nope', 'Введіть повне посилання, яке починається з https://'],
   ])('%s', (placeholder, value, text) => {
     blurWith(placeholder, value)
@@ -97,9 +99,9 @@ describe('CreateInterviewDialog — client-side checks are localized', () => {
   })
 
   it.each([
-    ['Назва компанії', 'Acme'],
-    ['https://...', ''],
-    ['https://...', 'https://jobs.example/1'],
+    ['Наприклад, Northwind Pay', 'Acme'],
+    ['https://', ''],
+    ['https://', 'https://jobs.example/1'],
   ])('%s accepts «%s»', (placeholder, value) => {
     blurWith(placeholder, value)
     expect(screen.getByPlaceholderText(placeholder)).not.toHaveClass('border-destructive')

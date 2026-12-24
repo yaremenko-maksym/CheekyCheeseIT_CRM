@@ -88,6 +88,9 @@ export function positionsUpdate(columns: readonly (readonly string[])[]): SQL {
               WHERE i.id = v.id`
 }
 
+/** `GET /interviews?seniorId=all`: every board the caller's board selector offers, in one answer. */
+export const ALL_SENIOR_BOARDS = 'all'
+
 const notInYourTeams = () => apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
 const interviewNotFound = () => apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
 
@@ -161,6 +164,14 @@ export class InterviewsService {
     seniorId: string | undefined,
     currentUser: SessionUser,
   ): Promise<InterviewDto[]> {
+    // SENIOR with `all` falls through to his own board below (teamless refusal included);
+    // JUNIOR, DROP and unnamed roles fall through to their refusals.
+    if (
+      seniorId === ALL_SENIOR_BOARDS &&
+      (currentUser.role === 'ADMIN' || hasScopedBoards(currentUser.role))
+    ) {
+      return this.findAllBoards(currentUser)
+    }
     // SENIOR can only see their own board
     if (currentUser.role === 'SENIOR') {
       // Drop role - phase 1: teamless SENIORs are blocked at the controller level.
@@ -182,13 +193,31 @@ export class InterviewsService {
     }
     // ADMIN: can query any senior — no check needed
 
+    return this.readBoards(eq(interviews.seniorId, seniorId!))
+  }
+
+  /**
+   * D1 (interviews redesign): the union of the boards the caller's board selector offers, never more.
+   * Every role follows `getBoardSeniors`: ADMIN gets every non-archived SENIOR; HR and MANAGER get
+   * `getAccessibleSeniorIds` minus archived seniors (SR-M-1), a subset of what the one-by-one gate
+   * admits, so nobody gains a row. An archived senior's board still opens by id, but `all` shows no
+   * card of a senior the selector hides.
+   * An empty set answers [] with no query: the senior filter is never dropped.
+   */
+  private async findAllBoards(currentUser: SessionUser): Promise<InterviewDto[]> {
+    const seniorIds = (await this.getBoardSeniors(currentUser)).map((s) => s.id)
+    if (seniorIds.length === 0) return []
+    return this.readBoards(inArray(interviews.seniorId, seniorIds))
+  }
+
+  private async readBoards(where: SQL): Promise<InterviewDto[]> {
     // CR2-L-1: `position` is NOT unique. The sourcing queue assigns a new SUBMITTED card
     // `max(position) + 1` read in the same transaction, so two concurrent submits for one senior
     // can land on the same number; `[stage, position]` alone then leaves their order to whatever
     // Postgres happens to return, and two reads of one board can disagree. `created_at` (then `id`,
     // for rows created inside the same millisecond) makes the order total and stable.
     const rows = await this.db.db.query.interviews.findMany({
-      where: eq(interviews.seniorId, seniorId!),
+      where,
       with: { senior: true, hr: true },
       orderBy: [
         asc(interviews.stage),

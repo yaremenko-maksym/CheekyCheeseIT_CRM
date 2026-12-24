@@ -17,7 +17,7 @@
 # watcher's cleanup-framing code can no longer be exercised end-to-end
 # through the real chain, only through a controlled substitute that hands
 # back a FRESH_RC=1 with a pre-decided added/removed split, same idea as
-# lib/fake-gh.sh substituting `gh` for check-required-checks-complete.sh.
+# lib/fake-gh.sh substituting `gh` for the scripts under test.
 #
 # Driven entirely by env vars, never by argv, matching this repo's other
 # fakes:

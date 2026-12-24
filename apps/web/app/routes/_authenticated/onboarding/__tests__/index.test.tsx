@@ -80,6 +80,8 @@ async function openWizard(first: object, url = '/onboarding', failedReads = 0) {
   const home = createRoute({
     getParentRoute: () => root,
     path: '/',
+    // the real dashboard takes time to load too: without it the "done" screen is never seen
+    loader: () => new Promise<void>((resolve) => setTimeout(resolve, 20)),
     component: () => <div>home</div>,
   })
   const router = createRouter({
