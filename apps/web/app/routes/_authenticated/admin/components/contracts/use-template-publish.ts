@@ -76,7 +76,7 @@ export function useTemplatePublish(role: ContractTargetRole) {
   // offered again for the same text.
   const unknown = unanswered !== null && !conflict
 
-  const done = (row: ContractTemplateRow, sent: TemplateContent) => {
+  const done = (row: ContractTemplateRow) => {
     void client.invalidateQueries({ queryKey: ['contract-templates-all'] })
     if (!mounted.current) {
       // Left meanwhile, perhaps for another account: nothing of this answer is kept or shown.
@@ -84,8 +84,9 @@ export function useTemplatePublish(role: ContractTargetRole) {
       return
     }
     client.setQueryData(templateKey(role), row)
-    // Text typed after an unanswered publish is a change of the version that landed.
-    setEdited(draft && !sameContent(draft, sent) ? { ...draft, base: row } : null)
+    // Text typed after an unanswered publish is a change of the version that landed; the text that
+    // was sent is no change of it.
+    setEdited(draft && { ...draft, base: row })
     setUnanswered(null)
     toast.success(t`Шаблон опубліковано`)
   }
@@ -138,7 +139,7 @@ export function useTemplatePublish(role: ContractTargetRole) {
       return false
     const sent = draft ?? { base: template, ...published }
     try {
-      done(await publishing.mutateAsync(sent), sent)
+      done(await publishing.mutateAsync(sent))
       return true
     } catch (error) {
       if (error instanceof TemplateMoved) {
@@ -151,15 +152,11 @@ export function useTemplatePublish(role: ContractTargetRole) {
     }
   }
 
-  // The check and a refresh may find the same version; it is told once.
-  const settled = useRef<TemplateDraft | null>(null)
-  const settle = (row: ContractTemplateRow, sent: TemplateDraft) => {
-    if (settled.current === sent) return
-    settled.current = sent
+  const settle = (row: ContractTemplateRow) => {
     publishing.reset()
-    done(row, sent)
+    done(row)
   }
-  const settleArrived = useEffectEvent(() => settle(template!, unanswered!))
+  const settleArrived = useEffectEvent(() => settle(template!))
   const outgrown = arrived && dirty
   useEffect(() => {
     if (outgrown) settleArrived()
@@ -175,7 +172,7 @@ export function useTemplatePublish(role: ContractTargetRole) {
       return false
     }
     if (data && landed(unanswered!, data)) {
-      settle(data, unanswered!)
+      settle(data)
       return true
     }
     setUnanswered(null)

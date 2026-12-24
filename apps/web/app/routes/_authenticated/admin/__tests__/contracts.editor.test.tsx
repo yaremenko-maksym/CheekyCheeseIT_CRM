@@ -497,9 +497,12 @@ describe('publishing', () => {
     await openConfirm()
     api.get.mockReturnValueOnce(new Promise(() => {}))
     act(() => void client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
+    // A read of another screen goes on.
+    void client.fetchQuery({ queryKey: ['other'], queryFn: () => new Promise(() => {}) })
     fireEvent.click(publishButton())
     await shownVersion('Версія 4')
     expect(server.posts).toHaveLength(1)
+    expect(client.getQueryState(['other'])?.fetchStatus).toBe('fetching')
   })
 
   it('cancel sends nothing and keeps the text', async () => {
