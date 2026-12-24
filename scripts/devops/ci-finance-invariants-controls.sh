@@ -243,11 +243,12 @@ PCT_N="$(printf '%s\n' "$PCT_COLS" | grep -c . || true)"
 want_n="$(grep -c 'NOT BETWEEN 0 AND 100' "$SQL" || true)"
 [ "$PCT_N" -gt 0 ] && [ "$PCT_N" = "$want_n" ] && pass "percent columns read from the sql: $PCT_N of $want_n" ||
   fail "percent columns read from the sql: $PCT_N, the file has $want_n range checks"
-while read -r t c; do
+# fd 3: docker exec -i inside fresh_db would read the loop's stdin.
+while read -r t c <&3; do
   fresh_db "UPDATE $t SET $c = 101 WHERE id = (SELECT id FROM $t ORDER BY id LIMIT 1);"
   run_check "$SQL" "$DB" "$DB"
   expect "red: $t.$c out of range" violations "violations: share_percent_out_of_range=1"
-done <<<"$PCT_COLS"
+done 3<<<"$PCT_COLS"
 fresh_db "UPDATE users SET drop_share_percent = -1 WHERE id = '$U';"
 run_check "$SQL" "$DB" "$DB"
 expect "red: a percent below 0" violations "violations: share_percent_out_of_range=1"
@@ -309,10 +310,12 @@ CREATE POLICY fi_control_hide ON transactions FOR SELECT USING (id <> '$S1');"
 fresh_db "$RLS_SEED"
 run_check "$SQL" "$DB" "$DB"
 expect "a table with row level security is not_run" not_run "not_run: producer exit ${RC}"
-[ "$RC" != 0 ] && grep -q 'row-level security' <<<"$ERR" && pass "row level security: psql stopped on the policy" ||
-  fail "row level security: expected psql to stop on the policy (rc=$RC)"
+# VERBOSITY sqlstate prints only the code; the control below shows the policy is the cause.
+[ "$RC" != 0 ] && grep -q '42501' <<<"$ERR" && pass "row level security: psql stopped with SQLSTATE 42501" ||
+  fail "row level security: expected psql to stop with SQLSTATE 42501 (rc=$RC)"
 run_check "$SQL" "$DB" "$DB" '-c default_transaction_read_only=on -c role=pg_read_all_data'
 expect "control: without row_security=off the hidden violation reads ok" ok "ok: ${N} invariants clean"
+fresh_db
 
 # The session cannot write: an UPDATE inserted before END fails with 25006.
 sed "s/^SELECT 'END';$/UPDATE users SET drop_share_percent = 7 WHERE id = '$U';\nSELECT 'END';/" "$SQL" >"$WORK/write.sql"
