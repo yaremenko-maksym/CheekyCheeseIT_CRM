@@ -10,7 +10,7 @@ import { skeletonOnScreen } from '@/test/route-pending'
 
 const { viewer, device, get, navigate, track } = vi.hoisted(() => ({
   viewer: { role: 'ADMIN' as string },
-  device: { current: 'desktop' as string },
+  device: { current: 'desktop' as string, turned: () => {} },
   get: vi.fn(),
   navigate: vi.fn(),
   track: vi.fn(),
@@ -18,7 +18,14 @@ const { viewer, device, get, navigate, track } = vi.hoisted(() => ({
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'viewer-1', role: viewer.role }, isLoading: false }),
 }))
-vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.current }))
+vi.mock('@/hooks/use-device-class', async () => {
+  const { useSyncExternalStore } = await import('react')
+  const subscribe = (turned: () => void) => {
+    device.turned = turned
+    return () => {}
+  }
+  return { useDeviceClass: () => useSyncExternalStore(subscribe, () => device.current) }
+})
 vi.mock('@/lib/axios', () => ({ api: { get } }))
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: track }))
 vi.mock('@tanstack/react-router', () => ({
@@ -107,8 +114,7 @@ function renderPage({
       <Host />
     </QueryClientProvider>
   )
-  const view = render(page, { wrapper: I18nTestProvider })
-  return { ...view, again: () => view.rerender(page) }
+  return render(page, { wrapper: I18nTestProvider })
 }
 const urls = () => get.mock.calls.map(([url]) => url as string)
 const card = (id: string) => screen.findByTestId(`team-card-${id}`)
@@ -290,10 +296,10 @@ describe('the tools', () => {
   })
 
   it('a turned tablet asks nothing again', async () => {
-    const { again } = renderPage({ on: 'tablet' })
+    renderPage({ on: 'tablet' })
     await card('alpha')
     device.current = 'desktop'
-    again()
+    act(() => device.turned())
     expect(await screen.findByRole('table')).toBeInTheDocument()
     expect(urls()).toEqual(['/teams', '/projects'])
   })

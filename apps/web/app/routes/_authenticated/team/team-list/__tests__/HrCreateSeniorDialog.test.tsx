@@ -616,9 +616,11 @@ describe('HrCreateSeniorDialog closing', () => {
 
   it('a way out of the page asks the same, and is let through or taken back', async () => {
     const user = userEvent.setup()
+    const view = renderDialog()
     leaving.current = { status: 'blocked', proceed: vi.fn(), reset: vi.fn() }
     try {
-      const view = renderDialog()
+      // The next render brings the question over the open form.
+      await user.type(screen.getByPlaceholderText('Іван Іваненко'), 'І')
       await user.click(await screen.findByRole('button', { name: 'Залишитися' }))
       expect(leaving.current.reset).toHaveBeenCalledTimes(1)
       expect(view.onClose).not.toHaveBeenCalled()
@@ -671,7 +673,7 @@ describe('HrCreateSeniorDialog closing', () => {
   it('ties each label and error to its field', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const email = screen.getByRole('textbox', { name: 'Email*' })
+    const email = screen.getByRole('textbox', { name: /^Email/ })
     expect(email).not.toHaveAttribute('aria-invalid')
     await user.type(email, 'nope')
     await user.tab()
