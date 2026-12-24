@@ -746,6 +746,13 @@ export const userWithPermissionsResponseSchema = z.object({
   data: z.record(z.string(), z.unknown()),
 })
 
+/** Audit hardening §K: `POST /users/drops` answers the new drop's profile and its new team's id. */
+export const createDropResponseSchema = z.object({
+  user: userProfileSchema,
+  teamId: z.string().uuid(),
+})
+export type CreateDropResponseDto = z.infer<typeof createDropResponseSchema>
+
 export type UserProfileDto = z.infer<typeof userProfileSchema>
 export type UpdateProfileDto = z.infer<typeof updateProfileSchema>
 export type CreateUserDto = z.infer<typeof createUserSchema>
