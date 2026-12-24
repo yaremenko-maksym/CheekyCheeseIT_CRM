@@ -18,7 +18,7 @@ const ROW =
 const TILE = 'size-9 min-[360px]:size-10'
 export const LOGO_TILE =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-  'shrink-0 rounded-[10px] border border-border bg-surface [&_[data-slot=avatar-fallback]]:rounded-[10px] [&_[data-slot=avatar-fallback]]:bg-surface'
+  'shrink-0 rounded-[10px] border border-border bg-surface *:rounded-[inherit] *:bg-surface'
 
 function TouchRow({
   project,

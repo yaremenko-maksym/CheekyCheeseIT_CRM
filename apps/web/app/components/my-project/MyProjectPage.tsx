@@ -103,8 +103,9 @@ export function MyProjectPage({
       <div
         className={cn(
           COLUMN,
+          // In rem as `lg` is: a px variant sorts before it and would lose to it.
           // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-          'max-w-[680px] px-4 pb-6 pt-3 lg:max-w-[760px] lg:pt-5 min-[1440px]:max-w-none',
+          'max-w-[680px] px-4 pb-6 pt-3 lg:max-w-[760px] lg:pt-5 min-[90rem]:max-w-none',
           // Stryker disable next-line ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
           formOpen && DOCK_ROOM,
         )}

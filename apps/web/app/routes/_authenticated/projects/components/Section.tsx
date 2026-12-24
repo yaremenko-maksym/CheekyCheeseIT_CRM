@@ -18,8 +18,8 @@ export function Section({
       data-testid={testId}
       className="min-w-0 rounded-xl border border-border bg-card px-4 py-1"
     >
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
-        <h2 className="text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
+      <div className="flex min-h-11 items-center justify-between gap-x-3 [&>:last-child:not(h2)]:shrink-0">
+        <h2 className="min-w-0 text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
           {title}
         </h2>
         {action}

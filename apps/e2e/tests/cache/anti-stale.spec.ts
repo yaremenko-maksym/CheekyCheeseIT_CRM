@@ -289,9 +289,9 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // anti-stale check is unchanged: the new card must show up through the
     // post-mutation refetch of the list we are already looking at (no reload, no tab switch).
     const uk = await loadMessages('uk')
-    const pendingTab = page.getByRole('tab', { name: assertInCatalog(uk, 'Очікують рішення') })
+    const pendingTab = page.getByRole('button', { name: assertInCatalog(uk, 'Очікують рішення') })
     await pendingTab.click()
-    await expect(pendingTab).toHaveAttribute('aria-selected', 'true')
+    await expect(pendingTab).toHaveAttribute('aria-current', 'page')
 
     // Unique sentinel name — makes the new project identifiable in the list.
     const sentinelSuffix = Date.now().toString().slice(-6)

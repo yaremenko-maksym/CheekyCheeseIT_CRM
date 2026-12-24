@@ -100,7 +100,13 @@ export function CoverCard({ legend, onOpen }: CardProps) {
             <Value>{legend?.presentedStack}</Value>
           </InfoRow>
           <InfoRow label={<Trans>Бекстори</Trans>}>
-            {legend?.backstory ? <ClampedText text={legend.backstory} /> : <NotSet />}
+            {legend?.backstory ? (
+              <div className="-my-1">
+                <ClampedText text={legend.backstory} />
+              </div>
+            ) : (
+              <NotSet />
+            )}
           </InfoRow>
         </dl>
       ) : (

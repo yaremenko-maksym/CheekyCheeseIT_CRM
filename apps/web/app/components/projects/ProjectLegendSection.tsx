@@ -12,11 +12,10 @@
  */
 import { useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { BookOpen, Loader2, Pencil, Plus, Save, X } from 'lucide-react'
+import { Loader2, Pencil, Plus, Save, X } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
 import { upsertLegendSchema, formatDate, type Legend } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,6 +29,7 @@ import {
   useUpsertLegend,
 } from '@/hooks/use-legend'
 import { useLocale } from '@/lib/i18n'
+import { InfoRow, Section } from '@/routes/_authenticated/projects/components/Section'
 import { BlockFailure } from './BlockFailure'
 import { LegendClash } from './LegendClash'
 import { resolveLegendAuthor } from './legend-author'
@@ -92,34 +92,24 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
   const unanswered = query.errorUpdateCount > 0 || query.isPaused
   if ((legend === undefined && unanswered) || (legend === null && query.isError && !editing)) {
     return (
-      <Card data-testid="legend-section" className="border-border/40">
-        <CardHeader>
-          <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            {t`Легенда`}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Section testId="legend-section" title={t`Легенда`}>
+        <div>
           <BlockFailure testId="legend-error" {...retry}>
             {t`Не вдалося завантажити легенду.`}
           </BlockFailure>
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
     )
   }
 
   if (legend === undefined) {
     return (
-      <Card data-testid="legend-section" className="border-border/40">
-        <CardHeader>
-          <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            {t`Легенда`}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
+      <Section testId="legend-section" title={t`Легенда`}>
+        <div className="space-y-2 pb-3">
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-2/3" />
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
     )
   }
 
@@ -151,94 +141,80 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
   // ── Read-only view ────────────────────────────────────────────────────────
   if (!editing) {
     return (
-      <Card data-testid="legend-section" className="border-border/40 col-span-full">
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-            <BookOpen className="h-3.5 w-3.5" />
-            {t`Легенда`}
-          </CardTitle>
+      <Section
+        testId="legend-section"
+        title={t`Легенда`}
+        action={
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             onClick={handleEdit}
             disabled={upsert.isPending}
             data-testid="legend-edit-button"
-            className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
+            className="h-11 gap-1.5 text-[13px] lg:pointer-fine:h-8"
           >
             <Pencil className="h-3 w-3" />
             {legend ? t`Редагувати` : t`Створити`}
           </Button>
-        </CardHeader>
-        <CardContent>
+        }
+      >
+        <div className="border-t border-border/60 py-2">
           {stale}
           {!legend ? (
-            <p className="text-sm text-muted-foreground/60 italic">{t`Легенда не заповнена`}</p>
+            <p className="text-[15px] leading-5 text-muted-foreground">{t`Легенда не заповнена`}</p>
           ) : (
             <div className="space-y-4">
-              <dl
-                className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm"
-                data-testid="legend-readonly"
-              >
+              <dl data-testid="legend-readonly" className="*:first:border-t-0">
                 {legend.fullName && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`ПІБ`}</dt>
-                    <dd className="font-medium" data-testid="legend-fullname">
-                      {legend.fullName}
-                    </dd>
-                  </div>
+                  <InfoRow label={t`ПІБ`}>
+                    <span data-testid="legend-fullname">{legend.fullName}</span>
+                  </InfoRow>
                 )}
                 {legend.dateOfBirth && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Дата народження`}</dt>
-                    <dd data-testid="legend-dob">{legend.dateOfBirth}</dd>
-                  </div>
+                  <InfoRow label={t`Дата народження`}>
+                    <span data-testid="legend-dob">{formatDate(legend.dateOfBirth, locale)}</span>
+                  </InfoRow>
                 )}
                 {legend.address && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Адреса`}</dt>
-                    <dd data-testid="legend-address">{legend.address}</dd>
-                  </div>
+                  <InfoRow label={t`Адреса`}>
+                    <span data-testid="legend-address">{legend.address}</span>
+                  </InfoRow>
                 )}
                 {legend.presentedRole && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Посада для клієнта`}</dt>
-                    <dd data-testid="legend-presented-role">{legend.presentedRole}</dd>
-                  </div>
+                  <InfoRow label={t`Посада для клієнта`}>
+                    <span data-testid="legend-presented-role">{legend.presentedRole}</span>
+                  </InfoRow>
                 )}
                 {legend.presentedStack && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Стек для клієнта`}</dt>
-                    <dd data-testid="legend-presented-stack">{legend.presentedStack}</dd>
-                  </div>
+                  <InfoRow label={t`Стек для клієнта`}>
+                    <span data-testid="legend-presented-stack">{legend.presentedStack}</span>
+                  </InfoRow>
                 )}
                 {legend.backstory && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Бекстори`}</dt>
-                    <dd className="whitespace-pre-wrap" data-testid="legend-backstory">
+                  <InfoRow label={t`Бекстори`}>
+                    <span className="whitespace-pre-wrap" data-testid="legend-backstory">
                       {legend.backstory}
-                    </dd>
-                  </div>
+                    </span>
+                  </InfoRow>
                 )}
                 {legend.hobbies && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Хобі`}</dt>
-                    <dd data-testid="legend-hobbies">{legend.hobbies}</dd>
-                  </div>
+                  <InfoRow label={t`Хобі`}>
+                    <span data-testid="legend-hobbies">{legend.hobbies}</span>
+                  </InfoRow>
                 )}
                 {legend.notes && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs text-muted-foreground mb-0.5">{t`Примітки`}</dt>
-                    <dd className="whitespace-pre-wrap" data-testid="legend-notes">
+                  <InfoRow label={t`Примітки`}>
+                    <span className="whitespace-pre-wrap" data-testid="legend-notes">
                       {legend.notes}
-                    </dd>
-                  </div>
+                    </span>
+                  </InfoRow>
                 )}
               </dl>
 
               {/* Journal entries */}
               {legend.entries.length > 0 && (
-                <div className="pt-3 border-t border-border/30" data-testid="legend-entries">
-                  <p className="text-[10px] font-semibold text-muted-foreground/50 uppercase tracking-wider mb-2">
+                <div className="border-t border-border/60 pt-3" data-testid="legend-entries">
+                  <p className="mb-2 text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
                     {t`Журнал`}
                   </p>
                   <ol className="space-y-2">
@@ -259,11 +235,11 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
               {/* Add journal entry */}
               {!showEntryForm ? (
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   size="sm"
                   onClick={() => setShowEntryForm(true)}
                   data-testid="legend-add-entry-button"
-                  className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
+                  className="h-11 gap-1.5 text-[13px] lg:pointer-fine:h-8"
                 >
                   <Plus className="h-3 w-3" />
                   {t`Додати запис`}
@@ -293,7 +269,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                       {t`Зберегти запис`}
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
                       onClick={() => {
                         setShowEntryForm(false)
@@ -309,31 +285,30 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
               )}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </Section>
     )
   }
 
   // ── Edit form ─────────────────────────────────────────────────────────────
   return (
-    <Card data-testid="legend-section" className="border-border/40 col-span-full">
-      <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <BookOpen className="h-3.5 w-3.5" />
-          {t`Легенда`}
-        </CardTitle>
+    <Section
+      testId="legend-section"
+      title={t`Легенда`}
+      action={
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           onClick={handleCancel}
           data-testid="legend-cancel-button"
-          className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
+          className="h-11 gap-1.5 text-[13px] lg:pointer-fine:h-8"
         >
           <X className="h-3.5 w-3.5" />
           {t`Скасувати`}
         </Button>
-      </CardHeader>
-      <CardContent>
+      }
+    >
+      <div className="border-t border-border/60 py-2">
         {stale}
         <form
           onSubmit={(e) => {
@@ -510,7 +485,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </Section>
   )
 }

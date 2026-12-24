@@ -13,18 +13,7 @@
 import { forwardRef, useEffect, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { AnimatePresence, m } from 'motion/react'
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Loader2,
-  Pencil,
-  Plus,
-  Trash2,
-} from 'lucide-react'
+import { Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
 import { createCredentialSchema, type ProjectCredential } from '@crm/shared'
 import {
@@ -38,7 +27,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -49,6 +37,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Section } from '@/routes/_authenticated/projects/components/Section'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -124,27 +113,26 @@ export function ProjectCredentialsSection({
   }
 
   return (
-    <Card data-testid="credentials-section" className="border-border/40">
-      <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <KeyRound className="h-3.5 w-3.5" />
-          {t`Паролі проєкту`}
-        </CardTitle>
-        {showAddButton && !failed && (
+    <Section
+      testId="credentials-section"
+      title={t`Паролі проєкту`}
+      action={
+        showAddButton && !failed ? (
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             onClick={openAdd}
             data-testid="credentials-add-btn"
             title={t`Додати акаунт проєкту`}
-            className="h-11 text-[13px] gap-1.5 lg:pointer-fine:h-8 text-muted-foreground hover:text-foreground"
+            className="h-11 gap-1.5 text-[13px] lg:pointer-fine:h-8"
           >
             <Plus className="h-3 w-3" />
             {t`Додати`}
           </Button>
-        )}
-      </CardHeader>
-      <CardContent>
+        ) : null
+      }
+    >
+      <div className="border-t border-border/60 py-2">
         {credentials !== undefined && query.isError ? (
           <BlockFailure testId="credentials-stale" {...retry}>
             {t`Не вдалося оновити паролі. Показано завантажені раніше.`}
@@ -160,7 +148,7 @@ export function ProjectCredentialsSection({
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
         ) : credentials.length === 0 ? (
-          <p className="text-sm text-muted-foreground/60 italic">{t`Немає збережених паролів`}</p>
+          <p className="text-[15px] leading-5 text-muted-foreground">{t`Немає збережених паролів`}</p>
         ) : (
           <CredentialList
             credentials={credentials}
@@ -170,7 +158,7 @@ export function ProjectCredentialsSection({
             twoColumn={twoColumn}
           />
         )}
-      </CardContent>
+      </div>
 
       {/* Unmount CredentialDialog when closed so form state resets on every open.
           Security: plaintext never lingers between sessions (task-junior-ut-round3 §4). */}
@@ -182,7 +170,7 @@ export function ProjectCredentialsSection({
           onOpenChange={setDialogOpen}
         />
       )}
-    </Card>
+    </Section>
   )
 }
 
@@ -370,7 +358,7 @@ function CredentialRow({
                 href={credential.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 truncate max-w-[120px] sm:max-w-[180px] hover:text-foreground transition-colors"
+                className="relative inline-flex max-w-[120px] items-center gap-1 transition-colors after:absolute after:-inset-y-3.5 after:inset-x-0 hover:text-foreground sm:max-w-[180px]"
               >
                 <span className="truncate">{stripProtocol(credential.url)}</span>
                 <ExternalLink className="h-3 w-3 shrink-0" />
@@ -379,7 +367,7 @@ function CredentialRow({
           </div>
           {/* Static mask — NOT an input, never carries plaintext */}
           {!revealed && (
-            <p className="text-sm text-muted-foreground/50 tracking-widest font-mono mt-0.5">
+            <p className="text-sm text-muted-foreground tracking-widest font-mono mt-0.5">
               ••••••••
             </p>
           )}

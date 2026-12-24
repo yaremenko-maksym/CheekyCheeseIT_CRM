@@ -226,8 +226,8 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'testid:user-dialog-bank-iban': 'BANK_ID',
   'testid:user-dialog-bank-rnokpp': 'INTEGER_TEXT',
 
-  // ---- routes/_authenticated/legend.tsx (default persona template — fictional) ----
-  'app/routes/_authenticated/legend.tsx#id:persona-fullName': 'PERSON_NAME_NO_AUTOFILL',
+  // ---- components/my-project/LegendForms.tsx (default persona template — fictional) ----
+  'app/components/my-project/LegendForms.tsx#name:fullName': 'PERSON_NAME_NO_AUTOFILL',
 
   // ---- search boxes (toolbar filters across list pages) ----
   'testid:projects-search-input': 'SEARCH',
@@ -433,16 +433,16 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'app/components/users/user-dialog/PaymentRequisitesSection.tsx#6':
     "bankUahBankName (no testid on this occurrence) — same free-text bank-name field as RequisitesEditForm's bankName, admin-create-user variant.",
 
-  // ---- routes/_authenticated/legend.tsx (default persona template) ----
-  'app/routes/_authenticated/legend.tsx#id:persona-address':
+  // ---- components/my-project/LegendForms.tsx (default persona template) ----
+  'app/components/my-project/LegendForms.tsx#name:address':
     "Fictional default-template address — same reasoning as ProjectLegendSection's legend-input-address (prose, not a wallet address).",
-  'app/routes/_authenticated/legend.tsx#id:persona-hobbies':
+  'app/components/my-project/LegendForms.tsx#name:hobbies':
     'Fictional default-template hobbies — free text.',
-  'app/routes/_authenticated/legend.tsx#id:cover-role':
+  'app/components/my-project/LegendForms.tsx#name:presentedRole':
     'Fictional default-template presented job title — free text.',
-  'app/routes/_authenticated/legend.tsx#id:cover-stack':
+  'app/components/my-project/LegendForms.tsx#name:presentedStack':
     'Fictional default-template presented tech stack — free text.',
-  'app/routes/_authenticated/legend.tsx#id:cover-backstory':
+  'app/components/my-project/LegendForms.tsx#name:backstory':
     'Fictional default-template backstory prose — free text.',
   'testid:legend-entry-textarea':
     "Free-text journal entry field on the default persona template page — same as ProjectLegendSection's legend-entry-input.",

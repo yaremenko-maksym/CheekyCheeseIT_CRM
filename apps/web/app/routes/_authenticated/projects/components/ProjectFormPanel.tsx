@@ -24,9 +24,9 @@ const FIELDS =
 
 /** From here the create form stands beside the list instead of over it (spec §3.3). */
 export const DOCK_QUERY = '(min-width: 1440px)'
-/** The docked form takes 480 px at the window's edge; a wide window has part of it free already. */
+/** The docked form takes 480 px at the window's edge, and 24 px stay free before it; a wide window has part of it free already. */
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-export const DOCK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
+export const DOCK_ROOM = 'min-[90rem]:pr-[max(24px,calc(504px-max(0px,(100vw-1400px)/2)))]'
 // Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
 const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'
 

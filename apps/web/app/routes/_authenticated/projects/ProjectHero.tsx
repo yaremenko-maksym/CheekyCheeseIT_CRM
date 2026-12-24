@@ -136,7 +136,7 @@ export function ProjectHero({
         externalUrl={project.logoExternalUrl}
         companyName={project.companyName}
         fallback={getInitialsBySpaceSplit(project.companyName)}
-        avatarClassName="size-14 shrink-0 rounded-[14px]"
+        avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 className="text-[22px] font-bold leading-7 wrap-anywhere">{project.companyName}</h1>

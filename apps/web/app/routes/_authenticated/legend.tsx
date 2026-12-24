@@ -112,7 +112,7 @@ function LegendContent({
         query={query}
         testId="legend"
         skeleton={
-          <div className="grid grid-cols-1 items-start gap-3 min-[1440px]:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
             <div className={COLUMN}>
               <Skeleton className="h-56 w-full rounded-xl" />
               <Skeleton className="h-56 w-full rounded-xl" />
@@ -124,7 +124,7 @@ function LegendContent({
         {(legend) => {
           const card = { legend, onOpen: query.refused ? undefined : onOpen(legend) }
           return (
-            <div className="grid grid-cols-1 items-start gap-3 min-[1440px]:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
               <div className={COLUMN}>
                 <PersonaCard {...card} />
                 <CoverCard {...card} />

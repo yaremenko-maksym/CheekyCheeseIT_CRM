@@ -45,7 +45,7 @@ function MyProject() {
               externalUrl={project.logoExternalUrl}
               companyName={project.companyName}
               fallback={getInitialsBySpaceSplit(project.companyName)}
-              avatarClassName="size-14 shrink-0 rounded-[14px]"
+              avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
             />
             <div className="min-w-0 flex-1 wrap-anywhere">
               <p className="text-[17px] font-medium leading-6">{project.name}</p>
@@ -54,7 +54,7 @@ function MyProject() {
               </p>
             </div>
           </header>
-          <div className="grid grid-cols-1 items-start gap-3 min-[1440px]:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
             <div className={COLUMN}>
               <ProjectFacts project={project} />
               <PersonaSenior projectId={project.id} />

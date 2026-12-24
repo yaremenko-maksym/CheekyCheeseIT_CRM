@@ -186,7 +186,14 @@ export function LegendEditForm({
         <>
           <Field label={<Trans>ПІБ</Trans>} error={noName ? t`Вкажіть ПІБ персони` : undefined}>
             {(props) => (
-              <Input {...field('fullName', props)} ref={nameRef} required autoComplete="off" />
+              <Input
+                {...field('fullName', props)}
+                name="fullName"
+                autoCapitalize="words"
+                ref={nameRef}
+                required
+                autoComplete="off"
+              />
             )}
           </Field>
           <Field label={<Trans>Дата народження</Trans>}>
@@ -195,22 +202,26 @@ export function LegendEditForm({
             )}
           </Field>
           <Field label={<Trans>Адреса</Trans>}>
-            {(props) => <Input {...field('address', props)} autoComplete="off" />}
+            {(props) => <Input {...field('address', props)} name="address" autoComplete="off" />}
           </Field>
           <Field label={<Trans>Хобі</Trans>}>
-            {(props) => <Input {...field('hobbies', props)} autoComplete="off" />}
+            {(props) => <Input {...field('hobbies', props)} name="hobbies" autoComplete="off" />}
           </Field>
         </>
       ) : (
         <>
           <Field label={<Trans>Посада для клієнта</Trans>}>
-            {(props) => <Input {...field('presentedRole', props)} autoComplete="off" />}
+            {(props) => (
+              <Input {...field('presentedRole', props)} name="presentedRole" autoComplete="off" />
+            )}
           </Field>
           <Field label={<Trans>Стек для клієнта</Trans>}>
-            {(props) => <Input {...field('presentedStack', props)} autoComplete="off" />}
+            {(props) => (
+              <Input {...field('presentedStack', props)} name="presentedStack" autoComplete="off" />
+            )}
           </Field>
           <Field label={<Trans>Бекстори</Trans>}>
-            {(props) => <Textarea {...field('backstory', props)} rows={8} />}
+            {(props) => <Textarea {...field('backstory', props)} name="backstory" rows={8} />}
           </Field>
         </>
       )}
