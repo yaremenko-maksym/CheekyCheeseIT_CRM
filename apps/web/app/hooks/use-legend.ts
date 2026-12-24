@@ -161,6 +161,8 @@ export function useUpsertLegend(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
+    // Another project is another write: the one on its way keeps its own answer.
+    mutationKey: [projectId],
     networkMode: 'always',
     mutationFn: (write: LegendWrite) => putLegend(projectId, write),
     onSuccess: () => {
@@ -181,6 +183,7 @@ export function useAddLegendEntry(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
+    mutationKey: [projectId],
     networkMode: 'always',
     mutationFn: async (data: AddLegendEntryDto) => {
       assertOnline()

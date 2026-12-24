@@ -580,7 +580,8 @@ function CredentialDialog({
           onSubmit={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            void form.handleSubmit()
+            // Enter in a field gets here past the disabled button.
+            if (!pending) void form.handleSubmit()
           }}
           className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
         >

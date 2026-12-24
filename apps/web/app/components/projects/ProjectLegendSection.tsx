@@ -339,7 +339,8 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
           onSubmit={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            void form.handleSubmit()
+            // Enter in a field gets here past the disabled button.
+            if (!upsert.isPending) void form.handleSubmit()
           }}
           className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
           data-testid="legend-form"

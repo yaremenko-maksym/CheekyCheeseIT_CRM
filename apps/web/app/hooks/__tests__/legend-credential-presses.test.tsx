@@ -3,7 +3,7 @@
  * log entry cannot be deleted, so a second one would stay for good), a password asked for offline is
  * not shown later, and a legend is read again right before it is written.
  */
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Legend, UpsertLegendDto } from '@crm/shared'
@@ -39,6 +39,16 @@ const LEGEND: Legend = {
   notes: null,
   entries: [],
   defaults: null,
+  createdAt: '2026-02-03T10:00:00.000Z',
+  updatedAt: '2026-02-03T10:00:00.000Z',
+}
+const CREDENTIAL = {
+  id: '33333333-3333-4333-8333-333333333333',
+  projectId: '22222222-2222-4222-8222-222222222222',
+  label: 'Mail',
+  login: 'demo',
+  url: null,
+  notes: null,
   createdAt: '2026-02-03T10:00:00.000Z',
   updatedAt: '2026-02-03T10:00:00.000Z',
 }
@@ -173,5 +183,81 @@ describe('a legend is read again right before it is written', () => {
     await save({ hobbies: 'Go' })
     expect(api.put).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(text)
+  })
+})
+
+describe('another project while the first one is on its way', () => {
+  it.each([
+    ['a log entry', useAddLegendEntry, { text: 'Asked' }, 'post', 'legend'],
+    ['the legend', useUpsertLegend, { values: { fullName: 'Kit' }, from: null }, 'put', 'legend'],
+    ['a new password', useCreateCredential, { label: 'M', password: 'x' }, 'post', 'credentials'],
+    [
+      'a changed password',
+      useUpdateCredential,
+      { id: 'c-1', data: { label: 'M' } },
+      'patch',
+      'credentials',
+    ],
+    ['a deleted password', useDeleteCredential, 'c-1', 'delete', 'credentials'],
+  ] as const)('%s goes out for both, each with its own message', async (_name, hook, vars, verb, part) => {
+    api.get.mockResolvedValue({ data: null })
+    const answers: ((value: unknown) => void)[] = []
+    api[verb].mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const client = new QueryClient()
+    const refreshed = vi.spyOn(client, 'invalidateQueries')
+    const { result, rerender } = renderHook(
+      ({ projectId }) => (hook as (id: string) => ReturnType<typeof useAddLegendEntry>)(projectId),
+      {
+        initialProps: { projectId: 'A' },
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>
+            <I18nTestProvider>{children}</I18nTestProvider>
+          </QueryClientProvider>
+        ),
+      },
+    )
+    act(() => result.current.mutate(vars as never))
+    await waitFor(() => expect(answers).toHaveLength(1))
+    rerender({ projectId: 'B' })
+    // The button of B is not held by the write of A.
+    expect(result.current.isPending).toBe(false)
+    act(() => result.current.mutate(vars as never))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    const urls = api[verb].mock.calls.map(([url]) => String(url))
+    expect(urls[0]).toContain('/projects/A/')
+    expect(urls[1]).toContain('/projects/B/')
+
+    const told = () => refreshed.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))
+    const answer = part === 'legend' ? LEGEND : CREDENTIAL
+    await act(async () => answers[0]!({ data: answer }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(told().every((key) => key?.includes('"A"') && !key.includes('"B"'))).toBe(true)
+    await act(async () => answers[1]!({ data: answer }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
+    expect(told().at(-1)).toContain('"B"')
+  })
+
+  it.each([
+    ['a shown password', useRevealCredential, 'c-1'],
+    ['a shown one of a user', useRevealUserCredential, 'c-1'],
+    ['a changed one of a user', useUpdateUserCredential, { id: 'c-1', data: { label: 'M' } }],
+  ] as const)('%s does not hold the button of the next one', async (_name, hook, vars) => {
+    const client = new QueryClient()
+    for (const verb of ['get', 'patch'] as const) api[verb].mockReturnValue(new Promise(() => {}))
+    const { result, rerender } = renderHook(
+      ({ id }) => (hook as unknown as (id: string) => ReturnType<typeof useDeleteCredential>)(id),
+      {
+        initialProps: { id: 'A' },
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>
+            <I18nTestProvider>{children}</I18nTestProvider>
+          </QueryClientProvider>
+        ),
+      },
+    )
+    act(() => result.current.mutate(vars as never))
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    rerender({ id: 'B' })
+    expect(result.current.isPending).toBe(false)
   })
 })

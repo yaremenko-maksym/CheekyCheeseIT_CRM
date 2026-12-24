@@ -53,10 +53,14 @@ export function useCredentials(projectId: string | undefined, enabled = true) {
   })
 }
 
+// Every write below has the project (or the user) in its `mutationKey`: when a mounted component goes
+// over to another one, the write on its way keeps its own answer and does not hold the new button.
+
 export function useCreateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
+    mutationKey: [projectId],
     networkMode: 'always',
     mutationFn: async (data: CreateCredentialDto) => {
       const dto = createCredentialSchema.parse(data)
@@ -81,6 +85,7 @@ export function useUpdateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
+    mutationKey: [projectId],
     networkMode: 'always',
     mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
@@ -105,6 +110,7 @@ export function useDeleteCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
+    mutationKey: [projectId],
     networkMode: 'always',
     mutationFn: async (id: string) => {
       assertOnline()
@@ -133,6 +139,7 @@ export function useDeleteCredential(projectId: string) {
  */
 export function useRevealCredential(projectId: string) {
   return useOneAtATime(useMutation<string, unknown, string>({
+    mutationKey: [projectId],
     networkMode: 'always',
     mutationFn: async (credentialId: string) => {
       assertOnline()
@@ -177,6 +184,7 @@ export function useUpdateUserCredential(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
+    mutationKey: [userId],
     networkMode: 'always',
     mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
@@ -199,6 +207,7 @@ export function useUpdateUserCredential(userId: string) {
 
 export function useRevealUserCredential(userId: string) {
   return useOneAtATime(useMutation<string, unknown, string>({
+    mutationKey: [userId],
     networkMode: 'always',
     mutationFn: async (credentialId: string) => {
       assertOnline()
