@@ -141,9 +141,20 @@ test.describe('User form: leaving the page', () => {
     await page.goBack().catch(() => {})
     await expect(card(page)).toBeVisible()
     // The router puts the address back once the question is answered.
-    await page.getByTestId('user-dialog-leave-safe').click()
+    let saves = 0
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') saves += 1
+    })
+    // The second tap of a double one lands on «Зберегти», in the same task: it saves nothing.
+    await page.evaluate(() => {
+      for (const id of ['user-dialog-leave-safe', 'user-dialog-submit'])
+        document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click()
+    })
     await expect(page).toHaveURL(/\/users/)
+    await expect(card(page)).toHaveCount(0)
     await expect(page.getByTestId('user-dialog-name')).toHaveValue('Junior Renamed')
+    await expect(page.getByTestId('user-dialog-submit')).not.toHaveAttribute('aria-busy')
+    expect(saves).toBe(0)
 
     let answer = () => {}
     const held = new Promise<void>((resolve) => (answer = resolve))

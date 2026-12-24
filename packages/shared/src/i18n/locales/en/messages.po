@@ -1850,7 +1850,7 @@ msgstr "Vacancy updated"
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Не вдалося порахувати наслідки архівації"
-msgstr "Couldn’t calculate the consequences of archiving"
+msgstr "Could not calculate the consequences of archiving"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptField.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
@@ -6160,7 +6160,7 @@ msgstr "Sources"
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Не вдалося завантажити PDF попереднього перегляду"
-msgstr "Couldn’t load the preview PDF"
+msgstr "Could not load the preview PDF"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -7505,7 +7505,7 @@ msgstr "The values in the form aren’t saved, and “Hide” discards them for 
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Не вдалося завантажити PDF"
-msgstr "Couldn’t load the PDF"
+msgstr "Could not load the PDF"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Конвертація валюти"
@@ -10303,7 +10303,7 @@ msgstr "Bookmark any page (Cmd+D), then open “Bookmarks” → “Edit Bookmar
 #: apps/web/app/hooks/use-archive.ts
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
-msgstr "Couldn’t archive. Try again"
+msgstr "Could not archive. Try again"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Листи, які отримує співробітник. У застосунку сповіщення приходять завжди"
@@ -11765,7 +11765,7 @@ msgstr "Began with an adapter version change"
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося відхилити. Спробуйте ще раз"
-msgstr "Couldn’t reject. Try again"
+msgstr "Could not reject. Try again"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Дані в контракті — ім’я, email і реквізити — задає адміністратор; якщо щось не так, напишіть йому"
@@ -12638,7 +12638,7 @@ msgstr "contains contact details"
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося підтвердити. Спробуйте ще раз"
-msgstr "Couldn’t confirm. Try again"
+msgstr "Could not confirm. Try again"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Причина обов’язкова і буде видна адміністратору."

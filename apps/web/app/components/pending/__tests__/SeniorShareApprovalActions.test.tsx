@@ -314,7 +314,7 @@ describe('SeniorShareApprovalActions — en', () => {
     render(<SeniorShareApprovalActions scope="user" id={ID} />)
     expect(screen.getByText('Confirm')).toBeInTheDocument()
     expect(screen.getByText('Reject')).toBeInTheDocument()
-    expect(screen.getByText('Couldn’t confirm. Try again')).toBeInTheDocument()
+    expect(screen.getByText('Could not confirm. Try again')).toBeInTheDocument()
     await userEvent.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
     expect(screen.getByText('Reject the share proposal')).toBeInTheDocument()
     expect(screen.getByText('Reason for rejection *')).toBeInTheDocument()
