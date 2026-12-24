@@ -10,6 +10,7 @@ import {
   jobQueueListResponseSchema,
   jobQueueUndoRequestSchema,
 } from '../../../../../packages/shared/src/schemas/job-sourcing'
+import { tailoredResumeRowSchema } from '../../../../../packages/shared/src/schemas/tailored-resume'
 import { MOCK_IDS, card, listItem, listResponse, mockJobQueue } from '../../../fixtures/job-queue'
 import { settled } from '../../../fixtures/settled'
 import { test, expect } from '../../fixtures'
@@ -45,7 +46,7 @@ async function serve(page: Page) {
     ),
   )
   await page.route(new RegExp(`${API_RE}/job-queue/${OPP}/tailored(\\?|$)`), (route) =>
-    route.fulfill({ json: [] }),
+    jsonValid(route, tailoredResumeRowSchema.array(), []),
   )
   const answer = (hidden: boolean, scope: 'TEAM' | 'STUDIO', version: number) => ({
     opportunityId: OPP,
