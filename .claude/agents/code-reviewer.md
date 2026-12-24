@@ -276,15 +276,15 @@ Each smell is read as _what it is_ → _how to fix_; check against the diff, not
 
 **MANDATORY** call `mcp__github__create_pull_request_review` — without it the review will not appear. Do not write the analysis into the chat, do not use `gh pr review` directly (only as a fallback via write-then-post).
 
-#### APPROVE
+#### COMMENT with Verdict: APPROVE
 
 ```json
 {
   "owner": "<repo-owner>",
   "repo": "<repo-name>",
   "pull_number": <PR_NUMBER>,
-  "event": "APPROVE",
-  "body": "Code Review: APPROVE\n\nThe code conforms to .clauderules. The architecture is correct, type safety is ensured. ESLint: 0 errors.\n\n[optional minor MED-confidence comments as suggestions]"
+  "event": "COMMENT",
+  "body": "Verdict: APPROVE\n\nThe code conforms to .clauderules. The architecture is correct, type safety is ensured. ESLint: 0 errors.\n\n[optional minor MED-confidence comments as suggestions]"
 }
 ```
 
@@ -337,7 +337,7 @@ echo "Body saved: $REVIEW_FILE"
 ```bash
 gh api repos/<owner>/<repo>/pulls/<N>/reviews \
   --method POST \
-  --field event=APPROVE \
+  --field event=COMMENT \
   --field body="$(cat $REVIEW_FILE | sed -n '/^## Review body/,$ p' | tail -n +2)"
 ```
 
