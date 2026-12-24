@@ -83,9 +83,10 @@ const mockUser: {
 }
 /** Optional-chaining safety net (`user?.impersonating`) — see the null-user test below. */
 let userIsNull = false
+const invalidate = vi.fn()
 
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: userIsNull ? null : mockUser }),
+  useAuth: () => ({ user: userIsNull ? null : mockUser, invalidate }),
 }))
 
 // Import AFTER vi.mock declarations so hoisting resolves correctly.
@@ -148,7 +149,10 @@ describe('SignContractStep', () => {
   it('T4a. fetches PDF from /onboarding/contract/pdf (not /contracts/preview-pdf)', () => {
     render(<SignContractStep />, { wrapper })
 
-    expect(api.get).toHaveBeenCalledWith('/onboarding/contract/pdf', { responseType: 'blob' })
+    expect(api.get).toHaveBeenCalledWith('/onboarding/contract/pdf', {
+      params: { userId: 'test-user-id' },
+      responseType: 'blob',
+    })
     expect(api.get).not.toHaveBeenCalledWith(
       expect.stringContaining('/contracts/preview-pdf'),
       expect.anything(),
@@ -250,11 +254,18 @@ describe('SignContractStep', () => {
       userIsNull = true
       const pageError = vi.fn((event: ErrorEvent) => event.preventDefault())
       window.addEventListener('error', pageError)
-      render(<SignContractStep />, { wrapper })
+      const client = new QueryClient()
+      render(
+        <QueryClientProvider client={client}>
+          <SignContractStep />
+        </QueryClientProvider>,
+        { wrapper },
+      )
       fireEvent.submit(screen.getByTestId('sign-contract-form'))
       window.removeEventListener('error', pageError)
       expect(pageError).not.toHaveBeenCalled()
-      expect(api.post).not.toHaveBeenCalled()
+      // The request leaves only after this tick, but its mutation is in the cache at once.
+      expect(client.getMutationCache().getAll()).toEqual([])
     })
 
     it('handles a null user without throwing (optional-chaining safety, backlog 212)', () => {
@@ -407,7 +418,12 @@ describe('SignContractStep', () => {
       await clickSign()
 
       await waitFor(() => expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(2))
-      expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', { textHash: 'hash-1' })
+      expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', {
+        textHash: 'hash-1',
+        userId: 'test-user-id',
+      })
+      // the changed text can carry another legal name
+      expect(invalidate).toHaveBeenCalledTimes(1)
       const notice = screen.getByRole('alert')
       expect(notice).toHaveTextContent(i18n._(API_ERROR_MESSAGES.CONTRACT_TEXT_CHANGED))
       expect(notice).toHaveFocus()
@@ -418,7 +434,10 @@ describe('SignContractStep', () => {
 
       await clickSign()
       await waitFor(() =>
-        expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', { textHash: 'hash-2' }),
+        expect(api.post).toHaveBeenLastCalledWith('/contracts/sign', {
+          textHash: 'hash-2',
+          userId: 'test-user-id',
+        }),
       )
     })
 
@@ -453,6 +472,7 @@ describe('SignContractStep', () => {
       await clickSign()
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося підписати контракт'))
+      expect(invalidate).not.toHaveBeenCalled()
       expect(screen.queryByTestId('contract-text-changed-alert')).not.toBeInTheDocument()
     })
   })

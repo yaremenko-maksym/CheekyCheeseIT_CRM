@@ -51,7 +51,12 @@ export class SignedContractsController {
     @CurrentUser() user: SessionUser,
     @Req() request: FastifyRequest,
   ) {
-    const { typedName, textHash, userId: openedByUserId } = signContractSchema.parse(body)
+    // Under impersonation the service refuses and audits, whatever the body holds.
+    const {
+      typedName,
+      textHash,
+      userId: openedByUserId,
+    } = signContractSchema.parse(user.impersonatorId ? {} : body)
     const ip = (request.ip as string | undefined) ?? null
     const userAgent = (request.headers['user-agent'] as string | undefined)?.slice(0, 1000) ?? null
 
