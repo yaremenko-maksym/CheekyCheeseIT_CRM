@@ -104,7 +104,12 @@ export function VacancySalaryFields({ form, errorOf, onFieldEdited }: VacancySal
         >
           {(field: AnyField) => (
             <FormField label={<Trans>Від</Trans>} {...errorProps(field)}>
-              <Input {...bind(field)} placeholder="3000" data-testid="vacancy-form-salary-min" />
+              <Input
+                {...bind(field)}
+                inputMode="decimal"
+                placeholder="3000"
+                data-testid="vacancy-form-salary-min"
+              />
             </FormField>
           )}
         </form.Field>
@@ -125,7 +130,12 @@ export function VacancySalaryFields({ form, errorOf, onFieldEdited }: VacancySal
         >
           {(field: AnyField) => (
             <FormField label={<Trans>До</Trans>} {...errorProps(field)}>
-              <Input {...bind(field)} placeholder="5000" data-testid="vacancy-form-salary-max" />
+              <Input
+                {...bind(field)}
+                inputMode="decimal"
+                placeholder="5000"
+                data-testid="vacancy-form-salary-max"
+              />
             </FormField>
           )}
         </form.Field>
