@@ -159,7 +159,16 @@ test.describe('Users: states of the archive confirm', () => {
       await page.getByTestId('archive-confirm-name-input').fill(HR.displayName)
       await page.getByTestId('archive-confirm-submit').click()
       await expect(page.getByTestId(state)).toBeVisible()
-      await onEveryWidth(page, state, page.getByRole('dialog').or(page.getByRole('alertdialog')))
+      const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'))
+      await onEveryWidth(page, state, dialog, async (width) => {
+        if (width < 1024) return
+        // The reason came above the name: the field still stands whole over the buttons.
+        const body = (await page.getByTestId('archive-body').boundingBox())!
+        const field = (await page.getByTestId('archive-confirm-name-input').boundingBox())!
+        expect(field.y + field.height, `the name at ${width}`).toBeLessThanOrEqual(
+          body.y + body.height,
+        )
+      })
     })
   }
 })

@@ -502,7 +502,7 @@ function ArchiveDialog({
           </CrmDialogHeader>
           {/* One height for every state: the impact arrives (or fails) without moving the buttons. A
             short window takes it from the body, never from the buttons. */}
-          <CrmDialogBody data-testid="archive-body" className="h-60 min-h-0 flex-initial pb-2">
+          <CrmDialogBody data-testid="archive-body" className="h-72 min-h-0 flex-initial pb-2">
             {body}
           </CrmDialogBody>
           {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}
