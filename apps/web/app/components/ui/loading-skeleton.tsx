@@ -8,7 +8,15 @@ export function LoadingSkeleton(props: ComponentProps<typeof Skeleton>) {
   return (
     <Skeleton
       role="status"
-      aria-label={t({ message: 'Завантаження', context: 'a page on its way' })}
+      aria-label={t(
+        // Stryker disable next-line ObjectLiteral: Lingui's macro must read this object as a literal at compile time
+        {
+          // Stryker disable next-line StringLiteral: Lingui's macro reads it at compile time; busy-button.test pins the name in both languages
+          message: 'Завантаження',
+          // Stryker disable next-line StringLiteral: Lingui's macro reads it at compile time; busy-button.test pins the name in both languages
+          context: 'a page on its way',
+        },
+      )}
       {...props}
     />
   )
