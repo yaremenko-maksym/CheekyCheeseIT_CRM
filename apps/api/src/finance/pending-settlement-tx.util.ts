@@ -81,6 +81,13 @@ export interface SettleObligationPlan {
 
 type ManagerReceiptRef = { receiptDocumentId: string | null; receiptExternalUrl: string | null }
 
+/** The note a closed share carries; the settle and the edit-cascade close write the same one. */
+export function settledObligationNote(isDrop: boolean, obligationId: string): string {
+  return isDrop
+    ? `Закриття зобов’язання дропа (${obligationId})`
+    : `Закриття зобов’язання сеньйора (${obligationId})`
+}
+
 /** The settle's PAY entry: the receipt it wrote, none when it kept the row's (SO-4; fix round 7). */
 export function settlePayAuditValues(
   plan: Pick<SettleObligationPlan, 'actor' | 'obligation' | 'managerReceipt' | 'managerScopeId'>,
@@ -358,9 +365,7 @@ export async function settleObligationInTx(
       // with `amount` on the drop branch, is at `accumulatedAmount` above.
       settledAmount: accumulatedAmount,
       settledCurrency: currency,
-      notes: isDropObligation
-        ? `Закриття зобов’язання дропа (${obligation.id})`
-        : `Закриття зобов’язання сеньйора (${obligation.id})`,
+      notes: settledObligationNote(isDropObligation, obligation.id),
       updatedAt: new Date(),
       // Income rows carry validation provenance; a PAYOUT_DROP is a payout,
       // not a validated income, so it leaves these untouched (mirrors the

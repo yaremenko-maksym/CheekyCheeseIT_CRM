@@ -131,8 +131,8 @@ export class TosService {
      * `user.impersonatorId ?? null`.
      */
     impersonatorId: string | null
-    /** #1730 QA-L-4: whose wizard sent this (`acceptTosSchema`); absent from an older client. */
-    openedByUserId?: string | undefined
+    /** #1730 QA-L-4: whose wizard sent this (`acceptTosSchema`); not read under impersonation. */
+    openedByUserId: string | undefined
   }) {
     if (impersonatorId) {
       return denyUnderImpersonation(this.db, {
@@ -143,7 +143,7 @@ export class TosService {
       })
     }
 
-    if (openedByUserId && openedByUserId.toLowerCase() !== userId) {
+    if (openedByUserId?.toLowerCase() !== userId) {
       throw apiError('TOS_ACCEPT_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
     }
 

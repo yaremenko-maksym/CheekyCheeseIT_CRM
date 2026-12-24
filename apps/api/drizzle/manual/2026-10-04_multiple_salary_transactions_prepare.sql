@@ -280,8 +280,19 @@ ON CONFLICT (receiver_id, salary_month) DO NOTHING;
 -- the new API image starts. PostgreSQL permits adding view columns at the end;
 -- ALTER TABLE ADD COLUMN appends the physical column, so existing view columns
 -- keep their names/order and salary_origin is appended safely.
-CREATE OR REPLACE VIEW non_deleted_transactions AS
-SELECT * FROM transactions WHERE deleted_at IS NULL;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  PERFORM set_config('lock_timeout', '2s', true);
+  IF EXISTS (SELECT column_name FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'transactions'
+             EXCEPT
+             SELECT column_name FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'non_deleted_transactions') THEN
+    CREATE OR REPLACE VIEW non_deleted_transactions AS
+    SELECT * FROM transactions WHERE deleted_at IS NULL;
+  END IF;
+END $$;
 
 -- VERIFY (read-only):
 --   SELECT column_name FROM information_schema.columns

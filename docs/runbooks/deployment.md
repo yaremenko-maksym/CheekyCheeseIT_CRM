@@ -1156,6 +1156,122 @@ channel.sh`, `KIND=backup`) — the private telemetry repository, or
   be older than a day. (From the owner's laptop this command will not work —
   the Backups token deliberately does not reach it, see §1.5.)
 
+### 8.2 Post-deploy smoke and restore drill
+
+**Post-deploy smoke** (`smoke` job in `deploy.yml`, script
+`scripts/devops/check-post-deploy-smoke.py`). It runs after a successful
+`deploy` job, from the GitHub runner, with no credentials. It checks the
+landing and CRM shell pages (200, HTML), `/api/health` (`ok`, reporting the
+deployed sha, polled for a few minutes), `/api/health/ready` (200 `ok`: the
+API reaches its database), a protected route without a cookie (401 with the
+JSON error envelope), and every same-origin asset the served `index.html`
+references (200 with a matching content type; an HTML body behind a `.js` URL
+or zero assets fails). A page whose redirects end on another scheme or host
+fails. One wall-clock limit (7 minutes) covers the whole run, retries
+included, so the job fails instead of timing out (a timed-out job ends
+`cancelled`; `deploy-alert.yml` alerts and names it `Post-deploy smoke (timed out)`).
+
+- **Red smoke** turns the Deploy run red, so `deploy-alert.yml` opens or
+  comments on the `deploy-broken` issue with the failed leg
+  `Post-deploy smoke`. There is **no automatic rollback**: the new image is
+  already live.
+- **What to do:** open the run. Each check prints `ok` or `FAIL <name>:
+<reason>` (never a body). `commit_mismatch` means the old container still
+  answers; `ready: http_503` means the API cannot reach its database;
+  `html_body` / `zero_assets` mean the web image or the proxy serves the SPA
+  fallback instead of assets; `cloudflare_challenge` means Cloudflare blocked
+  the runner, not a product fault; `deadline` means the whole run hit its
+  limit. Fix forward, or roll back (§9).
+- **Re-run only the smoke:** "Re-run failed jobs" on the Deploy run re-runs
+  the `smoke` job without redeploying. Do it only if that run is the newest
+  Deploy run and no deploy is in progress; otherwise start a fresh
+  `workflow_dispatch`. The re-run checks production against that run's image
+  tag, so after a newer deploy it reports a mismatch that is not a fault.
+
+**Restore drill** (`.github/workflows/restore-drill.yml`, script
+`scripts/devops/check-backup-restore.sh`). Monthly (05:13 UTC on the 2nd) and
+on `workflow_dispatch` from `main`. It runs on the VPS over SSH with the same
+`/etc/crm-backup.env` credentials as §8.1. It restores the newest backup into
+a throwaway Postgres container of the production image (no network, no
+published port, 1 GB / 1 CPU, its own volume, removed by exact name on every
+exit). It then checks that every table the deployed commit's Drizzle schema
+declares exists, and that the core tables are not empty. It never touches the
+production container, database, volume or compose project.
+
+- **`STATUS=ok`**: the run is green and closes the `restore-drill-red` issue.
+- **`STATUS=bad`**: the backup itself is broken. Reasons: `corrupt_archive`,
+  `dump_incomplete` (the dump lacks pg_dump's completion line),
+  `restore_failed` (with the SQLSTATE only), `tables_missing`, `core_empty`.
+  Treat it as "we may have no usable backup": take a fresh backup by hand (§8)
+  and re-run the drill.
+- **`STATUS=not_run`**: the drill proved nothing. Reasons include
+  `not_configured`, `docker_unavailable`, `image_missing`, `no_backup`,
+  `low_disk`, `low_memory`, `busy` (another drill holds the lock), `aws_failed`,
+  `timeout`, `restore_resource` (the host stopped the restore: SQLSTATE class
+  53, 57 or 58), `prep_failed`, `copy_failed`. Fix the cause and re-run:
+  `gh workflow run restore-drill.yml --ref main`.
+- **`schema_newer_than_backup`** (`not_run`): a declared table is missing, but
+  the backup is older than the deployed schema change. Re-run the drill after
+  the next nightly backup; if it still reports the table missing, it is `bad`.
+  The schema time is the merge, not the deploy: a `bad tables_missing` that
+  names only a table added since the last deploy before the backup is that
+  gap; it clears on the next nightly backup.
+- **First drill after this lands:** start it by hand (command above). If it
+  reports `core_empty` for a table that is legitimately empty in production,
+  remove that table from `DEFAULT_CORE_TABLES` in the script; do not ignore
+  the alert.
+- **Leftovers after a host reboot** (the reboot kills the drill and its
+  watchdog): the next drill removes its own leftovers older than the drill's
+  limit plus 10 minutes. To remove them by hand, list
+  `docker ps -a --filter name=^crm-restore-drill-` and
+  `docker volume ls --filter name=^crm-restore-drill-`, then remove each by
+  its exact name (`docker rm -f -v <name>`, `docker volume rm <name>`) and
+  delete `/var/tmp/crm-restore-drill.*`. Never prune.
+- Both `bad` and `not_run` turn the run red and open or comment on the
+  `restore-drill-red` issue. The issue body has the verdict and counts only,
+  never rows, keys or error text.
+
+**Nightly finance invariant check** (`.github/workflows/finance-invariants-nightly.yml`,
+script `scripts/devops/check-finance-invariants.sh`, queries
+`scripts/devops/finance-invariants.sql`). Nightly (04:47 UTC) and on
+`workflow_dispatch` from `main`. It runs the query file in one read-only
+transaction on the production database, as the built-in role
+`pg_read_all_data`, and rolls it back. Each query counts the rows that break
+one invariant the code guarantees. The run log prints one line,
+`finance invariants verdict: <verdict>`, and nothing else from the database.
+When the alert falls back to the public channel, only the verdict word is
+posted there.
+
+- **`ok`**: no violation among the judged rows. The cut-off and exclusions
+  written beside each query limit which rows are judged, so `ok` says nothing
+  about rows outside them. The run is green and closes the
+  `finance-invariants-red` issue.
+- **`violations`**: at least one invariant has rows that break it. The issue
+  (private alert channel) names the invariants and their row counts. The owner
+  acts: find the rows by hand with read-only queries, trace the code path that
+  wrote them, and fix it in a PR. Data that needs correcting is corrected by a
+  reviewed one-off change, never by editing production data from this job or
+  its workflow.
+- **`not_run`**: the check proved nothing (SSH failed, a timeout, the wrong
+  database or role, a table read under row level security, no rows in
+  `transactions`, missing or incomplete output, or the query file failed its static check). An
+  invariant over a table without rows judges nothing; an empty `payout_requests` table is a
+  legitimate state, so only `transactions` must hold rows; the `ok` detail then says that
+  payout_requests is empty and its invariants judged nothing. It is red, like `violations`. The
+  session that owns the red signal on `main` fixes the cause and re-runs:
+  `gh workflow run finance-invariants-nightly.yml --ref main`. The owner acts
+  only when the cause is a host or key change.
+- The host key fingerprint is pinned in several workflows, scripts and tests.
+  When the host key rotates, change it in every file that
+  `git grep -l '<current fingerprint>'` lists. The guard test
+  `test-check-finance-invariants.sh` fails while the check script and
+  `restore-drill.yml` differ.
+- An invariant is added or changed only together with its paired controls in
+  `scripts/devops/ci-finance-invariants-controls.sh` (a clean seed gives `ok`,
+  one seeded violation gives `violations` naming only it, and each exclusion
+  has a seed that only that exclusion keeps out); CI runs them on the head
+  schema.
+
 ---
 
 ## 9. Rollback

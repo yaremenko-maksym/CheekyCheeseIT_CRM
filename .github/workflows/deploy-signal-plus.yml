@@ -69,7 +69,7 @@ env:
 jobs:
   build-and-test:
     name: Build & test signal-plus image
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
@@ -231,7 +231,7 @@ jobs:
     # a pull_request event — only on push:main or a manual dispatch. A PR
     # cannot reach the VPS or any deploy secret through this workflow.
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     environment: production
     permissions:
       contents: read

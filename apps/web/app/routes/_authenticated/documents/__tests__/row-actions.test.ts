@@ -37,6 +37,8 @@ describe('getDocumentRowActions', () => {
   it('never deletes a contract made by the system', () => {
     const contract = doc({ category: 'CONTRACT', source: 'employee_contract' })
     expect(getDocumentRowActions(contract, viewer('ADMIN'))).toEqual({ ...NONE, download: true })
+    const deleted = { ...contract, deletedAt: '2026-11-18T00:00:00.000Z' }
+    expect(getDocumentRowActions(deleted, viewer('ADMIN'))).toEqual(NONE)
   })
   it('gives an ADMIN restore and permanent delete in the archive', () => {
     const deleted = doc({ deletedAt: '2026-11-18T00:00:00.000Z' })
@@ -46,5 +48,11 @@ describe('getDocumentRowActions', () => {
       hardDelete: true,
     })
     expect(getDocumentRowActions(deleted, viewer('SENIOR'))).toEqual(NONE)
+    for (const category of ['RECEIPT', 'INVOICE'] as const)
+      expect(getDocumentRowActions({ ...deleted, category }, viewer('ADMIN'))).toEqual({
+        ...NONE,
+        restore: true,
+        hardDelete: true,
+      })
   })
 })

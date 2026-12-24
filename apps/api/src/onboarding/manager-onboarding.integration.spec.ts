@@ -128,7 +128,9 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
   })
 
   it('the MANAGER accepts the ToS with no contract; the gated route then answers him', async () => {
-    const tos = await app.call(app.manager, 'POST', '/api/tos/accept')
+    const tos = await app.call(app.manager, 'POST', '/api/tos/accept', {
+      userId: app.manager.id,
+    })
     expect(tos.status).toBe(200)
     const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
     expect(status.body).toMatchObject({ requiresContract: false, requiresTos: false })
@@ -150,7 +152,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
         `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Onboarding spec JUNIOR', 'JUNIOR')`,
         [junior.id, junior.email],
       )
-      const tos = await app.call(junior, 'POST', '/api/tos/accept')
+      const tos = await app.call(junior, 'POST', '/api/tos/accept', { userId: junior.id })
       expect(tos.status).toBe(200)
       const res = await app.call(junior, 'GET', PROBE)
       expect(res.status).toBe(403)

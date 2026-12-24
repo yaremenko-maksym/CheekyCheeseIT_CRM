@@ -54,6 +54,13 @@ import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
 import { withoutManagerShare } from './profile-view.util'
 import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
+import {
+  adminCreateDropInput,
+  adminCreateUserInput,
+  hrCreateUserInput,
+  managerCreateDropInput,
+  managerCreateUserInput,
+} from './user-create-input.util'
 import { UsersService } from './users.service'
 import { TransactionsService } from '../finance/transactions.service'
 import type { User } from '../database/schema'
@@ -145,42 +152,7 @@ export class UsersController {
     if (dto.role === 'DROP') {
       throw apiError('DROP_CREATE_VIA_DEDICATED_ENDPOINT', HttpStatus.FORBIDDEN)
     }
-    return this.usersService.createUser({
-      email: dto.email,
-      personalEmail: dto.personalEmail ?? null,
-      displayName: dto.displayName,
-      role: dto.role,
-      telegram: dto.telegram ?? null,
-      phone: dto.phone ?? null,
-      avatarUrl: dto.avatarUrl ?? null,
-      techStack: dto.techStack ?? null,
-      technicalRoles: dto.technicalRoles,
-      ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
-      // Owner 2026-12-09: written in the same insert (no create-then-PATCH); ADMIN-only path.
-      ...(dto.managerSharePercent !== undefined && {
-        managerSharePercent: dto.managerSharePercent,
-      }),
-      monthlySalary: dto.monthlySalary ?? null,
-      ...(dto.salaryCurrency !== undefined && { salaryCurrency: dto.salaryCurrency }),
-      hrIds: dto.hrIds ?? [],
-      projectId: dto.projectId ?? null,
-      // `paymentMethod` is required by createUserSchema — always defined here.
-      paymentMethod: dto.paymentMethod,
-      walletUsdtErc20: dto.walletUsdtErc20 ?? null,
-      walletUsdtLabel: dto.walletUsdtLabel ?? null,
-      bankUahRecipient: dto.bankUahRecipient ?? null,
-      bankUahIban: dto.bankUahIban ?? null,
-      bankUahRnokpp: dto.bankUahRnokpp ?? null,
-      bankUahBankName: dto.bankUahBankName ?? null,
-      ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
-      ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
-      // A MANAGER may be created without a legal name (createUserSchema exempts him); the key is then left out.
-      ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
-      // task-i18n-stage2 (Task 3).
-      ...(dto.locale !== undefined && { locale: dto.locale }),
-      actorRole: currentUser.role,
-      actorId: currentUser.id,
-    })
+    return this.usersService.createUser(adminCreateUserInput(dto, currentUser))
   }
 
   /**
@@ -188,7 +160,7 @@ export class UsersController {
    * a rogue/compromised HR account must not be able to set its OWN wallet, a
    * 100% share, an inflated salary or a spoofed legalFullName on the account it
    * provisions. `hrCreateSeniorSchema` already strips those keys; they are
-   * ALSO forced to the server defaults here (defense-in-depth). Only
+   * ALSO forced to the server defaults in `hrCreateUserInput` (defense-in-depth). Only
    * `seniorSharePercent` (and `locale`, which has no finance/PII surface) is
    * HR-settable. SENIOR is the only role HR may create — checked on the raw
    * body first so a non-SENIOR attempt is a 403, not a schema 400.
@@ -203,44 +175,14 @@ export class UsersController {
       throw apiError('HR_MANAGER_ID_NEW_TEAM_ONLY', HttpStatus.BAD_REQUEST)
     }
     return this.usersService
-      .createUser({
-        email: dto.email,
-        // §4.4: the personal address (PII the invite flow emails) is ADMIN-only.
-        personalEmail: null,
-        displayName: dto.displayName,
-        role: dto.role,
-        telegram: dto.telegram ?? null,
-        phone: dto.phone ?? null,
-        avatarUrl: dto.avatarUrl ?? null,
-        techStack: dto.techStack ?? null,
-        technicalRoles: dto.technicalRoles,
-        ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
-        monthlySalary: null,
-        hrIds: dto.hrIds ?? [],
-        projectId: dto.projectId ?? null,
-        walletUsdtErc20: null,
-        walletUsdtLabel: null,
-        bankUahRecipient: null,
-        bankUahIban: null,
-        bankUahRnokpp: null,
-        bankUahBankName: null,
-        ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
-        ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
-        ...(dto.locale !== undefined && { locale: dto.locale }),
-        ...(dto.managerId !== undefined && { teamManagerId: dto.managerId }),
-        // MED-3 (security-review round 2): lets the service scope
-        // teamMode=JOIN_DROP_TEAM to a drop-team the HR actor actually
-        // belongs to (see UsersService.createUser's check).
-        actorRole: currentUser.role,
-        actorId: currentUser.id,
-      })
+      .createUser(hrCreateUserInput(dto, currentUser))
       .then(withoutManagerShare)
   }
 
   /**
    * MANAGER path of `POST /users` (manager-role plan PR 3, design §5). The role is checked on the
    * raw body first, so a role he may not create is a 403, not a schema 400. No payout requisites
-   * and no personal e-mail (`managerCreateUserSchema` strips them; nulled here too); the
+   * and no personal e-mail (`managerCreateUserSchema` strips them; `managerCreateUserInput` nulls them too); the
    * registration address he may set (owner 2026-12-01, SR-M-1). The service checks the drop team,
    * the enrolled HRs and the junior's project against his scope. He gets his profile-view projection.
    */
@@ -251,37 +193,7 @@ export class UsersController {
       throw apiError('MANAGER_CREATE_ROLE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     const dto = managerCreateUserSchema.parse(body)
-    const user = await this.usersService.createUser({
-      email: dto.email,
-      personalEmail: null,
-      displayName: dto.displayName,
-      role: dto.role,
-      telegram: dto.telegram ?? null,
-      phone: dto.phone ?? null,
-      avatarUrl: dto.avatarUrl ?? null,
-      techStack: dto.techStack ?? null,
-      technicalRoles: dto.technicalRoles,
-      ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
-      monthlySalary: dto.monthlySalary ?? null,
-      ...(dto.salaryCurrency !== undefined && { salaryCurrency: dto.salaryCurrency }),
-      hrIds: dto.hrIds ?? [],
-      projectId: dto.projectId ?? null,
-      walletUsdtErc20: null,
-      walletUsdtLabel: null,
-      bankUahRecipient: null,
-      bankUahIban: null,
-      bankUahRnokpp: null,
-      bankUahBankName: null,
-      ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
-      ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
-      ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
-      ...(dto.registrationAddress !== undefined && {
-        registrationAddress: dto.registrationAddress,
-      }),
-      ...(dto.locale !== undefined && { locale: dto.locale }),
-      actorRole: currentUser.role,
-      actorId: currentUser.id,
-    })
+    const user = await this.usersService.createUser(managerCreateUserInput(dto, currentUser))
     return this.managerView(currentUser, user.id)
   }
 
@@ -298,30 +210,7 @@ export class UsersController {
   async createDrop(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     if (currentUser.role === 'MANAGER') return this.createDropAsManager(currentUser, body)
     const dto = createDropSchema.parse(body)
-    return this.usersService.createDrop(
-      {
-        email: dto.email,
-        displayName: dto.displayName,
-        telegram: dto.telegram ?? null,
-        phone: dto.phone ?? null,
-        avatarUrl: dto.avatarUrl ?? null,
-        techStack: dto.techStack ?? null,
-        ...(dto.dropSharePercent !== undefined && { dropSharePercent: dto.dropSharePercent }),
-        paymentMethod: dto.paymentMethod,
-        walletUsdtErc20: dto.walletUsdtErc20 ?? null,
-        walletUsdtLabel: dto.walletUsdtLabel ?? null,
-        bankUahRecipient: dto.bankUahRecipient ?? null,
-        bankUahIban: dto.bankUahIban ?? null,
-        bankUahRnokpp: dto.bankUahRnokpp ?? null,
-        bankUahBankName: dto.bankUahBankName ?? null,
-        // Contract data — persist so the drop's MSA contract renders the legal
-        // ФИО / registration address the admin typed (previously dropped).
-        legalFullName: dto.legalFullName ?? null,
-        registrationAddress: dto.registrationAddress ?? null,
-        hrIds: dto.hrIds,
-      },
-      currentUser,
-    )
+    return this.usersService.createDrop(adminCreateDropInput(dto), currentUser)
   }
 
   /**
@@ -330,21 +219,7 @@ export class UsersController {
    */
   private async createDropAsManager(currentUser: SessionUser, body: unknown) {
     const dto = managerCreateDropSchema.parse(body)
-    const created = await this.usersService.createDrop(
-      {
-        email: dto.email,
-        displayName: dto.displayName,
-        telegram: dto.telegram ?? null,
-        phone: dto.phone ?? null,
-        avatarUrl: dto.avatarUrl ?? null,
-        techStack: dto.techStack ?? null,
-        ...(dto.dropSharePercent !== undefined && { dropSharePercent: dto.dropSharePercent }),
-        legalFullName: dto.legalFullName ?? null,
-        registrationAddress: dto.registrationAddress ?? null,
-        hrIds: dto.hrIds,
-      },
-      currentUser,
-    )
+    const created = await this.usersService.createDrop(managerCreateDropInput(dto), currentUser)
     return { ...created, user: await this.managerView(currentUser, created.user.id) }
   }
 

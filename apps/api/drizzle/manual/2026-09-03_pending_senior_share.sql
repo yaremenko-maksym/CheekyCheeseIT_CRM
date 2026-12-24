@@ -40,6 +40,9 @@
 -- re-run on every deploy, forever.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- -----------------------------------------------------------------------------
 -- 1. users.pending_senior_share_percent — proposed new BASE share %.
 -- -----------------------------------------------------------------------------

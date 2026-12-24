@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DETAIL_FETCH } from '../job-sourcing/ownership/dirty-work.store'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { TailoredHarness } from '../test/tailored-harness'
+import { TailoredResumesService } from './tailored-resumes.service'
 
 /**
  * Plan Task 11 Step 2: the run start and the reads over a real Postgres (see `TailoredHarness`).
@@ -233,6 +235,26 @@ describe.skipIf(!hasDatabaseUrl())('TailoredResumesService — real Postgres (Ta
     }
     expect((await h.call('GET', url, 'hrA')).status).toBe(200)
     expect(await flags()).toEqual([known, known])
+  })
+
+  it('a base verified again between the read of its text and the store keeps no old answer', async () => {
+    const at = '2026-12-04 10:00:00+00'
+    const found = [{ user_id: h.id('senB'), verified_at: at, latin: false }]
+    const store = (verifiedAt: string) =>
+      h
+        .sql(
+          `UPDATE senior_resumes SET verified_text_latin = NULL, verified_text_latin_at = NULL,
+                  verified_at = $2 WHERE user_id = $1`,
+          [h.id('senB'), verifiedAt],
+        )
+        .then(() => TailoredResumesService.prototype['storeTexts'](drizzle(h.admin), found))
+        .then(() =>
+          h.sql(`SELECT verified_text_latin AS latin FROM senior_resumes WHERE user_id = $1`, [
+            h.id('senB'),
+          ]),
+        )
+    expect((await store('2026-12-04 10:00:00.000001+00')).rows).toEqual([{ latin: null }])
+    expect((await store(at)).rows).toEqual([{ latin: false }])
   })
 
   it('GET pdf serves the previous PDF while a regenerate runs, and is the 404 when none exists', async () => {

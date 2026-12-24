@@ -33,7 +33,7 @@ const IMPERSONATION_EXPLANATION_ID = 'sign-contract-explain-impersonating'
 /** The wizard moves on by the status, see `confirmOnboardingStep`. */
 export function SignContractStep() {
   const { t, i18n } = useLingui()
-  const { user } = useAuth()
+  const { user, invalidate } = useAuth()
   const [confirmed, setConfirmed] = useState(false)
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [isLoadingPdf, setIsLoadingPdf] = useState(true)
@@ -43,6 +43,8 @@ export function SignContractStep() {
   // A new object each time: its identity alone restarts the PDF effect.
   const [pdfRequest, setPdfRequest] = useState({})
   const queryClient = useQueryClient()
+  /** Clicks faster than a render would each send the form; only a refusal opens it again. */
+  const sent = useRef(false)
 
   const legalNameMissing = !user?.legalFullName?.trim()
   const displayName = user?.legalFullName || user?.displayName || ''
@@ -64,7 +66,8 @@ export function SignContractStep() {
     setConfirmed(false)
 
     void api
-      .get('/onboarding/contract/pdf', { responseType: 'blob' })
+      // The API refuses when another account is signed in by now: never its contract beside this name.
+      .get('/onboarding/contract/pdf', { params: { userId: user.id }, responseType: 'blob' })
       .then((res) => {
         if (cancelled) return
         objectUrl = URL.createObjectURL(res.data as Blob)
@@ -75,17 +78,18 @@ export function SignContractStep() {
         if (cancelled) return
         setIsLoadingPdf(false)
         setPdfError(true)
+        invalidate()
       })
 
     return () => {
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [user, pdfRequest])
+  }, [user, pdfRequest, invalidate])
 
   const signMutation = useMutation<SignedContractDto, Error, string>({
-    mutationFn: async () => {
-      const res = await api.post<SignedContractDto>('/contracts/sign', { textHash })
+    mutationFn: async (userId) => {
+      const res = await api.post<SignedContractDto>('/contracts/sign', { textHash, userId })
       return res.data
     },
     onSuccess: async (data, userId) => {
@@ -93,6 +97,7 @@ export function SignContractStep() {
       await confirmOnboardingStep(queryClient, userId, { requiresContract: false })
     },
     onError: (err: unknown) => {
+      sent.current = false
       // task-i18n-stage4-task3: the server's refusal now carries a stable
       // `code` (see `apps/api/src/contracts/signed-contracts.service.ts`)
       // instead of English prose to substring-match — the old
@@ -108,6 +113,14 @@ export function SignContractStep() {
       if (code === 'CONTRACT_TEXT_CHANGED') {
         // The notice above the contract explains it and stays until the next attempt.
         setPdfRequest({})
+        // The name in the signature block can be what changed.
+        invalidate()
+        return
+      }
+      if (code === 'CONTRACT_SIGN_ACCOUNT_CHANGED') {
+        toast.error(getApiErrorMessage(err))
+        // The page still names the old account: ask who is signed in now.
+        invalidate()
         return
       }
       if (code === 'ADMIN_DOES_NOT_SIGN_CONTRACTS') {
@@ -126,7 +139,8 @@ export function SignContractStep() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!user) return
+    if (!user || sent.current) return
+    sent.current = true
     signMutation.mutate(user.id)
   }
 

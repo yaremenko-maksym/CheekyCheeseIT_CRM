@@ -203,6 +203,12 @@ const DEFAULTS: Partial<Record<Statement, Rows>> = {
 /** A statement's scripted answer; a function answers from the statement's bound parameters. */
 type Answer = Rows | Error | ((params: unknown[]) => Rows)
 
+/** Every scripted transaction. The fakes below refuse any other executor, as `db.execute` does. */
+const TRANSACTIONS = new WeakSet<object>()
+function inTransaction(db: unknown): void {
+  if (!TRANSACTIONS.has(db as object)) throw new Error('a statement ran outside the transaction')
+}
+
 function harness(
   answers: Partial<Record<Statement, Answer>> = {},
   scope: JobQueueScope = TEAM_SCOPE,
@@ -224,15 +230,22 @@ function harness(
     return { rows: answer }
   })
   const tx = { execute }
+  TRANSACTIONS.add(tx)
+  vi.mocked(lockSeniorRow).mockImplementation(async (db) => inTransaction(db))
+  // A lock or a write on the plain connection is outside the transaction and protects nothing.
+  const outside = async () => inTransaction(undefined)
   const transaction = vi.fn(async (body: (t: typeof tx) => Promise<unknown>) => body(tx))
   const scopes = {
-    resolve: vi.fn(async (_u?: unknown, _t?: unknown, _d?: unknown) => scope),
+    resolve: vi.fn(async (_u?: unknown, _t?: unknown, d?: unknown) => {
+      inTransaction(d)
+      return scope
+    }),
     // single-team fake: the union entry points answer exactly what `resolve` answers
     resolveView: vi.fn((u?: unknown, t?: unknown, d?: unknown) => scopes.resolve(u, t, d)),
     resolveWrite: vi.fn((u?: unknown, t?: unknown, d?: unknown, _pick?: unknown) =>
       scopes.resolve(u, t, d),
     ),
-    assertVisible: vi.fn(async () => undefined),
+    assertVisible: vi.fn(async (_s?: unknown, _o?: unknown, d?: unknown) => inTransaction(d)),
     policy: vi.fn(<T>(fn: () => Promise<T>) => fn()),
     liveVersions: vi.fn(async (): Promise<LiveSeniorVersion[]> => []),
     // the triage policy version the grant bodies below were read under (backlog 425)
@@ -242,7 +255,7 @@ function harness(
     lockLiveTeam: JobQueueScopeService.prototype.lockLiveTeam,
   }
   const svc = new JobQueueActionsService(
-    { db: { transaction, execute } } as unknown as DatabaseService,
+    { db: { transaction, execute: outside } } as unknown as DatabaseService,
     scopes as unknown as JobQueueScopeService,
   )
   const param = (statement: Statement): unknown[] =>
@@ -697,11 +710,12 @@ describe('submit — an existing row (owner decision A3)', () => {
     await h.svc.submit(HR, OPP, submitBody({ expectedVersion: 2 }))
     const reopen = h.calls.find((c) => PATTERNS.reopen.test(c.text))?.text
     for (const clause of [
+      "SET state = 'TAKEN', assignee_id = $1::uuid,",
       'released_at = NULL',
       'released_by = NULL',
       'release_reason = NULL',
       'version = version + 1',
-      "state = 'RELEASED'",
+      "WHERE id = $2::uuid AND version = $3 AND state = 'RELEASED'",
     ]) {
       expect(reopen).toContain(clause)
     }
@@ -1119,6 +1133,8 @@ describe('dismiss', () => {
     ])
     expect(h.param('dismissInsert')).toEqual([OPP, 'TEAM', TEAM_A, 'SPAM', HR_ID])
     expect(h.param('dismissal')).toEqual([OPP, 'TEAM', TEAM_A])
+    const existing = h.calls.find((c) => PATTERNS.dismissal.test(c.text))?.text
+    expect(existing).toContain('WHERE opportunity_id = $1::uuid AND scope_kind = $2')
     const logged = h.param('log')
     expect(logged.slice(0, 8)).toEqual(['DISMISSED', OPP, HR_ID, 'TEAM', TEAM_A, 0, 1, KEY])
     expect(JSON.parse(logged[8] as string)).toEqual({ fp: FP, dismissReason: 'SPAM' })
@@ -1461,6 +1477,10 @@ async function expectElapsed(promise: Promise<unknown>, expiresAt: string): Prom
   ])
 }
 
+/** The text of a statement as sent, whitespace collapsed. */
+const sent = (h: ReturnType<typeof harness>, statement: Statement): string | undefined =>
+  h.calls.find((c) => PATTERNS[statement].test(c.text))?.text.replace(/\s+/g, ' ')
+
 /** `grantRow` as executed, whitespace collapsed: the exact column list, no lock clause. */
 const GRANT_READ =
   'SELECT id, opportunity_id, team_id, assigned_by, evidence, policy_version, ' +
@@ -1535,6 +1555,10 @@ describe('grantTeamTriage (r5 Task 6.4b)', () => {
     expect(h.scopes.resolve).toHaveBeenCalledWith(ADMIN, undefined, h.tx)
     expect(h.param('team')).toEqual([TEAM_B])
     expect(h.param('grantUpsert')).toEqual([OPP, TEAM_B, ADMIN_ID, 'Fits the team', 2, 4, T2])
+    // A second grant renews the same row in full and raises its version.
+    expect(sent(h, 'grantUpsert')).toContain(
+      'ON CONFLICT (opportunity_id, team_id) DO UPDATE SET assigned_by = EXCLUDED.assigned_by, evidence = EXCLUDED.evidence, policy_version = EXCLUDED.policy_version, opportunity_revision = EXCLUDED.opportunity_revision, expires_at = EXCLUDED.expires_at, revoked_at = NULL, grant_version = job_opportunity_team_triage.grant_version + 1',
+    )
     expect(h.param('triageLog')).toEqual([
       'TRIAGE_GRANTED',
       OPP,
@@ -1726,6 +1750,9 @@ describe('revokeTeamTriage (r5 Task 6.4b)', () => {
       'invalidate',
     ])
     expect(h.param('grantRevoke')).toEqual(['No longer relevant', OPP, TEAM_B, 1])
+    expect(sent(h, 'grantRevoke')).toContain(
+      'WHERE opportunity_id = $2::uuid AND team_id = $3::uuid AND grant_version = $4 AND revoked_at IS NULL',
+    )
     expect(h.param('triageLog')).toEqual([
       'TRIAGE_REVOKED',
       OPP,
@@ -1837,6 +1864,7 @@ describe('subscribeTeamTriage (r5 Task 6.4b)', () => {
     ])
     expect(h.param('advisoryLock')).toEqual([0x74726961, `${TEAM_B}:SOFTWARE`])
     expect(h.param('subDuplicate')).toEqual([TEAM_B, 'SOFTWARE', SORTED, SORTED])
+    expect(sent(h, 'subDuplicate')).toContain('WHERE team_id = $1::uuid AND role_family = $2 AND')
     expect(h.param('subInsert')).toEqual([
       TEAM_B,
       'SOFTWARE',
@@ -2044,6 +2072,7 @@ describe('unsubscribeTeamTriage (r5 Task 6.4b)', () => {
     ])
     expect(h.param('subLock')).toEqual([SUB_ID])
     expect(h.param('subRevoke')).toEqual([ADMIN_ID, 'Team reshaped', SUB_ID, 1])
+    expect(sent(h, 'subRevoke')).toContain('WHERE id = $3::uuid AND revoked_at IS NULL AND')
     expect(h.param('triageLog')).toEqual([
       'TRIAGE_UNSUBSCRIBED',
       null,
@@ -2705,14 +2734,21 @@ describe('a write from an HR union names one team (task-hr-queue-all-teams)', ()
     const h = harness(answers)
     const scopes = Object.assign(h.scopes, {
       firstWhere: JobQueueScopeService.prototype.firstWhere,
-      isVisible: vi.fn(async (team: TeamScope) => visible.includes(team.teamId)),
+      isVisible: vi.fn(async (team: TeamScope, _o?: unknown, d?: unknown) => {
+        inTransaction(d)
+        return visible.includes(team.teamId)
+      }),
       // the team the card shows the dismissal of: the second here, so it is not the default
-      dismissalOwner: vi.fn(async (teams: readonly TeamScope[]) => teams[1] as TeamScope),
+      dismissalOwner: vi.fn(async (teams: readonly TeamScope[], _o?: unknown, d?: unknown) => {
+        inTransaction(d)
+        return teams[1] as TeamScope
+      }),
     })
     // As the real `resolveWrite` does for an HR's union: the write's own `pick` names the team.
-    scopes.resolveWrite.mockImplementation(async (_u, _t, _d, pick) =>
-      (pick as (teams: readonly TeamScope[]) => Promise<TeamScope>)([teamA, TEAM_B_SCOPE]),
-    )
+    scopes.resolveWrite.mockImplementation(async (_u, _t, d, pick) => {
+      inTransaction(d)
+      return (pick as (teams: readonly TeamScope[]) => Promise<TeamScope>)([teamA, TEAM_B_SCOPE])
+    })
     return { ...h, scopes }
   }
   const onTeamB = { team: [{ id: TEAM_B }], senior: [{ team_id: TEAM_B }] }

@@ -205,10 +205,12 @@ action. Split recovery exists only inside the resolver (`revokedPairs`); reopen 
   (Himalayas, Jobicy), else `NONE_RECORDED`; `checkAttribution` checks fixtures. Whether the UI renders the
   attribution is **not verified** — check before a `LINK_BACK_REQUIRED` source is enabled.
 - **Credentials** (human-only item 9): `JOOBLE_API_KEY`, `RAPIDAPI_KEY` (JSearch), `THEIRSTACK_API_KEY`,
-  `REED_API_KEY`; read only by `quota-credentials.ts`; not written by `deploy.yml`. One real request per key with
-  `scripts/devops/check-job-source-credentials.sh <jooble|adzuna|careerjet|rapidapi>` — it covers only those four;
-  `THEIRSTACK_API_KEY`, `REED_API_KEY` and the worker's model keys have **no** check script yet. RapidAPI has a hard
-  cap of 200 requests a month: run the check once per rotation, never in a loop.
+  `REED_API_KEY`; read only by `quota-credentials.ts`; not written by `deploy.yml`. Checked by the provider canary
+  through the production adapters (`docs/runbooks/provider-canary.md`): daily for the 50/day sources, weekly for
+  JSearch (hard cap of 200 requests a month) and TheirStack (billed per record). After a rotation, run the matching
+  workflow once through `workflow_dispatch`, never in a loop. `scripts/devops/check-job-source-credentials.sh` stays
+  only as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`).
+  The worker's `GEMINI_API_KEY` and `GROQ_API_KEY` have **no** check.
 - **Dice:** `DICE_HTML` is blocked like every HTML type; its denied route stays off — no adapter will be written for it.
 - **HTML listings use conditional GET** (U6b, same as JSON): a fresh one-page listing stores the validators of its
   first request; the next run sends `If-None-Match` / `If-Modified-Since`, and a `304` ends it `SUCCEEDED` with nothing
@@ -234,8 +236,13 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   (`manual-staged/2026-11-02_job_sources_inventory_uniqueness.sql`) — **absent in production** (§13.3).
 - **Retention:** legacy postings 60 days, or 90 while `VACANCY_RETENTION_ENABLED` is `false`
   (`purgeStalePostings`, after the 05:00 DOU run). Queue actions: two years,
-  deleted at expiry (`JobQueueActionRetentionCronService`, daily). New-store cleanup is disabled
-  (`NEW_STORE_CLEANUP_DISABLED`) until the owner freezes durations from MP-07.
+  deleted at expiry (`JobQueueActionRetentionCronService`, daily). New store: on by default
+  (`VacancyRetentionCronService`, daily at 04:43; `VACANCY_RETENTION_ENABLED` unset means on, and
+  production leaves it unset, read 2026-12-23). It removes
+  sourced opportunities over 60 days old (publication date, else first seen) and those `CLOSED` or `EXPIRED`;
+  one with logged queue actions or a tailored resume is emptied, not deleted. `false` stops the sweep.
+  The same run purges closed tick cycles after 30 days, whatever the switch says, and unclaimed availability
+  work after 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off.
 - **Generations** (immutable browsing snapshots): `GENERATION_POLICY` ttl 15 min, 5000 entries; purge flag
   `JOB_QUEUE_GENERATION_PURGE_ENABLED`. The cursor is signed with `SESSION_SECRET`; without it the queue answers 503
   `JOB_QUEUE_POLICY_UNAVAILABLE`. A stale generation answers `JOB_QUEUE_REFRESH_REQUIRED`: the client reloads.
@@ -422,8 +429,8 @@ log.
 
 - **Restoration:** restore a production backup into a scratch database, start the API against it, open
   `/admin/sources` and `/job-queue` as ADMIN; both load without a database error.
-- **Cleanup:** `NEW_STORE_CLEANUP_DISABLED` is a code constant (`retention.ts`), not an env key: in a scratch build only,
-  pass a policy with `newStoreCleanupEnabled: true`, run the retention crons by hand and
+- **Cleanup:** the new-store cleanup is on unless `VACANCY_RETENTION_ENABLED` is `false`: on a scratch database only,
+  run the retention crons by hand and
   compare row counts before and after; queue actions younger than two years are untouched.
 - **Claim conflict:** two HR sessions take the same opportunity; the second gets `JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED`
   or `JOB_QUEUE_VERSION_CONFLICT`, and `job_queue_actions` holds exactly one `TAKEN` row.

@@ -97,7 +97,7 @@ jobs:
   # ── Hourly: new/regressed prod errors → issues in the private repo ───────
   errors-digest:
     name: Errors digest (hourly)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'errors' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 * * * *')
@@ -258,7 +258,7 @@ jobs:
   # shape (markdown tables, not per-error issues).
   weekly-ux:
     name: Weekly UX digest
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'weekly-ux' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
@@ -373,7 +373,7 @@ jobs:
   # sharing that cron with weekly-ux is safe).
   csp:
     name: CSP violations digest (weekly)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     if: >-
       (github.event_name == 'workflow_dispatch' && (inputs.job == 'csp' || inputs.job == 'both')) ||
       (github.event_name == 'schedule' && github.event.schedule == '0 7 * * 1')
@@ -596,7 +596,7 @@ jobs:
   # the PAT, like every other job here.
   mutation-weekly:
     name: Weekly mutation digest
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     permissions:
       contents: read
       actions: read

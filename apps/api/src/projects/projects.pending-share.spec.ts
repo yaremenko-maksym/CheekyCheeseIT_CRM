@@ -69,7 +69,7 @@ interface ProjectRow {
   archivedAt: Date | null
   createdAt: Date
   updatedAt: Date
-  senior: { id: string; displayName: string; seniorSharePercent: number } | null
+  senior: { id: string; displayName: string; seniorSharePercent: number; role?: string } | null
   members: unknown[]
 }
 
@@ -470,7 +470,8 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
       subjectId: 'proj-1',
       approverUserId: 'senior-1',
       proposedPercent: 30,
-      previousPercent: null,
+      // The current percent that applies: no project override, so the senior's own 26.
+      previousPercent: 26,
       // S5 H1 (item 193): effective-after-approval for the project override 30 —
       // PROJECT level wins over TEAM/default, so it equals the requested value.
       effectiveAfterApproval: { value: 30, source: 'PROJECT' },
@@ -521,6 +522,7 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
       h.txHandle,
       expect.objectContaining({
         proposedPercent: null,
+        previousPercent: 55,
         effectiveAfterApproval: { value: 33, source: 'TEAM' },
       }),
     )
@@ -539,6 +541,55 @@ describe('ProjectsService — notification seam (position 6 hand-off)', () => {
     expect(spy).toHaveBeenCalledWith(
       h.txHandle,
       expect.objectContaining({ effectiveAfterApproval: { value: 26, source: 'USER_DEFAULT' } }),
+    )
+  })
+
+  it.each([
+    [20, 32],
+    [20, null],
+  ])(
+    'an ADMIN senior is owed no cut: override %j → %j is announced as 0 before and after',
+    async (active, requested) => {
+      const h = buildHarness({
+        senior: {
+          id: 'senior-1',
+          displayName: 'Senior One',
+          seniorSharePercent: 26,
+          role: 'ADMIN',
+        },
+        seniorSharePercentOverride: active,
+        pendingSeniorSharePercentOverride: null,
+      })
+      const { shareChange } = h.service as unknown as {
+        shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+      }
+      const spy = vi.spyOn(shareChange, 'notifyPendingSeniorShareProposed')
+      await h.service.update('proj-1', { seniorSharePercentOverride: requested }, adminUser)
+      expect(spy).toHaveBeenCalledWith(
+        h.txHandle,
+        expect.objectContaining({
+          previousPercent: 0,
+          effectiveAfterApproval: { value: 0, source: null },
+        }),
+      )
+    },
+  )
+
+  it('a failed load of the team overrides: the stored override is announced, no percent after', async () => {
+    const h = buildHarness({
+      seniorSharePercentOverride: 55,
+      pendingSeniorSharePercentOverride: null,
+    })
+    const { read, shareChange } = h.service as unknown as {
+      read: { loadTeamOverridesBySenior: () => Promise<unknown> }
+      shareChange: { notifyPendingSeniorShareProposed: (tx: unknown, i: unknown) => void }
+    }
+    vi.spyOn(read, 'loadTeamOverridesBySenior').mockResolvedValue(null)
+    const spy = vi.spyOn(shareChange, 'notifyPendingSeniorShareProposed')
+    await h.service.update('proj-1', { seniorSharePercentOverride: 30 }, adminUser)
+    expect(spy).toHaveBeenCalledWith(
+      h.txHandle,
+      expect.objectContaining({ previousPercent: 55, effectiveAfterApproval: undefined }),
     )
   })
 

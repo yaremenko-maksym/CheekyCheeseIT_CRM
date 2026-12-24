@@ -31,6 +31,7 @@ import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
   MAKSYM_ID,
+  acceptTosViaAPI,
   loginViaApi,
   createSeniorProjectViaAPI,
   createSeniorIncomeViaAPI,
@@ -212,7 +213,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
 
       // A MANAGER's onboarding is the ToS only (owner 2026-12-09).
       await loginViaApi(page, managerEmail)
-      const tos = await page.request.post(`${REAL_API}/tos/accept`)
+      const tos = await acceptTosViaAPI(page)
       expect(tos.status(), 'POST /tos/accept').toBeLessThan(400)
 
       // No search filter needed: the API scopes a MANAGER's list to his own snapshot, and this

@@ -129,11 +129,26 @@ export const signContractSchema = z
     typedName: z.string().max(200).optional(),
     /** `CONTRACT_TEXT_HASH_HEADER` of the preview the signer read; `sign` refuses any other text. */
     textHash: z.string().max(64).optional(),
+    /**
+     * The account the wizard was opened for (see `acceptTosSchema`): two accounts can have the same
+     * contract text, so the hash alone does not tell them apart.
+     * shortcut: optional for tabs opened before the web client sent it, then make it required.
+     */
+    userId: z.string().uuid().optional(),
   })
   .strict()
 
 /** Response header of GET /onboarding/contract/pdf: identifies the exact text in that PDF. */
 export const CONTRACT_TEXT_HASH_HEADER = 'x-contract-text-hash'
+
+/**
+ * `GET /onboarding/contract/pdf`: whose contract the page expects. The check runs only when the
+ * client sends the id, as the web client does; strict, so a misspelt name does not switch it off.
+ * shortcut: optional for tabs opened before that client went live, then make it required.
+ */
+export const contractPreviewQuerySchema = z
+  .object({ userId: z.string().uuid().optional() })
+  .strict()
 
 export type ContractTargetRole = z.infer<typeof contractTargetRoleSchema>
 export type ContractTemplateDto = z.infer<typeof contractTemplateSchema>

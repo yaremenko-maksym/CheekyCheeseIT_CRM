@@ -14,8 +14,8 @@
 # every PR run is a flake generator regardless (their outage/rate-limit is
 # not this repo's CI's business) and this repo's own DevOps rule is "no
 # unnecessary recurring CI calls to anything metered" (see
-# .github/workflows/verify-job-source-credentials.yml's header — the guard
-# it backs is workflow_dispatch-only for the identical reason).
+# the retired verify-job-source-credentials.yml's header — the guard it
+# backed was workflow_dispatch-only for the identical reason).
 #
 # `curl` is replaced by a PATH shim (same technique as
 # test-check-cloudflare-ips-freshness.sh) that recognizes the four real

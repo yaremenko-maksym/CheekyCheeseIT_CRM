@@ -10,7 +10,7 @@ export interface DocumentRowActions {
 /**
  * What the viewer may do with a document; the row menu and the preview read the same answer.
  * Receipts and invoices leave only with their transaction. A contract made by the system
- * (`employee_contract`) is not a stored document, so the delete endpoint has nothing to delete.
+ * (`employee_contract`) is not a stored document, so delete, restore and permanent delete would always answer 404.
  */
 export function getDocumentRowActions(
   doc: Document,
@@ -18,15 +18,16 @@ export function getDocumentRowActions(
 ): DocumentRowActions {
   const isAdmin = viewer.role === 'ADMIN'
   const deleted = doc.deletedAt !== null
+  const stored = doc.source !== 'employee_contract'
   const deletable =
+    stored &&
     doc.category !== 'RECEIPT' &&
     doc.category !== 'INVOICE' &&
-    doc.source !== 'employee_contract' &&
     (isAdmin || doc.ownerId === viewer.id)
   return {
     download: !deleted,
     remove: !deleted && deletable,
-    restore: deleted && isAdmin,
-    hardDelete: deleted && isAdmin,
+    restore: deleted && isAdmin && stored,
+    hardDelete: deleted && isAdmin && stored,
   }
 }
