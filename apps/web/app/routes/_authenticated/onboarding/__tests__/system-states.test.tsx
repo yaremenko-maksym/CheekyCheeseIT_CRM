@@ -75,5 +75,7 @@ describe('a system state inside the onboarding wizard', () => {
     expect(await screen.findByRole('heading', { level: 1, name: title })).toHaveFocus()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     expect(screen.getAllByText('CheekyCheeseIT CRM')).toHaveLength(1)
+    // The card has its own padding: the shell's inset is not added to it.
+    expect(screen.getByRole('main').innerHTML).not.toContain('lg:pt-16')
   })
 })

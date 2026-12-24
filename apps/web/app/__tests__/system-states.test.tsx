@@ -22,7 +22,7 @@ vi.mock('@/lib/telemetry/errors', async (importOriginal) => {
   return { ...actual, reportCaughtError: vi.fn(), reportClientError: vi.fn() }
 })
 
-import { InShellContext } from '@/components/state-block'
+import { StateFrameContext } from '@/components/state-block'
 import { TelemetryErrorBoundary } from '@/lib/telemetry/ErrorBoundary'
 import { queryClient } from '@/lib/query-client'
 import { reportCaughtError, reportClientError } from '@/lib/telemetry/errors'
@@ -60,9 +60,9 @@ async function open(path: string) {
           <Link to={'/other' as string}>other</Link>
         </nav>
         <main tabIndex={-1}>
-          <InShellContext.Provider value={true}>
+          <StateFrameContext.Provider value="shell">
             <Outlet />
-          </InShellContext.Provider>
+          </StateFrameContext.Provider>
         </main>
       </div>
     ),

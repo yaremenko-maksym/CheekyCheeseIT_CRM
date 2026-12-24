@@ -5,7 +5,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { ByDevice, useDeviceClass } from '@/hooks/use-device-class'
 import { useStandalone } from '@/hooks/use-standalone'
 import { NavSidebar } from '@/components/crm/nav-sidebar'
-import { InShellContext, PageShownContext } from '@/components/state-block'
+import { StateFrameContext, PageShownContext } from '@/components/state-block'
 import { MobileTabBar } from './MobileTabBar'
 import { PageSkeleton } from './ShellLoading'
 import { TabletRail } from './TabletRail'
@@ -101,7 +101,7 @@ export function AppShell({
             data-testid="app-page"
           >
             <PageShownContext.Provider value={!showSkeleton}>
-              <InShellContext.Provider value={true}>{children}</InShellContext.Provider>
+              <StateFrameContext.Provider value="shell">{children}</StateFrameContext.Provider>
             </PageShownContext.Provider>
           </div>
         </main>

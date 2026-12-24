@@ -5,7 +5,7 @@ import { loadCatalog } from '@/test/i18n'
 import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
 import { ROUTE_PENDING_DELAY } from '@/hooks/use-route-pending'
 import { NotFound } from '@/components/not-found'
-import { InShellContext } from '@/components/state-block'
+import { StateFrameContext } from '@/components/state-block'
 import { AppShell } from '../AppShell'
 import { installMatchMedia, renderInRouter, setViewport, testUser } from './shell-test-utils'
 
@@ -72,7 +72,7 @@ afterEach(() => {
 
 describe('AppShell', () => {
   it('tells its page that it is inside the shell', async () => {
-    const Probe = () => <p>{useContext(InShellContext) ? 'in shell' : 'outside'}</p>
+    const Probe = () => <p>{useContext(StateFrameContext) === 'shell' ? 'in shell' : 'outside'}</p>
     renderInRouter(
       () => (
         <>

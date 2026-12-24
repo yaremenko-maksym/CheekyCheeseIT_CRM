@@ -3,14 +3,18 @@ import type { LucideIcon } from 'lucide-react'
 import { PublicColumn } from '@/components/public-column'
 import { cn } from '@/lib/utils'
 
-/** True where a frame around the state has the `<main>` and the brand: `AppShell`, the onboarding card. */
-export const InShellContext = createContext(false)
+/**
+ * The frame around the state, which has the `<main>` and the brand: `AppShell`, or the onboarding
+ * card, which has its own padding too.
+ */
+export const StateFrameContext = createContext<'shell' | 'card' | null>(null)
 
 /** False while `AppShell` keeps its page hidden behind the skeleton: nothing in it can take the focus. */
 export const PageShownContext = createContext(true)
 
-/** Buttons of a state: 44 px under a finger, 36 px on the desktop. */
-export const STATE_ACTION_CLASS = 'h-11 lg:h-9 pointer-coarse:h-11'
+/** Buttons of a state: 44 px and 16 px text under a finger, 36 px and 14 px on the desktop. */
+export const STATE_ACTION_CLASS =
+  'h-11 rounded-xl text-base font-semibold lg:pointer-fine:h-9 lg:pointer-fine:rounded-md lg:pointer-fine:text-sm'
 
 interface StateBlockProps {
   icon: LucideIcon
@@ -35,7 +39,7 @@ export function StateBlock({
   text,
   actions,
 }: StateBlockProps) {
-  const inShell = useContext(InShellContext)
+  const frame = useContext(StateFrameContext)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const isShown = useContext(PageShownContext)
   useEffect(() => {
@@ -47,7 +51,7 @@ export function StateBlock({
       role={isError ? 'alert' : undefined}
       className={cn(
         'flex max-w-[520px] flex-col items-start gap-1.5',
-        inShell && 'px-4 pt-4 pb-6 sm:px-6 lg:pt-16',
+        frame === 'shell' && 'px-4 pt-4 pb-6 sm:px-6 lg:pt-16',
       )}
     >
       <span
@@ -69,7 +73,7 @@ export function StateBlock({
         className={cn(
           'text-[17px] leading-[22px] font-semibold outline-none',
           // On the phone and the tablet the state title is the large page title, above the icon.
-          inShell &&
+          frame &&
             'max-lg:order-first max-lg:mb-2 max-lg:text-[28px] max-lg:leading-[34px] max-lg:font-bold max-lg:tracking-[-0.02em]',
         )}
       >
@@ -79,5 +83,5 @@ export function StateBlock({
       <div className="mt-3.5 flex flex-wrap gap-2">{actions}</div>
     </div>
   )
-  return inShell ? block : <PublicColumn>{block}</PublicColumn>
+  return frame ? block : <PublicColumn>{block}</PublicColumn>
 }
