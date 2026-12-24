@@ -240,6 +240,14 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
+// Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
+const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
+
+/** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
+export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
+  return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
+}
+
 /**
  * task-pending-share (position 5, design spec §4.3), generalized by
  * task-pending-screen addendum item 2 (2026-09-07) to cover BOTH the
@@ -252,13 +260,6 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
  * same as `ProjectsService.approveDraft`'s pattern) — the caller only ever
  * supplies the viewer's own id, never someone else's.
  */
-const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
-
-/** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
-export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
-  return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
-}
-
 export function useApproveSeniorShareChange(scope: PendingShareScope, id: string) {
   const qc = useQueryClient()
   const { t } = useLingui()

@@ -11,7 +11,7 @@
  * its `false` side — this file closes that gap directly against the real
  * hooks (no mocking of use-user-profile itself).
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -30,7 +30,11 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import { useApproveSeniorShareChange, useRejectSeniorShareChange } from '../use-user-profile'
+import {
+  useApproveSeniorShareChange,
+  useIsAnsweringShare,
+  useRejectSeniorShareChange,
+} from '../use-user-profile'
 // CR-M-2 (fix-round 3): assert against the REAL key, not a second copy of
 // its literal — a rename of the constant must turn this test red, which is
 // exactly what a hardcoded ['pending'] on both sides could never do.
@@ -96,9 +100,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41 } })
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
   })
 
   it('COPY-L-1: names the project when the response carries it — on /pending the row disappears as the toast appears', async () => {
@@ -241,7 +243,9 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 30 } } })
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+    )
   })
 
   it('COPY-M-9: project scope, reject — the object comes first, and the object is the SHARE, not the project', async () => {
@@ -291,7 +295,9 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     })
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+    )
   })
 
   it('COPY-M-9: user scope, reject — «Доля по умолчанию: …», not «по доле по умолчанию» with two «по» in a row', async () => {
@@ -303,5 +309,32 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
         'Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину',
       ),
     )
+  })
+})
+
+describe('useIsAnsweringShare', () => {
+  it('is about one proposal: another one, or the same id in the other scope, is free (P-M-6)', async () => {
+    mockPost.mockReturnValue(new Promise(() => {}))
+    const qc = new QueryClient()
+    const { result } = renderHook(
+      () => ({
+        reject: useRejectSeniorShareChange('project', 'p1'),
+        answering: [
+          useIsAnsweringShare('project', 'p1'),
+          useIsAnsweringShare('project', 'p2'),
+          useIsAnsweringShare('user', 'p1'),
+        ],
+      }),
+      {
+        wrapper: ({ children }) => (
+          <I18nTestProvider>
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+          </I18nTestProvider>
+        ),
+      },
+    )
+    expect(result.current.answering).toEqual([false, false, false])
+    act(() => result.current.reject.mutate('Ні'))
+    await waitFor(() => expect(result.current.answering).toEqual([true, false, false]))
   })
 })
