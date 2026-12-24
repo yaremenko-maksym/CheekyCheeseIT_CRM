@@ -34,6 +34,13 @@ describe('chartScale', () => {
     expect(scale.ticks.some((t) => Object.is(t, -0))).toBe(false)
   })
 
+  it.each<[number, number[]]>([
+    [-8 * K, [-8 * K, -6 * K, -4 * K, -2 * K, 0]],
+    [8 * K, [0, 2 * K, 4 * K, 6 * K, 8 * K]],
+  ])('%d alone: all four steps on its side', (value, ticks) => {
+    expect(chartScale([value]).ticks).toEqual(ticks)
+  })
+
   it.each<[string, number[], [number, number]]>([
     // 10 % of the range below the lowest bar holds its label.
     ['a small loss: down to its tick, so the label has room too', [7800, -1100], [-4000, 8000]],

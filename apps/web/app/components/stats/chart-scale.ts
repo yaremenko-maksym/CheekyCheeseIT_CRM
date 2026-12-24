@@ -18,6 +18,12 @@ function roundStep(raw: number): number {
   return ([1, 2, 4, 5, 8].find((n) => n * power >= raw) ?? 10) * power
 }
 
+/**
+ * Where a tick may stand, in steps from zero: a step is at least a quarter of the range. A fixed list,
+ * not a computed length, so a wrong step draws a wrong axis and never builds millions of ticks.
+ */
+const TICK_INDEXES = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
+
 /** Axis of the monthly bars (USD): at most four steps across the range, zero included. */
 export function chartScale(values: readonly number[]): ChartScale {
   const min = Math.min(0, ...values)
@@ -36,7 +42,7 @@ export function chartScale(values: readonly number[]): ChartScale {
   return {
     // A tenth of the range under the lowest loss holds its value label.
     domain: [min < 0 ? Math.min(min - range / 10, first * step) : 0, Math.max(max, last * step)],
-    ticks: Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step),
+    ticks: TICK_INDEXES.filter((i) => i >= first && i <= last).map((i) => i * step),
     unit,
   }
 }
