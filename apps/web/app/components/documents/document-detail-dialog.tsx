@@ -210,6 +210,7 @@ export function DocumentDetailDialog({
 
   const isDeleted = doc?.deletedAt != null
   const isReceipt = doc?.category === 'RECEIPT'
+  const isInvoice = doc?.category === 'INVOICE'
   const isImage = doc?.mimeType.startsWith('image/') ?? false
   const isPdf = doc?.mimeType === 'application/pdf'
   const isContractVirtual = doc?.source === 'employee_contract'
@@ -218,7 +219,8 @@ export function DocumentDetailDialog({
   const isAdmin = viewer.role === 'ADMIN'
 
   // /documents/:id does not know the id of a virtual contract: these three would answer 404.
-  const canSoftDelete = !isDeleted && !isReceipt && !isContractVirtual && (isOwner || isAdmin)
+  const canSoftDelete =
+    !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
   const canHardDelete = isDeleted && isAdmin && !isContractVirtual
 
