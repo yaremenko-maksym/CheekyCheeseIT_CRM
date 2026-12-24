@@ -383,6 +383,8 @@ export function MatchedSeniors({
   const tailoredFor = (seniorId: string, row: TailoredResumeRowDto | undefined) =>
     row && (
       <TailoredResumeControls
+        // Another vacancy starts afresh: a run on its way for this one must not hold it.
+        key={card.opportunityId}
         scope={scope}
         opportunityId={card.opportunityId}
         seniorId={seniorId}

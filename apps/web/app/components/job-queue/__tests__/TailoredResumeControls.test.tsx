@@ -317,6 +317,43 @@ describe('MatchedSeniors wiring', () => {
     expect(sentinel).toHaveBeenCalledTimes(1)
   })
 
+  it('a POST on its way for one vacancy does not hold the next one', async () => {
+    const NEXT = 'bbbbbbbb-0000-4000-8000-0000000000ff'
+    const cardOf = (opportunityId: string) => (
+      <MatchedSeniors
+        scope={HR}
+        card={cardFixture({
+          opportunityId,
+          seniors: { items: [senior()], totalCount: 1, nextCursor: null },
+        })}
+        onAccessLost={vi.fn()}
+      />
+    )
+    get.mockImplementation((url: string) =>
+      url.endsWith(`/seniors/${S1}/tailored`) ? notFound() : ok([row()]),
+    )
+    post.mockImplementation(() => new Promise(() => {}))
+    const generate = () => screen.findByRole('button', { name: 'Згенерувати CV і лист' })
+    // Seen before, so its rows are there at once and the controls are never away in between.
+    const { rerender } = render(cardOf(NEXT), { wrapper: Wrapper })
+    await generate()
+    rerender(cardOf(OPP))
+    await user().click(await generate())
+    await waitFor(async () => expect(await generate()).toHaveAttribute('aria-disabled', 'true'))
+    // Drawn as busy: a second press is refused by the pending state itself.
+    await user().click(await generate())
+    expect(post).toHaveBeenCalledTimes(1)
+
+    rerender(cardOf(NEXT))
+    await waitFor(async () => expect(await generate()).not.toHaveAttribute('aria-disabled'))
+    await user().click(await generate())
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    expect(post.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringContaining(OPP),
+      expect.stringContaining(NEXT),
+    ])
+  })
+
   it('a POSTING_PENDING row → one open call per card open; no pending row → none', async () => {
     post.mockImplementation(() =>
       ok({ opportunityId: OPP, detailEnqueued: 1, detailPending: true }),

@@ -140,6 +140,8 @@ export function TailoredResumeControls({
 
   // armed before the POST: the hook's refetch after a 202 may already answer the run's outcome
   const start = (overwrite: boolean) => {
+    // Stryker disable next-line ConditionalExpression: the confirm is pressed again only while it fades out, which happy-dom does not draw
+    if (generate.isPending) return
     run.current = Infinity
     generate.mutate(overwrite, {
       onError: () => {
