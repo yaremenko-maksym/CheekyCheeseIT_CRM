@@ -791,9 +791,9 @@ PINS
 # Elsewhere an added line is red only when a count, step rule or forbid below
 # matches it (each has a red case); any other added line passes this check.
 FINAL_STEP_RX='\A      - name: Fail the run unless the drill verdict is ok\n        if: always\(\)\n        env:\n          VERDICT: \$\{\{ steps\.drill_status\.outputs\.verdict \}\}\n        run: \|\n          if \[ "\$VERDICT" != "ok" \]; then\n            echo "::error::restore drill verdict: \$\{VERDICT:-unknown\}"\n            exit 1\n          fi\n*\Z'
-# Allow-list: the one `set` line is `set -euo pipefail` alone on its line; any other `set`
-# is red, including a trailing comment or echo holding `set `.
-DRILL_SET_RX='^(?![ \t]*set -euo pipefail$).*\bset(?:[ \t]|$)'
+# Allow-list: the one line holding the word `set` is `set -euo pipefail` alone on its line; any
+# other `set`, whatever follows it, is red, including a comment, echo or `set-output` holding it.
+DRILL_SET_RX='^(?![ \t]*set -euo pipefail$).*\bset\b'
 DRILL_ARGS=(--job drill \
     --anchor '^\s+script: timeout -k [0-9]+ [0-9]+ bash /opt/crm/scripts/devops/check-backup-restore\.sh\s*$' \
     --top-require "^    - cron: '[0-9]+ [0-9]+ [0-9]+ \\* \\*'" \
@@ -992,20 +992,18 @@ assert_red "wiring: set -euo pipefail 2>&1 +e in place of the allowed line is re
   -- add_drill 'set -euo pipefail' replace '          set -euo pipefail 2>&1 +e'
 assert_red "wiring: set -euo pipefail; set +e in place of the allowed line is red" --contains "$SET_MSG" \
   -- add_drill 'set -euo pipefail' replace '          set -euo pipefail; set +e'
-assert_red "wiring: a bare set in a drill step is red" --contains "$SET_MSG" \
-  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set'
-assert_red "wiring: a step that is only run: set is red" --contains "$SET_MSG" \
-  -- add_drill "- name: Interpret the drill result" -1 '      - run: set'
-assert_red "wiring: set with a tab before +e in a drill step is red" --contains "$SET_MSG" \
-  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 $'          set\t+e'
+assert_red "wiring: set>/dev/null +e in a drill step is red" --contains "$SET_MSG" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set>/dev/null +e'
+assert_red "wiring: a quoted \"set\" +e in a drill step is red" --contains "$SET_MSG" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          "set" +e'
 assert_red "wiring: set -o errexit in a drill step is red (only the one allowed line)" --contains "$SET_MSG" \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -o errexit'
 assert_red "wiring: set +x in a drill step is red (only the one allowed line)" --contains "$SET_MSG" \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +x'
 assert_red "wiring: the rule is not anchored: set +e in a trailing comment in a drill step is red" --contains "$SET_MSG" \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          true # no set +e here'
-assert_green "wiring: reset, offset and set-output in a drill step stay green" \
-  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo reset offset set-output'
+assert_green "wiring: reset and offset in a drill step stay green" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo reset offset'
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"

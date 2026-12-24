@@ -241,8 +241,8 @@ PINS
 # A step-level `if:` at the step-key indentation (8 spaces, as in deploy.yml):
 # plain, quoted, spaced, or as the first key on the step's dash line.
 SMOKE_IF_RX="^      [- ] [\"']?if[\"']?[ \\t]*:"
-# No `set` command at all (allow-list: none); a trailing comment or echo holding `set ` is red too.
-SMOKE_SET_RX='\bset(?:[ \t]|$)'
+# No word `set` at all (allow-list: none), whatever follows it; a comment, echo or `set-output` holding it is red too.
+SMOKE_SET_RX='\bset\b'
 SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
     --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
@@ -339,18 +339,18 @@ assert_red "wiring: set -u 2>&1 +e in the smoke job is red" --contains "$SET_MSG
   -- add_smoke "steps:" 0 '      - run: set -u 2>&1 +e'
 assert_red "wiring: set -e &>/dev/null +e in the smoke job is red" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: set -e &>/dev/null +e'
-assert_red "wiring: a bare set in the smoke job is red" --contains "$SET_MSG" \
-  -- add_smoke "steps:" 0 '      - run: set'
-assert_red "wiring: set with a tab before +e in the smoke job is red" --contains "$SET_MSG" \
-  -- add_smoke "steps:" 0 $'      - run: set\t+e'
+assert_red "wiring: set>/dev/null +e in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: set>/dev/null +e'
+assert_red "wiring: a quoted \"set\" +e in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: true; "set" +e'
 assert_red "wiring: set -o errexit in the smoke job is red (no set command at all)" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: set -o errexit'
 assert_red "wiring: set +x in the smoke job is red (no set command at all)" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: set +x'
 assert_red "wiring: the rule is not anchored: set +e in an echo in the smoke job is red" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: echo "no set +e here"'
-assert_green "wiring: reset, offset and set-output in the smoke job stay green" \
-  -- add_smoke "steps:" 0 '      - run: echo reset offset set-output'
+assert_green "wiring: reset and offset in the smoke job stay green" \
+  -- add_smoke "steps:" 0 '      - run: echo reset offset'
 IF_MSG="must not contain /$SMOKE_IF_RX/"
 assert_red "wiring: a step-level if: on the smoke step is red" --contains "$IF_MSG" \
   -- add_smoke "$SMOKE_STEP" 0 "        if: false"
