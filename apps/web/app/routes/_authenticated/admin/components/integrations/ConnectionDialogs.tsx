@@ -39,12 +39,8 @@ import {
 // Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const CONTROL = 'h-11 lg:pointer-fine:h-9'
 /** Password managers would offer to make a new secret, or to keep this one. */
-const SECRET_INPUT = {
-  type: 'password',
+const NOT_A_LOGIN = {
   autoComplete: 'off',
-  autoCapitalize: 'off',
-  autoCorrect: 'off',
-  spellCheck: false,
   'data-1p-ignore': true,
   'data-lpignore': 'true',
   'data-bwignore': true,
@@ -260,7 +256,11 @@ export function CreateDialog({
           >
             <Input
               id="meeting-recorder-secret"
-              {...SECRET_INPUT}
+              type="password"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              {...NOT_A_LOGIN}
               className={CONTROL}
               readOnly={busy}
               value={field.state.value}
@@ -387,7 +387,11 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
           >
             <Input
               id="meeting-recorder-replace-secret"
-              {...SECRET_INPUT}
+              type="password"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              {...NOT_A_LOGIN}
               className={CONTROL}
               readOnly={busy}
               value={field.state.value}
