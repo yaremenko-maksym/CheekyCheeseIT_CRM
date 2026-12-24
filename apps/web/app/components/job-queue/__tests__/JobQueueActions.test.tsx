@@ -89,9 +89,6 @@ const DUPLICATE = httpError(409, {
 
 const taken = (seniorId = PETRO) => ({ submission: submission({ seniorId, state: 'TAKEN' }) })
 const submitted = () => ({ data: { submission: submission() } })
-const dismissed = (version: number, scope: 'TEAM' | 'STUDIO' = 'TEAM') => ({
-  data: { opportunityId: OPP, scope, reason: 'SPAM', hidden: true, version },
-})
 
 /** Calls to one route, in order. */
 const sent = (path: string) =>
