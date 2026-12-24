@@ -11,7 +11,8 @@
  *    InvoicesService creates them; see Invoice Signing Epic).
  *  - Presigned download URL (24h TTL via S3Service)
  *  - Two-stage delete: soft (owner/ADMIN) and hard (ADMIN-only, requires
- *    prior soft delete)
+ *    prior soft delete). Refused while a transaction points at the document
+ *    as its receipt or invoice; see document-delete-guard.util
  *
  * Why RBAC lives in the service (not a guard):
  *   The rules are *content-aware* (each category has its own visibility +
@@ -51,6 +52,7 @@ import { HrAccessService } from '../common/hr-access.service'
 import { getHrSeniorIds, getTeammateIds } from './document-scope.util'
 import { buildListWhere } from './document-visibility.util'
 import { S3Service } from './s3.service'
+import { assertNotOwnedByTransaction, lockDocumentForDelete } from './document-delete-guard.util'
 import {
   deleteS3Keys as deleteS3KeysUtil,
   executeHardDelete,
@@ -611,23 +613,24 @@ export class DocumentsService {
   // -------------------------------------------------------------------------
 
   async softDelete(actor: SessionUser, docId: string): Promise<void> {
-    const doc = await this.db.db.query.documents.findFirst({
-      where: eq(documents.id, docId),
+    await this.db.db.transaction(async (tx) => {
+      const doc = await lockDocumentForDelete(tx, docId)
+
+      // RBAC: owner OR ADMIN
+      if (actor.role !== 'ADMIN' && doc.ownerId !== actor.id) {
+        throw apiError('DOCUMENT_DELETE_OWNER_OR_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+      }
+
+      // Idempotent: skip if already soft-deleted
+      if (doc.deletedAt) return
+
+      await assertNotOwnedByTransaction(tx, docId, 'live')
+
+      await tx
+        .update(documents)
+        .set({ deletedAt: new Date(), deletedBy: actor.id })
+        .where(eq(documents.id, docId))
     })
-    if (!doc) throw apiError('DOCUMENT_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-    // RBAC: owner OR ADMIN
-    if (actor.role !== 'ADMIN' && doc.ownerId !== actor.id) {
-      throw apiError('DOCUMENT_DELETE_OWNER_OR_ADMIN_ONLY', HttpStatus.FORBIDDEN)
-    }
-
-    // Idempotent: skip if already soft-deleted
-    if (doc.deletedAt) return
-
-    await this.db.db
-      .update(documents)
-      .set({ deletedAt: new Date(), deletedBy: actor.id })
-      .where(eq(documents.id, docId))
   }
 
   async restore(actor: SessionUser, docId: string): Promise<DocumentDto> {
@@ -667,7 +670,7 @@ export class DocumentsService {
    * document-hard-delete.util.
    */
   async hardDeleteInternal(docId: string): Promise<void> {
-    await hardDeleteById(this.db, this.s3, docId)
+    await hardDeleteById(this.db, this.s3, this.logger, docId)
   }
 
   /**
@@ -687,16 +690,17 @@ export class DocumentsService {
       throw apiError('DOCUMENT_HARD_DELETE_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
 
-    const doc = await this.db.db.query.documents.findFirst({
-      where: eq(documents.id, docId),
+    await this.db.db.transaction(async (tx) => {
+      const doc = await lockDocumentForDelete(tx, docId)
+
+      if (!doc.deletedAt) {
+        throw apiError('DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE', HttpStatus.BAD_REQUEST)
+      }
+
+      await assertNotOwnedByTransaction(tx, docId)
+
+      await executeHardDelete({ db: tx }, this.s3, this.logger, doc)
     })
-    if (!doc) throw apiError('DOCUMENT_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-    if (!doc.deletedAt) {
-      throw apiError('DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE', HttpStatus.BAD_REQUEST)
-    }
-
-    await executeHardDelete(this.db, this.s3, doc)
   }
 
   // -------------------------------------------------------------------------

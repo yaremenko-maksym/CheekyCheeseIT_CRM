@@ -70,8 +70,12 @@ describe('buildVisibilityClause — MANAGER', () => {
 const PDF = Buffer.from('%PDF-1.4 stub-content-for-testing')
 
 function makeService(doc?: Record<string, unknown>) {
+  const tx = { select: () => ({ from: () => ({ where: () => ({ for: async () => [doc] }) }) }) }
   const db = {
-    db: { query: { documents: { findFirst: vi.fn().mockResolvedValue(doc) } } },
+    db: {
+      query: { documents: { findFirst: vi.fn().mockResolvedValue(doc) } },
+      transaction: (run: (t: typeof tx) => unknown) => run(tx),
+    },
   }
   const compression = { compress: vi.fn().mockRejectedValue(new Error('stop after the gate')) }
   const service = new DocumentsService(db as never, {} as never, compression as never, {} as never)

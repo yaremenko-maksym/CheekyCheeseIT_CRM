@@ -1,0 +1,7 @@
+[
+  "Typecheck · Lint · Unit Tests",
+  "E2E Tests",
+  "Integration Tests (Postgres)",
+  "Mutation Gate",
+  "Flow Gate"
+]

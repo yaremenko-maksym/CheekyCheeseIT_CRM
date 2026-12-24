@@ -136,9 +136,11 @@ Commit: <full 40-hex head sha>
 (the owner's review), Flow Gate and CI (CI carries the required `E2E Tests` job). When the status is `approved`, it waits, bounded, for the re-run
 `Owner Verdict` check and every required context, then re-reads the reviews and re-evaluates the verdict before
 each merge attempt, retries included (a BLOCK posted during the wait or between retries stops it), then
-squash-merges pinned to the verified head. Its merge path is the one in `auto-merge-on-label.yml`. It posts one comment per head and kind: checks pending (the
-completion of the pending workflow merges it), a required check failed (no auto-merge on this head), or the merge
-step stopped. The TypeScript parser it loads is pinned by the pnpm-lock.yaml integrity. PRs touching `.github/workflows/**` are still merged by hand.
+squash-merges pinned to the verified head. Its merge path is the one in `auto-merge-on-label.yml`. It posts one comment per head and kind: the required check list
+could not be read, checks pending (the completion of the pending workflow merges it), a required check failed (no
+auto-merge on this head), or the merge step stopped. "Every required context" is the list in
+`.github/required-checks.json`, which must equal branch protection as a set; how to change both is in
+`.claude/agents/contracts.md` §4.1 ("Changing the required checks"). The TypeScript parser it loads is pinned by the pnpm-lock.yaml integrity. PRs touching `.github/workflows/**` are still merged by hand.
 Owner-authored and not-required PRs keep the `merge-approved` label path.
 
 ## Residual risks (known, accepted or open)
