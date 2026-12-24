@@ -173,8 +173,10 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
     renderPage()
     await expectRoutePendingPhases()
-    expect(screen.getByTestId('login-as-list')).toBeInTheDocument()
+    expect(screen.getByTestId('login-as-list')).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('status')).toHaveAccessibleName('Завантаження')
+    // eslint-disable-next-line testing-library/no-node-access -- a placeholder row is hidden and has no role
+    expect(screen.getByRole('status').querySelectorAll('.grid')).toHaveLength(5)
     // The name of the section does not wait for its list.
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^Увійти як$/)
   })
@@ -210,6 +212,7 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     // A `?? 0` flipped to `&& 0` would turn this into "2 із 0" (users.length
     // is truthy, so `&& 0` always wins over the real count).
     expect(screen.getByText('2 із 2')).toBeInTheDocument()
+    expect(screen.getByTestId('login-as-list')).not.toHaveAttribute('aria-busy')
   })
 
   it('L7. a list that cannot be loaded says so, and only it is asked again', async () => {
@@ -333,6 +336,7 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     ).toBeInTheDocument()
 
     expect(screen.getByTestId('login-as-confirm-ok')).toHaveTextContent(/^Увійти$/)
+    expect(screen.queryByRole('button', { name: 'Закрити' })).toBeNull()
   })
 
   it('the target user\'s "Увійти як" button carries the catalog aria-label with their name (MUT-1)', async () => {
@@ -507,6 +511,8 @@ describe('LoginAsPage: the way into another account', () => {
     await user.click(document.body)
     press('login-as-confirm-cancel')
     press('login-as-confirm-ok')
+    // A second request would leave in the next task.
+    await act(() => new Promise((done) => setTimeout(done)))
     expect(question).toBeInTheDocument()
     expect(api.post).toHaveBeenCalledTimes(1)
   })

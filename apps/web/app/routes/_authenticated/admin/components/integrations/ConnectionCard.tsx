@@ -87,7 +87,6 @@ function ConnectionMenu({
                 disabled={busy}
                 className={cn(
                   'min-h-[52px] border-t border-border px-5 text-left text-[17px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:opacity-45',
-                  // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                   action.danger && 'text-destructive',
                 )}
                 onClick={() => {
@@ -113,7 +112,6 @@ function ConnectionMenu({
             disabled={busy}
             className={cn(
               'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base',
-              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
               danger && 'text-destructive focus:text-destructive',
             )}
             onSelect={run}

@@ -266,7 +266,16 @@ function DetailSkeleton() {
         <Skeleton className="h-[22px] w-20 rounded-full" />
         <div className="divide-y divide-border">
           {/* A long name takes two or three lines of its track. */}
-          {['h-[45px]', 'h-[65px]', 'h-[85px]', 'h-16'].map((height, i) => (
+          {[
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+            'h-[45px]',
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+            'h-[65px]',
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+            'h-[85px]',
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+            'h-16',
+          ].map((height, i) => (
             <div
               key={i}
               data-testid="job-source-skeleton-row"

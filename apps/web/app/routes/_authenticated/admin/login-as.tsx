@@ -171,10 +171,10 @@ function LoginAsPageContent({ meId }: { meId: string }) {
         </div>
         <div className="my-3 flex h-5 items-center text-[13px] text-muted-foreground">
           {showSkeleton ? <Skeleton className="h-3 w-14" /> : null}
-          {pending || failed ? null : (
+          {pending || !users ? null : (
             <p role="status" className="tabular-nums">
               <Trans>
-                {filtered.length} із {(users ?? []).length}
+                {filtered.length} із {users.length}
               </Trans>
             </p>
           )}

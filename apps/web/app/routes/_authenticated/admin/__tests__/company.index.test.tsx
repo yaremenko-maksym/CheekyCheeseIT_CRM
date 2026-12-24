@@ -135,7 +135,14 @@ describe('company details page — loading', () => {
     const skeleton = await screen.findByTestId('company-details-skeleton')
     expect(screen.queryByTestId('company-details-form')).not.toBeInTheDocument()
     // The same rows as the form: nothing jumps when the values arrive.
-    expect(within(skeleton).getAllByTestId('company-details-skeleton-row')).toHaveLength(9)
+    const rows = within(skeleton).getAllByTestId('company-details-skeleton-row')
+    expect(rows).toHaveLength(9)
+    // Only the bank details are a tall field.
+    // eslint-disable-next-line testing-library/no-node-access -- a placeholder has no role or name
+    const fields = rows.map((row) => row.lastElementChild!.classList)
+    const tall = fields.map((one) => one.contains('h-[116px]'))
+    expect(tall.filter(Boolean)).toHaveLength(1)
+    expect(fields.map((one) => one.contains('h-11'))).toEqual(tall.map((one) => !one))
     expect(skeleton).toHaveAccessibleName('Завантаження')
   })
 
@@ -153,6 +160,17 @@ describe('company details page — loading', () => {
 
     expect(await screen.findByTestId('company-details-form')).toBeInTheDocument()
     expect(screen.queryByTestId('stale-notice')).not.toBeInTheDocument()
+  })
+
+  it('another try keeps the failure and its button on the screen', async () => {
+    apiMock.get.mockRejectedValueOnce(new Error('boom'))
+    await renderPage()
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
+    apiMock.get.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toBeInTheDocument()
+    expect(retry).toHaveFocus()
   })
 
   it('a refresh that fails keeps the form and what is typed, and says that it is old', async () => {
@@ -460,7 +478,9 @@ describe('company details page — leaving inside the app', () => {
     expect(router.state.location.pathname).toBe('/')
 
     act(() => router.history.push('/other'))
-    await user.click(await screen.findByRole('button', { name: 'Покинути' }))
+    const leave = await screen.findByRole('button', { name: 'Покинути' })
+    expect(leave).toHaveClass('h-11')
+    await user.click(leave)
     expect(await screen.findByText('other page')).toBeInTheDocument()
   })
 })
@@ -609,6 +629,18 @@ describe('company details page — another admin saved first', () => {
     })
 
     await waitFor(() => expect(field('companyName')).toHaveValue('Their Name'))
+  })
+
+  it('a page that failed to load loads by itself when the connection comes back', async () => {
+    apiMock.get.mockRejectedValueOnce(new Error('boom'))
+    await renderPage()
+    await screen.findByRole('button', { name: 'Повторити' })
+    apiMock.get.mockResolvedValue({ data: DETAILS })
+    act(() => {
+      onlineManager.setOnline(false)
+      onlineManager.setOnline(true)
+    })
+    expect(await screen.findByTestId('company-details-form')).toBeInTheDocument()
   })
 
   it('a background refetch while clean shows the newer values', async () => {

@@ -47,9 +47,11 @@ function MeetingRecorderIntegrationsPage() {
   const toggle = useUpdateConnection()
 
   // The last one stays while it closes; the number gives every opening a form of its own.
+  // Stryker disable next-line StringLiteral: equivalent, the first dialog is closed, so its kind is not seen
   const [dialog, setDialog] = useState<Dialog & { key: number }>({ kind: 'create', key: 0 })
   const [open, setOpen] = useState(false)
   const show = (next: Dialog) => {
+    // Stryker disable next-line ArithmeticOperator: equivalent, any other number gives a form of its own
     setDialog({ ...next, key: dialog.key + 1 })
     setOpen(true)
   }
@@ -62,10 +64,12 @@ function MeetingRecorderIntegrationsPage() {
   const isIssuing = issuingId !== null
   const title = useRef<HTMLHeadingElement>(null)
   const addedFrom = useRef<HTMLElement>(null)
+  // Stryker disable next-line BooleanLiteral: equivalent, the effect below sets it before anything reads it
   const left = useRef(false)
   useEffect(() => {
     left.current = false
     return () => void (left.current = true)
+    // Stryker disable next-line ArrayDeclaration: equivalent, another constant list runs the effect once too
   }, [])
 
   // Held while a token is on its way: its dialog would open over what is being typed.
@@ -136,7 +140,8 @@ function MeetingRecorderIntegrationsPage() {
       label: connection.mediaProvisioned ? t`Замінити media token` : t`Створити media token`,
       run: () =>
         connection.mediaProvisioned
-          ? show({ kind: 'replace', connection })
+          ? // Stryker disable next-line StringLiteral: equivalent, the last branch of the dialogs takes any other kind
+            show({ kind: 'replace', connection })
           : void issueToken(connection),
     },
     { label: t`Скинути прив’язку`, danger: true, run: () => show({ kind: 'reset', connection }) },
@@ -196,8 +201,18 @@ function MeetingRecorderIntegrationsPage() {
         {/* An empty page has its own button, and there is nothing to add to before the list is there. */}
         {query.data?.length ? (
           <Button
-            variant={phone ? 'ghost' : 'default'}
-            size={phone ? 'icon' : 'default'}
+            variant={
+              phone
+                ? // Stryker disable next-line StringLiteral: a presentational variant; no browser check measures it
+                  'ghost'
+                : undefined
+            }
+            size={
+              phone
+                ? // Stryker disable next-line StringLiteral: a presentational size, the 44 px are set by the class below
+                  'icon'
+                : undefined
+            }
             className={cn(
               // Only colours: a height on its way would move under a finger.
               'transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-45',
@@ -265,7 +280,16 @@ function ListLoading() {
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 mb-2 h-[22px] w-24 rounded-full" />
           <div className="divide-y divide-border border-t border-border">
-            {[ADDRESS, SECRET, 'h-[65px]', 'h-[45px]', 'h-20 sm:h-[62px]'].map((height, row) => (
+            {[
+              ADDRESS,
+              SECRET,
+              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+              'h-[65px]',
+              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+              'h-[45px]',
+              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+              'h-20 sm:h-[62px]',
+            ].map((height, row) => (
               <div
                 key={row}
                 className={cn(

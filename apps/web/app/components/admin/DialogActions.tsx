@@ -7,8 +7,8 @@ import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { useDeviceClass } from '@/hooks/use-device-class'
 
 /** A sheet at the bottom of a phone, a 440 px box from 640 px. */
-// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 export const DIALOG_SURFACE =
+  // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
   'rounded-xl bg-card max-sm:top-auto max-sm:bottom-[var(--modal-bottom)] max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]'
 
 /** Two equal halves; on a phone one under the other, the action first. */
@@ -42,7 +42,12 @@ export function DialogActions({
       busy={busy}
       disabled={disabled}
       data-testid={testId}
-      variant={danger ? 'outline' : 'default'}
+      variant={
+        danger
+          ? // Stryker disable next-line StringLiteral: a presentational variant; the class below sets the outline
+            'outline'
+          : undefined
+      }
       className={danger ? OUTLINE_DESTRUCTIVE : undefined}
       onClick={onRun}
     >

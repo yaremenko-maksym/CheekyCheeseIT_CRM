@@ -140,8 +140,10 @@ function SourceRow({
 function SkeletonRow() {
   return (
     <div aria-hidden data-testid="job-source-skeleton-row">
-      {/* Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it */}
-      <div className={`${TRACKS} py-3 pr-3 pl-4`}>
+      <div
+        // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+        className={`${TRACKS} py-3 pr-3 pl-4`}
+      >
         <div className="flex h-10 flex-col justify-around sm:max-lg:row-span-2">
           <Skeleton className="h-3.5 w-36" />
           <Skeleton className="h-2.5 w-16" />

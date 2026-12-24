@@ -288,6 +288,22 @@ describe('create dialog', () => {
   })
 })
 
+it.each([
+  [375, ['Створити', 'Скасувати']],
+  [1024, ['Скасувати', 'Створити']],
+])(
+  'at %i px the buttons of a dialog stand in the order %j, and there is no third way out',
+  async (width, names) => {
+    installMatchMedia(width)
+    const user = setup()
+    const dialog = await openCreate(user)
+    const buttons = within(dialog).getAllByRole('button')
+    expect(buttons.map((one) => one.textContent)).toEqual(names)
+    // Only a write that destroys something looks like one.
+    expect(button(dialog, 'Створити')).not.toHaveClass('text-destructive')
+  },
+)
+
 describe('rename dialog', () => {
   it('starts from the current name, refuses a blank one and saves the trimmed text', async () => {
     recorderApi.updateConnection.mockResolvedValueOnce({})
@@ -363,6 +379,7 @@ describe('secret dialog', () => {
     const dialog = await openFromMenu(user, 1, 'Налаштувати секрет')
     const secret = within(dialog).getByLabelText('Новий секрет підпису')
     expect(secret).toHaveClass('h-11')
+    expect(dialog).toHaveAccessibleName('Налаштувати секрет підпису')
     expectFieldError(secret, null)
     expect(secret).toHaveAttribute('value', '')
     expect(secret).toHaveAttribute('spellcheck', 'false')
@@ -399,6 +416,12 @@ describe('secret dialog', () => {
     expect(button(dialog, 'Зберегти')).toBeEnabled()
     expectSecretNotCached()
   })
+})
+
+it('a secret that is set already is replaced, and the dialog says so', async () => {
+  query.data = [{ ...connections[0]!, secretSet: true }]
+  const dialog = await openFromMenu(setup(), 0, 'Замінити секрет')
+  expect(dialog).toHaveAccessibleName('Замінити секрет підпису')
 })
 
 describe('reset pairing dialog', () => {
@@ -481,11 +504,19 @@ describe('the list', () => {
   })
 
   it.each([
-    ['Вимкнено', { enabled: false, secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' }],
-    ['Потрібен секрет', { secretSet: false }],
-    ['Очікує перевірки', { secretSet: true }],
-    ['Підключено', { secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' }],
-  ])('says «%s»', (label, state) => {
+    [
+      'Вимкнено',
+      'bg-secondary',
+      { enabled: false, secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' },
+    ],
+    ['Потрібен секрет', 'text-amber-400', { secretSet: false }],
+    ['Очікує перевірки', 'bg-secondary', { secretSet: true }],
+    [
+      'Підключено',
+      'text-green-400',
+      { secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' },
+    ],
+  ])('says «%s» in the colour of that state', (label, colour, state) => {
     query.data = [{ ...connections[0]!, ...state }]
     setup()
     expect(within(card(0)).getByTestId('connection-status')).toHaveTextContent(label)
@@ -560,6 +591,13 @@ describe('the list', () => {
     const rows = [...(await screen.findByRole('status')).querySelectorAll('.grid')]
     const one = [false, true, true, true, true]
     expect(rows.map((row) => row.classList.contains(BESIDE))).toEqual([...one, ...one])
+    // The address is a field, the rest are lines of text.
+    // eslint-disable-next-line testing-library/no-node-access -- the same
+    const values = rows.map((row) => row.lastElementChild!)
+    expect(values.map((value) => value.classList.contains('h-[46px]'))).toEqual(
+      [...one, ...one].map((beside) => !beside),
+    )
+    expect(values.map((value) => value.classList.contains('h-4'))).toEqual([...one, ...one])
   })
 
   it.each([
@@ -602,6 +640,8 @@ describe('the webhook address', () => {
 })
 
 describe('the menu', () => {
+  /** Only the reset looks like a loss. */
+  const LAST_ONLY = [false, false, false, false, true]
   const openMenu = (user: User, index = 0) =>
     user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[index]!)
 
@@ -612,8 +652,9 @@ describe('the menu', () => {
     ]
     const user = setup()
     await openMenu(user)
-    for (const item of screen.getAllByRole('menuitem'))
-      expect(item).toHaveClass('pointer-coarse:min-h-11')
+    const items = screen.getAllByRole('menuitem')
+    for (const item of items) expect(item).toHaveClass('pointer-coarse:min-h-11')
+    expect(items.map((item) => item.classList.contains('text-destructive'))).toEqual(LAST_ONLY)
     const names = () => screen.getAllByRole('menuitem').map((item) => item.textContent)
     expect(names()).toEqual([
       'Перейменувати',
@@ -643,11 +684,26 @@ describe('the menu', () => {
       'disabled:opacity-45',
       'focus-visible:ring-2',
     )
+    const actions = within(sheet).getAllByRole('button')
+    expect(actions.map((one) => one.classList.contains('text-destructive'))).toEqual(LAST_ONLY)
     expect(screen.queryByRole('menu')).toBeNull()
     await user.click(button(sheet, 'Перейменувати'))
     const dialog = await screen.findByRole('dialog', { name: 'Перейменувати підключення' })
     expect(within(dialog).getByLabelText('Назва')).toHaveValue('Beta')
     expect(screen.queryByRole('dialog', { name: 'Beta' })).toBeNull()
+  })
+
+  it('leaving the page with the sheet open breaks nothing', async () => {
+    installMatchMedia(375)
+    const broken = vi.fn()
+    window.addEventListener('error', broken)
+    const user = setup()
+    await openMenu(user)
+    await screen.findByRole('dialog', { name: 'Alpha' })
+    leave()
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    window.removeEventListener('error', broken)
+    expect(broken).not.toHaveBeenCalled()
   })
 
   it('the sheet closes without an action too', async () => {
@@ -749,6 +805,19 @@ describe('the media token', () => {
     for (const log of logs) expect(JSON.stringify(log.mock.calls)).not.toContain(TOKEN)
   })
 
+  it('a refused copy of it is told, and its dialog has one way out', async () => {
+    recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+    const user = setup()
+    await press(user, 'Створити media token')
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'Закрити' })).toBeNull()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'))
+    await user.click(button(dialog, 'Скопіювати media token'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося скопіювати media token'),
+    )
+  })
+
   it('Escape drops it as well', async () => {
     recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
     const user = setup()
@@ -847,6 +916,12 @@ describe('the media token', () => {
     await user.click(button(question, 'Замінити token'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося створити media token'))
     expect(button(question, 'Замінити token')).not.toHaveAttribute('aria-busy')
+    // Still open, and the next try is sent.
+    expect(question).toHaveAttribute('data-state', 'open')
+    recorderApi.issueMediaToken.mockRejectedValueOnce(refused)
+    await user.click(button(question, 'Замінити token'))
+    await waitFor(() => expect(recorderApi.issueMediaToken).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(button(question, 'Замінити token')).not.toHaveAttribute('aria-busy'))
     await user.click(button(question, 'Скасувати'))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
@@ -1268,9 +1343,9 @@ describe('the keyboard', () => {
     await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await closed()
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 2, name: 'Інтеграції' })).toHaveFocus(),
-    )
+    const title = screen.getByRole('heading', { level: 2, name: 'Інтеграції' })
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(title).toHaveAttribute('tabindex', '-1')
   })
 })
 

@@ -210,6 +210,10 @@ describe('the history and the runs', () => {
     expect(change).toHaveTextContent(
       /Справний.*Погіршення.*Немає нових вакансій.*Без змін адаптера чи конфігурації з нашого боку.*unexpected token/,
     )
+    // A long line of our side wraps.
+    expect(
+      within(change!).getByText(/^Без змін адаптера чи конфігурації з нашого боку/),
+    ).toHaveClass('[overflow-wrap:anywhere]')
     expect(note).toHaveTextContent('Нотатка: Олена ПрикладнаПровайдер попередив про роботи')
   })
 
@@ -374,7 +378,7 @@ describe('the note', () => {
 
   it('sends one request for two presses, keeps the button in place, then empties the field', async () => {
     serve()
-    show()
+    const client = show((one) => one.setQueryData(['another'], 1))
     await type(' ціна змінилася ')
     let answer = (_: unknown) => {}
     apiPost.mockReturnValue(new Promise((done) => (answer = done)))
@@ -401,6 +405,7 @@ describe('the note', () => {
     expect(button).not.toHaveAttribute('aria-busy')
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     await waitFor(() => expect(apiGet.mock.calls.length).toBeGreaterThan(loads))
+    expect(client.getQueryState(['another'])!.isInvalidated).toBe(false)
   })
 
   it('keeps the text when the server refuses the note', async () => {
@@ -411,7 +416,9 @@ describe('the note', () => {
     const loads = apiGet.mock.calls.length
     fireEvent.click(save())
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(toast.error).mock.calls[0]![0]).toBe('Не вдалося додати нотатку')
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося додати нотатку', {
+      description: expect.stringMatching(/\S/),
+    })
     expect(apiGet.mock.calls.length).toBe(loads)
     expect(screen.getByRole('textbox')).toHaveValue('нотатка')
     expect(toast.warning).not.toHaveBeenCalled()

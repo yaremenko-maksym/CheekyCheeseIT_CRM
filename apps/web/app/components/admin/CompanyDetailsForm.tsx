@@ -425,7 +425,6 @@ export function CompanyDetailsSkeleton() {
             {keys.map((key) => (
               <div key={key} data-testid="company-details-skeleton-row" className={ROW_CLASS}>
                 <Skeleton className="h-[18px] w-24 sm:mt-3 lg:pointer-fine:mt-2" />
-                {/* Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: happy-dom computes no layout; the E2E measures it */}
                 <Skeleton className={key === 'companyBank' ? 'h-[116px]' : CONTROL_CLASS} />
               </div>
             ))}

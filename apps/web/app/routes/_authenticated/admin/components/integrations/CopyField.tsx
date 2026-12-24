@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Trans } from '@lingui/react/macro'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,16 +17,12 @@ export function CopyField({
   failure: string
 }) {
   const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return undefined
-    const timer = setTimeout(() => setCopied(false), SAID_FOR_MS)
-    return () => clearTimeout(timer)
-  }, [copied])
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
       setCopied(true)
+      setTimeout(() => setCopied(false), SAID_FOR_MS)
     } catch {
       toast.error(failure)
     }
