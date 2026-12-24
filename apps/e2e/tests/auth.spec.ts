@@ -103,7 +103,10 @@ test.describe('Auth flow', () => {
       await expect(banner).toBeVisible()
       await expect(banner).toHaveAttribute('data-error-code', 'unauthorized')
       await expect(banner).toHaveText(
-        assertInCatalog(uk, 'Ця електронна адреса не має доступу. Зверніться до адміністратора.'),
+        assertInCatalog(
+          uk,
+          'Ця адреса не має доступу до CRM. Якщо це помилка, напишіть адміністратору.',
+        ),
       )
     })
 

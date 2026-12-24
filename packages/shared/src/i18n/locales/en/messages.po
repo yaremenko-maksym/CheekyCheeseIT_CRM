@@ -271,6 +271,10 @@ msgstr "About Balance"
 msgid "Дрібний"
 msgstr "Small"
 
+#: apps/web/app/routes/login.tsx
+msgid "Відкриваємо Google"
+msgstr "Opening Google"
+
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Один клік на сторінці вакансії — і CRM відкриє форму зовнішньої подачі з полями, які вдалося заповнити."
 msgstr "One click on a vacancy page, and the CRM opens the external submission form with the fields it could fill in."
@@ -688,6 +692,10 @@ msgstr "Signing secret updated"
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середньомісячний дохід за весь час роботи компанії."
 msgstr "The company's all-time average monthly income."
+
+#: apps/web/app/routes/login.tsx
+msgid "Цей обліковий запис Google не підходить для входу. Виберіть інший або напишіть адміністратору."
+msgstr "This Google account cannot be used to sign in. Choose another one or write to an administrator."
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Деталі рахунку"
@@ -1440,6 +1448,10 @@ msgstr "Document archived"
 msgid "Аналіз недоступний"
 msgstr "Analysis unavailable"
 
+#: apps/web/app/routes/login.tsx
+msgid "Запрошення вже використано, і особисту адресу підтверджено. Увійдіть через Google кнопкою нижче."
+msgstr "The invitation is already used and the personal address is confirmed. Sign in with Google below."
+
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповніть на сторінці «<0>Реквізити компанії</0>»."
 msgstr "Fill it in on the “<0>Company details</0>” page."
@@ -1706,10 +1718,6 @@ msgstr "Drop:"
 msgid "Відновити транзакцію?"
 msgstr "Restore transaction?"
 
-#: apps/web/app/routes/login.tsx
-msgid "Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора."
-msgstr "This Google account is already used to sign in with a different email address. Contact an admin."
-
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Зараз немає курсу {salaryCurrency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD."
 msgstr "There is no {salaryCurrency} rate right now, so nothing was saved. Try again or enter the amount in USD."
@@ -1937,10 +1945,6 @@ msgstr "Monthly salary"
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Профіль"
 msgstr "Profile"
-
-#: apps/web/app/routes/login.tsx
-msgid "Тільки для співробітників"
-msgstr "Employees only"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "Створити проєкт — {seniorName}"
@@ -5844,10 +5848,6 @@ msgstr "+{alsoSeen} on other sources"
 msgid "CheekyCheeseIT CRM · {0}"
 msgstr "CheekyCheeseIT CRM · {0}"
 
-#: apps/web/app/routes/login.tsx
-msgid "Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору."
-msgstr "This email is already linked to a different Google account. Sign in with the account you used before, or contact an admin."
-
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "До {maxSize}, формати: PDF, JPG, PNG, WebP, HEIC"
 msgstr "Up to {maxSize}. Formats: PDF, JPG, PNG, WebP, HEIC"
@@ -9625,10 +9625,6 @@ msgstr "The confirmation is unavailable: it is stale or not addressed to you. Re
 msgid "Посилання на вакансію"
 msgstr "Vacancy link"
 
-#: apps/web/app/routes/login.tsx
-msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
-msgstr "Your access to the CRM has been turned off. If this is a mistake, contact an admin."
-
 #. placeholder {0}: i18n.number(Math.floor(salaryLimit(salaryCurrency)))
 #. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
@@ -10052,6 +10048,10 @@ msgstr "Income tracking"
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Частка сеньйора ({seniorPct}%)"
 msgstr "Senior’s share ({seniorPct}%)"
+
+#: apps/web/app/routes/login.tsx
+msgid "Посилання не працює. Відкрийте посилання з останнього листа. Якщо листа немає, попросіть адміністратора надіслати запрошення ще раз."
+msgstr "The link does not work. Open the link from the latest email. If there is none, ask an administrator to send the invitation again."
 
 #: apps/web/app/hooks/use-user-profile.ts
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
@@ -11743,10 +11743,6 @@ msgstr "Connection created"
 msgid "У роботі"
 msgstr "In progress"
 
-#: apps/web/app/routes/login.tsx
-msgid "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."
-msgstr "Your personal email is confirmed. Sign in with Google — choose this address."
-
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Частка партнера"
 msgstr "Partner share"
@@ -11804,10 +11800,6 @@ msgstr "Application status for {0}"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Поточний аватар"
 msgstr "Current avatar"
-
-#: apps/web/app/routes/login.tsx
-msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
-msgstr "This link doesn't work. Open the link from the latest email — if there isn't one, ask an admin to resend the invitation."
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
@@ -12632,6 +12624,10 @@ msgstr "Name"
 msgid "Зона перетягування файлу"
 msgstr "File drop zone"
 
+#: apps/web/app/routes/login.tsx
+msgid "Увійдіть через Google. Тільки для співробітників."
+msgstr "Sign in with Google. Employees only."
+
 #: apps/web/app/hooks/use-archive.ts
 msgid "Проєкт відновлено"
 msgstr "Project restored"
@@ -12755,6 +12751,10 @@ msgstr "Delete the resume?"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Щільність"
 msgstr "Density"
+
+#: apps/web/app/routes/login.tsx
+msgid "Вхід"
+msgstr "Sign in"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт"
@@ -13215,10 +13215,6 @@ msgstr "Document uploaded"
 msgid "Чек"
 msgstr "Receipt"
 
-#: apps/web/app/routes/login.tsx
-msgid "Увійдіть через Google"
-msgstr "Sign in with Google"
-
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Немає перевіреного базового резюме"
 msgstr "No verified base resume"
@@ -13354,6 +13350,10 @@ msgstr "No transcript received"
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Зарплату вказано"
 msgstr "Salary stated"
+
+#: apps/web/app/routes/login.tsx
+msgid "Цей обліковий запис Google не підходить для запрошення. Виберіть інший або напишіть адміністратору."
+msgstr "This Google account cannot be used for the invitation. Choose another one or write to an administrator."
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
@@ -14157,6 +14157,10 @@ msgstr "Drag a file here or click to choose one"
 msgid "Редагувати кавер-сторі"
 msgstr "Edit the cover story"
 
+#: apps/web/app/routes/login.tsx
+msgid "Ця адреса не має доступу до CRM. Якщо це помилка, напишіть адміністратору."
+msgstr "This address has no access to the CRM. If this is a mistake, write to an administrator."
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Прив’язати"
@@ -14304,10 +14308,6 @@ msgstr "Log in"
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Не вдалося завантажити попередній перегляд контракту — зверніться до адміністратора"
 msgstr "Could not load the contract preview — contact an admin"
-
-#: apps/web/app/routes/login.tsx
-msgid "Ця електронна адреса не має доступу. Зверніться до адміністратора."
-msgstr "This email doesn't have access. Contact an admin."
 
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Немає проєктів на підтвердженні"
@@ -15473,6 +15473,10 @@ msgstr "Payout request"
 msgid "Клавіатурні скорочення"
 msgstr "Keyboard shortcuts"
 
+#: apps/web/app/routes/login.tsx
+msgid "Особисту адресу підтверджено. Увійдіть через Google і виберіть цю адресу."
+msgstr "Personal address confirmed. Sign in with Google and choose this address."
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySeoFields.tsx
 msgid "Google for Jobs (необов’язково)"
 msgstr "Google for Jobs (optional)"
@@ -15910,10 +15914,6 @@ msgstr "Failed"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Мовчить"
 msgstr "Silent"
-
-#: apps/web/app/routes/login.tsx
-msgid "Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче."
-msgstr "The invitation was already used — your personal email is confirmed. Sign in with the Google button below."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не вдалося скопіювати media token"
