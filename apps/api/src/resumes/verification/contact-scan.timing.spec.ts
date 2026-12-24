@@ -346,7 +346,8 @@ describe('wall-clock and stopwatch assertions (moved from contact-scan.spec.ts)'
         }
         const short = perScan(2_000)
         const long = perScan(16_000)
-        expect(long / short).toBeLessThan(24)
+        // 8 times the text: healthy runs stay under 7, a quadratic run gap gives 25 and more.
+        expect(long / short).toBeLessThan(12)
         expect(long).toBeLessThan(BUDGET_MS * 10)
       }
     }

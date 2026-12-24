@@ -16,6 +16,7 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { findActiveTeamsForUser } from './active-teams.util'
 import {
   assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
   isReceiptAlreadyBound,
   receiptAlreadyBound,
 } from './receipt.util'
@@ -199,7 +200,7 @@ export class SeniorDropIncomeService {
             drop: await readDropCutSnapshot(this.db.db, project),
           }),
         )
-        return dbtx
+        const rows = await dbtx
           .insert(transactions)
           .values(
             withPeriodMonth({
@@ -238,6 +239,8 @@ export class SeniorDropIncomeService {
             }),
           )
           .returning()
+        await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
+        return rows
       })
     } catch (err) {
       // backlog 73/A-3 race: two concurrent submits with the SAME key both
@@ -391,7 +394,7 @@ export class SeniorDropIncomeService {
             drop: resolvedDrop,
           }),
         )
-        return dbtx
+        const rows = await dbtx
           .insert(transactions)
           .values(
             withPeriodMonth({
@@ -431,6 +434,8 @@ export class SeniorDropIncomeService {
             }),
           )
           .returning()
+        await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
+        return rows
       })
     } catch (err) {
       // backlog 73/A-3 race: same shape as createSeniorIncome's own catch —
