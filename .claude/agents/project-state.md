@@ -316,7 +316,7 @@ Use as the base, do not replace with your own implementations.
 - **Vite SPA**: `app/client.tsx` — the entry point (`createRoot` + `RouterProvider`). `index.html` in the root of `apps/web/`. This is **NOT** TanStack Start/vinxi — SSR is not needed.
 - **Fastify**: forced via `pnpm.overrides` (a conflict with `@fastify/helmet`); the version lives in `version-pins.md`.
 - **`pnpm.overrides`**: do NOT add for `@tanstack/router-*` — it breaks the build.
-- **TanStack Router + Plugin**: a peer-matched pair, EXACT-pinned — react-router `1.170.15` + plugin `1.168.18` (the numbers do NOT match; do not bump separately and do not switch to caret) — see `rules/common/version-pins.md`.
+- **TanStack Router + Plugin**: a peer-matched pair, EXACT-pinned — react-router `1.170.46` + plugin `1.168.48` (the numbers do NOT match; do not bump separately and do not switch to caret) — see `rules/common/version-pins.md`.
 - **Tailwind v4 dark mode**: `@custom-variant dark (&:is(.dark *))` + `class="dark"` on `<html>`.
 - **shadcn/ui tokens**: `@theme inline {}` maps CSS vars → Tailwind utilities. `:root` = light, `.dark` = dark.
 - **`exactOptionalPropertyTypes`**: Radix CheckboxItem `checked` — pass via `...props`, do NOT destructure.
