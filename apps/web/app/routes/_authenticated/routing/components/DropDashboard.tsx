@@ -11,7 +11,7 @@ import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/compone
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
+import { HomePage, HomeStale, isFirstLoad } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -52,53 +52,59 @@ export function DropDashboard() {
   const busy = [summaryQuery, projectsQuery, pendingItems, work.query].some((q) => q.isFetching)
 
   const shown = loading ? undefined : summary
+  // Not a zero: the figure is unknown. The count of projects has its own request.
+  const unknown = t`Невідомо`
+  const missing = failed && !loading ? unknown : undefined
   const figures = (
     <HomeSection
       title={<Trans>Зведення</Trans>}
       trailing={
-        (projectsFailed ||
+        (failed ||
+          projectsFailed ||
           [summaryQuery, projectsQuery, pendingItems, work.query].some((q) => q.isRefetchError)) &&
-        !loading && <HomeStale testId="drop-stale" onRetry={retry} busy={busy} />
+        !loading && (
+          <HomeStale
+            testId={failed ? 'drop-kpi-error' : 'drop-stale'}
+            missing={failed || projectsFailed}
+            onRetry={retry}
+            busy={busy}
+          />
+        )
       }
     >
-      {failed ? (
-        <HomeError testId="drop-kpi-error" onRetry={retry} busy={busy} />
-      ) : (
-        <KpiGroup
-          testId={loading ? 'drop-kpi-loading' : 'drop-kpi-grid'}
-          items={[
-            {
-              label: t`Активні проєкти`,
-              // Not a zero: the count is unknown.
-              value: projectsFailed ? t`Невідомо` : shown && String(projects?.length ?? 0),
-              sub: t`Проєкти, де ви дроп`,
-              testId: 'drop-kpi-active-projects',
-            },
-            {
-              label: t`Мій баланс (частка)`,
-              value: shown && usd(shown.balance),
-              sub: shown ? t`Частка ${shown.dropSharePercent} %` : null,
-              testId: 'drop-kpi-balance',
-            },
-            {
-              label: t`Очікує виплати`,
-              value: shown && usd(shown.pendingObligationAmount),
-              sub: !shown
-                ? null
-                : shown.pendingObligationCount > 0
-                  ? i18n._(OBLIGATIONS.id, { pendingObligationCount: shown.pendingObligationCount })
-                  : t`Немає зобов’язань`,
-              testId: 'drop-kpi-pending-obligation',
-            },
-            {
-              label: t`Доходи в роботі`,
-              value: shown && String(shown.pendingIncomesCount),
-              sub: t`Очікують валідації`,
-              testId: 'drop-kpi-pending',
-            },
-          ]}
-        />
-      )}
+      <KpiGroup
+        testId={loading ? 'drop-kpi-loading' : 'drop-kpi-grid'}
+        items={[
+          {
+            label: t`Активні проєкти`,
+            value: projectsFailed ? unknown : loading ? undefined : String(projects?.length ?? 0),
+            sub: t`Проєкти, де ви дроп`,
+            testId: 'drop-kpi-active-projects',
+          },
+          {
+            label: t`Мій баланс (частка)`,
+            value: shown ? usd(shown.balance) : missing,
+            sub: shown ? t`Частка ${shown.dropSharePercent} %` : null,
+            testId: 'drop-kpi-balance',
+          },
+          {
+            label: t`Очікує виплати`,
+            value: shown ? usd(shown.pendingObligationAmount) : missing,
+            sub: !shown
+              ? null
+              : shown.pendingObligationCount > 0
+                ? i18n._(OBLIGATIONS.id, { pendingObligationCount: shown.pendingObligationCount })
+                : t`Немає зобов’язань`,
+            testId: 'drop-kpi-pending-obligation',
+          },
+          {
+            label: t`Доходи в роботі`,
+            value: shown ? String(shown.pendingIncomesCount) : missing,
+            sub: t`Очікують валідації`,
+            testId: 'drop-kpi-pending',
+          },
+        ]}
+      />
     </HomeSection>
   )
   const list = (

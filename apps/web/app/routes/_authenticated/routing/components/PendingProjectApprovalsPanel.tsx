@@ -159,7 +159,9 @@ export function PendingProjectApprovalsPanel({
                 companyName={item.titleParams.projectName}
                 onActed={() => setDismissedIds((prev) => new Set(prev).add(item.approvalId))}
                 onRejectOpenChange={(open) => {
-                  openForm.current = open ? item : null
+                  if (open) openForm.current = item
+                  // A late answer for another card must not forget the form that is open now.
+                  else if (openForm.current?.approvalId === item.approvalId) openForm.current = null
                 }}
                 className={cn(
                   // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.

@@ -58,10 +58,13 @@ export function RefreshFailed({
   onRetry,
   busy,
   testId,
+  missing,
 }: {
   onRetry: () => void
   busy: boolean
   testId: string
+  /** Some figures never loaded, so there is no last good load to speak of. */
+  missing?: boolean
 }) {
   return (
     <div
@@ -74,7 +77,7 @@ export function RefreshFailed({
         className="size-4 shrink-0 text-amber-500 max-[359px]:hidden"
         aria-hidden="true"
       />
-      <Trans>Не оновлено</Trans>
+      {missing ? <Trans>Не завантажено</Trans> : <Trans>Не оновлено</Trans>}
       <RetryButton
         onRetry={onRetry}
         busy={busy}

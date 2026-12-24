@@ -301,6 +301,27 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('')
   })
 
+  it('a late answer for another card does not lose the notice for the open form', async () => {
+    const other = pendingItem({
+      subjectId: 'p2',
+      approvalId: 'other',
+      titleParams: { projectName: 'TechFlow' },
+    })
+    const rerender = show([first, other])
+    await userEvent.click(screen.getByTestId('project-approval-reject-p2'))
+    await userEvent.type(screen.getByTestId('project-approval-reject-reason'), 'Дорого')
+    await userEvent.click(screen.getByTestId('project-approval-reject-submit'))
+    const [, late] = mockReject.mock.calls[0] as [unknown, { onSuccess: () => void }]
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await openForm()
+    act(() => late.onSuccess())
+    expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('Дорого')
+
+    show([pendingItem({ subjectId: 'p1', approvalId: 'newer' })], rerender)
+    await waitFor(() => expect(toast.warning.mock.calls).toEqual([[REPLACED]]))
+  })
+
   it('says it once, not again with the proposal after that', async () => {
     const rerender = show([first])
     await openForm()

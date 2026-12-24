@@ -5869,6 +5869,10 @@ msgstr "File is larger than {MAX_MB} MB — choose another one"
 msgid "Зарезервовано <0>{reservedText}</0>"
 msgstr "Reserved <0>{reservedText}</0>"
 
+#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+msgid "Не завантажено"
+msgstr "Not loaded"
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsHeader.tsx
 msgid "Завантажити файл"
@@ -9865,7 +9869,7 @@ msgstr "First publication — all of the content will be added as new."
 msgid "Неприпустиме значення"
 msgstr "Invalid value"
 
-#. placeholder {0}: usd(summary.seniorShareIncome.total)
+#. placeholder {0}: usd(shown.seniorShareIncome.total)
 #: apps/web/app/routes/_authenticated/routing/components/SeniorDashboard.tsx
 msgid "Усього {0}"
 msgstr "Total {0}"

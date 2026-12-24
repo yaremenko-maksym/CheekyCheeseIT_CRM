@@ -243,25 +243,29 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     answers[summary] = FAIL
     show(Dashboard)
     await screen.findByTestId(`${prefix}-kpi-error`)
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText('Завантаження дашборда')).not.toBeInTheDocument()
   })
 
-  it('error: one card in place of the figures; the retry brings them', async () => {
-    answers[summary] = FAIL
-    show(Dashboard)
-    const card = await screen.findByTestId(`${prefix}-kpi-error`)
-    expect(card).toHaveAttribute('role', 'alert')
-    // True for a server error and for a lost connection alike.
-    expect(card).toHaveTextContent(
-      /^Не вдалося завантажити зведенняПомилка сервера або з’єднання\. Нічого не змінено\. Спробуйте ще раз\./,
-    )
-    expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
+  // A DROP keeps the tiles: one of them does not come from the summary (see below).
+  it.skipIf(prefix === 'drop')(
+    'error: one card in place of the figures; the retry brings them',
+    async () => {
+      answers[summary] = FAIL
+      show(Dashboard)
+      const card = await screen.findByTestId(`${prefix}-kpi-error`)
+      expect(card).toHaveAttribute('role', 'alert')
+      // True for a server error and for a lost connection alike.
+      expect(card).toHaveTextContent(
+        /^Не вдалося завантажити зведенняПомилка сервера або з’єднання\. Нічого не змінено\. Спробуйте ще раз\./,
+      )
+      expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
 
-    answers[summary] = { ADMIN, SENIOR, DROP, HR }[_role]
-    await userEvent.click(within(card).getByRole('button', { name: 'Повторити' }))
-    expect(await screen.findByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
-    expect(card).not.toBeInTheDocument()
-  })
+      answers[summary] = { ADMIN, SENIOR, DROP, HR }[_role]
+      await userEvent.click(within(card).getByRole('button', { name: 'Повторити' }))
+      expect(await screen.findByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+      expect(card).not.toBeInTheDocument()
+    },
+  )
 
   it('a failed refresh keeps the figures and says so, with a retry', async () => {
     const client = show(Dashboard)
@@ -417,6 +421,7 @@ describe.each([
     expect(row()).toBeInTheDocument()
     expect(screen.getByTestId(`${prefix}-create-payout-batch`)).toBeInTheDocument()
     expect(screen.queryByTestId(`${prefix}-stale`)).not.toBeInTheDocument()
+    expect(card).not.toHaveTextContent('Не оновлено')
 
     await userEvent.click(screen.getByTestId(`project-approval-reject-${UUID}`))
     await userEvent.type(screen.getByTestId('project-approval-reject-reason'), 'Дорого')
@@ -442,23 +447,33 @@ describe.each([
     '%s not refreshed: they stay with a warning; its retry asks again',
     async (_n, url, hasSummary) => {
       if (!hasSummary) answers[summary] = FAIL
+      // A DROP has one notice for both: it already says that the figures did not load.
+      const oneNotice = prefix === 'drop' && !hasSummary
+      const notice = oneNotice ? 'drop-kpi-error' : `${prefix}-stale`
       const client = show(Dashboard)
       await screen.findByTestId(`${prefix}-kpi-${hasSummary ? 'grid' : 'error'}`)
       expect(screen.queryByTestId(`${prefix}-stale`)).not.toBeInTheDocument()
       const good = answers[url]
       answers[url] = FAIL
       await act(() => client.refetchQueries({ queryKey: [url.slice(1)] }))
-      const stale = await screen.findByTestId(`${prefix}-stale`)
-      expect(stale).toHaveTextContent('Не оновлено')
+      const stale = await screen.findByTestId(notice)
+      expect(stale).toHaveTextContent(oneNotice ? 'Не завантажено' : 'Не оновлено')
       expect(decision()).toBeInTheDocument()
       expect(row()).toBeInTheDocument()
+      // The money controls stay usable with the warning.
+      expect(screen.getByTestId(`${prefix}-create-payout-batch`)).toBeEnabled()
+      expect(screen.getByTestId(`${prefix}-in-progress-payout-a`)).toBeEnabled()
+      const strip = screen.queryAllByTestId('company-share-cta-button')
+      expect(strip.map((el) => el.hasAttribute('disabled'))).toEqual(
+        prefix === 'senior' ? [false] : [],
+      )
 
       answers[url] = good
       requests = []
       await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
-      await waitFor(() => expect(stale).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByTestId(`${prefix}-stale`)).not.toBeInTheDocument())
       // A failing summary is asked more than once: its hook retries by itself.
-      expect([...new Set(requests)].sort()).toEqual([summary, url].sort())
+      await waitFor(() => expect([...new Set(requests)].sort()).toEqual([summary, url].sort()))
     },
   )
 
@@ -505,6 +520,39 @@ it('Home of HR: the figures', async () => {
 })
 
 describe('Home of DROP', () => {
+  it('no summary: the count of projects stays in the same grid, only the summary figures are unknown', async () => {
+    answers['/finance/drop/me/summary'] = FAIL
+    show(DropDashboard)
+    const notice = await screen.findByTestId('drop-kpi-error')
+    expect(notice).toHaveTextContent('Не завантажено')
+    const grid = screen.getByTestId('drop-kpi-grid')
+    expect(within(grid).getAllByRole('term')).toHaveLength(4)
+    const count = await tile('drop-kpi-active-projects')
+    expect(count).toBe('Активні проєкти3Проєкти, де ви дроп')
+    // The empty second line keeps the height of the tile.
+    expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)Невідомо ')
+    expect(await tile('drop-kpi-pending-obligation')).toBe('Очікує виплатиНевідомо ')
+    expect(await tile('drop-kpi-pending')).toBe('Доходи в роботіНевідомоОчікують валідації')
+
+    answers['/finance/drop/me/summary'] = DROP
+    await userEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(notice).not.toBeInTheDocument())
+    // The same grid, not a new one: nothing moved.
+    expect(screen.getByTestId('drop-kpi-grid')).toBe(grid)
+    expect(await tile('drop-kpi-active-projects')).toBe(count)
+    expect(plain(grid)).not.toContain('Невідомо')
+  })
+
+  it('no summary: the count of projects has its own loading', async () => {
+    answers['/finance/drop/me/summary'] = FAIL
+    answers['/projects/drop/me'] = HANG
+    const client = show(DropDashboard)
+    const grid = await screen.findByTestId('drop-kpi-loading')
+    await waitFor(() => expect(client.isFetching()).toBe(1))
+    expect(plain(grid)).not.toMatch(/\d|Невідомо/)
+    expect(screen.queryByTestId('drop-kpi-error')).not.toBeInTheDocument()
+  })
+
   it('the figures; what the company owes is never added to the balance', async () => {
     show(DropDashboard)
     expect(await tile('drop-kpi-active-projects')).toBe('Активні проєкти3Проєкти, де ви дроп')

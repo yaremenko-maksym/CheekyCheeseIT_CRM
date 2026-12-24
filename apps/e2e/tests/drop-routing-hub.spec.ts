@@ -234,18 +234,26 @@ test.describe('A. DROP hub — / root render', () => {
     await expect(page.getByTestId('drop-kpi-active-projects')).toContainText('2')
   })
 
-  test('a failed summary takes only the figures: the transactions stay', async ({
+  test('a failed summary takes only its figures: the count of projects and the transactions stay', async ({
     asDrop: page,
   }) => {
     await page.route(`${API_GLOB}/finance/drop/me/summary`, (r) =>
       r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
+    )
+    await page.route(`${API_GLOB}/projects/drop/me`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(DROP_PROJECTS),
+      }),
     )
 
     await page.goto('/')
 
     await expect(page.getByTestId('drop-dashboard-hub')).toBeVisible({ timeout: 8_000 })
     await expect(page.getByTestId('drop-kpi-error')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId('drop-kpi-grid')).toHaveCount(0)
+    await expect(page.getByTestId('drop-kpi-active-projects')).toContainText('2')
+    await expect(page.getByTestId('drop-kpi-balance')).toContainText('Невідомо')
     await expect(page.getByTestId('drop-in-progress-empty')).toBeVisible()
   })
 })
