@@ -506,6 +506,7 @@ export function DocumentDetailDialog({
                 variant="outline"
                 onClick={() => setConfirmSoftDelete(true)}
                 className="border-destructive/40 text-destructive hover:bg-destructive/5"
+                disabled={softDelete.isPending}
                 data-testid="document-detail-delete"
               >
                 <Trash className="mr-1.5 h-4 w-4" />
@@ -556,6 +557,8 @@ export function DocumentDetailDialog({
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
+              // The question fades out after the press and can be pressed meanwhile.
+              disabled={softDelete.isPending}
               onClick={() => {
                 softDelete.mutate(doc.id)
                 setConfirmSoftDelete(false)
@@ -585,6 +588,7 @@ export function DocumentDetailDialog({
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={hardDelete.isPending}
               onClick={() => {
                 hardDelete.mutate(doc.id)
                 setConfirmHardDelete(false)

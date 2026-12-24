@@ -289,6 +289,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
               variant="ghost"
               className="text-muted-foreground hover:text-destructive"
               onClick={() => setConfirmSoftDelete(true)}
+              disabled={softDelete.isPending}
               data-testid="document-delete"
               aria-label={t`Видалити`}
             >
@@ -383,6 +384,8 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
+              // The question fades out after the press and can be pressed meanwhile.
+              disabled={softDelete.isPending}
               onClick={() => {
                 softDelete.mutate(doc.id)
                 setConfirmSoftDelete(false)
@@ -411,6 +414,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={hardDelete.isPending}
               onClick={() => {
                 hardDelete.mutate(doc.id)
                 setConfirmHardDelete(false)

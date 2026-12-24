@@ -107,6 +107,8 @@ it.each([
   })
   await waitFor(() => expect(write).toHaveBeenCalled())
   expect(write).toHaveBeenCalledTimes(1)
+  // Until the answer the way to it stays closed.
+  await waitFor(() => expect(screen.getByTestId(id)).toBeDisabled())
 })
 
 it('after a refusal the same button sends again', async () => {
