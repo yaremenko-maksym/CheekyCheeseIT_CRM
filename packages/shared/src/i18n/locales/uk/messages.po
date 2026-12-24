@@ -5720,10 +5720,6 @@ msgstr "Вкладку можна закрити — розпізнавання 
 msgid "Сторона"
 msgstr "Сторона"
 
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-msgstr "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Джерело відсотка частки: {0}"
@@ -7116,7 +7112,6 @@ msgstr "Довільні нотатки…"
 msgid "Додати закладку «До CRM»"
 msgstr "Додати закладку «До CRM»"
 
-#: apps/web/app/components/documents/pdf-preview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Завантаження PDF…"
 msgstr "Завантаження PDF…"
@@ -8163,6 +8158,10 @@ msgstr "Рахунок розійшовся із сумою — потрібна
 msgid "Дохід від {0}"
 msgstr "Дохід від {0}"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Завантаження PDF"
+msgstr "Завантаження PDF"
+
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело заблоковано політикою"
 msgstr "джерело заблоковано політикою"
@@ -8569,6 +8568,10 @@ msgstr "Назва А→Я"
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Розбіжності змінних"
 msgstr "Розбіжності змінних"
+
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз"
+msgstr "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перегляньте текст резюме"

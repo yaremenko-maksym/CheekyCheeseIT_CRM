@@ -69,6 +69,8 @@ describe('the page', () => {
   it('starts from the active text and names the version it will get', async () => {
     await show()
     expect(await text()).toHaveValue(OLD)
+    // the text has no outline of its own: its frame shows where the keyboard is
+    expect(screen.getByTestId('tos-editor-wrapper')).toHaveClass('focus-within:border-ring')
     expect(screen.getByRole('heading', { level: 2, name: 'Нова версія умов' })).toBeVisible()
     expect(screen.getByTestId('tos-next-version')).toHaveTextContent('Версія 4')
     expect(screen.getByTestId('back-button')).toHaveAttribute('href', '/admin/tos')

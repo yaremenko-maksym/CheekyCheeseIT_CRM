@@ -52,6 +52,8 @@ describe('the consent', () => {
   it('open: the whole row answers the pointer and is as tall as a finger needs', () => {
     const { label, row } = consent(false)
     expect(row).toHaveClass('hover:bg-accent')
+    // the box has no ring of its own: the row shows where the keyboard is
+    expect(row).toHaveClass('has-focus-visible:ring-2', 'has-focus-visible:ring-ring')
     expect(label).toHaveClass('min-h-12', 'cursor-pointer')
     expect(label).not.toHaveClass('cursor-not-allowed')
     expect(label).not.toHaveClass('text-muted-foreground')

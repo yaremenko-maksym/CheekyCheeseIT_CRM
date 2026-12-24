@@ -161,7 +161,6 @@ export function Consent({
   return (
     <div
       className={cn(
-        // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
         'rounded-xl border border-border bg-card transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
         !locked && 'hover:bg-accent',
       )}
