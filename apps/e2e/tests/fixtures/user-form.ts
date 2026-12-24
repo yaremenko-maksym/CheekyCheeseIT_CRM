@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 import { ALL_USERS, USERS } from './mock-data'
 
 /**
@@ -22,15 +22,18 @@ export const SECOND_HR = {
   displayName: 'Second HR',
 }
 
+/**
+ * GET /users. Raw on purpose: no @crm/shared schema covers the row. `findAll` sends
+ * USER_LIST_PROJECTION plus `hasActiveProject`, which `userProfileSchema` does not declare.
+ */
+export const answerUsersList = (route: Route, rows: ReadonlyArray<object>): Promise<void> =>
+  route.fulfill({ json: rows })
+
 /** Two HR in the system: only then can one be added or removed (ut-16). Call before `goto`. */
 export async function withSecondHr(page: Page): Promise<void> {
   await page.route(/\/api\/users(\?.*)?$/, (route) =>
     route.request().method() === 'GET'
-      ? route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([...ALL_USERS, SECOND_HR]),
-        })
+      ? answerUsersList(route, [...ALL_USERS, SECOND_HR])
       : route.fallback(),
   )
 }

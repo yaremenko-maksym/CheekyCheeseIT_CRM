@@ -1,7 +1,12 @@
 import { test, expect, USERS, mockAuthAs, API_RE } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { buildAdminViewingUser } from '../../fixtures/view-builders'
+import { archiveImpactSchema } from '../../../../../packages/shared/src/schemas/projects'
+import { userWithPermissionsResponseSchema } from '../../../../../packages/shared/src/schemas/users'
 import {
+  answerUsersList,
   fillPerson,
   openCreateForm,
   pickRole,
@@ -345,7 +350,12 @@ test.describe('Users page refactor (PR 2)', () => {
         }
         const uk = await loadMessages('uk')
         await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}/archive-impact$`), (r) =>
-          r.fulfill({ json: { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] } }),
+          jsonValid(r, archiveImpactSchema, {
+            type: 'user',
+            role: 'HR',
+            teamsCount: 0,
+            pendingTransactions: [],
+          }),
         )
         let finishDelete: () => void = () => {}
         // Made before the request: an answer allowed early must not be lost.
@@ -356,6 +366,7 @@ test.describe('Users page refactor (PR 2)', () => {
           if (r.request().method() !== 'DELETE') return r.fallback()
           deletes.push(r.request().url())
           await allowed
+          // Raw: the API answers with the `users` row, which no @crm/shared schema covers.
           return r.fulfill({ json: {} })
         })
         page.on('request', (r) => {
@@ -405,7 +416,7 @@ test.describe('Users page refactor (PR 2)', () => {
         const uk = await loadMessages('uk')
         let teams = 1
         await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}/archive-impact$`), (r) =>
-          r.fulfill({ json: { type: 'user', role: 'HR', teamsCount: teams } }),
+          jsonValid(r, archiveImpactSchema, { type: 'user', role: 'HR', teamsCount: teams }),
         )
         const deletes: string[] = []
         page.on('request', (r) => {
@@ -455,8 +466,8 @@ test.describe('Users page refactor (PR 2)', () => {
             Object.defineProperty(viewport, 'height', { configurable: true, get: () => visible })
             viewport.dispatchEvent(new Event('resize'))
           }, 667 - height)
-        const pendingTransactions = ['2026-06', '2026-07'].map((salaryMonth) => ({
-          id: salaryMonth,
+        const pendingTransactions = ['2026-06', '2026-07'].map((salaryMonth, at) => ({
+          id: `b0000000-0000-4000-8000-00000000000${at}`,
           type: 'SALARY',
           salaryMonth,
           txDate: null,
@@ -464,17 +475,15 @@ test.describe('Users page refactor (PR 2)', () => {
           currency: 'USD',
         }))
         await page.route(new RegExp(`${API_RE}/users/${USERS.senior.id}/archive-impact$`), (r) =>
-          r.fulfill({
-            json: {
-              type: 'user',
-              role: 'SENIOR',
-              teamName: 'Alpha',
-              projectsCount: 3,
-              projectNames: ['Vertex', 'Lumen', 'Orbit'],
-              hrAccountantsOnTeam: 1,
-              juniorsAffected: 3,
-              pendingTransactions,
-            },
+          jsonValid(r, archiveImpactSchema, {
+            type: 'user',
+            role: 'SENIOR',
+            teamName: 'Alpha',
+            projectsCount: 3,
+            projectNames: ['Vertex', 'Lumen', 'Orbit'],
+            hrAccountantsOnTeam: 1,
+            juniorsAffected: 3,
+            pendingTransactions,
           }),
         )
         await page.route(new RegExp(`${API_RE}/users/${USERS.senior.id}$`), (r) =>
@@ -574,13 +583,7 @@ test.describe('Users page refactor (PR 2)', () => {
       // which is what actually made this test pass) and this regex. Same
       // "two descriptions of the same thing" defect the task backlog flags
       // for `users-refactor.spec.ts:566` below — removed the dead duplicate.
-      await page.route(/\/api\/users\?archived=true.*/, (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([archivedSenior]),
-        }),
-      )
+      await page.route(/\/api\/users\?archived=true.*/, (r) => answerUsersList(r, [archivedSenior]))
       await page.goto('/users?archived=true')
       const row = page.getByTestId(`user-row-${USERS.senior.id}`)
       await expect(row).toHaveAttribute('data-archived', 'true')
@@ -601,13 +604,7 @@ test.describe('Users page refactor (PR 2)', () => {
     test('Unarchive click sends POST /unarchive', async ({ page }) => {
       await mockAuthAs(page, USERS.admin)
       const archivedJunior = { ...USERS.junior, archivedAt: '2026-01-01T00:00:00.000Z' }
-      await page.route(/\/api\/users\?archived=true.*/, (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([archivedJunior]),
-        }),
-      )
+      await page.route(/\/api\/users\?archived=true.*/, (r) => answerUsersList(r, [archivedJunior]))
       await page.goto('/users?archived=true')
       const unarchiveReq = page.waitForRequest(
         (req) =>
@@ -866,41 +863,7 @@ test.describe('Users page refactor (PR 2)', () => {
       const archivedJunior = { ...USERS.junior, archivedAt: '2026-01-01T00:00:00.000Z' }
       // Override /users/:id to return archived profile (UserWithPermissionsResponse shape)
       await page.route(new RegExp(`${API_RE}/users/${USERS.junior.id}$`), (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            user: {
-              ...archivedJunior,
-              walletUsdtErc20: null,
-              walletUsdtLabel: null,
-              bankUahRecipient: 'Junior Dev',
-              bankUahIban: 'UA213223130000026007233566001',
-              bankUahRnokpp: '1234567890',
-              bankUahBankName: null,
-              adminNote: null,
-            },
-            permissions: {
-              tabs: ['overview', 'finance', 'projects', 'team', 'requisites', 'audit'],
-              actions: [
-                'edit-profile',
-                'change-role',
-                'change-salary',
-                'change-requisites',
-                'set-note',
-                'archive',
-              ],
-              fields: {
-                salary: true,
-                share: false,
-                paymentMethodKpi: true,
-                techStack: true,
-                registrationDate: true,
-              },
-            },
-            data: {},
-          }),
-        }),
+        jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(archivedJunior)),
       )
       await page.goto(`/profile/${USERS.junior.id}`)
       // Open the actions menu
@@ -1022,8 +985,9 @@ test.describe('Users desktop table geometry', () => {
   const serveTechRows = (page: Page, rows: ReadonlyArray<Record<string, unknown>>) =>
     page.route(/\/api\/users(\?.*)?$/, (route) =>
       route.request().method() === 'GET'
-        ? route.fulfill({
-            json: rows.map((row, at) => ({
+        ? answerUsersList(
+            route,
+            rows.map((row, at) => ({
               ...USERS.junior,
               technicalRoles: [],
               ...row,
@@ -1031,7 +995,7 @@ test.describe('Users desktop table geometry', () => {
               displayName: `Користувач ${at + 1}`,
               email: `oleksandr.kovalenko${at}@example.com`,
             })),
-          })
+          )
         : route.fallback(),
     )
   /** The left edge and the width of every cell of one table row, rounded to a tenth of a pixel. */

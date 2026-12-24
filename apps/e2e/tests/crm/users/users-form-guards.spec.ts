@@ -4,7 +4,9 @@
  */
 import type { Page, Request } from '@playwright/test'
 import { test, expect, ALL_USERS, USERS } from '../../fixtures'
-import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { answerUsersList, fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 
 const WALLET = '0x' + '0'.repeat(40)
 const JUNIOR = USERS.junior
@@ -62,8 +64,9 @@ test.describe('User form: money', () => {
     let failing = true
     await page.route(/\/api\/finance\/exchange-rate/, (r) =>
       failing
-        ? r.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
-        : r.fulfill({
+        ? r.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' })
+        : // Raw: the rate has no @crm/shared schema (API-local `ExchangeRateResult`).
+          r.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
@@ -188,16 +191,13 @@ test.describe('User form: after the create', () => {
     }
     await page.route(/\/api\/users(\?.*)?$/, (r) =>
       r.request().method() === 'POST'
-        ? r.fulfill({
-            status: 409,
-            contentType: 'application/json',
-            body: JSON.stringify({ statusCode: 409, code: 'USER_EMAIL_EXISTS', message: 'x' }),
-          })
-        : r.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify([...ALL_USERS, holder]),
-          }),
+        ? jsonValid(
+            r,
+            apiErrorEnvelopeSchema,
+            { statusCode: 409, code: 'USER_EMAIL_EXISTS', message: 'x' },
+            409,
+          )
+        : answerUsersList(r, [...ALL_USERS, holder]),
     )
     await fillJunior(page, '1000')
     await page.getByTestId('user-dialog-submit').click()

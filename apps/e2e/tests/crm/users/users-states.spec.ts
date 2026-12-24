@@ -4,8 +4,10 @@
  */
 import type { Page, Route } from '@playwright/test'
 import { test, expect, USERS } from '../../fixtures'
+import { jsonValid } from '../../fixtures/route-helpers'
 import { onEveryWidth } from '../../fixtures/screen-check'
 import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 
 const JUNIOR = USERS.junior
 const HR = USERS.hr
@@ -14,8 +16,22 @@ const HR = USERS.hr
 const answer = (page: Page, method: string, url: RegExp, how: (route: Route) => Promise<void>) =>
   page.route(url, (route) => (route.request().method() === method ? how(route) : route.fallback()))
 const lose = (route: Route) => route.abort('connectionreset')
-const refuse = (status: number, body: object) => (route: Route) =>
-  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+const forbid = (route: Route) =>
+  jsonValid(
+    route,
+    apiErrorEnvelopeSchema,
+    { statusCode: 403, code: 'FORBIDDEN_INSUFFICIENT_ROLE', message: 'English' },
+    403,
+  )
+/** The answer of the API's `zod-exception.filter`. Raw: the error envelope does not cover it. */
+const refuseFields = (errors: object[]) => (route: Route) =>
+  route.fulfill({
+    status: 400,
+    json: { statusCode: 400, message: 'Validation failed', errors },
+  })
+/** The proxy answers instead of the API. */
+const gatewayDown = (route: Route) =>
+  route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' })
 const form = (page: Page) => page.getByTestId('user-dialog')
 
 async function saveName(page: Page, how: (route: Route) => Promise<void>) {
@@ -54,11 +70,7 @@ test.describe('Users: states of the form', () => {
   }) => {
     await saveName(
       page,
-      refuse(400, {
-        statusCode: 400,
-        message: 'Validation failed',
-        errors: [{ path: 'displayName', code: 'DISPLAY_NAME_MIN', message: 'English' }],
-      }),
+      refuseFields([{ path: 'displayName', code: 'DISPLAY_NAME_MIN', message: 'English' }]),
     )
     const name = page.getByTestId('user-dialog-name')
     await expect(name).toBeFocused()
@@ -77,7 +89,7 @@ test.describe('Users: states of the form', () => {
 
   test('no exchange rate: the reason and the retry at the salary', async ({ asAdmin: page }) => {
     test.slow()
-    await page.route(/\/api\/finance\/exchange-rate/, refuse(503, {}))
+    await page.route(/\/api\/finance\/exchange-rate/, gatewayDown)
     await create(page)
     await page.getByLabel('Валюта').click()
     await page.getByRole('option', { name: 'UAH' }).click()
@@ -110,7 +122,7 @@ test.describe('Users: states of the form', () => {
 test.describe('Users: states of the archive confirm', () => {
   const CASES = [
     ['archive-unknown', lose],
-    ['archive-failed', refuse(403, { statusCode: 403, code: 'FORBIDDEN' })],
+    ['archive-failed', forbid],
   ] as const
   for (const [state, how] of CASES) {
     test(`${state}: the reason stays in the dialog`, async ({ asAdmin: page }) => {

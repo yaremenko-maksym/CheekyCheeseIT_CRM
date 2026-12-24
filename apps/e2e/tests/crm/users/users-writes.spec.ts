@@ -4,16 +4,17 @@
  */
 import type { Page, Route } from '@playwright/test'
 import { test, expect, ALL_USERS, USERS } from '../../fixtures'
+import { jsonValid } from '../../fixtures/route-helpers'
 import { lowContrast, onEveryWidth as checkScreen } from '../../fixtures/screen-check'
-import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+import { answerUsersList, fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
+import { buildAdminViewingUser } from '../../fixtures/view-builders'
+import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
+import { userWithPermissionsResponseSchema } from '../../../../../packages/shared/src/schemas/users'
 
 const JUNIOR = USERS.junior
 const HR = USERS.hr
 const NEW = { email: 'daryna@example.com', name: 'Дарина Ярошенко' }
 const SHOTS = process.env['USERS_SCREENSHOTS_DIR']
-
-const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
 /** Holds the next `method` request to `url` until it is told how to end. */
 async function hold(page: Page, method: string, url: RegExp) {
@@ -29,7 +30,13 @@ async function hold(page: Page, method: string, url: RegExp) {
   return { end, sent }
 }
 const lose = (route: Route) => route.abort('connectionreset')
-const refuse = (route: Route) => json(route, { statusCode: 403, code: 'FORBIDDEN' }, 403)
+const refuse = (route: Route) =>
+  jsonValid(
+    route,
+    apiErrorEnvelopeSchema,
+    { statusCode: 403, code: 'FORBIDDEN_INSUFFICIENT_ROLE', message: 'English' },
+    403,
+  )
 
 const banner = (page: Page, kind: string, state: string) =>
   page.getByTestId(`user-write-${kind}-${state}`)
@@ -65,7 +72,11 @@ async function closeEdit(page: Page) {
 const profileIs = (page: Page, over: object) =>
   page.route(new RegExp(`/api/users/${JUNIOR.id}$`), (route) =>
     route.request().method() === 'GET'
-      ? json(route, { user: { ...JUNIOR, ...over }, permissions: {}, data: {} })
+      ? jsonValid(
+          route,
+          userWithPermissionsResponseSchema,
+          buildAdminViewingUser({ ...JUNIOR, ...over }),
+        )
       : route.fallback(),
   )
 
@@ -309,7 +320,7 @@ test.describe('Users: a write closed before its answer', () => {
     asAdmin: page,
   }) => {
     await page.route(/\/api\/users\?archived=all$/, (route) =>
-      json(
+      answerUsersList(
         route,
         ALL_USERS.map((user) =>
           user.id === JUNIOR.id ? { ...user, archivedAt: '2026-12-20T10:00:00.000Z' } : user,
