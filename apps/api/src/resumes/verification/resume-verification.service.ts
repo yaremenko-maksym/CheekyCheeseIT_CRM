@@ -67,7 +67,7 @@ import { sweepStalledVerifications } from './verification-sweep'
 /** An extraction in flight owns the row's facts (P5a). */
 const EXTRACTION_BUSY: SeniorResume['status'][] = ['QUEUED', 'RUNNING']
 
-type VerificationDtoFields = Pick<
+export type VerificationDtoFields = Pick<
   SeniorResumeDto,
   | 'facts'
   | 'verificationStatus'
