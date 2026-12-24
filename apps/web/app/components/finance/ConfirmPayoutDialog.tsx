@@ -25,6 +25,7 @@ import {
   transactionBusinessDay,
 } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { FIELD, FIELD_MONO } from './write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from './WriteDialog'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
@@ -238,7 +239,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               value={payoutDate}
               onChange={setPayoutDate}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
-              className="h-9 text-sm"
+              className={FIELD}
             />
             {sourceDateKey && (
               <p className="text-[11px] text-muted-foreground">
@@ -287,7 +288,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               <SelectTrigger
                 id="confirm-payout-admin-select"
                 data-testid="confirm-payout-admin-select"
-                className="h-9 text-sm"
+                className={FIELD}
               >
                 <SelectValue placeholder={t`Оберіть отримувача`} />
               </SelectTrigger>
@@ -344,7 +345,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 autoCorrect="off"
                 spellCheck={false}
                 autoComplete="off"
-                className="h-9 text-xs font-mono"
+                className={FIELD_MONO}
               />
               {onChainHash && (
                 <a

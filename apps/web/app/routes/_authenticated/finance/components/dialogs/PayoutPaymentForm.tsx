@@ -19,6 +19,7 @@ import { useLocale } from '@/lib/i18n'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { FIELD, FIELD_MONO, ICON_BUTTON, NOTES } from '@/components/finance/write-dialog-styles'
 import { WriteButton } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
@@ -178,7 +179,7 @@ export function PayoutPaymentForm({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 w-7 px-0 shrink-0"
+                    className={ICON_BUTTON}
                     onClick={() => copyAddress(payout.contractAddress)}
                     aria-label={t`Копіювати адресу`}
                     data-testid="payout-detail-copy-address"
@@ -370,7 +371,7 @@ export function PayoutPaymentForm({
                 onChange={setPayoutDate}
                 {...(payoutMinDate ? { minDate: payoutMinDate } : {})}
                 {...(payoutMinDate ? { 'aria-describedby': 'payout-payment-date-helper' } : {})}
-                className="h-9 text-sm"
+                className={FIELD}
                 data-testid="payout-detail-txdate"
               />
               {payoutMinDate && (
@@ -441,7 +442,7 @@ export function PayoutPaymentForm({
                 autoCorrect="off"
                 spellCheck={false}
                 autoComplete="off"
-                className="h-9 text-sm font-mono"
+                className={FIELD_MONO}
                 disabled={payMutation.isPending || onChainStatus === 'confirmed'}
               />
               {txHashError && (
@@ -673,7 +674,7 @@ export function PayoutPaymentForm({
                   value={manualNote}
                   onChange={(e) => setManualNote(e.target.value)}
                   placeholder={t`Вкажіть деталі ручного підтвердження`}
-                  className="text-xs resize-none"
+                  className={NOTES}
                 />
               </div>
 
@@ -697,7 +698,7 @@ export function PayoutPaymentForm({
                     autoCorrect="off"
                     spellCheck={false}
                     autoComplete="off"
-                    className="h-8 text-xs font-mono"
+                    className={FIELD_MONO}
                   />
                   {manualTxHashError && (
                     <p id="payout-manual-tx-hash-error" className="text-[11px] text-destructive">

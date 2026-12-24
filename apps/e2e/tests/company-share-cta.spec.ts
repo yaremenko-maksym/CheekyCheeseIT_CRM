@@ -428,7 +428,7 @@ test.describe('Company-share payout modal — a refused create is visible', () =
       await expect(reason).toHaveText(
         assertInCatalog(
           uk,
-          'Частину транзакцій уже включено до виплати або вони недоступні — оновіть список',
+          'Частину транзакцій уже включено до виплати або вони недоступні. Оновіть список',
         ),
       )
       // An intersection ratio counts the clipping of the scrolling dialog body,

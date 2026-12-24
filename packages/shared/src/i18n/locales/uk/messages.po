@@ -3089,7 +3089,7 @@ msgstr "{reason, select, DELETED {Попередній запис цієї тр�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CRYPTO_TX_HASH_TOO_SHORT"
-msgstr "Для виплати криптовалютою вкажіть хеш транзакції — щонайменше 10 символів"
+msgstr "Для виплати криптовалютою вкажіть хеш транзакції. Щонайменше 10 символів"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3144,7 +3144,7 @@ msgstr "Доходи дропа бачить лише дроп"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY"
-msgstr "Зобов’язання дропа записане не в USDT — закрити його з конверсією не можна, потрібна ручна звірка"
+msgstr "Зобов’язання дропа записане не в USDT. Закрити його з конверсією не можна, потрібна ручна звірка"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3264,7 +3264,7 @@ msgstr "Чек у цьому записі не дозволяє виконати
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_NBU_RATE_UNAVAILABLE"
-msgstr "Курс НБУ недоступний — спробуйте пізніше"
+msgstr "Курс НБУ недоступний. Спробуйте пізніше"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3279,7 +3279,7 @@ msgstr "Зобов’язання вже закрито або скасован�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_AMOUNT_CHANGED"
-msgstr "Сума зобов’язання змінилася після завантаження — оновіть сторінку і повторіть закриття"
+msgstr "Сума зобов’язання змінилася після завантаження. Оновіть сторінку і повторіть закриття"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3299,7 +3299,7 @@ msgstr "Зобов’язання не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_OVERPAID"
-msgstr "За цим зобов’язанням виплачено більше, ніж належало — переплату треба розібрати вручну"
+msgstr "За цим зобов’язанням виплачено більше, ніж належало. Переплату треба розібрати вручну"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3349,7 +3349,7 @@ msgstr "Особистий рахунок, з якого йде оплата, м
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYER_ADMIN_ARCHIVED"
-msgstr "Адміністратора-платника заархівовано — виберіть іншого"
+msgstr "Адміністратора-платника заархівовано. Виберіть іншого"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3369,17 +3369,17 @@ msgstr "Дата виплати не може бути раніше дати в�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS"
-msgstr "Доходи за листопад 2026 року й раніше не можна виплатити разом із доходами за грудень 2026 року й пізніше — розділіть виплату"
+msgstr "Доходи за листопад 2026 року й раніше не можна виплатити разом із доходами за грудень 2026 року й пізніше. Розділіть виплату"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
+msgstr "Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом. Розділіть виплату за валютою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_NOT_PENDING_PAYMENT"
-msgstr "Виплата не очікує оплати — можливо, її вже підтверджено"
+msgstr "Виплата не очікує оплати. Можливо, її вже підтверджено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3404,7 +3404,7 @@ msgstr "Транзакцію виплати за цією заявкою не з
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE"
-msgstr "Частину транзакцій уже включено до виплати або вони недоступні — оновіть список"
+msgstr "Частину транзакцій уже включено до виплати або вони недоступні. Оновіть список"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3459,7 +3459,7 @@ msgstr "Замінити чек після оплати може лише адм
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RECIPIENT_ADMIN_ARCHIVED"
-msgstr "Адміністратора-отримувача заархівовано — виберіть іншого"
+msgstr "Адміністратора-отримувача заархівовано. Виберіть іншого"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3484,7 +3484,7 @@ msgstr "Відновити запис не можна: хеш його тран�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO"
-msgstr "Після округлення сума виплати стала нульовою, хоча зобов’язання не нульове — виберіть іншу валюту виплати"
+msgstr "Після округлення сума виплати стала нульовою, хоча зобов’язання не нульове. Виберіть іншу валюту виплати"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3524,7 +3524,7 @@ msgstr "За записаним курсом переказу ця сума да
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED"
-msgstr "Отримувача заархівовано — виплатити зарплату не можна"
+msgstr "Отримувача заархівовано. Виплатити зарплату не можна"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3574,12 +3574,12 @@ msgstr "Сума не може перевищувати {maxAmount, number}"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SETTLEMENT_ALREADY_IN_OTHER_CURRENCY"
-msgstr "Доплатити за цим зобов’язанням можна лише в {sourceSettledCurrency} — у цій валюті пройшла попередня виплата"
+msgstr "Доплатити за цим зобов’язанням можна лише в {sourceSettledCurrency}. У цій валюті пройшла попередня виплата"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SETTLEMENT_CURRENCY_MISMATCH_MANUAL_ONLY"
-msgstr "Доплатити за цим зобов’язанням можна лише в {obligationCurrency} — курс зафіксувала попередня виплата"
+msgstr "Доплатити за цим зобов’язанням можна лише в {obligationCurrency}. Курс зафіксувала попередня виплата"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3624,7 +3624,7 @@ msgstr "Транзакцію вже видалено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSACTION_DELETE_REASON_REQUIRED"
-msgstr "Вкажіть причину видалення транзакції — вона потрапить до журналу"
+msgstr "Вкажіть причину видалення транзакції. Вона потрапить до журналу"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3634,7 +3634,7 @@ msgstr "Транзакцію видалено. Відновіть її пере�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSACTION_NOT_DELETED"
-msgstr "Транзакція не видалена — відновлювати нічого"
+msgstr "Транзакція не видалена. Відновлювати нічого"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3649,7 +3649,7 @@ msgstr "Транзакція не в статусі очікування"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSACTION_RESTORE_REASON_REQUIRED"
-msgstr "Вкажіть причину відновлення транзакції — вона потрапить до журналу"
+msgstr "Вкажіть причину відновлення транзакції. Вона потрапить до журналу"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3664,7 +3664,7 @@ msgstr "Переказати можна лише іншому адміністр
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSFER_SENDER_ID_REQUIRED"
-msgstr "Вкажіть відправника — переказ можливий лише між двома адміністраторами"
+msgstr "Вкажіть відправника. Переказ можливий лише між двома адміністраторами"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3729,7 +3729,7 @@ msgstr "Вкажіть одне посилання на Etherscan або оди�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_RELEASE_REASON_REQUIRED"
-msgstr "Вкажіть причину звільнення хешу — вона потрапить до журналу"
+msgstr "Вкажіть причину звільнення хешу. Вона потрапить до журналу"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3744,7 +3744,7 @@ msgstr "Цей хеш транзакції вже використано для 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_NOT_CONFIRMED_ONCHAIN"
-msgstr "Транзакцію ще не підтверджено в мережі — спробуйте пізніше"
+msgstr "Транзакцію ще не підтверджено в мережі. Спробуйте пізніше"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3784,7 +3784,7 @@ msgstr "USDT-дохід можна заявити лише за USDT-проєк�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED"
-msgstr "USDT-зобов’язання не можна закрити в {currency} — виберіть USD або USDT"
+msgstr "USDT-зобов’язання не можна закрити в {currency}. Виберіть USD або USDT"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3949,12 +3949,12 @@ msgstr "Рахунок уже підписано"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_AMOUNT_VERIFICATION_FAILED"
-msgstr "Не вдалося підтвердити суму цього рахунку — зверніться до адміністратора"
+msgstr "Не вдалося підтвердити суму цього рахунку. Зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_COMPANY_SIGNATURE_MISSING"
-msgstr "Компанія ще не підписала рахунок — зверніться до адміністратора"
+msgstr "Компанія ще не підписала рахунок. Зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3979,12 +3979,12 @@ msgstr "Рахунок не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_NOT_GENERATED_YET"
-msgstr "Рахунок ще не згенеровано — спробуйте пізніше"
+msgstr "Рахунок ще не згенеровано. Спробуйте пізніше"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_PDF_MODIFIED_AFTER_SIGNATURE"
-msgstr "PDF змінено після першого підпису — зверніться до адміністратора"
+msgstr "PDF змінено після першого підпису. Зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
@@ -3994,12 +3994,12 @@ msgstr "Ви увійшли як інший співробітник — під�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_USER_DATA_FETCH_FAILED"
-msgstr "Не вдалося отримати дані користувачів — спробуйте ще раз"
+msgstr "Не вдалося отримати дані користувачів. Спробуйте ще раз"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_VOIDED"
-msgstr "Рахунок анульовано — оновіть сторінку"
+msgstr "Рахунок анульовано. Оновіть сторінку"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts

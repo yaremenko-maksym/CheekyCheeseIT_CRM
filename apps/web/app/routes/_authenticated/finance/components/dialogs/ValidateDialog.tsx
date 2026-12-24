@@ -7,6 +7,7 @@ import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { NOTES } from '@/components/finance/write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
   Dialog,
@@ -280,7 +281,7 @@ export function ValidateDialog({
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`Вкажіть причину у разі відмови`}
                 rows={2}
-                className="text-sm resize-none"
+                className={NOTES}
               />
             </div>
 

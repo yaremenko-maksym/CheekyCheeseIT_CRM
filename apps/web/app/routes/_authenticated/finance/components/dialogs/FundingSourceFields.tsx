@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
+import { FIELD, PAYER_PLACE } from '@/components/finance/write-dialog-styles'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -181,7 +182,7 @@ export function FundingSourceFields({
               <div
                 key={place}
                 aria-hidden
-                className="h-[51px] animate-pulse rounded-lg border border-border bg-muted/20 motion-reduce:animate-none"
+                className={PAYER_PLACE}
                 data-testid={`${testIdPrefix}-payer-skeleton`}
               />
             ))}
@@ -210,7 +211,7 @@ export function FundingSourceFields({
             value={currency ?? 'USDT'}
             onValueChange={(v) => onSelectCurrency?.(v as Currency)}
           >
-            <SelectTrigger className="h-9 text-sm" data-testid={`${testIdPrefix}-currency-trigger`}>
+            <SelectTrigger className={FIELD} data-testid={`${testIdPrefix}-currency-trigger`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

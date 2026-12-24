@@ -14,6 +14,7 @@ import {
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { FIELD, NOTES } from '@/components/finance/write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { translateZodMessage } from '@/lib/axios-utils'
@@ -360,7 +361,7 @@ export function PaySalaryDialog({
               onChange={setPayoutDate}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
-              className="w-full h-9 text-sm max-sm:min-h-11"
+              className={FIELD}
               data-testid="pay-salary-txdate"
             />
             {sourceDateKey && (
@@ -506,7 +507,7 @@ export function PaySalaryDialog({
               // Stryker disable next-line StringLiteral: cosmetic placeholder text, not asserted by any test in this suite (the field is optional and never validated).
               placeholder={t`Додаткова інформація`}
               rows={2}
-              className="text-sm resize-none"
+              className={NOTES}
               data-testid="pay-salary-notes"
             />
           </div>

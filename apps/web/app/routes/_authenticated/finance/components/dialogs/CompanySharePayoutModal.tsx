@@ -10,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { FIELD, TEXT_BUTTON } from '@/components/finance/write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
@@ -541,7 +542,7 @@ export function CompanySharePayoutModal({
                     {...(minPayoutDate
                       ? { 'aria-describedby': 'company-share-payout-date-helper' }
                       : {})}
-                    className="h-9 text-sm max-sm:min-h-11"
+                    className={FIELD}
                     data-testid="company-share-payout-date"
                   />
                   {minPayoutDate && (
@@ -673,7 +674,7 @@ export function CompanySharePayoutModal({
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-11 sm:h-8"
+                        className={TEXT_BUTTON}
                         onClick={() => void qc.invalidateQueries({ queryKey: ['transactions'] })}
                       >
                         {t`Оновити`}
@@ -682,7 +683,7 @@ export function CompanySharePayoutModal({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-11 sm:h-8"
+                        className={TEXT_BUTTON}
                         onClick={() => heldUnknown.forEach((tx) => acknowledgeRowWrite(tx.id))}
                       >
                         {t`Зрозуміло`}
