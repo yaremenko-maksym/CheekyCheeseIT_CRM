@@ -7,7 +7,10 @@
 --   DB=<current_database()>
 --   READ_ONLY=on
 --   ROLE=pg_read_all_data              the session runs as the built-in read role
---   HAS_ROWS=true                      transactions and payout_requests hold rows
+--   HAS_ROWS=true                      transactions holds rows (an empty
+--                                      payout_requests table is a legitimate state)
+--   PAYOUT_ROWS=true|false             payout_requests holds rows; `false` keeps `ok`
+--                                      and names the table whose invariants judged nothing
 --   INV|<name>|<violation count>     one line per `-- invariant: <name>` marker
 --   END
 -- The interpreter reads the invariant names from the markers in THIS file, so
@@ -23,7 +26,8 @@
 -- The caller must pass -v expected_db=<name>; without it the reference below
 -- is a syntax error and the run stops (not_run), which is the intent. The name
 -- check proves only that psql opened the database it was asked for; HAS_ROWS
--- proves that database holds finance data at all.
+-- proves that database holds finance data at all. An invariant over a table
+-- without rows judges nothing.
 
 \set ON_ERROR_STOP 1
 \set VERBOSITY sqlstate
@@ -46,7 +50,8 @@ SELECT current_database() = :'expected_db' AS db_ok \gset
 SELECT 'DB=' || current_database();
 SELECT 'READ_ONLY=' || current_setting('transaction_read_only');
 SELECT 'ROLE=' || current_user;
-SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions) AND EXISTS (SELECT 1 FROM payout_requests))::text;
+SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions))::text;
+SELECT 'PAYOUT_ROWS=' || (EXISTS (SELECT 1 FROM payout_requests))::text;
 
 -- invariant: share_percent_out_of_range
 -- Every share percent (config and per-row snapshot) lies in 0..100. Every API

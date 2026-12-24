@@ -32,7 +32,7 @@ N_INV="$(printf '%s\n' "$NAMES" | grep -c .)"
 # block <name>=<count>... : a full output, every invariant 0 unless given.
 block() {
   local n c
-  printf 'DB=crm_db\nREAD_ONLY=on\nROLE=pg_read_all_data\nHAS_ROWS=true\n'
+  printf 'DB=crm_db\nREAD_ONLY=on\nROLE=pg_read_all_data\nHAS_ROWS=true\nPAYOUT_ROWS=true\n'
   for n in $NAMES; do
     c=0
     for kv in "$@"; do [ "${kv%%=*}" = "$n" ] && c="${kv#*=}"; done
@@ -67,6 +67,10 @@ sed 's/^ROLE=.*/ROLE=crm_user/' "$WS/clean.txt" >"$WS/role.txt"
 grep -v '^ROLE=' "$WS/clean.txt" >"$WS/norole.txt"
 sed 's/^HAS_ROWS=.*/HAS_ROWS=false/' "$WS/clean.txt" >"$WS/norows.txt"
 grep -v '^HAS_ROWS=' "$WS/clean.txt" >"$WS/nohasrows.txt"
+sed 's/^PAYOUT_ROWS=.*/PAYOUT_ROWS=false/' "$WS/clean.txt" >"$WS/nopayout.txt"
+grep -v '^PAYOUT_ROWS=' "$WS/clean.txt" >"$WS/nopayoutline.txt"
+sed 's/^PAYOUT_ROWS=.*/PAYOUT_ROWS=maybe/' "$WS/clean.txt" >"$WS/badpayout.txt"
+{ cat "$WS/clean.txt"; echo 'PAYOUT_ROWS=false'; } >"$WS/payoutdiffer.txt"
 sed 's/^\(INV|settled_exceeds_amount|\)0$/\1junk|0/' "$WS/clean.txt" >"$WS/extrafield.txt"
 sed 's/^\(INV|settled_exceeds_amount|\)0$/\1 0/' "$WS/clean.txt" >"$WS/spacecount.txt"
 tr -d '\r' <"$WS/clean.txt" | sed 's/$/\r/' >"$WS/crlf.txt"
@@ -126,6 +130,16 @@ assert_red "no ROLE line is not ok" -- verdict_is ok 0 "$WS/norole.txt"
 assert_red "HAS_ROWS=false is not ok" -- verdict_is ok 0 "$WS/norows.txt"
 assert_green "HAS_ROWS=false: not_run" -- verdict_is not_run 0 "$WS/norows.txt" "no proof of finance data"
 assert_red "no HAS_ROWS line is not ok" -- verdict_is ok 0 "$WS/nohasrows.txt"
+assert_green "PAYOUT_ROWS=false: still ok, the detail says payout_requests judged nothing" \
+  -- verdict_is ok 0 "$WS/nopayout.txt" "ok: 4 invariants clean; payout_requests is empty, its invariants judged nothing"
+assert_red "PAYOUT_ROWS=true: the detail carries no empty-table note" \
+  -- sh -c 'SSH_RC=0 bash "$1" --interpret <"$2" >/dev/null && grep -q "payout_requests is empty" "$DETAIL_FILE"' _ "$CHECK" "$WS/clean.txt"
+assert_red "no PAYOUT_ROWS line is not ok" -- verdict_is ok 0 "$WS/nopayoutline.txt"
+assert_green "no PAYOUT_ROWS line: not_run" -- verdict_is not_run 0 "$WS/nopayoutline.txt" "no PAYOUT_ROWS"
+assert_red "a malformed PAYOUT_ROWS value is not ok" -- verdict_is ok 0 "$WS/badpayout.txt"
+assert_green "a malformed PAYOUT_ROWS value: not_run" -- verdict_is not_run 0 "$WS/badpayout.txt" "no PAYOUT_ROWS"
+assert_green "differing PAYOUT_ROWS repeats: not_run" \
+  -- verdict_is not_run 0 "$WS/payoutdiffer.txt" "differing repeats for PAYOUT_ROWS"
 assert_red "empty output is not ok" -- verdict_is ok 0 "$WS/empty.txt"
 assert_green "empty output: not_run" -- verdict_is not_run 0 "$WS/empty.txt" "no output"
 assert_red "producer exit 255 with a clean block is not ok" -- verdict_is ok 255 "$WS/clean.txt"
@@ -224,6 +238,9 @@ assert_red "a function call split across lines is red" --contains "function outs
 mutant lit_rows '{sub(/^SELECT .HAS_ROWS=. [|][|] .*$/, "SELECT '"'"'HAS_ROWS=true'"'"';")} {print}'
 assert_red "a literal in place of the computed HAS_ROWS line is red" --contains "not computed" \
   -- lint "$WS/lit_rows.sql"
+mutant lit_payout '{sub(/^SELECT .PAYOUT_ROWS=. [|][|] .*$/, "SELECT '"'"'PAYOUT_ROWS=true'"'"';")} {print}'
+assert_red "a literal in place of the computed PAYOUT_ROWS line is red" --contains "not computed" \
+  -- lint "$WS/lit_payout.sql"
 mutant lit_role '{sub(/^SELECT .ROLE=. [|][|] current_user;$/, "SELECT '"'"'ROLE=pg_read_all_data'"'"';")} {print}'
 assert_red "a literal in place of the computed ROLE line is red" --contains "not computed" -- lint "$WS/lit_role.sql"
 before_end extra_db "SELECT 'DB=crm_db';"

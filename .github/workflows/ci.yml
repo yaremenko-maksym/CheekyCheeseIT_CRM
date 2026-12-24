@@ -3119,9 +3119,9 @@ jobs:
     # skipped when the whole run was cancelled (`cancel-in-progress` on the next
     # merge). The aggregators `quality` / `e2e_summary` / `mutation_summary` keep
     # `always()` as required contexts, so in a cancelled run they fail on their
-    # `cancelled` legs; with `always()` here that read as a red main (audit J1).
+    # `cancelled` legs; with `always()` here that read as a red main (audit J5).
     # A leg cut by its own `timeout-minutes` leaves `cancelled()` false in dependent
-    # jobs (measured in run 51371263528, audit J1), so this job still runs: a timed-out
+    # jobs (measured in run 51371263528, audit J5), so this job still runs: a timed-out
     # leg behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
     # through that aggregator's failure. `timing_specs` has no aggregator: its own
     # timeout reads `cancelled` here and lands in `inconclusive` (a warning, no issue).

@@ -19,7 +19,8 @@
 # Every percent column the sql judges (read from the sql file) and every branch
 # of a sum or sign check has its own red seed counted exactly once.
 # Plus: the session runs as pg_read_all_data and holds no write privilege, it
-# cannot write (SQLSTATE 25006, row unchanged), an empty table is not_run, the
+# cannot write (SQLSTATE 25006, row unchanged), an empty transactions table is
+# not_run while an empty payout_requests table is ok, the
 # tables read have no row level security and a table with it is not_run, a
 # wrong database, a missing expected_db and a truncated output are not_run, and
 # the tolerance boundaries (one minor unit) are clean. The run must end with
@@ -270,10 +271,11 @@ UPDATE payout_requests SET payable_amount = 100.000001 WHERE senior_id = '$U';"
 run_check "$SQL" "$DB" "$DB"
 expect "one minor unit over each bound is clean" ok "ok: ${N} invariants clean"
 
-# No finance data: HAS_ROWS is false, never ok.
+# An empty payout_requests table is a legitimate state: transactions alone prove finance data.
 fresh_db "DELETE FROM payout_requests;"
 run_check "$SQL" "$DB" "$DB"
-expect "no payout request rows is not_run" not_run "not_run: no proof of finance data"
+expect "no payout request rows is ok, with the empty-table note" ok "ok: ${N} invariants clean; payout_requests is empty, its invariants judged nothing"
+# No transaction rows: HAS_ROWS is false, never ok.
 fresh_db "DELETE FROM transactions;"
 run_check "$SQL" "$DB" "$DB"
 expect "no transaction rows is not_run" not_run "not_run: no proof of finance data"
