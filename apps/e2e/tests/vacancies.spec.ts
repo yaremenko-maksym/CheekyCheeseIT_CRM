@@ -59,11 +59,8 @@ test.beforeAll(async () => {
 
 /**
  * Fills the free-text fields shared by the create Sheet (spec §4.2).
- * `scope` is the Sheet's own Locator — every field carries a stable
- * `data-testid` (VacancyFormFields.tsx) except the Markdown body, which is a
- * CodeMirror `.cm-content` contenteditable (`.fill()` verified live against
- * this exact pipeline — it correctly reaches TanStack Form's `onChange`,
- * unlike a raw `pressSequentially` which would be slower for no benefit).
+ * `scope` is the form's own Locator: every field carries a stable
+ * `data-testid` (VacancyFormFields.tsx).
  * Domain/employment-type are left at their form defaults (AI / Полная
  * занятость) — not part of any AC here. «Уровень»/«Локация» controls no
  * longer exist (task-vacancies-form-simplify) — every vacancy defaults to
@@ -75,7 +72,7 @@ test.beforeAll(async () => {
  */
 async function fillVacancyForm(scope: Locator, fields: { title: string; descriptionMd: string }) {
   await scope.getByTestId('vacancy-form-title').fill(fields.title)
-  await scope.locator('.cm-content').fill(fields.descriptionMd)
+  await scope.getByTestId('vacancy-form-description').fill(fields.descriptionMd)
   await scope.getByTestId('vacancy-form-salary-min').fill('3000')
   await scope.getByTestId('vacancy-form-salary-max').fill('5000')
 }
@@ -129,7 +126,7 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     // Auto-slug: slugifyTitle(title) — verifies §4.2's auto-link behaviour.
     await expect(sheet.getByTestId('vacancy-form-slug')).toHaveValue(slug)
 
-    await sheet.getByTestId('vacancy-sheet-submit').click()
+    await page.getByTestId('vacancy-sheet-submit').click()
     await expect(sheet).not.toBeVisible()
 
     const list = page.getByTestId('vacancies-list')
@@ -148,9 +145,10 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     await expect(card).toContainText('Senior')
     await expect(card).toContainText('Remote')
 
-    // Publish — exact testid (NOT a prefix match: a `-mobile-` sibling button
-    // shares the `vacancy-publish-` prefix, see playwright-patterns skill).
-    await card.getByTestId(`vacancy-publish-${vacancyId}`).click()
+    // Publish asks first: a public vacancy never returns to a draft.
+    await card.getByTestId(`vacancy-more-${vacancyId}`).click()
+    await page.getByTestId(`vacancy-publish-${vacancyId}`).click()
+    await page.getByTestId('vacancy-publish-confirm-act').click()
     await expect(card.getByTestId(`vacancy-status-badge-${vacancyId}`)).toHaveText(
       assertInCatalog(uk, 'Опублікована'),
     )
@@ -360,9 +358,9 @@ test('DRAFT-вакансия: удаление через список полн�
   const card = list.getByTestId(`vacancy-card-${created.id}`)
   await expect(card).toBeVisible()
 
-  // List-page delete is the ICON variant (no `-disabled-` suffix — 0
-  // applications on a fresh DRAFT vacancy means the guard allows it).
-  await card.getByTestId(`vacancy-delete-${created.id}`).click()
+  // No `-disabled-` in the id: a fresh DRAFT without applications may be deleted.
+  await card.getByTestId(`vacancy-more-${created.id}`).click()
+  await page.getByTestId(`vacancy-delete-${created.id}`).click()
   const confirmDialog = page.getByRole('alertdialog', {
     name: assertInCatalog(uk, 'Видалити вакансію?'),
   })
