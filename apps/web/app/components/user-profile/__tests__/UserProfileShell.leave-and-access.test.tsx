@@ -220,6 +220,21 @@ describe('leaving a section with something typed', () => {
   it.each([
     ['contract', 'type'],
     ['resume', 'type resume'],
+  ])('an edit in %s and a press on another section before the next render', async (tab, text) => {
+    await show(tab)
+    const type = await screen.findByText(text)
+    const other = screen.getByRole('button', { name: 'Огляд' })
+    act(() => {
+      type.click()
+      other.click()
+    })
+    await waitFor(() => expect(question()).toHaveTextContent('Покинути вкладку'))
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['contract', 'type'],
+    ['resume', 'type resume'],
   ])('what was typed in %s, closed by now, asks nothing', async (tab, text) => {
     const router = await show(tab)
     fireEvent.click(await screen.findByText(text))
@@ -238,5 +253,20 @@ describe('leaving a section with something typed', () => {
     act(() => void router.navigate({ to: '/profile', search: { tab: 'contract' } } as never))
     await waitFor(() => expect(screen.getByTestId('user-dialog-leave')).toBeInTheDocument())
     expect(router.state.location.search).toEqual({ tab: 'overview' })
+  })
+})
+
+describe('the width of a section', () => {
+  it.each([
+    ['overview', false],
+    ['contract', true],
+    ['resume', true],
+  ])('%s takes all the room beside the list: %s', async (tab, all) => {
+    await show(tab)
+    const section = await screen.findByRole('region', { name: /Огляд|Контракт|Резюме/ })
+    // eslint-disable-next-line testing-library/no-node-access -- the grid has no role or text of its own
+    expect(section.parentElement!.classList.contains('lg:grid-cols-[200px_minmax(0,1fr)]')).toBe(
+      all,
+    )
   })
 })

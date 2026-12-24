@@ -261,7 +261,7 @@ export function ResumeConfirmStep({
             <ProgressBar />
           </div>
         )}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 @min-[700px]:flex-row @min-[700px]:items-center @min-[700px]:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <Badge className="border-transparent bg-yellow-subtle text-primary">
@@ -325,9 +325,10 @@ export function ResumeConfirmStep({
 
       <Tabs
         defaultValue="text"
-        className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:items-start lg:gap-4"
+        // Side by side by the width of the section, not of the window: the page list stands beside it.
+        className="@min-[700px]:grid @min-[700px]:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] @min-[700px]:items-start @min-[700px]:gap-4"
       >
-        <TabsList className="grid w-full grid-cols-2 lg:hidden" aria-label={t`Перегляд`}>
+        <TabsList className="grid w-full grid-cols-2 @min-[700px]:hidden" aria-label={t`Перегляд`}>
           <TabsTrigger value="text" className="h-11 sm:h-9">
             <Trans>Текст</Trans>
           </TabsTrigger>
@@ -339,7 +340,7 @@ export function ResumeConfirmStep({
         <TabsContent
           value="text"
           forceMount
-          className="space-y-4 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=inactive]:hidden lg:data-[state=inactive]:block"
+          className="space-y-4 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=inactive]:hidden @min-[700px]:data-[state=inactive]:block"
         >
           <WrittenBlock
             testId="resume-confirm-block-summary"
@@ -449,7 +450,7 @@ export function ResumeConfirmStep({
         <TabsContent
           value="pdf"
           forceMount
-          className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=inactive]:hidden lg:sticky lg:top-4 lg:data-[state=inactive]:block"
+          className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=inactive]:hidden @min-[700px]:sticky @min-[700px]:top-4 @min-[700px]:data-[state=inactive]:block"
         >
           {/* The run writes the new staged PDF without a new runId or updatedAt:
               never fetch mid-run, and key on the status so the finished run refetches. */}

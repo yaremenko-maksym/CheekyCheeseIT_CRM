@@ -63,6 +63,51 @@ export async function lowContrast(root: Locator): Promise<string[]> {
   })
 }
 
+/**
+ * Waits until `root` stands still: a new width can put another container in the place of the old
+ * one, and its opening animation starts a moment later. Three frames in a row with no finite
+ * animation on the page and the same box.
+ */
+async function standsStill(root: Locator): Promise<void> {
+  await expect(async () => {
+    await expect(root).toBeVisible()
+    const moved = await root.evaluate(async (el) => {
+      const box = () => JSON.stringify(el.getBoundingClientRect())
+      const before = box()
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise(requestAnimationFrame)
+        const animated = document
+          .getAnimations()
+          // A spinner never ends.
+          .some(
+            (a) =>
+              a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity,
+          )
+        if (animated || !el.isConnected || box() !== before) return true
+      }
+      return false
+    })
+    expect(moved, 'still moving').toBe(false)
+  }).toPass({ timeout: 8000, intervals: [50] })
+}
+
+/**
+ * Nothing in `root` is wider than the box it stands in: names the elements whose content sticks
+ * out. What scrolls or is clipped on purpose holds its content itself.
+ */
+export async function stickingOut(root: Locator): Promise<string[]> {
+  return root.evaluate((el) =>
+    [el, ...el.querySelectorAll('*')].flatMap((one) => {
+      const out = one.scrollWidth - one.clientWidth
+      // An inline element has no box of its own here.
+      if (one.clientWidth === 0 || out <= 1) return []
+      if (getComputedStyle(one).overflowX !== 'visible') return []
+      const id = one.getAttribute('data-testid')
+      return [`${id ?? one.tagName.toLowerCase()}.${one.className} +${out}`]
+    }),
+  )
+}
+
 /** Nothing sticks out of the page or of `root`, on every width; and a picture when asked for. */
 export async function onEveryWidth(
   page: Page,
@@ -73,16 +118,7 @@ export async function onEveryWidth(
   const before = page.viewportSize()
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 768 ? 720 : 900 })
-    await expect(root).toBeVisible()
-    await root.evaluate((el) =>
-      Promise.all(
-        el
-          .getAnimations({ subtree: true })
-          // A spinner never ends.
-          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ),
-    )
+    await standsStill(root)
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )

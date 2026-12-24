@@ -369,8 +369,8 @@ export function ContractTab({
         )}
       </div>
 
-      {/* Two-column layout on wide screens: editor | PDF preview */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Editor and PDF side by side where the section is wide enough for both */}
+      <div className="grid gap-6 @min-[700px]:grid-cols-2">
         {/* Left: Markdown editor */}
         <ContractEditor
           value={editorBody}

@@ -336,8 +336,8 @@ export function ResumeTab({
         />
       )}
 
-      {/* Toolbar. Below lg the actions take their own row (design §9; QA-3: Delete overflowed at 768). */}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      {/* Toolbar. In a narrow section the actions take their own row (design §9; QA-3: Delete overflowed at 768). */}
+      <div className="flex flex-col gap-2 @min-[700px]:flex-row @min-[700px]:items-center @min-[700px]:justify-between">
         <div className="min-w-0 space-y-1">
           {resume && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">

@@ -223,7 +223,7 @@ export function ResumeCompletenessPanel({
   const listId = useId()
   const hintId = useId()
   const alreadyVerifiedHintId = useId()
-  // Collapsed by default on long lists; the toggle only shows below lg.
+  // Collapsed by default on long lists; the toggle only shows while the panel stands above the form.
   const [open, setOpen] = useState(issues.length <= 5)
   const clean = issues.length === 0
   const isAlreadyVerified = alreadyVerified && !canSave
@@ -233,7 +233,7 @@ export function ResumeCompletenessPanel({
   return (
     <section
       aria-labelledby={`${listId}-title`}
-      className="rounded-xl border bg-card p-4 shadow-sm lg:sticky lg:top-4"
+      className="rounded-xl border bg-card p-4 shadow-sm @min-[700px]:sticky @min-[700px]:top-4"
       data-testid="resume-completeness-panel"
     >
       <div className="flex items-center justify-between gap-2">
@@ -269,7 +269,7 @@ export function ResumeCompletenessPanel({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-11 sm:h-9 lg:hidden"
+              className="h-11 sm:h-9 @min-[700px]:hidden"
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setOpen((v) => !v)}
@@ -286,7 +286,7 @@ export function ResumeCompletenessPanel({
           aria-label={i18n._(msg`Незаповнені поля`)}
           className={cn(
             // Stryker disable next-line StringLiteral: list spacing and lg scroll styling only, no state or behaviour reads it.
-            'mt-3 space-y-1 lg:block lg:max-h-[60vh] lg:overflow-auto',
+            'mt-3 space-y-1 @min-[700px]:block @min-[700px]:max-h-[60vh] @min-[700px]:overflow-auto',
             open ? 'block' : 'hidden',
           )}
         >

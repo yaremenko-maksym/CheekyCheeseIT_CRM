@@ -16,9 +16,10 @@ const reloadGuard = vi.hoisted(() => vi.fn())
 vi.mock('../use-reload-guard', () => ({ useReloadGuard: reloadGuard }))
 
 let ofSection: boolean | undefined
+let isActiveNow: (() => boolean) | undefined
 function Page() {
   const [active, setActive] = useState(false)
-  const leaving = useLeaveGuard(active, ofSection)
+  const leaving = useLeaveGuard(active, ofSection, isActiveNow)
   return (
     <>
       <h1>form</h1>
@@ -56,6 +57,7 @@ const reload = () => {
 
 beforeEach(() => {
   ofSection = undefined
+  isActiveNow = undefined
   window.scrollTo = vi.fn() as never
 })
 
@@ -110,6 +112,26 @@ describe('useLeaveGuard', () => {
     await screen.findByRole('button', { name: 'go' })
     press('toggle')
     expect(await screen.findByText('home')).toBeInTheDocument()
+  })
+
+  it('what is typed is known before the render that says so', async () => {
+    let typed = false
+    isActiveNow = () => typed
+    ofSection = true
+    const router = await show()
+    // Nothing yet: another section opens.
+    act(() => void router.navigate({ to: '/form', search: { tab: 'b' } } as never))
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'b' }))
+    typed = true
+    act(() => void router.navigate({ to: '/form', search: { tab: 'b', q: 'x' } } as never))
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'b', q: 'x' }))
+    act(() => {
+      press('toggle')
+      toHome(router)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'stay' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'go' })).toBeNull())
+    expect(router.state.location.pathname).toBe('/form')
   })
 
   it('a reload is asked about while there is something to lose, and only then', async () => {

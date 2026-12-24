@@ -14,11 +14,13 @@ const leavesSection: ShouldBlockFn = (move) =>
  * the caller's question (`status === 'blocked'`, then `proceed` or `reset`), closing or reloading
  * the tab gets the browser's own, and the service-worker reload is held.
  * `ofSection`: the form stands in one section of the page, so another `?tab=` takes it away too.
+ * `isActiveNow`: `active` before the render that brings it, for an edit and a press in one task.
  */
-export function useLeaveGuard(active: boolean, ofSection = false) {
+export function useLeaveGuard(active: boolean, ofSection = false, isActiveNow?: () => boolean) {
+  const leaves = ofSection ? leavesSection : leavesPage
   const blocker = useBlocker({
-    shouldBlockFn: ofSection ? leavesSection : leavesPage,
-    disabled: !active,
+    shouldBlockFn: isActiveNow ? (move) => isActiveNow() && leaves(move) : leaves,
+    disabled: !active && !isActiveNow,
     withResolver: true,
     // Closing the tab has its own handler below.
     // Stryker disable next-line BooleanLiteral: that handler already asks, so a second identical prompt is not observable.

@@ -295,11 +295,15 @@ export function ResumeFactsForm({
 
   return (
     <div
-      className={cn('grid gap-4 lg:items-start', !disabled && 'lg:grid-cols-[minmax(0,1fr)_304px]')}
+      // By the width of the section, not of the window: the page list stands beside it.
+      className={cn(
+        'grid gap-4 @min-[700px]:items-start',
+        !disabled && '@min-[700px]:grid-cols-[minmax(0,1fr)_304px]',
+      )}
     >
       {/* While a run is busy only the lock line and the disabled form stay (§5.3). */}
       {!disabled && (
-        <div className="lg:order-2" ref={panelRef}>
+        <div className="@min-[700px]:order-2" ref={panelRef}>
           <ResumeCompletenessPanel
             issues={issues}
             onFocusField={focusField}
@@ -316,7 +320,7 @@ export function ResumeFactsForm({
       <fieldset
         ref={fieldsetRef}
         disabled={disabled}
-        className={cn('min-w-0 space-y-4 lg:order-1', disabled && 'opacity-50')}
+        className={cn('min-w-0 space-y-4 @min-[700px]:order-1', disabled && 'opacity-50')}
         data-testid="resume-facts-form"
       >
         <legend className="sr-only">

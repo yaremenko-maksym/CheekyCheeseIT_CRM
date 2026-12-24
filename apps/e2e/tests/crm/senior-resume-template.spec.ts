@@ -12,6 +12,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, buildAdminViewingUser, API_GLOB, API_RE } from '../fixtures'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { stickingOut } from '../fixtures/screen-check'
 import { EMPTY_FACTS, json, resumeResponse, type ResumeStub } from '../fixtures/senior-resume-mocks'
 
 let uk: Record<string, string>
@@ -132,3 +133,21 @@ test.describe('Resume — template picker', () => {
     await expect(page.getByTestId('resume-layout-busy')).toBeVisible()
   })
 })
+
+// The section stands beside the 200 px list of the page: the tiles follow its own width.
+for (const [width, inRow] of [
+  [1024, 2],
+  [1280, 4],
+  [1440, 4],
+] as const) {
+  test(`${width} px: ${inRow} template tiles in a row, inside the section`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openResume(page, resume(), resume())
+    const picker = page.getByTestId('resume-template-picker')
+    const tiles = picker.getByRole('radio')
+    await expect(tiles).toHaveCount(4)
+    const tops = await tiles.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top))
+    expect(tops.filter((top) => top === tops[0])).toHaveLength(inRow)
+    expect(await stickingOut(picker)).toEqual([])
+  })
+}
