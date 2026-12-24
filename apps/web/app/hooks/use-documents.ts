@@ -136,20 +136,26 @@ export function documentThumbnailUrlQueryKey(docId: string) {
   return ['document-thumb-url', docId] as const
 }
 
-export function useDocumentDownloadUrl(
-  docId: string | undefined,
-  options?: { enabled?: boolean },
-): UseQueryResult<PresignedDownload, Error> {
-  return useQuery<PresignedDownload, Error>({
-    queryKey: documentUrlQueryKey(docId ?? ''),
+export function documentUrlQuery(docId: string) {
+  return queryOptions<PresignedDownload, Error>({
+    queryKey: documentUrlQueryKey(docId),
     queryFn: async () => {
       const res = await api.get<PresignedDownload>(`/documents/${docId}/download`)
       return res.data
     },
     staleTime: presignStaleTime,
     gcTime: DOCUMENT_URL_GC_MS,
-    enabled: Boolean(docId) && (options?.enabled ?? true),
     retry: 1,
+  })
+}
+
+export function useDocumentDownloadUrl(
+  docId: string | undefined,
+  options?: { enabled?: boolean },
+): UseQueryResult<PresignedDownload, Error> {
+  return useQuery({
+    ...documentUrlQuery(docId ?? ''),
+    enabled: Boolean(docId) && (options?.enabled ?? true),
   })
 }
 

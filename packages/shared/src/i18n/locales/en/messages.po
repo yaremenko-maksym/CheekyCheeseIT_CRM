@@ -1930,10 +1930,6 @@ msgstr "Importance: {0}"
 msgid "Профіль співробітника"
 msgstr "Employee profile"
 
-#: apps/web/app/routes/_authenticated/documents/hooks/useDocumentDownload.ts
-msgid "Не вдалося завантажити файл. Спробуйте ще раз"
-msgstr "Could not download the file. Try again"
-
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджують: {drop}, {senior}"
 msgstr "Awaiting: {drop}, {senior}"
@@ -12666,6 +12662,10 @@ msgstr "This document is no longer available. The preview was closed"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
 msgstr "Writing the text · Checking against the facts · Building the PDF · ATS check · Visual check"
+
+#: apps/web/app/hooks/use-document-download.ts
+msgid "Файл не завантажено. Спробуйте ще раз"
+msgstr "The file was not downloaded. Try again"
 
 #: apps/web/app/components/job-queue/PossibleDuplicates.tsx
 msgid "Уже подано: {seniors}"

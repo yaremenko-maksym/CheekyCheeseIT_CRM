@@ -8,13 +8,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useDocumentDownload } from '@/hooks/use-document-download'
 import { cn } from '@/lib/utils'
 import type { DocumentRowActions } from '../row-actions'
 
-/** What a row, its menu and the preview can start; the page owns every action. */
+/** What a row, its menu and the preview can start on the page. */
 export interface DocumentHandlers {
   onOpen: (doc: Document) => void
-  onDownload: (doc: Document) => void
   onDelete: (doc: Document) => void
   onRestore: (doc: Document) => void
   onHardDelete: (doc: Document) => void
@@ -41,6 +41,8 @@ export function DocumentRowMenu({
   const { t, i18n } = useLingui()
   const name = getDocumentDisplayName(i18n, doc)
   const busy = handlers.isBusy(doc)
+  // Here and not in the item: the menu closes on the press, and the download goes on.
+  const { download, isDownloading } = useDocumentDownload(doc, name)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -71,7 +73,8 @@ export function DocumentRowMenu({
             data-testid="document-row-download"
             data-track="document-download"
             className={ITEM}
-            onSelect={() => handlers.onDownload(doc)}
+            disabled={isDownloading}
+            onSelect={() => void download()}
           >
             <Download aria-hidden />
             <Trans>Завантажити</Trans>

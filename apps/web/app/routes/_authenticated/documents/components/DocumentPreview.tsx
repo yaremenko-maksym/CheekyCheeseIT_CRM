@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
+import { saveBlobUrl, useDocumentDownload } from '@/hooks/use-document-download'
 import {
   documentPreviewUrlOptions,
   documentPreviewUrlQueryKey,
@@ -36,7 +37,6 @@ import { api } from '@/lib/axios'
 import { formatBytes } from '@/lib/format-bytes'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { saveFile } from '../hooks/useDocumentDownload'
 import { getDocumentRowActions } from '../row-actions'
 import { DocumentPill } from './DocumentPill'
 import type { DocumentHandlers } from './DocumentRowMenu'
@@ -147,9 +147,10 @@ export function DocumentPreview({
   /** The last retry: whose file, and a new number for each. */
   // Stryker disable next-line StringLiteral: no document has either id
   const [retry, setRetry] = useState({ id: '', attempt: 0 })
+  const name = doc ? getDocumentDisplayName(i18n, doc) : ''
+  const { download, isDownloading } = useDocumentDownload(doc, name)
   if (!doc) return null
 
-  const name = getDocumentDisplayName(i18n, doc)
   const category = i18n._(CATEGORY_LABEL_MESSAGES[doc.category])
   const actions = getDocumentRowActions(doc, viewer)
   const file = loaded?.id === doc.id ? loaded : LOADING
@@ -195,11 +196,16 @@ export function DocumentPreview({
           <Button
             type="button"
             data-testid="document-detail-download"
-            className={ACTION}
-            disabled={file.loading}
-            onClick={() =>
-              file.local && file.url ? saveFile(file.url, name) : handlers.onDownload(doc)
-            }
+            // Not `disabled`: a browser drops the focus of a disabled button to <body>.
+            // Stryker disable next-line StringLiteral: look only; the E2E measures it
+            className={cn(ACTION, 'aria-disabled:pointer-events-none aria-disabled:opacity-50')}
+            // While the preview loads it is on its way to the same file.
+            aria-disabled={file.loading || isDownloading || undefined}
+            onClick={() => {
+              if (file.loading) return
+              if (file.local && file.url) saveBlobUrl(file.url, name)
+              else void download()
+            }}
           >
             <Download aria-hidden className="mr-2 h-4 w-4" />
             <Trans>Завантажити</Trans>
