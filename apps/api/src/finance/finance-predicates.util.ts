@@ -1,5 +1,7 @@
 import { COMPANY_ACCOUNT_LABEL } from '@crm/shared'
+import { sql, type SQL } from 'drizzle-orm'
 import { uniqueViolationConstraint } from '../database/pg-errors'
+import { transactions } from '../database/schema'
 
 /**
  * SR-M-2 / SR-M-3 (owner decision, 2026-11-01): may an admin edit move this
@@ -15,6 +17,15 @@ export function isTxDateLocked(row: {
   settledAmount: string | null
 }): boolean {
   return !!row.txHash || row.fundingSource === 'COMPANY_ACCOUNT' || row.settledAmount !== null
+}
+
+/**
+ * The row still carries the `tx_date` this money path read: that date bounds the payment date, and
+ * the write overwrites it. NULL-safe, and in milliseconds: the column holds microseconds, a JS Date
+ * does not.
+ */
+export function sameStoredTxDate(txDate: Date | null): SQL {
+  return sql`date_trunc('milliseconds', ${transactions.txDate}) IS NOT DISTINCT FROM ${sql.param(txDate, transactions.txDate)}`
 }
 
 /**

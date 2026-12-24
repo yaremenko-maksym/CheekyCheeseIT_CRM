@@ -7,6 +7,8 @@
  * 3. The delete is open in another session while the writer runs: the writer waits for it, then
  *    answers 404 and writes nothing.
  * 4. A permanent delete that stopped halfway: its document stays refused, so the delete can finish.
+ * 5. A transaction comes back from the trash only when its receipt document is live.
+ * 6. The own receipt sent again with its id in upper case is the same document, not a new one.
  *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_test@127.0.0.1:55494/crm_test_x \
@@ -16,7 +18,7 @@ import { randomUUID } from 'crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { attachReceiptSchema, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
@@ -261,17 +263,17 @@ describe.skipIf(!hasDatabaseUrl())('a deleted document as a receipt (real DB)', 
       pool,
       db: drizzle(pool, { schema }),
     })
+    documents = new DocumentsService(db, { deleteOrThrow } as never, {} as never, {} as never)
     services = {
       finance: makeTransactionsService({
         db,
         invoicesService: invoices,
-        documentsService: {} as never,
+        documentsService: documents,
         nbuCurrencyService: nbu,
         etherscanService: {} as never,
       }),
       settlement: new PendingSettlementService(db, invoices, nbu),
     }
-    documents = new DocumentsService(db, { deleteOrThrow } as never, {} as never, {} as never)
   })
 
   beforeEach(async () => {
@@ -350,5 +352,99 @@ describe.skipIf(!hasDatabaseUrl())('a deleted document as a receipt (real DB)', 
     await documents.hardDelete(admin, DOC_ID)
     const left = await raw.query('SELECT id FROM documents WHERE id = $1', [DOC_ID])
     expect(left.rows).toEqual([])
+  })
+
+  describe('a transaction in the trash whose receipt document is deleted', () => {
+    const attach = WRITERS.find((w) => w.name === 'attachOrReplaceReceipt')!
+
+    const seedTrashed = async (documentDeleted: boolean) => {
+      await seed(attach, documentDeleted)
+      await raw.query(
+        'UPDATE transactions SET receipt_document_id = $1, deleted_at = now() WHERE id = $2',
+        [DOC_ID, TX_ID],
+      )
+    }
+    const code = (e: { response?: { code?: string } }) => e.response?.code ?? String(e)
+    const restore = () =>
+      services.finance.restoreTransaction(TX_ID, 'back again', admin).then(() => 'restored', code)
+    const archive = () => documents.softDelete(admin, DOC_ID).then(() => 'archived', code)
+    /** Whether the transaction and its receipt document are live, and the journal of the row. */
+    const state = async () =>
+      (
+        await raw.query<{ tx: boolean; doc: boolean; journal: string }>(
+          `SELECT t.deleted_at IS NULL AS tx, d.deleted_at IS NULL AS doc,
+                  (SELECT count(*) FROM transaction_audit_log WHERE target_id = t.id) AS journal
+             FROM transactions t JOIN documents d ON d.id = t.receipt_document_id
+            WHERE t.id = $1`,
+          [TX_ID],
+        )
+      ).rows[0]
+
+    beforeEach(() => raw.query('DELETE FROM transaction_audit_log WHERE target_id = $1', [TX_ID]))
+
+    it('is not restored; after the document is restored it is', async () => {
+      await seedTrashed(true)
+
+      expect(await restore()).toBe('FINANCE_RECEIPT_DOCUMENT_NOT_FOUND')
+      expect(await state()).toEqual({ tx: false, doc: false, journal: '0' })
+
+      await documents.restore(admin, DOC_ID)
+      expect(await restore()).toBe('restored')
+      expect(await state()).toEqual({ tx: true, doc: true, journal: '1' })
+    })
+
+    it('the document is archived first: the restore waits for it, then refuses', async () => {
+      await seedTrashed(false)
+      const client = await raw.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query('UPDATE documents SET deleted_at = now() WHERE id = $1', [DOC_ID])
+        const restoring = restore()
+        await race.untilQueued(1)
+        await client.query('COMMIT')
+
+        expect(await restoring).toBe('FINANCE_RECEIPT_DOCUMENT_NOT_FOUND')
+        expect(await state()).toEqual({ tx: false, doc: false, journal: '0' })
+      } finally {
+        await client.query('ROLLBACK')
+        client.release()
+      }
+    })
+
+    it('the restore is first: the archive waits for it, then refuses', async () => {
+      await seedTrashed(false)
+      const client = await raw.connect()
+      try {
+        // Holds the restore at its journal entry (foreign key on the actor), after the check.
+        await client.query('BEGIN')
+        await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [ADMIN_ID])
+        const restoring = restore()
+        await race.untilQueued(1)
+        const archiving = archive()
+        await race.untilQueued(2)
+        await client.query('COMMIT')
+
+        expect(await restoring).toBe('restored')
+        expect(await archiving).toBe('DOCUMENT_OWNED_BY_TRANSACTION')
+        expect(await state()).toEqual({ tx: true, doc: true, journal: '1' })
+      } finally {
+        await client.query('ROLLBACK')
+        client.release()
+      }
+    })
+  })
+
+  it('the own receipt with its id in upper case stays linked and is not deleted', async () => {
+    const attach = WRITERS.find((w) => w.name === 'attachOrReplaceReceipt')!
+    await seed(attach)
+    await raw.query('UPDATE transactions SET receipt_document_id = $1 WHERE id = $2', [
+      DOC_ID,
+      TX_ID,
+    ])
+
+    const body = attachReceiptSchema.parse({ receiptDocumentId: DOC_ID.toUpperCase() })
+    await services.finance.attachOrReplaceReceipt(TX_ID, body, admin)
+
+    expect((await rows()).map((r) => r.linked)).toEqual([true])
   })
 })

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { API_ERROR_MESSAGES } from '@crm/shared'
@@ -78,6 +78,13 @@ describe('AcceptTosStep', () => {
     Object.assign(mockUser, { id: 'test-user-id', impersonating: false })
     userIsNull = false
     vi.mocked(api.get).mockResolvedValue({ data: TOS_VERSION })
+  })
+
+  it('no published terms: says so, without a way to try again', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: null })
+    render(<AcceptTosStep />, { wrapper })
+    expect(await screen.findByText(/Умови використання не знайдено/)).toBeInTheDocument()
+    expect(screen.queryByTestId('accept-tos-retry')).not.toBeInTheDocument()
   })
 
   it('renders the accept button and checkbox once ToS loads', async () => {
@@ -158,7 +165,10 @@ describe('AcceptTosStep', () => {
       rerender(<AcceptTosStep />)
 
       await accept()
-      expect(api.post).toHaveBeenCalledWith('/tos/accept', { userId: 'test-user-id' })
+      expect(api.post).toHaveBeenCalledWith('/tos/accept', {
+        userId: 'test-user-id',
+        tosVersionId: 'tos-1',
+      })
       await waitFor(() => expect(toast.success).toHaveBeenCalled())
       expect(invalidate).not.toHaveBeenCalled()
     })
@@ -207,6 +217,7 @@ describe('AcceptTosStep', () => {
           ),
         )
         expect(invalidate).toHaveBeenCalledTimes(asked)
+        expect(api.get).toHaveBeenCalledTimes(1)
         expect(toast.success).not.toHaveBeenCalled()
       },
     )
@@ -223,6 +234,94 @@ describe('AcceptTosStep', () => {
         ),
       )
       expect(invalidate).not.toHaveBeenCalled()
+    })
+
+    it('pressed offline: the version of the click is sent, also when the tick is gone by then', async () => {
+      vi.mocked(api.post).mockResolvedValue({ data: {} })
+      render(<AcceptTosStep />, { wrapper })
+      const checkbox = await screen.findByTestId('accept-tos-checkbox')
+      onlineManager.setOnline(false)
+      try {
+        fireEvent.click(checkbox)
+        fireEvent.click(screen.getByTestId('accept-tos-button'))
+        await screen.findByText('Приймаємо…')
+        fireEvent.click(checkbox)
+        expect(checkbox).not.toBeChecked()
+        expect(api.post).not.toHaveBeenCalled()
+      } finally {
+        act(() => onlineManager.setOnline(true))
+      }
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledExactlyOnceWith('/tos/accept', {
+          userId: 'test-user-id',
+          tosVersionId: 'tos-1',
+        }),
+      )
+    })
+
+    it('TOS_VERSION_CHANGED and the same text again: the tick is gone', async () => {
+      vi.mocked(api.post).mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'TOS_VERSION_CHANGED', message: 'x' },
+        },
+      })
+      render(<AcceptTosStep />, { wrapper })
+      await screen.findByTestId('accept-tos-checkbox')
+      await accept()
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+      expect(await screen.findByTestId('accept-tos-checkbox')).not.toBeChecked()
+    })
+
+    it('TOS_VERSION_CHANGED after the user left the page: the old text is dropped', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      let refuse = (_: unknown) => {}
+      vi.mocked(api.post).mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+      const { unmount } = render(
+        <I18nProvider i18n={i18n}>
+          <QueryClientProvider client={client}>
+            <AcceptTosStep />
+          </QueryClientProvider>
+        </I18nProvider>,
+      )
+      await screen.findByTestId('accept-tos-checkbox')
+      await accept()
+      client.setQueryData(['onboarding-status'], { requiresTos: true })
+      unmount()
+      refuse({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'TOS_VERSION_CHANGED', message: 'x' },
+        },
+      })
+      await waitFor(() => expect(client.getQueryData(['tos-current'])).toBeUndefined())
+      expect(client.getQueryData(['onboarding-status'])).toEqual({ requiresTos: true })
+    })
+
+    it('TOS_VERSION_CHANGED: says it, loads the newer text and asks for it with an empty tick', async () => {
+      vi.mocked(api.post).mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'TOS_VERSION_CHANGED', message: 'x' },
+        },
+      })
+      render(<AcceptTosStep />, { wrapper })
+      await screen.findByTestId('accept-tos-checkbox')
+      vi.mocked(api.get).mockResolvedValue({ data: { ...TOS_VERSION, id: 'tos-2', version: 2 } })
+
+      await accept()
+      await waitFor(() => expect(screen.getByTestId('accept-tos-checkbox')).not.toBeChecked())
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        i18n._(API_ERROR_MESSAGES.TOS_VERSION_CHANGED),
+        undefined,
+      )
+      expect(invalidate).not.toHaveBeenCalled()
+
+      await accept()
+      expect(api.post).toHaveBeenLastCalledWith('/tos/accept', {
+        userId: 'test-user-id',
+        tosVersionId: 'tos-2',
+      })
     })
   })
 
@@ -247,13 +346,23 @@ describe('AcceptTosStep', () => {
       const button = screen.getByTestId('accept-tos-button')
       const refetch = () => act(() => client.invalidateQueries({ queryKey: ['tos-current'] }))
 
+      const text = screen.getByRole('article')
       fireEvent.click(checkbox)
       await refetch()
       expect(checkbox).toBeChecked()
+      expect(text).toBeInTheDocument()
+
+      vi.mocked(api.get).mockRejectedValueOnce(new Error('network'))
+      await refetch()
+      await waitFor(() =>
+        expect(client.getQueryState(['tos-current'])).toMatchObject({ status: 'error' }),
+      )
+      expect(text).toBeInTheDocument()
 
       vi.mocked(api.get).mockResolvedValue({ data: { ...TOS_VERSION, id: 'tos-2', version: 2 } })
       await refetch()
       await waitFor(() => expect(checkbox).not.toBeChecked())
+      expect(text).not.toBeInTheDocument() // a new box: the scroll position of the old one is gone
       expect(button).toBeDisabled()
 
       fireEvent.click(checkbox)
