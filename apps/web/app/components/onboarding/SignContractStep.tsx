@@ -18,6 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { api } from '@/lib/axios'
 import { Consent, Step, StepAlert, StepButton } from './step-parts'
 import { AUTH_ME, ONBOARDING_STATUS, useStepWrite } from './use-step-write'
@@ -25,6 +27,7 @@ import { AUTH_ME, ONBOARDING_STATUS, useStepWrite } from './use-step-write'
 /** The wizard moves on by the status, see `confirmOnboardingStep`. */
 export function SignContractStep({ user }: { user: SessionUser }) {
   const { t, i18n } = useLingui()
+  const phone = useDeviceClass() === 'mobile'
   const client = useQueryClient()
   const [confirmed, setConfirmed] = useState(false)
   const [pdf, setPdf] = useState<{ url: string; textHash: string } | null>(null)
@@ -116,6 +119,37 @@ export function SignContractStep({ user }: { user: SessionUser }) {
         : confirmed
           ? undefined
           : 'sign-contract-consent'
+
+  const preview = (
+    <PdfPreview
+      blobUrl={pdf?.url ?? null}
+      isLoading={false}
+      hasError={false}
+      filename={file}
+      label={t`Попередній перегляд персонального контракту`}
+      // The sheet of a phone has its title and the button under it in the same height.
+      className={phone ? 'h-[55dvh]' : 'h-[70vh]'}
+      testId="onboarding-contract-pdf"
+      onSeen={() => setSeenPdf(pdf)}
+    />
+  )
+  const download = pdf ? (
+    <Button
+      asChild
+      variant="secondary"
+      className="h-11 max-sm:w-full sm:self-end lg:pointer-fine:h-9"
+    >
+      <a
+        href={pdf.url}
+        download={file}
+        data-testid="contract-download"
+        onClick={() => setSeenPdf(pdf)}
+      >
+        <Download aria-hidden className="mr-2 h-4 w-4" />
+        <Trans>Завантажити PDF</Trans>
+      </a>
+    </Button>
+  ) : null
 
   return (
     <Step
@@ -257,42 +291,33 @@ export function SignContractStep({ user }: { user: SessionUser }) {
         </StepAlert>
       ) : null}
 
-      <Dialog open={previewOpen && pdf !== null} onOpenChange={setPreviewOpen}>
-        <DialogContent
-          data-testid="contract-preview-dialog"
-          className="flex max-h-[calc(var(--modal-height)-1rem)] w-full max-w-4xl flex-col"
+      {phone ? (
+        <ResponsiveSheet
+          open={previewOpen && pdf !== null}
+          onOpenChange={setPreviewOpen}
+          title={<Trans>Ваш контракт</Trans>}
+          description={<span className="[overflow-wrap:anywhere]">{file}</span>}
+          footer={download}
         >
-          <DialogHeader className="pr-8">
-            <DialogTitle>
-              <Trans>Ваш контракт</Trans>
-            </DialogTitle>
-            <DialogDescription className="[overflow-wrap:anywhere]">{file}</DialogDescription>
-          </DialogHeader>
-          <PdfPreview
-            blobUrl={pdf?.url ?? null}
-            isLoading={false}
-            hasError={false}
-            filename={file}
-            label={t`Попередній перегляд персонального контракту`}
-            className="h-[70vh]"
-            testId="onboarding-contract-pdf"
-            onSeen={() => setSeenPdf(pdf)}
-          />
-          {pdf ? (
-            <Button asChild variant="secondary" className="h-11 self-end lg:pointer-fine:h-9">
-              <a
-                href={pdf.url}
-                download={file}
-                data-testid="contract-download"
-                onClick={() => setSeenPdf(pdf)}
-              >
-                <Download aria-hidden className="mr-2 h-4 w-4" />
-                <Trans>Завантажити PDF</Trans>
-              </a>
-            </Button>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+          <div data-testid="contract-preview-dialog">{preview}</div>
+        </ResponsiveSheet>
+      ) : (
+        <Dialog open={previewOpen && pdf !== null} onOpenChange={setPreviewOpen}>
+          <DialogContent
+            data-testid="contract-preview-dialog"
+            className="flex max-h-[calc(var(--modal-height)-1rem)] w-full max-w-4xl flex-col"
+          >
+            <DialogHeader className="pr-8">
+              <DialogTitle>
+                <Trans>Ваш контракт</Trans>
+              </DialogTitle>
+              <DialogDescription className="[overflow-wrap:anywhere]">{file}</DialogDescription>
+            </DialogHeader>
+            {preview}
+            {download}
+          </DialogContent>
+        </Dialog>
+      )}
     </Step>
   )
 }

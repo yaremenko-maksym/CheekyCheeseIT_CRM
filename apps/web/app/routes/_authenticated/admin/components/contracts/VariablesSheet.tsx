@@ -86,7 +86,7 @@ export function VariablesSheet({
     >
       {variables.length === 0 ? (
         <p className="py-2 text-sm text-muted-foreground">
-          <Trans>Кастомні змінні не додані</Trans>
+          <Trans>Власних змінних ще немає</Trans>
         </p>
       ) : (
         <div className="flex flex-col gap-6 py-2">

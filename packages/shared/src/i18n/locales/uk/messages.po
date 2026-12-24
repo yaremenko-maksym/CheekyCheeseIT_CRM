@@ -188,10 +188,6 @@ msgstr "Виберіть співробітника"
 msgid "Доступ лише для адміністратора"
 msgstr "Доступ лише для адміністратора"
 
-#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
-msgid "Змінна <0>{{{variableKey}}}</0> буде видалена зі списку кастомних. Токен лишиться в тексті як нерозпізнаний — видаліть його вручну з редактора."
-msgstr "Змінна <0>{{{variableKey}}}</0> буде видалена зі списку кастомних. Токен лишиться в тексті як нерозпізнаний — видаліть його вручну з редактора."
-
 #: apps/web/app/lib/axios-utils.ts
 msgid "Запитувані дані не знайдено."
 msgstr "Запитувані дані не знайдено."
@@ -555,10 +551,6 @@ msgstr "Підтвердження HR"
 msgid "Контрагент:"
 msgstr "Контрагент:"
 
-#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
-msgid "Назва для форми"
-msgstr "Назва для форми"
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Резюме підтверджує HR. Ви можете змінити факти й надіслати знову."
 msgstr "Резюме підтверджує HR. Ви можете змінити факти й надіслати знову."
@@ -832,6 +824,10 @@ msgstr "Не вдалося завантажити ще"
 msgid "Розмір шрифту"
 msgstr "Розмір шрифту"
 
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
+msgid "Тут з’являться ваші договори й рахунки, а також резюме та скани, які ви додасте."
+msgstr "Тут з’являться ваші договори й рахунки, а також резюме та скани, які ви додасте."
+
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 msgid "Відхилення…"
@@ -1071,10 +1067,6 @@ msgstr "Симулювати помилку"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Показано {shown}"
 msgstr "Завантажено ще {added}. Показано {shown}"
-
-#: apps/web/app/routes/_authenticated/documents/hooks/useDocumentDownload.ts
-msgid "Не вдалося скачати файл. Спробуйте ще раз"
-msgstr "Не вдалося скачати файл. Спробуйте ще раз"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Транзакції переведено в статус «Оплачено», рахунки згенеровано."
@@ -1317,6 +1309,11 @@ msgstr "Додати мову"
 msgid "Попередній баланс"
 msgstr "Попередній баланс"
 
+#: apps/web/app/components/contracts/VariablesPanel.tsx
+#: apps/web/app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx
+msgid "Власних змінних ще немає"
+msgstr "Власних змінних ще немає"
+
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Загальна інформація"
 msgstr "Загальна інформація"
@@ -1386,11 +1383,6 @@ msgstr "{minutes} хв"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Ця адреса підставляється в текст контракту"
 msgstr "Ця адреса підставляється в текст контракту"
-
-#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
-#: apps/web/app/routes/_authenticated/documents/components/DocumentRowMenu.tsx
-msgid "Скачати"
-msgstr "Скачати"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Витрата компанії або спільна з менеджером"
@@ -1551,6 +1543,11 @@ msgstr "Діє попередня частка, поки нову не підт�
 #: apps/web/app/routes/_authenticated/admin/components/publish/PreviewDialog.tsx
 msgid "Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз"
 msgstr "Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз"
+
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+msgctxt "the file of a preview"
+msgid "Не вдалося завантажити файл"
+msgstr "Не вдалося завантажити файл"
 
 #. placeholder {0}: variable.key
 #: apps/web/app/components/contracts/VariablesPanel.tsx
@@ -1930,6 +1927,10 @@ msgstr "Важливість: {0}"
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Профіль співробітника"
 msgstr "Профіль співробітника"
+
+#: apps/web/app/routes/_authenticated/documents/hooks/useDocumentDownload.ts
+msgid "Не вдалося завантажити файл. Спробуйте ще раз"
+msgstr "Не вдалося завантажити файл. Спробуйте ще раз"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджують: {drop}, {senior}"
@@ -5643,10 +5644,6 @@ msgctxt "resume"
 msgid "Технології"
 msgstr "Технології"
 
-#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
-msgid "Ключ змінної (латиниця, camelCase)"
-msgstr "Ключ змінної (латиниця, camelCase)"
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -5661,10 +5658,6 @@ msgstr "Вільно з"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Оберіть, зберегти зміни чи закрити без збереження."
 msgstr "Оберіть, зберегти зміни чи закрити без збереження."
-
-#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
-msgid "Тут з’являться ваші договори й рахунки, щойно їх додасть адміністратор."
-msgstr "Тут з’являться ваші договори й рахунки, щойно їх додасть адміністратор."
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "{count, plural, one {# рік} few {# роки} many {# років} other {# року}}"
@@ -5685,10 +5678,6 @@ msgstr "Година"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Податок"
 msgstr "Податок"
-
-#: apps/web/app/components/contracts/VariablesPanel.tsx
-msgid "Кастомні змінні"
-msgstr "Кастомні змінні"
 
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Проєктів не оплачено цього місяця"
@@ -5963,11 +5952,6 @@ msgstr "Ця адреса вже прив’язана до іншого обл�
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Чек / підтвердження"
 msgstr "Чек / підтвердження"
-
-#: apps/web/app/components/contracts/VariablesPanel.tsx
-#: apps/web/app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx
-msgid "Кастомні змінні не додані"
-msgstr "Кастомні змінні не додані"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
@@ -8028,10 +8012,6 @@ msgstr "Видалено"
 msgid "Не вдалося скасувати подачу. Спробуйте ще раз."
 msgstr "Не вдалося скасувати подачу. Спробуйте ще раз."
 
-#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
-msgid "Підсумковий токен:"
-msgstr "Підсумковий токен:"
-
 #: apps/web/app/routes/_authenticated/admin/components/publish/ConflictNotice.tsx
 msgid "Відкинути ваші зміни?"
 msgstr "Відкинути ваші зміни?"
@@ -8667,6 +8647,7 @@ msgstr "Частка в проєкті «{projectName}»: пропозицію �
 msgid "Деталі виплати"
 msgstr "Деталі виплати"
 
+#: apps/web/app/components/contracts/VariablesPanel.tsx
 #: apps/web/app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx
 msgid "Власні змінні"
 msgstr "Власні змінні"
@@ -10103,6 +10084,8 @@ msgstr "Закрита"
 
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentRowMenu.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Завантажити"
@@ -11475,6 +11458,10 @@ msgstr "Ви не керуєте жодною командою"
 msgid "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 msgstr "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 
+#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+msgid "Файл в архіві. Відновіть документ, щоб переглянути його."
+msgstr "Файл в архіві. Відновіть документ, щоб переглянути його."
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Працюю тут зараз"
 msgstr "Працюю тут зараз"
@@ -11703,7 +11690,6 @@ msgstr "Вакансія"
 
 #: apps/web/app/components/ui/image-upload-field.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 msgid "Не вдалося завантажити файл"
 msgstr "Не вдалося завантажити файл"
 
@@ -12217,6 +12203,10 @@ msgstr "Застарілий фід"
 msgid "Я ({name})"
 msgstr "Я ({name})"
 
+#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
+msgid "Змінну <0>{{{variableKey}}}</0> буде видалено зі списку власних. У тексті вона лишиться нерозпізнаною. Видаліть її з тексту вручну."
+msgstr "Змінну <0>{{{variableKey}}}</0> буде видалено зі списку власних. У тексті вона лишиться нерозпізнаною. Видаліть її з тексту вручну."
+
 #. placeholder {0}: item.viewerSharePercent
 #. placeholder {1}: item.seniorName
 #: apps/web/app/components/pending/PendingItemRow.tsx
@@ -12250,6 +12240,7 @@ msgstr "Читання файлу…"
 msgid "Зобов’язання адміністратора ({0})"
 msgstr "Зобов’язання адміністратора ({0})"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
@@ -12995,6 +12986,7 @@ msgstr "Повернути в чернетку"
 msgid "Реквізити для виплат"
 msgstr "Реквізити для виплат"
 
+#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -13192,6 +13184,10 @@ msgstr "Призначено: {team}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Назва і опис вакансії для лендингу іншими мовами."
 msgstr "Назва і опис вакансії для лендингу іншими мовами."
+
+#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
+msgid "Ключ"
+msgstr "Ключ"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Перевірено {date} · {name}"
@@ -14433,6 +14429,10 @@ msgstr "Опубліковано {day}"
 msgid "Рахунок підписано"
 msgstr "Рахунок підписано"
 
+#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
+msgid "Додайте власну змінну. Її значення адміністратор заповнить у профілі співробітника, на вкладці «Контракт»."
+msgstr "Додайте власну змінну. Її значення адміністратор заповнить у профілі співробітника, на вкладці «Контракт»."
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Аналіз не передано"
 msgstr "Аналіз не передано"
@@ -14742,6 +14742,10 @@ msgstr "Немає команд дропа без активного сеньй�
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Увійти"
 msgstr "Увійти"
+
+#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
+msgid "Латинські літери, цифри та «_». Перша має бути літера, не більше 50 символів"
+msgstr "Латинські літери, цифри та «_». Перша має бути літера, не більше 50 символів"
 
 #: apps/web/app/routes/login.tsx
 msgid "Ця електронна адреса не має доступу. Зверніться до адміністратора."
@@ -15245,10 +15249,6 @@ msgstr "Виплата"
 msgid "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
 msgstr "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
 
-#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
-msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
-msgstr "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
-
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 msgid "{n, plural, one {+# рядок} few {+# рядки} many {+# рядків} other {+# рядка}}"
 msgstr "{n, plural, one {+# рядок} few {+# рядки} many {+# рядків} other {+# рядка}}"
@@ -15742,10 +15742,6 @@ msgstr "Сторони"
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 msgid "Збереження…"
 msgstr "Збереження…"
-
-#: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
-msgid "Додайте кастомну змінну. Її значення адміністратор заповнить у профілі співробітника, на вкладці «Контракт»."
-msgstr "Додайте кастомну змінну. Її значення адміністратор заповнить у профілі співробітника, на вкладці «Контракт»."
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Змінити оформлення можна після перевірки."

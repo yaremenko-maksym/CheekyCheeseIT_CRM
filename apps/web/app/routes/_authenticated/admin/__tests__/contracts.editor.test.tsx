@@ -1207,7 +1207,7 @@ describe('on the phone', () => {
     server.current = row({ customVariables: [] })
     await show(375)
     fireEvent.click(await screen.findByTestId('open-variables-button'))
-    expect(await screen.findByText('Кастомні змінні не додані')).toBeInTheDocument()
+    expect(await screen.findByText('Власних змінних ще немає')).toBeInTheDocument()
     expect(screen.getByTestId('phone-publish-button')).toBeDisabled()
   })
 })

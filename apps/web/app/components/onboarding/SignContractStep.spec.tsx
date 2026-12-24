@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { API_ERROR_MESSAGES, type SessionUser } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { loadCatalog } from '@/test/i18n'
+import { setViewport } from '@/components/shell/__tests__/shell-test-utils'
 
 vi.mock('@/lib/axios', async () => ({
   api: (await import('./__tests__/onboarding-server')).api,
@@ -106,6 +107,24 @@ describe('what is shown', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument(),
     )
+  })
+
+  it('on a phone the contract is a sheet that unlocks the consent and gives the focus back', async () => {
+    open()
+    act(() => setViewport(375))
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
+    act(() => byId('open-contract-button').focus())
+    click('open-contract-button')
+    const sheet = screen.getByRole('dialog', { name: 'Ваш контракт' })
+    expect(sheet).toHaveAttribute('data-presentation', 'bottom')
+    expect(within(sheet).getByTestId('contract-download')).toHaveAttribute('href', 'blob:1')
+    fireEvent.load(within(sheet).getByTitle('Попередній перегляд персонального контракту'))
+    fireEvent.keyDown(byId('contract-preview-dialog'), { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(byId('open-contract-button')).toHaveFocus())
+    expect(byId('confirm-checkbox')).toHaveAttribute('aria-disabled', 'false')
   })
 
   it('puts the focus on the title, but only when nothing else holds it', () => {
