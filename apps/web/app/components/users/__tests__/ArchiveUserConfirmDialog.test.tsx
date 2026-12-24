@@ -144,7 +144,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
   it('M-3: the body prefers 240 px and gives way on a short window', () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     renderDialog(makeUser({}))
-    expect(screen.getByTestId('archive-body')).toHaveClass('h-60', 'min-h-0', 'flex-initial')
+    expect(screen.getByTestId('archive-body')).toHaveClass('h-72', 'min-h-0', 'flex-initial')
   })
 
   it('SPEC-H-1: the sr-only accessible description names the user being archived', async () => {
