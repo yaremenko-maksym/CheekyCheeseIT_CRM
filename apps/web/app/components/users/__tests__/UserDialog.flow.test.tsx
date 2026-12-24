@@ -1464,6 +1464,28 @@ describe('edit', () => {
     })
   })
 
+  // #1846, ported: here the question comes with the save, not with leaving the field.
+  it.each([
+    ['the button that asked', 'user-dialog-submit'],
+    // Safari gives no focus to a clicked button.
+    ['the form when the browser names no control', 'user-dialog'],
+  ])('the email question gives the focus back to %s', async (_name, next) => {
+    openEdit()
+    await ready()
+    type('user-dialog-email', 'tkach@example.com')
+    act(() => {
+      const email = screen.getByTestId('user-dialog-email')
+      email.focus()
+      email.blur()
+      if (next === 'user-dialog-submit') screen.getByTestId(next).focus()
+    })
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('email-change-warning-safe'))
+    await waitFor(() => expect(screen.getByTestId(next)).toHaveFocus())
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['«Повернутися до форми»', () => press('email-change-warning-safe')],
     ['Esc', () => fireEvent.keyDown(screen.getByTestId('email-change-warning'), { key: 'Escape' })],

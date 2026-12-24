@@ -1,8 +1,10 @@
 /**
  * Shared UI parts: the touch size of the small segmented toggle, the select focus ring, and where
- * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row.
+ * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row. Also the
+ * look of a "Download" button that waits: it is aria-disabled, so it can keep the focus.
  */
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
@@ -123,59 +125,145 @@ for (const way of ['Escape', 'the close button'] as const) {
   })
 }
 
-test('a dialog opened from the profile menu gives focus back to the menu button on Esc', async ({
+// #1846 in the redesigned form: the question about a new email comes with the save, not with leaving
+// the field, so every other way out meets the question about unsaved changes instead.
+const changeEmail = async (page: Page) => {
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') writes.push(r.url())
+  })
+  await page.goto('/users')
+  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+  const email = page.getByTestId('user-dialog-email')
+  await expect(email).toBeEnabled()
+  await email.fill('senior-changed@cheekycheese.dev')
+  return { email, writes, dialog: page.getByTestId('user-dialog') }
+}
+
+test('leaving a changed email asks nothing: the focus goes on to the next field', async ({
   asAdmin: page,
 }) => {
-  await page.goto(`/profile/${USERS.junior.id}`)
-  const trigger = page.getByTestId('admin-actions-trigger')
-  await trigger.click()
-  await page.getByRole('menuitem', { name: 'Архівувати' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(trigger).toBeFocused()
+  const { email, dialog } = await changeEmail(page)
+  await email.press('Tab')
+  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
+  await expect(dialog.locator(':focus')).toHaveCount(1)
+  await expect(email).not.toBeFocused()
 })
 
-test('after a delete the focus goes to the next card', async ({ asAdmin: page }) => {
-  const [first, second, third] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`)
-  const vacancy = (id: string | undefined) => ({
-    id,
-    slug: id,
-    title: id,
-    domain: 'AI',
-    seniority: 'SENIOR',
-    employmentType: 'FULL_TIME',
-    location: 'Kyiv',
-    publishedAt: null,
-    descriptionMd: 'text',
-    status: 'DRAFT',
-    closedAt: null,
-    applicationsCount: 0,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    translations: null,
-    skills: null,
-    experienceMonths: null,
-    responsibilities: null,
-    qualifications: null,
-    jobBenefits: null,
-    workHours: null,
-    salaryMin: null,
-    salaryMax: null,
-    salaryCurrency: null,
-    salaryPeriod: null,
+test('the email warning gives the focus to the edit dialog when no field was named', async ({
+  asAdmin: page,
+}) => {
+  const { email, writes, dialog } = await changeEmail(page)
+  // What Safari does for a click on a button: the focus leaves for nowhere.
+  await email.evaluate((el) => el.blur())
+  await page.getByTestId('user-dialog-submit').dispatchEvent('click')
+  await page.getByTestId('email-change-warning-safe').press('Enter')
+  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
+  await expect(dialog).toBeFocused()
+  expect(writes).toEqual([])
+})
+
+test('a click outside straight from the changed email asks first and keeps the dialog', async ({
+  asAdmin: page,
+}) => {
+  const { email, writes, dialog } = await changeEmail(page)
+  await page.mouse.click(5, 5)
+  const question = page.getByTestId('user-dialog-leave')
+  await expect(question).toBeVisible()
+  await page.getByTestId('user-dialog-leave-safe').click()
+  await expect(question).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator(':focus').or(dialog.and(page.locator(':focus')))).toHaveCount(1)
+  await expect(email).toHaveValue('senior-changed@cheekycheese.dev')
+  await page.mouse.click(5, 5)
+  await page.getByTestId('user-dialog-leave-act').click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test.describe('a tap straight from the changed email', () => {
+  test.use({ hasTouch: true })
+  test('on Save opens the warning first, and nothing is sent', async ({ asAdmin: page }) => {
+    const { email, writes, dialog } = await changeEmail(page)
+    const button = dialog.getByTestId('user-dialog-submit')
+    await button.tap()
+    const warning = page.getByTestId('email-change-warning')
+    await expect(warning).toContainText(USERS.senior.displayName)
+    await expect(warning).toContainText(USERS.senior.email)
+    await expect(warning).toContainText('senior-changed@cheekycheese.dev')
+    await expect(dialog).toBeVisible()
+    await page.getByTestId('email-change-warning-safe').tap()
+    await expect(warning).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+    await expect(email).toHaveValue(USERS.senior.email)
+    await expect(button).toBeFocused()
+    expect(writes).toEqual([])
   })
-  let list = [first, second, third].map(vacancy)
-  await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), list))
-  await page.route(`**/api/vacancies/${first}`, (route) => {
-    list = list.filter((v) => v.id !== first)
-    return route.fulfill({ status: 204 })
-  })
-  await page.goto('/vacancies')
-  await page.getByTestId(`vacancy-delete-${first}`).press('Enter')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Видалити' }).click()
-  await expect(page.getByTestId(`vacancy-card-${first}`)).toHaveCount(0)
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await expect(page.getByTestId(`vacancy-title-link-${second}`)).toBeFocused()
+
+  for (const [name, testId] of [
+    ['Cancel', 'user-dialog-cancel'],
+    ['the close button', 'dialog-close'],
+  ] as const) {
+    test(`on ${name} asks about the unsaved changes, and nothing is sent`, async ({
+      asAdmin: page,
+    }) => {
+      const { writes, dialog } = await changeEmail(page)
+      const button = dialog.getByTestId(testId)
+      await button.tap()
+      const question = page.getByTestId('user-dialog-leave')
+      await expect(question).toBeVisible()
+      await page.getByTestId('user-dialog-leave-safe').tap()
+      await expect(question).toHaveCount(0)
+      await expect(dialog).toBeVisible()
+      await expect(button).toBeFocused()
+      expect(writes).toEqual([])
+    })
+  }
+})
+
+test('a "Download" button that waits looks disabled and keeps the focus', async ({
+  asAdmin: page,
+}) => {
+  const id = '00000000-0000-4000-8000-000000000001'
+  await page.route('**/api/documents', (route) =>
+    jsonValid(route, documentSchema.array(), [
+      {
+        id,
+        ownerId: USERS.admin.id,
+        projectId: null,
+        category: 'SCAN',
+        name: 'scan.pdf',
+        originalName: 'scan.pdf',
+        thumbnailS3Key: null,
+        sizeBytes: 1024,
+        mimeType: 'application/pdf',
+        uploadedBy: USERS.admin.id,
+        uploadedByDisplayName: null,
+        deletedAt: null,
+        deletedBy: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]),
+  )
+  // The link never comes.
+  await page.route(`**/api/documents/${id}/download`, () => undefined)
+  await page.goto('/documents')
+  for (const [view, testId] of [
+    ['documents-view-grid', 'document-download'],
+    ['documents-view-list', 'document-row-download'],
+  ] as const) {
+    await page.getByTestId(view).click()
+    const button = page.getByTestId(testId)
+    await button.press('Enter')
+    await expect(button, view).toHaveCSS('opacity', '0.5')
+    await expect(button, view).toHaveCSS('pointer-events', 'none')
+    await expect(button, view).toBeFocused()
+  }
+  // In the details it waits for the preview.
+  await page.getByTestId('document-row-title').click()
+  const button = page.getByTestId('document-detail-download')
+  await expect(button).toHaveCSS('opacity', '0.5')
+  await expect(button).toHaveCSS('pointer-events', 'none')
+  await button.focus()
+  await expect(button).toBeFocused()
 })

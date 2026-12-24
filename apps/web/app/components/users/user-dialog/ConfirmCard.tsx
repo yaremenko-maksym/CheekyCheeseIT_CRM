@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type React from 'react'
 import {
   AlertDialog,
@@ -42,6 +43,7 @@ export function ConfirmCard({
   /** Of the card; its buttons are `{testId}-safe` and `{testId}-act`. */
   testId: string
 }) {
+  const nowhere = useRef(false)
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onSafe()}>
       <AlertDialogContent
@@ -52,6 +54,17 @@ export function ConfirmCard({
           wide ? 'sm:max-w-[520px]' : 'sm:max-w-[420px]',
         )}
         data-testid={testId}
+        // Safari gives no focus to a clicked button, so there is nothing to give it back to: then the
+        // form under the question takes it, not the page body (#1846).
+        onOpenAutoFocus={() => {
+          nowhere.current = document.activeElement === document.body
+        }}
+        onCloseAutoFocus={(e) => {
+          const under = document.querySelector<HTMLElement>('[role="dialog"]')
+          if (!nowhere.current || !under) return
+          e.preventDefault()
+          under.focus()
+        }}
       >
         <div className="space-y-1.5 text-center sm:text-left">
           <AlertDialogTitle className="text-base">{title}</AlertDialogTitle>
