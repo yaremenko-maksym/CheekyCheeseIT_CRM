@@ -9,23 +9,26 @@ when:
     or `pull_request_target` (a check nobody produces would hold every merge until the timeout;
     two jobs of one name would make one name stand for two checks);
   - the pull-request trigger of a workflow that produces a required name has `paths`,
-    `paths-ignore` or `branches-ignore`, or `branches` without `main`;
+    `paths-ignore` or `branches-ignore`, `branches` that do not cover `main`, `types` without
+    `opened`, `synchronize` or `reopened`, or a form this guard cannot read (a flow mapping);
   - a merge workflow (MERGE_WORKFLOWS) does not run resolve-required-checks.sh and
-    wait-required-checks.sh, does not pin the merge with MATCH_HEAD, contains `--admin`, or
-    grants the job that runs the waiter (its own `permissions:`, else the workflow's) no
+    wait-required-checks.sh, does not pin the merge with MATCH_HEAD, contains `--admin` outside
+    a comment, or grants the job that runs the waiter (its own `permissions:`, else the workflow's) no
     `checks: read` or `actions: read` (write counts);
-  - the squash step can run after a failed wait: its `if` uses always() / failure() /
-    cancelled(), or the wait step has `continue-on-error` and the squash `if` does not require
-    `steps.<wait id>.outcome == 'success'`;
+  - the squash step can run without a passed wait: its `if` does not require
+    `steps.<wait id>.outcome == 'success'`, or holds anything else than `<value> == '<text>'`
+    terms joined by `&&` (so no `||`, no `!`, and the implicit success() stays);
+  - the wait step's REQUIRED_CONTEXTS is not the `list` output of the resolve step;
   - a merge workflow keeps its own list: a non-comment line that names a required check, reads
     `branches/main/protection` or mentions `required_status_checks`;
   - owner-verdict-merge.yml's sparse checkout of main does not include the list file.
 
-A job `name:` is a line indented four spaces inside the top-level `jobs:` block; quotes are
-stripped. A workflow runs on pull requests when its `on:` value or block names `pull_request`
-or `pull_request_target`.
+A job `name:` is a line indented four spaces inside the top-level `jobs:` block; quotes and a
+trailing comment are stripped. A workflow runs on pull requests when its `on:` value or block
+names `pull_request` or `pull_request_target`, or cannot be read.
 Tests: scripts/devops/tests/test-check-required-checks-file.sh
 """
+import itertools
 import json
 import pathlib
 import re
@@ -34,23 +37,23 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LIST = ".github/required-checks.json"
 MERGE_WORKFLOWS = ("auto-merge-on-label.yml", "owner-verdict-merge.yml")
-MUST_HAVE = (
-    "bash scripts/devops/resolve-required-checks.sh",
-    "bash scripts/devops/wait-required-checks.sh",
-    "MATCH_HEAD",
-    "bash scripts/devops/gh-merge-pr-with-retry.sh",
-)
+RESOLVE_CALL = "bash scripts/devops/resolve-required-checks.sh"
+WAIT_CALL = "bash scripts/devops/wait-required-checks.sh"
+MERGE_CALL = "bash scripts/devops/gh-merge-pr-with-retry.sh"
+MUST_HAVE = (RESOLVE_CALL, WAIT_CALL, "MATCH_HEAD", MERGE_CALL)
 FORBIDDEN = ("branches/main/protection", "required_status_checks")
 # The token scopes wait-required-checks.sh reads with (write includes read).
 SCOPES = (
     ("checks: read", r"^\s+checks:\s*(read|write)\s*(#.*)?$"),
     ("actions: read", r"^\s+actions:\s*(read|write)\s*(#.*)?$"),
 )
-WAIT_CALL = "bash scripts/devops/wait-required-checks.sh"
-MERGE_CALL = "bash scripts/devops/gh-merge-pr-with-retry.sh"
-STATUS_FUNCS = ("always()", "failure()", "cancelled()")
 PR_EVENT = re.compile(r"\bpull_request(_target)?\b")
 JOB_NAME = re.compile(r"^    name:\s*(.+?)\s*$")
+DEFAULT_TYPES = ("opened", "synchronize", "reopened")
+# One entry of a YAML list: quoted, or plain without YAML syntax (alias, tag, mapping, flow).
+ITEM = re.compile(r"""'([^']*)'|"([^"\\]*)"|([^\s'"\[\]{}:*&!|>%@`][^\s'"\[\]{}:]*)""")
+# One term of the squash `if`.
+TERM = re.compile(r"[\w.-]+\s*==\s*'[^']*'")
 
 
 def read_list(fails):
@@ -73,79 +76,136 @@ def read_list(fails):
     return names
 
 
-def unquote(value):
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        return value[1:-1]
-    return value
+def uncomment(line):
+    """The line without its YAML comment. Not for text where `#` can stand in quotes."""
+    return re.split(r"(?:^|\s)#", line, maxsplit=1)[0].rstrip()
+
+
+def code_of(line):
+    """The line without its comment, for a check that must not miss code: with a quote or a
+    backslash on the line a `#` may be part of a string, so only a whole comment line is dropped."""
+    if line.lstrip().startswith("#"):
+        return ""
+    return line if re.search(r"""['"\\]""", line) else uncomment(line)
+
+
+def scalar(value):
+    """A one-line YAML value without its quotes and trailing comment."""
+    m = re.fullmatch(r"""(?:'([^']*)'|"([^"]*)")(?:\s+#.*)?""", value.strip())
+    return (m.group(1) or m.group(2) or "") if m else uncomment(value).strip()
+
+
+def items(lines):
+    """The strings of a scalar, a `[a, b]` list or a `- a` list (stripped lines without
+    comments); None when the value has another form."""
+    if all(line.startswith("- ") for line in lines):
+        parts = [line[2:] for line in lines]
+    else:
+        text = " ".join(lines)
+        parts = text[1:-1].split(",") if text[0] == "[" and text[-1] == "]" else [text]
+    found = [ITEM.fullmatch(part.strip()) for part in parts]
+    return ["".join(m.groups("")) for m in found] if all(found) else None
+
+
+def covers_main(patterns):
+    """GitHub's branch filter for `main`: the last matching pattern decides, `!` excludes. A
+    pattern with `?`, `+` or `[]` is not evaluated: it never covers main, and with `!` it excludes."""
+    covered = False
+    for pattern in patterns:
+        glob = pattern.lstrip("!")
+        if re.search(r"[?+\\\[\]]", glob):
+            hit = glob != pattern
+        else:
+            # `main` has no `/`, so `*` and `**` match alike.
+            hit = re.fullmatch(".*".join(map(re.escape, re.split(r"\*+", glob))), "main")
+        if hit:
+            covered = glob == pattern
+    return covered
+
+
+def event_problems(event, body):
+    """What in the block of a pull-request trigger would leave a pull request without the run."""
+    keys, cur = {}, None
+    for line in body:
+        m = re.match(r"^    ([\w-]+):(?:\s+(.*))?$", line)
+        if m:
+            cur = keys[m.group(1)] = [m.group(2)] if m.group(2) else []
+        elif cur is not None and re.match(r"^    (- | )", line):
+            cur.append(line.strip())
+        else:
+            return [f"cannot read the {event} trigger at `{line.strip()}`; write one `key: [a, b]` per line"]
+    problems = []
+    for key, value in keys.items():
+        found = items(value) if key in ("branches", "types") else []
+        if found is None:
+            problems.append(f"cannot read `{key}` of the {event} trigger; write `{key}: [a, b]`")
+        elif key == "branches":
+            if not covers_main(found):
+                problems.append(f"the {event} trigger has `branches` without main")
+        elif key == "types":
+            problems.extend(f"the {event} trigger has `types` without {t}" for t in DEFAULT_TYPES if t not in found)
+        else:
+            problems.append(f"the {event} trigger has `{key}`")
+    return problems
+
+
+def read_triggers(value, block):
+    """(runs on pull requests, problems) of an `on:` value and the lines under it. A form that
+    cannot be read counts as running on pull requests, with a problem."""
+    unread = "cannot read the `on:` block; write each event on its own line, indented two spaces"
+    names = items(([value] if value else []) + [line.strip() for line in block])
+    if names is not None:
+        return any(PR_EVENT.fullmatch(n) for n in names), []
+    if value:
+        return True, [unread]
+    events, body = {}, None
+    for line in block:
+        m = re.match(r"^  ([\w-]+):\s*(.*)$", line)
+        if m:
+            body = events[m.group(1)] = []
+            if m.group(2) not in ("", "{}"):
+                body.append(m.group(2))
+        elif body is not None and line.startswith("    "):
+            body.append(line)
+        else:
+            return True, [unread]
+    pr_events = {e: b for e, b in events.items() if PR_EVENT.fullmatch(e)}
+    return bool(pr_events), [p for e, b in pr_events.items() for p in event_problems(e, b)]
 
 
 def pr_jobs():
     """(workflow, job name) of every job in a workflow that runs on pull requests, and per
-    workflow the filters of its pull-request triggers that would leave a pull request without
-    the run: `paths`, `paths-ignore`, `branches-ignore`, or `branches` without `main`."""
+    workflow what in its triggers would leave a pull request without the run."""
     jobs, filters = [], {}
     for wf in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
-        lines = wf.read_text(encoding="utf-8").splitlines()
-        on_pr = False
-        in_on = in_jobs = False
-        event = key = None
-        branches = None
-        found, problems = [], []
-
-        def close_event():
-            if event and branches is not None and "main" not in branches:
-                problems.append(f"{wf.name}: the {event} trigger has `branches` without main")
-
-        for line in lines:
-            code = line.split("#", 1)[0].rstrip()
-            top = line[:1] not in ("", " ", "#")
-            if top:
-                close_event()
-                event = None
-                in_on = re.match(r"^['\"]?on['\"]?:", line) is not None
-                in_jobs = line.startswith("jobs:")
-                if in_on and PR_EVENT.search(line):
-                    on_pr = True
-                continue
-            if in_on and PR_EVENT.search(code):
-                on_pr = True
-            if in_on:
-                m = re.match(r"^  ([\w-]+):", code)
-                if m:
-                    close_event()
-                    event = m.group(1) if PR_EVENT.fullmatch(m.group(1)) else None
-                    branches = None
-                    continue
-                m = re.match(r"^    ([\w-]+):\s*(.*)$", code)
-                if event and m:
-                    key = m.group(1)
-                    if key in ("paths", "paths-ignore", "branches-ignore"):
-                        problems.append(f"{wf.name}: the {event} trigger has `{key}`")
-                    elif key == "branches":
-                        branches = [unquote(b.strip()) for b in m.group(2).strip("[]").split(",") if b.strip()]
-                    continue
-                m = re.match(r"^      - (.+)$", code)
-                if event and key == "branches" and m:
-                    branches.append(unquote(m.group(1).strip()))
-            if in_jobs:
-                m = JOB_NAME.match(line)
-                if m:
-                    found.append((wf.name, unquote(m.group(1))))
-        close_event()
+        section, value, block, found = None, "", [], []
+        for line in wf.read_text(encoding="utf-8").splitlines():
+            code = uncomment(line)
+            m = re.match(r"""^['"]?([\w-]+)['"]?\s*:(.*)$""", code)
+            if m:
+                section = m.group(1)
+                if section == "on":
+                    value = m.group(2).strip()
+            elif section == "on" and code:
+                block.append(code)
+            elif section == "jobs" and JOB_NAME.match(line):
+                found.append((wf.name, scalar(JOB_NAME.match(line).group(1))))
+        on_pr, problems = read_triggers(value, block)
         if on_pr:
             jobs.extend(found)
-            filters[wf.name] = problems
+            filters[wf.name] = [f"{wf.name}: {p}" for p in problems]
     return jobs, filters
 
 
 def steps_of(lines):
-    """The steps of a workflow as lists of lines (a step starts at `      - `)."""
+    """The steps of a workflow as lists of lines (a step starts at `      - `; a comment line
+    stays in its step at any indent)."""
     steps, cur = [], None
     for line in lines:
         if re.match(r"^      - ", line):
             cur = [line]
             steps.append(cur)
-        elif cur is not None and (line.startswith("        ") or not line.strip()):
+        elif cur is not None and (line.startswith("        ") or not uncomment(line)):
             cur.append(line)
         else:
             cur = None
@@ -153,14 +213,14 @@ def steps_of(lines):
 
 
 def step_key(step, key):
-    """The value of `key:` in a step (a `|` block joined), or None."""
+    """The value of `key:` in a step with its continuation lines joined, or None."""
     for i, line in enumerate(step):
         m = re.match(rf"^      (?:- |  ){key}:\s*(.*)$", line)
         if m:
-            value = m.group(1).split(" #", 1)[0].strip()
-            if value in ("|", ">", "|-", ">-"):
-                value = " ".join(l.strip() for l in step[i + 1:] if l.startswith("          "))
-            return value
+            value = scalar(m.group(1))
+            more = itertools.takewhile(lambda l: not l.strip() or l.startswith("         "), step[i + 1:])
+            parts = ["" if re.fullmatch(r"[|>][-+\d]*", value) else value, *map(uncomment, more)]
+            return " ".join(p.strip() for p in parts if p.strip())
     return None
 
 
@@ -189,6 +249,24 @@ def merge_job_permissions(lines):
     return block(top, 0) if top is not None else []
 
 
+def check_order(name, resolve, wait, squash_steps, fails):
+    """The wait reads the resolved list, and every squash step requires that the wait passed."""
+    source = re.escape(f"steps.{step_key(resolve, 'id')}.outputs.list")
+    uses = [l for l in wait if "REQUIRED_CONTEXTS" in code_of(l)]
+    if len(uses) != 1 or not re.fullmatch(
+            rf"""\s+REQUIRED_CONTEXTS:\s*(["']?)\$\{{\{{\s*{source}\s*\}}\}}\1""", uncomment(uses[0])):
+        fails.append(f"{name}: the wait step must set REQUIRED_CONTEXTS once, from the `list` output of the resolve step")
+    passed = re.compile(rf"steps\.{re.escape(step_key(wait, 'id') or '<no id>')}\.outcome\s*==\s*'success'")
+    for squash in squash_steps:
+        cond = step_key(squash, "if")
+        terms = [t.strip() for t in cond.split("&&")] if cond else []
+        if not any(passed.fullmatch(t) for t in terms):
+            fails.append(f"{name}: the squash step's `if` does not require `steps.<wait id>.outcome == 'success'`")
+        if not all(TERM.fullmatch(t) for t in terms):
+            fails.append(f"{name}: the squash step's `if` may hold only `<value> == '<text>'` terms joined by `&&` "
+                         "(no `||`, `!`, function or `${{ }}`); it must run only after the wait passed")
+
+
 def check_merge_workflow(name, required, fails):
     path = ROOT / ".github/workflows" / name
     try:
@@ -201,26 +279,21 @@ def check_merge_workflow(name, required, fails):
         # a trailing ` # ...` comment does not count either
         if not any(needle in re.split(r"\s#", line, maxsplit=1)[0] for _, line in code):
             fails.append(f"{name}: missing `{needle}` (the shared required-checks path)")
-    if "--admin" in text:
-        fails.append(f"{name}: contains `--admin`")
+    for no, line in code:
+        if "--admin" in code_of(line):
+            fails.append(f"{name}:{no}: contains `--admin`")
     lines = text.splitlines()
     perms = merge_job_permissions(lines)
     for scope, pattern in SCOPES:
         if not any(re.match(pattern, line) for line in perms):
             fails.append(f"{name}: the merge job has no `{scope}` permission (wait-required-checks.sh reads it)")
     steps = steps_of(lines)
-    wait = next((s for s in steps if any(WAIT_CALL in l.split(" #", 1)[0] for l in s)), None)
-    squash = next((s for s in steps if any(MERGE_CALL in l.split(" #", 1)[0] for l in s)), None)
-    if wait and squash:
-        cond = step_key(squash, "if") or ""
-        if any(f in cond for f in STATUS_FUNCS):
-            fails.append(f"{name}: the squash step's `if` uses a status function; it must run only after the wait succeeded")
-        coe = step_key(wait, "continue-on-error")
-        wait_id = step_key(wait, "id")
-        if coe not in (None, "false") and not (
-                wait_id and re.search(rf"steps\.{re.escape(wait_id)}\.outcome\s*==\s*'success'", cond)):
-            fails.append(f"{name}: the wait step may fail without stopping the squash "
-                         f"(`continue-on-error` without `steps.<wait id>.outcome == 'success'` in the squash `if`)")
+    resolve, wait = ([s for s in steps if any(call in uncomment(l) for l in s)] for call in (RESOLVE_CALL, WAIT_CALL))
+    squash = [s for s in steps if any(MERGE_CALL in code_of(l) for l in s)]
+    if not (resolve and wait and squash):
+        fails.append(f"{name}: cannot find the resolve, wait and squash steps (a step starts at six spaces and `- `)")
+    else:
+        check_order(name, resolve[0], wait[0], squash, fails)
     for no, line in code:
         for word in FORBIDDEN:
             if word in line:
