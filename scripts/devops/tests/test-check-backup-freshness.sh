@@ -189,6 +189,15 @@ assert_red_signal "ambient AWS creds in the caller's env do NOT make an incomple
   --not-contains "STATUS=fresh" \
   -- run_guard_with_ambient_creds "$FRESH_SHIM" "$INCOMPLETE_ENV_FILE"
 
+# A malformed line in the config file: its text never reaches the job log, and
+# the verdict is not_configured even though the four variables are set.
+{ cat "$ENV_FILE"; echo "SENTINEL_MALFORMED_LINE oops"; } >"$WS/malformed.env"
+assert_red_signal "a malformed config line -> not_configured, its text never printed" \
+  --contains "STATUS=not_configured" \
+  --not-contains "SENTINEL_MALFORMED_LINE" \
+  --not-contains "STATUS=fresh" \
+  -- run_guard "$FRESH_SHIM" "$WS/malformed.env"
+
 # The other half of that same fix — see run_guard_recording_args's comment for
 # why this needs the invocation and not the verdict.
 assert_green "an inherited S3_ENDPOINT never reaches the S3 query when the config omits it" \
@@ -212,5 +221,49 @@ assert_red "unparseable object timestamp -> exit 1, no verdict invented" \
   --contains "could not parse" \
   --not-contains "STATUS=fresh" \
   -- run_guard "$GARBAGE_SHIM" "$ENV_FILE"
+
+# An env file whose lines print to stdout and stderr: none of that text reaches
+# the guard's stdout, its stderr or the interpreted output, and its stray STATUS
+# line cannot become the verdict (the interpreter takes the first STATUS line).
+cp "$ENV_FILE" "$WS/noisy.env"
+cat >>"$WS/noisy.env" <<'ENVEOF'
+echo "STATUS=fresh"
+echo "SENTINEL_ENV_STDOUT"
+echo "SENTINEL_ENV_STDERR" >&2
+ENVEOF
+run_guard "$STALE_SHIM" "$WS/noisy.env" >"$WS/noisy.out" 2>"$WS/noisy.err"
+rm -f "$WS/noisy.gh"
+SSH_OUTCOME=success SSH_STDOUT="$(cat "$WS/noisy.out")" GITHUB_OUTPUT="$WS/noisy.gh" \
+  bash "$GUARD_DIR/interpret-backup-freshness.sh" >"$WS/noisy.interp" 2>&1
+assert_green "noisy env file: the guard prints its own verdict on one STATUS line" \
+  --contains "STATUS=stale" --not-contains "SENTINEL_ENV" \
+  -- bash -c "[ \"\$(grep -c '^STATUS=' '$WS/noisy.out')\" = 1 ] && cat '$WS/noisy.out'"
+assert_green "noisy env file: nothing from it reaches stderr" --not-contains "SENTINEL_ENV" \
+  -- cat "$WS/noisy.err"
+assert_green "noisy env file: the interpreted verdict is alert, never ok" \
+  --contains "verdict=alert" --not-contains "verdict=ok" --not-contains "SENTINEL_ENV" \
+  -- cat "$WS/noisy.gh" "$WS/noisy.interp"
+
+# Env files that end the reader early, fail, or print on exit: each ends with
+# not_configured, and no text from the file reaches stdout or stderr.
+env_case() {
+  local file="$WS/env-case.env"
+  { cat "$ENV_FILE"; printf '%s\n' "$2"; } >"$file"
+  assert_red_signal "env file that $1 -> not_configured, its text never printed" \
+    --contains "STATUS=not_configured" --not-contains "SENTINEL" \
+    -- run_guard "$FRESH_SHIM" "$file"
+}
+env_case "does exit 0" 'exit 0'
+env_case "does exit 7" 'exit 7'
+env_case "sets -u and reads an unset name" 'set -u; : "$SENTINEL_UNSET"'
+env_case "does set -e; false" 'set -e; false'
+env_case "ends with a failing line" 'SENTINEL_NO_SUCH_COMMAND'
+env_case "sets an EXIT trap that echoes" "trap 'echo SENTINEL_TRAP_OUT; echo SENTINEL_TRAP_ERR >&2' EXIT"
+env_case "sets empty values" $'S3_BUCKET=\nAWS_ACCESS_KEY_ID=\nS3_REGION='
+env_case "has a multi-line value" $'S3_REGION="auto\nSENTINEL_SECOND_LINE"'
+printf '%s\n' "S3_BUCKET=b" "AWS_ACCESS_KEY_ID=k" "AWS_SECRET_ACCESS_KEY=s" 'S3_REGION="auto' 'SENTINEL_SECOND_LINE"' >"$WS/multiline.env"
+assert_red_signal "a multi-line value is named as the reason" \
+  --contains "spans more than one line" --not-contains "SENTINEL" \
+  -- run_guard "$FRESH_SHIM" "$WS/multiline.env"
 
 guard_test_summary "test-check-backup-freshness.sh"

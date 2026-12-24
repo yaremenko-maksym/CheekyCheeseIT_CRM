@@ -1,6 +1,7 @@
 import type { ArchiveImpact } from '@crm/shared'
 import { select } from '@lingui/core/macro'
 import { Plural, Trans } from '@lingui/react/macro'
+import { DetachedSeniors } from './DetachedSeniors'
 
 type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
 
@@ -68,6 +69,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
       // Stryker disable next-line StringLiteral: `other` is unreachable inside the SENIOR|DROP guard above — see the ObjectLiteral disable comment two lines up (a multi-line object literal needs its own per-line disable; "next-line" does not cascade past the opening `{`)
       other: 'співробітника',
     })
+    const { detachedSeniorName } = impact
     const totalAffected = (impact.hrAccountantsOnTeam ?? 0) + (impact.juniorsAffected ?? 0)
     return (
       <>
@@ -108,17 +110,12 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
             </Trans>{' '}
           </>
         )}
-        {/* unarchiving a SENIOR restores the team too; a DROP's team stays archived */}
-        {impact.role === 'SENIOR' ? (
-          <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>
-        ) : (
+        {detachedSeniorName ? (
           <>
-            <Trans>Профіль можна відновити з архіву, а проєкти відновлюються окремо.</Trans>{' '}
-            <Trans>
-              Команду дропа відновити не можна — після відновлення профілю створіть нову.
-            </Trans>
+            <DetachedSeniors names={detachedSeniorName} />{' '}
           </>
-        )}
+        ) : null}
+        <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>
       </>
     )
   }

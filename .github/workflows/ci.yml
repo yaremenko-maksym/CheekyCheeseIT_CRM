@@ -23,7 +23,10 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The checked-out ref is part of the key: a dispatch on main with another `inputs.ref` must not
+  # cancel main's own run. '' (push / PR) and 'main' (the dispatch default, used by
+  # auto-merge-on-label and owner-verdict-merge) share one group, so merges still supersede each other.
+  group: ci-${{ github.ref }}-${{ (inputs.ref == '' || inputs.ref == 'main') && 'main' || inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,7 +41,7 @@ jobs:
   # red, it hangs every PR in "waiting" forever.
   quality_core:
     name: Typecheck · Lint · Unit Tests (core)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # The `ci-failed` label moved to the `ci_failed_label` job, so this job
     # does not need `pull-requests: write`.
     permissions:
@@ -434,6 +437,14 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-script-swallowed-failure.py
 
+      # Runner selection (task-audit-hardening §M1): every job's runs-on is
+      # `${{ vars.CI_RUNNER || '<default>' }}` or, for a job with a secret or a write-scoped
+      # token, `${{ vars.CI_RUNNER_TRUSTED || '<default>' }}`; a literal runner only from the
+      # guard's allow-list. Its test runs in the `guard_tests` job.
+      - name: Runner variable guard
+        if: steps.scope.outputs.code == 'true'
+        run: python3 scripts/devops/check-runner-variable.py
+
       # Guard tests (run-guard-tests.sh) moved to the parallel `guard_tests` job
       # and the ci-failed labelling moved to the `ci_failed_label` job below
       # (audit #5/#6, 2026-10): this job is now only the "core" leg.
@@ -459,7 +470,7 @@ jobs:
   # NO build, NO Typst, NO turbo cache.
   guard_tests:
     name: Guard Tests (${{ matrix.leg }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     strategy:
@@ -581,7 +592,7 @@ jobs:
   # job, so a red web suite turns the required context red exactly as before.
   unit_web:
     name: Unit Tests (web ${{ matrix.shard }}/2)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     strategy:
@@ -672,7 +683,7 @@ jobs:
   # (web, api, landing) is not needed.
   unit_api:
     name: Unit Tests (api ${{ matrix.shard }}/2)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     strategy:
@@ -786,7 +797,7 @@ jobs:
   # stayed red for twenty days that way).
   timing_specs:
     name: Timing specs
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -895,7 +906,7 @@ jobs:
   # never rewritten in CI (`ATS_UPDATE_GOLDEN` is not set here, on purpose).
   ats_suite:
     name: ATS suite
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -920,6 +931,7 @@ jobs:
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
               - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
+              - 'apps/api/src/resumes/resume-source-refusal.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1002,7 +1014,7 @@ jobs:
   # NOT a required context.
   ats_oracle:
     name: ATS oracle (OpenResume)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -1032,6 +1044,7 @@ jobs:
               - 'apps/api/src/assets/fonts/**'
               - 'apps/api/src/resumes/resume-source.util.ts'
               - 'apps/api/src/resumes/resume-pdf-inspect.util.ts'
+              - 'apps/api/src/resumes/resume-source-refusal.ts'
               - 'apps/api/src/common/pdf/pdf.utils.ts'
               - 'apps/api/Dockerfile'
               - 'apps/api/package.json'
@@ -1118,7 +1131,7 @@ jobs:
   # the boot check probes only the local container.
   prod_images:
     name: Production images (build + boot)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 40
     permissions:
       contents: read
@@ -1263,7 +1276,7 @@ jobs:
   # on a push to main the previous main commit. A leg of the required aggregator.
   ddl_parity:
     name: Schema parity (db:push vs manual DDL)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -1313,6 +1326,10 @@ jobs:
               # and deploy-stack-on-vps.sh holds the manual-DDL apply steps.
               - 'scripts/devops/deploy-stack-on-vps.sh'
               - 'scripts/devops/check-backup-freshness.sh'
+              # Audit H2: the finance invariant controls run on the head schema below.
+              - 'scripts/devops/finance-invariants.sql'
+              - 'scripts/devops/check-finance-invariants.sh'
+              - 'scripts/devops/ci-finance-invariants-controls.sh'
               - '.github/workflows/ci.yml'
 
       - name: Resolve run scope
@@ -1344,6 +1361,21 @@ jobs:
           PARITY_WORK_DIR: ${{ runner.temp }}/ddl-parity
         run: PARITY_BASE_SHA="$(git rev-parse HEAD^1)" scripts/devops/ci-schema-ddl-parity.sh
 
+      # Audit F4: the restore drill's verify query on a real Postgres (seconds,
+      # always runs; its guard test only sees the query through a docker shim).
+      - name: Restore-drill verify query on a real Postgres
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/devops/ci-restore-drill-verify-sql.sh
+
+      # Audit H2: paired controls for the nightly finance invariant check, on a
+      # copy of crm_parity_head (db:push of HEAD, left by the parity step above).
+      - name: Finance invariant controls on the head schema
+        if: steps.scope.outputs.run == 'true'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/devops/ci-finance-invariants-controls.sh
+
       - name: Skipped (no schema or manual DDL changes)
         if: steps.scope.outputs.run != 'true'
         run: echo "No Drizzle schema, @crm/shared source or manual DDL change — schema parity skipped."
@@ -1356,7 +1388,7 @@ jobs:
   # `ci_failed_label` job, which sees this job's result together with the others.
   quality:
     name: Typecheck · Lint · Unit Tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # prod_images + ddl_parity: task-audit-hardening §C (image build/boot, schema parity),
     # carried by this existing required context instead of a new one.
     needs: [quality_core, unit_web, unit_api, guard_tests, prod_images, ddl_parity]
@@ -1384,7 +1416,7 @@ jobs:
 
   integration_shard:
     name: Integration (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     # Sharded into 3 legs, each with its own Postgres: one serial leg (fileParallelism: false, 280 files) was the slowest PR job at 11-15 min.
     # A 4th leg runs job-run-ledger.concurrency.integration.spec.ts (gardener 2026-11-28, category #10): at 1000
@@ -1671,7 +1703,9 @@ jobs:
   # Aggregates the shard legs into the single required check; post_merge_alert needs this job id.
   integration:
     name: Integration Tests (Postgres)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     needs: integration_shard
     # !cancelled(), not always(): a cancelled run must reach post_merge_alert as cancelled, not as an integration failure.
     if: ${{ !cancelled() && needs.integration_shard.result != 'skipped' }}
@@ -1750,7 +1784,7 @@ jobs:
   # (see that pair further down; this one copies it on purpose).
   mutation:
     name: Mutation Gate (${{ matrix.package.name }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # Read-only: the `ci-failed` label is owned by the `ci_failed_label` job.
     permissions:
       contents: read
@@ -2011,7 +2045,9 @@ jobs:
   # whole rather than naming its legs.
   mutation_summary:
     name: Mutation Gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     needs: mutation
     if: always() && needs.mutation.result != 'skipped'
     steps:
@@ -2034,7 +2070,7 @@ jobs:
   # its own. Permissions: exactly what the removed steps had (`pull-requests: write`).
   ci_failed_label:
     name: CI failure label
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: [quality, integration, mutation_summary]
     # `!cancelled()`, not `always()`: with `cancel-in-progress: true` a superseded run would
     # otherwise add ci-failed until the newer run removes it. A job cut by its own timeout
@@ -2109,7 +2145,9 @@ jobs:
   e2e:
     name: E2E (${{ matrix.shard.name }})
     # Pinned: Playwright 1.59 cannot install chromium on ubuntu-26.04 (now ubuntu-latest). Unpin after a Playwright bump passes there.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
     # 22 for every shard (round 4 review, items 1/16). Addendum 3 set it back to
     # 15 and that number did not survive its own arithmetic: the step budgets
     # under `Install Playwright system deps` plus the four steps this PR adds
@@ -2980,7 +3018,9 @@ jobs:
   # on the separate matrix-instance checks.
   e2e_summary:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
     needs: e2e
     if: always() && needs.e2e.result != 'skipped'
     steps:
@@ -3006,7 +3046,7 @@ jobs:
   # issue. Now the ref must actually be main, on any non-PR event.
   notify_e2e:
     name: E2E Health Gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: e2e
     if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -3073,10 +3113,21 @@ jobs:
   # issue body says so.
   post_merge_alert:
     name: Post-merge Alert
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: [quality, integration, e2e_summary, mutation_summary, timing_specs]
-    # `always()` so the job still runs when a leg failed. Guarded to main +
-    # non-PR so PR runs and feature-branch dispatches never open alerts.
+    # `!cancelled()`, not `always()`: the job still runs when a leg failed, and is
+    # skipped when the whole run was cancelled (`cancel-in-progress` on the next
+    # merge). The aggregators `quality` / `e2e_summary` / `mutation_summary` keep
+    # `always()` as required contexts, so in a cancelled run they fail on their
+    # `cancelled` legs; with `always()` here that read as a red main (audit J5).
+    # A leg cut by its own `timeout-minutes` leaves `cancelled()` false in dependent
+    # jobs (measured in run 51371263528, audit J5), so this job still runs: a timed-out
+    # leg behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts
+    # through that aggregator's failure. `timing_specs` has no aggregator: its own
+    # timeout reads `cancelled` here and lands in `inconclusive` (a warning, no issue).
+    # The whole `if:` is pinned by
+    # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
+    # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #
     # Третье условие (review PR #441, MED) закрывает расцепление «какой код
     # исполняется» и «какие гарды проверяются»: `github.ref` на диспатче — это
@@ -3088,9 +3139,9 @@ jobs:
     # контрибьютору недоступно), но blast-radius скомпрометированного
     # агентского доступа включал бы телеметрийный PAT.
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main')
+      (github.event_name != 'workflow_dispatch' || inputs.ref == '' || inputs.ref == 'main') }}
     permissions:
       contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
@@ -3110,8 +3161,10 @@ jobs:
       # Roll the five legs (quality, integration, e2e, mutation, timing) into one verdict.
       #   any failure            → failure (alert)
       #   all success            → success (close any open alert)
-      #   anything else          → neither; a run cancelled by the next merge's
-      #                            `cancel-in-progress` is NOT a red main.
+      #   anything else          → neither (inconclusive). A run cancelled by the
+      #                            next merge's `cancel-in-progress` is NOT a red
+      #                            main, and never gets here: the job-level
+      #                            `!cancelled()` skips it.
       - name: Aggregate post-merge result
         id: agg
         env:

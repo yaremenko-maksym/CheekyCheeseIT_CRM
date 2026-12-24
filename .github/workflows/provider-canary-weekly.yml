@@ -1,0 +1,72 @@
+name: Provider canary (weekly)
+
+# task-audit-hardening F2, the quota-limited half of provider-canary.yml (read its header: the same
+# entry point, output vocabulary, per-step secrets and verdict).
+#
+# Weekly, not daily:
+#   - JSearch (RapidAPI): a HARD 200 requests a month on the free plan, 150 of them budgeted to
+#     production. One request a week, two when the first is retried, is at most 10 a month, inside
+#     the 50 left over; daily would be up to 62.
+#   - TheirStack: billed per returned record, 150 records a month budgeted. The canary asks for one
+#     record a request: at most 10 a month.
+#
+# A weekly red persists until the next run, so check-scheduled-workflows.py (audit-nightly.yml)
+# raises the `scheduled-workflow-health` alert on it after two days.
+
+on:
+  schedule:
+    - cron: '29 6 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-canary-weekly
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Provider canary (weekly)
+    # The job runs only when started from main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 7.32.4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 10
+
+      - run: pnpm --filter @crm/shared --filter @crm/inference build
+        timeout-minutes: 5
+
+      - name: jsearch (one page)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" jsearch
+
+      - name: theirstack (one record)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        env:
+          THEIRSTACK_API_KEY: ${{ secrets.THEIRSTACK_API_KEY }}
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" theirstack
+
+      - name: Verdict (fails the job on any provider that failed or was not checked)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" jsearch theirstack

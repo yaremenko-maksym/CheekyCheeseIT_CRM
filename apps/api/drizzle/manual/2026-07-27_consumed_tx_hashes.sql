@@ -58,6 +58,9 @@
 -- ON CONFLICT DO NOTHING — safe to re-run.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- 1. The registry itself. `purpose` is a plain varchar (not an enum): it is an
 --    audit label, and a new money path must not require an enum migration.
 --    reference_id is deliberately NOT an FK — the registry must OUTLIVE its
@@ -75,10 +78,18 @@ CREATE TABLE IF NOT EXISTS consumed_tx_hashes (
 --    the claim released instead of deleting it: a DELETE erased the evidence
 --    while the double credit stayed in the ledger, and the "released → spent
 --    again" pair — exactly what an investigator needs — left no trace.
-ALTER TABLE consumed_tx_hashes
-  ADD COLUMN IF NOT EXISTS released_at timestamptz,
-  ADD COLUMN IF NOT EXISTS released_by uuid REFERENCES users(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS released_reason text;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'consumed_tx_hashes'
+         AND column_name IN ('released_at', 'released_by', 'released_reason')) < 3 THEN
+    ALTER TABLE consumed_tx_hashes
+      ADD COLUMN IF NOT EXISTS released_at timestamptz,
+      ADD COLUMN IF NOT EXISTS released_by uuid REFERENCES users(id) ON DELETE SET NULL,
+      ADD COLUMN IF NOT EXISTS released_reason text;
+  END IF;
+END $$;
 
 -- 3. THE cross-path guard. PARTIAL: uniqueness binds only ACTIVE claims, so a
 --    released tombstone stays as evidence without blocking the re-settlement
@@ -87,9 +98,17 @@ ALTER TABLE consumed_tx_hashes
 --
 --    Created BEFORE the old total index is dropped, so uniqueness is never
 --    unguarded for even a moment.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_consumed_tx_hashes_active_tx_hash
-  ON consumed_tx_hashes (tx_hash)
-  WHERE released_at IS NULL;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes
+                  WHERE schemaname = current_schema()
+                    AND indexname = 'uq_consumed_tx_hashes_active_tx_hash') THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_consumed_tx_hashes_active_tx_hash
+      ON consumed_tx_hashes (tx_hash)
+      WHERE released_at IS NULL;
+  END IF;
+END $$;
 
 DROP INDEX IF EXISTS uq_consumed_tx_hashes_tx_hash;
 
@@ -244,11 +263,27 @@ END $$;
 -- 5. Recorded on-chain SENDER (audit). Nullable, no backfill possible: historic
 --    settlements never captured it, and re-deriving would need a chain replay.
 --    Existing rows legitimately stay NULL ("unknown, predates the recording").
-ALTER TABLE payout_requests
-  ADD COLUMN IF NOT EXISTS tx_from_address varchar(42);
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = current_schema() AND table_name = 'payout_requests'
+                    AND column_name = 'tx_from_address') THEN
+    ALTER TABLE payout_requests
+      ADD COLUMN IF NOT EXISTS tx_from_address varchar(42);
+  END IF;
+END $$;
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS tx_from_address varchar(42);
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = current_schema() AND table_name = 'transactions'
+                    AND column_name = 'tx_from_address') THEN
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS tx_from_address varchar(42);
+  END IF;
+END $$;
 
 -- =============================================================================
 -- VERIFY (after applying):

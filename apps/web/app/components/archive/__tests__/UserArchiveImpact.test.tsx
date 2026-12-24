@@ -137,12 +137,34 @@ describe('UserArchiveImpact', () => {
     )
   })
 
-  it('DROP with a team: the warning says that the team stays archived', async () => {
+  it.each([
+    [
+      'names every senior the archive detaches',
+      'Ігор, Олена',
+      'буде закрито. Активних сеньйорів буде від’єднано від команди без архівації: Ігор, Олена. Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.',
+    ],
+    [
+      'uses the singular for one senior',
+      'Ігор',
+      'буде закрито. Активного сеньйора буде від’єднано від команди без архівації: Ігор. Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.',
+    ],
+    [
+      'says nothing about a senior when the team has none',
+      null,
+      'буде закрито. Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.',
+    ],
+  ])('DROP with a team: %s', async (_name, detachedSeniorName, expected) => {
     await loadCatalog('uk')
     render(
       <UserArchiveImpact
         entityName="Олена"
-        impact={{ ...base, role: 'DROP', teamName: 'Alpha', projectsCount: 1 }}
+        impact={{
+          ...base,
+          role: 'DROP',
+          teamName: 'Alpha',
+          projectsCount: 1,
+          detachedSeniorName,
+        }}
       />,
       { wrapper: I18nTestProvider },
     )
@@ -150,11 +172,29 @@ describe('UserArchiveImpact', () => {
       /\s+/g,
       ' ',
     )
-    expect(text).toContain(
-      'Профіль можна відновити з архіву, а проєкти відновлюються окремо. Команду дропа відновити не можна — після відновлення профілю створіть нову.',
-    )
-    expect(text).not.toContain('Профіль і команду можна відновити')
+    expect(text.endsWith(expected), text).toBe(true)
   })
+
+  it.each([
+    ['Ihor', 'The active senior will be unassigned from the team without being archived: Ihor.'],
+    [
+      'Ihor, Olena',
+      'Active seniors will be unassigned from the team without being archived: Ihor, Olena.',
+    ],
+  ])(
+    'DROP with a team, English: agrees with the number of seniors (%s)',
+    async (names, expected) => {
+      await loadCatalog('en')
+      render(
+        <UserArchiveImpact
+          entityName="Olena"
+          impact={{ ...base, role: 'DROP', teamName: 'Alpha', detachedSeniorName: names }}
+        />,
+        { wrapper: I18nTestProvider },
+      )
+      expect(screen.getByTestId('archive-warning-senior').textContent).toContain(expected)
+    },
+  )
 
   it('SENIOR with a team: singular agreement when total affected HR and juniors is 1', async () => {
     await loadCatalog('uk')

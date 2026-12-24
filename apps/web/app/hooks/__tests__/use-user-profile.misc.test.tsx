@@ -26,6 +26,7 @@ import {
   useUpdateMe,
   useUpdateMeRequisites,
   useAdminSetNote,
+  useArchiveUser,
   useUnarchiveUser,
 } from '../use-user-profile'
 
@@ -118,28 +119,36 @@ describe('useAdminSetNote', () => {
   })
 })
 
-describe('useUnarchiveUser', () => {
-  it('isSenior=true → names both the senior and the team', async () => {
-    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUnarchiveUser('user-1', { isSenior: true }), undefined)
+describe('useArchiveUser', () => {
+  it('a refusal without a code shows the archive fallback text', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
+    renderProbe(() => useArchiveUser('user-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Сеньйора та команду відновлено'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
     )
   })
+})
 
-  it('isSenior=false/omitted → the generic "user restored" toast', async () => {
+describe('useUnarchiveUser', () => {
+  it.each([
+    ['SENIOR', 'Сеньйора та команду відновлено', true],
+    ['DROP', 'Дропа та команду відновлено', true],
+    ['HR', 'Користувача відновлено', false],
+  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUnarchiveUser('user-1'), undefined)
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderProbe(() => useUnarchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    refresh.mockRestore()
+    expect(keys.includes('teams')).toBe(teams)
   })
 
   it('error toast', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUnarchiveUser('user-1'), undefined)
+    renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),

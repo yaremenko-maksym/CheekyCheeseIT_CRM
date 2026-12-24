@@ -58,6 +58,17 @@ import {
 import { NbuCurrencyService } from './nbu-currency.service'
 import { TransactionsService } from './transactions.service'
 
+// A repeated parameter arrives as an array, and `seniorId[]` as an unknown name. Both must be a
+// 400: a filter that is dropped or matches nothing looks like a real answer.
+const transactionListQuerySchema = z.strictObject({
+  type: z.string().optional(),
+  status: z.string().optional(),
+  projectId: z.string().optional(),
+  seniorId: z.string().optional(),
+  month: z.string().optional(),
+  includeDeleted: z.string().optional(),
+})
+
 // Auth enforced by global JwtAuthGuard (see AppModule APP_GUARD) for all
 // controllers in this file. RBAC is NOT global — RolesGuard must be attached
 // explicitly. Audit 2026-06-27 (LOW): the financial write endpoints below
@@ -82,22 +93,18 @@ export class TransactionsController {
   @Get()
   findAll(
     @CurrentUser() user: SessionUser,
-    @Query('type') type: string | undefined,
-    @Query('status') status: string | undefined,
-    // A repeated query parameter arrives as an array.
-    @Query('projectId') projectId: unknown,
-    @Query('seniorId') seniorId: unknown,
-    @Query('month') month: string | undefined,
-    // task-soft-delete-and-money-audit (AC3): «показать удалённые» — the
+    // task-soft-delete-and-money-audit (AC3): `includeDeleted` («показать удалённые») — the
     // service enforces the RBAC gate (ADMIN only, and default
     // false for everyone) so a non-privileged caller passing this is a no-op.
-    @Query('includeDeleted') includeDeleted: string | undefined,
+    @Query() query: unknown,
   ) {
+    const { type, status, projectId, seniorId, month, includeDeleted } =
+      transactionListQuerySchema.parse(query)
     return this.svc.findAll(user, {
       ...(type !== undefined && { type }),
       ...(status !== undefined && { status }),
-      ...(projectId !== undefined && { projectId: z.string().parse(projectId) }),
-      ...(seniorId !== undefined && { seniorId: z.string().parse(seniorId) }),
+      ...(projectId !== undefined && { projectId }),
+      ...(seniorId !== undefined && { seniorId }),
       ...(month !== undefined && { month }),
       ...(includeDeleted !== undefined && { includeDeleted: includeDeleted === 'true' }),
     })

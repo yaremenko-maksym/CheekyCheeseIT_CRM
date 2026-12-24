@@ -1584,6 +1584,8 @@ describe('the manifest is not a registry', () => {
       'job-sourcing.module.ts',
       'job-sourcing.service.ts',
       'job-sourcing.collector.ts',
+      'job-sourcing.source-list.ts',
+      'job-sourcing.suggestions.ts',
       'job-sourcing.cron.ts',
       'job-sourcing.controller.ts',
     ]) {

@@ -64,17 +64,28 @@
 -- forever. No data is read or written.
 -- =============================================================================
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS original_amount numeric(18, 6);
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
 
--- Reuses the EXISTING `currency` pg enum (already shared by
--- transactions.currency / users.salary_currency) — a real DB-level type, so an
--- out-of-enum value is rejected by the database, not merely by Zod.
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS original_currency currency;
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'transactions'
+         AND column_name IN ('original_amount', 'original_currency', 'exchange_rate')) < 3 THEN
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS original_amount numeric(18, 6);
 
-ALTER TABLE transactions
-  ADD COLUMN IF NOT EXISTS exchange_rate numeric(18, 8);
+    -- Reuses the EXISTING `currency` pg enum (already shared by
+    -- transactions.currency / users.salary_currency) — a real DB-level type, so an
+    -- out-of-enum value is rejected by the database, not merely by Zod.
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS original_currency currency;
+
+    ALTER TABLE transactions
+      ADD COLUMN IF NOT EXISTS exchange_rate numeric(18, 8);
+  END IF;
+END $$;
 
 DO $$
 BEGIN

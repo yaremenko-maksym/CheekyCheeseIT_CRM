@@ -53,8 +53,21 @@
 -- rather than silently drifting — the correct failure mode.
 -- =============================================================================
 
-CREATE OR REPLACE VIEW non_deleted_transactions AS
-SELECT * FROM transactions WHERE deleted_at IS NULL;
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
+-- Every deploy replays this file: look first, so a replay takes no lock on the table.
+DO $$
+BEGIN
+  IF EXISTS (SELECT column_name FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'transactions'
+             EXCEPT
+             SELECT column_name FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'non_deleted_transactions') THEN
+    CREATE OR REPLACE VIEW non_deleted_transactions AS
+    SELECT * FROM transactions WHERE deleted_at IS NULL;
+  END IF;
+END $$;
 
 -- =============================================================================
 -- VERIFY (after applying):

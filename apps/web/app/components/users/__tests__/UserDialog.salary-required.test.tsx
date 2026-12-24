@@ -287,6 +287,38 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     )
   })
 
+  // The highest whole amount passes, one more is refused at the field, in the shown currency.
+  it.each([
+    ['USD', '500000', '500001', '500 000'],
+    ['EUR', '454545', '454546', '454 545'],
+  ])('a %s salary above the limit is refused at the field', async (currency, max, over, shown) => {
+    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
+      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
+    )
+    const user = userEvent.setup()
+    render(
+      <UserDialog
+        mode="edit"
+        user={{ ...storedJunior, salaryCurrency: currency } as never}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), over)
+    await user.click(screen.getByTestId('user-dialog-submit'))
+    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
+      `Сума не може перевищувати ${shown}`,
+    )
+    expect(mockPatch).not.toHaveBeenCalled()
+    await waitFor(() => expect(salaryInput()).toHaveFocus())
+
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), max)
+    expect(screen.queryByTestId('user-monthly-salary-error')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('user-dialog-submit'))
+    await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
+  })
+
   it('a loaded rate that is not usable is asked for again', async () => {
     vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
       queryKey[0] === 'exchange-rate' ? loaded({ ...RATES, usdUah: '0' }) : loaded(),

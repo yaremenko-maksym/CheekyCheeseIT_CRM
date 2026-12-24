@@ -144,6 +144,13 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
   })
 
+  it('team of a drop', async () => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
+    renderProbe(() => useUnarchiveEntity('team', 'e-1', true), {})
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду та дропа відновлено'))
+  })
+
   it('team', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
     renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})
@@ -172,7 +179,9 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
 
 describe('useUnarchiveEntity — error toast', () => {
   it('a 409 (cascade required) shows NO toast — the caller handles the modal', async () => {
-    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 409 } })
+    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: { status: 409, data: { requiresCascade: true, entities: [] } },
+    })
     renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
     // No waitFor target to await success on — give the microtask queue a
@@ -180,6 +189,21 @@ describe('useUnarchiveEntity — error toast', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'the text of its code',
+      { statusCode: 409, code: 'TEAM_RESTORES_ANOTHER_TEAM', message: 'another team' },
+      'Цю команду відновити не можна: її дроп або сеньйор повертається з архіву з іншою командою. Натомість відновіть ту його команду, яку архівували останньою',
+    ],
+    ['the fallback without a body', undefined, 'Не вдалося відновити. Спробуйте ще раз'],
+  ])('a 409 that opens no modal shows %s', async (_name, data, expected) => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 409, data } })
+    renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(toast.error).toHaveBeenCalledWith(expected)
   })
 
   it('shows the translated text of a coded backend error (non-409)', async () => {

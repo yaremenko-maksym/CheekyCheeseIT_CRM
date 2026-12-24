@@ -22,6 +22,7 @@ import {
   splitNameLoneParts,
   splitNameOrders,
   splitNameText,
+  unicodeNormalizer,
 } from '@crm/shared'
 import { nameReadingCount, READING_BUDGET, transliteratedNameSource } from './name-transliteration'
 
@@ -465,10 +466,11 @@ const NFC_CHUNK = /[^\p{M}ᅠ-ᇿힰ-퟿\u{16D67}][\p{M}ᅠ-ᇿힰ-퟿\u{16D67}]
 
 /** For each code unit of `text.normalize('NFC')`, the span of `text` it came from. */
 function nfcMaps(text: string): { from: number[]; to: number[] } {
+  const nfc = unicodeNormalizer(text, 'NFC')
   const from: number[] = []
   const to: number[] = []
   for (const { 0: chunk, index } of text.matchAll(NFC_CHUNK)) {
-    for (let k = normalizeUnicode(chunk, 'NFC').length; k > 0; k--) {
+    for (let k = nfc(chunk).length; k > 0; k--) {
       from.push(index)
       to.push(index + chunk.length)
     }

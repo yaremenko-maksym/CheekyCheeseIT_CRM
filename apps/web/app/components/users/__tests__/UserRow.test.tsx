@@ -82,6 +82,12 @@ function renderRow(user: UserProfileDto) {
   )
 }
 
+it('UserRow is marked as a list row, so focus finds the next one after an archive', async () => {
+  await loadCatalog('uk')
+  renderRow(makeUser())
+  expect(screen.getByTestId(`user-row-${makeUser().id}`)).toHaveAttribute('data-list-row')
+})
+
 describe('UserRow — telegram link (code-review round 2)', () => {
   beforeEach(async () => {
     await loadCatalog('uk')

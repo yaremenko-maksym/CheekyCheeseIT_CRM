@@ -14,8 +14,8 @@ import {
  *
  * Fixtures (manager A = `app.manager`, managerSharePercent 30):
  * - TEAM_M: A's SENIOR team, override 25. TEAM_DROP: A's DROP team, override 25, HR_T + SENIOR_OLD.
- * - SENIOR_FREE, HR_FREE: created by A, no team (his `POST /teams`). SENIOR_NEW: no team (rotate).
- * - HR_T: an onboarded HR of TEAM_DROP (rotate-senior and the HR create path).
+ * - SENIOR_FREE, HR_FREE, SENIOR_NEW: created by A, no team (his `POST /teams`; his rotate-senior).
+ * - HR_T: an onboarded HR of TEAM_DROP (the HR create path).
  */
 
 const NS = 'b2a10011-0578'
@@ -96,7 +96,7 @@ describe.skipIf(!hasDatabaseUrl())('manager share — no leak in non-ADMIN write
     }
     await q(`UPDATE users SET created_by_id = $1 WHERE id = ANY($2::uuid[])`, [
       mgr.id,
-      [SENIOR_FREE, HR_FREE],
+      [SENIOR_FREE, HR_FREE, SENIOR_NEW],
     ])
     await q(`UPDATE users SET manager_share_percent = 30 WHERE id = $1`, [mgr.id])
     await q(
@@ -148,8 +148,8 @@ describe.skipIf(!hasDatabaseUrl())('manager share — no leak in non-ADMIN write
     expect(stored.rows[0]?.v).toBe(25)
   })
 
-  it('HR POST /teams/:id/rotate-senior on a drop team with an override: 2xx, no key', async () => {
-    const res = await app.call(hr, 'POST', `/api/teams/${TEAM_DROP}/rotate-senior`, {
+  it('MANAGER POST /teams/:id/rotate-senior on a drop team with an override: 2xx, no key', async () => {
+    const res = await app.call(mgr, 'POST', `/api/teams/${TEAM_DROP}/rotate-senior`, {
       newSeniorId: SENIOR_NEW,
     })
     expect(res.status).toBe(201)

@@ -27,6 +27,9 @@
 --   (drops the constraints with the columns; only after the API is rolled back below PR 3)
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS manager_id uuid;
 ALTER TABLE teams ADD COLUMN IF NOT EXISTS manager_id uuid;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS created_by_id uuid;

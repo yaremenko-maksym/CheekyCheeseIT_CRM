@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { APIResponse, Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_ADMIN_EMAIL, uniqueExplorerTxUrl, withThrottleRetry } from './common'
 import { loginViaApi } from './auth'
 
@@ -14,6 +14,14 @@ async function readContractHash(page: Page): Promise<string | undefined> {
     )
   }
   return res.headers()['x-contract-text-hash']
+}
+
+/** Accepts the ToS for the signed-in user: `POST /tos/accept` wants the id of the account it is for. */
+export async function acceptTosViaAPI(page: Page): Promise<APIResponse> {
+  const me = await page.request.get(`${REAL_API_BASE}/api/auth/me`)
+  if (!me.ok()) return me
+  const { id } = (await me.json()) as { id: string }
+  return page.request.post(`${REAL_API_BASE}/api/tos/accept`, { data: { userId: id } })
 }
 
 // ---------------------------------------------------------------------------
@@ -93,10 +101,7 @@ export async function onboardDropViaAPI(
     )
   }
 
-  const tosRes = await withThrottleRetry(
-    () => page.request.post(`${REAL_API_BASE}/api/tos/accept`),
-    'POST /tos/accept',
-  )
+  const tosRes = await withThrottleRetry(() => acceptTosViaAPI(page), 'POST /tos/accept')
   if (tosRes.status() !== 200 && tosRes.status() !== 201) {
     throw new Error(
       `onboardDropViaAPI: POST /tos/accept failed: HTTP ${tosRes.status()} — ${await tosRes.text()}`,
@@ -152,7 +157,7 @@ export async function signContractAndAcceptTosViaAPI(page: Page, email: string):
   }
 
   const tosRes = await withThrottleRetry(
-    () => page.request.post(`${REAL_API_BASE}/api/tos/accept`),
+    () => acceptTosViaAPI(page),
     `signContractAndAcceptTosViaAPI(${email}): tos`,
   )
   if (tosRes.status() !== 200 && tosRes.status() !== 201) {

@@ -560,9 +560,9 @@ describe.skipIf(!hasDatabaseUrl())('resume writes mark senior.resume (senior rol
     const runId = randomUUID()
     const row = await resumeOf(id, { pdfRenderStatus: 'RUNNING', pdfRenderRunId: runId })
     const internals = service as unknown as {
-      markRenderStarted(resumeId: string, run: string): Promise<void>
+      renders: { markRenderStarted(resumeId: string, run: string): Promise<void> }
     }
-    await internals.markRenderStarted(row.id, runId)
+    await internals.renders.markRenderStarted(row.id, runId)
     expect((await rowOf(id))?.pdfRenderStartedAt).not.toBeNull()
     expect(await dirty(id)).toEqual([])
   })

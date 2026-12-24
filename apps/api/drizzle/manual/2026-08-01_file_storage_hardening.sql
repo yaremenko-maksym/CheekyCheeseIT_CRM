@@ -53,6 +53,9 @@
 -- (a no-op if already nullable) — safe to re-run.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 -- -----------------------------------------------------------------------------
 -- 1. document_access_log — new table
 -- -----------------------------------------------------------------------------

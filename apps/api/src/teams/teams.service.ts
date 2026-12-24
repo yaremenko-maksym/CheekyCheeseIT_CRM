@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -487,7 +487,8 @@ export class TeamsService {
     // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row first, then the team row, the
     // order `archiveDrop` and the drop guard of `addTeamMember` take, so neither deadlocks with
     // this path, and a project create for the drop (it locks the same user row) waits for the
-    // archive. One statement finds and locks the active drop member(s) of the team.
+    // archive. One statement finds and locks the active drop member(s) of the team, in the id order of
+    // `lockDropOfTeam` (PR #1798, CR-L-4): a legacy team can have two.
     const lockedDrops = await handle
       .select({ id: users.id })
       .from(users)
@@ -497,6 +498,7 @@ export class TeamsService {
           sql`${users.id} in (select ${teamMembers.userId} from ${teamMembers} where ${teamMembers.teamId} = ${teamId} and ${teamMembers.leftAt} is null)`,
         ),
       )
+      .orderBy(asc(users.id))
       .for('update')
     const team = await handle
       .select()
@@ -589,8 +591,8 @@ export class TeamsService {
   }
 
   /**
-   * Rotate the active SENIOR of a drop-team. Caller is ADMIN, an HR of
-   * this team, or the MANAGER of this live team (RBAC check below). The new senior cannot already be in
+   * Rotate the active SENIOR of a drop-team. Caller is ADMIN or the MANAGER
+   * of this live team (RBAC check below; owner decision 2026-12-23). The new senior cannot already be in
    * another active team — caller must archive/detach first. The current
    * active senior (if any) gets `leftAt=now()`; the new senior is added
    * as a member. DROP stays.
@@ -605,8 +607,8 @@ export class TeamsService {
     const notActiveSenior = ([u]: { role: string; archivedAt: Date | null }[]): boolean =>
       u?.role !== 'SENIOR' || u.archivedAt !== null
     const wrongRole = () => apiError('TEAM_USER_NOT_FOUND_OR_WRONG_ROLE', HttpStatus.BAD_REQUEST)
-    // The team and RBAC checks: ADMIN, HR of this team, or (issue #1615 group 4) a MANAGER on a live
-    // DROP team he manages, to a senior exclusively his.
+    // The team and RBAC checks: ADMIN, or (issue #1615 group 4) a MANAGER on a live DROP team he
+    // manages, to a senior exclusively his. Every other role is refused before the senior is read.
     const assertMayRotate = async (
       tx: DrizzleTx,
       [team]: { type: string; archivedAt: Date | null; managerId: string | null }[],
@@ -617,24 +619,12 @@ export class TeamsService {
       if (currentUser.role === 'MANAGER') {
         await assertManagerStillMayAdd(tx, team, newSeniorId, currentUser)
       } else if (currentUser.role !== 'ADMIN') {
-        if (currentUser.role !== 'HR') throw new ForbiddenException()
-        const isHrHere = await tx
-          .select()
-          .from(teamMembers)
-          .where(
-            and(
-              eq(teamMembers.teamId, teamId),
-              eq(teamMembers.userId, currentUser.id),
-              isNull(teamMembers.leftAt),
-            ),
-          )
-          .then((rows) => rows[0])
-        if (!isHrHere) throw new ForbiddenException()
+        throw new ForbiddenException()
       }
     }
     const rotation = this.db.db.transaction(async (tx) => {
       // SR-M-3 (PR #1620): no lock until the request is known good. A user row locked FOR UPDATE
-      // blocks the FK KEY SHARE of the audit insert, so locking an acting HR / MANAGER here
+      // blocks the FK KEY SHARE of the audit insert, so locking an acting MANAGER here
       // (`newSeniorId` = another rotation's actor) closed a cycle. The team and RBAC checks run
       // first, so an out-of-scope caller learns nothing about `newSeniorId`; then the senior
       // read refuses a non-SENIOR (the actor is never one) before this request holds anything.
@@ -657,7 +647,7 @@ export class TeamsService {
       if (notActiveSenior(locked)) throw wrongRole()
       // NO KEY UPDATE, not UPDATE: it still conflicts with itself, `archiveDropTeam`'s FOR UPDATE
       // and a `managerId` / `archivedAt` write, but lets the FK KEY SHARE of audit and membership
-      // inserts through, so archiving the acting HR / MANAGER mid-rotate cannot close a cycle
+      // inserts through, so archiving the acting MANAGER mid-rotate cannot close a cycle
       // (CR-M-5).
       await assertMayRotate(
         tx,

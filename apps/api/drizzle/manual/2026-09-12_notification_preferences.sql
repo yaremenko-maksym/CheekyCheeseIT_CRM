@@ -45,6 +45,9 @@
 -- EXISTS` — safe to re-run on every deploy, forever.
 -- =============================================================================
 
+-- A busy table fails this step loud; without a bound every query queues behind the DDL lock.
+SET lock_timeout = '10s';
+
 CREATE TABLE IF NOT EXISTS notification_preferences (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id        uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,

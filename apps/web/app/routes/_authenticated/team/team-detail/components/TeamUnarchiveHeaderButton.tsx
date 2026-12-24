@@ -5,16 +5,22 @@ import { useUnarchiveEntity } from '@/hooks/use-archive'
 
 /**
  * ut-39b: Header-level Unarchive button — replaces the AdminActionsMenu
- * dropdown for archived teams. Pair-unarchive (team + senior in one tx) is
+ * dropdown for archived teams. Pair-unarchive (team + senior or drop in one tx) is
  * handled by the backend.
  */
-export function TeamUnarchiveHeaderButton({ teamId }: { teamId: string }) {
-  const unarchive = useUnarchiveEntity('team', teamId)
+export function TeamUnarchiveHeaderButton({
+  teamId,
+  isDropTeam,
+}: {
+  teamId: string
+  isDropTeam: boolean
+}) {
+  const unarchive = useUnarchiveEntity('team', teamId, isDropTeam)
   return (
     <Button
       size="sm"
       variant="outline"
-      onClick={() => void unarchive.mutateAsync({})}
+      onClick={() => unarchive.mutate({})}
       disabled={unarchive.isPending}
       className="gap-1.5"
       data-testid="team-unarchive-button"

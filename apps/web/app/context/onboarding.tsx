@@ -66,6 +66,8 @@ export async function fetchOnboardingStatus(): Promise<OnboardingStatusDto> {
  * `userId` is the account the step was sent for. Another one can be signed in from another tab before
  * the answer arrives, and the cached status is then theirs: it is not touched (PR #1730 SR-L-2).
  * Nor is it when either side is unknown.
+ * The page may not know about that account yet, so it asks who is signed in before it asks for the
+ * status: else the next step is theirs under the name of the first one (PR #1805 QA).
  */
 export async function confirmOnboardingStep(
   queryClient: QueryClient,
@@ -79,6 +81,7 @@ export async function confirmOnboardingStep(
       (status) => status && { ...status, ...done },
     )
   }
+  await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
   await queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
 }
 

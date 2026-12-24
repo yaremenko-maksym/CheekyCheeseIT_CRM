@@ -545,6 +545,34 @@ export function parseMarker(body, kind) {
   return null
 }
 
+// Stricter marker parsing for the `Verdict: APPROVE` exclusion in `standingVerdict`. A statement
+// line that starts as the security marker (any case, leading markup or a list number, a gap such
+// as `(round 2)`, with or without a separator) makes its body a security review. The one exception
+// is prose: the line holds no verdict word, and the text after the line's first separator (the
+// text after the marker when there is none) starts with a status word, or the text right after the
+// marker starts with a plain negative (`Security review not needed: no auth paths`). So
+// `Security review - not needed` and `Security review of the X change: not required` are prose;
+// `Security review: no findings` and `Security review covered: auth` still count.
+const SECURITY_MARKER_START = /^[^a-z0-9]*(?:\d+[.):]?[^a-z0-9]*)?security[\s_-]*review[a-z]*(.*)$/i
+const MARKER_SEPARATOR = /[:=|\u2013\u2014]|(?:^|\s)-+(?=\s|$)/
+const STATUS_WORD =
+  /^(?:not\s+(?:needed|required|applicable|requested)|needed|required|n\/a|pending|covered|skipped|dispatched|delegated)(?![a-z])/i
+const NEGATIVE_STATUS = /^(?:not\s+(?:needed|required|applicable|requested)|n\/a|skipped)(?![a-z])/i
+const VERDICT_WORD = /\b(?:approv\w*|block\w*|pass\w*|fail\w*|reject\w*|lgtm)\b/i
+const isSecurityMarkerLine = (line) => {
+  const m = SECURITY_MARKER_START.exec(line)
+  if (!m) return false
+  const rest = m[1]
+  const sep = MARKER_SEPARATOR.exec(rest)
+  const lead = (s) => s.replace(/^[^a-z0-9]+/i, '')
+  const after = sep ? rest.slice(sep.index + sep[0].length) : rest
+  const status = STATUS_WORD.test(lead(after)) || NEGATIVE_STATUS.test(lead(rest))
+  return !(status && !VERDICT_WORD.test(line))
+}
+/** The first line that marks the body as a security review, or undefined. */
+export const securityMarkerLine = (body) => proseLines(body).find(isSecurityMarkerLine)
+export const looksLikeSecurityMarker = (body) => securityMarkerLine(body) !== undefined
+
 const ts = (s) => {
   const t = Date.parse(s)
   return Number.isNaN(t) ? 0 : t
@@ -561,26 +589,45 @@ const ts = (s) => {
  * verdict against a commit older than one they submitted before (a stale browser tab does it), and
  * a fresh positive verdict is still a fresh positive verdict whatever was posted after it. Taking
  * only the latest would turn that into a false BLOCK on a required check.
- * @returns {{state:'pos'|'neg'|null, item:object|null, positives:Array<{state:string,item:object}>}}
+ *
+ * A security review also carries `Verdict: APPROVE`; for kind `review` that positive does not count,
+ * or it would lift a code-reviewer's BLOCK (PR #1820). Its `Verdict: BLOCK` still counts. A body
+ * is a security review when any line starts as its marker, even one that does not parse.
+ * `dropped` is the newest such positive with its marker line, so a failing step can say why.
+ * @returns {{state:'pos'|'neg'|null, item:object|null, positives:Array<{state:string,item:object}>, dropped?:{item:object,line:string}}}
  */
 export function standingVerdict(items, kind) {
   let latest = null
+  let dropped
   const counting = []
   for (const it of items) {
     if (it.state === 'PENDING' || !trusted(it)) continue
     const v = parseMarker(it.body, kind)
     if (!v || (v === 'pos' && it.state === 'DISMISSED')) continue
+    const line = kind === 'review' && v === 'pos' ? securityMarkerLine(it.body) : undefined
+    if (line !== undefined) {
+      if (!dropped || ts(it.at) >= ts(dropped.item.at)) dropped = { item: it, line }
+      continue
+    }
     counting.push({ state: v, item: it })
     if (!latest || ts(it.at) >= ts(latest.item.at)) latest = { state: v, item: it }
   }
-  if (!latest) return { state: null, item: null, positives: [] }
+  if (!latest) return { state: null, item: null, positives: [], dropped }
   let lastNeg = null
   for (const c of counting)
     if (c.state === 'neg' && (!lastNeg || ts(c.item.at) >= ts(lastNeg.item.at))) lastNeg = c
   const positives = counting
     .filter((c) => c.state === 'pos' && (!lastNeg || ts(c.item.at) >= ts(lastNeg.item.at)))
     .sort((a, b) => ts(b.item.at) - ts(a.item.at))
-  return { ...latest, positives }
+  return { ...latest, positives, dropped }
+}
+
+// Why a `Verdict: APPROVE` was not counted as the code review, for a failing Review step's text.
+const droppedNote = (v) => {
+  if (!v.dropped) return ''
+  const line = v.dropped.line.trim()
+  const quoted = line.length > 100 ? `${line.slice(0, 100)}…` : line
+  return `; the \`Verdict: APPROVE\` by @${v.dropped.item.author} (${v.dropped.item.at}) was not counted: its body has the security-review line "${quoted}"`
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -841,7 +888,7 @@ const verdictStep = (key, kind, sources, agent, required, whenText) => ({
       return {
         ok: false,
         stale: true,
-        why: `the standing \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) no longer describes the head — ${f.why}`,
+        why: `the standing \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) no longer describes the head — ${f.why}${droppedNote(v)}`,
         fix:
           f.fix ??
           `Get a fresh \`${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}\` on the current head`,
@@ -851,12 +898,12 @@ const verdictStep = (key, kind, sources, agent, required, whenText) => ({
       return {
         ok: false,
         rejected: true,
-        why: `the latest \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) is negative${sources === 'reviews' ? ' (a review edited after posting counts as negative)' : ''}`,
+        why: `the latest \`${MARKERS[kind].prefix}:\` verdict (by @${v.item.author}, ${v.item.at}) is negative${sources === 'reviews' ? ' (a review edited after posting counts as negative)' : ''}${droppedNote(v)}`,
         fix: `Address it and get a new \`${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}\``,
       }
     return {
       ok: false,
-      why: `no "${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}" ${sources === 'reviews' ? 'review' : 'review or comment'}`,
+      why: `no "${MARKERS[kind].prefix}: ${MARKERS[kind].pos[0]}" ${sources === 'reviews' ? 'review' : 'review or comment'}${droppedNote(v)}`,
       fix: `Run ${agent}`,
     }
   },

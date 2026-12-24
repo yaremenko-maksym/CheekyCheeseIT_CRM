@@ -634,7 +634,12 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       const asked = await first.svc.db
         .select({ data: notifications.data })
         .from(notifications)
-        .where(eq(notifications.type, 'SHARE_CONFIRM_REQUIRED'))
+        .where(
+          and(
+            eq(notifications.type, 'SHARE_CONFIRM_REQUIRED'),
+            inArray(notifications.userId, USER_IDS),
+          ),
+        )
       expect(asked).toEqual([
         { data: expect.objectContaining({ previousPercent: 33, proposedPercent: 35 }) },
       ])

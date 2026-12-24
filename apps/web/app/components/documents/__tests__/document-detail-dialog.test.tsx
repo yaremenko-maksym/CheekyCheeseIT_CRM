@@ -467,3 +467,32 @@ describe('DocumentDetailDialog — virtual contract name (PR2)', () => {
     expect(await dialogText()).toContain('Скан.pdf')
   })
 })
+
+// QA-LOW-6 of PR 1790: the entry carries the contract's id, so DELETE /documents/:id answers 404.
+describe('DocumentDetailDialog: an employee contract cannot be archived', () => {
+  const admin: SessionUser = { ...viewer, role: 'ADMIN' }
+  const contract = (over: Partial<Document> = {}) =>
+    makeDoc({ category: 'CONTRACT', source: 'employee_contract', ownerId: admin.id, ...over })
+
+  it('offers no archive to its owner or to an admin', async () => {
+    renderDialog(contract(), admin)
+    await screen.findByTestId('document-detail-download')
+    expect(screen.queryByTestId('document-detail-delete')).not.toBeInTheDocument()
+  })
+
+  it('offers no restore and no permanent delete', async () => {
+    renderDialog(contract({ deletedAt: '2026-06-01T10:00:00.000Z' }), admin)
+    await screen.findByTestId('document-detail-download')
+    expect(screen.queryByTestId('document-detail-restore')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('document-detail-hard-delete')).not.toBeInTheDocument()
+  })
+
+  it('an uploaded contract keeps all three', async () => {
+    const live = renderDialog(contract({ source: 'file' }), admin)
+    expect(await screen.findByTestId('document-detail-delete')).toBeInTheDocument()
+    live.unmount()
+    renderDialog(contract({ source: 'file', deletedAt: '2026-06-01T10:00:00.000Z' }), admin)
+    expect(await screen.findByTestId('document-detail-restore')).toBeInTheDocument()
+    expect(screen.getByTestId('document-detail-hard-delete')).toBeInTheDocument()
+  })
+})

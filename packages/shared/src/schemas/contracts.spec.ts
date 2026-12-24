@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createI18n } from '../i18n/catalog'
 import {
   CONTRACT_TEXT_HASH_HEADER,
+  contractPreviewQuerySchema,
   CONTRACT_VARIABLE_DESCRIPTIONS,
   CONTRACT_VARIABLE_DESCRIPTIONS_BRACED,
   customVariableSchema,
@@ -306,6 +307,25 @@ describe('signContractSchema.textHash', () => {
     expect(signContractSchema.safeParse({ textHash: 'a'.repeat(64) }).success).toBe(true)
     expect(signContractSchema.safeParse({ textHash: 'a'.repeat(65) }).success).toBe(false)
     expect(signContractSchema.safeParse({ hash: 'a' }).success).toBe(false)
+  })
+
+  it('takes the id of an account, and nothing else in its place', () => {
+    const userId = '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f'
+    expect(signContractSchema.parse({ userId })).toEqual({ userId })
+    expect(signContractSchema.safeParse({ userId: 'someone' }).success).toBe(false)
+  })
+
+  it('the preview takes the id of one account, or none', () => {
+    const userId = '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f'
+    expect(contractPreviewQuerySchema.parse({ userId })).toEqual({ userId })
+    expect(contractPreviewQuerySchema.parse({})).toEqual({})
+    expect(contractPreviewQuerySchema.safeParse({ userId: [userId, userId] }).success).toBe(false)
+    expect(contractPreviewQuerySchema.safeParse({ userId: 'someone' }).success).toBe(false)
+  })
+
+  it.each(['userid', 'userId[]'])('the preview refuses the id under the name %s', (name) => {
+    const query = { [name]: '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f' }
+    expect(contractPreviewQuerySchema.safeParse(query).success).toBe(false)
   })
 
   it('names a valid lower-case HTTP header', () => {
