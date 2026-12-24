@@ -431,6 +431,41 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
       expect('txDate' in (b.events[1] as Extract<Event, { kind: 'update' }>).set).toBe(false)
     })
 
+    // The bounds of the chosen date are checked before the transaction, against the source's date.
+    it.each([
+      { label: 'a source date', read: new Date('2026-07-01T00:00:00.000Z') },
+      { label: 'no source date', read: null },
+    ])('a selected txDate binds the flip to the date it was checked against: $label', async (c) => {
+      const { svc, events } = build({ source: { txDate: c.read } })
+      await svc.settleByAdmin(OB_ID, settlerAdmin, { ...ADMIN_PERSONAL, txDate: '2026-07-15' })
+      const { sql, params } = compile((events[1] as Extract<Event, { kind: 'update' }>).where)
+      expect(sql).toMatch(
+        /date_trunc\('milliseconds', "transactions"\."tx_date"\) IS NOT DISTINCT FROM \$4\)$/,
+      )
+      expect(params[3]).toBe(c.read?.toISOString() ?? null)
+    })
+
+    it('no selected txDate: the row keeps its own date, so the flip does not bind it', async () => {
+      const { svc, events } = build({ source: { txDate: new Date('2026-07-01T00:00:00.000Z') } })
+      await svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      const { sql } = compile((events[1] as Extract<Event, { kind: 'update' }>).where)
+      expect(sql).not.toContain('tx_date')
+    })
+
+    it('zero flipped rows after the source date moved: the answer names the edit', async () => {
+      const { svc, dbtx, events, invoices, inserts } = build({ flipRows: [] })
+      const fresh = { status: 'PENDING_PAYMENT', deletedAt: null, txDate: NOW }
+      dbtx['select'] = () => ({ from: () => ({ where: async () => [fresh] }) })
+      await expect(
+        svc.settleByAdmin(OB_ID, settlerAdmin, { ...ADMIN_PERSONAL, txDate: '2026-07-15' }),
+      ).rejects.toMatchObject({
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 400 },
+      })
+      expect(kinds(events)).toEqual(['upd:obl', 'upd:tx'])
+      expect(invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
+      expect(inserts).toHaveLength(0)
+    })
+
     it('drop settle: PAYOUT_DROP with accumulating amount/original* stamped, no validator, drop share snapshot', async () => {
       const { svc, events } = build({
         source: {

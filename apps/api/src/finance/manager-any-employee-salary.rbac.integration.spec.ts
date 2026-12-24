@@ -451,15 +451,19 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       }
     })
 
-    // SR-H-1: the web sends an empty note as null, and null copies the note the payment read.
-    it('pay with a null note: a note edited meanwhile is not overwritten', async () => {
+    // SR-H-1: the web sends an empty note as null, and null copies the note the payment read. A
+    // note of the payment's own is written behind the one it read, so the same holds for it.
+    it.each([
+      ['a null note', null],
+      ['a note of its own', 'bank transfer 17'],
+    ])('pay with %s: a note edited meanwhile is not overwritten', async (_label, notes) => {
       const id = await seedPending(JUNIOR_FREE)
       const journalBefore = await journalCount(id)
       await withChangeBeforeClaim(
         `UPDATE transactions SET notes = 'edited by an admin' WHERE id = $1`,
         [id],
         async () => {
-          const res = await pay(app.manager, id, { notes: null })
+          const res = await pay(app.manager, id, { notes })
           expect({ status: res.status, code: codeOf(res) }).toEqual({
             status: 400,
             code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
@@ -468,6 +472,16 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       )
       expect(await fullRow(id)).toMatchObject({ status: 'PENDING', notes: 'edited by an admin' })
       expect(await journalCount(id)).toBe(journalBefore)
+    })
+
+    it.each(PAYERS)('pay by a %s: the first note stays, his own is added', async (_label, who) => {
+      const id = await seedPending(JUNIOR_FREE)
+      await q(`UPDATE transactions SET notes = 'agreed with HR' WHERE id = $1`, [id])
+      expect((await pay(who(), id, { notes: 'bank transfer 17' })).status).toBeLessThan(300)
+      expect(await fullRow(id)).toMatchObject({
+        status: 'PAID',
+        notes: 'agreed with HR / bank transfer 17',
+      })
     })
 
     // SR-H-2: "not before the salary date" is checked on the date the payment read.
