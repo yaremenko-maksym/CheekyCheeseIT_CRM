@@ -17,7 +17,10 @@ import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useLocale } from '@/lib/i18n'
 import { PageHeader } from '@/components/crm/StickyPageHeader'
 import { ByDevice } from '@/hooks/use-device-class'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { TwoPane } from '@/components/ui/two-pane'
 import { UsersDeskTable } from './components/UsersDeskTable'
+import { UserPane, UserPaneEmpty } from './components/UserPane'
 import { UsersTouchList } from './components/UsersTouchList'
 import { archiveTarget, canOpenUsersScreen, getUserRowActions } from './row-actions'
 import {
@@ -31,7 +34,9 @@ import {
   type UsersSearchPatch,
 } from './users-search'
 
-const SEARCH_FIELD = '[data-testid="users-desk-search"]'
+const SEARCH_FIELD = '[data-testid="users-desk-search"], [data-testid="users-touch-search"]'
+/** From 900 px the tablet list has the detail of the picked user beside it (spec §2.3). */
+const TWO_PANES = '(min-width: 56.25rem)'
 
 export const Route = createFileRoute('/_authenticated/users/')({
   // Spec §2.1 (M9): status, role, sort and search live in the URL; `?archived=true` maps to
@@ -113,6 +118,9 @@ function UsersPageContent({
   const [createOpen, setCreateOpen] = useState(false)
   const [editUser, setEditUser] = useState<UserProfileDto | null>(null)
   const [archiveUser, setArchiveUser] = useState<UserProfileDto | null>(null)
+  // The user of the detail pane, as picked: a filter may take the row away, the pane stays.
+  const [picked, setPicked] = useState<UserProfileDto | null>(null)
+  const twoPanes = useMediaQuery(TWO_PANES)
   // Manual focus restoration for the create-dialog: since the dialog is opened
   // programmatically (not via Radix DialogTrigger) it can't auto-restore focus
   // to the trigger on close — we refocus it ourselves.
@@ -156,6 +164,9 @@ function UsersPageContent({
   // Searched for by the whole email, as «Показати в списку» does: that one row is the chosen one.
   const wanted = search.q?.trim().toLowerCase()
   const shownId = filtered.find((user) => user.email.toLowerCase() === wanted)?.id ?? null
+
+  const paneId = picked?.id ?? shownId
+  const paneUser = users?.find((user) => user.id === paneId) ?? picked
 
   const openCreate = () => {
     setEditUser(null)
@@ -262,10 +273,11 @@ function UsersPageContent({
         if (kind !== 'edit' || !mayStillRun(userId)) dropWrite(id)
         openFor(userId, kind === 'archive' ? openArchive : openEdit)
       }}
-      onShowInList={(email) =>
+      onShowInList={(email) => {
+        setPicked(null)
         // A role filter would hide the row.
         onSearchChange({ q: email, status: 'all', role: undefined })
-      }
+      }}
     />
   )
   // Phone and tablet list on the v2 shell (Task 2.1 slice 2).
@@ -278,6 +290,39 @@ function UsersPageContent({
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         banners={banners('px-4 pt-2')}
         {...listProps}
+      />
+    </div>
+  )
+
+  const panes = (
+    <div className="min-h-0 flex-1">
+      <TwoPane
+        listClassName="w-[360px]"
+        list={
+          <UsersTouchList
+            device="tablet"
+            onCreate={openCreate}
+            selectedId={paneId}
+            onPick={setPicked}
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+            banners={banners('px-4 pt-2')}
+            {...listProps}
+          />
+        }
+        detail={
+          paneUser && (
+            <UserPane
+              key={paneUser.id}
+              row={paneUser}
+              meId={meId}
+              outside={listUsers !== undefined && !filtered.some((user) => user.id === paneId)}
+              onClear={() => setPicked(null)}
+              onEdit={listProps.onEdit}
+              onArchive={listProps.onArchive}
+            />
+          )
+        }
+        emptyDetail={<UserPaneEmpty />}
       />
     </div>
   )
@@ -319,7 +364,11 @@ function UsersPageContent({
       // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className="flex h-full flex-col data-form-open:min-[90rem]:pr-[480px]"
     >
-      <ByDevice mobile={touchList('mobile')} tablet={touchList('tablet')} desktop={desktop} />
+      <ByDevice
+        mobile={touchList('mobile')}
+        tablet={twoPanes ? panes : touchList('tablet')}
+        desktop={desktop}
+      />
 
       <UserDialog
         mode="create"

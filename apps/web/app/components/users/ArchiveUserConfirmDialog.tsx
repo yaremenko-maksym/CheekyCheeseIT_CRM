@@ -231,6 +231,7 @@ function ArchiveDialog({
   const archived = ({ shown, session }: { shown: UserImpact; session: symbol }) => {
     dismiss()
     void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    void queryClient.invalidateQueries({ queryKey: ['user-profile', user.id] })
     // DROP cascades team and projects like SENIOR.
     if (user.role === 'SENIOR' || user.role === 'DROP') {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })

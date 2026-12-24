@@ -197,7 +197,7 @@ const realMatchMedia = window.matchMedia
 /** `(min-width: Nrem)` answers from the given viewport width, as `useDeviceClass` reads it. */
 function setWidth(px: number) {
   window.matchMedia = ((query: string) => {
-    const rem = /min-width:\s*(\d+)rem/.exec(query)?.[1]
+    const rem = /min-width:\s*([\d.]+)rem/.exec(query)?.[1]
     return {
       // Any other query (the pointer type) does not match: a fine pointer.
       matches: rem !== undefined && px >= Number(rem) * 16,

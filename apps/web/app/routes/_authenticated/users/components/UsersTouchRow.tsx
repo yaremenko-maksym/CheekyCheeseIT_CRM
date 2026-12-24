@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ArchiveRestore, Loader2, MoreHorizontal } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, Loader2, MoreHorizontal, Pencil } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { TECHNICAL_ROLE_LABELS, formatDate, type UserProfileDto } from '@crm/shared'
 import { Badge, badgeVariants } from '@/components/ui/badge'
@@ -19,6 +19,7 @@ import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { getUserRowActions } from '../row-actions'
 import { searchMatchReason, usersRelativeDate } from '../users-search'
+import { SwipeRow, type SwipeAction } from './SwipeRow'
 
 export interface UsersTouchRowProps {
   device: 'mobile' | 'tablet'
@@ -31,6 +32,35 @@ export interface UsersTouchRowProps {
   selected: boolean
   onEdit: (user: UserProfileDto) => void
   onArchive: (user: UserProfileDto) => void
+  /** In the list pane beside the detail: a press shows the user there, and «⋯» has the actions. */
+  onPick?: ((user: UserProfileDto) => void) | undefined
+}
+
+/** «Архівувати» of a «⋯» menu; to oneself it says why not. */
+export function ArchiveMenuItem({
+  refused,
+  onArchive,
+}: {
+  refused: boolean
+  onArchive: () => void
+}) {
+  return (
+    <DropdownMenuItem
+      disabled={refused}
+      onSelect={onArchive}
+      // The reason keeps its full contrast: only the label is dimmed (DS-M-2).
+      className="min-h-11 flex-col items-start justify-center data-[disabled]:opacity-100"
+    >
+      <span className={cn(refused && 'text-muted-foreground')}>
+        <Trans>Архівувати</Trans>
+      </span>
+      {refused ? (
+        <span className="text-xs text-muted-foreground">
+          <Trans>Не можна архівувати себе</Trans>
+        </span>
+      ) : null}
+    </DropdownMenuItem>
+  )
 }
 
 const LONG_PRESS_MS = 500
@@ -242,6 +272,9 @@ function useLongPress(onLongPress: () => void) {
   }
 }
 
+const PHONE_ROW =
+  'flex min-w-0 flex-1 select-none items-center gap-3 self-stretch py-3 pl-4 pr-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-accent'
+
 /** One user of the phone or tablet list (spec §2.1 phone row, §2.3 tablet row). */
 export function UsersTouchRow({
   device,
@@ -252,6 +285,7 @@ export function UsersTouchRow({
   selected,
   onEdit,
   onArchive,
+  onPick,
 }: UsersTouchRowProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -285,6 +319,27 @@ export function UsersTouchRow({
       className={ICON_BUTTON}
       iconClassName="h-5 w-5"
     />
+  )
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label={t`Дії: ${name}`} className={ICON_BUTTON}>
+          <MoreHorizontal aria-hidden className="h-5 w-5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild className="min-h-11">
+          <Link to="/profile/$userId" params={{ userId: user.id }}>
+            <Trans>Відкрити профіль</Trans>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11" onSelect={() => onEdit(user)}>
+          <Trans>Редагувати</Trans>
+        </DropdownMenuItem>
+        <ArchiveMenuItem refused={archiveRefused} onArchive={() => onArchive(user)} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 
   const rowProps = {
@@ -394,42 +449,7 @@ export function UsersTouchRow({
           data-testid="user-actions-slot"
           className="col-start-4 row-start-1 flex h-11 w-11 items-center justify-center md:col-start-5"
         >
-          {actions.restore ? (
-            restoreButton
-          ) : hasActions ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={t`Дії: ${name}`} className={ICON_BUTTON}>
-                  <MoreHorizontal aria-hidden className="h-5 w-5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild className="min-h-11">
-                  <Link to="/profile/$userId" params={{ userId: user.id }}>
-                    <Trans>Відкрити профіль</Trans>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem className="min-h-11" onSelect={() => onEdit(user)}>
-                  <Trans>Редагувати</Trans>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={archiveRefused}
-                  onSelect={() => onArchive(user)}
-                  // The reason keeps its full contrast: only the label is dimmed (DS-M-2).
-                  className="min-h-11 flex-col items-start justify-center data-[disabled]:opacity-100"
-                >
-                  <span className={cn(archiveRefused && 'text-muted-foreground')}>
-                    <Trans>Архівувати</Trans>
-                  </span>
-                  {archiveRefused ? (
-                    <span className="text-xs text-muted-foreground">
-                      <Trans>Не можна архівувати себе</Trans>
-                    </span>
-                  ) : null}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+          {actions.restore ? restoreButton : hasActions ? menu : null}
         </div>
       </li>
     )
@@ -446,53 +466,104 @@ export function UsersTouchRow({
     .join(', ')
   const closeSheet = () => setSheetOpen(false)
 
+  const swipeActions: SwipeAction[] = []
+  if (actions.edit)
+    swipeActions.push({
+      label: t`Змінити`,
+      icon: Pencil,
+      tone: 'default',
+      run: () => onEdit(user),
+    })
+  if (actions.archive !== 'hidden')
+    swipeActions.push(
+      archiveRefused
+        ? { label: t`Не можна архівувати себе`, icon: Ban, tone: 'default' }
+        : {
+            label: t`Архівувати`,
+            icon: Archive,
+            tone: 'destructive',
+            run: () => onArchive(user),
+          },
+    )
+  if (actions.restore)
+    swipeActions.push({
+      label: t`Відновити`,
+      icon: ArchiveRestore,
+      tone: 'default',
+      run: restoreNow,
+    })
+
+  const summary = (
+    <>
+      <UserAvatar
+        avatarDocumentId={user.avatarDocumentId}
+        avatarUrl={user.avatarUrl}
+        displayName={name}
+        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        className={cn('h-10 w-10 shrink-0 group-data-[archived=true]:opacity-60', AVATAR_TINT)}
+      />
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block font-medium [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground">
+          {name}
+        </span>
+        {reason ? (
+          <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {reasonLabel}: <Highlight text={reason.text} query={query} />
+          </span>
+        ) : null}
+        <span className="block truncate text-sm text-muted-foreground">{roleLabel}</span>
+        <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {archived ? t`Архівовано ${archived}` : user.email}
+        </span>
+      </span>
+      {actions.isSelf ? you : null}
+    </>
+  )
+
   return (
     <li
       {...rowProps}
-      className="group relative flex min-h-[84px] items-center pr-2 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] [&+li]:before:absolute [&+li]:before:left-[68px] [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
+      className="group relative flex [&+li]:before:absolute [&+li]:before:left-[68px] [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:z-10 [&+li]:before:h-px [&+li]:before:bg-border/60"
     >
-      <Link
-        to="/profile/$userId"
-        params={{ userId: user.id }}
-        aria-label={rowName}
-        aria-current={selected || undefined}
-        aria-haspopup={hasActions ? 'dialog' : undefined}
-        {...(hasActions ? longPress : {})}
-        className="flex min-w-0 flex-1 select-none items-center gap-3 self-stretch py-3 pl-4 pr-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-accent"
+      <SwipeRow
+        actions={onPick ? [] : swipeActions}
+        className="flex min-h-[84px] items-center bg-card pr-2 group-data-[selected=true]:bg-accent group-data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]"
       >
-        <UserAvatar
-          avatarDocumentId={user.avatarDocumentId}
-          avatarUrl={user.avatarUrl}
-          displayName={name}
-          // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-          className={cn('h-10 w-10 shrink-0 group-data-[archived=true]:opacity-60', AVATAR_TINT)}
-        />
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block font-medium [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground">
-            {name}
+        {onPick ? (
+          <button
+            type="button"
+            aria-label={rowName}
+            aria-current={selected || undefined}
+            onClick={() => onPick(user)}
+            className={cn(PHONE_ROW, 'text-left')}
+          >
+            {summary}
+          </button>
+        ) : (
+          <Link
+            to="/profile/$userId"
+            params={{ userId: user.id }}
+            aria-label={rowName}
+            aria-current={selected || undefined}
+            aria-haspopup={hasActions ? 'dialog' : undefined}
+            {...(hasActions ? longPress : {})}
+            className={PHONE_ROW}
+          >
+            {summary}
+          </Link>
+        )}
+        {/* In the pane the date stands beside, in the detail. */}
+        {showAdded && !onPick ? (
+          <span
+            data-testid={`user-added-${user.id}`}
+            className="shrink-0 px-2 text-xs text-muted-foreground tabular-nums"
+          >
+            {added}
           </span>
-          {reason ? (
-            <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              {reasonLabel}: <Highlight text={reason.text} query={query} />
-            </span>
-          ) : null}
-          <span className="block truncate text-sm text-muted-foreground">{roleLabel}</span>
-          <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {archived ? t`Архівовано ${archived}` : user.email}
-          </span>
-        </span>
-        {actions.isSelf ? you : null}
-      </Link>
-      {showAdded ? (
-        <span
-          data-testid={`user-added-${user.id}`}
-          className="shrink-0 px-2 text-xs text-muted-foreground tabular-nums"
-        >
-          {added}
-        </span>
-      ) : null}
-      {actions.restore ? restoreButton : null}
-      {hasActions ? (
+        ) : null}
+        {actions.restore ? restoreButton : onPick && hasActions ? menu : null}
+      </SwipeRow>
+      {hasActions && !onPick ? (
         <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={t`Дії з користувачем`}>
           <div className="flex flex-col pb-2">
             <Link

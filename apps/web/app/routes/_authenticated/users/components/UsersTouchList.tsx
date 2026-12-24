@@ -51,6 +51,8 @@ export interface UsersTouchListProps {
   selectedId: string | null
   /** Between the title and the toolbar (spec §2.9.1). */
   banners?: ReactNode
+  /** The list is the 360 px pane beside the detail of the picked user (spec §2.3, from 900 px). */
+  onPick?: (user: UserProfileDto) => void
 }
 
 // Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -344,6 +346,7 @@ export function UsersTouchList({
   onArchive,
   selectedId,
   banners,
+  onPick,
 }: UsersTouchListProps) {
   const { t, i18n } = useLingui()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -351,6 +354,8 @@ export function UsersTouchList({
   const rolePicker = useRef<HTMLDivElement>(null)
   const online = useOnline()
   const mobile = device === 'mobile'
+  // The pane is as narrow as a phone, so it has the rows of one.
+  const phoneRows = mobile || onPick !== undefined
   const status: UsersStatus = search.status ?? 'active'
   const query = (search.q ?? '').trim()
   const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
@@ -455,14 +460,14 @@ export function UsersTouchList({
               <div
                 key={i}
                 data-testid="users-skeleton-row"
-                className="relative flex min-h-[74px] items-center gap-3 px-4 group-data-[device=mobile]/users:min-h-[84px] [&+div]:before:absolute [&+div]:before:left-16 group-data-[device=mobile]/users:[&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60"
+                className="relative flex min-h-[74px] items-center gap-3 px-4 group-data-[rows=phone]/users:min-h-[84px] [&+div]:before:absolute [&+div]:before:left-16 group-data-[rows=phone]/users:[&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60"
               >
-                <Skeleton className="h-9 w-9 shrink-0 rounded-full group-data-[device=mobile]/users:h-10 group-data-[device=mobile]/users:w-10" />
+                <Skeleton className="h-9 w-9 shrink-0 rounded-full group-data-[rows=phone]/users:h-10 group-data-[rows=phone]/users:w-10" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Skeleton className="h-4 w-2/5" />
                   <Skeleton className="h-3 w-3/5" />
                 </div>
-                {mobile ? null : (
+                {phoneRows ? null : (
                   // The tracks of the loaded row: contacts, then the date over the role.
                   <>
                     <div className="hidden w-[196px] shrink-0 flex-col gap-2 md:flex">
@@ -492,7 +497,7 @@ export function UsersTouchList({
         {filtered.map((user) => (
           <UsersTouchRow
             key={user.id}
-            device={device}
+            device={phoneRows ? 'mobile' : device}
             user={user}
             meId={meId}
             query={query}
@@ -500,6 +505,7 @@ export function UsersTouchList({
             showAdded={sort.value === 'added' || sort.value === '-added'}
             onEdit={onEdit}
             onArchive={onArchive}
+            onPick={onPick}
           />
         ))}
       </ul>
@@ -510,6 +516,7 @@ export function UsersTouchList({
     <div
       data-testid="users-touch-list"
       data-device={device}
+      data-rows={phoneRows ? 'phone' : undefined}
       className="group/users flex min-h-full flex-col pb-4 data-[device=mobile]:pb-[88px]"
     >
       {mobile ? (
@@ -566,15 +573,23 @@ export function UsersTouchList({
             ) : null}
           </div>
           {mobile ? null : (
-            <Button onClick={onCreate} className="h-11 shrink-0">
+            <Button
+              onClick={onCreate}
+              aria-label={t`Додати користувача`}
+              className={cn('h-11 shrink-0', onPick && 'w-11 px-0')}
+            >
               <Plus aria-hidden className="h-4 w-4" />
-              <Trans>Додати користувача</Trans>
+              {onPick ? null : <Trans>Додати користувача</Trans>}
             </Button>
           )}
         </div>
         <div
           data-testid="users-filter-row"
-          className="flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]"
+          className={cn(
+            'flex items-center gap-2 px-4',
+            // In the pane it wraps, so the last pill and the chosen role stay in sight.
+            onPick ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]',
+          )}
         >
           {roleLabel ? [roleChip, statusPills] : [statusPills, roleChip]}
         </div>
