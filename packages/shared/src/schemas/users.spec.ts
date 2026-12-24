@@ -1043,3 +1043,16 @@ describe('ACCOUNTANT retirement: no schema accepts the role (plan PR 1a, PR 1d)'
     expect(changeRoleSchema.safeParse({ role: 'HR' }).success).toBe(true)
   })
 })
+
+describe('displayName: blanks around the name do not count', () => {
+  it.each([
+    ['updateProfileSchema', updateProfileSchema.shape.displayName],
+    ['createUserSchema', createUserSchema.shape.displayName],
+    ['createDropSchema', createDropSchema.shape.displayName],
+    ['adminUpdateUserSchema', adminUpdateUserSchema.shape.displayName],
+  ])('%s refuses a blank name and stores the trimmed one', (_name, displayName) => {
+    expect(displayName.safeParse('  ').success).toBe(false)
+    expect(displayName.safeParse(' A ').success).toBe(false)
+    expect(displayName.parse('  Al ')).toBe('Al')
+  })
+})

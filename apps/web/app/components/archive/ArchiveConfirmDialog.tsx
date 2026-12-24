@@ -86,7 +86,7 @@ function renderImpactText(
         return (
           <>
             {/* prettier-ignore */}
-            <Trans>В архів піде тільки команда <strong className="text-foreground">{impact.teamName}</strong>: активного дропа в ній немає. Без дропа відновити її з архіву не можна.</Trans>{' '}
+            <Trans>В архів піде тільки <strong className="text-foreground">{impact.teamName}</strong>: активного дропа в команді немає. Без дропа відновити команду з архіву не можна.</Trans>{' '}
             {others}
           </>
         )
@@ -94,7 +94,7 @@ function renderImpactText(
       return (
         <>
           <Trans>
-            Команда <strong className="text-foreground">{impact.teamName}</strong> і її дроп{' '}
+            <strong className="text-foreground">{impact.teamName}</strong> і її дроп{' '}
             <strong>{dropName}</strong> — пов’язана пара, прибрати по одному не можна. В архів
             підуть: профіль <strong>дропа</strong>, команда і всі її проєкти з дропом (
             <Plural
@@ -220,7 +220,7 @@ export function ArchiveConfirmDialog({
           : t`назву команди`
         : t`ім’я сеньйора`
       : entityType === 'project'
-        ? t`назва проєкту`
+        ? t`назву проєкту`
         : t`ім’я`
 
   // `isPending` reaches the button with the next render; a second click can come before it.
@@ -249,11 +249,15 @@ export function ArchiveConfirmDialog({
         <CrmDialogHeader>
           <DialogTitle className="text-destructive">{title}</DialogTitle>
           <DialogDescription className="sr-only">
-            <Trans>Підтвердження архівації. Введіть ім’я для підтвердження дії.</Trans>
+            {isError ? (
+              <Trans>Підтвердження архівації.</Trans>
+            ) : (
+              <Trans>Підтвердження архівації. Введіть ім’я для підтвердження дії.</Trans>
+            )}
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="pb-2">
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-sm break-words">
             {isLoading ? (
               <Skeleton className="h-16 w-full" />
             ) : isError ? (
