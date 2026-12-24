@@ -650,3 +650,47 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
   guard that already parses job keys, rather than in a new script.
 - A1 (M2): the fake `gh` keeps its `pr checks` branch after `check-required-checks-complete.sh` is removed;
   no test calls it now, and removing it is a separate cleanup.
+
+## Follow-up #1862
+
+The required-checks guard (`scripts/devops/check-required-checks-file.py`, §M2 criterion 4) reads every form
+its description names. No workflow on `main` has any of these wrong shapes; `auto-merge-on-label.yml` gets one
+more term in its squash `if`. Each shape has one case in
+`scripts/devops/tests/test-check-required-checks-file.sh`, and the guard is green on the repository.
+
+1. CR-M-7: in both merge workflows the `if` of every squash step contains
+   `steps.<wait id>.outcome == 'success'` and holds only `<value> == '<text>'` terms joined by `&&`. So `||`,
+   `!`, `!=`, any function and `${{ }}` are refused, and the implicit `success()` stays. The value is read with
+   its continuation lines. A comment line at any indent stays in its step. When the resolve, wait or squash
+   step cannot be found, the guard fails.
+2. F1: a `branches` list at the indent of its key is read. A glob that covers `main` (`'**'`, `'m*'`) is
+   accepted; the last matching pattern decides, so a later `'!main'` is refused.
+3. F2: a `types` list must have `opened`, `synchronize` and `reopened`. A flow mapping under `on:` or under
+   the trigger, a quoted key in the trigger, or another indent is refused with a message that names the form
+   to write.
+4. F3: `--admin` is searched outside comments; a trailing comment is dropped only on a line without quotes or
+   backslashes. A trailing comment after a job `name:` is not part of the name.
+5. F4: the wait step sets `REQUIRED_CONTEXTS` once, from the `list` output of the resolve step.
+
+Review set 1 of PR #1867 added to these criteria:
+
+- To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
+  status is the outcome of the step.
+- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
+  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
+  empty item elsewhere is refused.
+
+Boundary: the guard catches an accidental or careless edit of the two merge workflows and the list. It is a
+text check, not a defence against a writer who disguises a command on purpose. What covers that: a pull
+request that touches `.github/workflows/**` is never auto-merged.
+
+Assumptions:
+
+- A1 (#1862): a `branches` pattern with `?`, `+`, `[]` or a backslash is not evaluated: it does not cover
+  `main`, and with `!` it excludes it. No workflow uses one.
+- A1 (#1862): the squash `if` rule lists the allowed terms, not the refused ones, so an unknown form is
+  refused too. The old `continue-on-error` rule is gone: the outcome term is now always required.
+- A1 (#1862): the guard is a text check for accidental or careless edits, not for a command disguised on
+  purpose; for that, a pull request that touches `.github/workflows/**` is never auto-merged.
+- A1 (#1862): no YAML library: CI runs the guard with the runner's plain `python3`.
