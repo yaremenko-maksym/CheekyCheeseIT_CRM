@@ -548,21 +548,25 @@ export function parseMarker(body, kind) {
 // Stricter marker parsing for the `Verdict: APPROVE` exclusion in `standingVerdict`. A statement
 // line that starts as the security marker (any case, leading markup or a list number, a gap such
 // as `(round 2)`, with or without a separator) makes its body a security review. The one exception
-// is prose: the text right after the marker, or after the line's first separator, starts with a
-// status word, and the line holds no verdict word (`Security review - not needed`,
-// `Security review of the X change: not required`). `Security review: no findings` still counts.
+// is prose: the line holds no verdict word, and the text after the line's first separator (the
+// text after the marker when there is none) starts with a status word, or the text right after the
+// marker starts with a plain negative (`Security review not needed: no auth paths`). So
+// `Security review - not needed` and `Security review of the X change: not required` are prose;
+// `Security review: no findings` and `Security review covered: auth` still count.
 const SECURITY_MARKER_START = /^[^a-z0-9]*(?:\d+[.):]?[^a-z0-9]*)?security[\s_-]*review[a-z]*(.*)$/i
 const MARKER_SEPARATOR = /[:=|\u2013\u2014]|(?:^|\s)-+(?=\s|$)/
 const STATUS_WORD =
   /^(?:not\s+(?:needed|required|applicable|requested)|needed|required|n\/a|pending|covered|skipped|dispatched|delegated)(?![a-z])/i
+const NEGATIVE_STATUS = /^(?:not\s+(?:needed|required|applicable|requested)|n\/a|skipped)(?![a-z])/i
 const VERDICT_WORD = /\b(?:approv\w*|block\w*|pass\w*|fail\w*|reject\w*|lgtm)\b/i
 const isSecurityMarkerLine = (line) => {
   const m = SECURITY_MARKER_START.exec(line)
   if (!m) return false
   const rest = m[1]
   const sep = MARKER_SEPARATOR.exec(rest)
-  const starts = [rest, sep ? rest.slice(sep.index + sep[0].length) : '']
-  const status = starts.some((s) => STATUS_WORD.test(s.replace(/^[^a-z0-9]+/i, '')))
+  const lead = (s) => s.replace(/^[^a-z0-9]+/i, '')
+  const after = sep ? rest.slice(sep.index + sep[0].length) : rest
+  const status = STATUS_WORD.test(lead(after)) || NEGATIVE_STATUS.test(lead(rest))
   return !(status && !VERDICT_WORD.test(line))
 }
 /** The first line that marks the body as a security review, or undefined. */

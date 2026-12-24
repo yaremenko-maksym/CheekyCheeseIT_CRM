@@ -687,6 +687,10 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     'Security review: see the security-reviewer report',
     'Security reviewer: no findings',
     'Security review of the payout export change: APPROVE',
+    'Security review covered: auth, RBAC',
+    'Security review (required): clean',
+    'Security review required checks: all clean',
+    'Security review pending: none found',
   ]) {
     const body = `${line}\n\nVerdict: APPROVE`
     assert.equal(looksLikeSecurityMarker(body), true, line)
@@ -709,6 +713,8 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     'Security review of the payout export change and its docs: not required',
     'Security review: covered by the security-reviewer',
     'Security review: skipped, docs only',
+    'Security review covered by the security-reviewer',
+    'Security review n/a: docs only',
     '| Security review | not needed |',
     'The security reviewer: see below.',
     '> Security Review: APPROVED',
