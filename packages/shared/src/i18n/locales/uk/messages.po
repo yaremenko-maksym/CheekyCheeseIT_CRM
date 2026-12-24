@@ -730,7 +730,7 @@ msgid "Немає з’єднання, тож нічого не надіслан
 msgstr "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 
 #. placeholder {0}: filtered.length
-#. placeholder {1}: (users ?? []).length
+#. placeholder {1}: users.length
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "{0} із {1}"
 msgstr "{0} із {1}"
