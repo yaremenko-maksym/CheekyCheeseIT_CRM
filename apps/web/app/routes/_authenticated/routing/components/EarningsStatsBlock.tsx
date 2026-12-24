@@ -105,10 +105,7 @@ export function EarningsStatsBlock({
                   data-testid={`senior-project-row-${project.id}`}
                 >
                   <span className="text-[15px] leading-5 font-medium">{project.name}</span>
-                  <span
-                    className="text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums"
-                    data-testid={`senior-project-share-${project.id}`}
-                  >
+                  <span className="text-[15px] leading-5 font-medium whitespace-nowrap tabular-nums">
                     {`${project.sharePercent}\u00a0%`}
                   </span>
                   <span className="text-[13px] leading-[18px] text-muted-foreground">

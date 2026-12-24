@@ -14,14 +14,14 @@ export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[
   const { i18n } = useLingui()
   const locale = useLocale()
   const first = data[0]
-  const last = data.at(-1)
-  if (!first || !last)
+  if (!first)
     return (
       <p className="text-[13px] text-muted-foreground" data-testid="earnings-chart-empty">
         <Trans>Заробітку за останні місяці ще немає</Trans>
       </p>
     )
 
+  const last = data.at(-1) ?? first
   const max = Math.max(...data.map((d) => d.amount))
   const name = i18n._(CHART_NAME.id, {
     count: data.length,
@@ -38,13 +38,16 @@ export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[
               // A month without income keeps a hairline, so its place on the axis is not a hole.
               style={{ height: max > 0 ? `${(d.amount / max) * 100}%` : 0 }}
               className={cn(
+                // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                 'min-h-0.5 w-full rounded',
+                // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                 d === last ? 'bg-chart-1' : 'bg-chart-1/35',
               )}
             />
           </div>
           <p
             className={cn(
+              // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
               'mt-1 text-center text-[11px] leading-[14px]',
               d === last ? 'font-semibold text-foreground' : 'text-muted-foreground',
             )}

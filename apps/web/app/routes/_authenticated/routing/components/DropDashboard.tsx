@@ -77,7 +77,7 @@ export function DropDashboard() {
         items={[
           {
             label: t`Активні проєкти`,
-            value: projectsFailed ? unknown : loading ? undefined : String(projects?.length ?? 0),
+            value: loading ? undefined : projects ? String(projects.length) : unknown,
             sub: t`Проєкти, де ви дроп`,
             testId: 'drop-kpi-active-projects',
           },
