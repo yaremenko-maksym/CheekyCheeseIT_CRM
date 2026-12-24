@@ -51,6 +51,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { formatBytes } from '@/lib/format-bytes'
@@ -348,7 +349,8 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
           {canHardDelete ? (
             <Button
               size="sm"
-              variant="destructive"
+              variant="outline"
+              className={OUTLINE_DESTRUCTIVE}
               onClick={() => setConfirmHardDelete(true)}
               disabled={hardDelete.isPending}
               data-testid="document-hard-delete"
@@ -405,7 +407,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={OUTLINE_DESTRUCTIVE}
               disabled={hardDelete.isPending}
               onClick={() => {
                 hardDelete.mutate(doc.id)

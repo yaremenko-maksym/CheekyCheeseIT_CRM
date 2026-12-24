@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { Label } from '@/components/ui/label'
 import { translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
@@ -292,8 +293,8 @@ export function DeleteCustomVariableDialog({
             <Trans>Скасувати</Trans>
           </Button>
           <Button
-            variant="destructive"
-            className={ACTION}
+            variant="outline"
+            className={cn(OUTLINE_DESTRUCTIVE, ACTION)}
             onClick={() => {
               onConfirm()
               onOpenChange(false)

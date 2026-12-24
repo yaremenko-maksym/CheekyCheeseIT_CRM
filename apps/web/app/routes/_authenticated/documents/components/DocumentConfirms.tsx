@@ -13,7 +13,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { Fact, Facts } from './Facts'
 
 interface ConfirmProps {
@@ -52,7 +54,7 @@ function Confirm({
             <Trans>Скасувати</Trans>
           </AlertDialogCancel>
           <AlertDialogAction
-            className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90 lg:pointer-fine:h-9"
+            className={cn(OUTLINE_DESTRUCTIVE, 'h-11 lg:pointer-fine:h-9')}
             disabled={busy}
             aria-busy={busy || undefined}
             onClick={() => onConfirm(doc!)}

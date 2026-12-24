@@ -63,6 +63,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { formatBytes } from '@/lib/format-bytes'
@@ -508,7 +509,8 @@ export function DocumentDetailDialog({
 
             {canHardDelete ? (
               <Button
-                variant="destructive"
+                variant="outline"
+                className={OUTLINE_DESTRUCTIVE}
                 onClick={() => setConfirmHardDelete(true)}
                 disabled={hardDelete.isPending}
                 data-testid="document-detail-hard-delete"
@@ -567,7 +569,7 @@ export function DocumentDetailDialog({
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={OUTLINE_DESTRUCTIVE}
               disabled={hardDelete.isPending}
               onClick={() => {
                 hardDelete.mutate(doc.id)
