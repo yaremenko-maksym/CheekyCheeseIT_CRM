@@ -4,12 +4,12 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TRANSACTION_NOT_FOUND: 'Transaction not found',
   FINANCE_TRANSACTION_DELETED_RESTORE_FIRST: 'The transaction is deleted. Restore it first',
   FINANCE_TRANSACTION_ALREADY_DELETED: 'The transaction is already deleted',
-  FINANCE_TRANSACTION_NOT_DELETED: "The transaction isn't deleted — there's nothing to restore",
+  FINANCE_TRANSACTION_NOT_DELETED: "The transaction isn't deleted. There's nothing to restore",
   FINANCE_TRANSACTION_NOT_PENDING: "The transaction isn't pending",
   FINANCE_TRANSACTION_DELETE_REASON_REQUIRED:
-    'Give a reason for deleting the transaction — it goes into the audit log',
+    'Give a reason for deleting the transaction. It goes into the audit log',
   FINANCE_TRANSACTION_RESTORE_REASON_REQUIRED:
-    'Give a reason for restoring the transaction — it goes into the audit log',
+    'Give a reason for restoring the transaction. It goes into the audit log',
   FINANCE_REJECTION_REASON_REQUIRED: 'Give a reason for the rejection',
   FINANCE_ROW_AMOUNT_MISMATCH:
     "One of the shares doesn't match what was already paid — the edit is blocked until a manual reconciliation",
@@ -39,15 +39,14 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_ALREADY_CONSUMED:
     'This transaction hash is already recorded for another payment or income. Check the hash or use the transfer that belongs to this payment',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:
-    'Give a reason for releasing the hash — it goes into the audit log',
+    'Give a reason for releasing the hash. It goes into the audit log',
   FINANCE_TX_HASH_NOT_CONSUMED: "This hash isn't marked as used",
   FINANCE_TX_HASH_REQUIRED: 'Enter the transaction hash',
   FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT:
     'This transaction hash has already been used for another payout',
   FINANCE_TX_RECIPIENT_MISMATCH_COMPANY_WALLET:
     "The transfer's recipient doesn't match the admin's wallet on the payout request",
-  FINANCE_TX_NOT_CONFIRMED_ONCHAIN:
-    "The transaction isn't confirmed on-chain yet — try again later",
+  FINANCE_TX_NOT_CONFIRMED_ONCHAIN: "The transaction isn't confirmed on-chain yet. Try again later",
   FINANCE_ONCHAIN_AMOUNT_MISMATCH:
     'The on-chain transaction amount must exactly match the payout amount',
   FINANCE_CRYPTO_TX_HASH_TOO_SHORT:
@@ -78,9 +77,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN:
     'Income on a project with a drop is entered by the drop, so its share is booked with it. Ask the drop to add it',
   FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES:
-    "Incomes with different share settings and in different currencies can't be paid out together — split the payout by currency",
+    "Incomes with different share settings and in different currencies can't be paid out together. Split the payout by currency",
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
-    "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later — split the payout",
+    "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later. Split the payout",
   FINANCE_EDIT_INCOME_CASH_SETTLED:
     "Settlements have already been made against the admin's obligations for this income. The income date can't be moved across the November / December 2026 boundary",
   FINANCE_MANAGER_CASH_OUT_OF_SCOPE:
@@ -145,12 +144,12 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN:
     'The personal account the payment comes from must belong to an admin',
   FINANCE_TRANSFER_SENDER_ID_REQUIRED:
-    'Specify a sender — a transfer is only possible between two admins',
+    'Specify a sender. A transfer is only possible between two admins',
   FINANCE_TRANSFER_SENDER_MUST_BE_ADMIN: 'The sender must be an admin',
   FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN: 'You can only transfer to another admin',
   FINANCE_TRANSFER_RECEIVER_ARCHIVED: "The recipient is archived. The transfer can't be made",
   FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE:
-    'Some transactions are already in a payout or unavailable — refresh the list',
+    'Some transactions are already in a payout or unavailable. Refresh the list',
   FINANCE_PAYOUT_DATE_BEFORE_INCOME:
     "The payout date can't be earlier than the selected income date",
   FINANCE_TX_DATE_INVALID: "The transaction date isn't a valid date",
@@ -177,10 +176,10 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "The admin's USDT wallet cannot be changed while a payout request is pending. Pay or confirm every pending payout request first",
   FINANCE_RECIPIENT_ADMIN_NOT_FOUND: 'Recipient admin not found',
   FINANCE_RECIPIENT_MUST_BE_ADMIN: 'The recipient must be an admin',
-  FINANCE_RECIPIENT_ADMIN_ARCHIVED: 'The recipient admin is archived — choose another one',
-  FINANCE_PAYER_ADMIN_ARCHIVED: 'The paying admin is archived — choose another one',
+  FINANCE_RECIPIENT_ADMIN_ARCHIVED: 'The recipient admin is archived. Choose another one',
+  FINANCE_PAYER_ADMIN_ARCHIVED: 'The paying admin is archived. Choose another one',
   FINANCE_PAYOUT_NOT_PENDING_PAYMENT:
-    "The payout isn't pending payment — it may already be confirmed",
+    "The payout isn't pending payment. It may already be confirmed",
   FINANCE_CONFIRM_PAYOUT_ONLY: 'Only a payout can be confirmed',
   FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST: 'No payout transaction found for this request',
   FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT: 'No senior found on this project',
@@ -201,7 +200,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TOTAL_EARNED_FORBIDDEN: 'Only an admin can see the “total earned” figure',
   FINANCE_PENDING_OBLIGATIONS_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
   FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED:
-    "A USDT obligation can't be closed in {currency} — choose USD or USDT",
+    "A USDT obligation can't be closed in {currency}. Choose USD or USDT",
   FINANCE_PENDING_ACCRUALS_LIST_FORBIDDEN: 'Only an admin or a senior can see pending obligations',
   FINANCE_COMPANY_OBLIGATIONS_LIST_FORBIDDEN: 'Only an admin can see these obligations',
   FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN: 'Only an admin can close an admin obligation',
@@ -210,9 +209,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE:
     'The drop or senior who made this payout already kept this share. Nothing to pay: the obligation is closed.',
   FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY:
-    "The drop's obligation isn't recorded in USDT — it can't be closed with conversion and needs a manual reconciliation",
+    "The drop's obligation isn't recorded in USDT. It can't be closed with conversion and needs a manual reconciliation",
   FINANCE_SETTLEMENT_CURRENCY_MISMATCH_MANUAL_ONLY:
-    'The rest of this obligation can only be paid in {obligationCurrency} — the earlier payout fixed the rate',
+    'The rest of this obligation can only be paid in {obligationCurrency}. The earlier payout fixed the rate',
   FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION:
     "The payout date can't be earlier than the obligation's creation date",
   FINANCE_SALARY_IDEMPOTENCY_CONFLICT:
@@ -220,15 +219,15 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_CREATE_IDEMPOTENCY_CONFLICT:
     '{reason, select, DELETED {The earlier record of this transaction was deleted. No new record was created. Check the list and submit again only if the transaction must be recorded again.} other {This transaction is already recorded with different details. No new record was created. Check the existing record. If its details are wrong, ask an administrator to review it.}}',
   FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO:
-    "After rounding, the payout amount became zero even though the obligation isn't zero — choose a different payout currency",
+    "After rounding, the payout amount became zero even though the obligation isn't zero. Choose a different payout currency",
   FINANCE_OBLIGATION_OVERPAID:
-    'More has been paid on this obligation than was owed — the overpayment needs a manual review',
+    'More has been paid on this obligation than was owed. The overpayment needs a manual review',
   FINANCE_SETTLEMENT_ALREADY_IN_OTHER_CURRENCY:
     'The rest of this obligation can only be paid in {sourceSettledCurrency}, the currency of the earlier payout',
   FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH:
     'Pay the rest from the same source as the earlier payout on this obligation',
   FINANCE_OBLIGATION_AMOUNT_CHANGED:
-    'The obligation amount changed after loading — refresh the page and try closing it again',
+    'The obligation amount changed after loading. Refresh the page and try closing it again',
   FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING:
     'The transaction behind this obligation is no longer awaiting payout. Refresh the page',
   FINANCE_OPEN_OBLIGATION_NOT_FOUND_FOR_TRANSACTION:
@@ -238,16 +237,16 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SETTLED_AMOUNT_NEGATIVE: "The payout amount can't be negative",
   FINANCE_SETTLED_AMOUNT_OVER_LIMIT: "The amount can't exceed {maxAmount, number}",
   INVOICE_NOT_APPLICABLE_FOR_TX_TYPE: "An invoice isn't issued for this transaction type",
-  INVOICE_NOT_GENERATED_YET: "The invoice hasn't been generated yet — try again later",
+  INVOICE_NOT_GENERATED_YET: "The invoice hasn't been generated yet. Try again later",
   INVOICE_NOT_COUNTERPARTY: "You aren't the counterparty of this transaction",
   INVOICE_ALREADY_SIGNED: 'The invoice is already signed',
-  INVOICE_COMPANY_SIGNATURE_MISSING: "The company hasn't signed the invoice yet — contact an admin",
+  INVOICE_COMPANY_SIGNATURE_MISSING: "The company hasn't signed the invoice yet. Contact an admin",
   INVOICE_DOCUMENT_NOT_FOUND: 'Invoice document not found',
   INVOICE_PDF_MODIFIED_AFTER_SIGNATURE:
-    'The PDF was modified after the first signature — contact an admin',
-  INVOICE_USER_DATA_FETCH_FAILED: "Couldn't fetch user data — try again",
-  INVOICE_AMOUNT_VERIFICATION_FAILED: "Couldn't verify this invoice's amount — contact an admin",
-  INVOICE_VOIDED: 'The invoice was voided — refresh the page',
+    'The PDF was modified after the first signature. Contact an admin',
+  INVOICE_USER_DATA_FETCH_FAILED: "Couldn't fetch user data. Try again",
+  INVOICE_AMOUNT_VERIFICATION_FAILED: "Couldn't verify this invoice's amount. Contact an admin",
+  INVOICE_VOIDED: 'The invoice was voided. Refresh the page',
   INVOICE_NOT_FOUND: 'Invoice not found',
   INVOICE_ACCESS_DENIED: "You don't have access to this invoice",
   FINANCE_DATE_FORMAT_INVALID: 'The date must be in YYYYMMDD format',

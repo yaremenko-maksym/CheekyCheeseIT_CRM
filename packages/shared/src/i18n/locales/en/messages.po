@@ -3059,7 +3059,7 @@ msgstr "The admin has not set a USDT (ERC-20) wallet, so payouts are unavailable
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_CASCADE_PREVIEW_STALE"
-msgstr "The data changed after the preview. Refresh it and save again"
+msgstr "The data changed after the preview — refresh it and save again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3264,7 +3264,7 @@ msgstr "This entry's receipt doesn't allow this action. Refresh the page to see 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_NBU_RATE_UNAVAILABLE"
-msgstr "The NBU exchange rate is unavailable. Try again later"
+msgstr "The NBU exchange rate is unavailable — try again later"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3324,7 +3324,7 @@ msgstr "No open obligation found for this transaction"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW"
-msgstr "Changing a paid transaction's amount recalculates shares and obligations. Open the preview first"
+msgstr "Changing a paid transaction's amount recalculates shares and obligations — open the preview first"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3489,7 +3489,7 @@ msgstr "After rounding, the payout amount became zero even though the obligation
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROW_AMOUNT_MISMATCH"
-msgstr "One of the shares doesn't match what was already paid. The edit is blocked until a manual reconciliation"
+msgstr "One of the shares doesn't match what was already paid — the edit is blocked until a manual reconciliation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3524,12 +3524,12 @@ msgstr "At the recorded transfer rate this amount gives a salary obligation outs
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived. The salary can't be paid"
+msgstr "The recipient is archived — the salary can't be paid"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived. A salary can't be created"
+msgstr "The recipient is archived — a salary can't be created"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
