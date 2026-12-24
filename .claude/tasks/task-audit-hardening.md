@@ -236,6 +236,22 @@ Acceptance criteria:
 7. `docs/business/modules/team.md` (action list, endpoint list) and `.claude/agents/project-state.md`
    §4.1 state the new matrix.
 
+### Concurrency design
+
+The change only removes a role branch from the existing check `assertMayRotate`; nothing is added to
+the write path. The transaction, the lock order (the new senior's users row `FOR UPDATE`, then the team
+row `FOR NO KEY UPDATE`) and the repeated `assertMayRotate` on the locked rows are unchanged. The race
+specs that prove it, now with a MANAGER actor where an HR acted before:
+
+- `teams.manager-rotate-senior.rbac.integration.spec.ts`: "MANAGER rotate vs an archive of that
+  MANAGER: no deadlock, A commits and the rotate is 2xx", "a rotation naming another rotation’s actor
+  as the new senior: 400 before any lock, the other completes", "a rotation naming the current senior
+  vs a MANAGER add to that team: 400 before any lock, the add notifies", "two rotations of one team to
+  two valid seniors serialise: both 201, one senior".
+- `teams.drop.spec.ts` (the re-check on the locked rows): "his team handed to another manager while he
+  waited → 403 after the locks", "a senior exclusively his before the locks but not after → 403, no
+  writes".
+
 Files:
 
 - `apps/api/src/teams/teams.controller.ts`, `apps/api/src/teams/teams.service.ts`,
@@ -247,8 +263,9 @@ Files:
   `apps/web/app/routes/_authenticated/team/$teamId.tsx`, and the tests `constants.test.ts`,
   `TeamDetailHeader.test.tsx` in `team-detail/__tests__/`
 - `apps/e2e/tests/drop-rotate-senior.spec.ts`
+- `apps/api/src/teams/team-membership-read.util.ts` (comment only)
 - `docs/business/modules/team.md`, `.claude/agents/project-state.md`,
-  `docs/design/screens/teams/teams.md`
+  `docs/design/screens/teams/teams.md`, `docs/design/screens/teams/assets/src/teams.mjs`
 
 Assumptions (§L only):
 
@@ -263,13 +280,21 @@ Assumptions (§L only):
 - The concurrency scenarios that used an HR actor (archive of the actor mid-rotate, a rotation naming
   another rotation's actor) now use a MANAGER who is a member of the team; the archive path treats both
   roles alike.
-- `docs/design/screens/teams/teams.md` (redesign v2 screen spec) states the same matrix: the HR role
-  row no longer lists rotate, the change-senior action and the header action name ADMIN and the
-  team's MANAGER, and `flow-rotate` has its own frame row for ADMIN / MANAGER. The drawn frame and
-  its source `assets/src/teams.mjs` (which renders `flow-rotate` with the HR viewer) are not redrawn;
-  the frame row says the content holds and the viewer is ADMIN or MANAGER. MANAGER has no role row
-  in that spec (it is listed under Open questions), so none is added.
+- `docs/design/screens/teams/teams.md` (redesign v2 screen spec) and its frame source
+  `assets/src/teams.mjs` state the same matrix: the HR role row no longer lists rotate, the
+  change-senior action and the header action name ADMIN and the team's MANAGER, `flow-rotate` has its
+  own frame row for ADMIN / MANAGER, and the source draws the change-senior action for ADMIN only
+  (`rotate` in its viewer matrix; `flow-rotate` with the ADMIN viewer). The drawn frames are not
+  regenerated: the `flow-rotate` and `detail-hr-drop` rows say the drawn change-senior action is not
+  for an HR. No test checks the frames against the source. MANAGER has no role row in that spec (it is
+  listed under Open questions), so none is added.
 - No visible string changed, so the Lingui catalogs are untouched.
+- `canRotateSeniorOn` keeps `id` in its viewer type although it reads only `role`: without it the
+  existing test literals fail `tsc` with excess-property errors (9), and the callers are not edited
+  for a type-only cleanup.
+- Adding a newly created senior to a drop team without an active senior (`JOIN_DROP_TEAM`) is a
+  separate flow and is not changed here; it refuses when the team already has an active senior
+  (`assertTeamHasNoActiveSenior`, 400 `TEAM_ALREADY_HAS_SENIOR`).
 
 ## M. Runner selection
 
