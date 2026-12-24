@@ -180,6 +180,10 @@ msgstr "No team members to show"
 msgid "Додати змінну"
 msgstr "Add variable"
 
+#: apps/web/app/components/not-found.tsx
+msgid "Помилка 404"
+msgstr "Error 404"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть співробітника"
 msgstr "Select an employee"
@@ -665,6 +669,10 @@ msgstr "Enter an expense category"
 msgid "Не вдалося зберегти профіль. Спробуйте ще раз"
 msgstr "Could not save the profile. Try again"
 
+#: apps/web/app/components/route-error.tsx
+msgid "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте ще раз."
+msgstr "An unexpected error happened. We already know about it. Try again."
+
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Ключ зарезервовано системою"
 msgstr "This key is reserved by the system"
@@ -729,6 +737,10 @@ msgstr "{0} of {1}"
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 msgid "Очікує рішення"
 msgstr "Awaiting decision"
+
+#: apps/web/app/components/route-error.tsx
+msgid "Не вдалося відкрити сторінку"
+msgstr "Could not open the page"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -1459,6 +1471,10 @@ msgstr "Fill it in on the “<0>Company details</0>” page."
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
 msgstr "Large"
+
+#: apps/web/app/components/not-found.tsx
+msgid "Можливо, посилання застаріло або сторінку перемістили."
+msgstr "The link may be out of date, or the page has moved."
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -4898,10 +4914,6 @@ msgstr "You owe the manager <0>{amount}</0>"
 msgid "Заявку на виплату створено"
 msgstr "The payout request has been created"
 
-#: apps/web/app/components/not-found.tsx
-msgid "Можливо, посилання застаріло або сторінку було переміщено."
-msgstr "The link may be outdated or the page may have been moved."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Старий файл/посилання буде видалено без можливості відновлення."
 msgstr "The old file/link will be deleted with no way to restore it."
@@ -5232,6 +5244,7 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/route-error.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
@@ -6323,6 +6336,7 @@ msgid "Деталі співбесіди"
 msgstr "Interview details"
 
 #: apps/web/app/components/not-found.tsx
+#: apps/web/app/components/shell/TopBar.tsx
 msgid "Сторінку не знайдено"
 msgstr "Page not found"
 
@@ -9732,10 +9746,6 @@ msgstr "Your signature is pending"
 msgid "Період"
 msgstr "Period"
 
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-msgstr "An unexpected error occurred. We've been notified — try reloading the page."
-
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Створено: {0}"
@@ -9872,6 +9882,7 @@ msgid "Не вдалося увімкнути."
 msgstr "Could not enable."
 
 #: apps/web/app/components/not-found.tsx
+#: apps/web/app/components/route-error.tsx
 msgid "На головну"
 msgstr "Go home"
 
@@ -15943,6 +15954,10 @@ msgstr "Could not create the team — try again"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "No rate assigned"
+
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте оновити сторінку."
+msgstr "An unexpected error happened. We already know about it. Try reloading the page."
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Оновіть сторінку, щоб побачити подробиці."

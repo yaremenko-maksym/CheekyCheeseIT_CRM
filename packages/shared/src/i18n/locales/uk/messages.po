@@ -180,6 +180,10 @@ msgstr "Немає даних про склад команди"
 msgid "Додати змінну"
 msgstr "Додати змінну"
 
+#: apps/web/app/components/not-found.tsx
+msgid "Помилка 404"
+msgstr "Помилка 404"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть співробітника"
 msgstr "Виберіть співробітника"
@@ -665,6 +669,10 @@ msgstr "Вкажіть категорію витрати"
 msgid "Не вдалося зберегти профіль. Спробуйте ще раз"
 msgstr "Не вдалося зберегти профіль. Спробуйте ще раз"
 
+#: apps/web/app/components/route-error.tsx
+msgid "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте ще раз."
+msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте ще раз."
+
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Ключ зарезервовано системою"
 msgstr "Ключ зарезервовано системою"
@@ -729,6 +737,10 @@ msgstr "{0} із {1}"
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 msgid "Очікує рішення"
 msgstr "Очікує рішення"
+
+#: apps/web/app/components/route-error.tsx
+msgid "Не вдалося відкрити сторінку"
+msgstr "Не вдалося відкрити сторінку"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -1459,6 +1471,10 @@ msgstr "Заповніть на сторінці «<0>Реквізити ком�
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
 msgstr "Великий"
+
+#: apps/web/app/components/not-found.tsx
+msgid "Можливо, посилання застаріло або сторінку перемістили."
+msgstr "Можливо, посилання застаріло або сторінку перемістили."
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -4898,10 +4914,6 @@ msgstr "Ви винні менеджеру <0>{amount}</0>"
 msgid "Заявку на виплату створено"
 msgstr "Заявку на виплату створено"
 
-#: apps/web/app/components/not-found.tsx
-msgid "Можливо, посилання застаріло або сторінку було переміщено."
-msgstr "Можливо, посилання застаріло або сторінку було переміщено."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Старий файл/посилання буде видалено без можливості відновлення."
 msgstr "Старий файл/посилання буде видалено без можливості відновлення."
@@ -5232,6 +5244,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/route-error.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
@@ -6323,6 +6336,7 @@ msgid "Деталі співбесіди"
 msgstr "Деталі співбесіди"
 
 #: apps/web/app/components/not-found.tsx
+#: apps/web/app/components/shell/TopBar.tsx
 msgid "Сторінку не знайдено"
 msgstr "Сторінку не знайдено"
 
@@ -9732,10 +9746,6 @@ msgstr "Очікується ваш підпис"
 msgid "Період"
 msgstr "Період"
 
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Створено: {0}"
@@ -9872,6 +9882,7 @@ msgid "Не вдалося увімкнути."
 msgstr "Не вдалося увімкнути."
 
 #: apps/web/app/components/not-found.tsx
+#: apps/web/app/components/route-error.tsx
 msgid "На головну"
 msgstr "На головну"
 
@@ -15943,6 +15954,10 @@ msgstr "Не вдалося створити команду — спробуйт
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "Ставку не призначено"
+
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте оновити сторінку."
+msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте оновити сторінку."
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Оновіть сторінку, щоб побачити подробиці."

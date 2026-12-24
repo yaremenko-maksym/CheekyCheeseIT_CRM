@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lazyRouteComponent } from '@tanstack/react-router'
-import { handlePreloadError, reloadOnPreloadError, type PreloadErrorDeps } from './preload-error'
+import {
+  handlePreloadError,
+  isChunkLoadFailure,
+  reloadOnPreloadError,
+  type PreloadErrorDeps,
+} from './preload-error'
 import {
   PRELOAD_RELOAD_COUNT_KEY,
   PRELOAD_RELOAD_MAX,
@@ -150,5 +155,21 @@ describe('vite:preloadError handler', () => {
     })
     await expect(viteDynamicImport(STALE_CHUNK)).rejects.toThrow('Unable to preload CSS')
     expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('isChunkLoadFailure', () => {
+  it.each([
+    ['a failed import', new TypeError('Failed to fetch dynamically imported module: /a.js'), true],
+    ['a failed style', new Error('Unable to preload CSS for /a.css'), true],
+    ['another error', new Error('boom'), false],
+    [
+      'the words inside another text',
+      new Error('x Failed to fetch dynamically imported module'),
+      false,
+    ],
+    ['a thrown text', 'Failed to fetch dynamically imported module', false],
+  ])('%s', (_name, error, expected) => {
+    expect(isChunkLoadFailure(error)).toBe(expected)
   })
 })

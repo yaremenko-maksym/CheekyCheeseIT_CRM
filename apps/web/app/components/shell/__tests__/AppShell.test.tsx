@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { loadCatalog } from '@/test/i18n'
 import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
 import { ROUTE_PENDING_DELAY } from '@/hooks/use-route-pending'
+import { InShellContext } from '@/components/state-block'
 import { AppShell } from '../AppShell'
 import { installMatchMedia, renderInRouter, setViewport, testUser } from './shell-test-utils'
 
@@ -69,6 +70,23 @@ afterEach(() => {
 })
 
 describe('AppShell', () => {
+  it('tells its page that it is inside the shell', async () => {
+    const Probe = () => <p>{useContext(InShellContext) ? 'in shell' : 'outside'}</p>
+    renderInRouter(
+      () => (
+        <>
+          <Probe />
+          <AppShell user={testUser} onboardingComplete={false}>
+            <Probe />
+          </AppShell>
+        </>
+      ),
+      { paths: ['/finance'], entries: ['/finance'] },
+    )
+    expect(await screen.findByText('outside')).toBeInTheDocument()
+    expect(screen.getByTestId('app-page')).toHaveTextContent('in shell')
+  })
+
   it('the route content survives a class change', async () => {
     renderShell(375)
     const input = await screen.findByRole('textbox', { name: 'Нотатка' })
