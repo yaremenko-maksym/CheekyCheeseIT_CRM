@@ -95,6 +95,7 @@ export async function onEveryWidth(
       [...el.querySelectorAll<HTMLButtonElement>('button:not([role=radio])')].flatMap((button) => {
         const own = button.getBoundingClientRect()
         if (own.width <= 1 || getComputedStyle(button).textAlign === 'left') return []
+        if (button.scrollWidth > button.clientWidth) return [button.innerText]
         const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
         const label = document.createRange()
         while (words.nextNode()) {

@@ -115,8 +115,12 @@ function GatedItem({
       data-testid={testId}
       className={cn(MENU_ITEM, className)}
     >
-      {/* Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only; `aria-disabled` carries the state */}
-      <span className={reason === null ? undefined : 'opacity-50'}>{children}</span>
+      <span
+        // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only; `aria-disabled` carries the state
+        className={reason === null ? undefined : 'opacity-50'}
+      >
+        {children}
+      </span>
       {reason ? <span className="text-xs text-muted-foreground">{reason}</span> : null}
     </DropdownMenuItem>
   )
@@ -166,8 +170,11 @@ export function VacancyMenu({
           className,
         )}
       >
-        {/* Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state */}
-        <Icon aria-hidden className={cn('size-5', pending && 'animate-spin')} />
+        <Icon
+          aria-hidden
+          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
+          className={cn('size-5', pending && 'animate-spin')}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {status === 'DRAFT' ? (

@@ -38,10 +38,12 @@ export function ApplicationsSkeleton({
     <div className="flex min-h-0 flex-1 flex-col gap-3.5">
       <Skeleton
         className={
-          // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout; the E2E measures it
+          // Stryker disable next-line ConditionalExpression: happy-dom computes no layout; the E2E measures it
           desk
-            ? 'h-[42px] w-105 rounded-xl pointer-coarse:h-[54px]'
-            : 'mx-4 mb-1.5 h-11 rounded-full'
+            ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'h-[42px] w-105 rounded-xl pointer-coarse:h-[54px]'
+            : // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'mx-4 mb-1.5 h-11 rounded-full'
         }
       />
       <div
@@ -55,7 +57,6 @@ export function ApplicationsSkeleton({
             applications={[]}
             actions={actions}
             canDelete={false}
-            // Stryker disable next-line ArrowFunction: no row to open
             onOpen={() => {}}
             loading
             selectedId={undefined}

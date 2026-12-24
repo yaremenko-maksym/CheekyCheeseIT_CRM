@@ -178,6 +178,7 @@ function DeskRow({
       }}
       className={cn(
         DESK_ROW,
+        // Stryker disable next-line StringLiteral: colour only, no test can tell these classes from none
         'cursor-pointer hover:bg-accent/50 aria-[current]:bg-accent aria-[current]:shadow-[inset_2px_0_0_var(--primary)]',
       )}
     >

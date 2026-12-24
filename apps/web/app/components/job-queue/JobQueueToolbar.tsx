@@ -61,6 +61,7 @@ export function QueueTools({
         variant="outline"
         data-testid="job-queue-bookmarklet-help"
         aria-label={t`Як працює закладка «До CRM»`}
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
         className={cn(TOOL_CHIP, 'w-11 px-0 lg:pointer-fine:w-8')}
         onClick={onInstall}
       >
@@ -94,7 +95,8 @@ export function QueueToolbar({
   return (
     <div
       data-testid="job-queue-search-row"
-      className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+      // From 1024 px one line: beside the tabs, or whole under them where a docked card takes the room.
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-2 lg:basis-[min(100%,33rem)] lg:flex-nowrap"
     >
       <form
         role="search"
@@ -139,6 +141,7 @@ export function QueueToolbar({
         <SelectTrigger
           data-testid="job-queue-sort"
           aria-label={t`Сортування`}
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
           className={cn(TOOL_CHIP, 'w-auto [&>svg:last-child]:hidden')}
         >
           <ArrowDown aria-hidden="true" className="size-4" />

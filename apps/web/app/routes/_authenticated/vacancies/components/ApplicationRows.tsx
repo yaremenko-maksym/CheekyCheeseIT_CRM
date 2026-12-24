@@ -82,8 +82,11 @@ function RowMenu({
           className,
         )}
       >
-        {/* Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state */}
-        <Icon aria-hidden className={cn('size-5', pending && 'animate-spin')} />
+        <Icon
+          aria-hidden
+          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
+          className={cn('size-5', pending && 'animate-spin')}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup

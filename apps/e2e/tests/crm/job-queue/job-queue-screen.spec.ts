@@ -161,6 +161,10 @@ test('a docked card leaves the list in use: another row replaces it, Escape clos
   // the row ends where the card begins
   const row = (await page.getByTestId(ROW).boundingBox())!
   expect(row.x + row.width).toBeLessThanOrEqual((await panel.boundingBox())!.x)
+  // the tools stay on one line
+  const search = (await page.getByTestId('job-queue-search').boundingBox())!
+  const sort = (await page.getByTestId('job-queue-sort').boundingBox())!
+  expect(sort.y + sort.height / 2).toBeCloseTo(search.y + search.height / 2, 0)
 
   await page.getByTestId(`job-queue-row-${OTHER}`).click()
   await expect(page).toHaveURL(new RegExp(`card=${OTHER}`))
