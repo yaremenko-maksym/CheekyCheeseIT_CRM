@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { i18n } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
   addLegendEntrySchema,
@@ -31,6 +33,8 @@ export const legendFormValues = (legend: Legend | null) =>
 
 /** Somebody else wrote the same fields since the form was opened: nothing was sent. */
 export class LegendChangedError extends Error {
+  /** An answer, as a refusal of the server is one: the write is not in doubt. */
+  readonly response = { status: 409 }
   constructor(
     readonly now: Legend,
     readonly fields: LegendField[],
@@ -38,6 +42,84 @@ export class LegendChangedError extends Error {
     super()
   }
 }
+
+/** The legend could not be read before the write: nothing was sent, so nothing is in doubt either. */
+class LegendUnreadError extends Error {
+  readonly response = { status: 424 }
+}
+
+const readLegend = (projectId: string): Promise<Legend | null> =>
+  api.get<unknown>(`/projects/${projectId}/legend`).then((r) => legendResponseSchema.parse(r.data))
+
+export interface LegendWrite {
+  values: UpsertLegendDto
+  /** The legend the form was filled from. */
+  from: Legend | null
+}
+
+const touchedFields = ({ values, from }: LegendWrite): LegendField[] =>
+  LEGEND_FIELDS.filter((field) => valueOf(values, field) !== valueOf(from, field))
+
+/**
+ * The API takes the whole legend, so it is read again right before it is written: the fields the user
+ * left alone go back as the server has them now, not as the cache had them. A field changed on both
+ * sides is not written over, `LegendChangedError` tells.
+ */
+export async function putLegend(projectId: string, write: LegendWrite): Promise<Legend> {
+  const dto = upsertLegendSchema.parse(write.values)
+  assertOnline()
+  const now = await readLegend(projectId).catch((error: unknown) => {
+    throw hasNoAnswer(error)
+      ? new LegendUnreadError(
+          i18n._(msg`Не вдалося звірити легенду з сервером. Нічого не надіслано.`),
+        )
+      : error
+  })
+  const touched = touchedFields(write)
+  const clashes = touched.filter(
+    (field) =>
+      valueOf(now, field) !== valueOf(write.from, field) &&
+      valueOf(now, field) !== valueOf(dto, field),
+  )
+  if (now && clashes.length > 0) throw new LegendChangedError(now, clashes)
+  const body = Object.fromEntries(
+    LEGEND_FIELDS.map((field) => [
+      field,
+      valueOf(now && !touched.includes(field) ? now : dto, field),
+    ]),
+  )
+  return api
+    .put<unknown>(`/projects/${projectId}/legend`, body)
+    .then((r) => legendSchema.parse(r.data))
+}
+
+/** The legend, when it carries what a write without an answer asked for. */
+export async function legendWithWrite(projectId: string, write: LegendWrite) {
+  const now = await readLegend(projectId)
+  const there = touchedFields(write).every((f) => valueOf(now, f) === valueOf(write.values, f))
+  return there ? now : null
+}
+
+/** The legend, when it carries an entry that was not there before the press. */
+export async function legendWithEntry(
+  projectId: string,
+  entry: AddLegendEntryDto,
+  before: Legend | null,
+) {
+  const now = await readLegend(projectId)
+  const there = now?.entries.some(
+    ({ id, text, eventDate }) =>
+      text === entry.text &&
+      eventDate === (entry.eventDate ?? null) &&
+      !before?.entries.some((old) => old.id === id),
+  )
+  return there ? now : null
+}
+
+export const postLegendEntry = (projectId: string, entry: AddLegendEntryDto): Promise<Legend> =>
+  api
+    .post<unknown>(`/projects/${projectId}/legend/entries`, addLegendEntrySchema.parse(entry))
+    .then((r) => legendSchema.parse(r.data))
 
 /**
  * Fetch the legend for a project.
@@ -75,45 +157,12 @@ export function useLegend(projectId: string | undefined, enabled = true) {
   return { ...query, refused, data: query.data === REFUSED ? null : query.data }
 }
 
-/**
- * The API takes the whole legend, so it is read again right before it is written: the fields the user
- * left alone go back as the server has them now, not as the cache had them. `from` is the legend the
- * form was filled from. A field changed on both sides is not written over, `LegendChangedError` tells.
- */
 export function useUpsertLegend(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useOneAtATime(useMutation({
     networkMode: 'always',
-    mutationFn: async ({ values, from }: { values: UpsertLegendDto; from: Legend | null }) => {
-      const dto = upsertLegendSchema.parse(values)
-      assertOnline()
-      const now = await api
-        .get<unknown>(`/projects/${projectId}/legend`)
-        .then((r) => legendResponseSchema.parse(r.data))
-        .catch((error: unknown) => {
-          // Nothing was written yet, so the write is not in doubt.
-          throw hasNoAnswer(error)
-            ? new Error(t`Не вдалося звірити легенду з сервером. Нічого не надіслано.`)
-            : error
-        })
-      const touched = LEGEND_FIELDS.filter((field) => valueOf(dto, field) !== valueOf(from, field))
-      const clashes = touched.filter(
-        (field) =>
-          valueOf(now, field) !== valueOf(from, field) &&
-          valueOf(now, field) !== valueOf(dto, field),
-      )
-      if (now && clashes.length > 0) throw new LegendChangedError(now, clashes)
-      const body = Object.fromEntries(
-        LEGEND_FIELDS.map((field) => [
-          field,
-          valueOf(now && !touched.includes(field) ? now : dto, field),
-        ]),
-      )
-      return api
-        .put<unknown>(`/projects/${projectId}/legend`, body)
-        .then((r) => legendSchema.parse(r.data))
-    },
+    mutationFn: (write: LegendWrite) => putLegend(projectId, write),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['legend', projectId] })
       toast.success(t`Легенду збережено`)
@@ -134,11 +183,8 @@ export function useAddLegendEntry(projectId: string) {
   return useOneAtATime(useMutation({
     networkMode: 'always',
     mutationFn: async (data: AddLegendEntryDto) => {
-      const dto = addLegendEntrySchema.parse(data)
       assertOnline()
-      return api
-        .post<unknown>(`/projects/${projectId}/legend/entries`, dto)
-        .then((r) => legendSchema.parse(r.data))
+      return postLegendEntry(projectId, data)
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['legend', projectId] })

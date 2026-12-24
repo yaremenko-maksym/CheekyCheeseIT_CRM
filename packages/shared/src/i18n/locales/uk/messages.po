@@ -287,7 +287,7 @@ msgstr "Сеньйора та команду відновлено"
 msgid "Ваш баланс тимчасово невідомий. Зверніться до адміністратора."
 msgstr "Ваш баланс тимчасово невідомий. Зверніться до адміністратора."
 
-#: apps/web/app/routes/_authenticated/legend.tsx
+#: apps/web/app/components/my-project/LegendCards.tsx
 msgid "Журнал подій"
 msgstr "Журнал подій"
 
@@ -340,6 +340,11 @@ msgstr "Назва — «До CRM», а в поле адреси вставте 
 msgid "Email прив’язано до облікового запису Google і не можна змінити"
 msgstr "Email прив’язано до облікового запису Google і не можна змінити"
 
+#: apps/web/app/components/my-project/LegendForms.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Запис"
+msgstr "Запис"
+
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Онбординг завершено!"
 msgstr "Онбординг завершено!"
@@ -351,6 +356,10 @@ msgstr "Читання, плавання"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Немає доступу до цього пароля"
 msgstr "Немає доступу до цього пароля"
+
+#: apps/web/app/components/my-project/LegendCards.tsx
+msgid "Персону ще не заповнено"
+msgstr "Персону ще не заповнено"
 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "активна"
@@ -466,10 +475,6 @@ msgstr "Очікує валідації"
 msgid "{amount} / рік"
 msgstr "{amount} / рік"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Записів ще немає."
-msgstr "Записів ще немає."
-
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Не вдалося змінити статус відгуку. Спробуйте ще раз"
 msgstr "Не вдалося змінити статус відгуку. Спробуйте ще раз"
@@ -528,10 +533,6 @@ msgstr "сплив термін авторизації"
 msgid "HR: немає"
 msgstr "HR: немає"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Персона не заповнена. Натисніть «Створити»."
-msgstr "Персона не заповнена. Натисніть «Створити»."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Транзакцію не прийнято"
 msgstr "Транзакцію не прийнято"
@@ -576,7 +577,7 @@ msgstr "Курс переказу не записано — зобов’яза�
 msgid "Відхилити"
 msgstr "Відхилити"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectPage.tsx
 msgid "Зв’яжіться з вашим HR, щоб він додав вас до проєкту."
 msgstr "Зв’яжіться з вашим HR, щоб він додав вас до проєкту."
 
@@ -711,6 +712,10 @@ msgstr "Пошук за контрагентом…"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка сеньйора на рівні команди"
 msgstr "Частка сеньйора на рівні команди"
+
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Ім’я, дата народження, адреса й хобі для клієнта."
+msgstr "Ім’я, дата народження, адреса й хобі для клієнта."
 
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Запуски"
@@ -888,12 +893,11 @@ msgstr "Так, записати все одно"
 msgid "Попередній баланс (половина різниці)"
 msgstr "Попередній баланс (половина різниці)"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Дата народження"
 msgstr "Дата народження"
 
@@ -1044,8 +1048,7 @@ msgstr "Транзакції переведено в статус «Оплаче
 msgid "За датою додавання"
 msgstr "За датою додавання"
 
-#: apps/web/app/routes/_authenticated/project.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Відкрити легенду"
 msgstr "Відкрити легенду"
 
@@ -1564,10 +1567,6 @@ msgstr "Пошук за назвою або компанією"
 msgid "Дата публікації невідома"
 msgstr "Дата публікації невідома"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Дата події (необов’язково)"
-msgstr "Дата події (необов’язково)"
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Після збереження перевіримо PDF ще раз."
 msgstr "Після збереження перевіримо PDF ще раз."
@@ -1698,8 +1697,8 @@ msgstr "{displayName} (адмін)"
 msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
 msgstr "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
 
-#. placeholder {0}: formatDate(salaryMeta.changedAt, locale, 'long')
-#: apps/web/app/routes/_authenticated/project.tsx
+#. placeholder {0}: formatDate(changedAt, locale)
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Змінено {0}"
 msgstr "Змінено {0}"
 
@@ -1721,6 +1720,10 @@ msgstr "Бенефіти"
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Розпізнаємо резюме"
 msgstr "Розпізнаємо резюме"
+
+#: apps/web/app/components/my-project/LegendCards.tsx
+msgid "Заповнити"
+msgstr "Заповнити"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора"
@@ -1851,6 +1854,7 @@ msgstr "Немає з’єднання. Показано останні зава
 msgid "Загальний дохід"
 msgstr "Загальний дохід"
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Очікує"
 msgstr "Очікує"
@@ -1929,6 +1933,10 @@ msgstr "Назва, посилання {position}"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Відкрити на {0}"
 msgstr "Відкрити на {0}"
+
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Новий запис"
+msgstr "Новий запис"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
@@ -2080,10 +2088,6 @@ msgstr "Запис «{0}» буде видалено безповоротно."
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Наприклад: домовилися про 30%"
 msgstr "Наприклад: домовилися про 30%"
-
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Кавер-сторі не заповнена."
-msgstr "Кавер-сторі не заповнена."
 
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
@@ -4944,6 +4948,7 @@ msgstr "Показати ще ({next})"
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Легенда"
 msgstr "Легенда"
 
@@ -5063,6 +5068,10 @@ msgstr "Аналіз скасовано"
 msgid "Особа"
 msgstr "Особа"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+msgid "Кавер-сторі ще не заповнено"
+msgstr "Кавер-сторі ще не заповнено"
+
 #. placeholder {0}: currentTos.version + 1
 #. placeholder {1}: currentTos.version
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
@@ -5181,6 +5190,7 @@ msgstr "ПриватБанк"
 
 #: apps/web/app/lib/nav-model.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
+#: apps/web/app/routes/_authenticated/project.tsx
 msgid "Мій проєкт"
 msgstr "Мій проєкт"
 
@@ -5233,6 +5243,7 @@ msgstr "Адмін"
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
@@ -5382,6 +5393,10 @@ msgstr "Місяць завершення, місце роботи {position}"
 #: apps/web/app/routes/_authenticated/projects/projects-list.ts
 msgid "За ставкою, від більшої"
 msgstr "За ставкою, від більшої"
+
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
+msgid "на місяць"
+msgstr "на місяць"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Переказів ще не було"
@@ -5600,6 +5615,7 @@ msgstr "Рахунок не перевипущено — збережіть тр
 msgid "40 годин на тиждень"
 msgstr "40 годин на тиждень"
 
+#: apps/web/app/components/my-project/use-legend-writer.ts
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося зберегти легенду. Спробуйте ще раз"
 msgstr "Не вдалося зберегти легенду. Спробуйте ще раз"
@@ -5608,8 +5624,8 @@ msgstr "Не вдалося зберегти легенду. Спробуйте 
 msgid "Кому надійшла оплата"
 msgstr "Кому надійшла оплата"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Додати запис"
 msgstr "Додати запис"
 
@@ -5635,11 +5651,11 @@ msgstr "Технології"
 msgid "Ключ змінної (латиниця, camelCase)"
 msgstr "Ключ змінної (латиниця, camelCase)"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Бекстори"
 msgstr "Бекстори"
 
@@ -6173,10 +6189,6 @@ msgstr "Завантаження…"
 msgid "Проєкт відхилено, адмін побачить причину"
 msgstr "Проєкт відхилено, адмін побачить причину"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Додати запис у журнал"
-msgstr "Додати запис у журнал"
-
 #: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
@@ -6377,14 +6389,13 @@ msgstr "Позначаємо…"
 msgid "Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано."
 msgstr "Вкажіть суму виплати: курсу валют зараз немає, тому її не розраховано."
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Скасувати редагування"
-msgstr "Скасувати редагування"
-
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "Власник — на руках"
 msgstr "Власник — на руках"
+
+#: apps/web/app/components/my-project/use-legend-writer.ts
+msgid "Персону збережено"
+msgstr "Персону збережено"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
@@ -6426,6 +6437,10 @@ msgstr "Прив’язку скинуто. Налаштуйте новий се
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Деталі співбесіди"
 msgstr "Деталі співбесіди"
+
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Запис у журналі подій легенди."
+msgstr "Запис у журналі подій легенди."
 
 #: apps/web/app/components/not-found.tsx
 msgid "Сторінку не знайдено"
@@ -6514,10 +6529,6 @@ msgstr "Частка невідома. Оновіть сторінку"
 msgid "Приєднатися до дзвінка"
 msgstr "Приєднатися до дзвінка"
 
-#: apps/web/app/routes/_authenticated/project.tsx
-msgid "Очікування"
-msgstr "Очікування"
-
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Є незбережені зміни"
@@ -6557,10 +6568,6 @@ msgstr "Виплата в USDT (підтверджено вручну)"
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Потрібне посилання https:// без логіна й пароля."
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Читання, плавання…"
-msgstr "Читання, плавання…"
-
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "Архівувати команду"
 msgstr "Архівувати команду"
@@ -6594,6 +6601,10 @@ msgstr "Виберіть команду"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Оновлюємо PDF…"
 msgstr "Оновлюємо PDF…"
+
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Дата події, необов’язково"
+msgstr "Дата події, необов’язково"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Адміністратор винен ці суми — вони не входять до виплати вище"
@@ -7068,6 +7079,10 @@ msgstr "Малі латинські літери, цифри та дефіс"
 msgid "Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку"
 msgstr "Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку"
 
+#: apps/web/app/components/my-project/use-legend-writer.ts
+msgid "Не скасовано: ці поля вже змінив хтось інший."
+msgstr "Не скасовано: ці поля вже змінив хтось інший."
+
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Ви винні CheekyCheeseIT {amount}"
 msgstr "Ви винні CheekyCheeseIT {amount}"
@@ -7167,7 +7182,6 @@ msgid "Співбесід"
 msgstr "Співбесід"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "ПІБ *"
 msgstr "ПІБ *"
 
@@ -7175,7 +7189,7 @@ msgstr "ПІБ *"
 msgid "Сортування: {sortLabel}"
 msgstr "Сортування: {sortLabel}"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "HR не призначений"
 msgstr "HR не призначений"
 
@@ -7363,6 +7377,10 @@ msgstr "Резюме — {name}.pdf"
 msgid "UA + 27 цифр"
 msgstr "UA + 27 цифр"
 
+#: apps/web/app/components/my-project/use-legend-writer.ts
+msgid "Кавер-сторі збережено"
+msgstr "Кавер-сторі збережено"
+
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "вже є сеньйор"
 msgstr "вже є сеньйор"
@@ -7523,7 +7541,7 @@ msgstr "Оновити перегляд"
 msgid "Показати видалені"
 msgstr "Показати видалені"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/ProjectPicker.tsx
 msgid "Вибір проєкту"
 msgstr "Вибір проєкту"
 
@@ -7707,7 +7725,6 @@ msgid "Початок"
 msgstr "Початок"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Зберегти запис"
 msgstr "Зберегти запис"
 
@@ -7803,9 +7820,6 @@ msgstr "Створюємо PDF…"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectConfirm.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectFormPanel.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
@@ -8005,6 +8019,10 @@ msgstr "Не вдалося скасувати подачу. Спробуйте 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Підсумковий токен:"
 msgstr "Підсумковий токен:"
+
+#: apps/web/app/components/my-project/LegendCards.tsx
+msgid "Заповнити кавер-сторі"
+msgstr "Заповнити кавер-сторі"
 
 #: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
 msgid "Без частки проєкту: частка команди, а якщо її немає, {usual}%"
@@ -8218,6 +8236,7 @@ msgstr "Список"
 msgid "Усі відповідальні"
 msgstr "Усі відповідальні"
 
+#: apps/web/app/components/my-project/MyProjectPage.tsx
 #: apps/web/app/routes/_authenticated/projects/$projectId.tsx
 msgid "Завантаження проєкту"
 msgstr "Завантаження проєкту"
@@ -8245,11 +8264,11 @@ msgstr "Натисніть «Далі», щоб продовжити без ко
 msgid "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
 msgstr "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Стек для клієнта"
 msgstr "Стек для клієнта"
 
@@ -8329,6 +8348,7 @@ msgid "Видалити назавжди"
 msgstr "Видалити назавжди"
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
@@ -8461,6 +8481,7 @@ msgid "Іван Іваненко"
 msgstr "Іван Іваненко"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+#: apps/web/app/components/my-project/LegendCards.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
@@ -8468,8 +8489,6 @@ msgstr "Іван Іваненко"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
@@ -8704,11 +8723,11 @@ msgstr "Баланс {name} невідомий — попередній бала
 msgid "Вийти"
 msgstr "Вийти"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Адреса"
 msgstr "Адреса"
 
@@ -9150,6 +9169,10 @@ msgstr "За замовчуванням {defaultDropSharePercent}%. Те сам�
 msgid "Пропозицію скасовано — діє {percent}%"
 msgstr "Пропозицію скасовано — діє {percent}%"
 
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Напишіть, що сталося"
+msgstr "Напишіть, що сталося"
+
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
 msgid "Вичерпано, збір зупинено."
 msgstr "Вичерпано, збір зупинено."
@@ -9188,9 +9211,9 @@ msgstr "Або скористайтеся ручним підтвердженн�
 msgid "Попросіть адміністратора створити шаблон договору для цієї ролі"
 msgstr "Попросіть адміністратора створити шаблон договору для цієї ролі"
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx
 msgid "Активний"
 msgstr "Активний"
@@ -9731,7 +9754,6 @@ msgstr "Перейменувати підключення"
 #: apps/web/app/components/users/UserDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
@@ -9763,6 +9785,7 @@ msgstr "Черга з’явиться, коли адміністратор до
 msgid "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
 msgstr "Переведіть суму на гаманець адміністратора та підтвердьте оплату."
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -9822,10 +9845,6 @@ msgstr "Секрет"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перегенерувати"
 msgstr "Перегенерувати"
-
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Коротка історія для клієнтської компанії…"
-msgstr "Коротка історія для клієнтської компанії…"
 
 #: apps/web/app/routes/_authenticated/projects/components/ClampedText.tsx
 msgid "Читати повністю"
@@ -10036,6 +10055,10 @@ msgstr "Назва команди"
 msgid "Пошук «{query}» в архіві"
 msgstr "Пошук «{query}» в архіві"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+msgid "Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні."
+msgstr "Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні."
+
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту (USDT)"
 msgstr "Дохід з проєкту (USDT)"
@@ -10110,8 +10133,7 @@ msgstr "Ці сайти не підключені до збору або зби�
 msgid "Перемістити «{label}» вгору"
 msgstr "Перемістити «{label}» вгору"
 
-#: apps/web/app/routes/_authenticated/project.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Сеньйор проєкту"
 msgstr "Сеньйор проєкту"
 
@@ -10366,6 +10388,10 @@ msgstr "Мертве посилання"
 msgid "Попередній перегляд"
 msgstr "Попередній перегляд"
 
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Посада, стек і біографія для клієнта."
+msgstr "Посада, стек і біографія для клієнта."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
 msgid "Не вдалося завантажити список платників."
@@ -10472,7 +10498,7 @@ msgstr "Архівувати {0}"
 msgid "Файл більший за {MAX_MB} МБ"
 msgstr "Файл більший за {MAX_MB} МБ"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Виплат ще не було"
 msgstr "Виплат ще не було"
 
@@ -10492,6 +10518,10 @@ msgstr "— оберіть команду —"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Хеш транзакції <0>(необов’язково)</0>"
 msgstr "Хеш транзакції <0>(необов’язково)</0>"
+
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Що сталося? Наприклад, клієнт запитав про освіту."
+msgstr "Що сталося? Наприклад, клієнт запитав про освіту."
 
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Цей місяць"
@@ -10513,6 +10543,10 @@ msgstr "Дата підпису"
 msgid "Ще дії"
 msgstr "Ще дії"
 
+#: apps/web/app/components/my-project/Loaded.tsx
+msgid "Не вдалося завантажити."
+msgstr "Не вдалося завантажити."
+
 #: apps/web/app/lib/nav-model.ts
 msgid "Люди"
 msgstr "Люди"
@@ -10525,10 +10559,6 @@ msgstr "Опубліковані ({0})"
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт джерела на добу"
 msgstr "Ліміт джерела на добу"
-
-#: apps/web/app/routes/_authenticated/project.tsx
-msgid "Контакт HR"
-msgstr "Контакт HR"
 
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/projects/constants.ts
@@ -10759,6 +10789,7 @@ msgstr "Маржа: {0}%"
 msgid "Оновіть сторінку або спробуйте пізніше"
 msgstr "Оновіть сторінку або спробуйте пізніше"
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 #: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
 #: apps/web/app/components/users/user-dialog/ContactsSection.tsx
@@ -11466,6 +11497,10 @@ msgstr "Email"
 msgid "Завантажуємо чергу…"
 msgstr "Завантажуємо чергу…"
 
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Додати запис до журналу?"
+msgstr "Додати запис до журналу?"
+
 #. placeholder {0}: receiver.pendingCount + receiver.accruedCount
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "{0, plural, one {# у процесі} few {# у процесі} many {# у процесі} other {# у процесі}}"
@@ -11482,6 +11517,10 @@ msgstr "Немає активної версії умов використанн
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Лічильник помилок і охолодження буде скинуто. Збір піде за розкладом. Вкажіть причину: вона записується в журнал."
 msgstr "Лічильник помилок і охолодження буде скинуто. Збір піде за розкладом. Вкажіть причину: вона записується в журнал."
+
+#: apps/web/app/components/my-project/use-legend-writer.ts
+msgid "Не скасовано: ще триває інший запис."
+msgstr "Не скасовано: ще триває інший запис."
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід (архів)"
@@ -11623,7 +11662,7 @@ msgstr "Не вдалося створити media token"
 msgid "{amount} / міс"
 msgstr "{amount} / міс"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Останні виплати"
 msgstr "Останні виплати"
 
@@ -11656,7 +11695,7 @@ msgstr "Не заповнено"
 msgid "Приблизний курс"
 msgstr "Приблизний курс"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
+#: apps/web/app/components/my-project/LegendCards.tsx
 msgid "Редагувати персону"
 msgstr "Редагувати персону"
 
@@ -11675,10 +11714,6 @@ msgstr "Назва або компанія"
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "(використано {used})"
 msgstr "(використано {used})"
-
-#: apps/web/app/routes/_authenticated/project.tsx
-msgid "/ місяць"
-msgstr "/ місяць"
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Найнято"
@@ -11954,8 +11989,9 @@ msgstr "Частка прибутку з проєктів від {month}, мін
 msgid "Усе одно записати"
 msgstr "Усе одно записати"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 msgid "Персона"
 msgstr "Персона"
 
@@ -12227,6 +12263,10 @@ msgstr "Не вдалося підтвердити. Спробуйте ще ра
 msgid "Причина обов’язкова і буде видна адміністратору."
 msgstr "Причина обов’язкова і буде видна адміністратору."
 
+#: apps/web/app/components/my-project/Loaded.tsx
+msgid "Не вдалося оновити. Показано завантажене раніше."
+msgstr "Не вдалося оновити. Показано завантажене раніше."
+
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Текст прийнято, розпізнаємо резюме"
 msgstr "Текст прийнято, розпізнаємо резюме"
@@ -12394,8 +12434,7 @@ msgstr "Відхиляємо…"
 msgid "Наступна сторінка"
 msgstr "Наступна сторінка"
 
-#: apps/web/app/routes/_authenticated/project.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Моя зарплата"
 msgstr "Моя зарплата"
 
@@ -12505,9 +12544,10 @@ msgstr "Хто подав: {who} · {when}"
 msgid "є проєкт"
 msgstr "є проєкт"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "ПІБ"
 msgstr "ПІБ"
 
@@ -12782,7 +12822,6 @@ msgstr "Поле «{field}» порожнє або перевищує ліміт
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Іваненко Іван Іванович"
 msgstr "Іваненко Іван Іванович"
 
@@ -12984,6 +13023,7 @@ msgstr "Змінити аватар"
 msgid "Завантаження"
 msgstr "Завантаження"
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
@@ -12994,7 +13034,6 @@ msgstr "Завантаження"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsDeskTable.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
@@ -13051,10 +13090,6 @@ msgstr "Розрахунок…"
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Збіг неточний"
 msgstr "Збіг неточний"
-
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Виберіть дату події"
-msgstr "Виберіть дату події"
 
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 #: apps/web/app/routes/_authenticated/admin/route.tsx
@@ -13210,6 +13245,7 @@ msgstr "PDF або DOCX, до {MAX_MB} МБ. Файл бачите тільки 
 msgid "Вийти з акаунта"
 msgstr "Вийти з акаунта"
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "Telegram"
 msgstr "Telegram"
@@ -13431,7 +13467,8 @@ msgstr "Ви підтвердили. Чекаємо дропа"
 msgid "Загальна сума"
 msgstr "Загальна сума"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 msgid "Кавер-сторі"
 msgstr "Кавер-сторі"
 
@@ -13618,6 +13655,7 @@ msgstr "не латиницею"
 msgid "Адміністратор ще не вказав гаманець"
 msgstr "Адміністратор ще не вказав гаманець"
 
+#: apps/web/app/components/my-project/use-legend-writer.ts
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося додати запис. Спробуйте ще раз"
 msgstr "Не вдалося додати запис. Спробуйте ще раз"
@@ -13635,10 +13673,6 @@ msgstr "адаптер {0}"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Вакансію закрито на джерелі"
 msgstr "Вакансію закрито на джерелі"
-
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Що сталося? (наприклад: клієнт запитав про освіту, відповіли — місцевий університет)"
-msgstr "Що сталося? (наприклад: клієнт запитав про освіту, відповіли — місцевий університет)"
 
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Архівуємо…"
@@ -13690,11 +13724,11 @@ msgstr "Додати місце роботи"
 msgid "Дропа та команду відновлено"
 msgstr "Дропа та команду відновлено"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Посада для клієнта"
 msgstr "Посада для клієнта"
 
@@ -13952,10 +13986,10 @@ msgid "Мова інтерфейсу"
 msgstr "Мова інтерфейсу"
 
 #: apps/web/app/components/documents/document-labels.ts
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 #: apps/web/app/components/users/UserRow.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountMarkers.tsx
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
@@ -14048,6 +14082,10 @@ msgstr "Технології"
 msgid "Запусків ще не було."
 msgstr "Запусків ще не було."
 
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Вкажіть ПІБ персони"
+msgstr "Вкажіть ПІБ персони"
+
 #: apps/web/app/components/shell/CommandPalette.tsx
 msgid "закрити"
 msgstr "закрити"
@@ -14126,6 +14164,10 @@ msgstr "Цей текст змінила людина — перевірку ф�
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Історія подій"
 msgstr "Історія подій"
+
+#: apps/web/app/components/my-project/LegendCards.tsx
+msgid "Заповнити персону"
+msgstr "Заповнити персону"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Причина відновлення (обов’язково)"
@@ -14397,7 +14439,11 @@ msgstr "За стартом, від нових"
 msgid "Перетягніть файл сюди або натисніть, щоб обрати"
 msgstr "Перетягніть файл сюди або натисніть, щоб обрати"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
+#: apps/web/app/components/my-project/MyProjectPage.tsx
+msgid "Вас ще не додали до проєкту"
+msgstr "Вас ще не додали до проєкту"
+
+#: apps/web/app/components/my-project/LegendCards.tsx
 msgid "Редагувати кавер-сторі"
 msgstr "Редагувати кавер-сторі"
 
@@ -14451,6 +14497,10 @@ msgstr "Сповіщень немає"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
 msgstr "Пізні записи за {month} і раніше ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+
+#: apps/web/app/components/my-project/LegendCards.tsx
+msgid "Записів ще немає"
+msgstr "Записів ще немає"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Не вдалося завантажити змінні контракту"
@@ -14609,8 +14659,7 @@ msgstr "назву команди"
 msgid "Відновити"
 msgstr "Відновити"
 
-#: apps/web/app/routes/_authenticated/project.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Ваш HR"
 msgstr "Ваш HR"
 
@@ -14628,6 +14677,7 @@ msgstr "Не вдалося створити підключення"
 msgid "Категорія витрати"
 msgstr "Категорія витрати"
 
+#: apps/web/app/components/my-project/use-legend-writer.ts
 #: apps/web/app/hooks/use-legend.ts
 msgid "Запис додано"
 msgstr "Запис додано"
@@ -14691,10 +14741,6 @@ msgstr "Очистити"
 msgid "Додати до команди дропа"
 msgstr "Додати до команди дропа"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-msgid "Додати перший запис"
-msgstr "Додати перший запис"
-
 #: apps/web/app/lib/axios-utils.ts
 msgid "Сталася помилка. Спробуйте ще раз."
 msgstr "Сталася помилка. Спробуйте ще раз."
@@ -14714,6 +14760,7 @@ msgstr "Максимум не може бути меншим за мінімум
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
@@ -14762,6 +14809,8 @@ msgstr "Не вдалося прочитати файл"
 
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/user-profile/admin-actions/AdminNoteDialog.tsx
@@ -14776,8 +14825,6 @@ msgstr "Не вдалося прочитати файл"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
@@ -15011,11 +15058,11 @@ msgstr "Перевірка зупинилася"
 msgid "Транзакції проєкту"
 msgstr "Транзакції проєкту"
 
+#: apps/web/app/components/my-project/LegendCards.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Хобі"
 msgstr "Хобі"
 
@@ -15079,11 +15126,6 @@ msgstr "Країну не знайдено"
 msgid "Не вдалося завантажити проєкт"
 msgstr "Не вдалося завантажити проєкт"
 
-#: apps/web/app/routes/_authenticated/legend.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
-msgid "Вас ще не додали до проєкту."
-msgstr "Вас ще не додали до проєкту."
-
 #. placeholder {0}: vacantDropTeams.length
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "{0, plural, one {Доступна # команда.} few {Доступно # команди.} many {Доступно # команд.} other {Доступно # команди.}}"
@@ -15141,7 +15183,7 @@ msgstr "На {0} курс НБУ недоступний — застосован
 msgid "Доходів ще немає"
 msgstr "Доходів ще немає"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Ставку ще не змінювали"
 msgstr "Ставку ще не змінювали"
 
@@ -15612,6 +15654,7 @@ msgid "Використовується в тексті"
 msgstr "Використовується в тексті"
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
+#: apps/web/app/components/my-project/LegendForms.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
@@ -15845,6 +15888,10 @@ msgstr "+{0} цього місяця"
 msgid "помилка"
 msgstr "помилка"
 
+#: apps/web/app/components/my-project/LegendForms.tsx
+msgid "Змінити чи видалити запис потім не вийде."
+msgstr "Змінити чи видалити запис потім не вийде."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Ім’я в шапці резюме"
 msgstr "Ім’я в шапці резюме"
@@ -15974,7 +16021,6 @@ msgid "До сплати"
 msgstr "До сплати"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Київ, вул. Хрещатик, 1"
 msgstr "Київ, вул. Хрещатик, 1"
 
@@ -16002,10 +16048,10 @@ msgstr "Попередній перегляд недоступний для ць
 msgid "Переказ"
 msgstr "Переказ"
 
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Виплачено"
 msgstr "Виплачено"
@@ -16113,7 +16159,7 @@ msgstr "Ліміт джерела на добу вичерпано"
 msgid "Відпустіть зображення"
 msgstr "Відпустіть зображення"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsDeskTable.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Старт"
@@ -16215,7 +16261,7 @@ msgstr "Адмін-сеньйор"
 msgid "Не вдалося створити команду — спробуйте ще раз"
 msgstr "Не вдалося створити команду — спробуйте ще раз"
 
-#: apps/web/app/routes/_authenticated/project.tsx
+#: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Ставку не призначено"
 msgstr "Ставку не призначено"
 

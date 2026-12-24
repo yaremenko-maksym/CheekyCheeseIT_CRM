@@ -11,13 +11,8 @@ import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { InfoRow, NotSet, Section } from '@/routes/_authenticated/projects/components/Section'
 import { Loaded } from './Loaded'
+import { EMPTY, HEADER_ACTION } from './styles'
 import { useHrContact, useSalaryMeta, useSalaryPayouts } from './use-my-project-data'
-
-/** The quiet yellow action in the header of a card. */
-export const HEADER_ACTION =
-  // Stryker disable next-line StringLiteral: layout classes only, happy-dom computes no layout
-  'inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-[15px] font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-const EMPTY = 'border-t border-border/60 py-2.5 text-[15px] leading-5 text-muted-foreground'
 
 /** The finger gets 44 px without a taller row: the link grows over the padding of its row. */
 const CONTACT =

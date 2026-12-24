@@ -6,14 +6,13 @@
  *   AC1 — ContractStatusCard uses /contracts/me/status; SIGNED→«Подписан»;
  *          READY_TO_SIGN→badge + CTA; 404→«Контракт не оформлен»;
  *          500 error ≠ «Контракт не оформлен».
- *   AC2 (bento hub) — hub renders bento grid (junior-hub-bento testid);
+ *   AC2 (hub) — hub renders its cards;
  *          QuickLinksBar removed from DOM; HR+credentials bottom row present.
  *   AC3 — SalarySnapshotCard: rate+currency from salary-meta, changedAt line,
  *          last-3 txs from /transactions?type=SALARY; PAID+VALIDATED→«Выплачено».
  *   AC4 (route guards) — JUNIOR по прямому URL на запрещённые роуты редиректит
  *          на /project; разрешённые открываются.
- *   AC6 — Legend persona edit: icon-only X cancel in header (testid persona-edit-cancel-icon),
- *          text «Отмена» ONLY in footer.
+ *   AC6 — Legend persona edit: a side form; one text «Скасувати», in the footer.
  *   AC6 (credentials) — hub shows add-credential button (canAdd); ProfileCredentialsSection
  *          visible to ADMIN/HR in junior profile, hidden for junior self-view.
  *   AC7 — DatePickerField for dateOfBirth (persona form) and eventDate (journal form);
@@ -355,10 +354,12 @@ test.describe('AC1 — JUNIOR hub /project', () => {
     await expect(page.getByTestId('persona-card')).toBeVisible()
 
     await page.getByTestId('persona-open-legend-btn').click()
-    await expect(page).toHaveURL('/legend')
+    // The legend of the project the button was pressed on.
+    await expect(page).toHaveURL(`/legend?project=${JUNIOR_PROJECT.id}`)
+    await expect(page.getByTestId('legend-persona-block')).toBeVisible()
   })
 
-  test('HR contact inline shows name, telegram, phone inside project-info-card (round 3)', async ({
+  test('HR contact inline shows name, telegram, phone in its own card', async ({
     asJunior: page,
   }) => {
     await mockJuniorProjectsAndLegend(page)
@@ -439,9 +440,6 @@ test.describe('AC1 — JUNIOR hub /project', () => {
     await page.goto('/project')
     await expect(page.getByTestId('junior-hub')).toBeVisible()
 
-    // Bento grid container must be rendered
-    await expect(page.getByTestId('junior-hub-bento')).toBeVisible()
-
     // Bottom full-width credentials section (round 3: no hr-credentials-row wrapper)
     await expect(page.getByTestId('credentials-section')).toBeVisible()
     // junior-hub-hr-credentials-row REMOVED in round 3 (credentials are now col-span-full standalone)
@@ -467,7 +465,7 @@ test.describe('AC1 — JUNIOR hub /project', () => {
 
     await page.goto('/project')
     await expect(page.getByTestId('junior-hub')).toBeVisible()
-    await expect(page.getByText('Вас ще не додали до проєкту.')).toBeVisible()
+    await expect(page.getByText('Вас ще не додали до проєкту', { exact: true })).toBeVisible()
   })
 })
 
@@ -577,7 +575,7 @@ test.describe('AC3 — Salary snapshot card', () => {
     await expect(paidBadges).toHaveCount(2)
   })
 
-  test('PENDING transaction shows badge «Очікування»', async ({ asJunior: page }) => {
+  test('PENDING transaction shows badge «Очікує»', async ({ asJunior: page }) => {
     await mockJuniorProjectsAndLegend(page)
 
     await page.goto('/project')
@@ -585,7 +583,7 @@ test.describe('AC3 — Salary snapshot card', () => {
     await expect(card).toBeVisible()
 
     const txList = card.getByTestId('salary-tx-list')
-    await expect(txList.getByText('Очікування').first()).toBeVisible()
+    await expect(txList.getByText('Очікує', { exact: true }).first()).toBeVisible()
   })
 
   test('shows max 3 last transactions', async ({ asJunior: page }) => {
@@ -710,15 +708,24 @@ test.describe('AC2 — JUNIOR /legend', () => {
     const block = page.getByTestId('legend-journal-block')
     await expect(block).toBeVisible()
 
+    const posted: unknown[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/legend/entries'))
+        posted.push(r.postDataJSON())
+    })
     await block.getByTestId('legend-entry-add-btn').click()
-    await expect(block.getByTestId('legend-entry-textarea')).toBeVisible()
+    const form = page.getByRole('dialog', { name: 'Новий запис' })
+    await form.getByLabel('Запис', { exact: true }).fill('Тестовий запис від JUNIOR')
+    await form.getByTestId('project-form-submit').click()
 
-    await block.getByTestId('legend-entry-textarea').fill('Тестовий запис від JUNIOR')
+    // An entry stays for good, so the press asks first.
+    const question = page.getByTestId('legend-entry-confirm')
+    await expect(question).toContainText('Тестовий запис від JUNIOR')
+    expect(posted).toHaveLength(0)
+    await question.getByTestId('legend-entry-confirm-add').click()
 
-    await block.getByTestId('legend-entry-submit-btn').click()
-
-    // Form should collapse (success path)
-    await expect(block.getByTestId('legend-entry-textarea')).not.toBeVisible({ timeout: 3000 })
+    await expect(form).toBeHidden()
+    expect(posted).toEqual([expect.objectContaining({ text: 'Тестовий запис від JUNIOR' })])
   })
 
   test('SENIOR is redirected away from /legend', async ({ asSenior: page }) => {
@@ -729,68 +736,52 @@ test.describe('AC2 — JUNIOR /legend', () => {
 })
 
 // ---------------------------------------------------------------------------
-// AC6 — Legend persona UX: icon-only X in header, «Отмена» only in footer
+// AC6 — Legend persona form: one «Скасувати», a question only when text would be lost
 // ---------------------------------------------------------------------------
 
 test.describe('AC6 — Legend persona edit form UX', () => {
-  test('edit form has icon-only X cancel in header and text Скасувати only in footer', async ({
+  test('closes at once untouched, and asks before typed text is lost', async ({
     asJunior: page,
   }) => {
     await mockJuniorProjectsAndLegend(page)
-
     await page.goto('/legend')
-    const block = page.getByTestId('legend-persona-block')
-    await expect(block).toBeVisible()
+    const edit = page.getByRole('button', { name: 'Редагувати персону' })
+    await edit.click()
 
-    // Open edit form
-    await block.getByRole('button', { name: /Редагувати|Створити/ }).click()
+    const form = page.getByRole('dialog', { name: 'Персона' })
+    const cancel = form.getByRole('button', { name: 'Скасувати', exact: true })
+    await expect(cancel).toHaveCount(1)
+    await cancel.click()
+    await expect(form).toBeHidden()
 
-    // Header X cancel: aria-label "Отмена редактирования", icon-only (no visible text)
-    const headerCancel = block.getByTestId('persona-edit-cancel-icon')
-    await expect(headerCancel).toBeVisible()
-
-    // Footer «Отмена» button (exact text label — distinct from header aria-label "Отмена редактирования")
-    const footerCancel = block.getByRole('button', { name: 'Скасувати', exact: true })
-    await expect(footerCancel).toBeVisible()
-
-    // Only ONE exact-text «Отмена» button — the footer one
-    await expect(block.getByRole('button', { name: 'Скасувати', exact: true })).toHaveCount(1)
+    await edit.click()
+    await form.getByLabel('ПІБ').fill('Зміни які не зберегти')
+    await cancel.click()
+    const question = page.getByTestId('project-form-discard')
+    await question.getByRole('button', { name: 'Закрити', exact: true }).click()
+    await expect(form).toBeHidden()
+    await expect(page.getByTestId('legend-persona-block')).toContainText(LEGEND_FIXTURE.fullName)
   })
 
-  test('footer Скасувати resets form and exits edit mode', async ({ asJunior: page }) => {
+  test('a save reads the legend first, writes it once and offers the way back', async ({
+    asJunior: page,
+  }) => {
     await mockJuniorProjectsAndLegend(page)
-
+    const calls: string[] = []
+    page.on('request', (r) => {
+      if (r.url().endsWith(`/projects/${JUNIOR_PROJECT.id}/legend`)) calls.push(r.method())
+    })
     await page.goto('/legend')
-    const block = page.getByTestId('legend-persona-block')
-
-    await block.getByRole('button', { name: /Редагувати|Створити/ }).click()
-
-    // Edit form is open — ФИО input should be visible
-    const fullNameInput = block.getByRole('textbox', { name: /ПІБ/ })
-    await expect(fullNameInput).toBeVisible()
-    await fullNameInput.fill('Зміни які не зберегти')
-
-    await block.getByRole('button', { name: 'Скасувати', exact: true }).click()
-
-    // Edit form collapses
-    await expect(fullNameInput).not.toBeVisible({ timeout: 2000 })
-  })
-
-  test('header X cancel also exits edit mode without saving', async ({ asJunior: page }) => {
-    await mockJuniorProjectsAndLegend(page)
-
-    await page.goto('/legend')
-    const block = page.getByTestId('legend-persona-block')
-
-    await block.getByRole('button', { name: /Редагувати|Створити/ }).click()
-
-    const fullNameInput = block.getByRole('textbox', { name: /ПІБ/ })
-    await expect(fullNameInput).toBeVisible()
-
-    // Click the icon-only X in the header
-    await block.getByTestId('persona-edit-cancel-icon').click()
-
-    await expect(fullNameInput).not.toBeVisible({ timeout: 2000 })
+    await page.getByRole('button', { name: 'Редагувати персону' }).click()
+    const form = page.getByRole('dialog', { name: 'Персона' })
+    await form.getByLabel('Адреса').fill('Львів, вул. Прикладна 7')
+    calls.length = 0
+    await form.getByTestId('project-form-submit').click()
+    await expect(form).toBeHidden()
+    expect(calls.slice(0, 2)).toEqual(['GET', 'PUT'])
+    expect(calls.filter((method) => method === 'PUT')).toHaveLength(1)
+    await expect(page.getByText('Персону збережено')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Скасувати', exact: true })).toBeVisible()
   })
 })
 
@@ -808,15 +799,13 @@ test.describe('AC7 — DatePickerField in legend forms', () => {
     const block = page.getByTestId('legend-persona-block')
     await expect(block).toBeVisible()
 
-    await block.getByRole('button', { name: /Редагувати|Створити/ }).click()
+    await block.getByRole('button', { name: 'Редагувати персону' }).click()
 
-    // DatePickerField renders as a button with the field label when no date is set
-    // DOM snapshot shows: button "Дата рождения" (label text, not placeholder phrase)
-    const datePickerBtn = block.getByRole('button', { name: /Дата народження/i })
+    const datePickerBtn = page.getByRole('dialog').getByLabel('Дата народження')
     await expect(datePickerBtn).toBeVisible()
   })
 
-  test('journal add form has DatePickerField for event date (default empty)', async ({
+  test('journal add form has DatePickerField for event date, today by default', async ({
     asJunior: page,
   }) => {
     await mockJuniorProjectsAndLegend(page)
@@ -827,9 +816,9 @@ test.describe('AC7 — DatePickerField in legend forms', () => {
 
     await block.getByTestId('legend-entry-add-btn').click()
 
-    // DatePickerField for event date
-    const eventDateBtn = block.getByRole('button', { name: /Виберіть дату події/i })
-    await expect(eventDateBtn).toBeVisible()
+    const eventDate = page.getByRole('dialog').getByLabel(/Дата події/)
+    await expect(eventDate).toBeVisible()
+    await expect(eventDate).toContainText(/\d{2}\.\d{2}\.\d{4}/)
   })
 
   test('journal entry item shows eventDate when provided (not createdAt)', async ({
@@ -866,29 +855,23 @@ test.describe('AC7 — DatePickerField in legend forms', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('AC8 — JUNIOR legend persona form has no prefill (defaults=null)', () => {
-  test('JUNIOR edit form fields are empty (no defaults leaked)', async ({ asJunior: page }) => {
-    // Legend with no fullName/address and defaults=null — as API returns for JUNIOR viewer
-    const emptyLegend = {
-      ...LEGEND_FIXTURE,
-      fullName: null,
-      address: null,
-      defaults: null,
-    }
+  test('JUNIOR edit form offers no real name or address', async ({ asJunior: page }) => {
+    // No address and defaults=null, as the API returns it for a JUNIOR.
+    const emptyLegend = { ...LEGEND_FIXTURE, address: null, defaults: null }
     await mockJuniorProjectsAndLegend(page, { legend: emptyLegend })
 
     await page.goto('/legend')
     const block = page.getByTestId('legend-persona-block')
     await expect(block).toBeVisible()
 
-    await block.getByRole('button', { name: /Створити|Редагувати/ }).click()
+    await block.getByRole('button', { name: 'Редагувати персону' }).click()
+    const form = page.getByRole('dialog', { name: 'Персона' })
 
-    // ФИО field must be empty (no prefill from real senior identity)
-    const fullNameInput = block.getByRole('textbox', { name: /ПІБ/ })
-    await expect(fullNameInput).toBeVisible()
-    await expect(fullNameInput).toHaveValue('')
+    // The name is the persona's own; nothing of the real senior is offered.
+    await expect(form.getByLabel('ПІБ')).toHaveValue(LEGEND_FIXTURE.fullName)
 
     // Address field must be empty
-    const addressInput = block.getByRole('textbox', { name: /Адреса/i })
+    const addressInput = form.getByLabel('Адреса')
     await expect(addressInput).toHaveValue('')
   })
 })
@@ -1077,7 +1060,7 @@ test.describe('AC6 — Credentials visibility', () => {
     await mockJuniorProjectsAndLegend(page)
 
     await page.goto('/project')
-    await expect(page.getByTestId('junior-hub-bento')).toBeVisible()
+    await expect(page.getByTestId('junior-hub')).toBeVisible()
 
     // Round 3: credentials are full-width col-span-full, no hr-credentials-row wrapper.
     // credentials-section is rendered directly in the bento grid.
@@ -1205,5 +1188,94 @@ test.describe('Round 3 — JUNIOR profile self-view tabs', () => {
 
     // tos-acceptance-card must NOT be present
     await expect(page.getByTestId('tos-acceptance-card')).toHaveCount(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Redesign v2: both pages on every width, and what they ask the server
+// ---------------------------------------------------------------------------
+
+test.describe('My project and legend: layout and requests', () => {
+  /** Reads of the two pages, by path, without the shell's own. */
+  const countReads = (page: import('@playwright/test').Page) => {
+    const reads: string[] = []
+    page.on('request', (r) => {
+      const path = new URL(r.url()).pathname
+      if (
+        r.method() === 'GET' &&
+        /\/(projects|legend|hr-contact|salary-meta|transactions|credentials)$/.test(path)
+      )
+        reads.push(path.replace(/^.*\/api/, ''))
+    })
+    return reads
+  }
+
+  for (const [path, testid, last] of [
+    ['/project', 'junior-hub', 'credentials-section'],
+    ['/legend', 'legend-page', 'legend-journal-block'],
+  ] as const) {
+    test(`${path} reads each source once and nothing on a resize`, async ({ asJunior: page }) => {
+      await mockJuniorProjectsAndLegend(page)
+      await page.setViewportSize({ width: 1440, height: 900 })
+      const reads = countReads(page)
+      await page.goto(path)
+      await expect(page.getByTestId(last)).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      const loaded = [...reads]
+      expect(loaded.length).toBeGreaterThan(1)
+      expect(new Set(loaded).size).toBe(loaded.length)
+
+      for (const width of [1024, 768, 375, 320, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(page.getByTestId(last)).toBeVisible()
+        const over = await page
+          .getByTestId(testid)
+          .evaluate((el) => el.scrollWidth - el.clientWidth)
+        expect(over, `horizontal scroll at ${width}`).toBeLessThanOrEqual(0)
+      }
+      expect(reads).toEqual(loaded)
+    })
+  }
+
+  test('/project has two columns from 1440 and one below', async ({ asJunior: page }) => {
+    await mockJuniorProjectsAndLegend(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/project')
+    const facts = page.getByTestId('project-info-card')
+    const salary = page.getByTestId('salary-snapshot-card')
+    await expect(salary).toBeVisible()
+    const box = async (card: typeof facts) => (await card.boundingBox())!
+    expect((await box(salary)).y).toBe((await box(facts)).y)
+    expect((await box(salary)).width).toBe((await box(facts)).width)
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await expect.poll(async () => (await box(salary)).x).toBe((await box(facts)).x)
+    expect((await box(salary)).width).toBeLessThanOrEqual(760)
+  })
+
+  test('/legend actions are 44 px for a finger', async ({ asJunior: page }) => {
+    await mockJuniorProjectsAndLegend(page)
+    await page.setViewportSize({ width: 375, height: 800 })
+    await page.goto('/legend')
+    for (const name of ['Редагувати персону', 'Редагувати кавер-сторі', 'Додати запис']) {
+      const box = await page.getByRole('button', { name }).boundingBox()
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  test('the docked form of /legend stands beside the cards, not over them', async ({
+    asJunior: page,
+  }) => {
+    await mockJuniorProjectsAndLegend(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/legend')
+    await page.getByTestId('legend-entry-add-btn').click()
+    const form = page.getByRole('dialog', { name: 'Новий запис' })
+    await expect(form).toBeVisible()
+    await expect
+      .poll(async () => {
+        const card = (await page.getByTestId('legend-journal-block').boundingBox())!
+        return card.x + card.width - (await form.boundingBox())!.x
+      })
+      .toBeLessThanOrEqual(0)
   })
 })
