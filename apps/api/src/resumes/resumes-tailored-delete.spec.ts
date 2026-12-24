@@ -10,7 +10,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { BASE_ERASE_TIMEOUT_MS, SeniorResumesService } from './resumes.service'
+import { SeniorResumesService } from './resumes.service'
 
 vi.mock('../job-sourcing/dirty-producers', () => ({
   markSeniorResumeDirty: vi.fn(async () => true),
@@ -142,8 +142,8 @@ describe('SeniorResumesService.deleteResume — tailored activity (C3)', () => {
     ])
     // The base keys fail closed and bounded (under the lock); the tailored PDFs are best effort.
     expect(s3.deleteOrThrow.mock.calls).toEqual([
-      ['src', { timeoutMs: BASE_ERASE_TIMEOUT_MS }],
-      ['live.pdf', { timeoutMs: BASE_ERASE_TIMEOUT_MS }],
+      ['src', { timeoutMs: 5_000 }],
+      ['live.pdf', { timeoutMs: 5_000 }],
     ])
     expect(s3.delete.mock.calls.map((c) => c[0])).toEqual(['tailored/t-1.pdf', 'tailored/t-3.pdf'])
     const lock = queries[1] as { sql: string; params: unknown[] }

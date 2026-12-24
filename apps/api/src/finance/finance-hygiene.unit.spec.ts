@@ -265,6 +265,7 @@ describe('AC5 SEC-13 — assertCanReadAdminBalance: ADMIN scoped to own target',
 import { SalaryService } from './salary.service'
 import { SummaryService } from './summary.service'
 import { TransactionsService } from './transactions.service'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
 function makeAdminTransferService(
   userMap: Record<string, { id: string; role: string }>,
@@ -311,43 +312,47 @@ function makeAdminTransferService(
           },
         },
       },
-      insert: (_table: unknown) => ({
-        values: (row: { senderId: string; receiverId?: string }) => {
-          capturedInserts.push({ senderId: row.senderId })
-          lastInserted = {
-            id: 'new-tx-id',
-            type: 'ADMIN_TRANSFER',
-            status: 'PAID',
-            amount: '100',
-            currency: 'USDT',
-            senderId: row.senderId,
-            receiverId: row.receiverId ?? null,
-            senderLabel: null,
-            receiverLabel: null,
-            payoutRequestId: null,
-            projectId: null,
-            fundingSource: null,
-            notes: null,
-            salaryMonth: null,
-            txHash: null,
-            validatedBy: null,
-            validatedAt: null,
-            rejectionReason: null,
-            createdBy: null,
-            seniorSharePercent: null,
-            seniorSharePercentSource: null,
-            receiptDocumentId: null,
-            receiptExternalUrl: null,
-            txDate: null,
-            recipientId: null,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          }
-          return {
-            returning: async () => [lastInserted],
-          }
-        },
-      }),
+      transaction: async (cb: (dbtx: unknown) => Promise<unknown>) =>
+        cb({
+          select: liveReceiptSelect,
+          insert: (_table: unknown) => ({
+            values: (row: { senderId: string; receiverId?: string }) => {
+              capturedInserts.push({ senderId: row.senderId })
+              lastInserted = {
+                id: 'new-tx-id',
+                type: 'ADMIN_TRANSFER',
+                status: 'PAID',
+                amount: '100',
+                currency: 'USDT',
+                senderId: row.senderId,
+                receiverId: row.receiverId ?? null,
+                senderLabel: null,
+                receiverLabel: null,
+                payoutRequestId: null,
+                projectId: null,
+                fundingSource: null,
+                notes: null,
+                salaryMonth: null,
+                txHash: null,
+                validatedBy: null,
+                validatedAt: null,
+                rejectionReason: null,
+                createdBy: null,
+                seniorSharePercent: null,
+                seniorSharePercentSource: null,
+                receiptDocumentId: null,
+                receiptExternalUrl: null,
+                txDate: null,
+                recipientId: null,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+              }
+              return {
+                returning: async () => [lastInserted],
+              }
+            },
+          }),
+        }),
     },
   } as never
 

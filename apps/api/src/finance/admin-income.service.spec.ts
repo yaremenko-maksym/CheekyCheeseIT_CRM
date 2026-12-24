@@ -119,11 +119,14 @@ function make(
      * `status`). A given row defaults to `status: 'ACTIVE'`; pass `status` to override.
      */
     lockedProject?: Record<string, unknown> | undefined
+    /** The receipt document was deleted before the write transaction. */
+    receiptDeleted?: boolean
   } = {},
 ): Harness {
   const projectRowOpt = 'projectRow' in opts ? opts.projectRow : project()
   const lockedRows: Record<string, Record<string, unknown> | undefined> = {
     users: 'lockedUser' in opts ? opts.lockedUser : opts.users?.[0],
+    documents: opts.receiptDeleted ? undefined : { id: 'doc' },
     projects:
       'lockedProject' in opts
         ? opts.lockedProject && { status: 'ACTIVE', ...opts.lockedProject }
@@ -315,6 +318,25 @@ describe('AdminIncomeService.createAdminIncome', () => {
       )
       expect(assertBindableMock).toHaveBeenCalledWith(expect.anything(), 'doc-1', ADMIN)
       expect(h.inserted[0]).toMatchObject({ receiptDocumentId: 'doc-1', receiptExternalUrl: null })
+    })
+
+    it('refuses a file receipt that was deleted before the write', async () => {
+      const h = make({ receiptDeleted: true })
+      await expect(
+        h.svc.createAdminIncome(
+          {
+            idempotencyKey: randomUUID(),
+            projectId: PROJECT_ID,
+            amount: 10,
+            currency: 'UAH',
+            receiptDocumentId: 'doc-1',
+          },
+          ADMIN,
+        ),
+      ).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND' },
+      })
     })
 
     it('no document → the bindable check is not run', async () => {
