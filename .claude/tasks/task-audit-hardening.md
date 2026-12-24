@@ -518,6 +518,6 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
   workflows: it writes the step summary, not an artifact, and `ci.yml` turns it off for a reason of its own
   (it builds pull request code).
 - A1 (M2): `retention-days` of the ATS failure upload (14), the night summary (14) and Lighthouse (7) are not
-  changed: they are small, and `telemetry-digest.yml` reads night summaries up to 14 days old.
+  changed: they are small, and `telemetry-digest.yml` reads the night summaries of the last 7 nightly runs.
 - A1 (M2): no runbook promises the old artifact periods (English and Russian searched); the nightly tally
   downloads its reports in the same run.

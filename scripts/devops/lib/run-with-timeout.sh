@@ -43,9 +43,9 @@
 # associative arrays, no `${var,,}`.
 #
 # Tests: exercised indirectly via
-#   scripts/devops/tests/test-check-required-checks-complete.sh
 #   scripts/devops/tests/test-gh-merge-pr-with-retry.sh
-# (both callers' own test suites prove this wrapper actually cuts a hung
+#   scripts/devops/tests/test-check-owner-approval.sh (wait-required-checks.sh)
+# (the merge retry suite proves this wrapper actually cuts a hung
 # call off and lets a subsequent retry recover — there is no separate
 # standalone test file for this lib, matching how tests/lib/harness.sh and
 # tests/lib/fake-gh.sh are proven through their callers' tests, not on

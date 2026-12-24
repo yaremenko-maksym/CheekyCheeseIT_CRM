@@ -97,8 +97,8 @@
 #   MATCH_HEAD     optional 40-hex sha. When set, the merge is pinned to it
 #                  (`--match-head-commit`): GitHub refuses the merge if the PR
 #                  head moved after the caller verified it, and that refusal is
-#                  an unrecognized error, so it fails fast. Unset = the call is
-#                  exactly as before (auto-merge-on-label.yml).
+#                  an unrecognized error, so it fails fast. Both merge workflows
+#                  set it (task-audit-hardening §M2). Unset = no pin.
 #   PRE_ATTEMPT    optional path of a script run (bash) before EVERY attempt,
 #                  the first included. A non-zero exit stops the loop with exit
 #                  1 and no merge call (owner-verdict-merge.yml passes

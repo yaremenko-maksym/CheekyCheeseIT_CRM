@@ -429,6 +429,7 @@ zone_red zf apps/api/src/finance/finance.service.ts finance
 zone_red zg apps/api/src/users/users.guard.ts auth
 zone_red zm apps/api/drizzle/0001_x.sql migrations-schema
 zone_red zself scripts/devops/owner-verdict-zones.json pipeline
+zone_red zrc .github/required-checks.json pipeline
 mk zmv apps/web/app/lib/x.ts renamed apps/web/app/context/auth.tsx
 assert_red "zone hit through previous_filename of a rename -> refused" --contains "zone:auth" -- run zmv
 
@@ -845,8 +846,8 @@ printf '[{"filename":".github/workflows/ci.yml"}]\n' >"$DD/files.json"
 assert_green "Decide: a workflow file -> go=false (manual merge)" --contains "go=false" \
   -- decide approved 0 "$T/labels-clean"
 
-# ── owner-verdict-wait-checks.sh (item 1): waits on the check runs of HEAD_SHA ─────────────
-WAIT="$GUARD_DIR/owner-verdict-wait-checks.sh"
+# ── wait-required-checks.sh (item 1, §M2): waits on the check runs of HEAD_SHA ─────────────
+WAIT="$GUARD_DIR/wait-required-checks.sh"
 run_json() { # <name> <status> <conclusion-json> [app_id]
   printf '{"name":"%s","status":"%s","conclusion":%s,"started_at":"2026-11-28T00:00:00Z","app_id":%s}\n' \
     "$1" "$2" "$3" "${4:-15368}"
@@ -875,6 +876,24 @@ assert_red "Wait: a look-alike from another app does not count" \
   --contains "pending Owner Verdict (no run on this commit)" -- wait_checks "$T/runs-otherapp" 0
 assert_red "Wait: the API read fails -> not green (transient, then timeout)" \
   --contains "check-runs read failed" -- wait_checks "$T/runs-green" 1
+# §M2: the newest run of a name decides; skipped / neutral satisfy (as branch protection does).
+run_at() { # <name> <conclusion> <started_at>
+  printf '{"name":"%s","status":"completed","conclusion":"%s","started_at":"%s","app_id":15368}\n' "$1" "$2" "$3"
+}
+{ run_at "CI" success 2026-11-28T00:00:09Z; run_at "CI" failure 2026-11-28T00:00:01Z
+  run_json "Owner Verdict" completed '"success"'; } >"$T/runs-rerun-green"
+{ run_at "CI" failure 2026-11-28T00:00:09Z; run_at "CI" success 2026-11-28T00:00:01Z
+  run_json "Owner Verdict" completed '"success"'; } >"$T/runs-rerun-red"
+{ run_json "CI" completed '"skipped"'; run_json "Owner Verdict" completed '"neutral"'; } >"$T/runs-skip-neutral"
+{ run_json "CI" completed '"cancelled"'; run_json "Owner Verdict" completed '"success"'; } >"$T/runs-cancelled"
+assert_green "Wait: an older failure and a newer success of one name -> the newer decides (green)" \
+  --contains "all required checks are green" -- wait_checks "$T/runs-rerun-green" 0
+assert_red "Wait: an older success and a newer failure of one name -> the newer decides (red)" \
+  --contains "fail:failure CI" -- wait_checks "$T/runs-rerun-red" 0
+assert_green "Wait: skipped and neutral satisfy a required context" \
+  --contains "all required checks are green" -- wait_checks "$T/runs-skip-neutral" 0
+assert_red "Wait: a cancelled run does not satisfy a required context" \
+  --contains "fail:cancelled CI" -- wait_checks "$T/runs-cancelled" 0
 
 # ── fix round on c3cf93fdf (security review SR-*, code review CR-*, pending scanner list) ────
 # Verdict: an edited owner review resets (SR-H-1); a dismissed BLOCK still blocks (SR-M-1).

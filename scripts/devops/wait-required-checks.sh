@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# owner-verdict-wait-checks.sh — waits until every required context is green ON ONE COMMIT
-# (HEAD_SHA), for owner-verdict-merge.yml. check-required-checks-complete.sh asks
-# `gh pr checks <number>`, which follows the PR's CURRENT head: a push after the verdict would be
-# waited on instead of the verified commit. This reads `commits/HEAD_SHA/check-runs` instead.
+# wait-required-checks.sh — waits until every required context is green ON ONE COMMIT (HEAD_SHA),
+# for auto-merge-on-label.yml and owner-verdict-merge.yml (task-audit-hardening §M2). It reads
+# `commits/HEAD_SHA/check-runs`, not `gh pr checks <number>`: the latter follows the PR's CURRENT
+# head, so a push during the wait would be judged instead of the commit the merge is pinned to
+# (`--match-head-commit`). The context list comes from resolve-required-checks.sh.
 #
-# A context is satisfied when its latest GitHub Actions check run (app id 15368 — what
-# branch protection pins every required context to, so another app cannot post a look-alike) on
+# A context is satisfied when its latest GitHub Actions check run (app id 15368, the app that
+# branch protection pins every required context to; runs of other apps are ignored) on
 # HEAD_SHA is completed with success / skipped / neutral. Any other completed conclusion fails at
 # once. A context with no run yet, or a run in progress, is pending — and pending at the timeout is
 # a failure: a missing check is never read as a green one. A failed or unparseable API read is
@@ -13,7 +14,7 @@
 # Env: REPO, HEAD_SHA, REQUIRED_CONTEXTS (one per line), REPORT_FILE (optional), GH_BIN (default
 #      gh), INTERVAL_SECONDS (15), TIMEOUT_SECONDS (600), CALL_TIMEOUT_SECONDS (60).
 # Exit: 0 all satisfied; 1 a failure, a timeout, or bad input.
-# Tests: scripts/devops/tests/test-check-owner-approval.sh (section "Wait on HEAD_SHA").
+# Tests: scripts/devops/tests/test-check-owner-approval.sh (section "wait-required-checks.sh").
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/run-with-timeout.sh

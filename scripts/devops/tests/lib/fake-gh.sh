@@ -8,7 +8,7 @@
 # never has to track exactly which flags a caller happens to pass:
 #
 #   1. `gh pr checks <pr> --repo <repo> --json name,bucket,state`
-#      — used by check-required-checks-complete.sh. See FAKE_GH_CHECKS_*
+#      — used by check-required-checks-complete.sh, removed in task-audit-hardening §M2; this branch has no caller now. See FAKE_GH_CHECKS_*
 #        below.
 #   2. `gh api -X DELETE repos/<repo>/issues/<pr>/labels/<label>`
 #      — used by gh-clear-label-if-set.sh. See FAKE_GH_LABEL_DELETE_*
