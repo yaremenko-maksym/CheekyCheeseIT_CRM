@@ -11,7 +11,7 @@
  */
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
-import type { MessageDescriptor } from '@lingui/core'
+import type { I18n, MessageDescriptor } from '@lingui/core'
 import type { z } from 'zod'
 import type {
   CreateVacancyInput,
@@ -626,6 +626,32 @@ export const SALARY_PERIOD_LABEL_MESSAGES = {
   MONTH: msg`Місяць`, // en: Month
   YEAR: msg`Рік`, // en: Year
 } satisfies Record<VacancySalaryPeriod, MessageDescriptor>
+
+const SALARY_PER_MESSAGES = {
+  HOUR: msg`{range} за годину`,
+  DAY: msg`{range} за день`,
+  WEEK: msg`{range} за тиждень`,
+  YEAR: msg`{range} за рік`,
+} satisfies Record<Exclude<VacancySalaryPeriod, 'MONTH'>, MessageDescriptor>
+const NO_SALARY = msg`Не вказано`
+
+/** «5 000–6 500 USDT»; a month is the usual period and goes without saying, another one is named. */
+export function formatVacancySalary(
+  vacancy: Pick<Vacancy, 'salaryMin' | 'salaryMax' | 'salaryCurrency' | 'salaryPeriod'>,
+  locale: string,
+  i18n: I18n,
+): string {
+  const { salaryMin, salaryMax, salaryCurrency, salaryPeriod } = vacancy
+  if (salaryMin == null || salaryMax == null || !salaryCurrency || !salaryPeriod) {
+    return i18n._(NO_SALARY)
+  }
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+  const [min, max] = [Number(salaryMin), Number(salaryMax)]
+  // `formatRange` marks equal ends as approximate («~5 000»).
+  const amount = min === max ? number.format(min) : number.formatRange(min, max)
+  const range = `${amount} ${salaryCurrency}`
+  return salaryPeriod === 'MONTH' ? range : i18n._(SALARY_PER_MESSAGES[salaryPeriod].id, { range })
+}
 
 // ---------------------------------------------------------------------------
 // §3.5 — vacancy status: label + badge variant + optional className override

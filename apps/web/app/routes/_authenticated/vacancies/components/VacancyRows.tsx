@@ -1,0 +1,290 @@
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Users } from 'lucide-react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { Vacancy } from '@crm/shared'
+import { formatDate } from '@crm/shared'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import { EMPLOYMENT_TYPE_LABEL_MESSAGES, formatVacancySalary, SENIORITY_LABELS } from '../constants'
+import type { VacancyActions } from '../use-vacancy-actions'
+import type { VacancyWrites } from '../use-vacancy-writes'
+import { DomainIcon, VacancyMenu, VacancyStatusPill } from './VacancyMarks'
+
+interface RowsProps {
+  vacancies: Vacancy[]
+  writes: Pick<VacancyWrites, 'of'>
+  actions: VacancyActions
+  onEdit: (vacancy: Vacancy) => void
+}
+
+const SKELETON_WIDTHS = ['w-[220px]', 'w-40', 'w-[190px]', 'w-[220px]', 'w-40']
+
+function RowMenu({
+  vacancy,
+  writes,
+  actions,
+  onEdit,
+  className,
+}: Omit<RowsProps, 'vacancies'> & { vacancy: Vacancy; className?: string }) {
+  const writer = writes.of(vacancy.id)
+  return (
+    <VacancyMenu
+      vacancy={vacancy}
+      actions={actions}
+      onEdit={onEdit}
+      pending={writer.state === 'pending'}
+      blocked={writer.blocked}
+      className={className ?? ''}
+    />
+  )
+}
+
+// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+/** Tile, text, count and status, menu: the same tracks in every row and in the skeleton. */
+const TOUCH_ROW =
+  'relative grid min-h-24 grid-cols-[40px_minmax(0,1fr)_auto_44px] items-start gap-x-3 gap-y-0.5 py-3 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
+const TILE =
+  'row-span-2 flex size-10 items-center justify-center rounded-[10px] border border-border bg-surface'
+const ROW_LINK =
+  'text-base font-medium leading-[22px] wrap-anywhere before:absolute before:inset-0 before:content-[""] active:before:bg-accent/40 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring'
+// Stryker restore StringLiteral
+
+/** Phone and tablet (spec §3.1): the whole row is the link, the menu sits above it. */
+export function VacanciesTouchList({ vacancies, ...rest }: RowsProps) {
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
+  return (
+    <ul data-testid="vacancies-list">
+      {vacancies.map((vacancy) => (
+        <li
+          key={vacancy.id}
+          data-list-row
+          data-testid={`vacancy-card-${vacancy.id}`}
+          className={TOUCH_ROW}
+        >
+          <DomainIcon domain={vacancy.domain} className={TILE} />
+          <Link
+            to="/vacancies/$vacancyId"
+            params={{ vacancyId: vacancy.id }}
+            data-testid={`vacancy-title-link-${vacancy.id}`}
+            className={ROW_LINK}
+          >
+            {vacancy.title}
+          </Link>
+          <span
+            role="img"
+            aria-label={t`Відгуків: ${vacancy.applicationsCount}`}
+            className="flex h-[22px] items-center gap-1 justify-self-end text-sm tabular-nums text-muted-foreground"
+          >
+            <Users aria-hidden className="size-3.5" />
+            {vacancy.applicationsCount}
+          </span>
+          <RowMenu
+            vacancy={vacancy}
+            {...rest}
+            className="relative z-[1] col-start-4 row-span-2 row-start-1 self-center"
+          />
+          <p className="col-start-2 flex flex-wrap gap-x-3 text-[13px] leading-[18px] text-muted-foreground">
+            <span>{SENIORITY_LABELS[vacancy.seniority]}</span>
+            <span className="wrap-anywhere">{vacancy.location}</span>
+            <span className="basis-full tabular-nums">
+              {formatVacancySalary(vacancy, locale, i18n)}
+            </span>
+          </p>
+          <span className="col-start-3 justify-self-end">
+            <VacancyStatusPill
+              status={vacancy.status}
+              testId={`vacancy-status-badge-${vacancy.id}`}
+            />
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Five rows in the tracks and the height of real ones, so nothing moves when they arrive. */
+export function VacanciesTouchSkeleton() {
+  return (
+    <div aria-hidden data-testid="vacancies-skeleton">
+      {SKELETON_WIDTHS.map((width, i) => (
+        <div key={i} className={TOUCH_ROW}>
+          <Skeleton className="row-span-2 size-10 rounded-[10px]" />
+          <span className="flex h-[22px] items-center">
+            <Skeleton className={cn('h-3.5 max-w-full', width)} />
+          </span>
+          <span className="flex h-[22px] items-center justify-self-end">
+            <Skeleton className="h-3 w-8" />
+          </span>
+          <span className="row-span-2" />
+          <span className="col-start-2 space-y-2 pt-1">
+            <Skeleton className="h-2.5 w-32 max-w-full" />
+            <Skeleton className="h-2.5 w-28 max-w-full" />
+          </span>
+          <Skeleton className="col-start-3 h-5 w-20 justify-self-end rounded-md" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// Stryker disable StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+const TH =
+  'h-9 whitespace-nowrap border-b border-border px-3 text-left text-xs font-semibold text-muted-foreground'
+const TD = 'border-b border-border/70 px-3 py-2 align-top text-sm leading-5'
+const NUM = 'whitespace-nowrap tabular-nums'
+/** «Опубліковано» needs a wide table: it goes at 1024 px and beside a docked form. */
+const WIDE = 'hidden @min-[1000px]:table-cell'
+const WIDE_COL = 'hidden @min-[1000px]:table-column'
+// Stryker restore StringLiteral
+
+function DeskRow({
+  vacancy,
+  selected,
+  ...rest
+}: Omit<RowsProps, 'vacancies'> & { vacancy: Vacancy; selected: boolean }) {
+  const { i18n } = useLingui()
+  const locale = useLocale()
+  const navigate = useNavigate()
+  const about = [
+    SENIORITY_LABELS[vacancy.seniority],
+    i18n._(EMPLOYMENT_TYPE_LABEL_MESSAGES[vacancy.employmentType]),
+    vacancy.location,
+  ].join(', ')
+  return (
+    <tr
+      data-list-row
+      data-testid={`vacancy-card-${vacancy.id}`}
+      aria-current={selected || undefined}
+      // A press anywhere in the row opens the vacancy; the title is the keyboard and screen reader
+      // way. The menu lives in a portal but bubbles through React, so only presses inside count.
+      onClick={(event) => {
+        const target = event.target as Element
+        if (event.currentTarget.contains(target) && !target.closest('a, button')) {
+          void navigate({ to: '/vacancies/$vacancyId', params: { vacancyId: vacancy.id } })
+        }
+      }}
+      className="cursor-pointer hover:bg-accent/50 aria-[current]:bg-accent aria-[current]:shadow-[inset_2px_0_0_var(--primary)]"
+    >
+      <td className={TD}>
+        <div className="flex items-start gap-2.5">
+          <DomainIcon domain={vacancy.domain} className="mt-0.5" />
+          <div className="min-w-0">
+            <Link
+              to="/vacancies/$vacancyId"
+              params={{ vacancyId: vacancy.id }}
+              data-testid={`vacancy-title-link-${vacancy.id}`}
+              className="rounded-sm font-medium wrap-anywhere hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {vacancy.title}
+            </Link>
+            <p className="text-[13px] leading-[18px] text-muted-foreground wrap-anywhere">
+              {about}
+            </p>
+          </div>
+        </div>
+      </td>
+      <td className={cn(TD, 'tabular-nums')}>{formatVacancySalary(vacancy, locale, i18n)}</td>
+      <td className={cn(TD, NUM)}>{vacancy.applicationsCount}</td>
+      <td className={cn(TD, NUM, WIDE, 'text-muted-foreground')}>
+        {vacancy.publishedAt ? formatDate(vacancy.publishedAt, locale, 'short') : null}
+      </td>
+      <td className={TD}>
+        <VacancyStatusPill status={vacancy.status} testId={`vacancy-status-badge-${vacancy.id}`} />
+      </td>
+      <td className="border-b border-border/70 px-2 py-1 align-top">
+        <RowMenu vacancy={vacancy} {...rest} />
+      </td>
+    </tr>
+  )
+}
+
+/** The desktop table (spec §3.3). Fixed tracks: loading, loaded and filtered rows share one grid. */
+export function VacanciesDeskTable({
+  vacancies,
+  loading = false,
+  selectedId,
+  ...rest
+}: RowsProps & {
+  /** Draws skeleton rows in the same tracks. */
+  loading?: boolean
+  /** The vacancy open in the panel beside the table. */
+  selectedId: string | undefined
+}) {
+  const { t } = useLingui()
+  return (
+    <table
+      aria-label={t`Вакансії`}
+      data-testid={loading ? 'vacancies-skeleton' : 'vacancies-list'}
+      className="w-full table-fixed border-separate border-spacing-0"
+    >
+      <colgroup>
+        <col />
+        <col className="w-[164px]" />
+        <col className="w-24" />
+        <col className={cn(WIDE_COL, 'w-[116px]')} />
+        <col className="w-[132px]" />
+        <col className="w-12 pointer-coarse:w-15" />
+      </colgroup>
+      <thead className="sticky top-0 z-[3] bg-card">
+        <tr>
+          <th scope="col" className={TH}>
+            <Trans>Вакансія</Trans>
+          </th>
+          <th scope="col" className={TH}>
+            <Trans>Зарплата</Trans>
+          </th>
+          <th scope="col" className={TH}>
+            <Trans>Відгуки</Trans>
+          </th>
+          <th scope="col" className={cn(TH, WIDE)}>
+            <Trans>Опубліковано</Trans>
+          </th>
+          <th scope="col" className={TH}>
+            <Trans>Статус</Trans>
+          </th>
+          <th scope="col" className={TH}>
+            <span className="sr-only">
+              <Trans>Дії</Trans>
+            </span>
+          </th>
+        </tr>
+      </thead>
+      <tbody aria-hidden={loading || undefined}>
+        {loading
+          ? SKELETON_WIDTHS.map((width, i) => (
+              <tr key={i} className="h-[55px]">
+                <td className={TD}>
+                  <div className="space-y-2 pl-6.5 pt-1">
+                    <Skeleton className={cn('h-3 max-w-full', width)} />
+                    <Skeleton className="h-2.5 w-48 max-w-full" />
+                  </div>
+                </td>
+                <td className={TD}>
+                  <Skeleton className="mt-1 h-3 w-24" />
+                </td>
+                <td className={TD}>
+                  <Skeleton className="mt-1 h-3 w-6" />
+                </td>
+                <td className={cn(TD, WIDE)}>
+                  <Skeleton className="mt-1 h-3 w-18" />
+                </td>
+                <td className={TD}>
+                  <Skeleton className="h-5 w-22 rounded-md" />
+                </td>
+                <td className={TD} />
+              </tr>
+            ))
+          : vacancies.map((vacancy) => (
+              <DeskRow
+                key={vacancy.id}
+                vacancy={vacancy}
+                selected={vacancy.id === selectedId}
+                {...rest}
+              />
+            ))}
+      </tbody>
+    </table>
+  )
+}

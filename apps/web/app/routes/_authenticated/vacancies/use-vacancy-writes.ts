@@ -1,0 +1,37 @@
+import { useQueryClient } from '@tanstack/react-query'
+import type { Vacancy } from '@crm/shared'
+import { useObjectWriter } from '@/hooks/use-object-writer'
+import { api } from '@/lib/axios'
+import { VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
+
+/** In place of a vacancy id: the create form writes a vacancy that has none yet. */
+export const NEW_VACANCY = 'new'
+
+/** Every vacancy of this viewer as the server has it now, past the cache. */
+export const readVacancies = (): Promise<Vacancy[]> =>
+  api.get<Vacancy[]>('/vacancies').then((r) => r.data)
+
+/** The writer of the vacancies and the list in the cache: one answer backs the list and the page. */
+export function useVacancyWrites() {
+  const queryClient = useQueryClient()
+  const writer = useObjectWriter('vacancy', () => {
+    void queryClient.invalidateQueries({ queryKey: VACANCIES_QUERY_KEY, exact: true })
+  })
+
+  const update = (change: (old: Vacancy[]) => Vacancy[]) =>
+    queryClient.setQueryData<Vacancy[]>(VACANCIES_QUERY_KEY, (old) => old && change(old))
+
+  return {
+    ...writer,
+    /** A saved answer shows at once, before the list is read again. */
+    put: (saved: Vacancy) =>
+      update((old) =>
+        old.some((v) => v.id === saved.id)
+          ? old.map((v) => (v.id === saved.id ? saved : v))
+          : [saved, ...old],
+      ),
+    drop: (id: string) => update((old) => old.filter((v) => v.id !== id)),
+  }
+}
+
+export type VacancyWrites = ReturnType<typeof useVacancyWrites>

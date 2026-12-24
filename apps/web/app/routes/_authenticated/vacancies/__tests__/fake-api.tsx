@@ -1,0 +1,125 @@
+import type { ReactElement } from 'react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render } from '@testing-library/react'
+import { AxiosError, type AxiosResponse } from 'axios'
+import { vi } from 'vitest'
+import type { SessionUser, Vacancy } from '@crm/shared'
+import { I18nTestProvider } from '@/test/i18n'
+
+/** An invented vacancy, with everything a publish asks for. */
+export function makeVacancy(overrides: Partial<Vacancy> = {}): Vacancy {
+  return {
+    id: 'vac-1',
+    slug: 'senior-react-developer',
+    title: 'Senior React Developer',
+    domain: 'AI',
+    seniority: 'SENIOR',
+    employmentType: 'FULL_TIME',
+    location: 'Remote',
+    publishedAt: null,
+    descriptionMd: 'A description long enough.',
+    status: 'DRAFT',
+    closedAt: null,
+    applicationsCount: 0,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    translations: null,
+    skills: null,
+    experienceMonths: null,
+    qualifications: null,
+    responsibilities: null,
+    jobBenefits: null,
+    workHours: null,
+    salaryMin: '3000.00',
+    salaryMax: '5000.00',
+    salaryCurrency: 'USDT',
+    salaryPeriod: 'MONTH',
+    ...overrides,
+  }
+}
+
+/** What the server holds; a test changes it to play the other user. */
+export const server: { vacancies: Vacancy[] } = { vacancies: [] }
+
+const amounts = (dto: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(dto).map(([key, value]) =>
+      key === 'salaryMin' || key === 'salaryMax'
+        ? [key, (value as number).toFixed(2)]
+        : [key, value],
+    ),
+  )
+
+/** The routes of the vacancies as the real API answers them. */
+const answers = {
+  get: async (_url: string): Promise<{ data: unknown }> => ({
+    data: structuredClone(server.vacancies),
+  }),
+  patch: async (url: string, dto: Record<string, unknown>): Promise<{ data: unknown }> => {
+    const id = url.split('/')[2]
+    server.vacancies = server.vacancies.map((v) =>
+      v.id === id
+        ? ({ ...v, ...amounts(dto), updatedAt: '2026-01-02T00:00:00.000Z' } as Vacancy)
+        : v,
+    )
+    return { data: server.vacancies.find((v) => v.id === id) }
+  },
+  post: async (_url: string, dto: Record<string, unknown>): Promise<{ data: unknown }> => {
+    const created = makeVacancy({ ...(amounts(dto) as Partial<Vacancy>), id: 'vac-new' })
+    server.vacancies = [created, ...server.vacancies]
+    return { data: created }
+  },
+  delete: async (url: string): Promise<{ data: unknown }> => {
+    server.vacancies = server.vacancies.filter((v) => v.id !== url.split('/')[2])
+    return { data: undefined }
+  },
+}
+
+export const api = {
+  get: vi.fn(answers.get),
+  patch: vi.fn(answers.patch),
+  post: vi.fn(answers.post),
+  delete: vi.fn(answers.delete),
+}
+
+export function resetServer(vacancies: Vacancy[] = []): void {
+  server.vacancies = vacancies
+  api.get.mockReset().mockImplementation(answers.get)
+  api.patch.mockReset().mockImplementation(answers.patch)
+  api.post.mockReset().mockImplementation(answers.post)
+  api.delete.mockReset().mockImplementation(answers.delete)
+}
+
+export const refusal = (status: number) =>
+  new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status,
+    data: {},
+  } as AxiosResponse)
+export const noAnswer = () => new AxiosError('Network Error', 'ERR_NETWORK')
+
+/** A call that waits until the test lets it go. */
+export function held<T>(answer: () => Promise<T>) {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  return { release, answer: () => gate.then(answer) }
+}
+
+export const viewer = { id: 'admin-1', role: 'ADMIN' } as SessionUser
+
+export function renderWithClient(ui: ReactElement) {
+  // It hears the browser's events only while a client is mounted.
+  onlineManager.setOnline(navigator.onLine)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrap = (node: ReactElement) => (
+    <I18nTestProvider>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </I18nTestProvider>
+  )
+  const view = render(wrap(ui))
+  return { client, rerender: (node: ReactElement) => view.rerender(wrap(node)) }
+}
+
+export function setOnline(online: boolean): void {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'))
+}

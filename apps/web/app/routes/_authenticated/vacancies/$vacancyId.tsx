@@ -46,7 +46,7 @@ import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/seg
 import { trackFeatureClick } from '@/lib/telemetry'
 import { DeleteVacancyButton, VacancyPublishGate } from './components/VacancyCard'
 import { CandidateCard } from './components/CandidateCard'
-import { VacancyFormFields } from './components/VacancyFormFields'
+import { VacancyFormFields, type VacancyFormStep } from './components/VacancyFormFields'
 import {
   APPLICATION_STATUS_LABEL_MESSAGES,
   buildVacancyDto,
@@ -104,6 +104,7 @@ function VacancyDetailPage() {
   // Never auto-links on the detail page — the vacancy already has a live
   // slug; typing in the title field here must not silently rewrite it.
   const [slugAutoLinked, setSlugAutoLinked] = useState(false)
+  const [formStep, setFormStep] = useState<VacancyFormStep>('main')
   // design-review round 1 (PR #422, HIGH-2) — see VacancyTranslationFields'
   // module doc / VacancySheet.tsx's matching comment: forces the translation
   // Tabs to the locale of the first reported error on a failed submit.
@@ -139,6 +140,7 @@ function VacancyDetailPage() {
       setSubmitFieldErrors(result?.fields ?? null)
       if (result?.firstTranslationLocale) {
         setTranslationFocusRequest({ locale: result.firstTranslationLocale, nonce: Date.now() })
+        setFormStep('more')
       }
       toast.error(t`Перевірте поля форми — є помилки`)
       // In the next frame: the errors of this submit are not rendered yet.
@@ -392,6 +394,8 @@ function VacancyDetailPage() {
               </h2>
               <VacancyFormFields
                 form={form}
+                step={formStep}
+                onStepChange={setFormStep}
                 slugAutoLinked={slugAutoLinked}
                 onSlugAutoLinkedChange={setSlugAutoLinked}
                 focusRequest={translationFocusRequest}

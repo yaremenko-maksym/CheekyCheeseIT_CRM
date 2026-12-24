@@ -39,14 +39,14 @@ function renderHarness() {
 }
 
 describe('VacancyTranslationFields — tab status aria-label (CI-MUT, fix-round A)', () => {
-  it('an untranslated locale tab is named "…— не перекладено"', () => {
+  it('an untranslated locale tab is named "…: не перекладено"', () => {
     renderHarness()
     expect(screen.getByTestId('vacancy-translation-tab-uk')).toHaveAccessibleName(
-      'Українська — не перекладено',
+      'Українська: не перекладено',
     )
   })
 
-  it('filling BOTH title and description flips the tab to "…— перекладено"', () => {
+  it('filling BOTH title and description flips the tab to "…: перекладено"', () => {
     renderHarness()
     fireEvent.change(screen.getByTestId('vacancy-translation-uk-title'), {
       target: { value: 'Senior React Developer' },
@@ -55,17 +55,17 @@ describe('VacancyTranslationFields — tab status aria-label (CI-MUT, fix-round 
       target: { value: 'A perfectly adequate description body here.' },
     })
     expect(screen.getByTestId('vacancy-translation-tab-uk')).toHaveAccessibleName(
-      'Українська — перекладено',
+      'Українська: перекладено',
     )
   })
 
-  it('a validation error on the title flips the tab to "…— помилка"', () => {
+  it('a validation error on the title flips the tab to "…: помилка"', () => {
     renderHarness()
     const title = screen.getByTestId('vacancy-translation-uk-title')
     fireEvent.change(title, { target: { value: 'ab' } })
     fireEvent.blur(title)
     expect(screen.getByTestId('vacancy-translation-tab-uk')).toHaveAccessibleName(
-      'Українська — помилка',
+      'Українська: помилка',
     )
   })
 })
