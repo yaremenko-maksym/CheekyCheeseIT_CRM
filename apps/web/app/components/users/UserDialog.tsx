@@ -446,6 +446,7 @@ export function UserDialog(props: UserDialogProps) {
               <IdentitySection
                 form={form}
                 isCreate={isCreate}
+                accountCreated={createdUserId !== null}
                 isEdit={isEdit}
                 editingUser={editingUser}
                 hrOnly={hrOnly}

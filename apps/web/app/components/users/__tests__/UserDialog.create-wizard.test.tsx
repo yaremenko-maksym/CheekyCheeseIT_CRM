@@ -154,7 +154,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }
@@ -538,6 +538,7 @@ describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
+    expect(screen.getByTestId('user-locale-select')).toBeEnabled()
     // Step 1 → advance → POST /users is called once, createdUserId set
     await fillStep1AndAdvance(user)
 
@@ -545,6 +546,9 @@ describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
       () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
       { timeout: 3000 },
     )
+
+    // The language goes only with the first save.
+    expect(screen.getByTestId('user-locale-select')).toBeDisabled()
 
     // Verify POST was called exactly once
     const postCallsAfterFirst = mockPost.mock.calls.filter((c) => !String(c[0]).includes('/ready'))

@@ -132,7 +132,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }

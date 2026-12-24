@@ -34,6 +34,8 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface IdentitySectionProps {
   form: Pick<AnyForm, 'Field'>
   isCreate: boolean
+  /** The create wizard has saved the account: its later saves send no language. */
+  accountCreated?: boolean | undefined
   isEdit: boolean
   editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
   hrOnly: boolean
@@ -58,6 +60,7 @@ interface IdentitySectionProps {
 export function IdentitySection({
   form,
   isCreate,
+  accountCreated,
   isEdit,
   editingUser,
   hrOnly,
@@ -68,6 +71,7 @@ export function IdentitySection({
 }: IdentitySectionProps) {
   const { t, i18n } = useLingui()
   const roleHintId = useId()
+  const localeHintId = useId()
   return (
     <Section title={t`Основне`}>
       <form.Field
@@ -328,14 +332,20 @@ export function IdentitySection({
           {(field) => (
             <Field
               label={t`Мова інтерфейсу`}
-              hint={t`Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.`}
+              hint={
+                accountCreated
+                  ? t`Користувача вже створено — мову він змінює сам у своєму профілі.`
+                  : t`Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.`
+              }
+              hintId={localeHintId}
               required
             >
               <Select
                 value={field.state.value}
                 onValueChange={(v) => field.handleChange(v as Locale)}
+                disabled={accountCreated}
               >
-                <SelectTrigger data-testid="user-locale-select">
+                <SelectTrigger data-testid="user-locale-select" aria-describedby={localeHintId}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

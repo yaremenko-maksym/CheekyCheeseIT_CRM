@@ -399,6 +399,25 @@ describe('useUserDialogMutations', () => {
     })
   })
 
+  // Issue: #1872 QA-LOW-1. A second press before the next render sent the form twice.
+  it.each([
+    ['createMutation', postMock, '/users'],
+    ['createDropMutation', postMock, '/users/drops'],
+    ['wizardUpdateMutation', patchMock, '/users/created-1'],
+    ['markReadyMutation', postMock, '/users/created-1/contract/ready'],
+    ['updateMutation', patchMock, '/users/edit-1'],
+  ] as const)('two fast presses of %s send one request', async (name, mock, url) => {
+    mock.mockResolvedValue({ data: { id: 'new-1' } })
+    const { result } = setup()
+    const press = result.current[name].mutate as (data: unknown) => void
+    act(() => {
+      press({ role: 'JUNIOR' })
+      press({ role: 'JUNIOR' })
+    })
+    await waitFor(() => expect(result.current[name].isSuccess).toBe(true))
+    expect(mock.mock.calls.map((c) => c[0])).toEqual([url])
+  })
+
   describe('explainUserMutationError', () => {
     it('prefers the text of a backend error code, else the fallback', async () => {
       const { result } = setup()

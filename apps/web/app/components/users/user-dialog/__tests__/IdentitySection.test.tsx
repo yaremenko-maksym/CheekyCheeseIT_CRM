@@ -19,6 +19,7 @@ function render(ui: ReactElement) {
 
 interface HarnessProps {
   isCreate?: boolean
+  accountCreated?: boolean
   isEdit?: boolean
   hasEditingUser?: boolean
   hrOnly?: boolean
@@ -31,6 +32,7 @@ interface HarnessProps {
 
 function Harness({
   isCreate = false,
+  accountCreated,
   isEdit = !isCreate,
   hasEditingUser = isEdit,
   hrOnly = false,
@@ -48,6 +50,7 @@ function Harness({
       <IdentitySection
         form={form}
         isCreate={isCreate}
+        accountCreated={accountCreated}
         isEdit={isEdit}
         editingUser={hasEditingUser ? { id: 'u1', role: role as Role } : null}
         hrOnly={hrOnly}
@@ -222,6 +225,25 @@ describe('IdentitySection — fields and validation', () => {
     expect(screen.getByTestId('user-dialog-personal-email')).toBeInTheDocument()
     expect(screen.getByTestId('user-locale-select')).toBeInTheDocument()
     expect(screen.getByText('Мова інтерфейсу')).toBeInTheDocument()
+  })
+
+  // Issue: row of #1872. After "Back" the wizard saves without a language, so a change was lost.
+  it('the language is locked, with the reason, once the account exists', () => {
+    render(<Harness isCreate accountCreated />)
+    const select = screen.getByTestId('user-locale-select')
+    expect(select).toBeDisabled()
+    expect(select).toHaveAccessibleDescription(
+      'Користувача вже створено — мову він змінює сам у своєму профілі.',
+    )
+  })
+
+  it('the language is open before the first save', () => {
+    render(<Harness isCreate accountCreated={false} />)
+    const select = screen.getByTestId('user-locale-select')
+    expect(select).toBeEnabled()
+    expect(select).toHaveAccessibleDescription(
+      'Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.',
+    )
   })
 
   it('locale select offers Українська and English and writes the value', async () => {

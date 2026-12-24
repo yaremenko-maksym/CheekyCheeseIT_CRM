@@ -5504,6 +5504,10 @@ msgstr "Open {0}'s profile"
 msgid "Пошук дії або розділу"
 msgstr "Search for an action or section"
 
+#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
+msgid "Користувача вже створено — мову він змінює сам у своєму профілі."
+msgstr "The user already exists — they change the language in their own profile."
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Цю вакансію не знайдено"
 msgstr "This vacancy was not found"
