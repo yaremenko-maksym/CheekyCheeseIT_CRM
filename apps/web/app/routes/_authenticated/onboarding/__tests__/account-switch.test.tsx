@@ -138,7 +138,14 @@ const preview = (who: Account) =>
     expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`)
   })
 const press = async (checkbox: string, button: string, clicks = 1) => {
-  fireEvent.click(await screen.findByTestId(checkbox))
+  const box = await screen.findByTestId(checkbox)
+  if (checkbox === 'confirm-checkbox') {
+    // the consent waits until the contract has been opened (owner, 2026-12-24)
+    await waitFor(() => expect(screen.getByTestId('open-contract-button')).toBeEnabled())
+    if (!screen.queryByTitle(PREVIEW)) fireEvent.click(screen.getByTestId('open-contract-button'))
+    fireEvent.load(screen.getByTitle(PREVIEW))
+  }
+  fireEvent.click(box)
   await waitFor(() => expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false'))
   const target = screen.getByTestId(button)
   for (let i = 0; i < clicks; i++) fireEvent.click(target)

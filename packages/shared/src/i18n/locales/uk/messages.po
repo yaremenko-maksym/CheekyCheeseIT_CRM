@@ -16856,6 +16856,10 @@ msgstr "Скасовано"
 msgid "Баланс {name} від’ємний ({amount}): менеджер винен компанії. Виплату не заблоковано — перевірте суму."
 msgstr "Баланс {name} від’ємний ({amount}): менеджер винен компанії. Виплату не заблоковано — перевірте суму."
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Спершу відкрийте контракт"
+msgstr "Спершу відкрийте контракт"
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx

@@ -33,6 +33,8 @@ export interface PdfPreviewProps {
   className?: string
   /** data-testid для Playwright E2E. */
   testId?: string
+  /** The document was on the screen, or its link was used where the browser cannot show it. */
+  onSeen?: () => void
 }
 
 export function PdfPreview({
@@ -43,6 +45,7 @@ export function PdfPreview({
   label,
   className,
   testId = 'document-pdf-preview',
+  onSeen,
 }: PdfPreviewProps) {
   const { t } = useLingui()
   // iOS WebKit fires iframe onLoad for blob PDFs but paints nothing → skip the iframe.
@@ -118,6 +121,7 @@ export function PdfPreview({
           onLoad={() => {
             if (timeoutRef.current) clearTimeout(timeoutRef.current)
             setIframeReady(true)
+            onSeen?.()
           }}
           onError={() => {
             if (timeoutRef.current) clearTimeout(timeoutRef.current)
@@ -144,6 +148,7 @@ export function PdfPreview({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid={`${testId}-open`}
+                onClick={onSeen}
               >
                 <ExternalLink className="mr-1.5 h-4 w-4" />
                 <Trans>Відкрити PDF</Trans>
@@ -156,7 +161,13 @@ export function PdfPreview({
             className={isIos ? 'min-h-11 w-full sm:w-auto' : undefined}
             asChild
           >
-            <a href={blobUrl} download={filename} target="_blank" rel="noopener noreferrer">
+            <a
+              href={blobUrl}
+              download={filename}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onSeen}
+            >
               <Download className="mr-1.5 h-4 w-4" />
               <Trans>Завантажити PDF</Trans>
             </a>

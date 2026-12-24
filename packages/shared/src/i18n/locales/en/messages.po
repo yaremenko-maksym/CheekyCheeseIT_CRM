@@ -15258,7 +15258,7 @@ msgstr "Delete application?"
 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Створіть першу версію умов використання."
-msgstr "Create the first version of the terms of use."
+msgstr "Create the first version of the Terms of Service."
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Нову версію умов опубліковано"
@@ -16855,6 +16855,10 @@ msgstr "Cancelled"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Баланс {name} від’ємний ({amount}): менеджер винен компанії. Виплату не заблоковано — перевірте суму."
 msgstr "{name}'s balance is negative ({amount}): the manager owes the company. The payout is not blocked — check the amount."
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Спершу відкрийте контракт"
+msgstr "Open the contract first"
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx

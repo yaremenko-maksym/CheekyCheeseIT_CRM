@@ -14,6 +14,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { readContract } from './fixtures/read-contract'
 
 // ---------------------------------------------------------------------------
 // API base (mirrors fixtures.ts)
@@ -205,6 +206,7 @@ async function completeOnboarding(page: Page) {
   await expect(page.getByTestId('sign-contract-form')).toBeVisible({ timeout: 6000 })
 
   // Check confirm checkbox (no typed-name-input in A3-4 — legalFullName comes from server)
+  await readContract(page)
   await page.getByTestId('confirm-checkbox').check()
 
   // Sign button should now be enabled (blobUrl from PDF mock + checkbox checked)
@@ -421,6 +423,7 @@ test.describe('Onboarding flow', () => {
       })
 
       await page.goto('/onboarding')
+      if (last === 'contract') await readContract(page)
       await page.getByTestId(checkbox).check()
       await expect(page.getByTestId(button)).toBeEnabled({ timeout: 6000 })
       await page.getByTestId(button).click()
@@ -478,6 +481,7 @@ test.describe('Onboarding flow', () => {
     await expect(signBtn).toBeDisabled()
 
     // After checking confirm checkbox → enabled (PDF blob mock resolves immediately)
+    await readContract(page)
     await page.getByTestId('confirm-checkbox').check()
     await expect(signBtn).toBeEnabled({ timeout: 6000 })
 

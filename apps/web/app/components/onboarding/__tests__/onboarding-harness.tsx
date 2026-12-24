@@ -1,5 +1,6 @@
 import { Fragment, type ReactElement } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { expect } from 'vitest'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
 import { installMatchMedia } from '@/components/shell/__tests__/shell-test-utils'
@@ -40,6 +41,17 @@ export function renderStep(step: (user: SessionUser) => ReactElement, user = per
       await new Promise((done) => setTimeout(done))
     })
   return { ...view, client, show }
+}
+
+/** Opens the contract, sees it load, and closes it again: that opens the consent. */
+export async function readContract() {
+  await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+  click('open-contract-button')
+  fireEvent.load(screen.getByTitle(/персонального контракту|personal contract/))
+  fireEvent.keyDown(byId('contract-preview-dialog'), { key: 'Escape' })
+  await waitFor(() =>
+    expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument(),
+  )
 }
 
 export const byId = (id: string) => screen.getByTestId(id)

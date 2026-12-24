@@ -4,6 +4,7 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { readContract } from './fixtures/read-contract'
 import { jsonOk, jsonValid } from './fixtures/route-helpers'
 import {
   CONTRACT_TEXT_HASH_HEADER,
@@ -120,8 +121,23 @@ async function mockOnboarding(page: Page, patch: Partial<Record<string, unknown>
 }
 
 const readyToSign = async (page: Page) => {
+  await readContract(page)
   await page.getByTestId('confirm-checkbox').check()
   await expect(page.getByTestId('sign-button')).toBeEnabled()
+}
+
+/** The contract has to be opened before the consent; the terms stand on the page. */
+const unlockConsent = async (page: Page, checkbox: string) => {
+  const before = await page.getByTestId(checkbox).boundingBox()
+  await expect(page.getByTestId(checkbox)).toBeDisabled()
+  await expect(page.getByTestId('consent-hint')).toBeVisible()
+  await readContract(page)
+  await expect(page.getByTestId(checkbox)).toBeEnabled()
+  // unlocking moves nothing
+  expect(await page.getByTestId(checkbox).boundingBox()).toEqual(before)
+}
+const nothingToUnlock = async (page: Page, checkbox: string) => {
+  await expect(page.getByTestId(checkbox)).toBeEnabled()
 }
 
 for (const [device, width, height] of [
@@ -134,9 +150,9 @@ for (const [device, width, height] of [
     await page.setViewportSize({ width, height })
     const api = await mockOnboarding(page)
     await page.goto('/onboarding')
-    for (const [form, checkbox, button] of [
-      ['sign-contract-form', 'confirm-checkbox', 'sign-button'],
-      ['accept-tos-form', 'accept-tos-checkbox', 'accept-tos-button'],
+    for (const [form, checkbox, button, unlock] of [
+      ['sign-contract-form', 'confirm-checkbox', 'sign-button', unlockConsent],
+      ['accept-tos-form', 'accept-tos-checkbox', 'accept-tos-button', nothingToUnlock],
     ] as const) {
       await expect(page.getByTestId(form)).toBeVisible()
       await expect(page.getByTestId('onboarding-logout')).toHaveCount(1)
@@ -148,6 +164,7 @@ for (const [device, width, height] of [
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         ),
       ).toBe(0)
+      await unlock(page, checkbox)
       await page.getByTestId(checkbox).check()
       await expect(page.getByTestId(button)).toBeEnabled()
       // ticking the box moves nothing

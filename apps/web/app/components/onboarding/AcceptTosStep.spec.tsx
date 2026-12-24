@@ -184,6 +184,20 @@ describe('accepting', () => {
     expect(byId('accept-tos-checkbox')).not.toBeChecked()
   })
 
+  it('a version that arrives during the last look is not the one that was ticked', async () => {
+    const look = later<ReturnType<typeof terms>>()
+    const { client } = open()
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => look.promise
+    click('accept-tos-button')
+    await waitFor(() => expect(asked('/tos/current')).toBe(2))
+    await act(async () => client.setQueryData(['tos-current'], terms(4)))
+    await act(async () => look.resolve(terms(4)))
+    expect(await screen.findByTestId('tos-changed-alert')).toBeInTheDocument()
+    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   it('terms that are gone meanwhile are not accepted', async () => {
     open()
     fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))

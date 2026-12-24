@@ -15,7 +15,12 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { installMatchMedia, setViewport } from '@/components/shell/__tests__/shell-test-utils'
-import { byId, click, FORBIDDEN } from '@/components/onboarding/__tests__/onboarding-harness'
+import {
+  byId,
+  click,
+  FORBIDDEN,
+  readContract,
+} from '@/components/onboarding/__tests__/onboarding-harness'
 import {
   api,
   asked,
@@ -127,6 +132,7 @@ const press = async (checkbox: string, button: string) => {
 }
 const signContract = async () => {
   await screen.findByTestId('sign-contract-form', {}, SLOW)
+  await readContract()
   await press('confirm-checkbox', 'sign-button')
 }
 const acceptTos = async () => {

@@ -40,20 +40,20 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
   const { pending: loading, showSkeleton } = useRoutePending(query.isLoading)
   const tos = query.data
 
-  const write = useStepWrite<void>({
+  const write = useStepWrite({
     userId: user.id,
     step: 'requiresTos',
     // The API accepts whatever version is active and takes no version (API wish in the task notes),
     // so the page looks whether that is still the one on the screen.
-    prepare: async () => {
+    prepare: async (agreed) => {
       const now = await fetchTerms()
-      if (now?.id === tos!.id) return
+      if (now?.id === agreed.tosId) return
       await client.cancelQueries({ queryKey: TOS_CURRENT })
       client.setQueryData(TOS_CURRENT, now)
       throw new NotSent('')
     },
-    send: async () => {
-      await api.post('/tos/accept', { userId: user.id })
+    send: async ({ userId }: { userId: string; tosId: string }) => {
+      await api.post('/tos/accept', { userId })
     },
     onDone: () => toast.success(t`Умови використання прийнято`),
   })
@@ -131,7 +131,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
                   ? undefined
                   : 'accept-tos-consent'
             }
-            onClick={() => void write.press()}
+            onClick={() => void write.press({ userId: user.id, tosId: tos.id })}
           >
             <Trans>Прийняти Умови використання</Trans>
           </StepButton>

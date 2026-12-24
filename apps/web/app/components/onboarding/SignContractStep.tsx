@@ -30,6 +30,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
   const [pdf, setPdf] = useState<{ url: string; textHash: string | undefined } | null>(null)
   const [pdfFailed, setPdfFailed] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [seenPdf, setSeenPdf] = useState<typeof pdf>(null)
   // A new object each time: its identity alone restarts the PDF effect.
   const [pdfRequest, setPdfRequest] = useState({})
 
@@ -62,14 +63,11 @@ export function SignContractStep({ user }: { user: SessionUser }) {
     }
   }, [user, pdfRequest, client])
 
-  const write = useStepWrite<SignedContractDto>({
+  const write = useStepWrite({
     userId: user.id,
     step: 'requiresContract',
-    send: async () => {
-      const res = await api.post<SignedContractDto>('/contracts/sign', {
-        textHash: pdf!.textHash,
-        userId: user.id,
-      })
+    send: async (agreed: { userId: string; textHash: string | undefined }) => {
+      const res = await api.post<SignedContractDto>('/contracts/sign', agreed)
       return res.data
     },
     onDone: (signed) =>
@@ -84,7 +82,8 @@ export function SignContractStep({ user }: { user: SessionUser }) {
     if (textChanged) notice.current!.focus()
   }, [textChanged])
   const sign = async () => {
-    if ((await write.press()) !== 'CONTRACT_TEXT_CHANGED') return
+    const code = await write.press({ userId: user.id, textHash: pdf?.textHash })
+    if (code !== 'CONTRACT_TEXT_CHANGED') return
     setPdfRequest({})
     setPreviewOpen(false)
     // The name of the signer can be what changed.
@@ -94,12 +93,17 @@ export function SignContractStep({ user }: { user: SessionUser }) {
   const name = user.legalFullName?.trim() ?? ''
   const owner = name || user.displayName
   const file = t`Контракт, ${owner}.pdf`
+  // Owner, 2026-12-24: consent only after the contract on the screen was opened. A contract that did not
+  // load cannot be, and a new text or another account is another contract.
+  const locked = pdf === null || seenPdf !== pdf
   const blockedBy = user.impersonating
     ? 'sign-contract-explain-impersonating'
     : name === ''
       ? 'sign-contract-no-name'
-      : pdf === null
-        ? 'sign-contract-document'
+      : locked
+        ? pdf === null
+          ? 'sign-contract-document'
+          : 'sign-contract-consent-hint'
         : confirmed
           ? undefined
           : 'sign-contract-consent'
@@ -213,6 +217,8 @@ export function SignContractStep({ user }: { user: SessionUser }) {
         id="sign-contract-consent"
         testId="confirm-checkbox"
         checked={confirmed}
+        locked={locked}
+        hint={<Trans>Спершу відкрийте контракт</Trans>}
         onChange={setConfirmed}
       >
         <Trans>Умови персонального контракту прочитано, підтверджую</Trans>
@@ -255,10 +261,16 @@ export function SignContractStep({ user }: { user: SessionUser }) {
             label={t`Попередній перегляд персонального контракту`}
             className="h-[70vh]"
             testId="onboarding-contract-pdf"
+            onSeen={() => setSeenPdf(pdf)}
           />
           {pdf ? (
             <Button asChild variant="secondary" className="h-11 self-end lg:pointer-fine:h-9">
-              <a href={pdf.url} download={file} data-testid="contract-download">
+              <a
+                href={pdf.url}
+                download={file}
+                data-testid="contract-download"
+                onClick={() => setSeenPdf(pdf)}
+              >
                 <Download aria-hidden className="mr-2 h-4 w-4" />
                 <Trans>Завантажити PDF</Trans>
               </a>

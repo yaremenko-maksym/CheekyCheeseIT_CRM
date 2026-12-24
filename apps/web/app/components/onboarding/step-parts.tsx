@@ -131,31 +131,64 @@ export function Consent({
   id,
   testId,
   checked,
+  locked = false,
+  hint,
   onChange,
   children,
 }: {
   id: string
   testId: string
   checked: boolean
+  /** It cannot be given yet. The box stays focusable and `hint` says why. */
+  locked?: boolean
+  hint?: ReactNode
   onChange: (checked: boolean) => void
   children: ReactNode
 }) {
   return (
-    <label
-      data-testid={`${testId}-label`}
-      className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring"
+    <div
+      className={cn(
+        'rounded-xl border border-border bg-card transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
+        !locked && 'hover:bg-accent',
+      )}
     >
-      <input
-        type="checkbox"
-        data-testid={testId}
-        className="h-6 w-6 shrink-0 accent-primary outline-none"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span id={id} className="text-sm leading-6">
-        {children}
-      </span>
-    </label>
+      <label
+        data-testid={`${testId}-label`}
+        className={cn(
+          'flex min-h-12 items-start gap-3 p-3',
+          hint && 'pb-1',
+          locked ? 'cursor-not-allowed text-muted-foreground' : 'cursor-pointer',
+        )}
+      >
+        <input
+          type="checkbox"
+          data-testid={testId}
+          className="h-6 w-6 shrink-0 accent-primary outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+          checked={checked}
+          aria-disabled={locked}
+          aria-describedby={locked ? `${id}-hint` : undefined}
+          onChange={(event) => {
+            if (!locked) onChange(event.target.checked)
+          }}
+        />
+        <span id={id} className="text-sm leading-6">
+          {children}
+        </span>
+      </label>
+      {hint ? (
+        // Its line stays when it has nothing to say, so that nothing moves.
+        <p
+          id={`${id}-hint`}
+          data-testid="consent-hint"
+          className={cn(
+            'pr-3 pb-3 pl-12 text-[13px] leading-[18px] text-muted-foreground',
+            !locked && 'invisible',
+          )}
+        >
+          {hint}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

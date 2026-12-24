@@ -12,7 +12,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(
 vi.mock('sonner', () => ({ toast }))
 
 import { SignContractStep } from './SignContractStep'
-import { byId, click, FORBIDDEN, renderStep } from './__tests__/onboarding-harness'
+import { byId, click, FORBIDDEN, renderStep, readContract } from './__tests__/onboarding-harness'
 import {
   api,
   asked,
@@ -28,7 +28,7 @@ import {
 
 const open = (user?: SessionUser) => renderStep((of) => <SignContractStep user={of} />, user)
 const ready = async () => {
-  await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+  await readContract()
   click('confirm-checkbox')
   expect(byId('sign-button')).toHaveAttribute('aria-disabled', 'false')
 }
@@ -43,7 +43,10 @@ beforeEach(async () => {
   resetServer()
   vi.clearAllMocks()
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('what is shown', () => {
   it('the contract of this user, the signer and the consent, without dashes or enum names', async () => {
@@ -64,6 +67,7 @@ describe('what is shown', () => {
     expect(byId('confirm-checkbox-label')).toHaveTextContent(
       /^Умови персонального контракту прочитано, підтверджую$/,
     )
+    expect(byId('consent-hint')).toHaveTextContent('Спершу відкрийте контракт')
     expect(screen.queryAllByRole('alert')).toEqual([])
     expect(container.textContent).not.toMatch(FORBIDDEN)
   })
@@ -78,6 +82,7 @@ describe('what is shown', () => {
     expect(byId('confirm-checkbox-label').textContent).not.toMatch(/[а-яіїєґ]/i)
     expect(container.textContent).not.toMatch(FORBIDDEN)
     expect(byId('sign-button')).toHaveTextContent('Sign the contract')
+    expect(byId('consent-hint')).toHaveTextContent('Open the contract first')
   })
 
   it('opens the contract over the page, with its download', async () => {
@@ -129,7 +134,7 @@ describe('what holds the signature back', () => {
 
   it('the box is not ticked, or ticked off again', async () => {
     open()
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await readContract()
     refused('sign-contract-consent')
     click('confirm-checkbox')
     expect(byId('sign-button')).toHaveAttribute('aria-disabled', 'false')
@@ -210,6 +215,90 @@ describe('what holds the signature back', () => {
       }),
     )
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the consent waits until the contract has been opened (owner, 2026-12-24)', () => {
+  const HINT = 'Спершу відкрийте контракт'
+  const expectLocked = () => {
+    const box = byId('confirm-checkbox')
+    expect(box).toHaveAttribute('aria-disabled', 'true')
+    expect(box).toHaveAccessibleDescription(HINT)
+    expect(byId('consent-hint')).not.toHaveClass('invisible')
+    fireEvent.click(box)
+    expect(box).not.toBeChecked()
+    expect(byId('sign-button')).toHaveAttribute('aria-disabled', 'true')
+  }
+  const expectUnlocked = () => {
+    const box = byId('confirm-checkbox')
+    expect(box).toHaveAttribute('aria-disabled', 'false')
+    expect(box).not.toHaveAttribute('aria-describedby')
+    // its line stays, so nothing moves
+    expect(byId('consent-hint')).toHaveClass('invisible')
+    fireEvent.click(box)
+    expect(box).toBeChecked()
+  }
+  const openPreview = async () => {
+    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    click('open-contract-button')
+  }
+  const frame = () => screen.getByTitle('Попередній перегляд персонального контракту')
+
+  it('is locked at the start, can take the focus and says why', async () => {
+    open()
+    expectLocked()
+    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    expectLocked()
+    byId('confirm-checkbox').focus()
+    expect(byId('confirm-checkbox')).toHaveFocus()
+    expect(byId('sign-button')).toHaveAccessibleDescription(HINT)
+  })
+
+  it('opens once the preview has shown the contract, and stays open when it is closed', async () => {
+    open()
+    await openPreview()
+    expectLocked() // the window is open, the document is not there yet
+    fireEvent.load(frame())
+    fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    expectUnlocked()
+  })
+
+  it('a preview that fails opens nothing, the download of the same document does', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    open()
+    await openPreview()
+    act(() => vi.advanceTimersByTime(3000))
+    vi.useRealTimers()
+    expect(screen.getByText('Браузер заблокував вбудований перегляд PDF')).toBeInTheDocument()
+    expectLocked()
+    click('contract-download')
+    expectUnlocked()
+  })
+
+  it('a contract that did not load opens nothing', async () => {
+    server.pdf = () => Promise.reject(NO_ANSWER)
+    open()
+    await screen.findByTestId('pdf-error')
+    expectLocked()
+  })
+
+  it('another text has to be opened again', async () => {
+    server.write = () => Promise.reject(refusal(409, 'CONTRACT_TEXT_CHANGED'))
+    open()
+    await sign()
+    await waitFor(() => expect(asked('/onboarding/contract/pdf')).toBe(2))
+    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    expectLocked()
+    await readContract()
+    expectUnlocked()
+  })
+
+  it('so does the contract of another account', async () => {
+    const { show } = open()
+    await ready()
+    await show(person({ id: 'u2' }))
+    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    expectLocked()
   })
 })
 
@@ -313,6 +402,27 @@ describe('signing', () => {
     await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
     await waitFor(() => expect(asked('/onboarding/contract/pdf')).toBe(2))
     expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument()
+  })
+
+  it('confirms for the account and the text of the press, whatever the page knows by then', async () => {
+    const answer = later<object>()
+    server.write = () => answer.promise
+    const { client, show } = open()
+    await sign()
+    // the same account with another name: the page loads its contract again meanwhile
+    server.pdf = () => later().promise
+    await show(person({ legalFullName: 'Петренко Іван Іванович' }))
+    server.status = () => Promise.reject(NO_ANSWER)
+    await act(async () => answer.resolve({ contractNumber: 'CHK-1-2026' }))
+    await waitFor(() =>
+      expect(client.getQueryData(['onboarding-status'])).toEqual(
+        status({ requiresContract: false }),
+      ),
+    )
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/contracts/sign', {
+      textHash: 'hash-1',
+      userId: 'u1',
+    })
   })
 
   it.each([

@@ -27,6 +27,7 @@
 
 import { test as base, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { readContract } from './fixtures/read-contract'
 
 // ---------------------------------------------------------------------------
 // Fixture constants (mirrors PR #110 changes)
@@ -641,6 +642,7 @@ test.describe('Sign flow — happy path (regression guard for full wizard)', () 
 
     // A3-4: typed-name-input removed — legalFullName comes from server.
     // Just check the confirm checkbox and sign.
+    await readContract(page)
     await page.getByTestId('confirm-checkbox').check()
 
     await expect(page.getByTestId('sign-button')).toBeEnabled({ timeout: 6000 })
@@ -665,6 +667,7 @@ test.describe('Sign flow — happy path (regression guard for full wizard)', () 
 
     await expect(page.getByTestId('sign-contract-form')).toBeVisible({ timeout: 8000 })
     // A3-4: no typed-name-input — just check confirm checkbox
+    await readContract(page)
     await page.getByTestId('confirm-checkbox').check()
     await expect(page.getByTestId('sign-button')).toBeEnabled({ timeout: 6000 })
     await page.getByTestId('sign-button').click()
@@ -701,6 +704,7 @@ test.describe('Sign flow — happy path (regression guard for full wizard)', () 
     await expect(signBtn).toBeDisabled()
 
     // Check checkbox → enabled (PDF blob mock resolves)
+    await readContract(page)
     await page.getByTestId('confirm-checkbox').check()
     await expect(signBtn).toBeEnabled({ timeout: 6000 })
 

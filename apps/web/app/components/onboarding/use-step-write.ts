@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -25,7 +25,7 @@ export const AUTH_ME = ['auth', 'me']
  * one. Offline nothing is sent, now or later. When no answer comes the page does not send again, it
  * asks the status whether the step is done.
  */
-export function useStepWrite<Result>({
+export function useStepWrite<Agreed extends { userId: string }, Result>({
   userId,
   step,
   prepare,
@@ -36,15 +36,15 @@ export function useStepWrite<Result>({
   userId: string
   step: 'requiresContract' | 'requiresTos'
   /** The last look at the text before it is agreed to; throws `NotSent` when it has changed. */
-  prepare?: () => Promise<void>
-  send: () => Promise<Result>
+  prepare?: (agreed: Agreed) => Promise<void>
+  send: (agreed: Agreed) => Promise<Result>
   /** `null`: the step is done, but the answer to the request was lost. */
   onDone: (result: Result | null) => void
 }) {
   const { t } = useLingui()
   const client = useQueryClient()
-  // Per step: the one before is still busy for as long as its status is read again.
-  const mutationKey = ['onboarding-step', step]
+  /** Clicks faster than a render would each send the form; only a refusal opens it again. */
+  const sent = useRef(false)
   const [unknown, setUnknown] = useState(false)
   const [checking, setChecking] = useState(false)
 
@@ -56,26 +56,26 @@ export function useStepWrite<Result>({
   }
 
   const writing = useMutation({
-    mutationKey,
     // Offline a write fails at once: a parked one would be sent by itself after a reconnect.
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     retry: false,
-    mutationFn: async () => {
+    // What was on the screen at the press, whatever the page shows by now.
+    mutationFn: async (agreed: Agreed) => {
       assertOnline()
       try {
-        await prepare?.()
+        await prepare?.(agreed)
       } catch (error) {
         if (error instanceof NotSent) throw error
         throw new NotSent(t`Не вдалося зв’язатися із сервером, тож нічого не надіслано`)
       }
       assertOnline()
-      return send()
+      return send(agreed)
     },
-    onSuccess: async (result) => {
+    onSuccess: async (result, agreed) => {
       onDone(result)
       // Awaited: the button stays busy until the wizard has moved on.
-      await confirmOnboardingStep(client, userId, { [step]: false })
+      await confirmOnboardingStep(client, agreed.userId, { [step]: false })
     },
   })
 
@@ -105,10 +105,11 @@ export function useStepWrite<Result>({
   }
 
   /** Resolves with the code of a refusal. */
-  const press = async (): Promise<ApiErrorCode | null> => {
-    if (checking || client.isMutating({ mutationKey })) return null
+  const press = async (agreed: Agreed): Promise<ApiErrorCode | null> => {
+    if (sent.current) return null
+    sent.current = true
     try {
-      await writing.mutateAsync()
+      await writing.mutateAsync(agreed)
       return null
     } catch (error) {
       if (error instanceof NotSent) return null
@@ -119,6 +120,8 @@ export function useStepWrite<Result>({
         void client.invalidateQueries({ queryKey: AUTH_ME })
       } else if (hasNoAnswer(error) || code === 'CONTRACT_NOT_READY') await check()
       return code
+    } finally {
+      sent.current = false
     }
   }
 

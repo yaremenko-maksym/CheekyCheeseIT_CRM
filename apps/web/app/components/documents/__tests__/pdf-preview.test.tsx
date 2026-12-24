@@ -172,6 +172,16 @@ describe('PdfPreview on iOS', () => {
     expect(screen.getByTestId('custom-open')).toHaveAttribute('href', 'blob:x')
   })
 
+  it('either link says that the document was seen', () => {
+    const onSeen = vi.fn()
+    renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('link', { name: UK.open }))
+    expect(onSeen).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('link', { name: UK.download }))
+    expect(onSeen).toHaveBeenCalledTimes(2)
+  })
+
   it('both buttons are >= 44px touch targets (lg, min-h-11, full width on mobile)', () => {
     renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, filename: 'a.pdf' })
     for (const name of [UK.open, UK.download]) {
@@ -229,6 +239,24 @@ describe('PdfPreview on desktop (state matrix)', () => {
     expect(screen.queryByText(UK.loading)).toBeNull()
     expect(screen.getByTitle(UK.iframeTitle)).not.toHaveClass('invisible')
     expect(screen.queryByText(UK.blocked)).toBeNull()
+  })
+
+  it('says once shown that the document was seen: not while it loads, not when it fails', () => {
+    const onSeen = vi.fn()
+    renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.load(screen.getByTitle(UK.iframeTitle))
+    expect(onSeen).toHaveBeenCalledTimes(1)
+  })
+
+  it('in the fallback only the download says so', () => {
+    const onSeen = vi.fn()
+    renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
+    act(() => vi.advanceTimersByTime(3000))
+    expect(screen.getByText(UK.blocked)).toBeInTheDocument()
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('link', { name: 'Завантажити PDF' }))
+    expect(onSeen).toHaveBeenCalledTimes(1)
   })
 
   it('F-12: uses custom label prop for iframe title and aria-label when provided', () => {
