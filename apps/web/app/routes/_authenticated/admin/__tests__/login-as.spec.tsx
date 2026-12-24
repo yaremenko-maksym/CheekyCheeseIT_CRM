@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -146,10 +146,12 @@ const ARCHIVED_SENIOR: UserProfileDto = {
 // Helper
 // ---------------------------------------------------------------------------
 
-function renderPage() {
-  const qc = new QueryClient({
+const newClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+
+function renderPage(qc = newClient()) {
   return render(<LoginAsPage />, {
     wrapper: ({ children }) => (
       <I18nTestProvider>
@@ -373,5 +375,110 @@ describe('LoginAsPage — confirm dialog (real render, real useMutation)', () =>
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: user is archived')
     })
+  })
+})
+
+// What the redesign (Task 7.2) must not change: written and green on the page before it.
+describe('LoginAsPage: the way into another account', () => {
+  const press = (id: string) => fireEvent.click(screen.getByTestId(id))
+  const place = () => {
+    const location = { href: '/admin/login-as' }
+    Object.defineProperty(window, 'location', { writable: true, value: location })
+    return location
+  }
+  const opened = async (qc?: QueryClient) => {
+    renderPage(qc)
+    await screen.findByTestId(`login-as-row-${SENIOR_USER.id}`)
+    press(`login-as-btn-${SENIOR_USER.id}`)
+    return screen.findByTestId('login-as-confirm-dialog')
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER, JUNIOR_USER] })
+    vi.mocked(api.post).mockReset()
+    idbDel.mockReset()
+  })
+
+  it.each([null, { id: 'x', role: 'SENIOR' }, { id: 'x', role: 'MANAGER' }])(
+    'shows nothing and asks nothing for anyone but an ADMIN: %o',
+    (user) => {
+      vi.mocked(useAuth).mockReturnValue({ user } as ReturnType<typeof useAuth>)
+      renderPage()
+      expect(screen.queryByTestId('login-as-page')).toBeNull()
+      expect(api.get).not.toHaveBeenCalled()
+    },
+  )
+
+  it("the viewer's own row cannot be pressed", async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [{ ...SENIOR_USER, id: ADMIN_USER.id }] })
+    renderPage()
+    const own = await screen.findByTestId(`login-as-btn-${ADMIN_USER.id}`)
+    expect(own).toBeDisabled()
+    fireEvent.click(own)
+    expect(screen.queryByTestId('login-as-confirm-dialog')).toBeNull()
+  })
+
+  it('nothing is sent before the question is answered, and Escape answers no', async () => {
+    const user = userEvent.setup()
+    await opened()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByTestId('login-as-confirm-dialog')).toBeNull())
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('while the request runs the question can be neither closed nor sent again', async () => {
+    vi.mocked(api.post).mockImplementation(() => new Promise(() => {}))
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    const question = await opened()
+    press('login-as-confirm-ok')
+    await waitFor(() => expect(screen.getByTestId('login-as-confirm-cancel')).toBeDisabled())
+    await user.keyboard('{Escape}')
+    await user.click(document.body)
+    press('login-as-confirm-cancel')
+    press('login-as-confirm-ok')
+    expect(question).toBeInTheDocument()
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('on success: the queries go, then the stored copy, and only then the app is loaded again', async () => {
+    const location = place()
+    const steps: string[] = []
+    const qc = newClient()
+    const clear = qc.clear.bind(qc)
+    vi.spyOn(qc, 'clear').mockImplementation(() => {
+      steps.push('clear')
+      clear()
+    })
+    idbDel.mockImplementation(async () => {
+      steps.push(`delete at ${location.href}`)
+    })
+    vi.mocked(api.post).mockResolvedValue({ data: {} })
+    await opened(qc)
+    press('login-as-confirm-ok')
+    await waitFor(() => expect(location.href).toBe('/'))
+    expect(steps[0]).toBe('clear')
+    expect(steps[1]).toBe('delete at /admin/login-as')
+  })
+
+  it('a refusal closes the question, keeps the data and the page, and the next try is free', async () => {
+    const location = place()
+    const qc = newClient()
+    const clear = vi.spyOn(qc, 'clear')
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('ні'))
+    await opened(qc)
+    press('login-as-confirm-ok')
+    await waitFor(() => expect(screen.queryByTestId('login-as-confirm-dialog')).toBeNull())
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: ні')
+    expect(clear).not.toHaveBeenCalled()
+    expect(idbDel).not.toHaveBeenCalled()
+    expect(location.href).toBe('/admin/login-as')
+
+    vi.mocked(api.post).mockImplementation(() => new Promise(() => {}))
+    press(`login-as-btn-${JUNIOR_USER.id}`)
+    await screen.findByTestId('login-as-confirm-dialog')
+    press('login-as-confirm-ok')
+    await waitFor(() =>
+      expect(api.post).toHaveBeenLastCalledWith('/auth/impersonate', { userId: JUNIOR_USER.id }),
+    )
   })
 })
