@@ -450,6 +450,8 @@ export function completenessProblem(pr, entries) {
 // is not a statement either.
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+// The line splits (`firstLine`, `stripNonProse`, `proseLines`) treat CR, LF and CRLF alike.
+const LINE_END = /\r\n|\r|\n/
 
 export function stripNonProse(text) {
   const noComments = String(text ?? '')
@@ -457,7 +459,7 @@ export function stripNonProse(text) {
     .replace(/<!--[\s\S]*$/, '')
   const out = []
   let fence = null // the opening run (e.g. "```" or "~~~~") while inside a fenced block
-  for (const line of noComments.split(/\r?\n/)) {
+  for (const line of noComments.split(LINE_END)) {
     const m = FENCE_RE.exec(line)
     if (fence) {
       if (
@@ -527,7 +529,7 @@ export const MARKERS = Object.freeze({
  */
 export function proseLines(text) {
   const out = []
-  for (const raw of stripNonProse(text).split(/\r?\n/)) {
+  for (const raw of stripNonProse(text).split(LINE_END)) {
     if (/^\s*>/.test(raw)) continue
     out.push(raw.replace(/^[\s#*_`-]+/, '').replace(/[*_`]+/g, ''))
   }
@@ -1029,10 +1031,23 @@ export const STEPS = Object.freeze([
   },
 ])
 
-const firstLine = (m) =>
+// A commit subject: the text up to its first line end (CR, LF or CRLF), cut to 72 characters. The
+// other PR texts the gate quotes come from line regexes that already stop at a CR.
+export const firstLine = (m) =>
   String(m ?? '')
-    .split('\n')[0]
+    .split(LINE_END)[0]
     .slice(0, 72)
+
+// Workflow-command escaping, as the Actions toolkit does it (`@actions/core` `escapeData` and
+// `escapeProperty`).
+export const escapeData = (s) =>
+  String(s ?? '')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A')
+export const escapeProperty = (s) => escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C')
+const command = (kind, title, message) =>
+  `::${kind} title=${escapeProperty(title)}::${escapeData(message)}`
 
 /** Commits are in PR order (oldest first). Merge commits and `wip` commits are not final work. */
 export function lastWorkCommit(commits) {
@@ -1198,8 +1213,44 @@ function validate(pr) {
     p.push('files is empty — the changed-file fetch returned nothing')
   if (Array.isArray(pr.commits) && pr.commits.length === 0)
     p.push('commits is empty — the commit fetch returned nothing')
+  // File names reach the log and the summary: a name holding a control character, DEL, U+2028 or
+  // U+2029 is refused (exit 2), and the refusal quotes it with every such character escaped.
+  const names = (where, list) =>
+    list.forEach(([key, name]) => {
+      if (typeof name === 'string' && UNSAFE_NAME.test(name))
+        p.push(`${where}.${key} holds a control or line-separator character: ${quoteName(name)}`)
+    })
+  if (Array.isArray(pr.files))
+    pr.files.forEach((f, i) =>
+      names(
+        `files[${i}]`,
+        typeof f === 'string'
+          ? [['filename', f]]
+          : [
+              ['filename', f?.filename],
+              ['previous_filename', f?.previous_filename],
+            ],
+      ),
+    )
+  if (Array.isArray(pr.compares))
+    pr.compares.forEach((c, i) => {
+      for (const key of ['paths', 'ownedAt'])
+        if (Array.isArray(c?.[key]))
+          names(
+            `compares[${i}]`,
+            c[key].map((n) => [key, n]),
+          )
+    })
   return p
 }
+
+const UNSAFE_NAME = /[\u0000-\u001f\u007f\u2028\u2029]/
+// JSON.stringify escapes C0 but leaves DEL, U+2028 and U+2029 as they are; those are escaped here.
+export const quoteName = (s) =>
+  JSON.stringify(String(s)).replace(
+    /[\u007f\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 
 // ---------------------------------------------------------------------------------------------
 // CLI
@@ -1273,7 +1324,10 @@ function main(argv) {
       const shas = comparePlan(JSON.parse(readFileSync(input, 'utf8')))
       if (shas.length) process.stdout.write(shas.join('\n') + '\n')
     } catch (e) {
-      console.log(`::error title=Flow Gate::could not plan the drift measurements — ${e.message}`)
+      // stderr: the workflow sends stdout to the plan file, and the runner reads commands from both.
+      console.error(
+        command('error', 'Flow Gate', `could not plan the drift measurements — ${e.message}`),
+      )
       return 2
     }
     return 0
@@ -1282,16 +1336,16 @@ function main(argv) {
     pr = JSON.parse(readFileSync(input, 'utf8'))
     result = evaluate(pr)
   } catch (e) {
-    console.log(`::error title=Flow Gate::could not evaluate — ${e.message}`)
+    console.log(command('error', 'Flow Gate', `could not evaluate — ${e.message}`))
     return 2
   }
   const text = render(result, pr)
   process.stdout.write(text)
   const summary = arg('--summary')
   if (summary) appendFileSync(summary, text)
-  for (const f of result.failures) console.log(`::error title=Flow Gate::${f}`)
+  for (const f of result.failures) console.log(command('error', 'Flow Gate', f))
   for (const s of result.skips)
-    console.log(`::notice title=Flow Gate skip::${s.step} — ${s.reason}`)
+    console.log(command('notice', 'Flow Gate skip', `${s.step} — ${s.reason}`))
   return result.pass ? 0 : 1
 }
 
