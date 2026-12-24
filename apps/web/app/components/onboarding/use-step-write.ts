@@ -81,7 +81,7 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
         await prepare?.(agreed)
       } catch (error) {
         if (error instanceof NotSent) throw error
-        throw new NotSent(t`Не вдалося зв’язатися із сервером, тож нічого не надіслано`)
+        throw new NotSent(t`Не вдалося перевірити стан, тож нічого не надіслано`)
       }
       assertOnline()
       return send(agreed)
