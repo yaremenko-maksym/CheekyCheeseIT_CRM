@@ -26,7 +26,7 @@ d = os.environ["FAKE_DIR"]
 with open(os.path.join(d, "calls.log"), "a", encoding="utf-8") as log:
     log.write(" ".join(sys.argv[1:]) + "\n")
 path = sys.argv[2] if sys.argv[1:2] == ["api"] else ""
-m = re.search(r"check-runs/(\d+)/annotations$", path)
+m = re.search(r"check-runs/(\d+)/annotations(\?|$)", path)
 name, fail = ("ann-%s.json" % m.group(1), "fail-ann-" + m.group(1)) if m else ("jobs.json", "fail-jobs")
 if os.path.exists(os.path.join(d, fail)):
     sys.stderr.write("HTTP 403: Resource not accessible by integration\n")
@@ -110,6 +110,25 @@ assert_green "failure with a timed-out job -> both named" \
 new_case run-timed-out "[$(job 5 'Post-deploy smoke' timed_out)]"
 assert_green "run conclusion timed_out -> failure, the job named" \
   --contains "result=failure" --contains "failed_legs=Post-deploy smoke (timed out)" -- decide timed_out
+new_case superseded-and-failed "[$(job 4 'Deploy Stack on VPS' failure),$(job 5 'Post-deploy smoke' cancelled)]"
+ann 5 "$SUPERSEDED"
+assert_green "a superseded run with a really failed job -> failure, the job named" \
+  --contains "result=failure" --contains "failed_legs=Deploy Stack on VPS" -- decide cancelled
+assert_green "annotations are read with per_page=100" --contains "check-runs/5/annotations?per_page=100" -- \
+  cat "$CASE/calls.log"
+new_case zero-jobs "[]"
+assert_green "cancelled with zero jobs -> failure (supersession unproven)" \
+  --contains "result=failure" --contains "not superseded by a newer run" -- decide cancelled
+new_case ann-not-object "$ALL_CANCELLED"
+ann 1 '["Canceling since a higher priority waiting request for deploy-production exists"]'
+assert_green "an annotation that is not a JSON object -> failure, read as unreadable" \
+  --contains "result=failure" --contains "failed_legs=deploy" --contains "::warning::" \
+  --not-contains "Traceback" -- decide cancelled
+new_case crlf-name "[$(job 4 'Deploy\r\nStack' failure)]"
+assert_green "CR and LF in a job name do not split the output line" \
+  --contains "failed_legs=Deploy  Stack" -- decide failure
+assert_green "the output file holds exactly two lines" --contains "lines=2" -- \
+  bash -c "echo lines=\$(wc -l <'$CASE/out.txt')"
 
 # ── refusals ──────────────────────────────────────────────────────────────────
 new_case unknown "[]"

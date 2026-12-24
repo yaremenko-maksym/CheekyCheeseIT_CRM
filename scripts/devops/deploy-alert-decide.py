@@ -14,12 +14,12 @@ reasons, and only one of them is safe to ignore:
 Verdict (written to $GITHUB_OUTPUT when set, always printed):
 
   result=success  the run succeeded (closes an open alert)
-  result=failure  the run failed or timed out, a job timed out, or the run was
+  result=failure  the run failed or timed out, a job failed or timed out, or the run was
                   cancelled for a reason this script cannot prove is supersession
                   (a manual cancel, an unreadable job list or annotation): in doubt
                   it alerts
   result=skip     cancelled, and the annotation proves supersession on GROUP, and
-                  no job timed out
+                  no job failed or timed out
   failed_legs     the failed jobs, and each timed-out job as "<name> (timed out)"
 
 Env: RUN_CONCLUSION, RUN_ID, REPO, GROUP (the Deploy concurrency group),
@@ -53,10 +53,10 @@ def read_jobs(repo, run_id):
         for j in jobs:
             msgs = []
             if j.get("conclusion") in UNHAPPY:
-                msgs = [a.get("message") or "" for a in gh_api(f"repos/{repo}/check-runs/{j['id']}/annotations")]
+                msgs = [a.get("message") or "" for a in gh_api(f"repos/{repo}/check-runs/{j['id']}/annotations?per_page=100")]
             out.append((j.get("name") or "?", j.get("conclusion"), msgs))
         return out
-    except (RuntimeError, ValueError, KeyError, TypeError) as e:
+    except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:  # AttributeError: an item is not an object
         return str(e)
 
 
@@ -69,7 +69,7 @@ def decide(conclusion, group, jobs):
     timed = [n for n, c, m in jobs if c == "timed_out" or any(TIMEOUT_MARK in x for x in m)]
     failed = [n for n, c, m in jobs if c == "failure" and n not in timed]
     legs = ", ".join(failed + [f"{n} (timed out)" for n in timed])
-    if conclusion in ("failure", "timed_out") or timed:
+    if conclusion in ("failure", "timed_out") or timed or failed:  # a failed job alerts even in a superseded run
         return "failure", legs or "deploy", f"Deploy {conclusion}: {legs or 'no failed job named'}"
     mark = SUPERSEDED.format(group)
     if any(x.startswith(mark) for _, _, m in jobs for x in m):
@@ -90,6 +90,7 @@ def main():
         return 2
     jobs = [] if conclusion == "success" else read_jobs(env["REPO"], env["RUN_ID"])
     result, legs, reason = decide(conclusion, env["GROUP"], jobs)
+    legs = legs.replace("\r", " ").replace("\n", " ")  # one GITHUB_OUTPUT line per key
     if isinstance(jobs, str):
         print(f"::warning::deploy-alert-decide: {jobs}")
     print(f"deploy-alert-decide: result={result} legs={legs or '-'}: {reason}")

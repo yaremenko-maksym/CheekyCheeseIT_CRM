@@ -378,6 +378,8 @@ want = {
 for key, value in want.items():
     if step.get(key) != value:
         errors.append(f"env {key} must be {value}, found {step.get(key)!r}")
+if "GITHUB_ACTIONS" in step:
+    errors.append("the step env must not set GITHUB_ACTIONS: the check reads the runner's own value")
 job_perms = [l.strip() for l in lines[:start] if re.match(r"^      [a-z-]+: (read|write)", l)]
 if "actions: read" not in job_perms:
     errors.append("the job needs `actions: read` to read the scheduled runs")
@@ -418,6 +420,8 @@ PY
 assert_red "host check: READ_TOKEN and GH_TOKEN swapped" \
   --contains "env READ_TOKEN must be" --contains "env GH_TOKEN must be" \
   -- python3 "$WS/host-check.py" "$WS/host-swap.yml"
+assert_red "host check: a GITHUB_ACTIONS key in the step env" --contains "must not set GITHUB_ACTIONS" \
+  -- python3 "$WS/host-check.py" "$(mutate ghactions '/- name: Scheduled workflow health/,/run: python3/{s/^\(          READ_TOKEN: .*\)$/\1\n          GITHUB_ACTIONS: ""/;}')"
 
 # ── the issue label is declared in labels.yml ────────────────────────────────
 # labels-sync.yml deletes undeclared labels: an undeclared one would vanish from
