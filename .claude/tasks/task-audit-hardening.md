@@ -316,6 +316,38 @@ Before either variable is set: runners of the trusted pool are single-use; a job
 artifact a trusted job consumes is trusted too, or the trusted job uses its own cache scope; the
 trusted jobs that check out a pull request are reviewed one by one.
 
+### M2. The merge automation holds the required-checks rule by itself; deploys use no GitHub Environment
+
+Preparation for M1's runner change. Behaviour on GitHub today stays the same.
+
+1. `.github/required-checks.json` lists the required check names, today exactly `Typecheck · Lint · Unit Tests`,
+   `E2E Tests`, `Integration Tests (Postgres)`, `Mutation Gate`, `Flow Gate`. `auto-merge-on-label.yml` and
+   `owner-verdict-merge.yml` read it from their checkout of `main`, never from the pull request, through one
+   script, `scripts/devops/resolve-required-checks.sh`.
+2. While the branch protection API answers, its required list must equal the file as sets; a difference stops
+   the merge and names both lists. When the API answers that branch protection is not available on the plan
+   (HTTP 403 with that exact message), the file alone is used and the log says so. Any other failure (a failed
+   call, an unreadable answer, an empty list, a missing, empty or malformed file, a blank or duplicate name)
+   stops the merge. Each rule has a red case with a fake `gh`.
+3. Both workflows wait on the check runs of the exact head SHA they judge, with
+   `scripts/devops/wait-required-checks.sh`: every listed check exists there, was produced by the GitHub
+   Actions app (id 15368), and its newest run is completed with `success`, `skipped` or `neutral`. Both merge
+   calls carry that SHA (`--match-head-commit`), so a push during the wait is not merged. No `--admin`. The
+   PR-level waiter `check-required-checks-complete.sh`, which followed the PR's current head, is removed.
+4. `scripts/devops/check-required-checks-file.py` and its test fail when a listed name matches no job `name:`
+   of a workflow that runs on `pull_request` or `pull_request_target`, when either merge workflow does not run
+   the shared scripts or does not pin its merge to the head SHA, when either holds its own list, and when the
+   owner-verdict sparse checkout leaves the file out. Each rule has a red case; the test runs on the real
+   repository in `guard_tests`.
+5. No job uses `environment:` (removed from `deploy.yml`, `deploy-signal-plus.yml`, `host-key-pin-canary.yml`,
+   `salary-month-shift.yml`). `check-runner-variable.py` fails on a job `environment:` key, plain, quoted or
+   spaced, with red cases.
+6. Artifact retention: PR mutation reports 2 days, nightly mutation reports 7, Playwright reports 3. Every job
+   that builds an image with `docker/build-push-action` sets `DOCKER_BUILD_RECORD_UPLOAD: false`, as `ci.yml`
+   already does.
+
+Not in this PR: runner labels, repository settings, `ci.yml` job structure, load cuts.
+
 ## Assumptions
 
 - A1 (J6): the gate knows a security review by its `Security Review:` line and ignores only the positive
@@ -464,3 +496,28 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (H2): the SQL lint is an allow-list (allowed statement lines, a fixed list of function names, computed proof lines), not a keyword deny-list.
 - A1 (H2): the `finance-invariants-red` label is added to `.github/labels.yml` (outside `.github/workflows/**`), because the label sync deletes any label the file does not list.
 - A1 (H2): the session is read-only twice: the file's own `BEGIN TRANSACTION READ ONLY` and `default_transaction_read_only=on` passed to psql. It also runs as the built-in role `pg_read_all_data` (set through `PGOPTIONS`, proven by a `ROLE=` line); no new database role is created on production. `row_security=off` is passed with the role, so a table under row-level security ends the run as `not_run`.
+- A1 (M2): the plan answer is recognised by three facts together: `gh api` fails, its body has `"status":"403"`
+  and the message `Upgrade to GitHub Pro or make this repository public to enable this feature.`, and its
+  stderr ends with `(HTTP 403)`. GitHub's REST reference does not print that message; the plan rule is in
+  "About protected branches" (protected branches need GitHub Pro, Team or Enterprise on a private
+  repository), and the message is the one GitHub returns on that plan, as quoted in
+  github.com/GitHubSecurityLab/gh-secure/issues/22. The body and stderr shape were checked with this `gh`
+  (2.103.3) on a 404 answer. A 401, another 403, or a 404 stops the merge as before.
+- A1 (M2): `skipped` and `neutral` satisfy a listed check, as branch protection treats them: GitHub's "About
+  protected branches" says required status checks must have a successful, skipped or neutral status.
+  `owner-verdict-merge.yml` already used this rule; `auto-merge-on-label.yml` used it through `gh pr checks`
+  buckets (`pass` or `skipping`), so its behaviour does not change.
+- A1 (M2): `auto-merge-on-label.yml` judges the head SHA of the `labeled` event. A push after the label is
+  waited on no longer: its merge is refused by `--match-head-commit`, and the label is re-applied, as for any
+  other refused merge. Before, the wait followed the PR's current head.
+- A1 (M2): `owner-verdict-wait-checks.sh` becomes `wait-required-checks.sh` (both workflows run it); its tests
+  stay in `test-check-owner-approval.sh`, plus a newest-run case and a skipped / neutral case.
+- A1 (M2): the list is read from the file in the checkout of `main`, so a PR that changes the file is judged by
+  the list already on `main`, and its own change applies from the next merge on.
+- A1 (M2): only `DOCKER_BUILD_RECORD_UPLOAD` is turned off. `DOCKER_BUILD_SUMMARY` stays on in the deploy
+  workflows: it writes the step summary, not an artifact, and `ci.yml` turns it off for a reason of its own
+  (it builds pull request code).
+- A1 (M2): `retention-days` of the ATS failure upload (14), the night summary (14) and Lighthouse (7) are not
+  changed: they are small, and `telemetry-digest.yml` reads night summaries up to 14 days old.
+- A1 (M2): no runbook promises the old artifact periods (English and Russian searched); the nightly tally
+  downloads its reports in the same run.
