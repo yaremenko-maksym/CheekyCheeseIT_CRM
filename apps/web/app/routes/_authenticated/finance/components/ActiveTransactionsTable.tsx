@@ -1,11 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { BadgeCheck, HandCoins } from 'lucide-react'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
 
 import { RowSkeleton } from '@/components/ui/skeletons'
+import { useLocale } from '@/lib/i18n'
 import { HOME_BOX } from '@/routes/_authenticated/routing/components/HomeSection'
 import { MoneyRow, type MoneyRowAction } from '@/routes/_authenticated/routing/components/MoneyRow'
+import { formatTxOrCreated } from '../utils/tx-date'
 import { withLocalizedCompanyLabels } from './counterparty-label'
 
 /**
@@ -62,6 +64,16 @@ type ActiveTransactionsTableProps = {
 const LINK_CLASS =
   'rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
+/** A person by name, linked to the profile when there is an account. */
+function Person({ id, name }: { id: string | null; name: string }) {
+  if (!id) return name
+  return (
+    <Link to="/profile/$userId" params={{ userId: id }} className={LINK_CLASS}>
+      {name}
+    </Link>
+  )
+}
+
 /** «Активні транзакції» of the ADMIN home: who the money goes to, what it is, the one action. */
 export function ActiveTransactionsTable({
   transactions,
@@ -71,6 +83,7 @@ export function ActiveTransactionsTable({
   onPaySalary,
 }: ActiveTransactionsTableProps) {
   const { t } = useLingui()
+  const locale = useLocale()
 
   if (loading)
     return (
@@ -132,15 +145,7 @@ export function ActiveTransactionsTable({
             key={tx.id}
             tx={tx}
             name={name}
-            title={
-              person && personId ? (
-                <Link to="/profile/$userId" params={{ userId: personId }} className={LINK_CLASS}>
-                  {name}
-                </Link>
-              ) : (
-                name
-              )
-            }
+            title={<Person id={person ? personId : null} name={name} />}
             project={
               tx.projectId &&
               tx.projectName && (
@@ -153,7 +158,18 @@ export function ActiveTransactionsTable({
                 </Link>
               )
             }
-            date={row.txDate}
+            // The business day, as on the finance page.
+            date={formatTxOrCreated(row.txDate, row.txDate, locale)}
+            note={
+              tx.receiverName &&
+              tx.senderName && (
+                <span className="basis-full" data-testid={`tx-payer-${tx.id}`}>
+                  <Trans>
+                    Платник: <Person id={tx.senderId} name={tx.senderName} />
+                  </Trans>
+                </span>
+              )
+            }
             action={actionOf(tx)}
             testId={`tx-row-${tx.id}`}
             statusTestId={`tx-status-badge-${tx.status.toLowerCase()}`}

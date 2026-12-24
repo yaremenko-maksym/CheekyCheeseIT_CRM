@@ -21,7 +21,7 @@ const row = (over: Partial<TransactionDto> = {}, withAction = true) =>
         title="Ігор Сидоренко"
         name="Ігор Сидоренко"
         project="Альфа"
-        date="2026-06-01T00:00:00.000Z"
+        date="01.06.26"
         action={withAction ? { label: 'Оплатити', icon: Wallet, testId: 'pay', run } : undefined}
         testId="row"
         statusTestId="status"

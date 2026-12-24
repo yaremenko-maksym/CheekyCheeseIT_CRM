@@ -711,7 +711,6 @@ msgstr "Senior’s share at the team level"
 msgid "Запуски"
 msgstr "Runs"
 
-#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
 #: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
 msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
 msgstr "The server did not respond. Nothing changed. Try again."
@@ -2374,10 +2373,6 @@ msgstr "Loading the image"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Локація (необов’язково)"
 msgstr "Location (optional)"
-
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховано доходів"
-msgstr "Income counted"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -5490,6 +5485,10 @@ msgstr "The invoice for this row is already signed by the counterparty — the e
 msgid "cascadeWarning.SOURCE_SIGNED_INVOICE"
 msgstr "This row already has an invoice signed by the counterparty — the amount edit won't show in the signed document"
 
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+msgid "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту."
+msgstr "Could not check whether a project is waiting for your decision."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Рахунок не перевипущено — збережіть транзакцію ще раз"
 msgstr "The invoice wasn't reissued — save the transaction again"
@@ -7010,6 +7009,10 @@ msgstr "The receipt is stored at an external link — it will open in a new tab"
 msgid "Супровідний лист не пройшов перевірку фактів."
 msgstr "The cover letter failed the fact check."
 
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Проєкти з доходом"
+msgstr "Projects with income"
+
 #: apps/web/app/routes/_authenticated/routing/components/AdminDashboard.tsx
 msgid "Співбесід"
 msgstr "Interviews"
@@ -7088,10 +7091,6 @@ msgstr "Contract signing"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Створіть підключення та одразу задайте signing secret. Після збереження його не можна переглянути."
 msgstr "Create a connection and set a signing secret right away. You can't view it after saving."
-
-#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
-msgid "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку."
-msgstr "Could not check whether a project decision is waiting for you. Refresh the page."
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Сітка"
@@ -7429,10 +7428,6 @@ msgstr "Add personal email"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Нарахування"
 msgstr "Accrual"
-
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "{count, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
-msgstr "{count, plural, one {income entry} other {income entries}}"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Вакансію не вдалося перевірити"
@@ -9000,6 +8995,10 @@ msgstr "Used up, collection is stopped."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Sections that did not fit on the rail."
 
+#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+msgid "Немає з’єднання. Нічого не надіслано."
+msgstr "No connection. Nothing was sent."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 msgid "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
 msgstr "You have no active project to record an expense on. This form takes expenses only for active projects you manage."
@@ -9067,6 +9066,10 @@ msgstr "Hash used"
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Умови використання"
 msgstr "Terms of Service"
+
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
+msgid "Помилка сервера або з’єднання. Нічого не змінено. Спробуйте ще раз."
+msgstr "Server or connection error. Nothing was changed. Try again."
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Публічне посилання для верифікації"
@@ -9196,10 +9199,6 @@ msgstr "Could not load the company details."
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "текст виходить за поле"
 msgstr "text runs past the margin"
-
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "проти попер. місяця"
-msgstr "vs prev. month"
 
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "Пошук за ім’ям або email…"
@@ -9686,6 +9685,10 @@ msgstr "It looks like the file has no text layer (a scan or an image). Paste the
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
 msgstr "Profile avatar"
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "{count, plural, one {проєкт} few {проєкти} many {проєктів} other {проєкту}}"
+msgstr "{count, plural, one {project} other {projects}}"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "не перекладено"
@@ -11405,6 +11408,10 @@ msgstr "FOP"
 msgid "Вакансія"
 msgstr "Vacancy"
 
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+msgid "Пропозицію щодо проєкту «{projectName}» замінено новою. Форму відхилення закрито."
+msgstr "The proposal for “{projectName}” was replaced by a new one. The rejection form is closed."
+
 #: apps/web/app/components/ui/image-upload-field.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 msgid "Не вдалося завантажити файл"
@@ -11737,6 +11744,10 @@ msgstr "Target role"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "остання сторінка майже порожня"
 msgstr "the last page is almost empty"
+
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "проти {comparedMonth}"
+msgstr "vs. {comparedMonth}"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -14662,10 +14673,6 @@ msgstr "Can’t delete: a receipt is deleted together with its transaction"
 msgid "Розширена інформація доступна в таблиці доходів нижче"
 msgstr "Full detail is available in the income table below"
 
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць."
-msgstr "An income entry counts once it is “Validated” or “Paid” for the current month."
-
 #: apps/web/app/routes/_authenticated/finance/components/Pagination.tsx
 msgid "Перша сторінка"
 msgstr "First page"
@@ -15855,6 +15862,10 @@ msgstr "All amounts in USD."
 msgid "PDF не пройшов перевірку читабельності для ATS."
 msgstr "The PDF failed the ATS readability check."
 
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Рахуються проєкти кожного отримувача, де за поточний місяць є підтверджений або оплачений дохід, також у заявці на виплату."
+msgstr "Counts each receiver’s projects with a validated or paid income this month, also one in a payout request."
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на добу"
 msgstr "Today's account limit"
@@ -15872,6 +15883,10 @@ msgstr "Today's account limit"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Сеньйор"
 msgstr "Senior"
+
+#: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
+msgid "Платник: <0/>"
+msgstr "Payer: <0/>"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "РНОКПП (10 цифр)"

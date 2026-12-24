@@ -22,6 +22,7 @@ import { getAxiosStatus, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import {
   isAlreadyRespondedError,
   isUnansweredError,
+  OfflineDecisionError,
   useApproveProjectDraft,
   useRejectProjectDraft,
 } from '@/hooks/use-project-approvals'
@@ -40,6 +41,8 @@ export interface ProjectApprovalActionsProps {
    * list anyway).
    */
   onActed?: () => void
+  /** The reject form opened or closed: the caller may have to tell why it vanished. */
+  onRejectOpenChange?: (open: boolean) => void
   className?: string
   /**
    * COPY-M-14 (PR #646 fix-round 6, MED — copy review). The visible label
@@ -98,9 +101,12 @@ export interface ProjectApprovalActionsProps {
  */
 const UNANSWERED: MessageDescriptor = msg`Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.`
 
+const NOTHING_SENT: MessageDescriptor = msg`Немає з’єднання. Нічого не надіслано.`
+
 const CONFIRMATION_UNAVAILABLE: MessageDescriptor = msg`Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку.`
 
 function friendlyErrorMessage(err: unknown): string {
+  if (err instanceof OfflineDecisionError) return i18n._(NOTHING_SENT)
   if (getAxiosStatus(err) === 404) {
     return i18n._(CONFIRMATION_UNAVAILABLE)
   }
@@ -111,6 +117,7 @@ export function ProjectApprovalActions({
   projectId,
   companyName,
   onActed,
+  onRejectOpenChange,
   className,
   compact,
   wide,
@@ -118,7 +125,11 @@ export function ProjectApprovalActions({
   const { t } = useLingui()
   const approve = useApproveProjectDraft()
   const reject = useRejectProjectDraft()
-  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectOpen, setRejectOpenState] = useState(false)
+  const setRejectOpen = (open: boolean) => {
+    setRejectOpenState(open)
+    onRejectOpenChange?.(open)
+  }
   const [reason, setReason] = useState('')
   // COPY-M-14: single source for BOTH the accessible name (aria-label) and
   // the native hover/inspection tooltip (title) — the whole point of the

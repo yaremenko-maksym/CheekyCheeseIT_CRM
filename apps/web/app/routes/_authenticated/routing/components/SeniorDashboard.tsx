@@ -12,7 +12,7 @@ import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { hasFailed } from '@/routes/_authenticated/stats/components/StatsStates'
 import { EarningsStatsBlock } from './EarningsStatsBlock'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale } from './HomeStates'
+import { HomeError, HomePage, HomeStale, isFirstLoad } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -31,47 +31,52 @@ export function SeniorDashboard() {
 
   // One skeleton until every block knows its size: the first two blocks may be absent, and a late one
   // would push the figures down.
-  const loading = summaryQuery.isLoading || pendingItems.isLoading || work.query.isLoading
+  const loading = [summaryQuery, pendingItems, work.query].some(isFirstLoad)
   const { showSkeleton } = useRoutePending(loading)
   const failed = hasFailed(summaryQuery)
   const retry = () => {
     void summaryQuery.refetch()
     if (pendingItems.isError) pendingItems.refetch()
+    if (work.query.isError) void work.query.refetch()
   }
-  const busy = summaryQuery.isFetching || pendingItems.isFetching
+  const busy = summaryQuery.isFetching || pendingItems.isFetching || work.query.isFetching
 
   const figures = (
     <HomeSection
       title={<Trans>Зведення</Trans>}
       trailing={
-        (summaryQuery.isRefetchError || pendingItems.isRefetchError) && (
+        [summaryQuery, pendingItems, work.query].some((query) => query.isRefetchError) && (
           <HomeStale testId="senior-stale" onRetry={retry} busy={busy} />
         )
       }
     >
-      <KpiGroup
-        testId={loading ? 'senior-kpi-loading' : 'senior-kpi-grid'}
-        items={[
-          {
-            label: t`Активні проєкти`,
-            value: loading || !summary ? undefined : String(summary.activeProjects.count),
-            sub: t`Проєкти, де ви сеньйор`,
-            testId: 'kpi-active-projects',
-          },
-          {
-            label: t`Дохід за місяць`,
-            value: loading || !summary ? undefined : usd(summary.seniorShareIncome.thisMonth),
-            sub: loading || !summary ? null : t`Усього ${usd(summary.seniorShareIncome.total)}`,
-            testId: 'kpi-senior-income',
-          },
-          {
-            label: t`Очікують виплати`,
-            value: loading || !summary ? undefined : String(summary.pendingPayouts.count),
-            sub: loading || !summary ? null : usd(summary.pendingPayouts.amount),
-            testId: 'kpi-pending-payouts',
-          },
-        ]}
-      />
+      {failed ? (
+        <HomeError testId="senior-kpi-error" onRetry={retry} busy={busy} />
+      ) : (
+        <KpiGroup
+          testId={loading ? 'senior-kpi-loading' : 'senior-kpi-grid'}
+          items={[
+            {
+              label: t`Активні проєкти`,
+              value: loading || !summary ? undefined : String(summary.activeProjects.count),
+              sub: t`Проєкти, де ви сеньйор`,
+              testId: 'kpi-active-projects',
+            },
+            {
+              label: t`Дохід за місяць`,
+              value: loading || !summary ? undefined : usd(summary.seniorShareIncome.thisMonth),
+              sub: loading || !summary ? null : t`Усього ${usd(summary.seniorShareIncome.total)}`,
+              testId: 'kpi-senior-income',
+            },
+            {
+              label: t`Очікують виплати`,
+              value: loading || !summary ? undefined : String(summary.pendingPayouts.count),
+              sub: loading || !summary ? null : usd(summary.pendingPayouts.amount),
+              testId: 'kpi-pending-payouts',
+            },
+          ]}
+        />
+      )}
     </HomeSection>
   )
   const list = (
@@ -106,23 +111,19 @@ export function SeniorDashboard() {
             userSeniorSharePercent={user?.seniorSharePercent}
             onOpen={() => work.openPayout([])}
           />
-          {failed || !summary ? (
-            <HomeError testId="senior-kpi-error" onRetry={retry} busy={busy} />
-          ) : (
-            <>
-              <PendingProjectApprovalsPanel items={pendingItems} columns={3} />
-              {figures}
-              <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_25rem] xl:gap-4">
-                {list}
-                <EarningsStatsBlock
-                  stats={summary.earningsStats}
-                  totalEarned={summary.seniorShareIncome.total}
-                  thisMonthEarned={summary.seniorShareIncome.thisMonth}
-                  activeProjects={summary.activeProjects.items}
-                />
-              </div>
-            </>
-          )}
+          <PendingProjectApprovalsPanel items={pendingItems} columns={3} />
+          {figures}
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_25rem] xl:gap-4">
+            {list}
+            {summary && (
+              <EarningsStatsBlock
+                stats={summary.earningsStats}
+                totalEarned={summary.seniorShareIncome.total}
+                thisMonthEarned={summary.seniorShareIncome.thisMonth}
+                activeProjects={summary.activeProjects.items}
+              />
+            )}
+          </div>
         </>
       )}
       <CompanySharePayoutModal {...work.payoutModal} />

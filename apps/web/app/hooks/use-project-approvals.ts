@@ -39,11 +39,25 @@ export const PROJECTS_DEFAULT_QUERY_KEY = ['projects', { archived: 'active' }] a
  * surfaces in sync with a project approve/reject — same reasoning as before,
  * pointed at the query key that is actually live now.
  */
+/** Offline before sending: nothing left the browser, so nothing needs checking. */
+export class OfflineDecisionError extends Error {}
+
+/**
+ * Both decisions run with `networkMode: 'always'` and this check. TanStack's default pauses a mutation
+ * while offline and sends it by itself on reconnect, when the viewer may no longer mean it.
+ */
+function assertOnline(): void {
+  if (!navigator.onLine) throw new OfflineDecisionError()
+}
+
 export function useApproveProjectDraft() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (projectId: string) =>
-      api.post<ProjectDto>(`/projects/${projectId}/approve`).then((r) => r.data),
+    networkMode: 'always',
+    mutationFn: async (projectId: string) => {
+      assertOnline()
+      return (await api.post<ProjectDto>(`/projects/${projectId}/approve`)).data
+    },
     // Invalidate on success AND on an "already responded" 409 (see
     // isAlreadyRespondedError below) — it means the shared project list is
     // now stale, so the card AND the dashboard widget/`/pending` screen
@@ -61,8 +75,11 @@ export function useApproveProjectDraft() {
 export function useRejectProjectDraft() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ projectId, reason }: { projectId: string; reason: string }) =>
-      api.post<ProjectDto>(`/projects/${projectId}/reject`, { reason }).then((r) => r.data),
+    networkMode: 'always',
+    mutationFn: async ({ projectId, reason }: { projectId: string; reason: string }) => {
+      assertOnline()
+      return (await api.post<ProjectDto>(`/projects/${projectId}/reject`, { reason })).data
+    },
     onSettled: (_data, error) => {
       if (!error || isAlreadyRespondedError(error) || isUnansweredError(error)) {
         void qc.invalidateQueries({ queryKey: ['projects'] })

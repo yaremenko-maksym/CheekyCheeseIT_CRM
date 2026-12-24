@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
-import { formatDate, type TransactionDto } from '@crm/shared'
+import type { TransactionDto } from '@crm/shared'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,7 +21,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { RowGrid } from '@/components/ui/list-row'
 import { useDeviceClass } from '@/hooks/use-device-class'
-import { useLocale } from '@/lib/i18n'
 import {
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
@@ -56,6 +55,7 @@ export function MoneyRow({
   name,
   project,
   date,
+  note,
   action,
   testId,
   statusTestId,
@@ -65,13 +65,15 @@ export function MoneyRow({
   /** The title as text: it names the menu of the row. */
   name: string
   project?: ReactNode
+  /** Already formatted: each list shows its own day. */
   date: string
+  /** One more fact on its own line under the others. */
+  note?: ReactNode
   action?: MoneyRowAction | undefined
   testId: string
   statusTestId: string
 }) {
   const { t, i18n } = useLingui()
-  const locale = useLocale()
   const phone = useDeviceClass() === 'mobile'
   const TypeIcon = TYPE_ICONS[tx.type] ?? ArrowLeftRight
   const ActionIcon = action?.icon
@@ -94,7 +96,8 @@ export function MoneyRow({
           <>
             <span className="font-medium">{i18n._(typeLabelMessage(tx.type))}</span>
             {project}
-            <span className="tabular-nums">{formatDate(date, locale, 'shortYY')}</span>
+            <span className="tabular-nums">{date}</span>
+            {note}
           </>
         }
         trailing={

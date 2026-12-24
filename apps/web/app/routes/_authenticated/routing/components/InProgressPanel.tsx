@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Plus, Wallet } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto } from '@crm/shared'
+import { formatDate, type TransactionDto } from '@crm/shared'
 
 import { Button } from '@/components/ui/button'
 import { RowSkeleton } from '@/components/ui/skeletons'
+import { useLocale } from '@/lib/i18n'
 import { CreateTransactionDialog } from '@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog'
 import { PayoutDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog'
 import { RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
@@ -39,6 +40,7 @@ export function InProgressPanel({
   onOpenPayout: (ids: string[]) => void
 }) {
   const { t } = useLingui()
+  const locale = useLocale()
   const [showCreate, setShowCreate] = useState(false)
   const [payoutId, setPayoutId] = useState<string | null>(null)
   const [payoutOpen, setPayoutOpen] = useState(false)
@@ -124,7 +126,7 @@ export function InProgressPanel({
                   tx={tx}
                   title={name}
                   name={name}
-                  date={tx.createdAt}
+                  date={formatDate(tx.createdAt, locale, 'shortYY')}
                   action={actionOf(tx)}
                   testId={`${testIdPrefix}-in-progress-row-${tx.id}`}
                   statusTestId={`${testIdPrefix}-in-progress-status-${tx.id}`}

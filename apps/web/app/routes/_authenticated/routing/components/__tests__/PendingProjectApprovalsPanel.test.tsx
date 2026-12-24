@@ -11,7 +11,13 @@
  * `PendingItem` for `PROJECT_APPROVAL` carries no share field at all (see
  * the component's own "ASSUMPTION / KNOWN REGRESSION" doc).
  */
-import { act, render as rtlRender, screen, type RenderOptions } from '@testing-library/react'
+import {
+  act,
+  render as rtlRender,
+  screen,
+  waitFor,
+  type RenderOptions,
+} from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -19,6 +25,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PendingItem, PendingTitleKind, PendingTitleParams } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { usePendingItems } from '@/hooks/use-pending-items'
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+
 import { PendingProjectApprovalsPanel } from '../PendingProjectApprovalsPanel'
 
 // task-i18n-stage3a (Task 1) blast-radius: `PendingProjectApprovalsPanel`
@@ -32,11 +42,14 @@ let mockState: {
   mine: PendingItem[]
   isLoading: boolean
   isError: boolean
-  dataUpdatedAt: number
-} = { mine: [], isLoading: false, isError: false, dataUpdatedAt: 0 }
+  isFetching?: boolean
+  data?: unknown
+  errorUpdateCount?: number
+} = { mine: [], isLoading: false, isError: false }
 
 const mockApprove = vi.fn()
 const mockReject = vi.fn()
+const refetch = vi.fn()
 
 vi.mock('@/hooks/use-project-approvals', async (orig) => {
   const real = await orig<typeof import('@/hooks/use-project-approvals')>()
@@ -82,6 +95,7 @@ interface PendingItemOverrides {
   pendingPercent?: number
 }
 
+// One live proposal per project, as the API keeps it; a new proposal is a new row with its own id.
 function pendingItem(overrides: PendingItemOverrides): PendingItem {
   return {
     kind: 'PROJECT_APPROVAL',
@@ -91,7 +105,7 @@ function pendingItem(overrides: PendingItemOverrides): PendingItem {
     titleParams: { projectName: 'Acme Corp' },
     proposedBy: 'Олексій Коваленко',
     createdAt: '2026-01-01T00:00:00.000Z',
-    approvalId: '00000000-0000-4000-8000-0000000000a1',
+    approvalId: `approval-${overrides.subjectId}`,
     viewerSharePercent: 26,
     seniorName: null,
     actions: ['approve', 'reject', 'open'],
@@ -104,7 +118,7 @@ function pendingItem(overrides: PendingItemOverrides): PendingItem {
 // keep the first `mockState`.
 const panel = () => (
   <PendingProjectApprovalsPanel
-    items={mockState as unknown as ReturnType<typeof usePendingItems>}
+    items={{ ...mockState, refetch } as unknown as ReturnType<typeof usePendingItems>}
     columns={4}
   />
 )
@@ -115,19 +129,33 @@ function renderPanel() {
 }
 
 beforeEach(async () => {
-  mockState = { mine: [], isLoading: false, isError: false, dataUpdatedAt: 0 }
+  mockState = { mine: [], isLoading: false, isError: false }
+  for (const spy of Object.values(toast)) spy.mockReset()
+  refetch.mockReset()
   mockApprove.mockReset()
   mockReject.mockReset()
   await loadCatalog('uk')
 })
 
 describe('PendingProjectApprovalsPanel', () => {
-  it('error: shows a one-line message instead of silently rendering nothing — a DROP who can never see /projects had no other way to learn the check failed', () => {
-    mockState = { ...mockState, isError: true }
+  it('error: a line with its own retry instead of silence: a DROP who can never see /projects had no other way to learn the check failed', async () => {
+    mockState = { ...mockState, isError: true, isFetching: false }
     renderPanel()
     expect(screen.getByTestId('pending-project-approvals-error')).toHaveTextContent(
-      'Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку.',
+      /^Не вдалося перевірити, чи чекає на вас рішення щодо проєкту\.Повторити$/,
     )
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  // TanStack puts a retry without data back to `pending`, so `isError` alone would drop the line.
+  it('a running retry keeps the line and ignores more presses', async () => {
+    mockState = { ...mockState, isError: false, errorUpdateCount: 1, isFetching: true }
+    renderPanel()
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(retry)
+    expect(refetch).not.toHaveBeenCalled()
   })
 
   it('a failed refresh keeps the cards: the reason being typed in one must survive it', async () => {
@@ -237,6 +265,65 @@ describe('PendingProjectApprovalsPanel: focus after the card has left', () => {
   })
 })
 
+describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection form is open', () => {
+  const REPLACED = 'Пропозицію щодо проєкту «Acme Corp» замінено новою. Форму відхилення закрито.'
+  const first = pendingItem({ subjectId: 'p1', viewerSharePercent: 20 })
+  const show = (mine: PendingItem[], rerender?: ReturnType<typeof renderPanel>['rerender']) => {
+    mockState = { ...mockState, mine }
+    const tree = (
+      <QueryClientProvider client={new QueryClient()}>
+        <div id="app-content" tabIndex={-1} data-testid="content">
+          {panel()}
+        </div>
+      </QueryClientProvider>
+    )
+    if (!rerender) return render(tree).rerender
+    rerender(tree)
+    return rerender
+  }
+  const openForm = async () => {
+    await userEvent.click(screen.getByTestId('project-approval-reject-p1'))
+    await userEvent.type(screen.getByTestId('project-approval-reject-reason'), 'Дорого')
+  }
+
+  it('closes the form, says so, and the new card starts with an empty one', async () => {
+    const rerender = show([first])
+    await openForm()
+    show([pendingItem({ subjectId: 'p1', approvalId: 'newer', viewerSharePercent: 15 })], rerender)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(toast.warning.mock.calls).toEqual([[REPLACED]])
+    expect(screen.getByTestId('pending-project-approval-p1')).toHaveTextContent('15')
+    await waitFor(() => expect(screen.getByTestId('content')).toHaveFocus())
+    await userEvent.click(screen.getByTestId('project-approval-reject-p1'))
+    expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('')
+  })
+
+  it('says it once, not again with the proposal after that', async () => {
+    const rerender = show([first])
+    await openForm()
+    show([pendingItem({ subjectId: 'p1', approvalId: 'newer' })], rerender)
+    show([pendingItem({ subjectId: 'p1', approvalId: 'newest' })], rerender)
+    expect(toast.warning).toHaveBeenCalledTimes(1)
+  })
+
+  it('without an open form there is nothing to say', async () => {
+    const rerender = show([first])
+    await openForm()
+    await userEvent.keyboard('{Escape}')
+    show([pendingItem({ subjectId: 'p1', approvalId: 'newer' })], rerender)
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('a change of another project leaves the form and the typed reason alone', async () => {
+    const other = pendingItem({ subjectId: 'p2' })
+    const rerender = show([first, other])
+    await openForm()
+    show([first, pendingItem({ subjectId: 'p2', approvalId: 'newer' })], rerender)
+    expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('Дорого')
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+})
+
 describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
   it('hides ONLY the acted-on item immediately, without the mocked `mine` array ever changing', async () => {
     const user = userEvent.setup()
@@ -276,32 +363,20 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('a fresh fetch (dataUpdatedAt changes) prunes a dismissal for an item no longer in `mine` — a later re-proposal of the same id is not hidden forever', () => {
-    mockState = { ...mockState, mine: [pendingItem({ subjectId: 'p1' })], dataUpdatedAt: 1 }
-    const { rerender } = render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        {panel()}
-      </QueryClientProvider>,
-    )
-    // Simulate: item was dismissed, then vanished from a fresh fetch, then
-    // (re-proposal) came back under a NEW dataUpdatedAt — the effect should
-    // have pruned the stale dismissal on the empty-fetch step, so the
-    // returning item is visible again, not hidden forever.
-    mockState = { ...mockState, mine: [], dataUpdatedAt: 2 }
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
-    mockState = {
-      ...mockState,
-      mine: [pendingItem({ subjectId: 'p1', titleParams: { projectName: 'Acme Corp' } })],
-      dataUpdatedAt: 3,
-    }
-    rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
+  it('a new proposal for a project already answered shows, also when both came with one fetch', async () => {
+    mockState = { ...mockState, mine: [pendingItem({ subjectId: 'p1' })] }
+    const { rerender } = renderPanel()
+    await userEvent.click(screen.getByTestId('project-approval-approve-p1'))
+    const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
+    act(() => options.onSuccess?.({ status: 'ACTIVE' }))
+    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+
+    mockState = { ...mockState, mine: [pendingItem({ subjectId: 'p1', approvalId: 'newer' })] }
+    rerender(<QueryClientProvider client={new QueryClient()}>{panel()}</QueryClientProvider>)
     expect(screen.getByText('Проєкт «Acme Corp»')).toBeInTheDocument()
   })
 
-  it('does NOT prune a dismissal for an item that is STILL in `mine` on a fresh fetch — only a VANISHED id should be pruned', async () => {
+  it('an answered proposal that a fresh fetch still lists stays hidden', async () => {
     const user = userEvent.setup()
     mockState = {
       mine: [
@@ -310,7 +385,6 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
       ],
       isLoading: false,
       isError: false,
-      dataUpdatedAt: 1,
     }
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { rerender } = render(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
@@ -322,12 +396,12 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     act(() => options.onSuccess?.({ status: 'ACTIVE' }))
     expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
 
-    // A fresh fetch lands (dataUpdatedAt changes) — p1 is STILL in `mine`
+    // A fresh fetch lands (a new array) — p1 is STILL in `mine`
     // (e.g. waiting on the OTHER invited approver). The dismissal must
     // survive this fetch (SAME component instance, via `rerender`, so
     // `dismissedIds` state is preserved): p1 stays hidden, it does not
     // reappear just because a refetch happened.
-    mockState = { ...mockState, dataUpdatedAt: 2 }
+    mockState = { ...mockState, mine: [...mockState.mine] }
     rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
 
     expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
@@ -348,7 +422,6 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       mine: [pendingItem({ viewerSharePercent: 9, seniorName: 'Олексій Коваленко' })],
       isLoading: false,
       isError: false,
-      dataUpdatedAt: 1,
     }
     renderPanel()
     expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^9 %$/)
@@ -360,7 +433,6 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       mine: [pendingItem({ viewerSharePercent: 26, seniorName: null })],
       isLoading: false,
       isError: false,
-      dataUpdatedAt: 1,
     }
     renderPanel()
     expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^26 %$/)
@@ -372,7 +444,6 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       mine: [pendingItem({ viewerSharePercent: null, seniorName: null })],
       isLoading: false,
       isError: false,
-      dataUpdatedAt: 1,
     }
     renderPanel()
     expect(screen.getByText('Частка невідома. Оновіть сторінку')).toBeInTheDocument()

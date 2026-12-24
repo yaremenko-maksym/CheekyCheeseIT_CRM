@@ -122,7 +122,28 @@ describe('ActiveTransactionsTable: who and what', () => {
     expect(person).toHaveAttribute('href', '/profile/user-2')
     expect(project).toHaveTextContent('Альфа')
     expect(project).toHaveAttribute('href', '/projects/project-1')
-    expect(screen.queryByText('Денис Мороз')).not.toBeInTheDocument()
+  })
+
+  it('two named people: the payer has its own labelled line, linked too', async () => {
+    const both = row({ receiverId: 'user-2', receiverName: 'Олексій Коваленко' })
+    const { unmount } = show([both])
+    const payer = screen.getByRole('link', { name: 'Денис Мороз' })
+    expect(payer).toHaveAttribute('href', '/profile/user-1')
+    expect(screen.getByTestId('tx-payer-tx-1')).toHaveTextContent(/^Платник: Денис Мороз$/)
+    unmount()
+    await loadCatalog('en')
+    show([both])
+    expect(screen.getByTestId('tx-payer-tx-1')).toHaveTextContent(/^Payer: Денис Мороз$/)
+  })
+
+  it.each([
+    ['the payer has no account: a name without a link', { senderId: null }, 'Платник: Денис Мороз'],
+    ['one named person', { receiverName: null }, null],
+    ['the company pays', { senderName: null, senderLabel: 'COMPANY' }, null],
+  ] as const)('%s', (_name, overrides, text) => {
+    show([row({ receiverId: 'user-2', receiverName: 'Олексій Коваленко', ...overrides })])
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.queryByTestId('tx-payer-tx-1')?.textContent ?? null).toBe(text)
   })
 
   it('else the sender', () => {
@@ -151,10 +172,22 @@ describe('ActiveTransactionsTable: who and what', () => {
     expect(screen.queryByText('Альфа')).not.toBeInTheDocument()
   })
 
+  // The day the finance page and the pickers show, whatever the zone of the browser.
+  it.each(['America/Los_Angeles', 'Pacific/Auckland'])('the business day in %s', (zone) => {
+    vi.stubEnv('TZ', zone)
+    show([
+      row({ txDate: '2026-06-01T00:00:00.000Z' }),
+      row({ id: 'tx-2', txDate: '2026-06-01T23:00:00.000Z' }),
+    ])
+    expect(screen.getByTestId('tx-row-tx-1')).toHaveTextContent('01.06.2026')
+    expect(screen.getByTestId('tx-row-tx-2')).toHaveTextContent('01.06.2026')
+    vi.unstubAllEnvs()
+  })
+
   it('amount, kind, date and status of the row', () => {
     show([row()])
     const text = screen.getByTestId('tx-row-tx-1').textContent.replace(/\s/g, ' ')
-    for (const part of ['500,00 USDT', 'Виплата', '01.06.26']) expect(text).toContain(part)
+    for (const part of ['500,00 USDT', 'Виплата', '01.06.2026']) expect(text).toContain(part)
     expect(screen.getByTestId('tx-status-badge-pending_payment')).toBeInTheDocument()
   })
 })

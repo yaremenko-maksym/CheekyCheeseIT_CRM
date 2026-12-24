@@ -4,7 +4,7 @@
  */
 import type { ComponentType, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
@@ -229,7 +229,10 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     show(Dashboard)
     const card = await screen.findByTestId(`${prefix}-kpi-error`)
     expect(card).toHaveAttribute('role', 'alert')
-    expect(card).toHaveTextContent('Не вдалося завантажити зведення')
+    // True for a server error and for a lost connection alike.
+    expect(card).toHaveTextContent(
+      /^Не вдалося завантажити зведенняПомилка сервера або з’єднання\. Нічого не змінено\. Спробуйте ще раз\./,
+    )
     expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
 
     answers[summary] = { ADMIN, SENIOR, DROP, HR }[_role]
@@ -329,7 +332,7 @@ describe('Home of SENIOR', () => {
     expect(screen.getByTestId('payout-dialog')).toHaveTextContent('[[],["a","c"]]')
   })
 
-  it('without the summary the transactions still show, and the strip with them', async () => {
+  it('without the summary the share strip stays; the earnings, which need it, do not', async () => {
     answers['/finance/senior-summary'] = FAIL
     answers['/transactions'] = [tx('a', 'SENIOR_INCOME', 'VALIDATED')]
     show(SeniorDashboard)
@@ -339,23 +342,115 @@ describe('Home of SENIOR', () => {
   })
 })
 
-describe.each([
-  ['SENIOR', SeniorDashboard, 'senior'],
-  ['DROP', DropDashboard, 'drop'],
-] as const)('Home of %s: the decisions could not be refreshed', (_role, Dashboard, prefix) => {
-  it('says so beside the figures; the retry asks for them', async () => {
-    const client = show(Dashboard)
-    await screen.findByTestId(`${prefix}-kpi-grid`)
-    answers['/pending'] = FAIL
-    await act(() => client.refetchQueries())
-    const stale = await screen.findByTestId(`${prefix}-stale`)
+const DECISION = {
+  kind: 'PROJECT_APPROVAL',
+  subjectType: 'PROJECT',
+  subjectId: UUID,
+  titleKind: 'PROJECT_APPROVAL',
+  titleParams: { projectName: 'Дельта' },
+  proposedBy: 'Віктор',
+  createdAt: '2026-06-01T00:00:00.000Z',
+  approvalId: UUID,
+  viewerSharePercent: 18,
+  seniorName: null,
+  actions: ['approve', 'reject', 'open'],
+  link: `/projects/${UUID}`,
+}
 
-    answers['/pending'] = { mine: [], proposedByMe: [] }
-    requests = []
-    await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
-    await waitFor(() => expect(stale).not.toBeInTheDocument())
-    expect(requests).toContain('/pending')
+describe.each([
+  ['SENIOR', SeniorDashboard, 'senior', '/finance/senior-summary', 'SENIOR_INCOME'],
+  ['DROP', DropDashboard, 'drop', '/finance/drop/me/summary', 'DROP_INCOME'],
+] as const)('Home of %s: one request fails', (_role, Dashboard, prefix, summary, income) => {
+  const decision = () => screen.getByTestId(`pending-project-approval-${UUID}`)
+  const row = () => screen.getByTestId(`${prefix}-in-progress-row-a`)
+  beforeEach(() => {
+    answers['/pending'] = { mine: [DECISION], proposedByMe: [] }
+    answers['/transactions'] = [tx('a', income, 'VALIDATED')]
   })
+
+  it('no summary: the decision and the transactions stay, also while the retry runs', async () => {
+    answers[summary] = FAIL
+    show(Dashboard)
+    const card = await screen.findByTestId(`${prefix}-kpi-error`)
+    expect(decision()).toBeInTheDocument()
+    expect(row()).toBeInTheDocument()
+    expect(screen.getByTestId(`${prefix}-create-payout-batch`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`${prefix}-stale`)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId(`project-approval-reject-${UUID}`))
+    await userEvent.type(screen.getByTestId('project-approval-reject-reason'), 'Дорого')
+    answers[summary] = HANG
+    // fireEvent: the open form makes the page behind it inert for userEvent.
+    fireEvent.click(screen.getByTestId(`${prefix}-kpi-error-retry`))
+    await waitFor(() =>
+      expect(screen.getByTestId(`${prefix}-kpi-error-retry`)).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
+    )
+    expect(card).toBeInTheDocument()
+    expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('Дорого')
+  })
+
+  it.each([
+    ['the decisions', '/pending', true],
+    ['the transactions', '/transactions', true],
+    ['the decisions, with no summary', '/pending', false],
+    ['the transactions, with no summary', '/transactions', false],
+  ])(
+    '%s not refreshed: they stay with a warning; its retry asks again',
+    async (_n, url, hasSummary) => {
+      if (!hasSummary) answers[summary] = FAIL
+      const client = show(Dashboard)
+      await screen.findByTestId(`${prefix}-kpi-${hasSummary ? 'grid' : 'error'}`)
+      expect(screen.queryByTestId(`${prefix}-stale`)).not.toBeInTheDocument()
+      const good = answers[url]
+      answers[url] = FAIL
+      await act(() => client.refetchQueries({ queryKey: [url.slice(1)] }))
+      const stale = await screen.findByTestId(`${prefix}-stale`)
+      expect(stale).toHaveTextContent('Не оновлено')
+      expect(decision()).toBeInTheDocument()
+      expect(row()).toBeInTheDocument()
+
+      answers[url] = good
+      requests = []
+      await userEvent.click(within(stale).getByRole('button', { name: 'Повторити' }))
+      await waitFor(() => expect(stale).not.toBeInTheDocument())
+      // A failing summary is asked more than once: its hook retries by itself.
+      expect([...new Set(requests)].sort()).toEqual([summary, url].sort())
+    },
+  )
+
+  it('decisions never loaded: a line with its own retry, which asks only for them', async () => {
+    answers['/pending'] = FAIL
+    show(Dashboard)
+    const line = await screen.findByTestId('pending-project-approvals-error')
+    expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+
+    answers['/pending'] = { mine: [DECISION], proposedByMe: [] }
+    requests = []
+    await userEvent.click(within(line).getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId(`pending-project-approval-${UUID}`)).toBeInTheDocument()
+    expect(line).not.toBeInTheDocument()
+    expect(requests).toEqual(['/pending'])
+  })
+
+  it.each([['/pending'], ['/transactions']])(
+    'a slow retry of %s hides nothing else',
+    async (url) => {
+      answers[url] = FAIL
+      show(Dashboard)
+      const grid = await screen.findByTestId(`${prefix}-kpi-grid`)
+      answers[url] = HANG
+      const testId =
+        url === '/pending' ? 'pending-project-approvals-retry' : `${prefix}-in-progress-retry`
+      await userEvent.click(screen.getByTestId(testId))
+      await waitFor(() =>
+        expect(screen.getByTestId(testId)).toHaveAttribute('aria-disabled', 'true'),
+      )
+      expect(grid).toBeInTheDocument()
+    },
+  )
 })
 
 it('Home of HR: the figures', async () => {

@@ -3,12 +3,21 @@ import { CloudAlert } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 
 import {
+  hasFailed,
   OfflineNotice,
   RefreshFailed,
   RetryButton,
   StateCard,
   useOnline,
 } from '@/routes/_authenticated/stats/components/StatsStates'
+
+/**
+ * Not answered even once. A retry after a failure is `isLoading` too, but the error of that one block
+ * stands meanwhile and the others stay.
+ */
+export const isFirstLoad = (
+  query: { isLoading: boolean } & Parameters<typeof hasFailed>[0],
+): boolean => query.isLoading && !hasFailed(query)
 
 /** The scroll pane of Home; the notice about a lost connection stands above every block. */
 export function HomePage({ testId, children }: { testId: string; children: ReactNode }) {
@@ -23,7 +32,7 @@ export function HomePage({ testId, children }: { testId: string; children: React
   )
 }
 
-/** Nothing could be loaded: one card in place of the blocks. */
+/** The figures could not be loaded: one card in their place. */
 export function HomeError({
   testId,
   onRetry,
@@ -39,7 +48,7 @@ export function HomeError({
         icon={CloudAlert}
         iconClass="size-5 text-red-400"
         title={<Trans>Не вдалося завантажити зведення</Trans>}
-        text={<Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>}
+        text={<Trans>Помилка сервера або з’єднання. Нічого не змінено. Спробуйте ще раз.</Trans>}
       >
         <RetryButton onRetry={onRetry} busy={busy} testId={`${testId}-retry`} />
       </StateCard>

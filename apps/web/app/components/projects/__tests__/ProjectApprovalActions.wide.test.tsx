@@ -2,10 +2,10 @@
  * The decision card of Home (`wide`): one press is one request, a pending button keeps its label and
  * focus, and an answer that never came is reported as neither success nor failure.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 
 import { api } from '@/lib/axios'
@@ -142,5 +142,46 @@ describe('reject', () => {
     expect(toast.error).not.toHaveBeenCalled()
     expect(onActed).not.toHaveBeenCalled()
     expect(submit()).not.toHaveAttribute('aria-disabled')
+  })
+})
+
+describe('offline', () => {
+  const connection = (online: boolean) => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+    act(() => onlineManager.setOnline(online))
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    act(() => onlineManager.setOnline(true))
+  })
+  const NOTHING_SENT = 'Немає з’єднання. Нічого не надіслано.'
+
+  it.each([
+    ['confirm', () => userEvent.click(approve())],
+    ['reject', sendReject],
+  ])('%s: says that nothing was sent, and sends nothing on reconnect', async (_name, press) => {
+    const asked = show()
+    connection(false)
+    await press()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NOTHING_SENT))
+    expect(screen.getByText(NOTHING_SENT)).toBeInTheDocument()
+    expect(toast.warning).not.toHaveBeenCalled()
+
+    connection(true)
+    // A paused mutation is resumed in a microtask or two after the network is back.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(requests).toEqual([])
+    expect(asked()).toEqual([])
+    expect(onActed).not.toHaveBeenCalled()
+  })
+
+  it('the typed reason stays, and the next press online sends it', async () => {
+    show()
+    connection(false)
+    await sendReject()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    connection(true)
+    await userEvent.click(submit())
+    expect(requests).toEqual(['post /projects/p1/reject {"reason":"дорого"}'])
   })
 })

@@ -1,12 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Clock } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 
 import { resolveProposer } from '@/components/pending/pending-title'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
 import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import type { usePendingItems } from '@/hooks/use-pending-items'
 import { cn } from '@/lib/utils'
+import { hasFailed, RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HOME_BOX, HomeSection } from './HomeSection'
 
 function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -16,6 +18,12 @@ function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
       <dd className="[overflow-wrap:anywhere]">{children}</dd>
     </div>
   )
+}
+
+/** The focused control left with its card: focus goes on from the page, not from the document top. */
+function keepFocusOnPage(): void {
+  if (document.activeElement === document.body)
+    document.getElementById(SHELL_CONTENT_ID)?.focus({ preventScroll: true })
 }
 
 /**
@@ -35,42 +43,46 @@ export function PendingProjectApprovalsPanel({
   /** The tiles of «Зведення» beside it: the parts of a card stand on the same tracks. */
   columns: 3 | 4
 }) {
-  const { i18n } = useLingui()
-  const { mine, isError, dataUpdatedAt } = items
+  const { i18n, t } = useLingui()
+  const { mine, isError, isFetching, refetch } = items
   const pending = mine.filter((item) => item.kind === 'PROJECT_APPROVAL')
-  // Answered here: gone at once, before the list is fetched again.
+  // Answered here: gone at once, before the list is fetched again. By proposal, not by project: the same
+  // project proposed again is a new question.
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(new Set())
-
-  // A fresh list is the truth: a project rejected and proposed again comes back with the same id.
   useEffect(() => {
-    setDismissedIds((prev) => {
-      const stillPending = new Set(pending.map((p) => p.subjectId))
-      const next = new Set([...prev].filter((id) => stillPending.has(id)))
-      return next.size === prev.size ? prev : next
-    })
-    // Keyed on the fetch, not on `pending`, which is a new array on every render.
-  }, [dataUpdatedAt])
-
-  // The pressed button leaves with its card: focus goes on from the page, not from the document top.
-  useEffect(() => {
-    if (dismissedIds.size > 0 && document.activeElement === document.body)
-      document.getElementById(SHELL_CONTENT_ID)?.focus({ preventScroll: true })
+    if (dismissedIds.size > 0) keepFocusOnPage()
   }, [dismissedIds])
 
-  const visible = pending.filter((item) => !dismissedIds.has(item.subjectId))
+  // A reason typed for one proposal must not reject the next one: its form left with the old card.
+  const openForm = useRef<(typeof pending)[number] | null>(null)
+  useEffect(() => {
+    const open = openForm.current
+    const current = open && pending.find((item) => item.subjectId === open.subjectId)
+    if (!open || current?.approvalId === open.approvalId) return
+    openForm.current = null
+    if (!current) return
+    const { projectName } = current.titleParams
+    toast.warning(
+      t`Пропозицію щодо проєкту «${projectName}» замінено новою. Форму відхилення закрито.`,
+    )
+    keepFocusOnPage()
+  })
+
+  const visible = pending.filter((item) => !dismissedIds.has(item.approvalId))
   // Silence would say that nobody waits for the viewer. Cards already on screen stay: one may hold a
   // reason half typed, and the dashboard says that the refresh failed.
-  if (isError && visible.length === 0)
+  if ((isError || hasFailed(items)) && visible.length === 0)
     return (
-      <p
+      <div
         role="status"
-        className="text-[13px] leading-[18px] text-foreground"
+        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px] leading-[18px] text-foreground"
         data-testid="pending-project-approvals-error"
       >
-        <Trans>
-          Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку.
-        </Trans>
-      </p>
+        <p>
+          <Trans>Не вдалося перевірити, чи чекає на вас рішення щодо проєкту.</Trans>
+        </p>
+        <RetryButton onRetry={refetch} busy={isFetching} testId="pending-project-approvals-retry" />
+      </div>
     )
 
   if (visible.length === 0) return null
@@ -88,7 +100,7 @@ export function PendingProjectApprovalsPanel({
           const proposer = resolveProposer(i18n, item.proposedBy)
           return (
             <li
-              key={item.subjectId}
+              key={item.approvalId}
               className={cn(
                 HOME_BOX,
                 'grid gap-x-3 gap-y-2 border-orange-500/30 py-4 *:px-4',
@@ -134,7 +146,10 @@ export function PendingProjectApprovalsPanel({
                 wide
                 projectId={item.subjectId}
                 companyName={item.titleParams.projectName}
-                onActed={() => setDismissedIds((prev) => new Set(prev).add(item.subjectId))}
+                onActed={() => setDismissedIds((prev) => new Set(prev).add(item.approvalId))}
+                onRejectOpenChange={(open) => {
+                  openForm.current = open ? item : null
+                }}
                 className={cn(
                   'max-lg:mt-1 sm:max-lg:col-span-full lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-center',
                   !three && 'lg:col-span-2',
