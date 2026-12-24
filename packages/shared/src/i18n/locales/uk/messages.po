@@ -4764,6 +4764,11 @@ msgstr "Ви увійшли як інший співробітник — при�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "Умови змінилися, тому їх не прийнято. Прочитайте нову версію й прийміть її"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "Користувача вже заархівовано"
 
@@ -5274,6 +5279,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
@@ -6613,7 +6619,7 @@ msgstr "Підписаний контракт може переглядати л
 msgid "Підключення створено, але секрет не вдалося зберегти"
 msgstr "Підключення створено, але секрет не вдалося зберегти"
 
-#: apps/web/app/components/recruiting/FormPanel.tsx
+#: apps/web/app/components/recruiting/DiscardQuestion.tsx
 msgid "Введене у формі буде втрачено."
 msgstr "Введене у формі буде втрачено."
 
@@ -7260,7 +7266,7 @@ msgstr "Опубліковані"
 msgid "Ви винні менеджеру"
 msgstr "Ви винні менеджеру"
 
-#: apps/web/app/components/recruiting/FormPanel.tsx
+#: apps/web/app/components/recruiting/DiscardQuestion.tsx
 msgid "Повернутися до форми"
 msgstr "Повернутися до форми"
 
@@ -8380,7 +8386,7 @@ msgstr "Це тимчасово. Спробуйте ще раз за кільк�
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-#: apps/web/app/components/recruiting/FormPanel.tsx
+#: apps/web/app/components/recruiting/DiscardQuestion.tsx
 #: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/ui/bottom-sheet.tsx
 #: apps/web/app/components/ui/crm-dialog.tsx
@@ -9345,6 +9351,10 @@ msgstr "Мідл"
 #: apps/web/app/components/onboarding/TosUpdateBanner.tsx
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "Опубліковано нову версію Умов використання. <0>Читати →</0>"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Не вдалося завантажити Умови використання"
+msgstr "Не вдалося завантажити Умови використання"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Хеш звільнено"
@@ -14772,7 +14782,7 @@ msgstr "Категорія витрати"
 msgid "Запис додано"
 msgstr "Запис додано"
 
-#: apps/web/app/components/recruiting/FormPanel.tsx
+#: apps/web/app/components/recruiting/DiscardQuestion.tsx
 msgid "Закрити без збереження?"
 msgstr "Закрити без збереження?"
 
