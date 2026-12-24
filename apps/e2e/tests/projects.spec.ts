@@ -607,6 +607,8 @@ test.describe('Projects list v2', () => {
         const box = (await page.getByTestId(testId).boundingBox())!
         return { x: box.x, y: box.y, width: box.width }
       }
+      await expect(page.getByTestId('projects-skeleton')).toBeVisible()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const before = await place('projects-skeleton')
       release()
       expect(await place('projects-list')).toEqual(before)
@@ -902,7 +904,7 @@ test.describe('Project detail v2', () => {
       await onEveryWidth(page, `detail-${tab}-wide-font`, scroller(page), async (width) => {
         await nothingCut(page)(width)
         const height = (await cancel.boundingBox())?.height
-        if (width < 1024) expect(height, `cancel button at ${width}`).toBeGreaterThanOrEqual(44)
+        expect(height, `cancel button at ${width}`).toBe(width < 1024 ? 44 : 32)
       })
     }
   })

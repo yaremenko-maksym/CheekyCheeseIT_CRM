@@ -73,6 +73,10 @@ export async function onEveryWidth(
   const before = page.viewportSize()
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 768 ? 720 : 900 })
+    // A new width can mount another panel, and it slides in a few frames later: let it start first.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((next) => requestAnimationFrame(next))
+    })
     await expect(root).toBeVisible()
     await root.evaluate((el) =>
       Promise.all(
