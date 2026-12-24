@@ -18,8 +18,8 @@ test.beforeAll(async () => {
 
 const isPatchMe = (req: Request) => /\/users\/me$/.test(req.url()) && req.method() === 'PATCH'
 
-async function editContacts(page: Page, name: string) {
-  await page.goto('/profile')
+async function editContacts(page: Page, name: string, open = () => page.goto('/profile')) {
+  await open()
   await expect(page.getByRole('heading', { name })).toBeVisible()
   await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити контакти') }).click()
   await expect(
@@ -94,7 +94,13 @@ test.describe('Profile self-edit: one section at a time', () => {
 
   test('typed input asks before the page is left', async ({ page }) => {
     await mockAuthAs(page, USERS.junior)
-    await editContacts(page, 'Junior Dev')
+    // By a link: Back from a page opened by its address leaves the app, and there nothing can ask.
+    await page.goto('/')
+    await editContacts(page, 'Junior Dev', async () => {
+      await page.getByTestId('header-user-menu-trigger').click()
+      await page.getByTestId('header-user-menu-profile').click()
+      return null
+    })
     await page.getByLabel('Telegram').fill('@not_saved')
     await page.goBack()
     const question = page.getByText(assertInCatalog(uk, 'Вийти без збереження?'))
@@ -102,6 +108,7 @@ test.describe('Profile self-edit: one section at a time', () => {
     await page.getByRole('button', { name: assertInCatalog(uk, 'Залишитися') }).click()
     await expect(question).toHaveCount(0)
     await expect(page.getByLabel('Telegram')).toHaveValue('@not_saved')
+    await expect(page).toHaveURL(/\/profile/)
   })
 
   // The browser's Back moves only `?tab=` here: the page stays, the section with the form does not.

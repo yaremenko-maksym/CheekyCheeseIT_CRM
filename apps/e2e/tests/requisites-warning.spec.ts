@@ -10,7 +10,9 @@ import type { Page } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
-const TARGET_IBAN = 'UA213223130000026007233566001'
+/** What `buildSelfView` gives the junior. */
+const SAVED_IBAN = 'UA213223130000026007233566001'
+const TARGET_IBAN = 'UA113052990000026005987654321'
 const TARGET_RNOKPP = '1234567890'
 
 let uk: Record<string, string>
@@ -21,9 +23,9 @@ test.beforeAll(async () => {
 const fopTab = (page: Page, label = assertInCatalog(uk, 'ФОП (UAH)')) =>
   page.getByRole('radio', { name: label })
 
-async function openForm(page: Page, name = 'Junior Dev') {
+async function openForm(page: Page, heading = 'Junior Dev') {
   await page.goto('/profile?tab=requisites')
-  await expect(page.getByRole('heading', { name })).toBeVisible()
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
   await page.getByTestId('profile-edit-requisites').click()
   await expect(page.getByTestId('section-edit-save')).toBeVisible()
 }
@@ -104,6 +106,7 @@ test.describe('Requisites edit form', () => {
     await fillBank(page)
     const confirm = page.getByTestId('user-dialog-money-confirm')
     await expect(confirm).toBeVisible()
+    await expect(confirm).toContainText(SAVED_IBAN)
     await expect(confirm).toContainText(TARGET_IBAN)
     expect(sent).toEqual([])
     await confirm.getByRole('button', { name: assertInCatalog(uk, 'Зберегти зміну') }).click()
@@ -153,7 +156,8 @@ test.describe('Requisites edit form', () => {
     test(`the bank account stays reachable at ${width}px in ${locale}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await mockAuthAs(page, { ...USERS.junior, locale })
-      await openForm(page)
+      // On a phone a section is a page of its own: its h1 is the section, not the person.
+      await openForm(page, assertInCatalog(await loadMessages(locale), 'Реквізити'))
       await expect(fopTab(page, label)).toBeInViewport({ ratio: 1 })
       await fopTab(page, label).click()
       await expect(page.getByTestId('user-dialog-bank-recipient')).toBeVisible()
