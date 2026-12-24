@@ -91,6 +91,7 @@ const refuse = (kind: EditKind, row: TransactionDto) =>
       run: () => Promise.reject(http(400)),
       refresh: () => {},
       onSaved: () => {},
+      onGone: () => {},
       isFirstSend: true,
     })
   })

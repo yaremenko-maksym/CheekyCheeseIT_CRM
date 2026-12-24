@@ -8245,6 +8245,10 @@ msgstr "Document signed"
 msgid "Поки немає вакансій"
 msgstr "No vacancies yet"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/edit-saved.ts
+msgid "Транзакція більше недоступна. Невідомо, чи збережено зміни. {what}"
+msgstr "The transaction is no longer available. We don’t know whether the changes were saved. {what}"
+
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Фінанси та команда"
 msgstr "Finance and team"
@@ -16412,6 +16416,10 @@ msgstr "The vacancy “{0}” will be deleted permanently. This action cannot be
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 msgid "{title}: {row}. Відкрити"
 msgstr "{title}: {row}. Open"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/edit-saved.ts
+msgid "Транзакція більше недоступна. Зміни не збережено. {what}"
+msgstr "The transaction is no longer available. The changes were not saved. {what}"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"

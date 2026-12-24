@@ -13,7 +13,7 @@ import {
 } from '../../../edit-request'
 import { dropEdit, isBusyEdit, sendEdit, useEdit, useShownEdit } from '../../../edit-writes'
 import { dropReceiptUpload, withUploadedDocument } from '../create-transaction/receipt-upload'
-import { refreshEdited, tellSaved } from './edit-saved'
+import { refreshEdited, tellGone, tellSaved } from './edit-saved'
 
 const uploadOf = ({ receipt }: EditForm) => (receipt === 'removed' ? null : receipt)
 
@@ -93,6 +93,7 @@ export function useEditForm({
       isFirstSend: true,
       refresh,
       onSaved: (now) => tellSaved({ kind, before: base, request, now, userId, refresh, locale }),
+      onGone: (isRefused) => tellGone(base, isRefused, locale),
     })
     if ((result === 'saved' || result === 'unknown') && isOnScreen.current) onClose()
   }

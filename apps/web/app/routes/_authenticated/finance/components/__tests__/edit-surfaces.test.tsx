@@ -51,6 +51,7 @@ function edit(minute: number, over: Partial<TransactionDto> = {}, request?: Edit
       run: () => server.send('') as Promise<TransactionDto>,
       refresh: () => {},
       onSaved: () => {},
+      onGone: () => {},
       isFirstSend: true,
     })
   })

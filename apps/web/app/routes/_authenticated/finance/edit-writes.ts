@@ -56,6 +56,8 @@ export interface EditContent {
   refresh: (now: TransactionDto | null) => void
   /** Called once, when the save is known to have landed. */
   onSaved: (now: TransactionDto) => void
+  /** Called once, when the person can no longer read the row; `isRefused`: nothing was saved. */
+  onGone: (isRefused: boolean) => void
 }
 
 export interface EditWrite extends EditContent {
@@ -164,11 +166,15 @@ export async function checkEdit(txId: string): Promise<void> {
   } catch (error) {
     if (!isCurrent(write)) return
     const status = getAxiosStatus(error)
-    if (status === 404 || status === 403) {
-      // The row is gone for this person: there is nothing left to compare or to save.
+    // The answer is about this person only when nobody else has signed in from another tab.
+    const isGone = (status === 404 || status === 403) && (await confirmUserId()) === write.userId
+    if (!isCurrent(write)) return
+    if (isGone) {
+      // There is nothing left to compare or to save.
       endRowWrite(txId)
       remove(txId)
       write.refresh(null)
+      write.onGone(write.phase === 'check')
     } else put({ ...write, isChecking: false, isCheckFailed: true })
     return
   }

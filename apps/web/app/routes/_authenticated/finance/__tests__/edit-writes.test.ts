@@ -68,6 +68,7 @@ const content = (over: Partial<EditContent> = {}): EditContent => ({
   run: vi.fn(() => Promise.resolve(row({ notes: 'new', updatedAt: 't2' }))),
   refresh: vi.fn(),
   onSaved: vi.fn(),
+  onGone: vi.fn(),
   isFirstSend: true,
   ...over,
 })
@@ -302,6 +303,61 @@ describe('no answer', () => {
     expect(getEdit('a')).toBeUndefined()
     expect(getRowWrite('a')).toBeUndefined()
     expect(sent.refresh).toHaveBeenCalledWith(null)
+    // Nobody knows whether it was saved, and the person is told so.
+    expect(sent.onGone).toHaveBeenCalledExactlyOnceWith(false)
+    expect(sent.onSaved).not.toHaveBeenCalled()
+  })
+
+  it('a refused edit whose row is gone was not saved, and that is what is said', async () => {
+    getTransaction.mockRejectedValue(status(404))
+    const sent = content({ run: () => Promise.reject(new RowChangedError()) })
+    await sendEdit('u1', sent)
+    await settle()
+    expect(getEdit('a')).toBeUndefined()
+    expect(sent.onGone).toHaveBeenCalledExactlyOnceWith(true)
+  })
+
+  it.each([
+    ['another person', 'u2'],
+    ['nobody', null],
+    ['no answer', undefined],
+  ])('the row is refused to %s: the edit is kept to be checked again', async (_, viewer) => {
+    getTransaction.mockRejectedValue(status(403))
+    confirmUserId.mockResolvedValue(viewer)
+    const sent = losing()
+    await sendEdit('u1', sent)
+    await settle()
+    expect(getEdit('a')).toMatchObject({
+      phase: 'unknown',
+      isChecking: false,
+      isCheckFailed: true,
+      request: { notes: 'new' },
+    })
+    expect(getRowWrite('a')).toBeDefined()
+    expect(sent.refresh).not.toHaveBeenCalled()
+    expect(sent.onGone).not.toHaveBeenCalled()
+  })
+
+  it('an edit forgotten while the sign-in is confirmed says nothing', async () => {
+    getTransaction.mockRejectedValue(status(404))
+    let answer = (_: string) => {}
+    confirmUserId.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const sent = losing()
+    await sendEdit('u1', sent)
+    await settle()
+    resetEdits()
+    answer('u1')
+    await settle()
+    expect(getEdit('a')).toBeUndefined()
+    expect(sent.refresh).not.toHaveBeenCalled()
+    expect(sent.onGone).not.toHaveBeenCalled()
+  })
+
+  it('no answer to the check itself asks nobody who is signed in', async () => {
+    getTransaction.mockRejectedValue(lost)
+    await sendEdit('u1', losing())
+    await settle()
+    expect(confirmUserId).not.toHaveBeenCalled()
   })
 
   it('only an unknown edit is checked', async () => {

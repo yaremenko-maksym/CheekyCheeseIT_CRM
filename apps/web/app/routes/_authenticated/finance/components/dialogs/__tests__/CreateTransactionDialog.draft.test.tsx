@@ -157,9 +157,29 @@ beforeEach(async () => {
   write.mockImplementation(server.send)
   setSessionCheck({ confirmUserId: () => Promise.resolve(env.me.id), knownUserId: () => env.me.id })
 })
+/** happy-dom runs no CSS animation; with one, Radix keeps what is closing on the screen until its end. */
+function slideOut() {
+  const real = window.getComputedStyle.bind(window)
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+    const style = real(el, pseudo)
+    return new Proxy(style, {
+      get: (_, key) =>
+        key === 'animationName'
+          ? (el as HTMLElement).dataset['state'] === 'closed'
+            ? 'exit'
+            : 'enter'
+          : typeof Reflect.get(style, key) === 'function'
+            ? (Reflect.get(style, key) as () => unknown).bind(style)
+            : Reflect.get(style, key),
+    })
+  })
+}
 /** A resend asks the server who is signed in first. */
 const checked = () => act(async () => {})
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('a create', () => {
   it('closes the sheet at once, before any answer', async () => {
@@ -540,6 +560,20 @@ describe('a failed draft, opened', () => {
     fireEvent.click(byId('discard-act'))
     expect(getCreateDraft(id)).toBeUndefined()
     await waitFor(() => expect(queryId('dialog')).not.toBeInTheDocument())
+  })
+
+  it('deleted, it is not sent by a press while the sheet slides out', async () => {
+    await sendSalary()
+    await server.fail(http(400))
+    slideOut()
+    reopenDraft()
+    fireEvent.click(byId('discard-draft'))
+    fireEvent.click(byId('discard-act'))
+    expect(byId('dialog')).toHaveAttribute('data-state', 'closed')
+    submit()
+    fireEvent.keyDown(amount(), { key: 'Enter', metaKey: true })
+    await checked()
+    expect(write).toHaveBeenCalledTimes(1)
   })
 
   it('offline names the cause', async () => {

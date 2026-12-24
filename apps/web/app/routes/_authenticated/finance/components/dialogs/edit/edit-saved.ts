@@ -62,6 +62,22 @@ interface Saved {
   locale: Locale
 }
 
+const nameOf = (tx: TransactionDto, locale: Locale): string =>
+  `${i18n._(typeLabelMessage(tx.type))} ${rowMoney(tx, locale)}`
+
+/** Says what is known of an edit whose row the person can no longer read. */
+export function tellGone(tx: TransactionDto, isRefused: boolean, locale: Locale): void {
+  const what = nameOf(tx, locale)
+  toast.warning(
+    i18n._(
+      isRefused
+        ? msg`Транзакція більше недоступна. Зміни не збережено. ${what}`
+        : msg`Транзакція більше недоступна. Невідомо, чи збережено зміни. ${what}`,
+    ),
+    { duration: 10_000 },
+  )
+}
+
 /** Says that an edit is saved, with the way back where there is one. */
 export function tellSaved({ kind, before, request, now, userId, refresh, locale }: Saved): void {
   // The edit is saved, but its invoice is not in step with it: the server says which way out there is.
@@ -70,7 +86,7 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
   else if (now.invoiceReissueIncomplete === 'MANUAL_CHECK')
     toast.warning(i18n._(msg`Рахунок розійшовся із сумою. Потрібна ручна звірка.`))
 
-  const what = `${i18n._(typeLabelMessage(now.type))} ${rowMoney(now, locale)}`
+  const what = nameOf(now, locale)
   const undo = kind === 'admin' ? undoRequest(before, request as AdminUpdateTransactionDto) : null
   if (undo) {
     const ours = asSent(now, request as AdminUpdateTransactionDto)
@@ -92,6 +108,7 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
           isFirstSend: false,
           refresh,
           onSaved: () => snackbar({ message: msg`Зміни скасовано. ${what}` }),
+          onGone: (isRefused) => tellGone(ours, isRefused, locale),
         })
       },
     })

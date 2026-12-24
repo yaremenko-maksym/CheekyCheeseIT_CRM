@@ -543,8 +543,8 @@ function CreateTransactionForm({
   // The submit is never `disabled`: it says what is wrong, and one tap sends one request.
   function handleSubmit() {
     const current = getCreateDraft(sentHere.current ?? draftId)
-    // Sent and already answered: the form is only sliding out.
-    if (sentHere.current && !current) return
+    // Answered or deleted: the form is only sliding out, and its draft must not become a new create.
+    if ((sentHere.current ?? lastDraft?.id) && !current) return
     if (current && (current.phase !== 'failed' || current.isChecking)) return
     const wrongFields = Object.keys(errors)
     setShownErrors(new Set(wrongFields))

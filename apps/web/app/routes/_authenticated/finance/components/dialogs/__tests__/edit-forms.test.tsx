@@ -100,6 +100,7 @@ vi.mock('@/hooks/use-documents', async (original) => ({
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn().mockResolvedValue({ data: [] }) } }))
 vi.mock('../../../api', () => ({ financeApi: send }))
 
+import { toast } from 'sonner'
 import { setSessionCheck } from '@/lib/session-check'
 import { getEdit, resetEdits } from '../../../edit-writes'
 import { clearSavedRow, useSavedRowRequest } from '../../../open-saved-row'
@@ -1362,6 +1363,45 @@ describe('what is said about a save', () => {
     await tick()
     expect(getEdit('tx-1')).toBeUndefined()
     expect(second.client.getQueryState(['transaction', 'tx-1'])?.data).toBeUndefined()
+  })
+
+  it.each([
+    ['no answer', () => lost(), 'Невідомо, чи збережено зміни.'],
+    ['a refusal', () => refused('FINANCE_EDIT_REJECTED_ONLY'), 'Зміни не збережено.'],
+  ])(
+    '%s, and the row is gone: one message names the row and the outcome',
+    async (_, error, says) => {
+      const warning = vi.spyOn(toast, 'warning')
+      open(ADMIN, row())
+      send.adminUpdateTransaction.mockRejectedValueOnce(error())
+      send.getTransaction.mockRejectedValue(refused(undefined, 404))
+      change(ADMIN)
+      press('admin-edit-save')
+      await waitFor(() => expect(getEdit('tx-1')).toBeUndefined())
+      await waitFor(() => expect(warning).toHaveBeenCalledTimes(1))
+      expect(String(warning.mock.lastCall![0]).replace(/\s/g, ' ')).toBe(
+        `Транзакція більше недоступна. ${says} Витрата −1 200,00 USD`,
+      )
+      expect(warning.mock.lastCall![1]).toEqual({ duration: 10_000 })
+      expect(feedback.snackbar).not.toHaveBeenCalled()
+      warning.mockRestore()
+    },
+  )
+
+  it('an undo without an answer, and the row is gone: the same message', async () => {
+    const warning = vi.spyOn(toast, 'warning')
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    send.adminUpdateTransaction.mockRejectedValueOnce(lost())
+    send.getTransaction
+      .mockResolvedValueOnce(row({ notes: 'Новий опис', receiverLabel: 'Оренда' }))
+      .mockRejectedValue(refused(undefined, 403))
+    await act(() => feedback.undoToast.mock.lastCall![0].undo())
+    await waitFor(() => expect(warning).toHaveBeenCalledTimes(1))
+    expect(warning.mock.lastCall![0]).toContain('Невідомо, чи збережено зміни.')
+    warning.mockRestore()
   })
 })
 
