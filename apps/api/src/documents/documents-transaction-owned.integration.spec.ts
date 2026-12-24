@@ -170,25 +170,6 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
       expect(await document()).toBe('gone')
     })
 
-    it('the thumbnail cannot be removed: 503, the file is not touched, the row stays', async () => {
-      await seed(kind, { documentDeleted: true, linked: false })
-      await raw.query('UPDATE documents SET thumbnail_s3_key = $1 WHERE id = $2', [
-        'spec/thumb.jpg',
-        DOC_ID,
-      ])
-      s3.deleteOrThrow.mockRejectedValueOnce(new Error('storage down'))
-
-      await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject({
-        response: expect.objectContaining({
-          code: 'DOCUMENT_DELETE_STORAGE_FAILED',
-          statusCode: 503,
-        }),
-      })
-
-      expect(s3.deleteOrThrow.mock.calls.map(([key]) => key)).toEqual(['spec/thumb.jpg'])
-      expect(await document()).toBe('deleted')
-    })
-
     it('a transaction takes it at the same moment: the delete waits, then refuses', async () => {
       await seed(kind, { linked: false })
       const client = await raw.connect()

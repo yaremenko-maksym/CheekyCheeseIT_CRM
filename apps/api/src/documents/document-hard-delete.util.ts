@@ -1,8 +1,8 @@
 /**
  * Hard-delete execution for DocumentsService (L9 leaf extraction, behavior-preserving
  * MOVE). Free functions over explicit arguments — no DI edge. Bodies are verbatim from
- * DocumentsService; they encode PERMANENT-deletion ordering: S3 objects first (thumbnail,
- * then main), DB row last. The RBAC / soft-delete gates (`hardDelete` role + deletedAt
+ * DocumentsService; they encode PERMANENT-deletion ordering: S3 objects first (main, then
+ * thumbnail), DB row last. The RBAC / soft-delete gates (`hardDelete` role + deletedAt
  * checks) stay on the facade and run BEFORE any of these.
  */
 import { HttpStatus, type Logger } from '@nestjs/common'
@@ -21,10 +21,9 @@ const HARD_DELETE_STORAGE_TIMEOUT_MS = 3_000
  * Permanently remove S3 object(s) and the DB row for an already-resolved document.
  *
  * Order chosen for safety:
- *  1. S3 delete first (a missing key is not an error). The thumbnail first if present (NULL when
- *     no thumb exists, e.g. PDFs), then the main object. A failure or a timeout ends in 503
- *     and the row stays, so the delete can be repeated; while the thumbnail cannot be removed,
- *     the file itself is still there and the document can be restored.
+ *  1. S3 delete first (a missing key is not an error). Main object first, then the thumbnail
+ *     if present (NULL when no thumb exists, e.g. PDFs). A failure or a timeout ends in 503
+ *     and the row stays, so the delete can be repeated.
  *  2. DB row delete second. A crash between the two leaves a row without its file: the download
  *     is broken, but the row still names the keys and a repeated delete finishes the job. The
  *     other order would leave a file that nothing points at. FK cascades (ON DELETE SET NULL)
@@ -38,8 +37,8 @@ export async function executeHardDelete(
 ): Promise<void> {
   const bounded = { timeoutMs: HARD_DELETE_STORAGE_TIMEOUT_MS }
   try {
-    if (doc.thumbnailS3Key) await s3.deleteOrThrow(doc.thumbnailS3Key, bounded)
     await s3.deleteOrThrow(doc.s3Key, bounded)
+    if (doc.thumbnailS3Key) await s3.deleteOrThrow(doc.thumbnailS3Key, bounded)
   } catch (err) {
     logger.error(`Document ${doc.id}: storage delete failed, row kept: ${(err as Error).message}`)
     throw apiError('DOCUMENT_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)

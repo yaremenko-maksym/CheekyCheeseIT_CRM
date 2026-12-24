@@ -28,14 +28,14 @@ function makeHarness(opts: { row?: unknown; s3Reject?: (key: string) => boolean 
 }
 
 describe('executeHardDelete', () => {
-  it('deletes the thumbnail key, then the main S3 key, then the DB row (in that order)', async () => {
+  it('deletes main S3 key, then thumbnail key, then the DB row (in that order)', async () => {
     const h = makeHarness()
     await executeHardDelete(h.db, h.s3, h.logger, {
       id: 'd1',
       s3Key: 'main/k',
       thumbnailS3Key: 'thumb/k',
     })
-    expect(h.calls).toEqual(['s3:thumb/k', 's3:main/k', 'db.delete'])
+    expect(h.calls).toEqual(['s3:main/k', 's3:thumb/k', 'db.delete'])
     expect(h.where).toHaveBeenCalledTimes(1)
   })
 
@@ -43,8 +43,8 @@ describe('executeHardDelete', () => {
     const h = makeHarness()
     await executeHardDelete(h.db, h.s3, h.logger, { id: 'd1', s3Key: 'm', thumbnailS3Key: 't' })
     const bounded = { timeoutMs: 3_000 }
-    expect(h.s3.deleteOrThrow).toHaveBeenNthCalledWith(1, 't', bounded)
-    expect(h.s3.deleteOrThrow).toHaveBeenNthCalledWith(2, 'm', bounded)
+    expect(h.s3.deleteOrThrow).toHaveBeenNthCalledWith(1, 'm', bounded)
+    expect(h.s3.deleteOrThrow).toHaveBeenNthCalledWith(2, 't', bounded)
     expect(h.s3.delete).not.toHaveBeenCalled()
   })
 
@@ -60,8 +60,8 @@ describe('executeHardDelete', () => {
   })
 
   it.each([
-    { failing: 'thumb/k', calls: ['s3:thumb/k'] },
-    { failing: 'main/k', calls: ['s3:thumb/k', 's3:main/k'] },
+    { failing: 'main/k', calls: ['s3:main/k'] },
+    { failing: 'thumb/k', calls: ['s3:main/k', 's3:thumb/k'] },
   ])('storage fails on $failing: 503, the row stays', async ({ failing, calls }) => {
     const h = makeHarness({ s3Reject: (key) => key === failing })
     await expect(
@@ -113,7 +113,7 @@ describe('hardDeleteById', () => {
     await hardDeleteById(h.db, h.s3, h.logger, 'd9')
     expect(h.findFirst).toHaveBeenCalledTimes(1)
     expect(h.findFirst).toHaveBeenCalledWith({ where: expect.anything() })
-    expect(h.calls).toEqual(['s3:t9', 's3:m9', 'db.delete'])
+    expect(h.calls).toEqual(['s3:m9', 's3:t9', 'db.delete'])
   })
 })
 

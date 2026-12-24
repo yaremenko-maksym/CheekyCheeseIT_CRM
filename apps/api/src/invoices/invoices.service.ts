@@ -26,11 +26,12 @@
  *      - Re-download the current PDF, compute SHA-256, compare with the
  *        COMPANY signature's stored hash — if they differ, refuse with 409
  *        (someone replaced the document between gen and sign).
- *      - Insert a COUNTERPARTY signature row (`MANUAL_CLICK`) with the new
- *        IP / user-agent / hash.
- *      - Re-render the PDF with BOTH signatures + upload it as a fresh
- *        Document. Soft-delete the previous one (audit trail), repoint the
- *        FK. Notify ADMIN that the invoice is signed.
+ *      - Re-render the PDF with BOTH signatures and store the file.
+ *      - In ONE database transaction: insert the COUNTERPARTY signature row
+ *        (`MANUAL_CLICK`, IP / user-agent / hash), insert the new Document,
+ *        repoint the FK, soft-delete the previous Document (audit trail).
+ *        Signing happens completely or not at all.
+ *      - Notify ADMIN that the invoice is signed.
  *
  *   4. Public `/verify/:transactionId` endpoint (no auth) returns the same
  *      data minus private fields (ip / user_agent / full hash) — used by the
@@ -44,7 +45,16 @@
  *   - Auto-create: never user-facing (called by TransactionsService trigger).
  *   - Verify: no auth at all.
  */
-import { HttpStatus, Injectable, Logger, forwardRef, Inject, Optional } from '@nestjs/common'
+import { randomUUID } from 'node:crypto'
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  forwardRef,
+  Inject,
+  Optional,
+} from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
@@ -65,6 +75,7 @@ import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import {
   contractTemplates,
+  documents,
   invoiceSignatures,
   // security-review PR #456 round 2: `nonDeletedTransactions` (VIEW) covers
   // every LIST/aggregate read in this file (listInvoices, the internal
@@ -83,6 +94,7 @@ import {
   users,
   type Transaction,
 } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import type { Env } from '../config/env'
 import { DocumentsService } from '../documents/documents.service'
 import { S3Service } from '../documents/s3.service'
@@ -309,18 +321,7 @@ export class InvoicesService {
     // rows only. A transaction that went through void → reissue (AC2) can
     // carry a HISTORICAL COUNTERPARTY row from a prior, now-voided invoice
     // — that must not block signing the current, freshly-issued one.
-    const existing = await this.db.db
-      .select()
-      .from(invoiceSignatures)
-      .where(
-        and(
-          eq(invoiceSignatures.transactionId, tx.id),
-          eq(invoiceSignatures.signerRole, 'COUNTERPARTY'),
-          isNull(invoiceSignatures.voidedAt),
-        ),
-      )
-      .limit(1)
-    if (existing.length > 0) {
+    if (await this.hasActiveCounterpartySignature(this.db.db, tx.id)) {
       throw apiError('INVOICE_ALREADY_SIGNED', HttpStatus.CONFLICT)
     }
 
@@ -467,89 +468,33 @@ export class InvoicesService {
       txDate: tx.txDate,
     }
 
-    // ---- Insert COUNTERPARTY signature ----
-    // AC3 + security-review round 2 (PR #600, MED-3): amountSnapshot /
-    // currencySnapshot are frozen HERE, in the same INSERT, from `txInfo` —
-    // what the FINAL re-rendered PDF actually contains — never recomputed
-    // on read. This is what the public /verify endpoint reads instead of
-    // the live tx.amount, so a LATER amount edit (or any write that
-    // bypasses the AC2 void path) can never surface as "confirmed" by a
-    // signature that never attested to it. Previously this was a separate
-    // UPDATE issued several queries after the insert — see the comment
-    // above the admin/counterparty fetch for why that window was closed.
-    //
-    // security-review round 2 (PR #600, MED-1): the insert now runs inside
-    // its OWN `db.transaction`, opened with a `SELECT … FOR UPDATE` on the
-    // transaction row — the SAME row `voidInvoiceForAmountEdit` locks for
-    // the duration of ITS writes. This serialises the two calls: if a
-    // void→reissue is concurrently in flight, this either waits for it to
-    // commit and then observes `invoiceDocumentId` has already moved off
-    // the document this call started from (→ 409, nothing inserted), or it
-    // runs first and the void simply retires this fresh signature like any
-    // other post-sign edit. Without this lock, a void→reissue landing here
-    // used to let an ACTIVE COUNTERPARTY row survive for a document that
-    // had already been superseded — `getSignaturesWithSignerNames` /
-    // `getInvoice` would then report the FRESH reissue as "SIGNED" even
-    // though nobody signed it, attesting to bytes nobody downloaded.
+    // ---- Re-render PDF with both signatures ----
+    // The counterparty's block is built from the values its signature row gets below: the row is
+    // written only after the file is stored, so the PDF cannot read it from the table.
     const signedAt = new Date()
     const ip = extractIp(req)
     const userAgent = extractUserAgent(req)
-    await this.db.db.transaction(async (dbtx) => {
-      // The row-lock mode for the SELECT below — extracted to a named,
-      // `as const`-asserted constant rather than inlined into the
-      // `.for(...)` chain call. Empirically (not just stylistically)
-      // deliberate: a bare string literal inlined into a `.method()` chain
-      // continuation on its own line generates a StringLiteral mutant this
-      // repo's Stryker version does not reliably attach a `next-line`
-      // suppression comment to (unlike a comma-separated argument position,
-      // e.g. the `inArray(...)` suppression a few hundred lines up, which
-      // DOES attach correctly) — no unit mock models row locking, so no
-      // assertion could kill that mutant either; only the integration spec
-      // (real Postgres) can observe a wrong lock-mode string. `as const`
-      // sidesteps the whole problem: Stryker does not mutate a literal in a
-      // const-asserted position at all, so there is no unkillable mutant
-      // left needing a suppression comment in the first place.
-      const LOCK_MODE_UPDATE = 'update' as const
-      const [locked] = await dbtx
-        .select({ invoiceDocumentId: transactions.invoiceDocumentId })
-        .from(transactions)
-        .where(eq(transactions.id, tx.id))
-        .for(LOCK_MODE_UPDATE)
-        .limit(1)
-      if (!locked || locked.invoiceDocumentId !== doc.id) {
-        throw apiError('INVOICE_VOIDED', HttpStatus.CONFLICT)
-      }
-      await dbtx.insert(invoiceSignatures).values({
-        transactionId: tx.id,
-        signerRole: 'COUNTERPARTY',
-        signerId: viewer.id,
-        pdfHash: currentHash,
-        method: 'MANUAL_CLICK',
-        ipAddress: ip,
-        userAgent,
+    const method = 'MANUAL_CLICK' as const
+    const companySigs = await this.getSignaturesWithSignerNames(tx.id)
+    const sigBlocks: InvoiceSignatureInfo[] = [
+      ...companySigs.map((s) => ({
+        role: s.signerRole,
+        signerName: s.signerName,
+        signedAt: s.signedAt,
+        method: s.method,
+        // Equal to the COMPANY row's hash: the tamper check above has compared the two.
+        pdfHashFull: currentHash,
+        ipLastOctet: null,
+      })),
+      {
+        role: 'COUNTERPARTY',
+        signerName: counterpartyRow.displayName,
         signedAt,
-        amountSnapshot: txInfo.amount,
-        currencySnapshot: txInfo.currency,
-      })
-    })
-
-    // ---- Re-render PDF with both signatures ----
-    const allSigs = await this.getSignaturesWithSignerNames(tx.id)
-
-    const sigBlocks: InvoiceSignatureInfo[] = allSigs.map((s) => ({
-      role: s.signerRole,
-      signerName: s.signerName,
-      signedAt: s.signedAt,
-      method: s.method,
-      // The tamper-detection throw above (`companySig[0].pdfHash !==
-      // currentHash`) already made these equal by the time this line can
-      // run — both ternary branches are FORCED to the identical value in
-      // every reachable state, so no test can distinguish either branch of
-      // this ternary from the other, or from a forced-true/false condition.
-      // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: both ternary branches are provably equal here — the tamper-detection throw above already enforces companySig[0].pdfHash === currentHash before this line runs.
-      pdfHashFull: s.signerRole === 'COMPANY' ? companySig[0]!.pdfHash : currentHash,
-      ipLastOctet: s.signerRole === 'COUNTERPARTY' && ip ? lastOctet(ip) : null,
-    }))
+        method,
+        pdfHashFull: currentHash,
+        ipLastOctet: ip && lastOctet(ip),
+      },
+    ]
 
     const { pdfBuffer: newPdf } = await this.pdfService.generateSignableInvoicePdf({
       transaction: txInfo,
@@ -559,50 +504,96 @@ export class InvoicesService {
       verifyUrl: this.buildVerifyUrl(tx.id),
     })
 
-    // ---- Upload new doc, repoint FK, soft-delete old ----
-    const newDoc = await this.documentsService.uploadInternal({
-      category: 'INVOICE',
-      ownerId: counterpartyRow.id,
-      file: newPdf,
-      mimeType: 'application/pdf',
-      name: `invoice-${tx.id.slice(0, 8)}-signed.pdf`,
-      uploadedById: adminId,
-    })
-    // The link moves first and the old document goes to the archive after it, in one database
-    // transaction: the transaction never points at an archived invoice, not even for a moment or
-    // after a failure. Lock order (transactions, then documents) is that of the void.
-    //
-    // security-review round 2 (PR #600, MED-1): the repoint is CONDITIONAL
-    // on invoiceDocumentId still being the document this call started from.
-    // `signInvoice` and `voidInvoiceForAmountEdit` take no shared lock (the
-    // S3 render/upload above would hold one far too long), so a concurrent
-    // void→reissue landing in this window used to let this UPDATE silently
-    // repoint onto a stale document — clobbering a fresh reissue, or (if
-    // void landed between the insert above and here) leaving the
-    // transaction permanently invoice-less, since autoCreate*'s idempotency
-    // guard blocks on ANY non-null invoiceDocumentId, signed or not. Failing
-    // loud instead: the caller is told to reload rather than silently
-    // trusting a write that raced a void.
-    // Only `repointed.length` is read below — which column(s)
-    // `.returning(...)` projects does not change how many rows a matching
-    // UPDATE returns, in Postgres or in this mock, so `{id:
-    // transactions.id}` vs `{}` cannot be told apart by anything this file
-    // could assert. Extracted to a named constant (not inlined into the
-    // `.returning(...)` chain call) for the same reason as
-    // `LOCK_MODE_UPDATE` above — a bare `.method()` chain continuation.
-    // Stryker disable next-line ObjectLiteral: only repointed.length is read below; which columns are projected cannot change how many rows a matching UPDATE returns.
-    const REPOINT_RETURNING = { id: transactions.id }
-    await this.db.db.transaction(async (dbtx) => {
-      const repointed = await dbtx
-        .update(transactions)
-        .set({ invoiceDocumentId: newDoc.id, updatedAt: new Date() })
-        .where(and(eq(transactions.id, tx.id), eq(transactions.invoiceDocumentId, doc.id)))
-        .returning(REPOINT_RETURNING)
-      if (repointed.length === 0) {
-        throw apiError('INVOICE_VOIDED', HttpStatus.CONFLICT)
-      }
-      await this.documentsService.softDeleteInternal(doc.id, adminId, dbtx)
-    })
+    // ---- Store the file, then write everything else in one step ----
+    // The upload runs before the transaction opens: no row lock is held during a network call.
+    // It also runs before any write, so a failed render or upload leaves nothing in the database
+    // and the counterparty can simply sign again.
+    const newDocId = randomUUID()
+    const newDocName = `invoice-${tx.id.slice(0, 8)}-signed.pdf`
+    const newDocKey = `documents/INVOICE/${counterpartyRow.id}/${newDocId}-${newDocName}`
+    await this.s3.upload(newDocKey, newPdf, 'application/pdf', 'INVOICE')
+
+    // security-review round 2 (PR #600, MED-1): the transaction opens with a
+    // `SELECT … FOR UPDATE` on the transaction row — the SAME row
+    // `voidInvoiceForAmountEdit` locks for the duration of ITS writes. This
+    // serialises the two calls, and two sign requests of the same person: the
+    // later one waits, sees that `invoiceDocumentId` has moved off the
+    // document this call rendered from, and is refused with nothing written.
+    // Lock order (transactions, then documents) is that of the void.
+    try {
+      await this.db.db.transaction(async (dbtx) => {
+        // The row-lock mode for the SELECT below — extracted to a named,
+        // `as const`-asserted constant rather than inlined into the
+        // `.for(...)` chain call. Empirically (not just stylistically)
+        // deliberate: a bare string literal inlined into a `.method()` chain
+        // continuation on its own line generates a StringLiteral mutant this
+        // repo's Stryker version does not reliably attach a `next-line`
+        // suppression comment to (unlike a comma-separated argument position,
+        // e.g. the `inArray(...)` suppression a few hundred lines up, which
+        // DOES attach correctly) — no unit mock models row locking, so no
+        // assertion could kill that mutant either; only the integration spec
+        // (real Postgres) can observe a wrong lock-mode string. `as const`
+        // sidesteps the whole problem: Stryker does not mutate a literal in a
+        // const-asserted position at all, so there is no unkillable mutant
+        // left needing a suppression comment in the first place.
+        const LOCK_MODE_UPDATE = 'update' as const
+        const [locked] = await dbtx
+          .select({ invoiceDocumentId: transactions.invoiceDocumentId })
+          .from(transactions)
+          .where(and(eq(transactions.id, tx.id), isNull(transactions.deletedAt)))
+          .for(LOCK_MODE_UPDATE)
+          .limit(1)
+        if (locked?.invoiceDocumentId !== doc.id) {
+          throw apiError(
+            (await this.hasActiveCounterpartySignature(dbtx, tx.id))
+              ? 'INVOICE_ALREADY_SIGNED'
+              : 'INVOICE_VOIDED',
+            HttpStatus.CONFLICT,
+          )
+        }
+        // AC3 + security-review round 2 (PR #600, MED-3): amountSnapshot /
+        // currencySnapshot are frozen HERE, in the same INSERT, from `txInfo`
+        // — what the FINAL re-rendered PDF actually contains — never
+        // recomputed on read. This is what the public /verify endpoint reads
+        // instead of the live tx.amount, so a LATER amount edit (or any write
+        // that bypasses the AC2 void path) can never surface as "confirmed"
+        // by a signature that never attested to it.
+        await dbtx.insert(invoiceSignatures).values({
+          transactionId: tx.id,
+          signerRole: 'COUNTERPARTY',
+          signerId: viewer.id,
+          pdfHash: currentHash,
+          method,
+          ipAddress: ip,
+          userAgent,
+          signedAt,
+          amountSnapshot: txInfo.amount,
+          currencySnapshot: txInfo.currency,
+        })
+        await dbtx.insert(documents).values({
+          id: newDocId,
+          ownerId: counterpartyRow.id,
+          category: 'INVOICE',
+          name: newDocName,
+          originalName: newDocName,
+          s3Key: newDocKey,
+          sizeBytes: newPdf.length,
+          mimeType: 'application/pdf',
+          uploadedBy: adminId,
+        })
+        await dbtx
+          .update(transactions)
+          .set({ invoiceDocumentId: newDocId, updatedAt: new Date() })
+          .where(eq(transactions.id, tx.id))
+        await this.documentsService.softDeleteInternal(doc.id, adminId, dbtx)
+      })
+    } catch (err) {
+      // Our own refusal means the transaction was rolled back, so nothing refers to the file. After
+      // any other error the commit may have reached the database: the file stays, because an unused
+      // file harms nobody, and an invoice that links to a missing file cannot be opened.
+      if (err instanceof HttpException) await this.s3.delete(newDocKey)
+      throw err
+    }
 
     // ---- Notify ADMIN ----
     // task-i18n-stage4-task6, Step 5: counterparty name moves into `data`
@@ -672,6 +663,25 @@ export class InvoicesService {
     }
     this.cachedAdminId = admin[0]!.id
     return this.cachedAdminId
+  }
+
+  /** Only the current invoice counts: a voided row belongs to an earlier one. */
+  private async hasActiveCounterpartySignature(
+    db: DatabaseService['db'] | DrizzleTx,
+    transactionId: string,
+  ): Promise<boolean> {
+    const rows = await db
+      .select()
+      .from(invoiceSignatures)
+      .where(
+        and(
+          eq(invoiceSignatures.transactionId, transactionId),
+          eq(invoiceSignatures.signerRole, 'COUNTERPARTY'),
+          isNull(invoiceSignatures.voidedAt),
+        ),
+      )
+      .limit(1)
+    return rows.length > 0
   }
 
   /** FRONTEND_URL + /invoice/v/:id — used as the QR code payload. */

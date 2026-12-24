@@ -34,7 +34,7 @@ import { sha256Hex } from '../common/pdf/pdf.utils'
 // `nonDeletedTransactions` VIEW via `.select().from(...)` instead of the
 // relational-query `transactions.findFirst/findMany` — the harness below
 // compares the `.from(...)` argument by reference to route the stub.
-import { nonDeletedTransactions } from '../database/schema'
+import { documents, nonDeletedTransactions } from '../database/schema'
 
 const u = (id: string, role: SessionUser['role'], name = id): SessionUser => ({
   id,
@@ -168,13 +168,6 @@ function buildHarness(state: HarnessState) {
     // document moved off from under us between the initial fetch and the
     // lock" without needing real transactional concurrency.
     lockedDocIdOverride: undefined as string | null | undefined,
-    // security-review round 6 (PR #600, MED-H mutation-gate closure): models
-    // the OTHER MED-1 race window — a void landing between the COUNTERPARTY
-    // insert and the FK-repoint UPDATE. When true, the repoint's
-    // `.returning(...)` reports zero rows regardless of `findTxId`/
-    // `updateTargetTxId`, matching "the WHERE clause's `invoiceDocumentId`
-    // condition no longer matches because it already moved".
-    simulateStaleRepoint: false,
   }
 
   // -------- select chains --------
@@ -364,9 +357,15 @@ function buildHarness(state: HarnessState) {
   // `db.transaction(...)` callback (see `transaction` on `db.db` below),
   // since both insert the exact same shape of row (COMPANY via
   // `autoCreate*`, COUNTERPARTY via `signInvoice`'s locked transaction).
-  function insertHandler(_t: unknown) {
+  // `insert(documents)` is the signed invoice's own row, written by `signInvoice`.
+  const docRows: Array<Record<string, unknown>> = []
+  function insertHandler(table: unknown) {
     return {
       values: (v: Record<string, unknown>) => {
+        if (table === documents) {
+          docRows.push(v)
+          return Promise.resolve()
+        }
         const sig: SigRow = {
           id: `s-new-${state.sigs.length}`,
           transactionId: v['transactionId'] as string,
@@ -459,15 +458,7 @@ function buildHarness(state: HarnessState) {
       insert: insertHandler,
       update: (_t: unknown) => ({
         set: (v: Record<string, unknown>) => ({
-          // security-review round 6 (PR #600, MED-H mutation-gate closure):
-          // sync (not `async`) so it can return a chainable object — the
-          // FK-repoint step at the end of `signInvoice`'s happy path calls
-          // `.returning({id: transactions.id})` on this, while every
-          // pre-existing caller (`autoCreate*`'s `invoiceDocumentId` patch)
-          // awaits `.where(...)` directly. `then` covers the latter, exactly
-          // as the `insert(...).values(...)` return above already does for
-          // the same two-shapes-one-call-site reason.
-          where: (_p: unknown) => {
+          where: async (_p: unknown) => {
             // task-aggregate-invoice-per-payout. When `updateTargetTxId` is
             // set, prefer that as the update target — aggregated PAYOUT
             // flow patches the PAYOUT row, not the row matched by
@@ -477,16 +468,6 @@ function buildHarness(state: HarnessState) {
             const target = id ? state.txs.find((t) => t.id === id) : state.txs[0]
             if (target && 'invoiceDocumentId' in v) {
               target.invoiceDocumentId = v['invoiceDocumentId'] as string | null
-            }
-            return {
-              // `simulateStaleRepoint` (see `ctrl` above) wins when true —
-              // models the OTHER MED-1 race window (void landing between
-              // the COUNTERPARTY insert and this repoint) without the mock
-              // having to parse the real Drizzle `and(eq(...), eq(...))`
-              // predicate this harness deliberately treats as opaque.
-              returning: async (_fields: unknown) =>
-                ctrl.simulateStaleRepoint ? [] : target ? [{ id: target.id }] : [],
-              then: (resolve: (v: unknown) => void) => resolve(undefined),
             }
           },
         }),
@@ -549,7 +530,11 @@ function buildHarness(state: HarnessState) {
   } as unknown as ConstructorParameters<typeof InvoicesService>[2]
 
   const getObject = vi.fn(async (_key: string) => pdfBuffer)
-  const s3 = { getObject } as unknown as ConstructorParameters<typeof InvoicesService>[3]
+  const upload = vi.fn(async (_key: string, _body: Buffer, _mime: string, _category: string) => {})
+  const deleteObject = vi.fn(async (_key: string) => {})
+  const s3 = { getObject, upload, delete: deleteObject } as unknown as ConstructorParameters<
+    typeof InvoicesService
+  >[3]
 
   const notifCreate = vi.fn(async (_input: unknown) => ({
     id: 'notif-1',
@@ -591,6 +576,9 @@ function buildHarness(state: HarnessState) {
     findByIdInternal,
     s3,
     getObject,
+    upload,
+    deleteObject,
+    docRows,
     notifCreate,
   }
 }
@@ -1258,14 +1246,40 @@ describe('InvoicesService', () => {
       // `AUTO_COMPANY` method the initial COMPANY row uses.
       expect(counterpartySig!.method).toBe('MANUAL_CLICK')
       expect(h.pdfService.generateSignableInvoicePdf).toHaveBeenCalledTimes(1)
-      expect(h.uploadInternal).toHaveBeenCalledTimes(1)
+      // One new document: the stored file, its row and the link name the same thing.
+      const [newDoc] = h.docRows
+      const key = expect.stringMatching(
+        new RegExp(
+          `^documents/INVOICE/${SENIOR.id}/${String(newDoc!['id'])}-invoice-tx-senio-signed`,
+        ),
+      )
+      expect(h.upload).toHaveBeenCalledExactlyOnceWith(
+        newDoc!['s3Key'],
+        h.pdfBuffer,
+        'application/pdf',
+        'INVOICE',
+      )
+      expect(h.docRows).toEqual([
+        {
+          id: h.state.txs[0]!.invoiceDocumentId,
+          ownerId: SENIOR.id,
+          category: 'INVOICE',
+          name: 'invoice-tx-senio-signed.pdf',
+          originalName: 'invoice-tx-senio-signed.pdf',
+          s3Key: key,
+          sizeBytes: h.pdfBuffer.length,
+          mimeType: 'application/pdf',
+          uploadedBy: ADMIN.id,
+        },
+      ])
+      expect(h.deleteObject).not.toHaveBeenCalled()
       // On the transaction's own handle, and only after the link left the old document.
       expect(h.softDeleteInternal).toHaveBeenCalledExactlyOnceWith(
         'doc-1',
         ADMIN.id,
         expect.objectContaining({ update: expect.any(Function) }),
       )
-      expect(h.linksAtArchive).toEqual([expect.stringMatching(/^doc-new-/)])
+      expect(h.linksAtArchive).toEqual([newDoc!['id']])
       expect(h.notifCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: ADMIN.id,
@@ -1287,7 +1301,7 @@ describe('InvoicesService', () => {
           mock: { calls: unknown[][] }
         }
       ).mock.calls[0]?.[0] as {
-        signatures: Array<{ role: string; method: string; ipLastOctet: string | null }>
+        signatures: Array<Record<string, unknown>>
       }
       expect(pdfArgs.signatures).toHaveLength(2)
       const companyBlock = pdfArgs.signatures.find((s) => s.role === 'COMPANY')
@@ -1297,9 +1311,13 @@ describe('InvoicesService', () => {
         method: 'AUTO_COMPANY',
         ipLastOctet: null,
       })
-      expect(counterpartyBlock).toMatchObject({
+      // What the PDF prints is what the signature row stores.
+      expect(counterpartyBlock).toEqual({
         role: 'COUNTERPARTY',
+        signerName: SENIOR.displayName,
+        signedAt: counterpartySig!.signedAt,
         method: 'MANUAL_CLICK',
+        pdfHashFull: counterpartySig!.pdfHash,
         ipLastOctet: '1',
       })
     })
@@ -1553,126 +1571,89 @@ describe('InvoicesService', () => {
       expect(await signPayoutAs('MANAGER')).toBeNull()
     })
 
-    // security-review round 6 (PR #600, MED-H mutation-gate closure): the
-    // two happy-path tests above cover the SUCCESS side of `signInvoice`'s
-    // own `db.transaction` (MED-1, round 2) — this and the next test cover
-    // the two FAILURE windows that transaction and the repoint after it
-    // exist to close: a concurrent void→reissue landing (a) between the
-    // initial fetch and the lock, or (b) between the COUNTERPARTY insert
-    // and the FK-repoint. Both are named, not silenced, in the file's own
-    // comments at those call sites — this closes the same gap MED-H found
-    // for the two PAYOUT-only refusals, one layer up: the file's OWN
-    // security-critical race guards had never been exercised by any test.
-    it('mutation-gate closure (round 6, MED-H): a concurrent void that moved the document AFTER the initial fetch but BEFORE the FOR-UPDATE lock is caught, not silently overwritten', async () => {
-      const h = buildHarness({
-        txs: [
-          tx({
-            id: 'tx-senior-income-void-race',
-            type: 'SENIOR_INCOME',
-            receiverId: SENIOR.id,
-            invoiceDocumentId: 'doc-1',
-            amount: '500',
-            currency: 'USDT',
-          }),
-        ],
-        sigs: [
-          {
-            id: 's-c',
-            transactionId: 'tx-senior-income-void-race',
-            signerRole: 'COMPANY',
-            signerId: ADMIN.id,
-            pdfHash: REAL_PDF_HASH,
-            ipAddress: null,
-            userAgent: null,
-            method: 'AUTO_COMPANY',
-            signedAt: new Date('2026-05-26T10:00:00Z'),
-          },
-        ],
-        users: [
-          { id: ADMIN.id, displayName: ADMIN.displayName, role: 'ADMIN' },
-          { id: SENIOR.id, displayName: SENIOR.displayName, role: 'SENIOR' },
-        ],
-        projects: [],
-      })
-      h.ctrl.findTxId = 'tx-senior-income-void-race'
-      h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY']
-      h.ctrl.userFindFirstQueue = [ADMIN.id, SENIOR.id]
-      // The initial fetch (and the COMPANY hash check) already resolved
-      // `doc.id = 'doc-1'` — the FOR-UPDATE lock read now reports a
-      // DIFFERENT document, as if a void→reissue committed in between.
-      h.ctrl.lockedDocIdOverride = 'doc-reissued-elsewhere'
+    // The refusals of the one transaction that writes a signature. The real locking is proven in
+    // invoice-signature-integrity.integration.spec.ts.
+    describe('the invoice has changed while the signed file was made', () => {
+      const signable = () => {
+        const h = buildHarness({
+          txs: [tx({ id: 'tx-race', receiverId: SENIOR.id, invoiceDocumentId: 'doc-1' })],
+          sigs: [
+            {
+              id: 's-c',
+              transactionId: 'tx-race',
+              signerRole: 'COMPANY',
+              signerId: ADMIN.id,
+              pdfHash: REAL_PDF_HASH,
+              ipAddress: null,
+              userAgent: null,
+              method: 'AUTO_COMPANY',
+              signedAt: new Date('2026-05-26T10:00:00Z'),
+            },
+          ],
+          users: [
+            { id: ADMIN.id, displayName: ADMIN.displayName, role: 'ADMIN' },
+            { id: SENIOR.id, displayName: SENIOR.displayName, role: 'SENIOR' },
+          ],
+          projects: [],
+        })
+        h.ctrl.findTxId = 'tx-race'
+        h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY', 'COUNTERPARTY']
+        h.ctrl.userFindFirstQueue = [ADMIN.id, SENIOR.id]
+        return h
+      }
+      const expectNothingWritten = (h: ReturnType<typeof signable>, sigs: number) => {
+        expect(h.state.sigs).toHaveLength(sigs)
+        expect(h.docRows).toEqual([])
+        expect(h.softDeleteInternal).not.toHaveBeenCalled()
+        expect(h.notifCreate).not.toHaveBeenCalled()
+        expect(h.deleteObject).toHaveBeenCalledExactlyOnceWith(h.upload.mock.calls[0]![0])
+      }
 
-      const err: unknown = await h.svc
-        .signInvoice(SENIOR, 'tx-senior-income-void-race', mkReq())
-        .catch((e: unknown) => e)
-      expect(err).toMatchObject({
-        response: { code: 'INVOICE_VOIDED', statusCode: 409 },
-      })
-      // Nothing inserted — the guard fires INSIDE the transaction, before
-      // the COUNTERPARTY row.
-      expect(
-        h.state.sigs.some(
-          (s) =>
-            s.transactionId === 'tx-senior-income-void-race' && s.signerRole === 'COUNTERPARTY',
-        ),
-      ).toBe(false)
-    })
+      it('another document is linked: INVOICE_VOIDED, nothing written, the stored file is removed', async () => {
+        const h = signable()
+        h.ctrl.lockedDocIdOverride = 'doc-reissued-elsewhere'
 
-    it('mutation-gate closure (round 6, MED-H): a concurrent void that moved the document AFTER the COUNTERPARTY insert but BEFORE the FK-repoint is caught, not silently overwritten', async () => {
-      const h = buildHarness({
-        txs: [
-          tx({
-            id: 'tx-senior-income-repoint-race',
-            type: 'SENIOR_INCOME',
-            receiverId: SENIOR.id,
-            invoiceDocumentId: 'doc-1',
-            amount: '500',
-            currency: 'USDT',
-          }),
-        ],
-        sigs: [
-          {
-            id: 's-c',
-            transactionId: 'tx-senior-income-repoint-race',
-            signerRole: 'COMPANY',
-            signerId: ADMIN.id,
-            pdfHash: REAL_PDF_HASH,
-            ipAddress: null,
-            userAgent: null,
-            method: 'AUTO_COMPANY',
-            signedAt: new Date('2026-05-26T10:00:00Z'),
-          },
-        ],
-        users: [
-          { id: ADMIN.id, displayName: ADMIN.displayName, role: 'ADMIN' },
-          { id: SENIOR.id, displayName: SENIOR.displayName, role: 'SENIOR' },
-        ],
-        projects: [],
+        await expect(h.svc.signInvoice(SENIOR, 'tx-race', mkReq())).rejects.toMatchObject({
+          response: { code: 'INVOICE_VOIDED', statusCode: 409 },
+        })
+        expectNothingWritten(h, 1)
       })
-      h.ctrl.findTxId = 'tx-senior-income-repoint-race'
-      h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY']
-      h.ctrl.userFindFirstQueue = [ADMIN.id, SENIOR.id]
-      // The lock+insert inside `db.transaction` succeed normally (no
-      // override here) — the race lands AFTER that, at the repoint UPDATE.
-      h.ctrl.simulateStaleRepoint = true
 
-      const err: unknown = await h.svc
-        .signInvoice(SENIOR, 'tx-senior-income-repoint-race', mkReq())
-        .catch((e: unknown) => e)
-      expect(err).toMatchObject({
-        response: { code: 'INVOICE_VOIDED', statusCode: 409 },
+      it('the transaction is deleted: INVOICE_VOIDED, nothing written', async () => {
+        const h = signable()
+        h.upload.mockImplementationOnce(async () => {
+          h.state.txs.length = 0
+        })
+
+        await expect(h.svc.signInvoice(SENIOR, 'tx-race', mkReq())).rejects.toMatchObject({
+          response: { code: 'INVOICE_VOIDED', statusCode: 409 },
+        })
+        expectNothingWritten(h, 1)
       })
-      expect(h.softDeleteInternal).not.toHaveBeenCalled()
-      // Unlike the lock-race test above: the COUNTERPARTY row DOES land —
-      // the file's own comment on this call site documents this as
-      // intentional ("the void simply retires this fresh signature like
-      // any other post-sign edit").
-      expect(
-        h.state.sigs.some(
-          (s) =>
-            s.transactionId === 'tx-senior-income-repoint-race' && s.signerRole === 'COUNTERPARTY',
-        ),
-      ).toBe(true)
+
+      it('the same person has signed in another request: INVOICE_ALREADY_SIGNED', async () => {
+        const h = signable()
+        h.ctrl.lockedDocIdOverride = 'doc-signed-elsewhere'
+        h.upload.mockImplementationOnce(async () => {
+          h.state.sigs.push({ ...h.state.sigs[0]!, id: 's-other', signerRole: 'COUNTERPARTY' })
+        })
+
+        await expect(h.svc.signInvoice(SENIOR, 'tx-race', mkReq())).rejects.toMatchObject({
+          response: { code: 'INVOICE_ALREADY_SIGNED', statusCode: 409 },
+        })
+        expectNothingWritten(h, 2)
+      })
+
+      it('the database fails: the stored file stays, the commit may have gone through', async () => {
+        const h = signable()
+        h.softDeleteInternal.mockRejectedValueOnce(new Error('connection lost'))
+
+        await expect(h.svc.signInvoice(SENIOR, 'tx-race', mkReq())).rejects.toThrow(
+          'connection lost',
+        )
+        expect(h.upload).toHaveBeenCalledTimes(1)
+        expect(h.deleteObject).not.toHaveBeenCalled()
+      })
     })
   })
 
