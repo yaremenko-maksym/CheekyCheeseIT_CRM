@@ -160,8 +160,8 @@ export class ProjectShareChangeService {
     actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
     // The company name for the notification: `update()` already has it.
     projectName: string | null,
-    // See `NotifyPendingShareInput.effectiveAfterApproval`.
-    effectiveAfterApproval: SeniorCutSnapshot | undefined,
+    // The cut the company owes with this override. `undefined`: the team overrides failed to load.
+    cutWith: ((override: number | null) => SeniorCutSnapshot) | undefined,
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
@@ -201,8 +201,10 @@ export class ProjectShareChangeService {
           subjectId: projectId,
           approverUserId,
           proposedPercent: proposedValue,
-          previousPercent: project.seniorSharePercentOverride,
-          effectiveAfterApproval,
+          previousPercent: cutWith
+            ? cutWith(project.seniorSharePercentOverride).value
+            : project.seniorSharePercentOverride,
+          effectiveAfterApproval: cutWith?.(proposedValue),
           projectName,
           approvalId: approval.id,
         })

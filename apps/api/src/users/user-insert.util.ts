@@ -54,7 +54,7 @@ export interface CreateUserInsertInput extends PaymentRequisitesInput {
   monthlySalary?: number | null
   salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
   legalFullName?: string
-  /** Owner 2026-12-01 (review round 1 on PR #1559, SR-M-1): the MANAGER create path sets it. */
+  /** Ukrainian registration address (ФОП); the ADMIN and the MANAGER create path set it. */
   registrationAddress?: string | null
 }
 

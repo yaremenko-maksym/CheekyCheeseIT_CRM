@@ -1,0 +1,237 @@
+/**
+ * Two accounts, one browser: all tabs share the session cookie, so another account can be signed in
+ * while the wizard is open (PR #1805 QA). The real wizard, layout and auth context run against an
+ * API that answers for whoever the cookie names.
+ */
+import { beforeEach, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { API_ERROR_MESSAGES } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
+vi.mock('@/lib/axios', () => ({ api: { get: apiGet, post: apiPost } }))
+vi.mock('@/lib/use-logout', () => ({ useLogout: () => vi.fn() }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+
+import { toast } from 'sonner'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { AuthProvider, createSessionRevalidator } from '@/context/auth'
+import { i18n } from '@/lib/i18n'
+import { Route as LayoutRoute } from '../route'
+import { Route as WizardRoute } from '../index'
+
+type Account = 'anna' | 'borys'
+const NAMES: Record<Account, string> = { anna: 'Анна Перша', borys: 'Борис Другий' }
+const PREVIEW = 'Попередній перегляд персонального контракту'
+let cookie: Account
+let owes: Record<Account, { requiresContract: boolean; requiresTos: boolean }>
+
+const refused = (code: string) =>
+  Promise.reject({ response: { status: 409, data: { statusCode: 409, code, message: 'x' } } })
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  vi.clearAllMocks()
+  cookie = 'anna'
+  owes = {
+    anna: { requiresContract: true, requiresTos: true },
+    borys: { requiresContract: true, requiresTos: true },
+  }
+  // the address of a preview says whose contract is in it
+  globalThis.URL.createObjectURL = vi.fn((blob: Blob) => `blob:${blob.type}`) as never
+  globalThis.URL.revokeObjectURL = vi.fn()
+  apiGet.mockImplementation(async (url: string, config?: { params?: { userId?: string } }) => {
+    if (url === '/auth/me')
+      return {
+        status: 200,
+        data: {
+          id: cookie,
+          role: 'SENIOR',
+          locale: 'uk',
+          email: `${cookie}@test.com`,
+          legalFullName: NAMES[cookie],
+        },
+      }
+    if (url === '/onboarding/status') return { data: { ...owes[cookie], contractReady: true } }
+    if (url === '/tos/current') return { data: { id: 't', bodyMarkdown: 'Terms' } }
+    if (config?.params?.userId !== cookie) return refused('CONTRACT_SIGN_ACCOUNT_CHANGED')
+    return { data: new Blob(['%PDF'], { type: cookie }), headers: {} }
+  })
+  apiPost.mockImplementation(async (url: string, body: { userId?: string }) => {
+    if (body.userId !== cookie)
+      return refused(
+        url === '/tos/accept' ? 'TOS_ACCEPT_ACCOUNT_CHANGED' : 'CONTRACT_SIGN_ACCOUNT_CHANGED',
+      )
+    if (url === '/tos/accept') owes[cookie].requiresTos = false
+    else owes[cookie].requiresContract = false
+    return { data: { contractNumber: `CHK-${cookie}` } }
+  })
+})
+
+/** Every pair of a name and a contract that was on screen together, for one frame too. */
+async function openWizard(url = '/onboarding') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  createSessionRevalidator(queryClient) // purges the first account's data once another one answers
+  const root = createRootRoute({ component: Outlet })
+  const Layout = LayoutRoute.options.component!
+  const Wizard = WizardRoute.options.component!
+  const layout = createRoute({
+    getParentRoute: () => root,
+    path: '/onboarding',
+    component: () => <Layout />,
+  })
+  const wizard = createRoute({
+    getParentRoute: () => layout,
+    path: '/',
+    validateSearch: WizardRoute.options.validateSearch!,
+    component: () => <Wizard />,
+  })
+  vi.spyOn(WizardRoute, 'useSearch').mockImplementation((() => wizard.useSearch()) as never)
+  const router = createRouter({
+    routeTree: root.addChildren([layout.addChildren([wizard])]),
+    history: createMemoryHistory({ initialEntries: [url] }),
+  })
+  const pairs = new Set<string>()
+  new MutationObserver(() => {
+    const preview = screen.queryByTitle(PREVIEW)?.getAttribute('src')
+    const signer = screen.queryByTestId('signature-block')?.textContent
+    const email = screen.queryByTestId('onboarding-user-email')?.textContent
+    if (preview && signer) {
+      const name = Object.values(NAMES).find((n) => signer.includes(n))
+      pairs.add(`${email} | ${name} | ${preview}`)
+    }
+  }).observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+  })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <I18nTestProvider>
+        <AuthProvider>
+          <TooltipProvider>
+            <RouterProvider router={router as never} />
+          </TooltipProvider>
+        </AuthProvider>
+      </I18nTestProvider>
+    </QueryClientProvider>,
+  )
+  return pairs
+}
+
+const ANNAS = 'anna@test.com | Анна Перша | blob:anna'
+const BORYSS = 'borys@test.com | Борис Другий | blob:borys'
+const preview = (who: Account) =>
+  waitFor(() => expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`))
+const press = async (checkbox: string, button: string, clicks = 1) => {
+  fireEvent.click(await screen.findByTestId(checkbox))
+  await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+  const target = screen.getByTestId(button)
+  for (let i = 0; i < clicks; i++) fireEvent.click(target)
+}
+const sentTo = (url: string) => apiPost.mock.calls.filter(([to]) => to === url).map(([, b]) => b)
+
+it('the contract opened by one account is not signed by the next one, who then sees only their own', async () => {
+  const pairs = await openWizard()
+  await preview('anna')
+  cookie = 'borys'
+  await press('confirm-checkbox', 'sign-button')
+
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      i18n._(API_ERROR_MESSAGES.CONTRACT_SIGN_ACCOUNT_CHANGED),
+    ),
+  )
+  await preview('borys')
+  expect(owes.borys.requiresContract).toBe(true)
+  expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked()
+  expect([...pairs]).toEqual([ANNAS, BORYSS])
+
+  await press('confirm-checkbox', 'sign-button')
+  await waitFor(() => expect(owes.borys.requiresContract).toBe(false))
+  expect(sentTo('/contracts/sign').map((body) => body.userId)).toEqual(['anna', 'borys'])
+})
+
+it('a preview refused for a new account in the browser is followed by the page of that account', async () => {
+  const answer = apiGet.getMockImplementation()!
+  apiGet.mockImplementation((url: string, config?: object) => {
+    if (url === '/onboarding/contract/pdf') cookie = 'borys' // signed in before the contract is asked for
+    return answer(url, config)
+  })
+  const pairs = await openWizard()
+
+  await preview('borys')
+  expect([...pairs]).toEqual([BORYSS])
+  expect(toast.error).not.toHaveBeenCalled() // nothing was being signed, so no word about signing
+})
+
+it('the ToS accepted by one account does not lead to the contract of the next one under the first name', async () => {
+  owes.anna.requiresContract = false
+  owes.borys.requiresTos = false
+  const pairs = await openWizard()
+  const accept = apiPost.getMockImplementation()!
+  apiPost.mockImplementation(async (url: string, body: never) => {
+    const answer = await accept(url, body)
+    cookie = 'borys' // signed in from another tab before this answer arrives
+    return answer
+  })
+  await press('accept-tos-checkbox', 'accept-tos-button')
+
+  await preview('borys')
+  expect(owes.anna.requiresTos).toBe(false)
+  expect([...pairs]).toEqual([BORYSS])
+})
+
+it('a tick of one account does not stay for the next one on the same step', async () => {
+  owes.anna.requiresContract = false
+  owes.borys.requiresContract = false
+  await openWizard()
+  const accept = apiPost.getMockImplementation()!
+  apiPost.mockImplementation(async (url: string, body: never) => {
+    const answer = await accept(url, body)
+    cookie = 'borys'
+    return answer
+  })
+  await press('accept-tos-checkbox', 'accept-tos-button')
+
+  await waitFor(() =>
+    expect(screen.getByTestId('onboarding-user-email')).toHaveTextContent('borys@test.com'),
+  )
+  expect(await screen.findByTestId('accept-tos-checkbox')).not.toBeChecked()
+  expect(owes.borys.requiresTos).toBe(true)
+})
+
+it.each([
+  ['the ToS', '/onboarding?step=tos', '/tos/accept', 'accept-tos-checkbox', 'accept-tos-button'],
+  ['the contract', '/onboarding', '/contracts/sign', 'confirm-checkbox', 'sign-button'],
+])('five quick clicks send %s once and say so once', async (_, url, to, checkbox, button) => {
+  await openWizard(url)
+  await press(checkbox, button, 5)
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  expect(sentTo(to)).toHaveLength(1)
+  expect(toast.success).toHaveBeenCalledTimes(1)
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['the ToS', '/onboarding?step=tos', '/tos/accept', 'accept-tos-checkbox', 'accept-tos-button'],
+  ['the contract', '/onboarding', '/contracts/sign', 'confirm-checkbox', 'sign-button'],
+])('%s can be sent again after a refusal', async (_, url, to, checkbox, button) => {
+  await openWizard(url)
+  apiPost.mockRejectedValueOnce(new Error('network'))
+  await press(checkbox, button)
+  await waitFor(() => expect(toast.error).toHaveBeenCalled())
+  await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+  fireEvent.click(screen.getByTestId(button))
+  await waitFor(() => expect(sentTo(to)).toHaveLength(2))
+})

@@ -1,6 +1,7 @@
 import type { ArchiveImpact } from '@crm/shared'
 import { select } from '@lingui/core/macro'
 import { Plural, Trans } from '@lingui/react/macro'
+import { DetachedSeniors } from './DetachedSeniors'
 
 type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
 
@@ -111,9 +112,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
         )}
         {detachedSeniorName ? (
           <>
-            <Trans>
-              Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}.
-            </Trans>{' '}
+            <DetachedSeniors names={detachedSeniorName} />{' '}
           </>
         ) : null}
         <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>

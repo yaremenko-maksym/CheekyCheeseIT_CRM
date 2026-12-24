@@ -20,6 +20,10 @@ import {
  * Manager A manages DROP_A (senior OLD_A) and the archived DROP_A_ARCH; manager B manages DROP_B
  * (senior OLD_B); DROP_OWNER has no manager. FREE_A / FREE_A2 were created by A and sit on no team,
  * FREE_B was created by B.
+ *
+ * Role matrix aligned with the owner decision of 2026-12-23: only ADMIN and MANAGER rotate. HR_T, an
+ * onboarded HR and active member of DROP_HR, is refused by the guard; ADMIN and the team's MANAGER
+ * rotate the same team.
  */
 
 const NS = 'b2a11615-0004'
@@ -34,15 +38,16 @@ const DROP_B = nsId(NS, 21)
 const DROP_OWNER = nsId(NS, 22)
 const DROP_A_ARCH = nsId(NS, 23)
 const REGULAR_A = nsId(NS, 24)
-// The archive race (CR-M-5 / SR-M-1): HR_RACE rotates DROP_RACE (senior OLD_RACE) to FREE_RACE.
+// The archive race (CR-M-5 / SR-M-1): MGR_RACE, the MANAGER and a member of DROP_RACE (senior
+// OLD_RACE), rotates it to FREE_RACE.
 const DROP_RACE = nsId(NS, 25)
-const HR_RACE = nsId(NS, 30)
+const MGR_RACE = nsId(NS, 30)
 const OLD_RACE = nsId(NS, 31)
 const FREE_RACE = nsId(NS, 32)
-// SR-M-3 (fix round 3): HR_SR3 rotates DROP_SR3 (senior OLD_SR3) to FREE_SR3 while a second rotation
-// names HR_SR3 as the new senior.
+// SR-M-3 (fix round 3): MGR_SR3, the MANAGER and a member of DROP_SR3 (senior OLD_SR3), rotates it
+// to FREE_SR3 while a second rotation names MGR_SR3 as the new senior.
 const DROP_SR3 = nsId(NS, 26)
-const HR_SR3 = nsId(NS, 33)
+const MGR_SR3 = nsId(NS, 33)
 const OLD_SR3 = nsId(NS, 34)
 const FREE_SR3 = nsId(NS, 35)
 // Two rotations of DROP_SER (senior OLD_SER), to SER_1 and SER_2, at once.
@@ -54,7 +59,16 @@ const SER_2 = nsId(NS, 38)
 const DROP_L4 = nsId(NS, 28)
 const SEN_L4 = nsId(NS, 39)
 const HR_L4 = nsId(NS, 40)
-const HRS = [HR_RACE, HR_SR3]
+// Manager A's DROP_HR (senior OLD_HR) with HR_T as an active member; FREE_HR1 was created by A,
+// FREE_HR2 by nobody.
+const DROP_HR = nsId(NS, 29)
+const HR_T = nsId(NS, 41)
+const OLD_HR = nsId(NS, 42)
+const FREE_HR1 = nsId(NS, 43)
+const FREE_HR2 = nsId(NS, 44)
+const RACE_MANAGERS = [MGR_RACE, MGR_SR3]
+/** Onboarded actors this spec creates: the race MANAGERs (active ToS) and HR_T (also a contract). */
+const ACTORS = [...RACE_MANAGERS, HR_T]
 const USERS = [
   OLD_A,
   FREE_A,
@@ -62,7 +76,7 @@ const USERS = [
   FREE_B,
   OLD_B,
   OWNER_FREE,
-  ...HRS,
+  ...ACTORS,
   OLD_RACE,
   FREE_RACE,
   OLD_SR3,
@@ -72,6 +86,9 @@ const USERS = [
   SER_2,
   SEN_L4,
   HR_L4,
+  OLD_HR,
+  FREE_HR1,
+  FREE_HR2,
 ]
 const TEAMS = [
   DROP_A,
@@ -83,6 +100,7 @@ const TEAMS = [
   DROP_SR3,
   DROP_SER,
   DROP_L4,
+  DROP_HR,
 ]
 const POLLS = 200
 const POLL_MS = 50
@@ -136,14 +154,25 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
-    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [HRS])
-    await q(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [HRS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [ACTORS])
+    await q(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ACTORS])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
   beforeAll(async () => {
     app = await bootManagerDenyApp(NS)
     await cleanup()
+    // The race MANAGERs first: FREE_RACE / FREE_SR3 are created by them (exclusively theirs).
+    for (const mgr of RACE_MANAGERS) {
+      await q(
+        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Rotate spec MANAGER', 'MANAGER')`,
+        [mgr, `${mgr}@rotate.spec`],
+      )
+    }
+    await q(
+      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Rotate spec HR', 'HR')`,
+      [HR_T, `${HR_T}@rotate.spec`],
+    )
     const seniors: [string, string | null][] = [
       [OLD_A, app.manager.id],
       [FREE_A, app.manager.id],
@@ -152,13 +181,16 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       [OLD_B, app.otherManager.id],
       [OWNER_FREE, null],
       [OLD_RACE, null],
-      [FREE_RACE, null],
+      [FREE_RACE, MGR_RACE],
       [OLD_SR3, null],
-      [FREE_SR3, null],
+      [FREE_SR3, MGR_SR3],
       [OLD_SER, null],
       [SER_1, null],
       [SER_2, null],
       [SEN_L4, app.manager.id],
+      [OLD_HR, null],
+      [FREE_HR1, app.manager.id],
+      [FREE_HR2, null],
     ]
     for (const [id, createdBy] of seniors) {
       await q(
@@ -193,27 +225,28 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       `INSERT INTO users (id, email, display_name, role, created_by_id) VALUES ($1, $2, 'Rotate spec HR L4', 'HR', $3)`,
       [HR_L4, `${HR_L4}@rotate.spec`, app.manager.id],
     )
-    // The race HR: onboarded (signed contract + active ToS), an active member of DROP_RACE beside
-    // its current senior, so the rotate writes the detach audit row (`actor_id = HR_RACE`).
-    for (const hr of HRS) {
-      await q(
-        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Rotate spec HR', 'HR')`,
-        [hr, `${hr}@rotate.spec`],
-      )
-    }
-    await app.signContracts(HRS)
+    // The actors are onboarded: active ToS, and HR_T a signed contract (a MANAGER needs none). A race
+    // MANAGER is an active member of his DROP team beside its current senior, so archiving him writes
+    // a `team_member_removed` audit row on that team, and the rotate writes the detach audit row
+    // (`actor_id` = him).
+    await app.signContracts([HR_T])
     await q(
       `INSERT INTO tos_acceptances (user_id, tos_version_id)
        SELECT u, id FROM tos_versions, unnest($1::uuid[]) AS u WHERE is_active ON CONFLICT DO NOTHING`,
-      [HRS],
+      [ACTORS],
     )
-    const raceTeams: [string, string, string[]][] = [
-      [DROP_RACE, 'Rotate drop race', [HR_RACE, OLD_RACE]],
-      [DROP_SR3, 'Rotate drop SR-M-3', [HR_SR3, OLD_SR3]],
-      [DROP_SER, 'Rotate drop serial', [OLD_SER]],
+    const raceTeams: [string, string, string | null, string[]][] = [
+      [DROP_RACE, 'Rotate drop race', MGR_RACE, [MGR_RACE, OLD_RACE]],
+      [DROP_SR3, 'Rotate drop SR-M-3', MGR_SR3, [MGR_SR3, OLD_SR3]],
+      [DROP_SER, 'Rotate drop serial', null, [OLD_SER]],
+      [DROP_HR, 'Rotate drop HR', app.manager.id, [HR_T, OLD_HR]],
     ]
-    for (const [id, name, members] of raceTeams) {
-      await q(`INSERT INTO teams (id, name, type) VALUES ($1, $2, 'DROP')`, [id, name])
+    for (const [id, name, managerId, members] of raceTeams) {
+      await q(`INSERT INTO teams (id, name, type, manager_id) VALUES ($1, $2, 'DROP', $3)`, [
+        id,
+        name,
+        managerId,
+      ])
       await q(`INSERT INTO team_members (team_id, user_id) SELECT $1, unnest($2::uuid[])`, [
         id,
         members,
@@ -282,31 +315,48 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
     expect(old.rows).toEqual([{ left: true }])
   })
 
+  it('an HR member of the team → 403, nothing changes; ADMIN and the team MANAGER rotate it', async () => {
+    const hr: Session = { id: HR_T, email: `${HR_T}@rotate.spec`, role: 'HR' }
+    const auditRows = async (): Promise<number> =>
+      (await q(`SELECT count(*)::int AS n FROM team_audit_log WHERE target_id = $1`, [DROP_HR]))
+        .rows[0].n
+    const auditBefore = await auditRows()
+    const res = await rotate(hr, DROP_HR, FREE_HR1)
+    expect(deniedReason(res)).toBeNull()
+    expect(await activeMembers(DROP_HR)).toEqual([HR_T, OLD_HR].sort())
+    expect(await auditRows()).toBe(auditBefore)
+
+    expect(reachedReason(await rotate(app.manager, DROP_HR, FREE_HR1))).toBeNull()
+    expect(await activeMembers(DROP_HR)).toEqual([HR_T, FREE_HR1].sort())
+    expect(reachedReason(await rotate(app.admin, DROP_HR, FREE_HR2))).toBeNull()
+    expect(await activeMembers(DROP_HR)).toEqual([HR_T, FREE_HR2].sort())
+  })
+
   /**
-   * CR-M-5 / SR-M-1: archiving the acting HR while it rotates. Tx A replays the lock order of
-   * `UserArchiveService.archive` (the HR's `users` row FOR UPDATE, its archive and membership writes, then a `team_audit_log` insert on
+   * CR-M-5 / SR-M-1: archiving the acting MANAGER while he rotates. Tx A replays the lock order of
+   * `UserArchiveService.archive` (the MANAGER's `users` row FOR UPDATE, its archive and membership writes, then a `team_audit_log` insert on
    * this team, whose FK takes KEY SHARE on the team row). The rotate holds the team row and waits on
-   * the HR's `users` row at its own audit insert. A team lock of FOR UPDATE closed the cycle (40P01,
+   * the MANAGER's `users` row at its own audit insert. A team lock of FOR UPDATE closed the cycle (40P01,
    * a 500); FOR NO KEY UPDATE lets A's KEY SHARE through, so A commits and the rotate completes.
    */
-  it('HR rotate vs an archive of that HR: no deadlock, A commits and the rotate is 2xx', async () => {
-    const hr: Session = { id: HR_RACE, email: `${HR_RACE}@rotate.spec`, role: 'HR' }
+  it('MANAGER rotate vs an archive of that MANAGER: no deadlock, A commits and the rotate is 2xx', async () => {
+    const mgr: Session = { id: MGR_RACE, email: `${MGR_RACE}@rotate.spec`, role: 'MANAGER' }
     const a = await app.pool.connect()
     let rotation: Promise<HttpResult> | undefined
     try {
       await a.query('BEGIN')
       await a.query(`SET LOCAL lock_timeout = '15s'`)
       const aPid = (await a.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid
-      await a.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [HR_RACE])
+      await a.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [MGR_RACE])
       await a.query(`UPDATE users SET archived_at = now(), updated_at = now() WHERE id = $1`, [
-        HR_RACE,
+        MGR_RACE,
       ])
       await a.query(
         `UPDATE team_members SET left_at = now() WHERE user_id = $1 AND left_at IS NULL`,
-        [HR_RACE],
+        [MGR_RACE],
       )
 
-      rotation = rotate(hr, DROP_RACE, FREE_RACE)
+      rotation = rotate(mgr, DROP_RACE, FREE_RACE)
       // Existence before absence: the rotate must be seen waiting on A before A goes on.
       let waiting = false
       for (let i = 0; i < 200 && !waiting; i++) {
@@ -345,14 +395,14 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
   }, 60_000)
 
   /**
-   * SR-M-3: R1 by HR_SR3 holds DROP_SR3 (users(FREE_SR3) FOR UPDATE, then the team row) and is
-   * paused by tx B on the old senior's membership row. R2 names HR_SR3, R1's actor, as the new
-   * senior. Locking users(HR_SR3) before proving it a SENIOR made R2 hold the row R1's audit insert
+   * SR-M-3: R1 by MGR_SR3 holds DROP_SR3 (users(FREE_SR3) FOR UPDATE, then the team row) and is
+   * paused by tx B on the old senior's membership row. R2 names MGR_SR3, R1's actor, as the new
+   * senior. Locking users(MGR_SR3) before proving it a SENIOR made R2 hold the row R1's audit insert
    * needs (FK KEY SHARE) while R2 waited on the team row: a cycle (40P01, a 500). R2 must now be
    * refused before it takes any lock, and R1 must complete.
    */
   it('a rotation naming another rotation’s actor as the new senior: 400 before any lock, the other completes', async () => {
-    const hr: Session = { id: HR_SR3, email: `${HR_SR3}@rotate.spec`, role: 'HR' }
+    const mgr: Session = { id: MGR_SR3, email: `${MGR_SR3}@rotate.spec`, role: 'MANAGER' }
     const b = await blocker()
     let r1: Promise<HttpResult> | undefined
     let r2: Promise<HttpResult> | undefined
@@ -361,7 +411,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
         `SELECT id FROM team_members WHERE team_id = $1 AND user_id = $2 FOR UPDATE`,
         [DROP_SR3, OLD_SR3],
       )
-      r1 = rotate(hr, DROP_SR3, FREE_SR3)
+      r1 = rotate(mgr, DROP_SR3, FREE_SR3)
       // Existence before absence: R1 must be seen waiting on B (it then holds the team row).
       let r1Pid = 0
       expect(
@@ -372,7 +422,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       ).toBe(true)
 
       let r2Settled = false
-      r2 = rotate(app.admin, DROP_SR3, HR_SR3).finally(() => {
+      r2 = rotate(app.admin, DROP_SR3, MGR_SR3).finally(() => {
         r2Settled = true
       })
       // R2 either settles or is seen waiting on R1's team row (the bug), whichever comes first.
@@ -388,7 +438,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER rotate-senior over HTTP (#
       })
       expect(reachedReason(res1)).toBeNull()
       expect(r2Waited).toBe(false)
-      expect(await activeMembers(DROP_SR3)).toEqual([HR_SR3, FREE_SR3].sort())
+      expect(await activeMembers(DROP_SR3)).toEqual([MGR_SR3, FREE_SR3].sort())
     } finally {
       await b.conn.query('ROLLBACK').catch(() => undefined)
       b.conn.release()

@@ -37,8 +37,8 @@ vi.mock('@/components/users/ProfileNameLink', () => ({
 }))
 
 vi.mock('../components/TeamUnarchiveHeaderButton', () => ({
-  TeamUnarchiveHeaderButton: ({ teamId }: { teamId: string }) => (
-    <button data-testid="unarchive-stub" data-team={teamId} />
+  TeamUnarchiveHeaderButton: ({ teamId, isDropTeam }: { teamId: string; isDropTeam: boolean }) => (
+    <button data-testid="unarchive-stub" data-team={teamId} data-drop={isDropTeam} />
   ),
 }))
 
@@ -55,6 +55,7 @@ vi.mock('@crm/shared', async (importOriginal) => {
 })
 
 import { TeamDetailHeader } from '../components/TeamDetailHeader'
+import { canRotateSeniorOn } from '../constants'
 
 type Member = TeamDto['members'][number]
 
@@ -159,6 +160,25 @@ describe('TeamDetailHeader action gates', () => {
     expect(q('team-rotate-senior-button')).toBeNull()
   })
 
+  // Role matrix aligned with the owner decision of 2026-12-23: the page computes the gate with
+  // `canRotateSeniorOn`; an HR of the team keeps add member and edit, without rotate.
+  it.each<[Role, boolean]>([
+    ['ADMIN', true],
+    ['MANAGER', true],
+    ['HR', false],
+  ])('%s viewing a live drop team they belong to: rotate button shown = %s', (role, shown) => {
+    const team = makeTeam({ type: 'DROP', members: [member('v1', role, 'Viewer')] })
+    renderHeader({
+      team,
+      viewerRole: role,
+      isDropTeam: true,
+      canManage: role !== 'MANAGER',
+      canRotateSenior: canRotateSeniorOn({ id: 'v1', role }, team),
+    })
+    expect(q('team-rotate-senior-button') !== null).toBe(shown)
+    expect(q('team-add-member-button') !== null).toBe(role !== 'MANAGER')
+  })
+
   it('rotate button label: "Призначити сеньйора" without a senior, "Змінити сеньйора" with one', () => {
     renderHeader({ canRotateSenior: true, isDropTeam: true, activeSenior: null })
     expect(screen.getByTestId('team-rotate-senior-button').textContent).toBe('Призначити сеньйора')
@@ -202,6 +222,16 @@ describe('TeamDetailHeader action gates', () => {
       })
       expect(q('unarchive-stub')).toBeNull()
       expect(q('team-archive-button')).toBeNull()
+    },
+  )
+
+  it.each(['DROP', 'SENIOR'] as const)(
+    'passes the type of an archived %s team to unarchive',
+    (type) => {
+      renderHeader({ team: makeTeam({ type, archivedAt: '2026-04-01T00:00:00.000Z' }) })
+      expect(screen.getByTestId('unarchive-stub').getAttribute('data-drop')).toBe(
+        String(type === 'DROP'),
+      )
     },
   )
 
