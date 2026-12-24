@@ -17,7 +17,14 @@ const row = (over: Partial<TransactionDto> = {}, withAction = true, project?: st
   render(
     <ul>
       <MoneyRow
-        tx={{ type: 'SALARY', status: 'PENDING', amount: '1200', currency: 'USD', ...over }}
+        tx={{
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '1200',
+          currency: 'USD',
+          projectName: null,
+          ...over,
+        }}
         title="Ігор Сидоренко"
         name="Ігор Сидоренко"
         project={project ?? 'Альфа'}
