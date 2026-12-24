@@ -738,6 +738,7 @@ msgid "Запуски"
 msgstr "Запуски"
 
 #: apps/web/app/hooks/use-documents.ts
+#: apps/web/app/routes/_authenticated/admin/components/contracts/use-template-publish.ts
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 msgstr "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -65,12 +65,15 @@ export function useTemplatePublish(role: ContractTargetRole) {
   const draft = edited && !sameContent(edited, contentOf(edited.base)) ? edited : null
   const content: TemplateContent = draft ?? published
   const dirty = draft !== null && !sameContent(draft, published)
-  const conflict = dirty && draft.base?.id !== template?.id
 
   /** The unanswered version is on the server after all. */
   const landed = (sent: TemplateDraft, row: ContractTemplateRow | null) =>
     row !== null && row.id !== sent.base?.id && sameContent(contentOf(row), sent)
-  // A version that landed is settled by `check`, never by offering the publish again.
+  const arrived = unanswered !== null && landed(unanswered, template)
+  // The own version is no conflict for text typed after it.
+  const conflict = dirty && draft.base?.id !== template?.id && !arrived
+  // While the text is still the one that was sent, only `check` settles it: the publish must not be
+  // offered again for the same text.
   const unknown = unanswered !== null && !conflict
 
   const done = (row: ContractTemplateRow, sent: TemplateContent) => {
@@ -87,26 +90,39 @@ export function useTemplatePublish(role: ContractTargetRole) {
     toast.success(t`Шаблон опубліковано`)
   }
 
+  /** One read, now: a refresh under way or a second try could answer after the connection changed. */
+  const readNow = async () => {
+    await client.cancelQueries({ queryKey: templateKey(role) })
+    return client.fetchQuery<ContractTemplateRow | null>({
+      queryKey: templateKey(role),
+      queryFn: () => fetchTemplate(role),
+      staleTime: 0,
+      retry: false,
+      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      networkMode: 'always',
+    })
+  }
+  const assertOnline = () => {
+    if (!navigator.onLine)
+      throw new NotSent(
+        t`Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться`,
+      )
+  }
+
   const publishing = useMutation({
     mutationKey: ['publish-contract-template', role],
     // Offline a publish fails at once: a parked one would be sent by itself after a reconnect.
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (sent: TemplateDraft) => {
+      assertOnline()
       if (isBlank(sent)) throw new NotSent(t`Шаблон порожній, тож його не надіслано`)
       // The API has no expected version (API wish in the task notes), so the page looks first.
-      const now = await client
-        .fetchQuery<ContractTemplateRow | null>({
-          queryKey: templateKey(role),
-          queryFn: () => fetchTemplate(role),
-          staleTime: 0,
-          // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-          networkMode: 'always',
-        })
-        .catch(() => {
-          throw new NotSent(t`Не вдалося перевірити поточну версію, тож шаблон не надіслано`)
-        })
+      const now = await readNow().catch(() => {
+        throw new NotSent(t`Не вдалося перевірити поточну версію, тож шаблон не надіслано`)
+      })
       if (now?.id !== sent.base?.id) throw new TemplateMoved()
+      assertOnline()
       const res = await api.post<ContractTemplateRow>('/contracts/templates', {
         targetRole: role,
         bodyMarkdown: sent.body,
@@ -135,15 +151,31 @@ export function useTemplatePublish(role: ContractTargetRole) {
     }
   }
 
+  // The check and a refresh may find the same version; it is told once.
+  const settled = useRef<TemplateDraft | null>(null)
+  const settle = (row: ContractTemplateRow, sent: TemplateDraft) => {
+    if (settled.current === sent) return
+    settled.current = sent
+    publishing.reset()
+    done(row, sent)
+  }
+  const settleArrived = useEffectEvent(() => settle(template!, unanswered!))
+  const outgrown = arrived && dirty
+  useEffect(() => {
+    if (outgrown) settleArrived()
+  }, [outgrown])
+
   /** Asks the server what is published now, after a publish that got no answer. */
   const check = async (): Promise<boolean> => {
-    const { data, isError } = await query.refetch()
-    if (isError) {
+    let data: ContractTemplateRow | null
+    try {
+      data = await readNow()
+    } catch {
       toast.error(t`Не вдалося перевірити. Спробуйте ще раз`)
       return false
     }
     if (data && landed(unanswered!, data)) {
-      done(data, unanswered!)
+      settle(data, unanswered!)
       return true
     }
     setUnanswered(null)

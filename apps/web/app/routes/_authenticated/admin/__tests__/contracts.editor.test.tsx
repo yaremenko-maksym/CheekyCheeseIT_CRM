@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { QueryClient } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setViewport } from '@/components/shell/__tests__/shell-test-utils'
@@ -83,6 +84,11 @@ const openConfirm = async () => {
 const shownVersion = (label: string) =>
   waitFor(() => expect(screen.getByTestId('template-version')).toHaveTextContent(label))
 const button = (name: string) => screen.getByRole('button', { name })
+const OFFLINE = 'Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться'
+/** The app's client asks a failed read once more; here a moment later. */
+const retryReads = (client: QueryClient) =>
+  client.setDefaultOptions({ queries: { retry: 1, retryDelay: 20 } })
+const later = () => act(() => new Promise((done) => setTimeout(done, 60)))
 const current = () =>
   api.get.mock.calls.filter(([url]) => url === '/contracts/templates/current/SENIOR').length
 
@@ -438,25 +444,59 @@ describe('publishing', () => {
 
   it('offline nothing is sent, now or on the reconnect; the text waits for another press', async () => {
     const { client } = await show()
+    retryReads(client)
     await type('mine')
     const dialog = await openConfirm()
     setOnline(false)
     api.get.mockRejectedValue(noAnswer())
-    // A refresh that would wait for the connection must not hold the publish either.
-    act(() => void client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
     fireEvent.click(publishButton())
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Не вдалося перевірити поточну версію, тож шаблон не надіслано',
-    )
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(OFFLINE)
+    expect(current()).toBe(1)
     expect(screen.getByTestId('cancel-button')).toBeEnabled()
     expect(screen.getByLabelText('Текст шаблону')).toHaveValue('mine')
 
     api.get.mockImplementation(() => Promise.resolve({ data: server.current }))
-    await act(async () => {
-      setOnline(true)
-      await new Promise((done) => setTimeout(done, 20))
-    })
+    act(() => setOnline(true))
+    await later()
     expect(server.posts).toEqual([])
+    fireEvent.click(publishButton())
+    await shownVersion('Версія 4')
+    expect(server.posts).toHaveLength(1)
+  })
+
+  it('the look before a publish is asked once: a late answer must not send it', async () => {
+    const { client } = await show()
+    retryReads(client)
+    await type('mine')
+    const dialog = await openConfirm()
+    api.get.mockRejectedValueOnce(noAnswer())
+    fireEvent.click(publishButton())
+    await later()
+    expect(server.posts).toEqual([])
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Не вдалося перевірити поточну версію, тож шаблон не надіслано',
+    )
+  })
+
+  it('a connection lost during that look stops the publish', async () => {
+    await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    api.get.mockImplementationOnce(() => {
+      setOnline(false)
+      return Promise.resolve({ data: server.current })
+    })
+    fireEvent.click(publishButton())
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(OFFLINE)
+    expect(server.posts).toEqual([])
+  })
+
+  it('a refresh that is still running does not stand in for that look', async () => {
+    const { client } = await show()
+    await type('mine')
+    await openConfirm()
+    api.get.mockReturnValueOnce(new Promise(() => {}))
+    act(() => void client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
     fireEvent.click(publishButton())
     await shownVersion('Версія 4')
     expect(server.posts).toHaveLength(1)
@@ -681,6 +721,54 @@ describe('a publish without an answer', () => {
     expect(server.posts).toHaveLength(1)
   })
 
+  it.each(['before', 'after'])(
+    'a refresh finds it published, new text typed %s: settled once, and the text is a change of it',
+    async (typed) => {
+      const { client } = await sendUnanswered(true)
+      fireEvent.click(screen.getByTestId('cancel-button'))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      if (typed === 'before') await type('mine and more')
+      await act(() => client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
+      await shownVersion('Версія 4')
+      if (typed === 'after') await type('mine and more')
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано'),
+      )
+      expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+      expect(await text()).toHaveValue('mine and more')
+      expect(screen.getByText('Є неопубліковані зміни')).toBeInTheDocument()
+
+      server.answer = (sent) => Promise.resolve(accept(sent))
+      expect(await openConfirm()).toHaveTextContent('СтанеВерсія 5')
+      fireEvent.click(publishButton())
+      await shownVersion('Версія 5')
+      expect(server.posts.map((sent) => sent.bodyMarkdown)).toEqual(['mine', 'mine and more'])
+    },
+  )
+
+  it('after a check that finds it published the next question starts clean', async () => {
+    await sendUnanswered(true)
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    const dialog = await openConfirm()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a check that fails is not repeated by itself', async () => {
+    const { client } = await sendUnanswered(false)
+    retryReads(client)
+    // Opened again, so the page has read the setting above.
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await openConfirm()
+    api.get.mockRejectedValueOnce(noAnswer())
+    fireEvent.click(screen.getByTestId('check-publish-button'))
+    await later()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося перевірити. Спробуйте ще раз')
+    expect(screen.getByTestId('check-publish-button')).toBeEnabled()
+  })
+
   it('text typed after an unanswered publish outlives the check that finds it published', async () => {
     await sendUnanswered(true)
     fireEvent.click(screen.getByTestId('cancel-button'))
@@ -693,6 +781,7 @@ describe('a publish without an answer', () => {
     expect(await text()).toHaveValue('mine and more')
     expect(screen.getByText('Є неопубліковані зміни')).toBeInTheDocument()
     expect(screen.queryByTestId('template-conflict')).not.toBeInTheDocument()
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Шаблон опубліковано')
   })
 
   it('a check without a connection fails at once and keeps the doubt', async () => {
