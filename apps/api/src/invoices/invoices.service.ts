@@ -559,7 +559,7 @@ export class InvoicesService {
       verifyUrl: this.buildVerifyUrl(tx.id),
     })
 
-    // ---- Upload new doc, soft-delete old, repoint FK ----
+    // ---- Upload new doc, repoint FK, soft-delete old ----
     const newDoc = await this.documentsService.uploadInternal({
       category: 'INVOICE',
       ownerId: counterpartyRow.id,
@@ -568,7 +568,10 @@ export class InvoicesService {
       name: `invoice-${tx.id.slice(0, 8)}-signed.pdf`,
       uploadedById: adminId,
     })
-    await this.documentsService.softDeleteInternal(doc.id, adminId)
+    // The link moves first and the old document goes to the archive after it, in one database
+    // transaction: the transaction never points at an archived invoice, not even for a moment or
+    // after a failure. Lock order (transactions, then documents) is that of the void.
+    //
     // security-review round 2 (PR #600, MED-1): the repoint is CONDITIONAL
     // on invoiceDocumentId still being the document this call started from.
     // `signInvoice` and `voidInvoiceForAmountEdit` take no shared lock (the
@@ -589,14 +592,17 @@ export class InvoicesService {
     // `LOCK_MODE_UPDATE` above — a bare `.method()` chain continuation.
     // Stryker disable next-line ObjectLiteral: only repointed.length is read below; which columns are projected cannot change how many rows a matching UPDATE returns.
     const REPOINT_RETURNING = { id: transactions.id }
-    const repointed = await this.db.db
-      .update(transactions)
-      .set({ invoiceDocumentId: newDoc.id, updatedAt: new Date() })
-      .where(and(eq(transactions.id, tx.id), eq(transactions.invoiceDocumentId, doc.id)))
-      .returning(REPOINT_RETURNING)
-    if (repointed.length === 0) {
-      throw apiError('INVOICE_VOIDED', HttpStatus.CONFLICT)
-    }
+    await this.db.db.transaction(async (dbtx) => {
+      const repointed = await dbtx
+        .update(transactions)
+        .set({ invoiceDocumentId: newDoc.id, updatedAt: new Date() })
+        .where(and(eq(transactions.id, tx.id), eq(transactions.invoiceDocumentId, doc.id)))
+        .returning(REPOINT_RETURNING)
+      if (repointed.length === 0) {
+        throw apiError('INVOICE_VOIDED', HttpStatus.CONFLICT)
+      }
+      await this.documentsService.softDeleteInternal(doc.id, adminId, dbtx)
+    })
 
     // ---- Notify ADMIN ----
     // task-i18n-stage4-task6, Step 5: counterparty name moves into `data`

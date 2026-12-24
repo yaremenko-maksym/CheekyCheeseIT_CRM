@@ -1110,6 +1110,92 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(freshInvoice.status).toBe('PENDING')
     }, 30_000)
 
+    const signableSalary = async () => {
+      const txId = randomUUID()
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '500',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
+      await invoices.autoCreateForSalary(txId)
+      return { txId, oldDocId: (await linkOf(txId))! }
+    }
+    const linkOf = async (txId: string) =>
+      (await db.select().from(transactions).where(eq(transactions.id, txId)))[0]!.invoiceDocumentId
+    const archived = async (docId: string) =>
+      (await db.select().from(documents).where(eq(documents.id, docId)))[0]!.deletedAt !== null
+    const sign = (txId: string) =>
+      invoices.signInvoice(
+        sessionOf({ id: JUNIOR_ID, role: 'JUNIOR', displayName: 'Junior' }),
+        txId,
+        fakeReq('203.0.113.51'),
+      )
+
+    it('the link and the archive are one step: nobody sees half of it, and a failure undoes both', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const seenByOthers: unknown[] = []
+      const softDelete = documentsService.softDeleteInternal.bind(documentsService)
+      const spy = vi
+        .spyOn(documentsService, 'softDeleteInternal')
+        .mockImplementationOnce(async (...args) => {
+          await softDelete(...args)
+          seenByOthers.push(await linkOf(txId), await archived(oldDocId))
+          throw new Error('connection lost')
+        })
+      try {
+        await expect(sign(txId)).rejects.toThrow('connection lost')
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(seenByOthers).toEqual([oldDocId, false])
+      expect(await linkOf(txId)).toBe(oldDocId)
+      expect(await archived(oldDocId)).toBe(false)
+    }, 30_000)
+
+    it('a signature that goes through: the link is on the new document, the old one is in the archive', async () => {
+      const { txId, oldDocId } = await signableSalary()
+
+      await sign(txId)
+
+      const link = await linkOf(txId)
+      expect(link).not.toBe(oldDocId)
+      expect(await archived(link!)).toBe(false)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
+    it('a void with a reissue lands while the signed file is stored: 409, the fresh invoice stays linked and live', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const upload = documentsService.uploadInternal.bind(documentsService)
+      const spy = vi
+        .spyOn(documentsService, 'uploadInternal')
+        .mockImplementationOnce(async (...args) => {
+          const signed = await upload(...args)
+          await invoices.voidAndReissueInvoiceForAmountEdit(txId, ADMIN_ID)
+          return signed
+        })
+      try {
+        await expect(sign(txId)).rejects.toMatchObject({
+          response: expect.objectContaining({ code: 'INVOICE_VOIDED' }),
+        })
+      } finally {
+        spy.mockRestore()
+      }
+
+      const link = await linkOf(txId)
+      expect(link).not.toBeNull()
+      expect(link).not.toBe(oldDocId)
+      expect(await archived(link!)).toBe(false)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
     /**
      * MED-B (security-review round 3, PR #600). The MED-1 test above proves
      * the OUTCOME (409, no corruption) but does NOT contest the

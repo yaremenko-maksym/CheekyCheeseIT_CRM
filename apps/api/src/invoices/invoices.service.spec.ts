@@ -501,7 +501,11 @@ function buildHarness(state: HarnessState) {
       // which is accurate here: this harness does not model transactional
       // isolation, only the call SHAPE `signInvoice` depends on.
       transaction: async (cb: (dbtx: unknown) => Promise<unknown>) =>
-        cb({ select: (fields?: unknown) => buildSelectBuilder(fields), insert: insertHandler }),
+        cb({
+          select: (fields?: unknown) => buildSelectBuilder(fields),
+          insert: insertHandler,
+          update: (table: never) => db.db.update(table),
+        }),
     },
   } as unknown as ConstructorParameters<typeof InvoicesService>[0]
 
@@ -529,7 +533,11 @@ function buildHarness(state: HarnessState) {
     deletedBy: null,
     createdAt: new Date().toISOString(),
   }))
-  const softDeleteInternal = vi.fn(async (_id: string, _by: string) => undefined)
+  // The invoice each transaction points at when a document is archived, and the handle it runs on.
+  const linksAtArchive: Array<string | null> = []
+  const softDeleteInternal = vi.fn(async (_id: string, _by: string, _tx?: unknown) => {
+    linksAtArchive.push(...state.txs.map((t) => t.invoiceDocumentId))
+  })
   const findByIdInternal = vi.fn(async (id: string) => ({
     id,
     s3Key: `documents/INVOICE/x/${id}.pdf`,
@@ -579,6 +587,7 @@ function buildHarness(state: HarnessState) {
     documentsService,
     uploadInternal,
     softDeleteInternal,
+    linksAtArchive,
     findByIdInternal,
     s3,
     getObject,
@@ -1250,7 +1259,13 @@ describe('InvoicesService', () => {
       expect(counterpartySig!.method).toBe('MANUAL_CLICK')
       expect(h.pdfService.generateSignableInvoicePdf).toHaveBeenCalledTimes(1)
       expect(h.uploadInternal).toHaveBeenCalledTimes(1)
-      expect(h.softDeleteInternal).toHaveBeenCalledWith('doc-1', ADMIN.id)
+      // On the transaction's own handle, and only after the link left the old document.
+      expect(h.softDeleteInternal).toHaveBeenCalledExactlyOnceWith(
+        'doc-1',
+        ADMIN.id,
+        expect.objectContaining({ update: expect.any(Function) }),
+      )
+      expect(h.linksAtArchive).toEqual([expect.stringMatching(/^doc-new-/)])
       expect(h.notifCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: ADMIN.id,
@@ -1647,6 +1662,7 @@ describe('InvoicesService', () => {
       expect(err).toMatchObject({
         response: { code: 'INVOICE_VOIDED', statusCode: 409 },
       })
+      expect(h.softDeleteInternal).not.toHaveBeenCalled()
       // Unlike the lock-race test above: the COUNTERPARTY row DOES land —
       // the file's own comment on this call site documents this as
       // intentional ("the void simply retires this fresh signature like
