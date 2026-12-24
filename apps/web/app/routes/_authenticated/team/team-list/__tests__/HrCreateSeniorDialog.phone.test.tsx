@@ -18,6 +18,9 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+// The page guard needs a router; here nobody leaves the page.
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
+
 vi.mock('@/components/ui/phone-input', () => ({
   PhoneInput: ({
     value,
