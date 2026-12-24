@@ -218,7 +218,7 @@ describe('SeniorResumesService.runExtraction — the upload writes the header th
       {} as never,
       {} as never,
     )
-    const inner = svc as unknown as Record<string, unknown>
+    const inner = svc['extractions'] as unknown as Record<string, unknown>
     inner['claimForExtraction'] = vi.fn(async () => 'run-1')
     inner['stillOwnsRun'] = vi.fn(async () => true)
     const ownerFor = vi.fn(async () => ({

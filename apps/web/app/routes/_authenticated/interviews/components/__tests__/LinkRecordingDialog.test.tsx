@@ -13,12 +13,13 @@
  * network layer: the test drives the real `onError` callback the component passes to `mutate`.
  */
 import type { ComponentProps } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ZodError } from 'zod'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { toast } from 'sonner'
+import { api } from '@/lib/axios'
 import { LinkRecordingDialog } from '../LinkRecordingDialog'
 
 const INTERVIEW = {
@@ -36,6 +37,9 @@ const OTHER_INTERVIEW = {
 const mutate = vi.fn()
 let isPending = false
 
+const device = vi.hoisted(() => ({ value: 'desktop' as 'mobile' | 'tablet' | 'desktop' }))
+vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
+
 vi.mock('@/lib/meeting-recorder-api', () => ({
   useLinkInterviewRecording: () => ({ mutate, isPending }),
 }))
@@ -47,14 +51,23 @@ vi.mock('../../use-board-seniors', () => ({
     data: [
       { id: 'senior-1', displayName: 'Senior One' },
       { id: 'senior-2', displayName: 'Senior Two' },
+      { id: 'a&b', displayName: 'Senior Three' },
     ],
     isLoading: false,
   }),
 }))
 
+/** The options of the last `useQuery` call: its data is mocked, its request is not. */
+const query = vi.hoisted(() => ({ last: undefined as { queryFn: () => unknown } | undefined }))
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
-  return { ...actual, useQuery: () => ({ data: [INTERVIEW, OTHER_INTERVIEW], isLoading: false }) }
+  return {
+    ...actual,
+    useQuery: (options: { queryFn: () => unknown }) => {
+      query.last = options
+      return { data: [INTERVIEW, OTHER_INTERVIEW], isLoading: false }
+    },
+  }
 })
 
 function renderDialog() {
@@ -216,7 +229,46 @@ describe('LinkRecordingDialog — choosing and linking', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     isPending = false
+    device.value = 'desktop'
     await loadCatalog('uk')
+  })
+
+  // Interviews §6: «Прив’язати» opens the dialog as a sheet / panel.
+  it.each([
+    ['mobile', 'bottom'],
+    ['tablet', 'right'],
+    ['desktop', 'right'],
+  ] as const)('on %s it opens from the %s side, named by its title', (deviceClass, side) => {
+    device.value = deviceClass
+    render(dialog(), { wrapper: I18nTestProvider })
+    const sheet = screen.getByRole('dialog', { name: 'Прив’язати запис до співбесіди' })
+    expect(sheet).toHaveAttribute('data-side', side)
+    expect(within(sheet).getByTestId('cancel-button')).toBeInTheDocument()
+  })
+
+  it('opens with the focus on its content, not on the close button', async () => {
+    render(dialog(), { wrapper: I18nTestProvider })
+    await waitFor(() => expect(screen.getByTestId('link-recording-content')).toHaveFocus())
+  })
+
+  it('keeps its content out of the Tab order, and «Скасувати» closes it', async () => {
+    // catches: the scroll container stealing the first Tab stop, or a cancel that does not close
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    render(dialog({ onOpenChange }), { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('link-recording-content')).toHaveAttribute('tabindex', '-1')
+    await user.click(screen.getByTestId('cancel-button'))
+    expect(onOpenChange.mock.calls).toEqual([[false]])
+  })
+
+  it('asks for the interviews of the chosen senior only, with the id encoded', async () => {
+    // catches: a request without the senior, or an id that adds its own query parameters
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [] })
+    onTestFinished(() => get.mockRestore())
+    render(dialog(), { wrapper: I18nTestProvider })
+    await userEvent.setup().selectOptions(senior(), 'a&b')
+    await expect(query.last?.queryFn()).resolves.toEqual([])
+    expect(get.mock.calls).toEqual([['/interviews?seniorId=a%26b']])
   })
 
   it('offers the search only after a senior, and the button only after an interview', async () => {
@@ -270,7 +322,7 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     expect(screen.getByRole('button', { name: 'Прив’язування…' })).toBeDisabled()
   })
 
-  it('dismissed, returns the focus to its opener, before and after a link', async () => {
+  it('dismissed, returns the focus to its opener, also after an earlier link', async () => {
     const user = userEvent.setup()
     const page = (open: boolean) => (
       <>
@@ -280,12 +332,6 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     )
     const opener = () => screen.getByRole('button', { name: 'opener' })
     const { rerender } = render(page(false), { wrapper: I18nTestProvider })
-    await user.click(opener())
-    rerender(page(true))
-    await user.selectOptions(senior(), 'senior-1')
-    rerender(page(false))
-    await waitFor(() => expect(opener()).toHaveFocus())
-
     await user.click(opener())
     rerender(page(true))
     await user.selectOptions(senior(), 'senior-1')

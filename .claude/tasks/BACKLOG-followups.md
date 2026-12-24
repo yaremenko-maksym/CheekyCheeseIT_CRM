@@ -9636,3 +9636,58 @@ under the 44 px touch target that `responsive-design.md` requires below 1024.
 **Verify:** at 375 and 768 the button measures at least 44 px tall; at 1024 it keeps the desktop height.
 
 Source: manual QA finding QA-LOW-2 on PR #1737 (pre-existing, outside that diff).
+
+## 550. The all-boards interviews read has no limit (2026-12-24)
+
+**Open (low, Coder).** `GET /interviews?seniorId=all` (`InterviewsService.findAllBoards`, `readBoards`) returns every
+card of every board the caller may open, closed stages included, and each move, create or delete on that board reads it
+again. One senior's board had the same shape, but its size was bounded by one person. Act when the `all` answer for
+ADMIN passes 1000 cards or 1 MB: load the closed stages (HIRED, REJECTED, ARCHIVED) on demand, or limit them by date.
+**Verify:** on a scratch database with 2000 interviews, the first `all` read returns only the active stages plus the
+closed-stage counts, and the board and the phone list still show the right count on every stage.
+
+Source: code review CR-M-1 and security review SR-L-1 on PR #1840.
+
+## 551. The interviews detail panel stops short of the right edge on wide screens (2026-12-24)
+
+**Open (medium, Coder + ui-ux-designer).** `AppShell` caps every page at 1152 px and centres it. The interviews board
+and its non-modal detail panel (`InterviewDetailSheet`, from 1440 px) live inside that cap: at 1440 the panel ends 28 px
+short of the right edge, at 1920 it leaves 268 px empty on its right while the board shows about 2.5 columns. The
+approved frame puts the panel against the right edge. A page cannot leave the cap by itself, because the sidebar width is
+state of the shell. Give the shell an opt-in for wide pages (a route option or a prop), and use it for the board.
+**Verify:** at 1440 and 1920 with a card open, the right edge of the panel equals the right edge of the content area,
+with the sidebar open and collapsed; other pages keep the 1152 px cap.
+
+Source: design review UX-M-1 on PR #1840 (the shell files belonged to a parallel branch then).
+
+## 552. The hire dialog has small touch targets below 1024 (2026-12-24)
+
+**Open (medium, Coder).** In `CreateProjectFromHiredDialog` the close button measures 24×24 px, the «Файл» / «Посилання»
+tabs 28 px, and the fields and buttons 36 px, under the 44 px that `responsive-design.md` requires below 1024. The close
+button comes from the shared `CrmDialogContent`, so the other dialogs built on it have the same one.
+**Verify:** at 375 and 768 every control of the dialog measures at least 44 px; at 1024 the desktop sizes stay.
+
+Source: design review UX-M-3 on PR #1840 (the dialog came with PR #1746).
+
+## 553. Dragging an interview card is announced in English with raw ids (2026-12-24)
+
+**Open (low, Coder + copy-reviewer).** `InterviewBoard` passes no `accessibility` option to `DndContext`, so a screen
+reader hears the library's English defaults with the card's UUID and the stage code (`SUBMITTED`), in the Ukrainian
+interface too. «Дії» → «Перемістити» moves the card without dragging and reads correctly. Pass `announcements` and
+`screenReaderInstructions` from the Lingui catalog, naming the company and the stage label.
+**Verify:** pick up a card with Space and move it with the arrows: the live region names the company and the stage in the
+language of the interface, and holds no UUID.
+
+Source: manual QA finding QA-LOW-1 on PR #1840 (pre-existing).
+
+## 554. A SENIOR without a team sees no HR to choose in the rejoin dialog (2026-12-24)
+
+**Open (medium, Coder + security-reviewer).** `RejoinTeamDialog` fills its HR choice from `GET /api/users`, and
+`UsersController.findAll` answers 403 to every role except ADMIN, HR and MANAGER. The dialog is for a SENIOR, so its
+`hrUsers` is always empty there: nobody can be chosen, the only HR is not preselected, and the browser logs the 403. Give
+the dialog a read that a SENIOR may call and that returns only the id and name of the active HR users. Do not open the
+global user list to SENIOR.
+**Verify:** on a scratch database, a SENIOR without a team opens the dialog: the active HR users are listed, a single one
+is preselected, no request answers 403, and `GET /api/users` still answers 403 to a SENIOR.
+
+Source: manual QA finding QA-LOW-1 of the second pass on PR #1840 (pre-existing).
