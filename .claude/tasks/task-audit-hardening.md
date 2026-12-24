@@ -205,7 +205,8 @@ is allowed; its figures never appear in public logs.
    ONLY` with `statement_timeout` and `lock_timeout`, under `ON_ERROR_STOP`, ending in `ROLLBACK`;
    SELECT only; the database name is confirmed in the same session and a wrong one is refused. The session
    runs as the built-in role `pg_read_all_data`, proves it, and proves the database holds finance rows
-   (`HAS_ROWS=true`). `row_security=off` makes a table under row-level security raise an error rather
+   (`HAS_ROWS=true`: `transactions` holds rows). An invariant over a table without rows judges nothing;
+   an empty `payout_requests` table is a legitimate state, so it is not part of the proof. `row_security=off` makes a table under row-level security raise an error rather
    than return filtered rows. The statement timeout is 15 s; the remote timeout is shorter than the ssh
    timeout, and that is shorter than the job's.
 3. Each invariant is a named query that returns a violation count, included only where the current code
@@ -279,6 +280,9 @@ Follow-ups left by the merged audit PRs. Each item was first reproduced on `main
 11. `docs/runbooks/human-only.md` has the `CI_RUNNER` / `CI_RUNNER_TRUSTED` entry.
 12. The extraction rehearsal prints its own listening ports with their process and the state of its
     own compose projects' containers when it fails; no env, no logs.
+13. The finance invariant check's `HAS_ROWS` proof requires rows in `transactions` only: an empty
+    `payout_requests` table is a legitimate state. In the CI controls, `transactions` with rows and an
+    empty `payout_requests` ends `ok`, and an empty `transactions` still ends `not_run`.
 
 ## M. Runner selection
 

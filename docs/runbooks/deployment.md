@@ -1253,8 +1253,10 @@ posted there.
   reviewed one-off change, never by editing production data from this job or
   its workflow.
 - **`not_run`**: the check proved nothing (SSH failed, a timeout, the wrong
-  database or role, a table read under row level security, no finance rows,
-  missing or incomplete output, or the query file failed its static check). It is red, like `violations`. The
+  database or role, a table read under row level security, no rows in
+  `transactions`, missing or incomplete output, or the query file failed its static check). An
+  invariant over a table without rows judges nothing; an empty `payout_requests` table is a
+  legitimate state, so only `transactions` must hold rows. It is red, like `violations`. The
   session that owns the red signal on `main` fixes the cause and re-runs:
   `gh workflow run finance-invariants-nightly.yml --ref main`. The owner acts
   only when the cause is a host or key change.

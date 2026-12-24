@@ -139,7 +139,7 @@ sum"
   proofs="SELECT 'DB=' || current_database();
 SELECT 'READ_ONLY=' || current_setting('transaction_read_only');
 SELECT 'ROLE=' || current_user;
-SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions) AND EXISTS (SELECT 1 FROM payout_requests))::text;"
+SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions))::text;"
   while IFS= read -r p; do
     [ "$(grep -cxF -- "$p" <<<"$code" || true)" = 1 ] || { echo "a proof line missing or not computed: ${p%% ||*}"; return 1; }
   done <<<"$proofs"
