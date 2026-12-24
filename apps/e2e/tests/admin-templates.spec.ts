@@ -16,6 +16,11 @@
 import { test as base, expect, type Page, type Route } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
+import { jsonValid } from './fixtures/route-helpers'
+import {
+  contractTemplateSchema,
+  createContractTemplateSchema,
+} from '../../../packages/shared/src/schemas/contracts'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -418,10 +423,17 @@ test('the phone publishes a changed variable through the same question', async (
 }) => {
   await page.setViewportSize({ width: 375, height: 800 })
   await page.route(new RegExp(`${API_RE}/contracts/templates/current/SENIOR$`), (r) =>
-    jsonOk(r, {
-      ...CONTRACT_TEMPLATE_SENIOR,
-      customVariables: [{ key: 'city', label: 'Місто', defaultValue: 'Київ' }],
-    }),
+    jsonValid(
+      r,
+      contractTemplateSchema.extend({
+        customVariables: createContractTemplateSchema.shape.customVariables,
+      }),
+      {
+        ...CONTRACT_TEMPLATE_SENIOR,
+        id: 'a0000000-0000-4000-8000-0000000000c3',
+        customVariables: [{ key: 'city', label: 'Місто', defaultValue: 'Київ' }],
+      },
+    ),
   )
   const sent = await countPublishes(page)
   await page.goto(EDITOR)
