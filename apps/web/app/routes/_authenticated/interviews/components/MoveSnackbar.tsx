@@ -17,6 +17,12 @@ interface MoveSnackbarProps {
  * still stacks it. Sonner pauses its own timer only on pointer hover, never while focus is inside a
  * toast, so sonner gets `duration: Infinity` and this component owns the window: paused while hovered,
  * focused or the page is hidden, restarted from the full 6 s when the pause ends (WCAG 2.2.1).
+ *
+ * A dialog opened after it ends it early: on a phone the snackbar would cover that dialog's buttons,
+ * and a tap meant for the dialog's «Скасувати» would undo the move. Over a dialog that was already
+ * open (the card detail) it stays.
+ * shortcut: a move answered only after the next dialog opened still shows over that dialog; tell
+ * use-interview-move about open dialogs if slow connections make that common.
  */
 export function MoveSnackbar({ toastId, message, actionLabel, onAction }: MoveSnackbarProps) {
   const [hovered, setHovered] = useState(false)
@@ -39,6 +45,16 @@ export function MoveSnackbar({ toastId, message, actionLabel, onAction }: MoveSn
     const timer = setTimeout(() => toast.dismiss(toastId), MOVE_SNACKBAR_MS)
     return () => clearTimeout(timer)
   }, [paused, toastId])
+
+  useEffect(() => {
+    const dialogs = () => [...document.querySelectorAll('[role=dialog],[role=alertdialog]')]
+    const before = dialogs()
+    const observer = new MutationObserver(() => {
+      if (dialogs().some((dialog) => !before.includes(dialog))) toast.dismiss(toastId)
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [toastId])
 
   return (
     <div

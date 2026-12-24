@@ -3,7 +3,7 @@
  * focus is inside a toast, so this component owns the 6 s window (sonner gets `duration: Infinity`):
  * these tests pin the window, its pauses and the dismissal through `toast.dismiss`.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
 const { dismissMock } = vi.hoisted(() => ({ dismissMock: vi.fn() }))
@@ -190,5 +190,53 @@ describe('MoveSnackbar', () => {
     render(<MoveSnackbar toastId="t1" message="Перенесено" actionLabel="Скасувати" />)
 
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  describe('when a dialog opens', () => {
+    /** Adds a dialog wrapped the way the app's sheets mount theirs: inside a portal element. */
+    async function openDialog(role: string, parent: Element = document.body) {
+      const portal = document.createElement('div')
+      portal.innerHTML = `<div role="${role}"></div>`
+      await act(async () => {
+        parent.append(portal)
+      })
+      onTestFinished(() => portal.remove())
+      return portal
+    }
+
+    it.each(['dialog', 'alertdialog'])('ends early for a new %s', async (role) => {
+      // catches: the undo lying over the dialog's own «Скасувати» on a phone
+      const { rerender } = render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+      rerender(<MoveSnackbar toastId="t2" message="Перенесено" />)
+      expect(dismissMock).not.toHaveBeenCalled()
+
+      await openDialog(role)
+
+      expect(dismissMock).toHaveBeenCalledWith('t2')
+    })
+
+    it('stays over the dialog it was shown over, and ends for the next one', async () => {
+      // catches: a move from the card detail losing its undo at once, or covering the delete confirm
+      const detail = await openDialog('dialog')
+      render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+
+      await act(async () => {
+        detail.append(document.createElement('p'))
+      })
+      expect(dismissMock).not.toHaveBeenCalled()
+
+      await openDialog('alertdialog', detail)
+      expect(dismissMock).toHaveBeenCalledWith('t1')
+    })
+
+    it('stops watching once it is gone', async () => {
+      // catches: a closed snackbar dismissing its id again on every later dialog
+      const { unmount } = render(<MoveSnackbar toastId="t1" message="Перенесено" />)
+      unmount()
+
+      await openDialog('dialog')
+
+      expect(dismissMock).not.toHaveBeenCalled()
+    })
   })
 })
