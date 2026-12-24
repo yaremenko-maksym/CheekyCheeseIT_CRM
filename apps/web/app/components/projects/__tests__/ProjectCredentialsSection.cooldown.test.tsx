@@ -61,7 +61,9 @@ describe('ProjectCredentialsSection — 429 cooldown countdown', () => {
       fireEvent.click(button)
     })
     expect(secondsLeft()).toBe(60)
-    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(button)
+    expect(reveal.mutateAsync).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       vi.advanceTimersByTime(1000)
@@ -84,7 +86,7 @@ describe('ProjectCredentialsSection — 429 cooldown countdown', () => {
       vi.advanceTimersByTime(1000)
     })
     expect(vi.getTimerCount()).toBe(0)
-    expect(button).not.toBeDisabled()
+    expect(button).not.toHaveAttribute('aria-disabled')
     expect(button).not.toHaveAttribute('title')
   })
 })
