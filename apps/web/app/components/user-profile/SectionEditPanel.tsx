@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { FormIssuesContext, type FormIssues } from '@/components/users/form-issues'
 import { FormAlert } from '@/components/users/user-dialog/FormAlert'
 import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
 import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { UserFormPanel } from '@/components/users/user-dialog/UserFormPanel'
@@ -117,6 +118,7 @@ export function SectionEditPanel({
   const [pressed, setPressed] = useState(false)
   const [asked, setAsked] = useState<SectionSave | null>(null)
   const [asksToLeave, setAsksToLeave] = useState(false)
+  const questions = useDoublePress()
   /** Presses while the last request may still run: a second one must not race it. */
   const [held, setHeld] = useState(0)
   /** Empty once the form is closed: an answer after that has nothing to close. */
@@ -143,6 +145,8 @@ export function SectionEditPanel({
     mutation.mutate(one)
   }
   const press = () => {
+    // The rest of a double tap on the way back of a question is not a save.
+    if (questions.tooSoon()) return
     setPressed(true)
     if (Object.values(issues).some(Boolean)) {
       requestAnimationFrame(() => focusFirstInvalid(body.current))
@@ -203,6 +207,7 @@ export function SectionEditPanel({
         email=""
         onStay={() => {
           leaving.reset?.()
+          questions.changed()
           setAsksToLeave(false)
         }}
         onLeave={() => {
@@ -215,7 +220,10 @@ export function SectionEditPanel({
         name={person}
         // Stryker disable next-line ArrayDeclaration: equivalent, not drawn while closed
         changes={asked?.money ?? []}
-        onCancel={() => setAsked(null)}
+        onCancel={() => {
+          questions.changed()
+          setAsked(null)
+        }}
         onConfirm={() => asked && send(asked)}
       />
     </>

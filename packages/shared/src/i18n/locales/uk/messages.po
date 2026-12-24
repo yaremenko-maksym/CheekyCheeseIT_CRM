@@ -1449,6 +1449,11 @@ msgstr "Перейти до шаблонів"
 msgid "Мінімум"
 msgstr "Мінімум"
 
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
+msgctxt "user row action"
+msgid "Змінити"
+msgstr "Змінити"
+
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора: {who}"
 msgstr "Дії адміністратора: {who}"
@@ -6287,15 +6292,13 @@ msgstr "Буде створено чернетку проєкту і запит 
 msgid "Легенду збережено"
 msgstr "Легенду збережено"
 
-#. placeholder {0}: impact.teamName
-#. placeholder {1}: impact.projectsCount
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "<0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
-msgstr "<0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
-
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Не вдалося відкрити резюме. Оновіть сторінку."
 msgstr "Не вдалося відкрити резюме. Оновіть сторінку."
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився. Ваші незбережені зміни скасовано"
+msgstr "Статус контракту змінився. Ваші незбережені зміни скасовано"
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Розпізнати текст"
@@ -6559,10 +6562,6 @@ msgstr "Для підтвердження введіть {confirmInputLabel}:"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Частково"
 msgstr "Частково"
-
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
-msgstr "Статус контракту змінився — ваші незбережені зміни скасовано"
 
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"
@@ -7431,10 +7430,6 @@ msgstr "Завантажено ще {added}. Усі вакансії показ�
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Місто"
 msgstr "Місто"
-
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
-msgid "Сервер не відповів. Спробуйте ще раз."
-msgstr "Сервер не відповів. Спробуйте ще раз."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Передперегляд оновлено"
@@ -11305,6 +11300,12 @@ msgstr "Форма містить помилки"
 msgid "Немає з’єднання"
 msgstr "Немає з’єднання"
 
+#. placeholder {0}: impact.teamName
+#. placeholder {1}: impact.projectsCount
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "<0>{0}</0> і її дроп <1>{dropName}</1>: це пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
+msgstr "<0>{0}</0> і її дроп <1>{dropName}</1>: це пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
+
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Пароль збережено"
 msgstr "Пароль збережено"
@@ -12420,6 +12421,7 @@ msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Спробуйте ще раз трохи пізніше."
 
@@ -13126,7 +13128,6 @@ msgstr "Контракту ще немає"
 #: apps/web/app/components/user-profile/tabs/DropRequisites.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Змінити"
 msgstr "Змінити"
 

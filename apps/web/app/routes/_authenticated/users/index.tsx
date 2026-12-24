@@ -142,6 +142,7 @@ function UsersPageContent({
     isError,
     isPlaceholderData,
     isFetching,
+    dataUpdatedAt,
     refetch,
   } = useQuery({
     queryKey: ['users-admin', { archived: usersArchivedKey(search) }],
@@ -166,7 +167,8 @@ function UsersPageContent({
   const shownId = filtered.find((user) => user.email.toLowerCase() === wanted)?.id ?? null
 
   const paneId = picked?.id ?? shownId
-  const paneUser = users?.find((user) => user.id === paneId) ?? picked
+  const paneRow = users?.find((user) => user.id === paneId)
+  const paneUser = paneRow ?? picked
 
   const openCreate = () => {
     setEditUser(null)
@@ -210,13 +212,16 @@ function UsersPageContent({
     rowOpener.current = null
   }
   const containerOpen = Boolean(editUser ?? archiveUser)
-  const focusSearch = () => {
-    // Stryker disable next-line OptionalChaining: a row opener exists only in the desktop table, whose toolbar holds the search field; `?.` is for a switch to the touch layout in between, which no test can time
-    document.querySelector<HTMLElement>(SEARCH_FIELD)?.focus()
+  const focusFallback = () => {
+    const pane = document.querySelector<HTMLElement>('[data-testid="user-pane"]')
+    const field = pane ?? document.querySelector<HTMLElement>(SEARCH_FIELD)
+    // Stryker disable next-line OptionalChaining: both layouts of the list have a search field; `?.` is for a switch between them in the same moment, which no test can time
+    field?.focus()
   }
   // After the commit that closes the container, when its focus trap is released (a frame callback
   // can run before that commit, and the trap then pulls the focus back). The row may be gone
-  // (archived, filtered out): then the toolbar search takes the focus, never the page body.
+  // (archived, filtered out): then the pane beside the list, or the toolbar search, takes the focus,
+  // never the page body.
   useEffect(() => {
     const opener = focusOwed.current
     // Nothing is owed while a container is open or after a close with no opener (the touch list).
@@ -224,7 +229,7 @@ function UsersPageContent({
     focusOwed.current = null
     const row = document.querySelector<HTMLElement>(`[data-testid="${opener}"]`)
     if (row) row.focus()
-    else focusSearch()
+    else focusFallback()
     // Remembered while the row control holds the focus: the refetch may still take the row away.
     returnedTo.current = row ? opener : null
   }, [containerOpen])
@@ -236,7 +241,7 @@ function UsersPageContent({
     returnedTo.current = null
     // A removed element leaves the focus on the body (or, detached, nowhere).
     const active = document.activeElement ?? document.body
-    if (!active.isConnected || active === document.body) focusSearch()
+    if (!active.isConnected || active === document.body) focusFallback()
   }, [filtered])
   const openEdit = (user: UserProfileDto) => {
     setCreateOpen(false)
@@ -314,6 +319,7 @@ function UsersPageContent({
             <UserPane
               key={paneUser.id}
               row={paneUser}
+              rowAt={paneRow ? dataUpdatedAt : 0}
               meId={meId}
               outside={listUsers !== undefined && !filtered.some((user) => user.id === paneId)}
               onClear={() => setPicked(null)}

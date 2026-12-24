@@ -32,6 +32,37 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
+it.each([
+  [403, 'Немає доступу до цього пароля'],
+  [429, 'Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз'],
+  [500, 'Не вдалося отримати пароль. Спробуйте ще раз'],
+])(
+  'a password that did not come (%s) is announced, and the next press clears it',
+  async (status, text) => {
+    vi.mocked(api.get).mockImplementation((url) =>
+      url.endsWith('/reveal')
+        ? Promise.reject(Object.assign(new Error(), { isAxiosError: true, response: { status } }))
+        : Promise.resolve({ data: [credential] }),
+    )
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <ProfileCredentialsSection userId={ID} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    const button = await screen.findByTestId(`profile-credentials-reveal-btn-${ID}`)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await userEvent.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent(new RegExp(`^${text}$`))
+
+    vi.mocked(api.get).mockResolvedValue({ data: { password: 'S3cret' } })
+    await userEvent.click(button)
+    await screen.findByText('S3cret')
+    expect(screen.queryByRole('alert')).toBeNull()
+  },
+)
+
 describe.each([
   [
     'profile',

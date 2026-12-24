@@ -261,7 +261,7 @@ export function UsersStateBlock({
       <StateBlock
         alert
         title={t`Не вдалося завантажити користувачів`}
-        body={t`Сервер не відповів. Спробуйте ще раз.`}
+        body={t`Спробуйте ще раз трохи пізніше.`}
         action={retry}
       />
     )

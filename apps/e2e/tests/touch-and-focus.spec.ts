@@ -163,6 +163,8 @@ test('the email warning gives the focus to the edit dialog when no field was nam
   // What Safari does for a click on a button: the focus leaves for nowhere.
   await email.evaluate((el) => el.blur())
   await page.getByTestId('user-dialog-submit').dispatchEvent('click')
+  // The rest of a double press is no answer: the question takes one half a second later.
+  await expect(page.getByTestId('email-change-warning-act')).toBeEnabled()
   await page.getByTestId('email-change-warning-safe').press('Enter')
   await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
   await expect(dialog).toBeFocused()
@@ -198,6 +200,7 @@ test.describe('a tap straight from the changed email', () => {
     await expect(warning).toContainText(USERS.senior.email)
     await expect(warning).toContainText('senior-changed@cheekycheese.dev')
     await expect(dialog).toBeVisible()
+    await expect(page.getByTestId('email-change-warning-act')).toBeEnabled()
     await page.getByTestId('email-change-warning-safe').tap()
     await expect(warning).toHaveCount(0)
     await expect(dialog).toBeVisible()

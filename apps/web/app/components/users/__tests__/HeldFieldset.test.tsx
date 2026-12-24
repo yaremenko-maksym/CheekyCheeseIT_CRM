@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { HeldFieldset } from '../HeldFieldset'
 
@@ -57,6 +58,35 @@ describe('HeldFieldset', () => {
     render(fields(true))
     fireEvent.keyDown(button(), init)
     expect(key).toHaveBeenCalledOnce()
+  })
+
+  // R2-CR-L-2: the browser drags a range by itself, with no `beforeinput`.
+  it('a dragged range gives its value to nobody while held, and stands where it was', () => {
+    const moved = vi.fn()
+    function Share({ held }: { held: boolean }) {
+      const [value, setValue] = useState(26)
+      return (
+        <HeldFieldset held={held}>
+          <input
+            type="range"
+            aria-label="Частка"
+            value={value}
+            onChange={(e) => {
+              moved()
+              setValue(Number(e.target.value))
+            }}
+          />
+        </HeldFieldset>
+      )
+    }
+    const { rerender } = render(<Share held />)
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '40' } })
+    expect(moved).not.toHaveBeenCalled()
+    expect(screen.getByRole('slider')).toHaveValue('26')
+    rerender(<Share held={false} />)
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '40' } })
+    expect(moved).toHaveBeenCalledOnce()
+    expect(screen.getByRole('slider')).toHaveValue('40')
   })
 
   it('the caret still moves in a text', () => {

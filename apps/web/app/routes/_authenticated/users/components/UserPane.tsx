@@ -10,7 +10,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { SectionFailed, SectionRowsSkeleton } from '@/components/user-profile/ProfileStates'
+import {
+  SectionFailed,
+  SectionRowsSkeleton,
+  StaleNotice,
+} from '@/components/user-profile/ProfileStates'
 import { ContactFields, WorkFields } from '@/components/user-profile/tabs/OverviewRecord'
 import { RequisitesTab } from '@/components/user-profile/tabs/RequisitesTab'
 import { PendingLabel } from '@/components/users/PendingLabel'
@@ -45,6 +49,7 @@ export function UserPaneEmpty() {
 export function UserPane({
   row,
   meId,
+  rowAt,
   outside,
   onClear,
   onEdit,
@@ -52,6 +57,8 @@ export function UserPane({
 }: {
   row: UserProfileDto
   meId: string
+  /** When the list last said so, ms; 0 for a user it does not have. */
+  rowAt: number
   /** A filter or a search has taken the user out of the list; the pane never closes by itself. */
   outside: boolean
   onClear: () => void
@@ -63,15 +70,29 @@ export function UserPane({
   const query = useUser(row.id)
   const profile = query.data
   // Archived from here, the row leaves the list and only the profile knows it.
-  const user = profile?.user ?? row
+  const user = profile
+    ? rowAt > query.dataUpdatedAt
+      ? { ...profile.user, archivedAt: row.archivedAt, role: row.role }
+      : profile.user
+    : row
   const name = user.displayName
   const actions = getUserRowActions(user, meId)
   const restore = useGuardedUnarchive(user.id, { name, role: user.role })
   const added = usersRelativeDate(user.createdAt, locale, t`щойно`)
   const archived = user.archivedAt ? formatDate(user.archivedAt, locale) : null
 
-  // «Зняти вибір» goes away with the pane, and so does «Архівувати»: the focus goes to the list.
   const pane = useRef<HTMLElement>(null)
+  // Archived or brought back, the user gets other actions: when the pressed one goes away, the pane
+  // takes the focus.
+  const held = useRef<Element | null>(null)
+  const actionSet = `${actions.edit} ${actions.archive} ${actions.restore}`
+  useLayoutEffect(() => {
+    if (!held.current || held.current.isConnected) return
+    held.current = null
+    pane.current!.focus({ preventScroll: true })
+  }, [actionSet])
+
+  // «Зняти вибір» goes away with the pane, and so does «Архівувати»: the focus goes to the list.
   // A layout effect: its cleanup runs while the pane is still in the document.
   useLayoutEffect(() => {
     const own = pane.current!
@@ -84,9 +105,17 @@ export function UserPane({
   return (
     <section
       ref={pane}
+      tabIndex={-1}
+      data-focus-holder
+      onFocus={(e) => {
+        held.current = e.target
+      }}
+      onBlur={() => {
+        held.current = null
+      }}
       aria-label={name}
       data-testid="user-pane"
-      className="flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0 flex-col outline-none"
     >
       <div className="flex h-14 shrink-0 items-center justify-end gap-1 border-b border-border px-2">
         {actions.edit ? (
@@ -145,6 +174,7 @@ export function UserPane({
         ) : null}
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        {profile && query.isError ? <StaleNotice query={query} /> : null}
         {outside ? (
           <div
             role="status"

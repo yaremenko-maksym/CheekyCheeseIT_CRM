@@ -58,7 +58,7 @@ msgstr "This replaces the current CV and cover letter, including your edits."
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Не вдалося завантажити налаштування"
-msgstr "Could not load the settings"
+msgstr "Couldn’t load the settings"
 
 #: apps/web/app/components/ui/calendar.tsx
 msgid "Попередній місяць"
@@ -88,7 +88,7 @@ msgstr "Technical roles"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося відновити користувача. Спробуйте ще раз"
-msgstr "Could not restore the user. Try again"
+msgstr "Couldn’t restore the user. Try again"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
@@ -329,7 +329,7 @@ msgstr "The transfer failed — contact an administrator"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося змінити особистий email. Спробуйте ще раз"
-msgstr "Could not change the personal email. Try again"
+msgstr "Couldn’t change the personal email. Try again"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Не вдалося оновити PDF після редагування. Спробуйте зберегти ще раз."
@@ -1449,6 +1449,11 @@ msgstr "Go to templates"
 msgid "Мінімум"
 msgstr "Minimum"
 
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
+msgctxt "user row action"
+msgid "Змінити"
+msgstr "Edit"
+
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора: {who}"
 msgstr "Administrator actions: {who}"
@@ -1845,7 +1850,7 @@ msgstr "Vacancy updated"
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Не вдалося порахувати наслідки архівації"
-msgstr "Could not calculate the consequences of archiving"
+msgstr "Couldn’t calculate the consequences of archiving"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptField.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
@@ -5310,7 +5315,7 @@ msgstr "in progress"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося повернути стандартний аватар"
-msgstr "Could not restore the default avatar"
+msgstr "Couldn’t restore the default avatar"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 1 з 2: вибір доходів до виплати"
@@ -6096,7 +6101,7 @@ msgstr "The settlement with the drop has been completed"
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Не вдалося зібрати PDF"
-msgstr "Could not build the PDF"
+msgstr "Couldn’t build the PDF"
 
 #: apps/web/app/components/user-profile/tabs/OverviewRecord.tsx
 #: apps/web/app/components/users/user-dialog/CreateResult.tsx
@@ -6149,7 +6154,7 @@ msgstr "Sources"
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Не вдалося завантажити PDF попереднього перегляду"
-msgstr "Could not load the preview PDF"
+msgstr "Couldn’t load the preview PDF"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -6287,15 +6292,13 @@ msgstr "This creates a draft project and an approval request for the senior. The
 msgid "Легенду збережено"
 msgstr "Legend saved"
 
-#. placeholder {0}: impact.teamName
-#. placeholder {1}: impact.projectsCount
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "<0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
-msgstr "<0>{0}</0> and its drop <1>{dropName}</1> are a linked pair — you cannot remove just one. Archiving covers: the drop's <2>profile</2>, the team and all its drop projects ({1, plural, one {# project} other {# projects}}{projectNamesSuffix})."
-
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Не вдалося відкрити резюме. Оновіть сторінку."
-msgstr "Could not open the resume. Refresh the page."
+msgstr "Couldn’t open the resume. Refresh the page."
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився. Ваші незбережені зміни скасовано"
+msgstr "The contract’s status changed. Your unsaved changes were discarded"
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Розпізнати текст"
@@ -6342,7 +6345,7 @@ msgstr "Analysing the job…"
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося зберегти значення змінних"
-msgstr "Could not save the variable values"
+msgstr "Couldn’t save the variable values"
 
 #. placeholder {0}: tx.id.slice(0, 8)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -6559,10 +6562,6 @@ msgstr "To confirm, enter the {confirmInputLabel}:"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Частково"
 msgstr "Partial"
-
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
-msgstr "The contract’s status changed — your unsaved changes were discarded"
 
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"
@@ -7174,7 +7173,7 @@ msgstr "System"
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 #: apps/web/app/components/users/user-dialog/ContractStep.tsx
 msgid "Не вдалося завантажити контракт"
-msgstr "Could not load the contract"
+msgstr "Couldn’t load the contract"
 
 #: apps/web/app/components/ui/share-slider.tsx
 msgid "Частка дропа у відсотках"
@@ -7432,10 +7431,6 @@ msgstr "Loaded {added} more. All vacancies shown: {shown}"
 msgid "Місто"
 msgstr "City"
 
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
-msgid "Сервер не відповів. Спробуйте ще раз."
-msgstr "The server didn’t respond. Try again."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Передперегляд оновлено"
 msgstr "Preview updated"
@@ -7466,7 +7461,7 @@ msgstr "You may not have access to this project"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Не вдалося завантажити команди"
-msgstr "Could not load the teams"
+msgstr "Couldn’t load the teams"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
@@ -7504,7 +7499,7 @@ msgstr "The values in the form aren’t saved, and “Hide” discards them for 
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Не вдалося завантажити PDF"
-msgstr "Could not load the PDF"
+msgstr "Couldn’t load the PDF"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Конвертація валюти"
@@ -7695,7 +7690,7 @@ msgstr "{activeProjects, plural, one {# project} other {# projects}}"
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося скинути до шаблону"
-msgstr "Could not reset to the template"
+msgstr "Couldn’t reset to the template"
 
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Помилка завантаження балансу"
@@ -7805,7 +7800,7 @@ msgstr "(to receive: {0})"
 
 #: apps/web/app/components/users/user-dialog/requests.ts
 msgid "Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD."
-msgstr "Could not load the exchange rate. Try again, or enter the amount in USD."
+msgstr "Couldn’t load the exchange rate. Try again, or enter the amount in USD."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
@@ -7854,7 +7849,7 @@ msgstr "Auto"
 
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 msgid "Не вдалося змінити мову інтерфейсу. Спробуйте ще раз"
-msgstr "Could not change the interface language. Try again"
+msgstr "Couldn’t change the interface language. Try again"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Це посилання вже є в черзі."
@@ -8193,7 +8188,7 @@ msgstr "and {more} more"
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Не вдалося автоматично розібрати це резюме. Заповніть розділи вручну — форма нижче повністю робоча."
-msgstr "Could not parse this resume automatically. Fill in the sections by hand — the form below is fully functional."
+msgstr "Couldn’t parse this resume automatically. Fill in the sections by hand — the form below is fully functional."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -8644,7 +8639,7 @@ msgstr "Collection runs on a schedule"
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Не вдалося зберегти контракт"
-msgstr "Could not save the contract"
+msgstr "Couldn’t save the contract"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
@@ -8872,7 +8867,7 @@ msgstr "The recording will be removed from this interview and returned to the li
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
 msgid "Не вдалося оновити. Показано дані, завантажені раніше."
-msgstr "Could not refresh. Showing the data loaded earlier."
+msgstr "Couldn’t refresh. Showing the data loaded earlier."
 
 #: apps/web/app/routes/_authenticated/users/components/UserPane.tsx
 msgid "Фінанси, контракти й документи є у профілі."
@@ -10298,7 +10293,7 @@ msgstr "Bookmark any page (Cmd+D), then open “Bookmarks” → “Edit Bookmar
 #: apps/web/app/hooks/use-archive.ts
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
-msgstr "Could not archive. Try again"
+msgstr "Couldn’t archive. Try again"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Листи, які отримує співробітник. У застосунку сповіщення приходять завжди"
@@ -10392,7 +10387,7 @@ msgstr "Technical"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося обрізати зображення"
-msgstr "Could not crop the image"
+msgstr "Couldn’t crop the image"
 
 #: apps/web/app/components/ui/date-picker.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
@@ -11235,7 +11230,7 @@ msgstr "{blocked} blocked"
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Не вдалося позначити контракт готовим до підписання"
-msgstr "Could not mark the contract as ready to sign"
+msgstr "Couldn’t mark the contract ready to sign"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не вдалося завантажити підключення Meeting Recorder."
@@ -11304,6 +11299,12 @@ msgstr "The form contains errors"
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Немає з’єднання"
 msgstr "No connection"
+
+#. placeholder {0}: impact.teamName
+#. placeholder {1}: impact.projectsCount
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "<0>{0}</0> і її дроп <1>{dropName}</1>: це пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
+msgstr "<0>{0}</0> and its drop <1>{dropName}</1> are a linked pair: you cannot remove just one. Archiving covers: the drop’s <2>profile</2>, the team and all its drop projects ({1, plural, one {# project} other {# projects}}{projectNamesSuffix})."
 
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Пароль збережено"
@@ -11754,7 +11755,7 @@ msgstr "Began with an adapter version change"
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося відхилити. Спробуйте ще раз"
-msgstr "Could not reject. Try again"
+msgstr "Couldn’t reject. Try again"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Дані в контракті — ім’я, email і реквізити — задає адміністратор; якщо щось не так, напишіть йому"
@@ -12011,7 +12012,7 @@ msgstr "Signed"
 
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 msgid "Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора."
-msgstr "Could not build the resume PDF. Change the formatting or contact an admin."
+msgstr "Couldn’t build the resume PDF. Change the formatting or contact an admin."
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "У профілі: {profileValue}"
@@ -12420,6 +12421,7 @@ msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
 
@@ -12626,7 +12628,7 @@ msgstr "contains contact details"
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося підтвердити. Спробуйте ще раз"
-msgstr "Could not confirm. Try again"
+msgstr "Couldn’t confirm. Try again"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Причина обов’язкова і буде видна адміністратору."
@@ -12754,7 +12756,7 @@ msgstr "Documents"
 
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Не вдалося приєднатися до команди. Спробуйте ще раз"
-msgstr "Could not join the team. Try again"
+msgstr "Couldn’t join the team. Try again"
 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -13020,7 +13022,7 @@ msgstr "Recorder note"
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
-msgstr "Could not mark as ready"
+msgstr "Couldn’t mark as ready"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
@@ -13126,7 +13128,6 @@ msgstr "No contract yet"
 #: apps/web/app/components/user-profile/tabs/DropRequisites.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Змінити"
 msgstr "Change"
 
@@ -13521,7 +13522,7 @@ msgstr "These entries belong to November 2026 or earlier but were booked on or a
 
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося повернути в чернетку"
-msgstr "Could not revert to draft"
+msgstr "Couldn’t revert to draft"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Виплата (оплачена)"
@@ -14978,7 +14979,7 @@ msgstr "Late entries for {month} and earlier ({count, plural, one {# entry} othe
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Не вдалося завантажити змінні контракту"
-msgstr "Could not load the contract variables"
+msgstr "Couldn’t load the contract variables"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Навичка {n}"
@@ -15286,7 +15287,7 @@ msgstr "Download to view"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Не вдалося прочитати файл"
-msgstr "Could not read the file"
+msgstr "Couldn’t read the file"
 
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
@@ -16781,7 +16782,7 @@ msgstr "No earnings yet"
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося надіслати запрошення. Спробуйте ще раз"
-msgstr "Could not send the invitation. Try again"
+msgstr "Couldn’t send the invitation. Try again"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Очікуваний розрахунок із дропом"

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import {
   AlertDialog,
@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { DOUBLE_PRESS_MS } from '@/lib/double-press'
 import { cn } from '@/lib/utils'
 import { useRoomToDock } from './use-room-to-dock'
 
@@ -88,26 +89,54 @@ export function ConfirmCard({
           >
             {safe}
           </AlertDialogCancel>
-          <AlertDialogAction
-            onClick={(e) => {
-              // Radix would also report a close here, which is the safe answer.
-              e.preventDefault()
-              onAct()
-            }}
-            className={cn(
-              BUTTON,
-              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'order-1 sm:order-2',
-              // The red of the theme leaves white text at 3.6:1.
-              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
-              destructive && 'bg-red-700 text-white hover:bg-red-700/90',
-            )}
-            data-testid={`${testId}-act`}
-          >
+          <ActButton destructive={destructive} onAct={onAct} testId={`${testId}-act`}>
             {act}
-          </AlertDialogAction>
+          </ActButton>
         </div>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/**
+ * Silent for as long as a double press lasts. One question can follow another, and on a phone the
+ * buttons of both are in the same place: the second tap must not answer what nobody has read.
+ */
+function ActButton({
+  destructive,
+  onAct,
+  testId,
+  children,
+}: {
+  destructive: boolean | undefined
+  onAct: () => void
+  testId: string
+  children: React.ReactNode
+}) {
+  const [early, setEarly] = useState(DOUBLE_PRESS_MS > 0)
+  useEffect(() => {
+    const timer = setTimeout(() => setEarly(false), DOUBLE_PRESS_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <AlertDialogAction
+      aria-disabled={early || undefined}
+      onClick={(e) => {
+        // Radix would also report a close here, which is the safe answer.
+        e.preventDefault()
+        if (!early) onAct()
+      }}
+      className={cn(
+        BUTTON,
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        'order-1 sm:order-2',
+        // The red of the theme leaves white text at 3.6:1.
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
+        destructive && 'bg-red-700 text-white hover:bg-red-700/90',
+      )}
+      data-testid={testId}
+    >
+      {children}
+    </AlertDialogAction>
   )
 }

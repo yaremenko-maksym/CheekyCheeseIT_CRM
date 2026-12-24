@@ -22,6 +22,12 @@ const { http, blocker, toastError, sameUser } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameUser }))
+const pace = vi.hoisted(() => ({ ms: 0 }))
+vi.mock('@/lib/double-press', () => ({
+  get DOUBLE_PRESS_MS() {
+    return pace.ms
+  },
+}))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -97,6 +103,8 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => clearSnackbars())
   vi.useRealTimers()
+  vi.restoreAllMocks()
+  pace.ms = 0
 })
 
 describe('contacts', () => {
@@ -533,6 +541,41 @@ describe('requisites', () => {
     await save()
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+  })
+
+  // R2-CR-M-1: a double tap answers no question it did not see.
+  it('the second tap on «Зберегти» does not save the money nobody read; a later one does', async () => {
+    pace.ms = 500
+    open('requisites')
+    type(/^Мітка гаманця/, 'основний')
+    fireEvent.click(screen.getByTestId('section-edit-save'))
+    const act = await screen.findByTestId('user-dialog-money-confirm-act')
+    fireEvent.click(act)
+    expect(act).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('user-dialog-money-confirm')).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
+    await waitFor(() => expect(act).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(act)
+    await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+  })
+
+  it.each([
+    ['the money question', 'section-edit-save', 'user-dialog-money-confirm-safe'],
+    ['the question about leaving', 'user-dialog-cancel', 'user-dialog-leave-safe'],
+  ])('the second tap on the way back of %s does not save', async (_name, ask, safe) => {
+    pace.ms = 500
+    const now = Date.now
+    open('requisites')
+    type(/^Мітка гаманця/, 'основний')
+    fireEvent.click(screen.getByTestId(ask))
+    fireEvent.click(await screen.findByTestId(safe))
+    fireEvent.click(screen.getByTestId('section-edit-save'))
+    await waitFor(() => expect(screen.queryByTestId(safe)).toBeNull())
+    expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull()
+    vi.spyOn(Date, 'now').mockImplementation(() => now.call(Date) + 500)
+    fireEvent.click(screen.getByTestId('section-edit-save'))
+    expect(await screen.findByTestId('user-dialog-money-confirm')).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
   })
 
   it('a label alone asks too: it says where the money goes (SP-M-3)', async () => {

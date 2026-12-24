@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LOCALE, LOCALE_COOKIE_NAME, localeSchema, resolveLocale } from './locales'
 
@@ -12,6 +13,37 @@ describe('locale constants', () => {
   })
   it('LOCALE_COOKIE_NAME is pref_locale', () => {
     expect(LOCALE_COOKIE_NAME).toBe('pref_locale')
+  })
+})
+
+// Texts of the users screens that a review corrected: `extract` never touches a translation, so
+// only this test notices one that goes back.
+describe('the en catalog', () => {
+  const po = readFileSync(new URL('./locales/en/messages.po', import.meta.url), 'utf8')
+  it.each([
+    [
+      'Статус контракту змінився. Ваші незбережені зміни скасовано',
+      'The contract’s status changed. Your unsaved changes were discarded',
+    ],
+    ['Не вдалося зберегти контракт', 'Couldn’t save the contract'],
+    [
+      'Не вдалося позначити контракт готовим до підписання',
+      'Couldn’t mark the contract ready to sign',
+    ],
+    ['Не вдалося завантажити команди', 'Couldn’t load the teams'],
+    ['Спробуйте ще раз трохи пізніше.', 'Try again a little later.'],
+  ])('%s', (uk, en) => {
+    expect(po).toContain(`msgid "${uk}"\nmsgstr "${en}"\n`)
+  })
+
+  it('the swipe action on a user says what the sheet says', () => {
+    expect(po).toContain('msgctxt "user row action"\nmsgid "Змінити"\nmsgstr "Edit"\n')
+  })
+
+  it('a team and its drop: no dash, no straight apostrophe', () => {
+    expect(po).toContain(
+      '</1> are a linked pair: you cannot remove just one. Archiving covers: the drop’s <2>profile</2>',
+    )
   })
 })
 

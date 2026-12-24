@@ -1212,7 +1212,7 @@ describe('desktop table: states', () => {
     expect(
       alert.getByRole('heading', { name: 'Не вдалося завантажити користувачів' }),
     ).toBeVisible()
-    expect(alert.getByText('Сервер не відповів. Спробуйте ще раз.')).toBeVisible()
+    expect(alert.getByText('Спробуйте ще раз трохи пізніше.')).toBeVisible()
     const retry = alert.getByRole('button', { name: 'Спробувати ще раз' })
     expect(retry).toHaveClass('h-8', 'pointer-coarse:h-11')
     await userEvent.click(retry)

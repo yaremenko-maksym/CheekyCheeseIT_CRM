@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/select'
 import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
@@ -321,11 +322,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
             <Trans>Скасувати</Trans>
           </Button>
           <Button
-            onClick={() => void form.handleSubmit()}
-            disabled={mutation.isPending}
+            onClick={() => !mutation.isPending && void form.handleSubmit()}
+            aria-disabled={mutation.isPending || undefined}
+            aria-busy={mutation.isPending || undefined}
             data-testid="rejoin-team-submit"
           >
-            <Trans>Зберегти</Trans>
+            <PendingLabel pending={mutation.isPending}>
+              <Trans>Зберегти</Trans>
+            </PendingLabel>
           </Button>
         </CrmDialogFooter>
       </CrmDialogContent>

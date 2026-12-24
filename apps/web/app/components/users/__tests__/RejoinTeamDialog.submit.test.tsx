@@ -172,6 +172,26 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     })
   })
 
+  // R2-DS-L-3
+  it('while it runs the button says it waits, keeps the focus and its label, and sends no second one', async () => {
+    let done: (answer: unknown) => void = () => undefined
+    vi.mocked(api.post).mockImplementation(() => new Promise((resolve) => (done = resolve)))
+    const { onClose } = renderDialog()
+    await screen.findByText('Olena HR')
+    const save = screen.getByTestId('rejoin-team-submit')
+    expect(save).not.toHaveAttribute('aria-busy')
+    act(() => save.focus())
+    fireEvent.click(save)
+    await waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'))
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    expect(save).toHaveTextContent(/^Зберегти$/)
+    expect(save).toHaveFocus()
+    fireEvent.click(save)
+    done({ data: {} })
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(api.post).toHaveBeenCalledOnce()
+  })
+
   it('done: every list with teams in it is asked again, and the dialog closes', async () => {
     const { qc, onClose } = renderDialog()
     const asked = vi.spyOn(qc, 'invalidateQueries')

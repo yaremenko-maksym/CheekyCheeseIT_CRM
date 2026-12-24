@@ -235,6 +235,7 @@ function LoadedProfile({
       // Stryker disable next-line StringLiteral: look only, the page takes the focus from code and is no control, happy-dom computes no layout
       className={cn(PAGE, 'outline-none')}
       data-testid="profile-page"
+      data-focus-holder
     >
       {!online ? <ProfileOffline /> : stale && <StaleNotice query={stale} />}
       {/* Hidden, not taken away: the menu keeps its open form when a rotation changes the layout. */}

@@ -496,7 +496,7 @@ describe('UsersTouchList: states', () => {
     const { onRetry } = setup({ users: undefined, filtered: [], failed: true })
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('Не вдалося завантажити користувачів')
-    expect(alert).toHaveTextContent('Сервер не відповів. Спробуйте ще раз.')
+    expect(alert).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
     await userEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })

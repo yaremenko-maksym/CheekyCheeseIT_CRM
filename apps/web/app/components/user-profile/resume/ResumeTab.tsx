@@ -49,6 +49,7 @@ import { ResumeFactsForm } from './ResumeFactsForm'
 import { ResumeIntake } from './ResumeIntake'
 import { ResumeHeaderPanel } from './ResumeHeaderPanel'
 import { ResumeLayoutPanel } from './ResumeLayoutPanel'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { ResumePdfPreview } from './ResumePdfPreview'
 import { ResumeReadOnlyView } from './ResumeReadOnlyView'
 import { ResumeStatusPanel } from './ResumeStatusPanel'
@@ -236,14 +237,21 @@ export function ResumeTab({
           </AlertDialogCancel>
           <AlertDialogAction
             data-testid="resume-delete-confirm"
-            disabled={deleteMutation.isPending}
-            onClick={() => {
+            aria-disabled={deleteMutation.isPending || undefined}
+            aria-busy={deleteMutation.isPending || undefined}
+            onClick={(e) => {
+              if (deleteMutation.isPending) {
+                e.preventDefault()
+                return
+              }
               setConfirmDelete(false)
               setManualMode(false)
               deleteMutation.mutate()
             }}
           >
-            <Trans>Видалити</Trans>
+            <PendingLabel pending={deleteMutation.isPending}>
+              <Trans>Видалити</Trans>
+            </PendingLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

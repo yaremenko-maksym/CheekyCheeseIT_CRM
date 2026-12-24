@@ -801,6 +801,7 @@ describe('/users: the way in', () => {
   it('who is not an admin gets no list', () => {
     viewer.role = 'HR'
     renderRoute(375)
+    expect(screen.getByRole('heading', { level: 1, name: 'Користувачі' })).toBeInTheDocument()
     expect(screen.getByText('Доступ лише для адміністратора')).toBeInTheDocument()
     expect(apiGet).not.toHaveBeenCalled()
   })
@@ -1077,6 +1078,8 @@ describe('/users on a wide tablet', () => {
       expect(within(pane()).queryByRole('button', { name: /Спробувати/ })).toBeNull(),
     )
     expect(profileCalls()).toHaveLength(2)
+    // R2-DS-L-1: the pressed button is gone, the focus is not.
+    expect(pane()).toHaveFocus()
   })
 
   it('a search that hides the picked user leaves the pane; «Зняти вибір» empties it', async () => {
@@ -1109,6 +1112,101 @@ describe('/users on a wide tablet', () => {
     expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
       'Ганна Кадри',
     )
+  })
+
+  // R2-DS-M-1, R2-CR-L-1: the list and the profile answer in any order.
+  describe('the user is archived or comes back', () => {
+    const listOf = (qc: QueryClient, archived: string | null, id: string) =>
+      act(() =>
+        qc.setQueriesData<typeof rows>({ queryKey: ['users-admin'] }, (old) =>
+          old?.map((row) => (row.id === id ? { ...row, archivedAt: archived } : row)),
+        ),
+      )
+    const askProfile = (qc: QueryClient, id: string) =>
+      act(() => qc.refetchQueries({ queryKey: ['user-profile', id] }))
+    const open = async (id: string) => {
+      rows.push(ARCHIVED)
+      address.search = { status: 'all' }
+      const qc = renderRoute(960)
+      await pick(id)
+      await within(pane()).findByText('Відкрити профіль')
+      await waitFor(() => expect(within(pane()).queryByTestId('user-pane-avatar')).toBeVisible())
+      return qc
+    }
+    afterEach(() => {
+      rows.length = 2
+    })
+
+    it.each(['list', 'profile'] as const)(
+      'comes back, the %s answers first: the pane has the focus and the new actions',
+      async (first) => {
+        const qc = await open('a-1')
+        profiles['a-1'] = { user: { ...ARCHIVED, archivedAt: null }, permissions: PERMISSIONS }
+        act(() => within(pane()).getByTestId('user-pane-restore').focus())
+        const answers = [() => listOf(qc, null, 'a-1'), () => askProfile(qc, 'a-1')]
+        if (first === 'profile') answers.reverse()
+        await answers[0]!()
+        await waitFor(() => expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull())
+        expect(within(pane()).getByTestId('user-pane-edit')).toBeInTheDocument()
+        expect(pane()).toHaveFocus()
+        await answers[1]!()
+        expect(pane()).toHaveFocus()
+        expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull()
+      },
+    )
+
+    it.each(['list', 'profile'] as const)(
+      'is archived, the %s answers first: the pane has the focus and only the way back',
+      async (first) => {
+        const qc = await open('h-1')
+        const archivedAt = ARCHIVED.archivedAt
+        profiles['h-1'] = { user: { ...HR, archivedAt }, permissions: PERMISSIONS }
+        act(() => within(pane()).getByTestId('user-pane-more').focus())
+        const answers = [() => listOf(qc, archivedAt, 'h-1'), () => askProfile(qc, 'h-1')]
+        if (first === 'profile') answers.reverse()
+        await answers[0]!()
+        await within(pane()).findByTestId('user-pane-restore')
+        expect(within(pane()).queryByTestId('user-pane-more')).toBeNull()
+        expect(pane()).toHaveFocus()
+        await answers[1]!()
+        expect(pane()).toHaveFocus()
+        expect(within(pane()).getByTestId('user-pane-restore')).toBeInTheDocument()
+      },
+    )
+
+    it('is archived before the dialog closes: the pane has the focus once it is closed', async () => {
+      dialog.realArchive = true
+      const qc = await open('h-1')
+      await userEvent.click(within(pane()).getByTestId('user-pane-more'))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Архівувати' }))
+      await screen.findByTestId('archive-confirm-dialog')
+      await listOf(qc, ARCHIVED.archivedAt, 'h-1')
+      expect(pane()).not.toHaveFocus()
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() =>
+        expect(screen.queryByTestId('archive-confirm-dialog')).not.toBeInTheDocument(),
+      )
+      await waitFor(() => expect(pane()).toHaveFocus())
+    })
+
+    it('a profile that cannot be asked again does not bring the old actions back, and says it is old', async () => {
+      const qc = await open('a-1')
+      expect(within(pane()).queryByTestId('profile-stale')).toBeNull()
+      profiles['a-1'] = new Error('down')
+      await listOf(qc, null, 'a-1')
+      await askProfile(qc, 'a-1')
+      expect(await within(pane()).findByTestId('profile-stale')).toBeInTheDocument()
+      expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull()
+      expect(within(pane()).getByTestId('user-pane-edit')).toBeInTheDocument()
+    })
+
+    it('a focus elsewhere is left alone', async () => {
+      const qc = await open('a-1')
+      act(() => within(pane()).getByTestId('user-pane-restore').focus())
+      act(() => screen.getByTestId('users-touch-search').focus())
+      await listOf(qc, null, 'a-1')
+      expect(screen.getByTestId('users-touch-search')).toHaveFocus()
+    })
   })
 
   it('another ADMIN has no actions, an archived user only comes back', async () => {

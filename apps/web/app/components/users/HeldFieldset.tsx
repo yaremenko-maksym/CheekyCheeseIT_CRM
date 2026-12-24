@@ -34,6 +34,8 @@ export function HeldFieldset({
   const guards = held
     ? {
         onClickCapture: stop,
+        // The browser drags a range by itself; unheard, the change is undone by React.
+        onChangeCapture: (e: SyntheticEvent) => e.stopPropagation(),
         onPointerDownCapture: (e: SyntheticEvent) => e.stopPropagation(),
         onKeyDownCapture: (e: KeyboardEvent) => {
           // Moving around stays, and the keys of the whole form (⌘↵, Esc).

@@ -353,7 +353,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
 
 describe('ArchiveConfirmDialog — a team whose name starts with the word "команда"', () => {
   it.each([
-    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop — пов’язана пара'],
+    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop: це пов’язана пара'],
     ['without a drop', undefined, 'В архів піде тільки Команда Гама: активного дропа'],
   ])('%s: the word stands once', async (_case, dropName, expected) => {
     mockGet({

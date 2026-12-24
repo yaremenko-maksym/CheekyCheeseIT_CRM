@@ -34,6 +34,13 @@ const { session, navigate, toastSuccess, http, reloadGuard, blocker, sameUser } 
   }),
 )
 vi.mock('@/context/auth', () => ({ useAuth: () => session, isStillSignedInAs: sameUser }))
+/** Off but for the tests of it: the others answer a question as soon as it is there. */
+const pace = vi.hoisted(() => ({ ms: 0 }))
+vi.mock('@/lib/double-press', () => ({
+  get DOUBLE_PRESS_MS() {
+    return pace.ms
+  },
+}))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('@/hooks/use-reload-guard', () => ({ useReloadGuard: reloadGuard }))
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }))
@@ -145,7 +152,10 @@ beforeEach(async () => {
   http.patch.mockResolvedValue({ data: OLEH_FULL })
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  pace.ms = 0
+  vi.restoreAllMocks()
+})
 const realNow = Date.now
 /** So long after the last send that the server is done with it (H-1). */
 const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 76_000)
@@ -663,6 +673,7 @@ describe('the contract of the created user', () => {
 
   // DS-M-6: «Зберегти чернетку» comes under the pointer that pressed «Додати контракт».
   it('a double press on «Додати контракт» only opens the step, with the focus on its title', async () => {
+    pace.ms = 500
     const { onClose } = open()
     await createJunior()
     await screen.findByTestId('user-create-result')
@@ -1462,6 +1473,71 @@ describe('edit', () => {
       email: 'tkach@example.com',
       monthlySalary: 1500,
     })
+  })
+
+  // R2-CR-M-1: on a phone both questions have their button in the same place.
+  it('the second tap on the email question does not save the money nobody read; a later one does', async () => {
+    pace.ms = 500
+    openEdit()
+    await ready()
+    type('user-dialog-email', 'tkach@example.com')
+    type('amount-currency-amount-input', '1500')
+    press('user-dialog-submit')
+    const email = await screen.findByTestId('email-change-warning-act')
+    await waitFor(() => expect(email).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(email)
+    const money = await screen.findByTestId('user-dialog-money-confirm-act')
+    expect(money).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(money)
+    await settle()
+    expect(http.patch).not.toHaveBeenCalled()
+    expect(screen.getByTestId('user-dialog-money-confirm')).toHaveTextContent('Стане')
+    await waitFor(() => expect(money).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(money)
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+    expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ monthlySalary: 1500 })
+  })
+
+  it('the second tap on «Зберегти» neither answers the money question nor takes the email back', async () => {
+    pace.ms = 500
+    openEdit()
+    await ready()
+    type('amount-currency-amount-input', '1500')
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await settle()
+    expect(http.patch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('user-dialog-money-confirm-safe'))
+    await waitFor(() => expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull())
+    afterDoublePress()
+    type('user-dialog-email', 'tkach@example.com')
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('email-change-warning-safe'))
+    await settle()
+    expect(screen.getByTestId('email-change-warning')).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-email')).toHaveValue('tkach@example.com')
+    later()
+    fireEvent.click(screen.getByTestId('email-change-warning-safe'))
+    expect(screen.getByTestId('user-dialog-email')).toHaveValue('oleh@example.com')
+  })
+
+  it.each([
+    ['the money question', 'user-dialog-money-confirm-safe', () => press('user-dialog-submit')],
+    ['the question about leaving', 'user-dialog-leave-safe', () => press('user-dialog-cancel')],
+  ])('the second tap on the way back of %s does not save', async (_name, safe, ask) => {
+    pace.ms = 500
+    openEdit()
+    await ready()
+    type('amount-currency-amount-input', '1500')
+    ask()
+    fireEvent.click(await screen.findByTestId(safe))
+    press('user-dialog-submit')
+    await waitFor(() => expect(screen.queryByTestId(safe)).toBeNull())
+    expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull()
+    afterDoublePress()
+    press('user-dialog-submit')
+    expect(await screen.findByTestId('user-dialog-money-confirm')).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
   })
 
   // #1846, ported: here the question comes with the save, not with leaving the field.

@@ -95,7 +95,7 @@ function renderImpactText(
         <>
           <Trans>
             <strong className="text-foreground">{impact.teamName}</strong> і її дроп{' '}
-            <strong>{dropName}</strong> — пов’язана пара, прибрати по одному не можна. В архів
+            <strong>{dropName}</strong>: це пов’язана пара, прибрати по одному не можна. В архів
             підуть: профіль <strong>дропа</strong>, команда і всі її проєкти з дропом (
             <Plural
               value={impact.projectsCount}

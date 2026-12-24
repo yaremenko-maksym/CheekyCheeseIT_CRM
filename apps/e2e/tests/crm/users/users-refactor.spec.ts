@@ -1114,6 +1114,33 @@ test.describe('Users desktop table geometry', () => {
     })
   }
 
+  // R2-DS-L-2: under 768 px the contacts are a second line, and the skeleton has it too.
+  for (const width of [640, 700, 767, 768, 899])
+    test(`${width}: loading rows stand where the loaded ones do`, async ({ asAdmin: page }) => {
+      await page.setViewportSize({ width, height: 1024 })
+      await serveTechRows(
+        page,
+        TECH_ROWS.map((row) => ({ ...row, techStack: ['React'] })),
+      )
+      const release = await holdUsersList(page)
+      await page.goto('/users')
+      const skeleton = page.getByTestId('users-skeleton-row')
+      await expect(skeleton.first()).toBeVisible()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      const loading = await Promise.all([box(skeleton.nth(0)), box(skeleton.nth(1))])
+      release()
+      const rows = page.locator('[data-testid^="user-row-a0"]')
+      await expect(rows.first()).toBeVisible()
+      const loaded = await Promise.all([box(rows.nth(0)), box(rows.nth(1))])
+      for (const at of [0, 1]) {
+        expect(Math.abs(loaded[at]!.y - loading[at]!.y), `top ${at}`).toBeLessThanOrEqual(1)
+        expect(
+          Math.abs(loaded[at]!.height - loading[at]!.height),
+          `height ${at}`,
+        ).toBeLessThanOrEqual(1)
+      }
+    })
+
   test('768: the first technology name wraps and «+N» follows it', async ({ asAdmin: page }) => {
     await page.setViewportSize({ width: 768, height: 1024 })
     await serveTechRows(page, TECH_ROWS)

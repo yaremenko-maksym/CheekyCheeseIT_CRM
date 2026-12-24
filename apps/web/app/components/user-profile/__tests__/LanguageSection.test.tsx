@@ -392,7 +392,7 @@ describe('LanguageSection', () => {
       vi.mocked(api.patch).mockRejectedValueOnce(new Error('network error'))
       await undo()
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        'Could not change the interface language. Try again',
+        'Couldn’t change the interface language. Try again',
       )
       expect(i18n.locale).toBe('en')
     })

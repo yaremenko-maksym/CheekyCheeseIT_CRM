@@ -487,7 +487,7 @@ export function UsersTouchRow({
   const swipeActions: SwipeAction[] = []
   if (actions.edit)
     swipeActions.push({
-      label: t`Змінити`,
+      label: t({ context: 'user row action', message: 'Змінити' }),
       icon: Pencil,
       tone: 'default',
       run: () => onEdit(user),

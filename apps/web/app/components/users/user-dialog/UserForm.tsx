@@ -8,6 +8,7 @@ import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEmployeeContract } from '@/components/user-profile/contract/useEmployeeContract'
 import { useAuth } from '@/context/auth'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { getApiErrorCode } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
@@ -91,8 +92,6 @@ const asStored = ({ request, values }: Pick<EditSubmit, 'request' | 'values'>) =
   Object.fromEntries(
     Object.entries(values).filter(([field]) => request[field as keyof EditRequest] !== undefined),
   ) as Partial<UserProfileDto>
-
-const DOUBLE_PRESS_MS = 500
 
 type Confirm =
   { kind: 'leave' } | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
@@ -178,7 +177,12 @@ export function UserForm({
   // Asked once, on purpose: the first load of a contract creates its draft.
   const [contractAsked, setContractAsked] = useState(false)
   const [typedContract, setTypedContract] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [confirm, showConfirm] = useState<Confirm | null>(null)
+  const questions = useDoublePress()
+  const setConfirm = (next: Confirm | null) => {
+    questions.changed()
+    showConfirm(next)
+  }
 
   const contract = useEmployeeContract(contractAsked && created ? created.id : undefined)
   const noTemplate = getApiErrorCode(contract.error) === 'CONTRACT_TEMPLATE_MISSING'
@@ -457,6 +461,9 @@ export function UserForm({
   }
 
   const save = () => {
+    // On a phone «Зберегти» lies under the way back of a question: the rest of a double tap on that
+    // is not a save.
+    if (questions.tooSoon()) return
     setCheckedStep(3)
     // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
     const request = checkEdit()?.request
@@ -498,10 +505,10 @@ export function UserForm({
     })
   }
 
-  const contractShownAt = useRef(0)
+  const contractPress = useDoublePress()
   const endContract = (ready: boolean) => {
     // «Зберегти чернетку» stands where «Додати контракт» was pressed: a double press is not a save.
-    if (Date.now() - contractShownAt.current < DOUBLE_PRESS_MS) return
+    if (contractPress.tooSoon()) return
     setChecked(false)
     contractMutation.mutate({
       body: contractChanged ? typedContract : null,
@@ -556,7 +563,7 @@ export function UserForm({
       secondary = {
         label: <Trans>Додати контракт</Trans>,
         onClick: () => {
-          contractShownAt.current = Date.now()
+          contractPress.changed()
           setContractAsked(true)
           setContractShown(true)
         },
@@ -827,6 +834,8 @@ export function UserForm({
         was={stored.email}
         now={value.email}
         onCancel={() => {
+          // The rest of a double tap on «Зберегти» would take the typed email back unread.
+          if (questions.tooSoon()) return
           // Not confirmed: it must not wait in the form for a later save.
           form.setFieldValue('email', saved.values.email)
           setConfirm(null)

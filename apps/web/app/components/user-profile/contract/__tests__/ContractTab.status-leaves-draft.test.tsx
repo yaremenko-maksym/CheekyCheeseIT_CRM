@@ -98,7 +98,7 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     // CR8-M-3: the discard is announced, exactly once, with the discard sentence.
     expect(toast.info).toHaveBeenCalledTimes(1)
     expect(toast.info).toHaveBeenCalledWith(
-      expect.stringContaining('ваші незбережені зміни скасовано'),
+      expect.stringContaining('Ваші незбережені зміни скасовано'),
     )
   })
 
