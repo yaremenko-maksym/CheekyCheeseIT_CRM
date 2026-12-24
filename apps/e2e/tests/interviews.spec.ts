@@ -1,6 +1,6 @@
 import { test, expect, INTERVIEWS, USERS, mockAuthAs, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { MockUser } from './fixtures/mock-data'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
@@ -89,6 +89,29 @@ async function openInterviewSheet(page: Page, companyName: string) {
   return sheet
 }
 
+/**
+ * The redesigned detail moves a card through its «Стадія» row: the row opens the stage picker,
+ * which lists every stage (the current one marked «зараз»).
+ */
+async function openStagePicker(page: Page, sheet: Locator) {
+  await sheet
+    .getByRole('button', { name: new RegExp(`^${assertInCatalog(uk, 'Стадія')} `) })
+    .click()
+  const picker = page.getByRole('dialog', { name: assertInCatalog(uk, 'Перемістити на стадію') })
+  await expect(picker).toBeVisible()
+  return picker
+}
+
+async function pickStageInDetail(page: Page, sheet: Locator, stageLabel: string) {
+  const picker = await openStagePicker(page, sheet)
+  await picker.getByRole('button', { name: stageLabel, exact: true }).click()
+}
+
+/** A PATCH /interviews/:id/move, registered before the action that sends it. */
+function nextMove(page: Page) {
+  return page.waitForRequest((req) => req.url().includes('/move') && req.method() === 'PATCH')
+}
+
 test.describe('Interviews (Kanban) page', () => {
   // -------------------------------------------------------------------------
   // RBAC access
@@ -164,9 +187,13 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(page.getByText('Beta Startup')).toBeVisible()
     })
 
-    test('card shows vacancy URL link when present', async ({ asSenior: page }) => {
+    // The redesign moved the vacancy link from the card into the detail («Вакансія» row).
+    test('detail shows the vacancy URL link when present', async ({ asSenior: page }) => {
       await page.goto('/interviews')
-      await expect(page.locator('a[href="https://jobs.acme.com/senior-dev"]')).toBeVisible()
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      await expect(
+        sheet.getByRole('link', { name: assertInCatalog(uk, 'Відкрити вакансію') }),
+      ).toHaveAttribute('href', 'https://jobs.acme.com/senior-dev')
     })
 
     test('terminal stage columns rendered alongside active ones', async ({ asSenior: page }) => {
@@ -284,37 +311,12 @@ test.describe('Interviews (Kanban) page', () => {
       // before clicking and retries the click once if the sheet does not open.
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Stage-move buttons live inside InterviewDetailSheet. Scope the locator to
-      // the sheet container to avoid matching same-named Kanban column headers
-      // (e.g. "English" column header is also a button with aria-disabled="true"
-      // from useSortable — .first() would resolve to the column header instead of
-      // the move button, then fail actionability because aria-disabled prevents
-      // click without force).
-      const stageMoveBtn = sheet
-        .getByRole('button', {
-          name: new RegExp(
-            [
-              assertInCatalog(uk, 'Англійська'),
-              assertInCatalog(uk, 'Технічна'),
-              assertInCatalog(uk, 'Фінальна'),
-              assertInCatalog(uk, 'З клієнтом'),
-            ].join('|'),
-            'i',
-          ),
-        })
-        .first()
-      await expect(stageMoveBtn).toBeVisible()
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-
-      await stageMoveBtn.click()
+      // The detail's «Стадія» row opens the stage picker (the per-stage buttons are gone).
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'З клієнтом'))
       const req = await moveReq
-
       expect(req.method()).toBe('PATCH')
-      const body = JSON.parse(req.postData() ?? '{}')
-      expect(body).toHaveProperty('stage')
+      expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'CLIENT_INTERVIEW' })
     })
 
     test('move to next stage sends PATCH /move request', async ({ asSenior: page }) => {
@@ -322,22 +324,13 @@ test.describe('Interviews (Kanban) page', () => {
 
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to sheet to avoid matching the "English" Kanban column header button
-      // (aria-disabled="true" for SENIOR who has canDrag=false).
-      const englishBtn = sheet.getByRole('button', {
-        name: new RegExp(assertInCatalog(uk, 'Англійська'), 'i'),
-      })
-      await expect(englishBtn).toBeVisible()
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-
-      await englishBtn.click()
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Англійська'))
       const req = await moveReq
 
       expect(req.method()).toBe('PATCH')
-      expect(req.url()).toContain('/move')
+      expect(req.url()).toContain(`/interviews/${INTERVIEWS[0]!.id}/move`)
+      expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'ENGLISH_CHECK' })
     })
   })
 
@@ -356,15 +349,18 @@ test.describe('Interviews (Kanban) page', () => {
       ).toBeVisible()
     })
 
-    test('shows next-stage move button (English →) for HR_SCREEN card', async ({
+    test('the stage row of an HR_SCREEN card opens a picker that offers the next stage', async ({
       asSenior: page,
     }) => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
-      // From HR_SCREEN next is ENGLISH_CHECK → button label "English →"
-      // Scope to sheet to avoid matching Kanban column header "English" (aria-disabled).
+      const picker = await openStagePicker(page, sheet)
+      // The current stage is marked, the next one (English) is offered.
+      await expect(picker.locator('[aria-current="true"]')).toContainText(
+        assertInCatalog(uk, 'HR-скринінг'),
+      )
       await expect(
-        sheet.getByRole('button', { name: new RegExp(assertInCatalog(uk, 'Англійська'), 'i') }),
+        picker.getByRole('button', { name: assertInCatalog(uk, 'Англійська'), exact: true }),
       ).toBeVisible()
     })
 
@@ -372,22 +368,11 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to sheet to avoid matching the Kanban column header "English"
-      // (aria-disabled="true" for SENIOR with canDrag=false — Playwright blocks
-      // click without force on aria-disabled elements).
-      // Wait for the specific button before registering waitForRequest to
-      // eliminate the race where PATCH fires before the listener attaches.
-      const englishBtn = sheet.getByRole('button', {
-        name: new RegExp(assertInCatalog(uk, 'Англійська'), 'i'),
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Англійська'))
+      expect(JSON.parse((await moveReq).postData() ?? '{}')).toMatchObject({
+        stage: 'ENGLISH_CHECK',
       })
-      await expect(englishBtn).toBeVisible()
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-
-      await englishBtn.click()
-      await moveReq
     })
 
     test('CLIENT_INTERVIEW stage is positioned between FINAL_INTERVIEW and terminal stages', async ({
@@ -406,23 +391,10 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to the sheet so the /клієнтом/i match resolves to the in-sheet
-      // stage-move button, not a same-named Kanban column header.
-      // Runtime skip instead of wrapping the body in `if (await
-      // clientMoveBtn.isVisible())` (task-lint-teeth): with the whole check
-      // behind the branch, a build that stopped rendering the stage button
-      // reported PASS having asserted nothing. A skip says what actually
-      // happened and leaves the payload assertion unconditional.
-      const clientMoveBtn = sheet.getByRole('button', {
-        name: new RegExp(assertInCatalog(uk, 'З клієнтом'), 'i'),
-      })
-      const hasClientMove = await clientMoveBtn.isVisible()
-      test.skip(!hasClientMove, 'interview sheet did not render a CLIENT stage-move button')
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-      await clientMoveBtn.click()
+      // The picker always lists CLIENT_INTERVIEW, so the old runtime skip is gone: the payload
+      // assertion is unconditional.
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'З клієнтом'))
       const req = await moveReq
       expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'CLIENT_INTERVIEW' })
     })
@@ -432,30 +404,28 @@ test.describe('Interviews (Kanban) page', () => {
     }) => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
+      const picker = await openStagePicker(page, sheet)
 
-      await expect(
-        sheet.getByRole('button', { name: assertInCatalog(uk, 'Найнято') }),
-      ).toBeVisible()
-      await expect(
-        sheet.getByRole('button', { name: assertInCatalog(uk, 'Відмова') }),
-      ).toBeVisible()
-      await expect(sheet.getByRole('button', { name: assertInCatalog(uk, 'Архів') })).toBeVisible()
+      for (const label of ['Найнято', 'Відмова', 'Архів']) {
+        await expect(
+          picker.getByRole('button', { name: assertInCatalog(uk, label), exact: true }),
+        ).toBeVisible()
+      }
     })
 
-    test('clicking "Нанят" sends move request with HIRED stage', async ({ asSenior: page }) => {
+    test('picking «Найнято» asks first, then sends move request with HIRED stage', async ({
+      asSenior: page,
+    }) => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to sheet to avoid potential strict-mode conflicts with same-label
-      // elements elsewhere on the page. Wait for button before waitForRequest.
-      const hiredBtn = sheet.getByRole('button', { name: assertInCatalog(uk, 'Найнято') })
-      await expect(hiredBtn).toBeVisible()
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-
-      await hiredBtn.click()
+      // The redesign put a confirm step before a SENIOR hire (HireConfirmDialog).
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Найнято'))
+      const confirm = page.getByRole('alertdialog', {
+        name: assertInCatalog(uk, 'Перемістити на стадію «Найнято»?'),
+      })
+      await confirm.getByRole('button', { name: assertInCatalog(uk, 'Перемістити') }).click()
       const req = await moveReq
       expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'HIRED' })
     })
@@ -464,16 +434,8 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to sheet to avoid potential strict-mode conflicts with same-label
-      // elements elsewhere on the page. Wait for button before waitForRequest.
-      const rejectedBtn = sheet.getByRole('button', { name: assertInCatalog(uk, 'Відмова') })
-      await expect(rejectedBtn).toBeVisible()
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-
-      await rejectedBtn.click()
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Відмова'))
       const req = await moveReq
       expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'REJECTED' })
     })
@@ -482,8 +444,9 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       // openInterviewSheet gates on the sheet being open so the form inputs are
       // mounted before we touch them.
-      await openInterviewSheet(page, 'Acme Corp')
-      // Additionally gate on the placeholder being interactive before fill().
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      // The redesigned detail opens read-only; «Редагувати» shows the form.
+      await sheet.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }).click()
       await expect(page.getByPlaceholder('React, Node.js, AWS')).toBeVisible()
 
       const patchReq = page.waitForRequest(
@@ -514,14 +477,20 @@ test.describe('Interviews (Kanban) page', () => {
       asAdmin: page,
     }) => {
       await page.goto('/interviews')
-      await openInterviewSheet(page, 'Acme Corp')
-      await expect(page.getByTitle(assertInCatalog(uk, 'Видалити співбесіду'))).toBeVisible()
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      await expect(
+        sheet.getByRole('button', { name: assertInCatalog(uk, 'Видалити співбесіду') }),
+      ).toBeVisible()
     })
 
     test('SENIOR does not see delete button (no canDelete)', async ({ asSenior: page }) => {
       await page.goto('/interviews')
-      await openInterviewSheet(page, 'Acme Corp')
-      await expect(page.getByTitle(assertInCatalog(uk, 'Видалити співбесіду'))).not.toBeVisible()
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      // The read view rendered (its heading), so the absence below is read from it.
+      await expect(sheet.getByRole('heading', { name: 'Acme Corp' })).toBeVisible()
+      await expect(
+        sheet.getByRole('button', { name: assertInCatalog(uk, 'Видалити співбесіду') }),
+      ).toHaveCount(0)
     })
   })
 
@@ -532,24 +501,28 @@ test.describe('Interviews (Kanban) page', () => {
   test.describe('Delete interview', () => {
     test('ADMIN: clicking delete opens confirm dialog', async ({ asAdmin: page }) => {
       await page.goto('/interviews')
-      await openInterviewSheet(page, 'Acme Corp')
-      await page.getByTitle(assertInCatalog(uk, 'Видалити співбесіду')).click()
-      await expect(page.getByText(assertInCatalog(uk, 'Видалити співбесіду?'))).toBeVisible()
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      await sheet.getByRole('button', { name: assertInCatalog(uk, 'Видалити співбесіду') }).click()
+      await expect(
+        page
+          .getByTestId('confirm-delete-dialog')
+          .getByText(assertInCatalog(uk, 'Видалити співбесіду?')),
+      ).toBeVisible()
     })
 
     test('ADMIN: confirm delete sends DELETE request', async ({ asAdmin: page }) => {
       await page.goto('/interviews')
-      await openInterviewSheet(page, 'Acme Corp')
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
 
       const deleteReq = page.waitForRequest(
         (req) =>
           req.url().includes(`/interviews/${INTERVIEWS[0]!.id}`) && req.method() === 'DELETE',
       )
 
-      await page.getByTitle(assertInCatalog(uk, 'Видалити співбесіду')).click()
+      await sheet.getByRole('button', { name: assertInCatalog(uk, 'Видалити співбесіду') }).click()
       await page
-        .getByRole('button', { name: assertInCatalog(uk, 'Видалити') })
-        .last()
+        .getByTestId('confirm-delete-dialog')
+        .getByRole('button', { name: assertInCatalog(uk, 'Видалити'), exact: true })
         .click()
       expect((await deleteReq).method()).toBe('DELETE')
     })
@@ -575,20 +548,8 @@ test.describe('Interviews (Kanban) page', () => {
       // CLIENT_INTERVIEW, so its sheet exposes a "Client →" move button.
       const sheet = await openInterviewSheet(page, 'Final Stage Corp')
 
-      // Scope to the sheet so the Client button resolves inside the detail sheet,
-      // not the Kanban column header. Wait for it before registering
-      // waitForRequest — eliminates the race where PATCH /move fires before the
-      // listener attaches.
-      const clientBtn = sheet.getByRole('button', {
-        name: new RegExp(assertInCatalog(uk, 'З клієнтом'), 'i'),
-      })
-      await expect(clientBtn).toBeVisible()
-
-      const moveReq = page.waitForRequest(
-        (req) => req.url().includes('/move') && req.method() === 'PATCH',
-      )
-
-      await clientBtn.click()
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'З клієнтом'))
       const req = await moveReq
       expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'CLIENT_INTERVIEW' })
     })
@@ -622,7 +583,26 @@ test.describe('Interviews (Kanban) page', () => {
       await expect(page.getByText(assertInCatalog(uk, 'HR-скринінг')).first()).toBeVisible()
     })
 
-    for (const role of ['ADMIN', 'HR', 'MANAGER'] as const) {
+    // The redesign (ffd1897fc «only MANAGER waits for seniors») lets ADMIN and HR open the «усі»
+    // board without the seniors list; only a MANAGER, whose writable boards come from that list,
+    // still waits for it. ADMIN and HR get the inverse check below.
+    for (const role of ['ADMIN', 'HR'] as const) {
+      test(`${role}: the board does not wait for the seniors list`, async ({ page }) => {
+        await mockAuthAs(page, { ...USERS.hr, role } as unknown as MockUser)
+        let answer = () => {}
+        const held = new Promise<void>((resolve) => (answer = resolve))
+        await page.route(new RegExp(`${API_RE}/interviews/seniors(\\?.*)?$`), async (r) => {
+          await held
+          return r.fallback()
+        })
+        await page.goto('/interviews')
+        await expect(page.getByText('Acme Corp')).toBeVisible()
+        await expect(page.getByTestId('interview-card-skeleton')).toHaveCount(0)
+        answer()
+      })
+    }
+
+    for (const role of ['MANAGER'] as const) {
       test(`${role}: no board before the seniors list answers; a failed list has a retry`, async ({
         page,
       }) => {
@@ -636,20 +616,26 @@ test.describe('Interviews (Kanban) page', () => {
           return down ? r.fulfill({ status: 500, body: '{"message":"error"}' }) : r.fallback()
         })
         const board = page.getByText(assertInCatalog(uk, 'HR-скринінг'))
+        // The redesigned board keeps its columns while it loads and fills them with skeleton
+        // cards, so «no board» now reads «no card»: skeletons only, no interview of any board.
+        const skeleton = page.getByTestId('interview-card-skeleton')
+        const anyCard = page.getByText('Acme Corp')
 
         await page.goto('/interviews')
-        await expect(page.locator('.animate-pulse').first()).toBeVisible()
-        await expect(board).toHaveCount(0)
+        await expect(skeleton.first()).toBeVisible()
+        await expect(anyCard).toHaveCount(0)
 
         answer()
         const error = page
           .getByRole('alert')
-          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди.') })
+          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди') })
         await expect(error).toBeVisible()
         await expect(board).toHaveCount(0)
+        await expect(skeleton).toHaveCount(0)
+        await expect(anyCard).toHaveCount(0)
 
         down = false
-        await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
+        await error.getByRole('button', { name: assertInCatalog(uk, 'Спробувати ще раз') }).click()
         await waitForBoardReady(page)
         await expect(error).toHaveCount(0)
       })
@@ -667,12 +653,12 @@ test.describe('Interviews (Kanban) page', () => {
         await page.goto('/interviews')
         const error = page
           .getByRole('alert')
-          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди.') })
+          .filter({ hasText: assertInCatalog(uk, 'Не вдалося завантажити співбесіди') })
         await expect(error).toBeVisible()
         await expect(page.getByText(assertInCatalog(uk, 'HR-скринінг'))).toHaveCount(0)
 
         down = false
-        await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
+        await error.getByRole('button', { name: assertInCatalog(uk, 'Спробувати ще раз') }).click()
         await waitForBoardReady(page)
         await expect(error).toHaveCount(0)
       })
@@ -691,10 +677,17 @@ test.describe('Interviews (Kanban) page', () => {
 
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
-      // Try to move with terminal button (Архив) — error suppressed by query invalidation
-      await sheet.getByRole('button', { name: assertInCatalog(uk, 'Архів') }).click()
+      // Move to a terminal stage (Архів) through the stage picker; the move answers 500.
+      const moveReq = nextMove(page)
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Архів'))
+      await moveReq
 
-      // Page intact
+      // Page intact, and the card is back on its stage (the stage row reads HR-скринінг again).
+      await expect(
+        sheet.getByRole('button', {
+          name: `${assertInCatalog(uk, 'Стадія')} ${assertInCatalog(uk, 'HR-скринінг')}`,
+        }),
+      ).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('interviews-page')).toBeVisible()
     })
@@ -729,10 +722,13 @@ test.describe('Interviews (Kanban) page', () => {
       asSenior: page,
     }) => {
       await page.goto('/interviews')
-      await openInterviewSheet(page, 'Acme Corp')
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Make the form dirty
-      await page.getByPlaceholder(assertInCatalog(uk, 'Назва компанії')).fill('Changed Corp')
+      // Make the form dirty (the redesigned detail opens read-only; «Редагувати» shows the form)
+      await sheet.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }).click()
+      await sheet
+        .getByRole('textbox', { name: assertInCatalog(uk, 'Компанія') })
+        .fill('Changed Corp')
 
       // Close via Escape → should show unsaved-changes dialog, NOT close sheet
       await page.keyboard.press('Escape')
@@ -746,8 +742,8 @@ test.describe('Interviews (Kanban) page', () => {
 
     test('BUG1: delete confirm dialog closes cleanly via Cancel', async ({ asAdmin: page }) => {
       await page.goto('/interviews')
-      await openInterviewSheet(page, 'Acme Corp')
-      await page.getByTitle(assertInCatalog(uk, 'Видалити співбесіду')).click()
+      const sheet = await openInterviewSheet(page, 'Acme Corp')
+      await sheet.getByRole('button', { name: assertInCatalog(uk, 'Видалити співбесіду') }).click()
       // Delete confirm dialog should appear
       await expect(page.getByTestId('confirm-delete-dialog')).toBeVisible()
       // Cancel closes only the dialog, sheet stays open
@@ -783,13 +779,8 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope lookups to the sheet — avoids strict-mode conflicts with
-      // aria-disabled kanban-column buttons that share the same label.
-      // Gate: "Нанят" button must be rendered inside the sheet before clicking.
-      const hiredBtnAdmin = sheet.getByRole('button', { name: assertInCatalog(uk, 'Найнято') })
-      await expect(hiredBtnAdmin).toBeVisible()
-
-      await hiredBtnAdmin.click()
+      // The redesigned detail moves through its «Стадія» row and the stage picker.
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Найнято'))
 
       await expect(page.getByTestId('create-project-from-hired-dialog')).toBeVisible()
       expect(moves).toBe(0)
@@ -811,13 +802,18 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to sheet to avoid kanban column header buttons with aria-disabled.
-      const hiredBtnSenior = sheet.getByRole('button', { name: assertInCatalog(uk, 'Найнято') })
-      await expect(hiredBtnSenior).toBeVisible()
-      await hiredBtnSenior.click()
+      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Найнято'))
 
-      // SENIOR: canCreateProject = false — the move goes out, and no dialog appears
-      expect((await move).postDataJSON()).toEqual({ stage: 'HIRED', position: 0 })
+      // SENIOR: canCreateProject = false — the redesign asks a plain confirm (no project form),
+      // and its «Перемістити» sends the move without a project.
+      const confirm = page.getByRole('alertdialog', {
+        name: assertInCatalog(uk, 'Перемістити на стадію «Найнято»?'),
+      })
+      await expect(confirm).toBeVisible()
+      await expect(page.getByTestId('create-project-from-hired-dialog')).toHaveCount(0)
+      await confirm.getByRole('button', { name: assertInCatalog(uk, 'Перемістити') }).click()
+      // «Old Corp» already sits in «Найнято», so the card lands after it: position 1.
+      expect((await move).postDataJSON()).toEqual({ stage: 'HIRED', position: 1 })
       await expect(page.getByTestId('create-project-from-hired-dialog')).not.toBeVisible()
     })
 
@@ -846,10 +842,7 @@ test.describe('Interviews (Kanban) page', () => {
       await page.goto('/interviews')
       const sheetBug3 = await openInterviewSheet(page, 'Acme Corp')
 
-      // Scope to sheet to avoid strict-mode conflicts with kanban column elements.
-      const hiredBtnBug3 = sheetBug3.getByRole('button', { name: assertInCatalog(uk, 'Найнято') })
-      await expect(hiredBtnBug3).toBeVisible()
-      await hiredBtnBug3.click()
+      await pickStageInDetail(page, sheetBug3, assertInCatalog(uk, 'Найнято'))
 
       const dialog = page.getByTestId('create-project-from-hired-dialog')
       await expect(dialog).toBeVisible()
@@ -867,7 +860,7 @@ test.describe('Interviews (Kanban) page', () => {
     // kanbanKeyboardCoordinateGetter navigates exactly one column per ArrowRight
     // by jumping to the center of the adjacent droppable area (column). This is
     // deterministic regardless of scroll position or how many cards are in each
-    // column. 6 steps = HR_SCREEN → ENGLISH → TECH → FINAL → CLIENT → OFFER → HIRED.
+    // column. 5 steps = HR_SCREEN → ENGLISH → TECH → FINAL → CLIENT → HIRED.
     test('BUG3: CreateProjectFromHiredDialog cancel button closes the full-form dialog', async ({
       asAdmin: page,
     }) => {
@@ -945,16 +938,22 @@ test.describe('Interviews (Kanban) page', () => {
       //   the previous column, re-issue the press (bounded to 4 attempts) until
       //   the column advances. We never drop until HIRED is confirmed, so the
       //   outcome is independent of execution speed.
-      const columnOf = async () =>
-        ((await liveRegion.textContent()) ?? '').match(/droppable area ([A-Za-z0-9_-]+)/)?.[1] ??
-        null
-      // HR_SCREEN → ENGLISH_CHECK → TECH → FINAL → CLIENT → OFFER → HIRED.
+      // Over a column that holds cards, dnd-kit names the card under the pointer, not the column:
+      // a card id stands for its stage.
+      const stageOfCard = new Map<string, string>(INTERVIEWS.map((i) => [i.id, i.stage]))
+      const columnOf = async () => {
+        const over =
+          ((await liveRegion.textContent()) ?? '').match(/droppable area ([A-Za-z0-9_-]+)/)?.[1] ??
+          null
+        return over && over !== INTERVIEWS[0]!.id ? (stageOfCard.get(over) ?? over) : over
+      }
+      // HR_SCREEN → ENGLISH_CHECK → TECH → FINAL → CLIENT → HIRED (the redesigned board has no
+      // OFFER_RECEIVED column).
       const stageSequence = [
         'ENGLISH_CHECK',
         'TECH_INTERVIEW',
         'FINAL_INTERVIEW',
         'CLIENT_INTERVIEW',
-        'OFFER_RECEIVED',
         'HIRED',
       ] as const
       for (const targetStage of stageSequence) {
@@ -984,7 +983,10 @@ test.describe('Interviews (Kanban) page', () => {
       })
 
       // "Скасувати" closes the full-form dialog: no move and no POST /projects
-      await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
+      await page
+        .getByTestId('create-project-from-hired-dialog')
+        .getByRole('button', { name: assertInCatalog(uk, 'Скасувати') })
+        .click()
       await expect(page.getByTestId('create-project-from-hired-dialog')).not.toBeVisible()
       expect(moves).toBe(0)
 

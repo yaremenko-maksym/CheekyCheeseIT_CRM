@@ -100,7 +100,13 @@ async function openWizard(read: () => unknown, { url = '/onboarding', width = 12
   })
   vi.spyOn(WizardRoute, 'useSearch').mockImplementation((() => wizard.useSearch()) as never)
   const page = (path: string, text: string) =>
-    createRoute({ getParentRoute: () => root, path, component: () => <div>{text}</div> })
+    createRoute({
+      getParentRoute: () => root,
+      path,
+      // the real pages take time to load too: without it the "done" screen is never seen
+      loader: () => new Promise<void>((resolve) => setTimeout(resolve, 20)),
+      component: () => <div>{text}</div>,
+    })
   const router = createRouter({
     routeTree: root.addChildren([
       layout.addChildren([wizard]),
