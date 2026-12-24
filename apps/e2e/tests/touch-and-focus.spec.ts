@@ -7,7 +7,6 @@ import { test, expect, USERS } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
 
 const TABS = [
-  ['/team', 'team-status-tabs'],
   ['/projects', 'projects-status-tabs'],
   ['/documents', 'documents-status-tabs'],
   ['/vacancies', 'vacancies-status-filter'],
@@ -44,16 +43,21 @@ for (const width of [320, 375, 768, 1024, 1280]) {
   })
 }
 
-// The redesigned users list has a radio group of chips instead of the shared toggle.
+// The redesigned lists of users and teams have their own controls instead of the shared toggle.
 for (const width of [320, 375, 768]) {
-  test(`${width}px: the status chips of the users list`, async ({ asAdmin: page }) => {
+  test(`${width}px: the status controls of the users and team lists`, async ({ asAdmin: page }) => {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/users')
-    const chips = page.getByTestId('users-status-tabs').getByRole('radio')
-    await expect(chips).toHaveCount(3)
-    for (const chip of await chips.all()) {
-      const box = (await chip.boundingBox())!
-      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    for (const [path, testId, role] of [
+      ['/users', 'users-status-tabs', 'radio'],
+      ['/team', 'team-status-tabs', 'tab'],
+    ] as const) {
+      await page.goto(path)
+      const chips = page.getByTestId(testId).getByRole(role)
+      await expect(chips, path).toHaveCount(3)
+      for (const chip of await chips.all()) {
+        const box = (await chip.boundingBox())!
+        expect(Math.min(box.width, box.height), path).toBeGreaterThanOrEqual(44)
+      }
     }
   })
 }
