@@ -3,7 +3,7 @@
 # external command invocation.
 #
 # EXTRACTED (task-infra-honest-ci-verdicts, PR #558 review round, 2026-08-18)
-# from check-required-checks-complete.sh, where this exact function was
+# from the former PR-level checks waiter (removed in task-audit-hardening §M2), where this exact function was
 # first written (review round MED-4, task-guards-that-do-not-guard) to cap
 # a single hung `gh pr checks` call instead of letting it eat the whole
 # outer wait budget silently. gh-merge-pr-with-retry.sh needed the identical
@@ -39,13 +39,14 @@
 #                   one to learn).
 #
 # Bash-3.2 compatible on purpose (macOS default /bin/bash — same constraint
-# as tests/lib/harness.sh and check-required-checks-complete.sh): no
+# as tests/lib/harness.sh): no
 # associative arrays, no `${var,,}`.
 #
 # Tests: exercised indirectly via
-#   scripts/devops/tests/test-check-required-checks-complete.sh
 #   scripts/devops/tests/test-gh-merge-pr-with-retry.sh
-# (both callers' own test suites prove this wrapper actually cuts a hung
+#   scripts/devops/tests/test-wait-required-checks.sh (wait-required-checks.sh)
+#   scripts/devops/tests/test-resolve-required-checks.sh (resolve-required-checks.sh)
+# (the merge retry suite proves this wrapper actually cuts a hung
 # call off and lets a subsequent retry recover — there is no separate
 # standalone test file for this lib, matching how tests/lib/harness.sh and
 # tests/lib/fake-gh.sh are proven through their callers' tests, not on
