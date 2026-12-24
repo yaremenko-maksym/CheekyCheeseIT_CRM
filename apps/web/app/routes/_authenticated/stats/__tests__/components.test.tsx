@@ -70,7 +70,6 @@ describe('computeExtraStats', () => {
     expect(r.incomeTrend).toBeNull()
     expect(r.profitMargin).toBe(50)
     expect(r.avgMonthlyIncome).toBe(100)
-    expect(r.avgMonthlyProfit).toBe(50)
     expect(r.bestMonth).toBe(only)
   })
 
@@ -85,7 +84,6 @@ describe('computeExtraStats', () => {
     expect(r.incomeTrend).toBe(100) // (200-100)/100*100
     expect(r.profitMargin).toBe(20) // 40/200*100
     expect(r.avgMonthlyIncome).toBe(187.5) // 750/4
-    expect(r.avgMonthlyProfit).toBe(23.75) // 95/4
     expect(r.bestMonth).toBe(a)
   })
 
@@ -95,7 +93,6 @@ describe('computeExtraStats', () => {
     const c = { month: '2026-06', income: 0.105, expenses: 0, salaries: 0, profit: 0.2 }
     const r = computeExtraStats(summaryWith([b, c]))!
     expect(r.avgMonthlyIncome).toBe(0.4025)
-    expect(r.avgMonthlyProfit).toBe(0.15)
   })
 
   it('negative trend when income dropped', () => {

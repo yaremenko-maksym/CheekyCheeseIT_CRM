@@ -4,7 +4,7 @@ import { useHrSummary } from '@/hooks/use-hr-summary'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
+import { hasFailed, HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 
 /** Home of an HR: three recruiting counts. The API answers 403 to any role but HR and ADMIN. */
 export function HRDashboard() {
@@ -17,10 +17,10 @@ export function HRDashboard() {
 
   return (
     <HomePage testId="hr-dashboard-hub" loading={loading} loaded={summary !== undefined}>
-      {!loading && !summary ? (
+      {hasFailed(query) ? (
         <HomeError testId="hr-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (
-        (summary || showSkeleton) && (
+        (!loading || showSkeleton) && (
           <HomeSection
             title={<Trans>Зведення</Trans>}
             trailing={

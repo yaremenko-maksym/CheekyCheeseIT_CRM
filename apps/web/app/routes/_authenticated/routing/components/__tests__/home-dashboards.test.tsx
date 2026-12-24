@@ -254,16 +254,21 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
       show(Dashboard)
       const card = await screen.findByTestId(`${prefix}-kpi-error`)
       expect(card).toHaveAttribute('role', 'alert')
-      // True for a server error and for a lost connection alike.
       expect(card).toHaveTextContent(
-        /^Не вдалося завантажити зведенняПомилка сервера або з’єднання\. Нічого не змінено\. Спробуйте ще раз\./,
+        /^Не вдалося завантажити зведенняСпробуйте ще раз трохи пізніше\.Повторити$/,
       )
+      // Without a connection the notice of the page says it alone.
+      act(() => onlineManager.setOnline(false))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByTestId('home-offline')).toBeInTheDocument()
+      act(() => onlineManager.setOnline(true))
+      const back = await screen.findByTestId(`${prefix}-kpi-error`)
       expect(screen.queryByTestId(`${prefix}-kpi-grid`)).not.toBeInTheDocument()
 
       answers[summary] = { ADMIN, SENIOR, DROP, HR }[_role]
-      await userEvent.click(within(card).getByRole('button', { name: 'Повторити' }))
+      await userEvent.click(within(back).getByRole('button', { name: 'Повторити' }))
       expect(await screen.findByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
-      expect(card).not.toBeInTheDocument()
+      expect(back).not.toBeInTheDocument()
     },
   )
 
@@ -302,14 +307,16 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     expect(screen.getByTestId('home-offline')).toHaveTextContent(
       /^Немає з’єднання\. Дані ще не завантажено\.$/,
     )
-    expect(screen.getByTestId(`${prefix}-kpi-error`)).toBeInTheDocument()
+    // The notice says it alone: nothing was asked of the server. A DROP keeps the tiles, marked
+    // «Не завантажено», which is true here too.
+    expect(screen.queryAllByTestId(`${prefix}-kpi-error`)).toHaveLength(prefix === 'drop' ? 1 : 0)
     expect(screen.getByTestId(`${prefix}-dashboard-hub`)).not.toHaveAttribute('aria-busy')
     expect(screen.queryByTestId(`${prefix}-in-progress-empty`)).not.toBeInTheDocument()
     expect(screen.queryByTestId('admin-active-tx-empty')).not.toBeInTheDocument()
     expect(requests).toEqual([])
   })
 
-  it('the connection is back: the blocks stay until the figures come, no skeleton', async () => {
+  it('the connection is back: the tiles wait for the figures, nothing is called failed', async () => {
     onlineManager.setOnline(false)
     let answer = () => {}
     const network = api.defaults.adapter as (config: { url?: string }) => Promise<unknown>
@@ -322,11 +329,11 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     expect(screen.queryByTestId('home-offline')).not.toBeInTheDocument()
     // Longer than the delay after which a first load shows its placeholders.
     await act(() => new Promise((resolve) => setTimeout(resolve, 250)))
-    expect(screen.getByTestId(`${prefix}-kpi-error`)).toBeInTheDocument()
-    expect(screen.queryByTestId(`${prefix}-kpi-loading`)).not.toBeInTheDocument()
+    expect(screen.queryAllByTestId(`${prefix}-kpi-error`)).toHaveLength(prefix === 'drop' ? 1 : 0)
+    const tiles = () => plain(screen.getByTestId(new RegExp(`^${prefix}-kpi-(loading|grid)$`)))
+    const waiting = tiles()
     act(() => answer())
-    // A DROP keeps the grid all the time, so the error is what tells.
-    await waitFor(() => expect(screen.queryByTestId(`${prefix}-kpi-error`)).not.toBeInTheDocument())
+    await waitFor(() => expect(tiles()).not.toBe(waiting))
     expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
   })
 })

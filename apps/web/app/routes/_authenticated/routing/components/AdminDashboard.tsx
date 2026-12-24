@@ -11,7 +11,7 @@ import { PaySalaryDialog } from '@/routes/_authenticated/finance/components/dial
 import { SettleSeniorPayoutDialog } from '@/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
+import { hasFailed, HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 
 const PAY_DIALOGS = {
   settle: SettleSeniorPayoutDialog,
@@ -41,10 +41,10 @@ export function AdminDashboard() {
 
   return (
     <HomePage testId="admin-dashboard-hub" loading={loading} loaded={summary !== undefined}>
-      {!loading && !summary ? (
+      {hasFailed(query) ? (
         <HomeError testId="admin-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (
-        (summary || showSkeleton) && (
+        (!loading || showSkeleton) && (
           <>
             <HomeSection
               title={<Trans>Зведення</Trans>}

@@ -11,7 +11,7 @@ import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/compone
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { EarningsSkeleton, EarningsStatsBlock } from './EarningsStatsBlock'
 import { HomeSection } from './HomeSection'
-import { HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
+import { hasFailed, HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -32,7 +32,7 @@ export function SeniorDashboard() {
   // would push the figures down.
   const loading = useFirstLoad([summaryQuery, pendingItems, work.query])
   const { showSkeleton } = useRoutePending(loading)
-  const failed = !loading && !summary
+  const failed = !loading && hasFailed(summaryQuery)
   const retry = () => {
     void summaryQuery.refetch()
     if (pendingItems.isError) pendingItems.refetch()

@@ -31,6 +31,8 @@ describe('EarningsBars', () => {
       b.classList.contains('bg-chart-1'),
     )
     expect(full).toEqual([false, false, true])
+    // 3.57:1 on the card (WCAG 1.4.11 asks 3:1)
+    expect(container.querySelector('[data-slot="earnings-bar"]')).toHaveClass('bg-chart-1/50')
     expect(screen.getByText('черв')).toHaveClass('text-foreground')
     expect(screen.getByText('трав')).toHaveClass('text-muted-foreground')
   })
@@ -50,14 +52,13 @@ describe('EarningsBars', () => {
     },
   )
 
-  it('no income yet: flat bars, no division by zero', () => {
-    const { container } = draw([0, 0])
-    expect(heights(container)).toEqual(['0px', '0px'])
-  })
-
-  it('no months: a sentence', () => {
-    draw([])
-    expect(screen.queryByRole('img')).not.toBeInTheDocument()
-    expect(screen.getByText('Заробітку за останні місяці ще немає')).toBeInTheDocument()
-  })
+  // The API sends every month, so a new senior gets eight of them without income.
+  it.each([[[]], [[0]], [Array.from({ length: 8 }, () => 0)]])(
+    'no income (%j): a sentence',
+    (amounts) => {
+      draw(amounts)
+      expect(screen.queryByRole('img')).not.toBeInTheDocument()
+      expect(screen.getByText('Заробітку за останні місяці ще немає')).toBeInTheDocument()
+    },
+  )
 })

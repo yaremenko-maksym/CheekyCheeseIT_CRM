@@ -64,7 +64,10 @@ export function HomePage({
   )
 }
 
-/** The figures could not be loaded: one card in their place. */
+/**
+ * The figures could not be loaded: one card in their place. Without a connection nothing was asked of
+ * the server, and the notice of the page says it alone.
+ */
 export function HomeError({
   testId,
   onRetry,
@@ -74,13 +77,14 @@ export function HomeError({
   onRetry: () => void
   busy: boolean
 }) {
+  if (!useOnline()) return null
   return (
     <div role="alert" data-testid={testId}>
       <StateCard
         icon={CloudAlert}
         iconClass="size-5 text-red-400"
         title={<Trans>Не вдалося завантажити зведення</Trans>}
-        text={<Trans>Помилка сервера або з’єднання. Нічого не змінено. Спробуйте ще раз.</Trans>}
+        text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
       >
         <RetryButton onRetry={onRetry} busy={busy} testId={`${testId}-retry`} />
       </StateCard>
@@ -89,4 +93,4 @@ export function HomeError({
 }
 
 /** The figures stay; the refresh behind them failed. */
-export { RefreshFailed as HomeStale }
+export { hasFailed, RefreshFailed as HomeStale }

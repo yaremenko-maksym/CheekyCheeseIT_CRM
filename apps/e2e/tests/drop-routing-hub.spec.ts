@@ -38,8 +38,10 @@
 
 import { test, expect, API_GLOB, API_RE } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
+import { adminSummarySchema } from '../../../packages/shared/src/schemas/admin'
 import { dropProjectDtoSchema } from '../../../packages/shared/src/schemas/finance/reports'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 // CRM root, anchored on the WHOLE url — matches `/` (and `/?x`) but NOT `/team` etc.
 // (a bare `/\/?$/` matches EVERY url, so it asserted nothing).
@@ -556,4 +558,110 @@ test.describe('F. /routing redirect — permanent redirect to /', () => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/project/, { timeout: 8_000 })
   })
+})
+
+// ── The money rows of the ADMIN Home ───────────────────────────────────────────
+
+test.describe('Home of ADMIN: the money rows', () => {
+  const id = (n: number) => `b4000000-0000-4000-8000-00000000000${n}`
+  const moneyRow = (n: number, type: string, status: string, over: object = {}) => ({
+    id: id(n),
+    type,
+    status,
+    senderId: id(8),
+    senderName: 'Mock Payer',
+    senderLabel: null,
+    receiverId: id(9),
+    receiverName: `Mock Receiver ${n}`,
+    receiverLabel: null,
+    projectId: id(7),
+    projectName: 'Mock Project',
+    amount: '4500.000000',
+    currency: 'USDT',
+    txDate: '2026-05-05T10:00:00.000Z',
+    payoutRequestId: null,
+    canPay: true,
+    ...over,
+  })
+  const ROWS = [
+    moneyRow(1, 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT'),
+    moneyRow(2, 'SALARY', 'PENDING'),
+    moneyRow(3, 'PAYOUT', 'PENDING_PAYMENT', { payoutRequestId: id(6) }),
+    moneyRow(4, 'SENIOR_INCOME', 'PENDING', { senderId: null, senderName: null }),
+  ]
+
+  for (const width of [768, 1024, 1440]) {
+    test(`${width}px: one line for the projects of all rows; 44 px for a finger, and no row grows for it`, async ({
+      asAdmin: page,
+    }) => {
+      await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
+        jsonValid(r, adminSummarySchema, {
+          kpis: {
+            activeProjects: 8,
+            employees: 21,
+            projectsUnpaidThisMonth: 3,
+            activeInterviews: 2,
+          },
+          activeTransactions: ROWS,
+        }),
+      )
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto('/')
+      const table = page.getByTestId('admin-active-tx-table')
+      await expect(table.getByRole('listitem')).toHaveCount(ROWS.length)
+      await page.evaluate(() => document.fonts.ready)
+      const measure = () =>
+        table.evaluate((root) => ({
+          rows: [...root.querySelectorAll('li')].map((li) => li.getBoundingClientRect().height),
+          // The fact after the type: the project, or the date of a row without one.
+          starts: [...root.querySelectorAll('[data-slot="money-row-type"]')].map(
+            (type) => type.nextElementSibling!.getBoundingClientRect().x,
+          ),
+          typeLines: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) =>
+            Math.round(
+              type.getBoundingClientRect().height / parseFloat(getComputedStyle(type).lineHeight),
+            ),
+          ),
+          amounts: [...root.querySelectorAll('[class*="grid-area:amount"]')].map(
+            (el) => el.getBoundingClientRect().right,
+          ),
+          small: [...root.querySelectorAll('a, button')]
+            .map((el) => ({ name: el.textContent, box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.width < 44 || box.height < 44)
+            .map(({ name, box }) => `${name} ${box.width}x${box.height}`),
+          clipped: [...root.querySelectorAll('button')]
+            .filter((el) => el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        }))
+
+      const mouse = await measure()
+      expect(new Set(mouse.starts).size, `starts ${mouse.starts.join(' ')}`).toBe(1)
+      expect(new Set(mouse.amounts).size).toBe(1)
+      // The longest type takes two lines in the narrow track and one in the wide one.
+      expect(Math.max(...mouse.typeLines)).toBe(width >= 1440 ? 1 : 2)
+      await expect(table.getByRole('link', { name: 'Mock Receiver 1' })).toBeVisible()
+
+      // The same page under a finger.
+      const client = await page.context().newCDPSession(page)
+      await client.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+      await expect
+        .poll(() => page.evaluate(() => matchMedia('(pointer: fine)').matches))
+        .toBe(false)
+      await expect(table.getByRole('link')).toHaveCount(0)
+      await settled(page)
+      const finger = await measure()
+      expect(finger.small).toEqual([])
+      expect(finger.clipped).toEqual([])
+      expect(finger.rows).toEqual(mouse.rows)
+      expect(finger.starts).toEqual(mouse.starts)
+
+      await table.getByRole('button', { name: 'Mock Receiver 1' }).click()
+      await expect(page.getByRole('menuitem')).toHaveCount(3)
+      await settled(page)
+      for (const item of await page.getByRole('menuitem').all())
+        expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await page.getByRole('menuitem').last().click()
+      await expect(page).toHaveURL(new RegExp(`/projects/${id(7)}`))
+    })
+  }
 })

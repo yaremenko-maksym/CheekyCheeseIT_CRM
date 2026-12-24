@@ -349,12 +349,17 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     expect(toast.warning).not.toHaveBeenCalled()
   })
 
-  it('a proposal withdrawn without a new one: the form goes with its card, nothing claims a new one', async () => {
+  it('a proposal that waits no more, without a new one: the form goes with its card and the page says so', async () => {
     const rerender = show([first])
     await openForm()
+    const { projectName } = first.titleParams
     show([], rerender)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(toast.warning).not.toHaveBeenCalled()
+    expect(toast.warning.mock.calls).toEqual([
+      [
+        `Пропозиція щодо проєкту «${projectName}» більше не чекає на ваше рішення. Форму відхилення закрито.`,
+      ],
+    ])
   })
 
   it('a page just opened keeps its focus where it was', () => {

@@ -709,10 +709,6 @@ msgstr "Senior’s share at the team level"
 msgid "Запуски"
 msgstr "Runs"
 
-#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
-msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
-msgstr "The server did not respond. Nothing changed. Try again."
-
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -753,10 +749,6 @@ msgstr "Remove the name, email or phone number — contacts never go into the re
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Вибір команди"
 msgstr "Choose a team"
-
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
-msgid "Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення."
-msgstr "No answer from the server. Checking whether your decision was saved."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Видалити місце роботи {position}"
@@ -1924,6 +1916,10 @@ msgstr "Could not connect to the server. Check your internet connection."
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Факти резюме"
 msgstr "Resume facts"
+
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+msgid "Пропозиція щодо проєкту «{projectName}» більше не чекає на ваше рішення. Форму відхилення закрито."
+msgstr "The proposal for the project “{projectName}” no longer waits for your decision. The rejection form was closed."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Не можна увімкнути: {reason}"
@@ -8899,7 +8895,7 @@ msgstr "Not relevant"
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Не вдалося завантажити контроль доходів."
-msgstr "Could not load income control."
+msgstr "Could not load income tracking."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Дії з підключенням"
@@ -9145,10 +9141,6 @@ msgstr "Hash used"
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Умови використання"
 msgstr "Terms of Service"
-
-#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
-msgid "Помилка сервера або з’єднання. Нічого не змінено. Спробуйте ще раз."
-msgstr "Server or connection error. Nothing was changed. Try again."
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Публічне посилання для верифікації"
@@ -9958,10 +9950,6 @@ msgstr "Total {0}"
 msgid "Подачу «{who}» буде скасовано. Записати її можна буде знову."
 msgstr "The submission for “{who}” will be cancelled. You can log it again later."
 
-#: apps/web/app/components/stats/period-label.ts
-msgid "за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
-msgstr "over the last {count, plural, one {# month} other {# months}} with data"
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Резюме лишається перевіреним, поки триває перевірка."
 msgstr "The resume stays verified while the check runs."
@@ -10166,7 +10154,7 @@ msgstr "Senior created, team formed"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Контроль доходів"
-msgstr "Income control"
+msgstr "Income tracking"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Частка сеньйора ({seniorPct}%)"
@@ -10235,7 +10223,7 @@ msgstr "Your edits to the contract text will be replaced with the current templa
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "На руках у вас"
-msgstr "Held by you"
+msgstr "In hand, you"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Сховати"
@@ -10823,6 +10811,10 @@ msgstr "The layout is being assembled in the background — no need to refresh t
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скинути прив’язку"
 msgstr "Reset binding"
+
+#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+msgid "Не знаємо, чи збережено ваше рішення. Перевіряємо."
+msgstr "We do not know yet if your decision was saved. Checking."
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
@@ -11977,6 +11969,11 @@ msgstr "Could not copy — copy it manually"
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
+
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
+#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Try again a little later."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
@@ -14519,7 +14516,7 @@ msgstr "Could not load the contract preview — contact an admin"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "На руках у власника"
-msgstr "Held by the owner"
+msgstr "In hand, owner"
 
 #: apps/web/app/routes/_authenticated/routing/components/AdminDashboard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
@@ -15014,6 +15011,10 @@ msgstr "required"
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 msgid "Не вдалося опублікувати шаблон"
 msgstr "Could not publish the template"
+
+#: apps/web/app/components/stats/period-label.ts
+msgid "за {count, plural, =1 {останній місяць} one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
+msgstr "over the last {count, plural, =1 {month} one {# month} other {# months}} with data"
 
 #. placeholder {0}: res.status
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
@@ -15660,7 +15661,7 @@ msgstr "Drop"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/OwnerHoldings.tsx
 msgid "На руках у власника з {month}"
-msgstr "Held by the owner since {month}"
+msgstr "In hand, owner, since {month}"
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "На незнайомому сайті виділіть текст вакансії — так CRM точно візьме потрібне."

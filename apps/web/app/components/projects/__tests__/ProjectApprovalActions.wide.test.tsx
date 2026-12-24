@@ -96,7 +96,7 @@ describe('confirm', () => {
     act(() => drop())
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        'Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.',
+        'Не знаємо, чи збережено ваше рішення. Перевіряємо.',
       ),
     )
     expect(asked()).toEqual(['projects', 'pending'])

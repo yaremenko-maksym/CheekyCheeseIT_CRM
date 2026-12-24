@@ -3,7 +3,7 @@ import { BadgeCheck, HandCoins } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
 
-import { useDeviceClass } from '@/hooks/use-device-class'
+import { FINE_POINTER_QUERY, useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { HOME_BOX } from '@/routes/_authenticated/routing/components/HomeSection'
@@ -94,7 +94,10 @@ export function ActiveTransactionsTable({
 }: ActiveTransactionsTableProps) {
   const { t } = useLingui()
   const locale = useLocale()
-  const phone = useDeviceClass() === 'mobile'
+  // A name in a row is one text line high: a link for a mouse only. For a finger, and on the phone,
+  // the names are plain text and the menu of the row has the places.
+  const finePointer = useMediaQuery(FINE_POINTER_QUERY)
+  const links = useDeviceClass() !== 'mobile' && finePointer
 
   if (!transactions)
     return (
@@ -153,7 +156,7 @@ export function ActiveTransactionsTable({
         const name = person ?? shown.receiverLabel ?? shown.senderLabel ?? t`Невідома особа`
         const payer = tx.receiverName ? tx.senderName : null
         // Keeps the macro below on one line: under Stryker a `{' '}` in it misses the en entry.
-        const payerId = phone ? null : tx.senderId
+        const payerId = links ? tx.senderId : null
         const project = tx.projectId && tx.projectName ? tx.projectId : null
         const people = [
           person && { id: personId, name: person },
@@ -179,12 +182,10 @@ export function ActiveTransactionsTable({
             key={tx.id}
             tx={tx}
             name={name}
-            title={<Person id={person && !phone ? personId : null} name={name} reach={REACH_UP} />}
+            title={<Person id={person && links ? personId : null} name={name} reach={REACH_UP} />}
             project={
               project &&
-              (phone ? (
-                <span>{tx.projectName}</span>
-              ) : (
+              (links ? (
                 <Link
                   to="/projects/$projectId"
                   params={{ projectId: project }}
@@ -192,6 +193,8 @@ export function ActiveTransactionsTable({
                 >
                   {tx.projectName}
                 </Link>
+              ) : (
+                <span>{tx.projectName}</span>
               ))
             }
             // The business day, as on the finance page.
@@ -220,7 +223,7 @@ export function ActiveTransactionsTable({
               )
             }
             action={actionOf(tx)}
-            places={places}
+            places={links ? [] : places}
             testId={`tx-row-${tx.id}`}
             statusTestId={`tx-status-badge-${tx.status.toLowerCase()}`}
           />

@@ -5,7 +5,7 @@ import type { Locale } from '@crm/shared'
 import type { ChartPeriod } from './chart-months'
 
 // The API returns only the months that have data, so «12 months» may span more than a year.
-const LAST: MessageDescriptor = msg`за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними`
+const LAST: MessageDescriptor = msg`за {count, plural, =1 {останній місяць} one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними`
 const ALL: MessageDescriptor = msg`за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}} з даними`
 const COUNT: MessageDescriptor = msg`{count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}} з даними`
 

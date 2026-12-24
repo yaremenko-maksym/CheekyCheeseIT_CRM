@@ -91,8 +91,7 @@ function CrmDashboard() {
   }
 
   // ADMIN role: «центр действий» — рабочий дашборд с реальными данными
-  // (GET /api/admin/summary, RBAC ADMIN-only). 4 нейтральных KPI + таблица
-  // «Активные транзакции» в стиле страницы Финансы (переиспользует TransactionRow).
+  // (GET /api/admin/summary, RBAC ADMIN-only): 4 нейтральных KPI и «Активные транзакции».
   // ADMIN only: no session yet, or a role that slipped past the checks above, renders nothing.
   if (user?.role !== 'ADMIN') return null
   return <AdminDashboard />

@@ -154,14 +154,16 @@ export function StateCard({
   )
 }
 
+/** Without a connection nothing was asked of the server: the notice above says it alone. */
 export function StatsError({ onRetry, busy }: { onRetry: () => void; busy: boolean }) {
+  if (!useOnline()) return null
   return (
     <div role="alert" data-testid="stats-error">
       <StateCard
         icon={CloudAlert}
         iconClass="size-5 text-red-400"
         title={<Trans>Не вдалося завантажити статистику</Trans>}
-        text={<Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>}
+        text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
       >
         <RetryButton onRetry={onRetry} busy={busy} testId="stats-retry" />
       </StateCard>

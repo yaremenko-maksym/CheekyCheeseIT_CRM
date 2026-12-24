@@ -9,15 +9,15 @@ import { cn } from '@/lib/utils'
 export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[] }) {
   const { t } = useLingui()
   const locale = useLocale()
-  const first = data[0]
-  if (!first)
+  // The API sends every month, also those without income: with no income at all there is no picture.
+  if (data.every((d) => d.amount === 0))
     return (
       <p className="text-[13px] text-muted-foreground" data-testid="earnings-chart-empty">
         <Trans>Заробітку за останні місяці ще немає</Trans>
       </p>
     )
 
-  const last = data.at(-1) ?? first
+  const last = data.at(-1)
   const max = Math.max(...data.map((d) => d.amount))
   const months = data
     .map((d) => `${formatMonthLabel(d.month, locale)} ${formatMoney(d.amount, 'USD', locale)}`)
@@ -35,12 +35,12 @@ export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[
             <div
               data-slot="earnings-bar"
               // A month without income keeps a hairline, so its place on the axis is not a hole.
-              style={{ height: max > 0 ? `${(d.amount / max) * 100}%` : 0 }}
+              style={{ height: `${(d.amount / max) * 100}%` }}
               className={cn(
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                 'min-h-0.5 w-full rounded',
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-                d === last ? 'bg-chart-1' : 'bg-chart-1/35',
+                d === last ? 'bg-chart-1' : 'bg-chart-1/50',
               )}
             />
           </div>

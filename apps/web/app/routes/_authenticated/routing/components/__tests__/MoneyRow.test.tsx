@@ -73,6 +73,11 @@ describe('MoneyRow', () => {
     expect(icons[0]).toHaveClass(icon)
   })
 
+  it('is a row the focus can move to when a payment takes the row before it away', () => {
+    row()
+    expect(screen.getByRole('listitem')).toHaveAttribute('data-list-row')
+  })
+
   it('the status has its colour', () => {
     row()
     expect(screen.getByTestId('status')).toHaveClass('text-amber-400')

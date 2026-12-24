@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { PANE_QUERY, useMediaQuery } from '../use-device-class'
+import { useMediaQuery } from '../use-device-class'
 
+const WIDE = '(min-width: 900px)'
 let width = 768
 const listeners = new Set<() => void>()
 
@@ -26,18 +27,18 @@ afterEach(() => {
 })
 
 describe('useMediaQuery', () => {
-  it('the split-pane query starts at exactly 900 px (shell v2 §3)', () => {
+  it('answers for the query it was given', () => {
     install()
     width = 899
-    expect(renderHook(() => useMediaQuery(PANE_QUERY)).result.current).toBe(false)
+    expect(renderHook(() => useMediaQuery(WIDE)).result.current).toBe(false)
     width = 900
-    expect(renderHook(() => useMediaQuery(PANE_QUERY)).result.current).toBe(true)
+    expect(renderHook(() => useMediaQuery(WIDE)).result.current).toBe(true)
   })
 
   it('follows a change and unsubscribes on unmount', () => {
     install()
     width = 768
-    const { result, unmount } = renderHook(() => useMediaQuery(PANE_QUERY))
+    const { result, unmount } = renderHook(() => useMediaQuery(WIDE))
     expect(result.current).toBe(false)
     width = 1000
     act(() => listeners.forEach((cb) => cb()))

@@ -12,8 +12,12 @@ import type { AdminActiveTransaction } from '@crm/shared'
 import type { DeviceClass } from '@/hooks/use-device-class'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const device = vi.hoisted(() => ({ value: 'desktop' as DeviceClass }))
-vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
+const device = vi.hoisted(() => ({ value: 'desktop' as DeviceClass, fine: true }))
+vi.mock('@/hooks/use-device-class', () => ({
+  FINE_POINTER_QUERY: 'fine',
+  useDeviceClass: () => device.value,
+  useMediaQuery: (query: string) => query === 'fine' && device.fine,
+}))
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
@@ -71,6 +75,7 @@ const show = (transactions: AdminActiveTransaction[] | undefined) =>
 beforeEach(async () => {
   await loadCatalog('uk')
   device.value = 'desktop'
+  device.fine = true
   for (const spy of [confirm, settle, salary]) spy.mockReset()
 })
 
@@ -267,7 +272,36 @@ describe('ActiveTransactionsTable: the phone', () => {
   })
 })
 
-it('from the tablet on the places are links in the row, not a menu', () => {
+it.each<DeviceClass>(['tablet', 'desktop'])(
+  '%s with a finger: the names are plain text; the action keeps its button and the menu has the places',
+  async (value) => {
+    device.value = value
+    device.fine = false
+    show([
+      row({
+        type: 'SENIOR_PENDING_PAYOUT',
+        receiverId: 'user-2',
+        receiverName: 'Олексій Коваленко',
+        projectId: 'project-1',
+        projectName: 'Альфа',
+      }),
+    ])
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByText('Альфа')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Розрахуватися' }))
+    expect(settle).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Дії: Олексій Коваленко' }))
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((el) => [el.textContent, el.getAttribute('href')])).toEqual([
+      ['Відкрити профіль Олексій Коваленко', '/profile/user-2'],
+      ['Відкрити профіль Денис Мороз', '/profile/user-1'],
+      ['Відкрити проєкт', '/projects/project-1'],
+    ])
+  },
+)
+
+it('with a mouse the places are links in the row from the tablet on, not a menu', () => {
   device.value = 'tablet'
   show([row({ type: 'SENIOR_INCOME', status: 'PENDING' })])
   expect(screen.queryByRole('button')).not.toBeInTheDocument()

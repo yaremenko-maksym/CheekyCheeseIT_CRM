@@ -58,48 +58,46 @@ export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
           key={item.label}
           data-slot="kpi"
           data-testid={item.testId}
-          className="@container ml-4 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t lg:max-xl:px-3"
+          // The one box a pair may have inside a `dl`. With a third line the label takes the slack:
+          // beside wrapped labels a one-line label still leaves the figures of the row on one line.
+          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] lg:max-xl:px-3"
         >
-          {/* With a third line the label takes the slack: beside wrapped labels a one-line label still
-              leaves the figures of the row on one line. */}
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] gap-x-3 sm:grid-cols-1 sm:gap-1 sm:has-data-[slot=kpi-sub]:h-full sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto]">
-            <dt className="text-[15px] leading-[22px] text-foreground sm:text-[13px] sm:leading-5 sm:text-muted-foreground">
-              {item.label}
-            </dt>
-            {/* One line at any size: a money figure never wraps or truncates. The size follows the
+          <dt className="text-[15px] leading-[22px] text-foreground sm:text-[13px] sm:leading-5 sm:text-muted-foreground">
+            {item.label}
+          </dt>
+          {/* One line at any size: a money figure never wraps or truncates. The size follows the
                 tile, not the screen: `+241 600,00 USD` needs ~197 px at 24 px, a signed 8-digit
                 amount ~139 px at 14 px. */}
-            <dd
-              data-slot="kpi-value"
-              className={cn(
-                // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-                'text-right font-semibold whitespace-nowrap tabular-nums sm:text-left sm:font-bold',
-                long
-                  ? 'text-sm tracking-tight sm:@min-[10.5rem]:text-base sm:@min-[11.75rem]:text-lg sm:@min-[13.25rem]:text-xl sm:@min-[15.75rem]:text-2xl'
-                  : 'text-base sm:@min-[9.5rem]:text-lg sm:@min-[10.75rem]:text-xl sm:@min-[13rem]:text-2xl',
-                // After the sizes: `cn` drops a line height that stands before one.
-                // Stryker disable next-line StringLiteral: line height only, no test can tell these classes from none.
-                'leading-[22px] sm:leading-8',
-                item.negative ? 'text-red-400' : 'text-foreground',
-              )}
-            >
-              {item.value ?? (
-                <Skeleton
-                  data-slot="value-skeleton"
-                  className="ml-auto h-[22px] w-full max-w-[150px] sm:ml-0 sm:h-8 sm:max-w-none"
-                />
-              )}
-            </dd>
-            {item.sub !== undefined && (
-              <dd
-                data-slot="kpi-sub"
-                data-long={item.longSub}
-                className="col-span-2 text-[13px] leading-[18px] text-muted-foreground sm:col-span-1 lg:max-xl:data-long:min-h-9"
-              >
-                {item.sub ?? BLANK}
-              </dd>
+          <dd
+            data-slot="kpi-value"
+            className={cn(
+              // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+              'text-right font-semibold whitespace-nowrap tabular-nums sm:text-left sm:font-bold',
+              long
+                ? 'text-sm tracking-tight sm:@min-[10.5rem]:text-base sm:@min-[11.75rem]:text-lg sm:@min-[13.25rem]:text-xl sm:@min-[15.75rem]:text-2xl'
+                : 'text-base sm:@min-[9.5rem]:text-lg sm:@min-[10.75rem]:text-xl sm:@min-[13rem]:text-2xl',
+              // After the sizes: `cn` drops a line height that stands before one.
+              // Stryker disable next-line StringLiteral: line height only, no test can tell these classes from none.
+              'leading-[22px] sm:leading-8',
+              item.negative ? 'text-red-400' : 'text-foreground',
             )}
-          </div>
+          >
+            {item.value ?? (
+              <Skeleton
+                data-slot="value-skeleton"
+                className="ml-auto h-[22px] w-full max-w-[150px] sm:ml-0 sm:h-8 sm:max-w-none"
+              />
+            )}
+          </dd>
+          {item.sub !== undefined && (
+            <dd
+              data-slot="kpi-sub"
+              data-long={item.longSub}
+              className="col-span-2 text-[13px] leading-[18px] text-muted-foreground sm:col-span-1 lg:max-xl:data-long:min-h-9"
+            >
+              {item.sub ?? BLANK}
+            </dd>
+          )}
         </div>
       ))}
     </dl>

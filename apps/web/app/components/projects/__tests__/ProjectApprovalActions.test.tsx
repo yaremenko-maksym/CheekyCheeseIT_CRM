@@ -525,6 +525,33 @@ describe('ProjectApprovalActions — Confirm', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('one decision on its way holds the other button too: it looks held and says so', () => {
+    const buttons = () =>
+      ['approve', 'reject'].map((what) =>
+        screen.getByTestId(`project-approval-${what}-${PROJECT_ID}`),
+      )
+    const show = () =>
+      render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {
+        wrapper: I18nTestProvider,
+      })
+    const { unmount } = show()
+    for (const button of buttons()) {
+      expect(button).not.toHaveAttribute('aria-disabled')
+      expect(button).toHaveClass('aria-disabled:opacity-50')
+    }
+    unmount()
+
+    approveState = { isPending: true, isError: false, error: null }
+    const approving = show()
+    for (const button of buttons()) expect(button).toHaveAttribute('aria-disabled', 'true')
+    approving.unmount()
+
+    approveState = { isPending: false, isError: false, error: null }
+    rejectState = { isPending: true, isError: false, error: null }
+    show()
+    for (const button of buttons()) expect(button).toHaveAttribute('aria-disabled', 'true')
+  })
+
   it('COPY-L-10: the Reject trigger icon spins while its OWN dialog submit is still in flight', () => {
     rejectState = { isPending: true, isError: false, error: null }
     render(<ProjectApprovalActions projectId={PROJECT_ID} companyName="Acme" />, {

@@ -99,7 +99,7 @@ export interface ProjectApprovalActionsProps {
  * `project-approval-caption.ts` — since this function is called from
  * mutation `onError` callbacks, not from render.
  */
-const UNANSWERED: MessageDescriptor = msg`Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.`
+const UNANSWERED: MessageDescriptor = msg`Не знаємо, чи збережено ваше рішення. Перевіряємо.`
 
 const NOTHING_SENT: MessageDescriptor = msg`Немає з’єднання. Нічого не надіслано.`
 
@@ -369,9 +369,10 @@ export function ProjectApprovalActions({
             // COPY-M-14 (PR #646 fix-round 6): `compact` (ProjectRow only) is
             // what actually gates the icon-only fallback now — see
             // `labelClassName`'s own doc above.
-            className="h-11 min-w-11 gap-1 border-emerald-500/30 px-2 text-[11px] text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 sm:h-7"
+            className="h-11 min-w-11 gap-1 border-emerald-500/30 px-2 text-[11px] text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 aria-disabled:opacity-50 sm:h-7"
             onClick={handleApprove}
             disabled={approve.isPending}
+            aria-disabled={busy || undefined}
             aria-label={approveLabel}
             // COPY-M-14: `title` mirrors `aria-label` exactly — a mouse user
             // hovering the icon-only (compact, `lg:`) button gets the native
@@ -417,9 +418,11 @@ export function ProjectApprovalActions({
             // unbreakable word the wrap approach could not close).
             // COPY-M-14 (PR #646 fix-round 6): `compact` gates the icon-only
             // fallback — see `labelClassName`'s own doc above.
-            className="h-11 min-w-11 gap-1 border-destructive/30 px-2 text-[11px] text-destructive hover:bg-destructive/10 sm:h-7"
+            className="h-11 min-w-11 gap-1 border-destructive/30 px-2 text-[11px] text-destructive hover:bg-destructive/10 aria-disabled:opacity-50 sm:h-7"
             onClick={openReject}
             disabled={reject.isPending}
+            // One decision at a time: it ignores the press while the approval is on its way.
+            aria-disabled={busy || undefined}
             aria-label={rejectLabel}
             // COPY-M-14: title mirrors aria-label, same reasoning as Confirm.
             title={rejectLabel}

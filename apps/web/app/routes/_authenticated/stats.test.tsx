@@ -411,7 +411,7 @@ describe('StatsPage — empty, error, offline', () => {
   it('error: one alert and nothing else; the retry refetches', async () => {
     setupQuery('ADMIN', { errorUpdateCount: 1 })
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Не вдалося завантажити статистикуСервер не відповів. Нічого не змінено. Спробуйте ще раз.',
+      'Не вдалося завантажити статистикуСпробуйте ще раз трохи пізніше.',
     )
     for (const id of ['stats-kpis-all-time', 'stats-partner-accounts', 'income-compliance-section'])
       expect(screen.queryByTestId(id)).not.toBeInTheDocument()
@@ -454,10 +454,10 @@ describe('StatsPage — empty, error, offline', () => {
     expect(screen.queryByTestId('stats-offline')).not.toBeInTheDocument()
   })
 
-  it('offline with nothing loaded: the alert, never "showing the last data"', () => {
+  it('offline with nothing loaded: the notice alone, no word about the server', () => {
     network.online = false
     setupQuery('ADMIN', { fetchStatus: 'paused' })
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByTestId('stats-body')).not.toBeInTheDocument()
     expect(screen.getByTestId('stats-offline')).toHaveTextContent(
       /^Немає з’єднання\. Дані ще не завантажено\.$/,

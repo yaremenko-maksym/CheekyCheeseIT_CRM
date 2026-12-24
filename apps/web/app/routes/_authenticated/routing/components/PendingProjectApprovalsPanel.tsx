@@ -61,10 +61,11 @@ export function PendingProjectApprovalsPanel({
     const current = open && pending.find((item) => item.subjectId === open.subjectId)
     if (!open || current?.approvalId === open.approvalId) return
     openForm.current = null
-    if (!current) return
-    const { projectName } = current.titleParams
+    const { projectName } = open.titleParams
     toast.warning(
-      t`Пропозицію щодо проєкту «${projectName}» замінено новою. Форму відхилення закрито.`,
+      current
+        ? t`Пропозицію щодо проєкту «${projectName}» замінено новою. Форму відхилення закрито.`
+        : t`Пропозиція щодо проєкту «${projectName}» більше не чекає на ваше рішення. Форму відхилення закрито.`,
     )
     keepFocusOnPage()
   })

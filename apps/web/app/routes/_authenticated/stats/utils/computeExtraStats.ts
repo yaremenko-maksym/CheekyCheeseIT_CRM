@@ -18,7 +18,6 @@ export function computeExtraStats(summary: Pick<FinanceSummaryDto, 'monthly'>) {
   const profitMargin = lastMonth.income > 0 ? (lastMonth.profit / lastMonth.income) * 100 : null
 
   const avgMonthlyIncome = averageMoney(months.map((m) => m.income))
-  const avgMonthlyProfit = averageMoney(months.map((m) => m.profit))
 
   const bestMonth = [...months].sort((a, b) => b.income - a.income)[0]!
 
@@ -28,7 +27,6 @@ export function computeExtraStats(summary: Pick<FinanceSummaryDto, 'monthly'>) {
     incomeTrend,
     profitMargin,
     avgMonthlyIncome,
-    avgMonthlyProfit,
     bestMonth,
   }
 }

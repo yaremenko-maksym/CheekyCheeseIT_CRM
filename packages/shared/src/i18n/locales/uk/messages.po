@@ -709,10 +709,6 @@ msgstr "Частка сеньйора на рівні команди"
 msgid "Запуски"
 msgstr "Запуски"
 
-#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
-msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
-msgstr "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
-
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -753,10 +749,6 @@ msgstr "Приберіть ім’я, email або телефон — конта
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Вибір команди"
 msgstr "Вибір команди"
-
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
-msgid "Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення."
-msgstr "Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Видалити місце роботи {position}"
@@ -1924,6 +1916,10 @@ msgstr "Не вдалося з’єднатися з сервером. Пере�
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Факти резюме"
 msgstr "Факти резюме"
+
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+msgid "Пропозиція щодо проєкту «{projectName}» більше не чекає на ваше рішення. Форму відхилення закрито."
+msgstr "Пропозиція щодо проєкту «{projectName}» більше не чекає на ваше рішення. Форму відхилення закрито."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Не можна увімкнути: {reason}"
@@ -9146,10 +9142,6 @@ msgstr "Хеш використано"
 msgid "Умови використання"
 msgstr "Умови використання"
 
-#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
-msgid "Помилка сервера або з’єднання. Нічого не змінено. Спробуйте ще раз."
-msgstr "Помилка сервера або з’єднання. Нічого не змінено. Спробуйте ще раз."
-
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Публічне посилання для верифікації"
 msgstr "Публічне посилання для верифікації"
@@ -9957,10 +9949,6 @@ msgstr "Усього {0}"
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Подачу «{who}» буде скасовано. Записати її можна буде знову."
 msgstr "Подачу «{who}» буде скасовано. Записати її можна буде знову."
-
-#: apps/web/app/components/stats/period-label.ts
-msgid "за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
-msgstr "за {count, plural, one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Резюме лишається перевіреним, поки триває перевірка."
@@ -10823,6 +10811,10 @@ msgstr "Верстка збирається у фоні — сторінку о�
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скинути прив’язку"
 msgstr "Скинути прив’язку"
+
+#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+msgid "Не знаємо, чи збережено ваше рішення. Перевіряємо."
+msgstr "Не знаємо, чи збережено ваше рішення. Перевіряємо."
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
@@ -11977,6 +11969,11 @@ msgstr "Не вдалося скопіювати — скопіюйте вруч
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
+
+#: apps/web/app/routes/_authenticated/routing/components/HomeStates.tsx
+#: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Спробуйте ще раз трохи пізніше."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
@@ -15014,6 +15011,10 @@ msgstr "обов’язково"
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 msgid "Не вдалося опублікувати шаблон"
 msgstr "Не вдалося опублікувати шаблон"
+
+#: apps/web/app/components/stats/period-label.ts
+msgid "за {count, plural, =1 {останній місяць} one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
+msgstr "за {count, plural, =1 {останній місяць} one {останній # місяць} few {останні # місяці} many {останні # місяців} other {останні # місяця}} з даними"
 
 #. placeholder {0}: res.status
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
