@@ -23,9 +23,13 @@ body is metadata only: ALERT_REPO may be the public fallback channel.
 Env: REPO (runs source), ALERT_REPO (issue target), READ_TOKEN (optional: token
 for the run reads; issue calls use GH_TOKEN). TEST-ONLY: NOW_EPOCH, GH_CMD.
 
+Dry run (verdicts printed, no issue read or written): `--dry-run`, or outside
+GitHub Actions (GITHUB_ACTIONS is not `true`), or with no ALERT_REPO. Inside
+Actions a missing ALERT_REPO still exits 2, after the verdicts.
+
 Exit: 0 = every workflow judged and every issue call done (unhealthy workflows
 are reported through issues, not through this exit code); 2 = a GitHub call
-failed or no scheduled workflow was found. A workflow whose read failed has its
+failed, no scheduled workflow was found, or ALERT_REPO is missing in Actions. A workflow whose read failed has its
 issue left untouched: a failed read never closes or rewrites an alert.
 """
 import calendar
@@ -172,11 +176,24 @@ def judge(name, crons, meta, runs, now):
     return "unhealthy", f"{name}: red since {first['createdAt']} (first red run {first['url']})", body
 
 
-def main():
-    repo, alert_repo = os.environ.get("REPO", ""), os.environ.get("ALERT_REPO", "")
-    if not repo or not alert_repo:
-        print("::error::check-scheduled-workflows: REPO and ALERT_REPO are required")
+def main(argv):
+    if any(a != "--dry-run" for a in argv):
+        print("::error::check-scheduled-workflows: usage: check-scheduled-workflows.py [--dry-run]")
         return 2
+    repo, alert_repo = os.environ.get("REPO", ""), os.environ.get("ALERT_REPO", "")
+    if not repo:
+        print("::error::check-scheduled-workflows: REPO is required")
+        return 2
+    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    # The reason for a print-only run, or None when issues are written.
+    if argv:
+        dry = "--dry-run"
+    elif not in_actions:
+        dry = "outside GitHub Actions"
+    elif not alert_repo:
+        dry = "no ALERT_REPO"
+    else:
+        dry = None
     read_token = os.environ.get("READ_TOKEN") or None
     now = int(os.environ.get("NOW_EPOCH") or time.time())
     workflows, unparsed = discover()
@@ -202,6 +219,13 @@ def main():
         print(line)
         green = next((r["url"] for r in runs if r.get("conclusion") == "success"), "")
         verdicts[name] = (verdict, body, green)
+
+    if dry:
+        print(f"dry run ({dry}): no issue was read or written")
+        if in_actions and not alert_repo:
+            print("::error::check-scheduled-workflows: ALERT_REPO is required in GitHub Actions")
+            return 2
+        return 2 if failed else 0
 
     try:
         issues = json.loads(gh(["issue", "list", "--repo", alert_repo, "--label", LABEL, "--state", "open",
@@ -260,4 +284,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

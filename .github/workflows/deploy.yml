@@ -2096,8 +2096,9 @@ jobs:
   #   - least privilege: no environment, no secrets, contents: read only.
   # No automatic rollback: a red smoke is a signal for a human
   # (docs/runbooks/deployment.md, "Post-deploy smoke and restore drill").
-  # A cancelled run skips this job (cancel-in-progress), and deploy-alert.yml
-  # ignores cancelled runs, so a cancellation never raises an alarm.
+  # A cancelled run skips this job (cancel-in-progress). deploy-alert.yml stays
+  # silent on a run superseded by the next one, and alerts when a job was cut by
+  # its own timeout-minutes (scripts/devops/deploy-alert-decide.py).
   smoke:
     name: Post-deploy smoke
     runs-on: ubuntu-latest

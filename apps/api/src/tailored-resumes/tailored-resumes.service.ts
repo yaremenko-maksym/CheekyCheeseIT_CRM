@@ -544,7 +544,7 @@ export class TailoredResumesService {
         JSON.stringify({
           event: 'TAILORED_TEXT_LATIN_NOT_STORED',
           userIds: found.map((f) => f.user_id),
-          code: findErrorCode(error, /./) ?? undefined,
+          code: findErrorCode(error, /^[A-Z0-9_]{2,64}$/) ?? undefined,
         }),
       )
     }
