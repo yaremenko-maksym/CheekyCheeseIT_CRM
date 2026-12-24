@@ -100,7 +100,13 @@ async function openWizard(read: () => unknown, { url = '/onboarding', width = 12
   })
   vi.spyOn(WizardRoute, 'useSearch').mockImplementation((() => wizard.useSearch()) as never)
   const page = (path: string, text: string) =>
-    createRoute({ getParentRoute: () => root, path, component: () => <div>{text}</div> })
+    createRoute({
+      getParentRoute: () => root,
+      path,
+      // the real pages take time to load too: without it the "done" screen is never seen
+      loader: () => new Promise<void>((resolve) => setTimeout(resolve, 20)),
+      component: () => <div>{text}</div>,
+    })
   const router = createRouter({
     routeTree: root.addChildren([
       layout.addChildren([wizard]),
@@ -241,7 +247,9 @@ describe('onboarding wizard', () => {
 describe('before the status is known', () => {
   it('holds the place and names no step', async () => {
     const { seen } = await openWizard(() => later().promise)
-    expect(await screen.findByTestId('onboarding-loading')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Завантаження' })).toBe(
+      byId('onboarding-loading'),
+    )
     expect(byId('onboarding-title')).toHaveTextContent('Ласкаво просимо до CRM')
     expect(indicator()).toBeEmptyDOMElement()
     expect(within(byId('onboarding-progress')).queryByText('виконано')).not.toBeInTheDocument()
@@ -257,9 +265,17 @@ describe('before the status is known', () => {
       'Не вдалося перевірити, що лишилося зробитиПеревірте з’єднання і спробуйте ще раз.',
     )
     expect(screen.queryByTestId('onboarding-loading')).not.toBeInTheDocument()
-    server.status = () => both
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    const answer = later<unknown>()
+    server.status = () => answer.promise
+    const retry = screen.getByRole('button', { name: 'Спробувати ще' })
+    retry.focus()
+    fireEvent.click(retry)
+    // The failure stays while it waits, so the focus has where to be.
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    await act(async () => answer.resolve(both))
     expect(await screen.findByTestId('sign-contract-form')).toBeInTheDocument()
+    expect(byId('onboarding-title')).toHaveFocus()
   })
 
   it('without a connection it says so instead of loading forever', async () => {

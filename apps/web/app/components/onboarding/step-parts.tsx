@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref, useEffect, useRef } from 'react'
 import { AlertTriangle, CircleAlert, Loader2, type LucideIcon } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
+import { BusyButton } from '@/components/ui/busy-button'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -221,15 +222,10 @@ export function StepNotice({
   )
 }
 
-export function RetryButton({ onClick }: { onClick: () => void }) {
+export function RetryButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (
-    <Button
-      type="button"
-      variant="secondary"
-      className="h-11 lg:pointer-fine:h-9"
-      onClick={onClick}
-    >
+    <BusyButton variant="secondary" busy={busy} onClick={onClick}>
       <Trans>Спробувати ще</Trans>
-    </Button>
+    </BusyButton>
   )
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { customVariableSchema } from '@crm/shared'
 import type { CustomVariable } from '@crm/shared'
@@ -18,6 +18,54 @@ import { translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 
 const KEY_REGEX = /^[a-zA-Z][a-zA-Z0-9_]{0,49}$/
+
+// Stryker disable next-line StringLiteral: a size, which only a browser can measure
+const ACTION = 'h-11 lg:pointer-fine:h-9'
+
+/** A refusal takes the place of the hint, or stands under the field, and the field names it. */
+function Field({
+  id,
+  label,
+  hint,
+  error,
+  children,
+}: {
+  id: string
+  label: string
+  hint?: string
+  error: string | undefined
+  children: (field: ComponentProps<typeof Input>) => ReactNode
+}) {
+  const note = error ?? hint
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id} className="text-[13px] font-normal text-muted-foreground">
+        {label}
+      </Label>
+      {children({
+        id,
+        className: ACTION,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': note ? `${id}-note` : undefined,
+      })}
+      {note ? (
+        <p
+          key={error}
+          id={`${id}-note`}
+          role={error ? 'alert' : undefined}
+          className={cn(
+            // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+            'text-[13px] leading-[18px]',
+            // Stryker disable next-line StringLiteral: a colour; `role` below the same condition carries the state
+            error ? 'text-destructive' : 'text-muted-foreground',
+          )}
+        >
+          {note}
+        </p>
+      ) : null}
+    </div>
+  )
+}
 
 interface AddCustomVariableDialogProps {
   open: boolean
@@ -72,7 +120,7 @@ export function AddCustomVariableDialog({
     let valid = true
 
     if (!KEY_REGEX.test(key.trim())) {
-      setKeyError(t`Латинські літери, цифри та «_», перша — літера, макс. 50 символів`)
+      setKeyError(keyRule)
       valid = false
     } else if (systemKeys.has(key.trim())) {
       setKeyError(t`Ключ зарезервовано системою`)
@@ -112,105 +160,83 @@ export function AddCustomVariableDialog({
     handleOpenChange(false)
   }
 
-  const keyTrimmed = key.trim()
-  const previewToken = keyTrimmed && KEY_REGEX.test(keyTrimmed) ? `{{${keyTrimmed}}}` : null
+  const keyRule = t`Латинські літери, цифри та «_». Перша має бути літера, не більше 50 символів`
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-sm" data-testid="add-custom-variable-dialog">
+      <DialogContent className="sm:max-w-[460px]" data-testid="add-custom-variable-dialog">
         <DialogHeader>
           <DialogTitle>
             <Trans>Нова змінна</Trans>
           </DialogTitle>
           <DialogDescription>
             <Trans>
-              Додайте кастомну змінну. Її значення адміністратор заповнить у профілі співробітника,
-              на вкладці «Контракт».
+              Додайте власну змінну. Її значення адміністратор заповнить у профілі співробітника, на
+              вкладці «Контракт».
             </Trans>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 py-2">
-          {/* Key */}
-          <div className="grid gap-1.5">
-            <Label htmlFor="cv-key">
-              <Trans>Ключ змінної (латиниця, camelCase)</Trans>
-              <span className="text-destructive ml-0.5">*</span>
-            </Label>
-            <Input
-              id="cv-key"
-              placeholder="contractCity"
-              value={key}
-              onChange={(e) => handleKeyChange(e.target.value)}
-              data-testid="cv-key-input"
-              autoCapitalize="off"
-              autoCorrect="off"
-              className={cn(keyError && 'border-destructive focus-visible:ring-destructive/30')}
-              autoComplete="off"
-            />
-            {keyError && <p className="text-[11px] text-destructive">{keyError}</p>}
-          </div>
-
-          {/* Label */}
-          <div className="grid gap-1.5">
-            <Label htmlFor="cv-label">
-              <Trans>Назва для форми</Trans>
-              <span className="text-destructive ml-0.5">*</span>
-            </Label>
-            <Input
-              id="cv-label"
-              // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
-              placeholder={t`Місто підписання`}
-              value={label}
-              onChange={(e) => handleLabelChange(e.target.value)}
-              data-testid="cv-label-input"
-              className={cn(labelError && 'border-destructive focus-visible:ring-destructive/30')}
-            />
-            {labelError && <p className="text-[11px] text-destructive">{labelError}</p>}
-          </div>
-
-          {/* Default value */}
-          <div className="grid gap-1.5">
-            <Label htmlFor="cv-default">
-              <Trans>Значення за замовчуванням (необов’язково)</Trans>
-            </Label>
-            <Input
-              id="cv-default"
-              // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
-              placeholder={t`Київ`}
-              value={defaultValue}
-              onChange={(e) => {
-                setDefaultValue(e.target.value)
-                setDefaultError(undefined)
-              }}
-              data-testid="cv-default-input"
-              className={cn(defaultError && 'border-destructive focus-visible:ring-destructive/30')}
-            />
-            {defaultError && <p className="text-[11px] text-destructive">{defaultError}</p>}
-          </div>
-
-          {/* Token preview */}
-          {previewToken && (
-            <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2">
-              <span className="text-xs text-muted-foreground">
-                <Trans>Підсумковий токен:</Trans>
-              </span>
-              <code className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-xs text-amber-700 dark:text-amber-300">
-                {previewToken}
-              </code>
-            </div>
-          )}
+        <div className="grid gap-4">
+          <Field id="cv-key" label={t`Ключ`} hint={keyRule} error={keyError}>
+            {(field) => (
+              <Input
+                {...field}
+                aria-required
+                placeholder="contractCity"
+                value={key}
+                onChange={(e) => handleKeyChange(e.target.value)}
+                data-testid="cv-key-input"
+                autoCapitalize="off"
+                autoCorrect="off"
+                autoComplete="off"
+              />
+            )}
+          </Field>
+          <Field id="cv-label" label={t`Назва`} error={labelError}>
+            {(field) => (
+              <Input
+                {...field}
+                aria-required
+                // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
+                placeholder={t`Місто підписання`}
+                value={label}
+                onChange={(e) => handleLabelChange(e.target.value)}
+                data-testid="cv-label-input"
+              />
+            )}
+          </Field>
+          <Field
+            id="cv-default"
+            label={t`Значення за замовчуванням (необов’язково)`}
+            error={defaultError}
+          >
+            {(field) => (
+              <Input
+                {...field}
+                // Stryker disable next-line StringLiteral: placeholder text only, no test reads an <input>'s placeholder attribute for this field — genuinely unobservable by the unit suite.
+                placeholder={t`Київ`}
+                value={defaultValue}
+                onChange={(e) => {
+                  setDefaultValue(e.target.value)
+                  setDefaultError(undefined)
+                }}
+                data-testid="cv-default-input"
+              />
+            )}
+          </Field>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="grid grid-cols-2 gap-2 sm:space-x-0">
           <Button
-            variant="outline"
+            variant="secondary"
+            className={ACTION}
             onClick={() => handleOpenChange(false)}
             data-testid="cv-cancel-button"
           >
             <Trans>Скасувати</Trans>
           </Button>
-          <Button onClick={handleSubmit} data-testid="cv-add-button">
+          <Button className={ACTION} onClick={handleSubmit} data-testid="cv-add-button">
             <Trans>Додати</Trans>
           </Button>
         </DialogFooter>
@@ -237,25 +263,26 @@ export function DeleteCustomVariableDialog({
 }: DeleteCustomVariableDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm" data-testid="delete-custom-variable-dialog">
+      <DialogContent className="sm:max-w-[460px]" data-testid="delete-custom-variable-dialog">
         <DialogHeader>
           <DialogTitle>
             <Trans>Видалити змінну?</Trans>
           </DialogTitle>
           <DialogDescription>
             <Trans>
-              Змінна{' '}
-              <code className="rounded bg-amber-500/15 px-1 font-mono text-xs text-amber-700 dark:text-amber-300">
+              Змінну{' '}
+              <code className="font-mono text-[13px] text-primary [overflow-wrap:anywhere]">
                 {`{{${variableKey}}}`}
               </code>{' '}
-              буде видалена зі списку кастомних. Токен лишиться в тексті як нерозпізнаний — видаліть
-              його вручну з редактора.
+              буде видалено зі списку власних. У тексті вона лишиться нерозпізнаною. Видаліть її з
+              тексту вручну.
             </Trans>
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter>
+        <DialogFooter className="grid grid-cols-2 gap-2 sm:space-x-0">
           <Button
-            variant="outline"
+            variant="secondary"
+            className={ACTION}
             onClick={() => onOpenChange(false)}
             data-testid="delete-cv-cancel-button"
           >
@@ -263,6 +290,7 @@ export function DeleteCustomVariableDialog({
           </Button>
           <Button
             variant="destructive"
+            className={ACTION}
             onClick={() => {
               onConfirm()
               onOpenChange(false)

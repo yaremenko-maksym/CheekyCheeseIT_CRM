@@ -147,7 +147,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
     expect(rowOf(body, 'Категорія')).toHaveTextContent('Резюме')
     expect(rowOf(body, 'Власник')).toHaveTextContent('Олексій Коваленко')
     expect(rowOf(body, 'Додав')).toHaveTextContent('Олексій Коваленко')
-    expect(rowOf(body, 'Дата')!.textContent).toBe(`17.01.${year}`)
+    expect(rowOf(body, 'Дата')!.textContent).toMatch(new RegExp(`^17 січ. ${year} р., \\d\\d:00$`))
     expect(rowOf(body, 'Розмір')).toHaveTextContent('2,0')
     await waitFor(() => expect(rowOf(body, 'Проєкт')).toHaveTextContent('Платформа курсів'))
     expect(within(body).getByRole('link', { name: 'Платформа курсів' })).toHaveAttribute(
@@ -162,7 +162,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
     expect(seen.search.openDocId).toBeUndefined()
   })
 
-  it('reads a PDF once: the preview, «Скачати» and «Відкрити» share it', async () => {
+  it('reads a PDF once: the preview, «Завантажити» and «Відкрити» share it', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderPage(DocumentsPage, 'ADMIN')
     await openRow('Резюме.pdf')
@@ -179,7 +179,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
 })
 
 describe('preview', () => {
-  it('draws an image from its view link and asks for the file only on «Скачати»', async () => {
+  it('draws an image from its view link and asks for the file only on «Завантажити»', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await openRow('Паспорт.jpg')
     const image = await screen.findByRole('img', { name: 'Попередній перегляд: Паспорт.jpg' })
@@ -280,11 +280,72 @@ describe('preview', () => {
     expect(rowOf(await panel(), 'Додав')).toHaveTextContent('Видалений користувач')
   })
 
-  it('opens an invoice without a transaction as an ordinary file', async () => {
-    server.get['/documents'] = () => [doc(CV, 'INVOICE', 'Рахунок.pdf')]
+  it.each([
+    ['INVOICE', 'Видалити не можна: рахунок видаляється разом із транзакцією'],
+    ['RECEIPT', 'Видалити не можна: чек видаляється разом із транзакцією'],
+    ['CONTRACT', null],
+  ] as const)(
+    '%s without a transaction opens as a file; says why it stays',
+    async (category, why) => {
+      server.get['/documents'] = () => [doc(CV, category, 'Рахунок.pdf')]
+      renderPage(DocumentsPage, 'ADMIN')
+      await openRow('Рахунок.pdf')
+      const body = await panel()
+      expect(
+        within(body)
+          .queryAllByText(/^Видалити не можна/)
+          .map((el) => el.textContent),
+      ).toEqual(why ? [why] : [])
+    },
+  )
+
+  it.each([
+    ['SENIOR', false],
+    ['DROP', false],
+    ['ADMIN', true],
+  ] as const)(
+    '%s reads who added it, as a link only when it leads somewhere',
+    async (role, link) => {
+      renderPage(DocumentsPage, role)
+      await openRow('Паспорт.jpg')
+      const added = rowOf(await panel(), 'Додав')!
+      expect(added).toHaveTextContent('Віктор Кравець')
+      expect(within(added).queryAllByRole('link')).toHaveLength(link ? 1 : 0)
+    },
+  )
+
+  it('an image that does not draw is a failure with another try', async () => {
     renderPage(DocumentsPage, 'ADMIN')
-    await openRow('Рахунок.pdf')
-    expect(await panel()).toBeInTheDocument()
+    await openRow('Паспорт.jpg')
+    fireEvent.error(await screen.findByRole('img', { name: 'Попередній перегляд: Паспорт.jpg' }))
+    const failure = screen.getByTestId('document-preview-failed')
+    expect(failure).toHaveTextContent('Не вдалося завантажити файл')
+    fireEvent.click(within(failure).getByRole('button', { name: 'Повторити' }))
+    expect(
+      await screen.findByRole('img', { name: 'Попередній перегляд: Паспорт.jpg' }),
+    ).toBeInTheDocument()
+    // The link itself may be what failed.
+    expect(requests(`/documents/${SCAN}/preview`)).toHaveLength(2)
+  })
+
+  it.each([
+    ['Паспорт.jpg', `/documents/${SCAN}/preview`, 'document-preview-url'],
+    ['Резюме.pdf', `/documents/${CV}/download`, 'document-url'],
+  ])('%s stays on the screen when its link cannot be read again', async (name, path) => {
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    await openRow(name)
+    await waitFor(() => expect(requests(path)).toHaveLength(1))
+    await waitFor(() => expect(screen.getByTestId('document-detail-download')).toBeEnabled())
+    server.get[path] = () => {
+      throw new Error('500')
+    }
+    const links = {
+      predicate: (q: { queryKey: readonly unknown[] }) =>
+        q.queryKey.length > 1 && JSON.stringify(q.queryKey).includes(path.split('/')[2]!),
+    }
+    await act(() => client.refetchQueries(links))
+    expect(requests(path).length).toBeGreaterThan(1)
+    expect(screen.queryByTestId('document-preview-failed')).toBeNull()
   })
 
   it('leaves the owner out when nobody can name them', async () => {
@@ -700,7 +761,7 @@ describe('row menu', () => {
 
   it('downloads a stored file by its link', async () => {
     renderPage(DocumentsPage, 'ADMIN')
-    await menu('Резюме.pdf', 'Скачати')
+    await menu('Резюме.pdf', 'Завантажити')
     await waitFor(() =>
       expect(openWindow).toHaveBeenCalledWith(
         'https://s3.test/cv',
@@ -713,7 +774,7 @@ describe('row menu', () => {
   it('downloads a virtual contract as a file', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderPage(DocumentsPage, 'ADMIN')
-    await menu('Трудовий договір 7', 'Скачати')
+    await menu('Трудовий договір 7', 'Завантажити')
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const link = click.mock.contexts[0] as HTMLAnchorElement
     expect([link.href, link.download]).toEqual(['blob:test/1', 'Трудовий договір 7'])
@@ -725,9 +786,9 @@ describe('row menu', () => {
       throw new Error('')
     }
     renderPage(DocumentsPage, 'ADMIN')
-    await menu('Резюме.pdf', 'Скачати')
+    await menu('Резюме.pdf', 'Завантажити')
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося скачати файл. Спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося завантажити файл. Спробуйте ще раз'),
     )
     expect(openWindow).not.toHaveBeenCalled()
   })
@@ -752,6 +813,14 @@ describe('delete', () => {
     expect(api.delete).toHaveBeenCalledWith(`/documents/${CV}`)
     const note = await screen.findByTestId('undo-toast')
     expect(note).toHaveTextContent('Документ видалено')
+    // All tabs share the session: the undo belongs to the account that deleted.
+    for (const now of [{ id: 'someone-else' }, null]) {
+      client.setQueryData(['auth', 'me'], now)
+      fireEvent.click(within(note).getByRole('button', { name: 'Undo' }))
+      await act(async () => {})
+      expect(api.post).not.toHaveBeenCalled()
+    }
+    client.setQueryData(['auth', 'me'], { id: 'viewer' })
     expect(toast.success).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Резюме.pdf' })).toBeNull())
     await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
@@ -880,6 +949,25 @@ describe('archive', () => {
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/documents/${SCAN}/hard`))
   })
 
+  it.each(['image/jpeg', 'application/pdf'])(
+    'does not ask for a file (%s) the API holds back',
+    async (mimeType) => {
+      const [first] = server.get['/documents']!() as Array<ReturnType<typeof doc>>
+      server.get['/documents'] = () => [{ ...first!, mimeType, category: 'INVOICE' }]
+      renderPage(DocumentsPage, 'ADMIN')
+      await openArchive()
+      await openRow('Скан.jpg')
+      expect(screen.getByTestId('document-detail-preview')).toHaveTextContent(
+        /^Файл в архіві. Відновіть документ, щоб переглянути його.$/,
+      )
+      expect(screen.queryByRole('button', { name: 'Відкрити' })).toBeNull()
+      expect(screen.queryByText(/^Видалити не можна/)).toBeNull()
+      await act(async () => {})
+      expect(requests(`/documents/${SCAN}/preview`)).toHaveLength(0)
+      expect(requests(`/documents/${SCAN}/download`)).toHaveLength(0)
+    },
+  )
+
   it('offers both in the preview, and no download', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await openArchive()
@@ -934,7 +1022,9 @@ describe('one action at a time per document', () => {
     await user.click(screen.getByRole('button', { name: 'Дії: Резюме.pdf' }))
     const item = await screen.findByRole('menuitem', { name: 'Видалити' })
     expect(item).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByRole('menuitem', { name: 'Скачати' })).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByRole('menuitem', { name: 'Завантажити' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
 

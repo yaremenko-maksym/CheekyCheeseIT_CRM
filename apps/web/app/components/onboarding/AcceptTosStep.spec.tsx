@@ -38,7 +38,10 @@ beforeEach(async () => {
   resetServer()
   vi.clearAllMocks()
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('the terms on the screen', () => {
   it('shows the version and its text, and asks for the consent', async () => {
@@ -48,7 +51,7 @@ describe('the terms on the screen', () => {
     expect(text).toHaveTextContent('Text of version 3.')
     expect(text).toHaveAttribute('tabindex', '0')
     expect(byId('onboarding-title')).toHaveTextContent('Умови використання')
-    expect(byId('accept-tos-form')).toHaveTextContent('Прочитайте умови до кінця, щоб продовжити.')
+    expect(byId('accept-tos-form')).toHaveTextContent('Прочитайте умови, перш ніж приймати їх.')
     expect(byId('accept-tos-checkbox-label')).toHaveTextContent(/^Приймаю Умови використання$/)
     expect(screen.queryAllByRole('alert')).toEqual([])
     expect(container.textContent).not.toMatch(FORBIDDEN)
@@ -67,7 +70,9 @@ describe('the terms on the screen', () => {
     server.terms = () => later().promise
     open()
     expect(byId('onboarding-title')).toHaveTextContent('Умови використання')
-    expect(await screen.findByTestId('tos-step-loading')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Завантаження' })).toBe(
+      screen.getByTestId('tos-step-loading'),
+    )
     expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
   })
 
@@ -85,6 +90,24 @@ describe('the terms on the screen', () => {
     server.terms = () => terms(3)
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
     expect(await screen.findByTestId('accept-tos-button')).toBeInTheDocument()
+  })
+
+  it('another try keeps the failure and the focus; the terms then start at their title', async () => {
+    server.terms = () => Promise.reject(NO_ANSWER)
+    open()
+    const retry = await screen.findByRole('button', { name: 'Спробувати ще' })
+    const answer = later<unknown>()
+    server.terms = () => answer.promise
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(byId('tos-step-failed')).toBeInTheDocument()
+    expect(retry).toHaveFocus()
+    fireEvent.click(retry)
+    expect(asked('/tos/current')).toBe(2)
+    await act(async () => answer.resolve(terms(3)))
+    expect(await screen.findByTestId('accept-tos-button')).toBeInTheDocument()
+    await waitFor(() => expect(byId('onboarding-title')).toHaveFocus())
   })
 
   it.each([null, ''])('there are no terms to accept: %j', async (nothing) => {
@@ -305,8 +328,32 @@ describe('an acceptance without an answer', () => {
     expect(byId('step-unknown')).toBeInTheDocument()
     expect(screen.queryByTestId('tos-changed-alert')).not.toBeInTheDocument()
     server.status = () => status()
+    // What has the focus at the moment the notice is on the page, before anything runs after it.
+    let atOnce: boolean | undefined
+    const seen = new MutationObserver(() => {
+      atOnce ??= screen.queryByTestId('tos-changed-alert')?.matches(':focus')
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
     click('check-step-button')
     expect(await screen.findByTestId('tos-changed-alert')).toHaveFocus()
+    seen.disconnect()
+    expect(atOnce).toBe(true)
+  })
+
+  it('a check that hears nothing about the account ends, and can be tried again', async () => {
+    server.write = () => Promise.reject(NO_ANSWER)
+    server.status = () => Promise.reject(NO_ANSWER)
+    open()
+    await accept()
+    await screen.findByTestId('step-unknown')
+    server.me = () => later().promise
+    vi.useFakeTimers()
+    click('check-step-button')
+    await act(() => vi.advanceTimersByTimeAsync(7_900))
+    expect(byId('check-step-button')).toHaveAttribute('aria-busy', 'true')
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    expect(byId('check-step-button')).not.toHaveAttribute('aria-busy')
+    expect(byId('step-unknown')).toBeInTheDocument()
   })
 
   it('the status does not answer: only a check goes on', async () => {

@@ -44,6 +44,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'DOCUMENT_RESTORE_ADMIN_ONLY',
   'DOCUMENT_HARD_DELETE_ADMIN_ONLY',
   'DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE',
+  'DOCUMENT_OWNED_BY_TRANSACTION',
+  'DOCUMENT_DELETE_STORAGE_FAILED',
   'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN',
   'DOCUMENT_UPLOAD_SELF_ONLY',
   'DOCUMENT_UPLOAD_RECEIPT_SELF_ONLY',
@@ -138,6 +140,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   DOCUMENT_RESTORE_ADMIN_ONLY: [],
   DOCUMENT_HARD_DELETE_ADMIN_ONLY: [],
   DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE: [],
+  DOCUMENT_OWNED_BY_TRANSACTION: [],
+  DOCUMENT_DELETE_STORAGE_FAILED: [],
   DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN: ['category'],
   DOCUMENT_UPLOAD_SELF_ONLY: [],
   DOCUMENT_UPLOAD_RECEIPT_SELF_ONLY: [],
@@ -257,6 +261,15 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE: /* i18n */ {
     id: 'api-error.DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE',
     message: 'Спершу перенесіть документ в архів, а потім видаліть остаточно',
+  },
+  DOCUMENT_OWNED_BY_TRANSACTION: /* i18n */ {
+    id: 'api-error.DOCUMENT_OWNED_BY_TRANSACTION',
+    message: 'Цей документ належить до транзакції, тому видалити його не можна',
+  },
+  DOCUMENT_DELETE_STORAGE_FAILED: /* i18n */ {
+    id: 'api-error.DOCUMENT_DELETE_STORAGE_FAILED',
+    message:
+      'Сховище файлів не відповідає, тому документ не видалено. Спробуйте ще раз за хвилину.',
   },
   DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN: /* i18n */ {
     id: 'api-error.DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN',
@@ -543,7 +556,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   INTERVIEW_PROJECT_ALREADY_EXISTS: /* i18n */ {
     id: 'api-error.INTERVIEW_PROJECT_ALREADY_EXISTS',
-    message: 'Проєкт для цього кандидата вже існує. Перевірте його дані в проєкті.',
+    message: 'Для цієї співбесіди вже є проєкт. Введені дані не збережено, перевірте їх у проєкті.',
   },
   INTERVIEW_HR_SUMMARY_FORBIDDEN: /* i18n */ {
     id: 'api-error.INTERVIEW_HR_SUMMARY_FORBIDDEN',
@@ -581,6 +594,9 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   DOCUMENT_HARD_DELETE_ADMIN_ONLY: 'Only an administrator can permanently delete a document',
   DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE:
     'Archive the document first, then delete it permanently',
+  DOCUMENT_OWNED_BY_TRANSACTION: "This document belongs to a transaction, so it can't be deleted",
+  DOCUMENT_DELETE_STORAGE_FAILED:
+    'File storage is not responding, so the document was not deleted. Try again in a minute.',
   DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN:
     "You can't upload {category, select, RESUME {resumes} SCAN {scans} RECEIPT {receipts} LOGO {logos} other {documents of this type}}",
   DOCUMENT_UPLOAD_SELF_ONLY: 'You can only upload your own documents',
@@ -667,7 +683,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   INTERVIEW_JUNIOR_FORBIDDEN: "Juniors can't access interviews",
   INTERVIEW_NOT_FOUND: 'Interview not found. Refresh the page.',
   INTERVIEW_PROJECT_ALREADY_EXISTS:
-    'A project for this candidate already exists. Check its values in the project.',
+    'This interview already has a project. Your values were not saved, so check them in the project.',
   INTERVIEW_HR_SUMMARY_FORBIDDEN: 'Only HR and administrators can see the HR summary',
   INTERVIEW_DROP_FORBIDDEN: "Drops can't access interviews",
   INTERVIEW_SENIOR_ID_INVALID: "Couldn't recognize the selected senior — pick one from the list",

@@ -59,7 +59,8 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const showBack = pushed || (standalone && canGoBack)
   const goBack = () => {
     if (canGoBack) router.history.back()
-    else if (item) void router.navigate({ to: item.to })
+    // A pushed screen is one step under its list, which need not be the root of the section.
+    else if (item) void router.navigate({ to: pushed ? pathname.replace(/\/[^/]*$/, '') : item.to })
   }
 
   const back = showBack ? (

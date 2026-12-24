@@ -6,6 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { TosVersionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
@@ -70,10 +71,12 @@ function TosEditor() {
   const { query, current, content, dirty, conflict, unknown, pending, settled } = page
   const [open, setOpen] = useState<'preview' | 'publish' | null>(null)
   const leaving = useLeaveGuard(dirty || pending || unknown)
-  const { pending: loading, showSkeleton } = useRoutePending(query.isLoading)
+  const { pending: loading, showSkeleton } = useRoutePending(
+    query.isLoading && query.errorUpdateCount === 0,
+  )
   const close = () => setOpen(null)
   // An empty editor would offer to publish over terms that only failed to load.
-  const failed = query.isError && query.data === undefined
+  const failed = !loading && query.data === undefined
   const ready = !loading && !failed
 
   // While the publish is still marked as running the guard would ask about leaving.
@@ -174,7 +177,7 @@ function TosEditor() {
 
       {loading ? (
         showSkeleton ? (
-          <Skeleton
+          <LoadingSkeleton
             data-testid="tos-editor-loading"
             className="min-h-[340px] rounded-xl sm:flex-1"
           />
@@ -184,6 +187,7 @@ function TosEditor() {
       ) : failed ? (
         <LoadFailed
           title={<Trans>Не вдалося завантажити умови</Trans>}
+          busy={query.isFetching}
           onRetry={() => void query.refetch()}
         />
       ) : (

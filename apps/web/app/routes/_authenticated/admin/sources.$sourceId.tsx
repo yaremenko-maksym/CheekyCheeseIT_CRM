@@ -313,9 +313,10 @@ function DetailSkeleton() {
 function SourceDetailPage() {
   const { sourceId } = Route.useParams()
   const phone = useDeviceClass() === 'mobile'
-  const { data, isLoading, isError, refetch } = useJobSourceDetail(sourceId)
+  const { data, isLoading, isFetching, isError, errorUpdateCount, refetch } =
+    useJobSourceDetail(sourceId)
   const fmt = useDateTime()
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  const { pending, showSkeleton } = useRoutePending(isLoading && errorUpdateCount === 0)
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-detail">
@@ -347,6 +348,7 @@ function SourceDetailPage() {
           <LoadFailed
             title={<Trans>Не вдалося завантажити джерело.</Trans>}
             retry={<Trans>Повторити</Trans>}
+            busy={isFetching}
             onRetry={() => void refetch()}
           />
         </div>

@@ -9,6 +9,7 @@ import { InvoiceDetailDialog } from '@/components/invoices/invoice-detail-dialog
 import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { Button } from '@/components/ui/button'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useFocusHeir } from '@/hooks/use-focus-heir'
 import {
   documentsQueryKey,
   isDocumentWriting,
@@ -71,6 +72,8 @@ function seesOtherOwners(role: SessionUser['role']): boolean {
   return role !== 'JUNIOR' && role !== 'DROP'
 }
 
+const searchField = () => document.querySelector<HTMLElement>('[data-testid="documents-search"]')!
+
 /**
  * A row that goes away takes the focus with it: it falls to the page, or a closing dialog hands it
  * to the shell's content. Neither says where the person is, so the search field gets it.
@@ -78,7 +81,7 @@ function seesOtherOwners(role: SessionUser['role']): boolean {
 function rescueFocus(): void {
   const at = document.activeElement!
   if (at !== document.body && at.id !== SHELL_CONTENT_ID) return
-  document.querySelector<HTMLElement>('[data-testid="documents-search"]')!.focus()
+  searchField().focus()
 }
 
 /** Virtual contracts have an id that is not a UUID, and the search schema refuses it. */
@@ -271,6 +274,9 @@ export function DocumentsPage({
           undoToast({
             message: DELETED,
             undo: async () => {
+              // All tabs share the session: by now it may be another account, or none.
+              const now = client.getQueryData<SessionUser | null>(['auth', 'me'])
+              if (now !== undefined && now?.id !== viewer.id) return
               if (!isDocumentWriting(client, id)) await restore.mutateAsync(id)
             },
           })
@@ -374,7 +380,7 @@ export function DocumentsPage({
 
   const notice =
     list.data && !online ? (
-      <Notice testId="documents-offline">
+      <Notice key="offline" testId="documents-offline">
         <WifiOff aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
         <Trans>
           Немає з’єднання. Показано останні завантажені документи. Додати чи видалити файл зараз не
@@ -382,7 +388,7 @@ export function DocumentsPage({
         </Trans>
       </Notice>
     ) : list.data && list.isError ? (
-      <Notice alert testId="documents-stale">
+      <Notice key="stale" alert testId="documents-stale">
         <span className="flex-1">
           <Trans>Не вдалося оновити. Показано документи, завантажені раніше.</Trans>
         </span>
@@ -465,8 +471,8 @@ export function DocumentsPage({
           <h1 className="sr-only">
             <Trans>Документи</Trans>
           </h1>
-          {notice}
           {toolbar}
+          {notice}
           <div
             ref={scroller}
             data-testid="documents-scroller"
@@ -501,8 +507,8 @@ export function DocumentsPage({
             >
               <Trans>Документи</Trans>
             </h1>
-            {notice ? <div className="px-4 pt-2">{notice}</div> : null}
             {toolbar}
+            {notice ? <div className="px-4 pb-2">{notice}</div> : null}
             {body}
           </div>
         </div>
@@ -573,8 +579,10 @@ function Notice({
   testId: string
   children: React.ReactNode
 }) {
+  const box = useFocusHeir(searchField)
   return (
     <div
+      ref={box}
       role={alert ? 'alert' : 'status'}
       data-testid={testId}
       className="flex items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[13px] leading-5"

@@ -198,6 +198,7 @@ describe('the strip, from 640 px', () => {
   it('a link opens its section and moves the focus to its heading', async () => {
     const { router, user } = await open('/admin/contracts', 1024)
     const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    screen.getByTestId('admin-content').scrollTop = 300
 
     await user.click(screen.getByTestId('admin-templates-tab-login-as'))
     expect(await screen.findByText('/login-as')).toBeInTheDocument()
@@ -207,6 +208,8 @@ describe('the strip, from 640 px', () => {
     const heading = await screen.findByRole('heading', { level: 2, name: 'Увійти як' })
     await waitFor(() => expect(heading).toHaveFocus())
     expect(heading).toHaveAttribute('tabindex', '-1')
+    // One box scrolls every section; the next one starts at its top.
+    expect(screen.getByTestId('admin-content').scrollTop).toBe(0)
     // The page must not jump to the heading.
     expect(focus.mock.contexts.at(-1)).toBe(heading)
     expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })

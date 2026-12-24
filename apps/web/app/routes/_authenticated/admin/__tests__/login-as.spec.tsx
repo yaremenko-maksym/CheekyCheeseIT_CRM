@@ -211,6 +211,19 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     expect(vi.mocked(api.get).mock.calls).toEqual([['/users'], ['/users']])
   })
 
+  it('another try keeps the failure on the screen, its button busy and focused', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('network down'))
+    renderPage()
+    const failure = await screen.findByRole('alert')
+    const retry = within(failure).getByRole('button', { name: 'Повторити' })
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    expect(failure).toBeInTheDocument()
+  })
+
   it('a refresh that fails leaves the list that was read before', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
     const qc = newClient()

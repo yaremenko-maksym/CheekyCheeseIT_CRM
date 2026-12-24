@@ -1,13 +1,24 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Download, ExternalLink, FileText, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  Archive,
+  Download,
+  ExternalLink,
+  FileText,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, type Document, type ProjectDetailDto, type SessionUser } from '@crm/shared'
 import { useContractBlob } from '@/components/documents/document-detail-dialog'
 import { getDocumentDisplayName } from '@/components/documents/document-display-name'
-import { CATEGORY_LABEL_MESSAGES } from '@/components/documents/document-labels'
+import {
+  CATEGORY_LABEL_MESSAGES,
+  DELETE_UNAVAILABLE_MESSAGES,
+} from '@/components/documents/document-labels'
 import { PdfPreview } from '@/components/documents/pdf-preview'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -38,7 +49,7 @@ interface PreviewFile {
   url: string | null
   /** When a signed link stops working; absent for bytes that are already here. */
   expiresAt: string | undefined
-  /** The bytes are already here, so «Скачати» saves them without another request. */
+  /** The bytes are already here, so «Завантажити» saves them without another request. */
   local: boolean
   loading: boolean
   failed: boolean
@@ -63,7 +74,7 @@ function FileLoader({ doc, onFile }: { doc: Document; onFile: (file: PreviewFile
   const view = useDocumentPreviewUrl(doc.id, { enabled: !pdf })
   const blob = virtual ? contract : stored
   const url = pdf ? blob.blobUrl : (view.data?.url ?? null)
-  const failed = pdf ? blob.hasError : view.isError
+  const failed = pdf ? blob.hasError : view.isError && !view.data
   const expiresAt = view.data?.expiresAt
   useEffect(() => {
     onFile({ id: doc.id, url, expiresAt, local: pdf, loading: url === null && !failed, failed })
@@ -134,6 +145,8 @@ export function DocumentPreview({
   const actions = getDocumentRowActions(doc, viewer)
   const file = loaded?.id === doc.id ? loaded : LOADING
   const busy = handlers.isBusy(doc)
+  // The API holds the file of an archived document back.
+  const archived = doc.deletedAt !== null
   // The failure stays on the screen while another try runs, so nothing jumps under the finger.
   const retrying = retry.id === doc.id && file.loading
   const readAgain = () => {
@@ -180,7 +193,7 @@ export function DocumentPreview({
             }
           >
             <Download aria-hidden className="mr-2 h-4 w-4" />
-            <Trans>Скачати</Trans>
+            <Trans>Завантажити</Trans>
           </Button>
         ) : (
           <Button
@@ -195,7 +208,7 @@ export function DocumentPreview({
             <Trans>Відновити</Trans>
           </Button>
         )}
-        {file.local && file.url ? (
+        {archived ? null : file.local && file.url ? (
           <Button asChild variant="secondary" className={ACTION}>
             <a href={file.url} target="_blank" rel="noopener noreferrer">
               <ExternalLink aria-hidden className="mr-2 h-4 w-4" />
@@ -235,7 +248,9 @@ export function DocumentPreview({
 
   return (
     <DocumentsPanel open={open} onClose={onClose} title={mobile ? category : name} footer={footer}>
-      {open ? <FileLoader key={`${doc.id} ${retry.attempt}`} doc={doc} onFile={setLoaded} /> : null}
+      {open && !archived ? (
+        <FileLoader key={`${doc.id} ${retry.attempt}`} doc={doc} onFile={setLoaded} />
+      ) : null}
       <OnGone run={onGone} />
       <div data-testid="document-detail" className="flex flex-col gap-3">
         {mobile ? (
@@ -245,14 +260,19 @@ export function DocumentPreview({
           data-testid="document-detail-preview"
           className="h-[200px] w-full shrink-0 overflow-hidden rounded-xl border border-border bg-muted min-[360px]:h-[260px] sm:h-[300px]"
         >
-          {file.failed || retrying ? (
+          {archived ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-balance text-muted-foreground">
+              <Archive aria-hidden className="h-8 w-8" />
+              <Trans>Файл в архіві. Відновіть документ, щоб переглянути його.</Trans>
+            </div>
+          ) : file.failed || retrying ? (
             <div
               role="alert"
               data-testid="document-preview-failed"
               className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-muted-foreground"
             >
               <AlertTriangle aria-hidden className="h-8 w-8 text-destructive" />
-              <Trans>Не вдалося завантажити файл</Trans>
+              <Trans context="the file of a preview">Не вдалося завантажити файл</Trans>
               <Button
                 type="button"
                 variant="secondary"
@@ -276,6 +296,7 @@ export function DocumentPreview({
               alt={t`Попередній перегляд: ${name}`}
               // A readable response, so the service worker sees `no-store` and keeps no copy of it.
               crossOrigin="anonymous"
+              onError={() => setLoaded({ ...file, url: null, failed: true })}
               className="h-full w-full object-contain"
             />
           ) : file.loading ? (
@@ -300,12 +321,7 @@ export function DocumentPreview({
               {doc.uploadedByDisplayName ?? t`Видалений користувач`}
             </ProfileNameLink>
           </Fact>
-          <Fact label={t`Дата`}>
-            {
-              // Stryker disable next-line StringLiteral: without a known style the same full date is printed, and the types refuse it
-              formatDate(doc.createdAt, locale, 'shortYYYY')
-            }
-          </Fact>
+          <Fact label={t`Дата`}>{formatDate(doc.createdAt, locale, 'dateTimeWithYear')}</Fact>
           <Fact label={t`Розмір`}>
             {doc.sizeBytes > 0 ? formatBytes(doc.sizeBytes, locale) : null}
           </Fact>
@@ -327,6 +343,11 @@ export function DocumentPreview({
             }
           </Fact>
         </Facts>
+        {!archived && (doc.category === 'RECEIPT' || doc.category === 'INVOICE') ? (
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            {i18n._(DELETE_UNAVAILABLE_MESSAGES[doc.category])}
+          </p>
+        ) : null}
       </div>
     </DocumentsPanel>
   )

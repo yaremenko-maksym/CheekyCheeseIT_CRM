@@ -63,6 +63,7 @@ function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const invalidate = vi.spyOn(qc, 'invalidateQueries')
   render(
     <QueryClientProvider client={qc}>
       <CreateProjectFromHiredDialog
@@ -75,7 +76,7 @@ function renderDialog(onClose = vi.fn(), onHire = hiredWith('project-1')) {
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
-  return { onClose, onHire }
+  return { onClose, onHire, invalidate }
 }
 
 function pickerOf(name: string): HTMLElement {
@@ -114,7 +115,7 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
   })
 
   it('attaches every picked HR and junior to the project the hire created', async () => {
-    renderDialog()
+    const { invalidate } = renderDialog()
     await screen.findByRole('option', { name: 'Olena HR' })
     fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
     fireEvent.change(pickerOf('Ivan Junior'), { target: { value: 'jun-1' } })
@@ -125,6 +126,8 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
       expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'jun-1' }),
     )
     expect(api.post).toHaveBeenCalledWith('/projects/project-1/members', { userId: 'hr-1' })
+    // the projects list shows the new project and its team
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] }))
   })
 
   it('hires once with the typed rate, as a number, and never posts /projects itself', async () => {
@@ -168,6 +171,87 @@ describe('CreateProjectFromHiredDialog — team pickers', () => {
     expect(screen.getByTestId('dialog-close')).toBeEnabled()
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+// CR-L-4: the hire is done before the members are in; a second Save in that window would send a
+// second hire move (409). Pending lasts until the members are added and the dialog closes.
+describe('CreateProjectFromHiredDialog — one hire per Save', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.post).mockClear()
+    vi.mocked(toast.error).mockClear()
+  })
+
+  // Found by role, not by its label, so a Save that came back enabled is still pressed.
+  const saveButton = () => screen.getByRole('button', { name: /Створити проєкт|Створення…/ })
+  const memberPosts = () =>
+    vi.mocked(api.post).mock.calls.filter(([url]) => url === '/projects/project-1/members')
+
+  it('a second Save while members are being added sends nothing', async () => {
+    const onClose = vi.fn()
+    const onHire = hiredWith('project-1')
+    renderDialog(onClose, onHire)
+    await screen.findByRole('option', { name: 'Olena HR' })
+    fireEvent.change(pickerOf('Olena HR'), { target: { value: 'hr-1' } })
+    let releaseMember: () => void = () => undefined
+    vi.mocked(api.post).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseMember = () => resolve({ data: {} })
+        }),
+    )
+
+    submit()
+    await waitFor(() => expect(memberPosts()).toHaveLength(1))
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(saveButton()).toBeDisabled())
+    expect(saveButton()).toHaveTextContent('Створення…')
+    expect(onHire).toHaveBeenCalledTimes(1)
+    expect(memberPosts()).toHaveLength(1)
+    expect(onClose).not.toHaveBeenCalled()
+
+    releaseMember()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(onHire).toHaveBeenCalledTimes(1)
+    expect(memberPosts()).toHaveLength(1)
+  })
+
+  it('a double click on Save hires once', async () => {
+    const onClose = vi.fn()
+    const onHire = hiredWith('project-1')
+    renderDialog(onClose, onHire)
+    await screen.findByRole('option', { name: 'Olena HR' })
+
+    fireEvent.change(screen.getByPlaceholderText('5000'), { target: { value: '4200' } })
+    // Both clicks land before the pending render can disable the button.
+    fireEvent.click(saveButton())
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(onHire).toHaveBeenCalledTimes(1)
+  })
+
+  it('a Save answered null re-enables the form for a retry', async () => {
+    const onClose = vi.fn()
+    const onHire = vi
+      .fn<OnHire>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ createdProjectId: 'project-1' } as InterviewDto)
+    renderDialog(onClose, onHire)
+    await screen.findByRole('option', { name: 'Olena HR' })
+
+    submit()
+    await waitFor(() => expect(onHire).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    expect(saveButton()).toHaveTextContent('Створити проєкт')
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeEnabled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(onHire).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })
 
@@ -222,7 +306,7 @@ describe('CreateProjectFromHiredDialog — logo and refusals', () => {
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(toast.error).toHaveBeenCalledWith(
-      'Кандидата переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».',
+      'Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти».',
     )
     expect(api.post).not.toHaveBeenCalled()
   })

@@ -6,7 +6,7 @@ import { PAGE_SIZE, pageSlots } from '../documents-list'
 
 const BUTTON =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
-  'h-8 min-w-8 px-2 text-[13px] tabular-nums pointer-coarse:h-11 pointer-coarse:min-w-11'
+  'h-8 min-w-8 px-2 text-[13px] tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:min-w-11'
 
 /** Desktop pages of 50 (spec §4, 3a): the range, then the pages, right-aligned. */
 export function DocumentsPager({
@@ -23,6 +23,10 @@ export function DocumentsPager({
   const { t } = useLingui()
   const from = (page - 1) * PAGE_SIZE + 1
   const to = Math.min(page * PAGE_SIZE, totalItems)
+  // An arrow at its end stays focusable: `disabled` would drop the focus of the press that got here.
+  const go = (next: number) => {
+    if (next >= 1 && next <= pages) onPage(next)
+  }
   return (
     <div data-testid="documents-pager" className="flex items-center justify-end gap-1.5">
       <p role="status" className="mr-2 text-[13px] tabular-nums text-muted-foreground">
@@ -34,9 +38,9 @@ export function DocumentsPager({
         type="button"
         variant="secondary"
         className={BUTTON}
-        disabled={page === 1}
+        aria-disabled={page === 1 || undefined}
         aria-label={t`Попередня сторінка`}
-        onClick={() => onPage(page - 1)}
+        onClick={() => go(page - 1)}
       >
         <ChevronLeft aria-hidden className="h-4 w-4" />
       </Button>
@@ -63,9 +67,9 @@ export function DocumentsPager({
         type="button"
         variant="secondary"
         className={BUTTON}
-        disabled={page === pages}
+        aria-disabled={page === pages || undefined}
         aria-label={t`Наступна сторінка`}
-        onClick={() => onPage(page + 1)}
+        onClick={() => go(page + 1)}
       >
         <ChevronRight aria-hidden className="h-4 w-4" />
       </Button>

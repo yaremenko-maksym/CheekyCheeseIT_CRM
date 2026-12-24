@@ -161,10 +161,10 @@ function SkeletonRow() {
 }
 
 function SourcesHealthPage() {
-  const { data, isLoading, isError, refetch } = useJobSourceHealth()
+  const { data, isLoading, isFetching, isError, errorUpdateCount, refetch } = useJobSourceHealth()
   const fresh = useFreshness()
 
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  const { pending, showSkeleton } = useRoutePending(isLoading && errorUpdateCount === 0)
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-admin-list">
@@ -192,6 +192,7 @@ function SourcesHealthPage() {
           <LoadFailed
             title={<Trans>Не вдалося завантажити стан джерел.</Trans>}
             retry={<Trans>Повторити</Trans>}
+            busy={isFetching}
             onRetry={() => void refetch()}
           />
         </div>

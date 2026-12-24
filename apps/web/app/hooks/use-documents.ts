@@ -40,7 +40,7 @@ import type {
   PresignedDownload,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 
 // ---------------------------------------------------------------------------
 // Caching constants — exported for tests / docs assertions
@@ -334,7 +334,9 @@ function useWriteFailure(): (error: Error, refused: string) => void {
   const qc = useQueryClient()
   const { t } = useLingui()
   return (error, refused) => {
-    if (error instanceof Offline || !hasNoAnswer(error)) {
+    // This 503 does answer: the API kept the document because the file storage did not respond.
+    const kept = getApiErrorCode(error) === 'DOCUMENT_DELETE_STORAGE_FAILED'
+    if (error instanceof Offline || kept || !hasNoAnswer(error)) {
       toast.error(getApiErrorMessage(error, refused))
       return
     }

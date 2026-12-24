@@ -279,6 +279,19 @@ describe('/admin/sources: the rows of the new layout', () => {
     expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
   })
 
+  it('another try keeps the failure on the screen, its button busy and focused', async () => {
+    apiGetMock.mockRejectedValueOnce(new Error('boom'))
+    render(<SourcesHealthPage />)
+    const failure = await screen.findByTestId('job-source-admin-error')
+    const retry = within(failure).getByRole('button', { name: 'Повторити' })
+    apiGetMock.mockReturnValue(new Promise(() => {}))
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    expect(failure).toBeInTheDocument()
+  })
+
   it('loads the list again from the failure', async () => {
     apiGetMock.mockRejectedValueOnce(new Error('boom'))
     render(<SourcesHealthPage />)

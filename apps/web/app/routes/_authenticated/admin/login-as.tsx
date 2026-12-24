@@ -94,6 +94,8 @@ function LoginAsPageContent({ meId }: { meId: string }) {
   const {
     data: users,
     isLoading,
+    isFetching,
+    errorUpdateCount,
     refetch,
   } = useQuery({
     queryKey: ['login-as-users'],
@@ -129,7 +131,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
   })
   const impersonateMutation = useOneAtATime(impersonating)
 
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  const { pending, showSkeleton } = useRoutePending(isLoading && errorUpdateCount === 0)
   const failed = !users && !pending
   const filtered = (users ?? []).filter((u) => {
     if (!searchQuery.trim()) return true
@@ -185,6 +187,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
               title={<Trans>Не вдалося завантажити дані</Trans>}
               text={<Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>}
               retry={<Trans>Повторити</Trans>}
+              busy={isFetching}
               onRetry={() => void refetch()}
             />
           ) : filtered.length === 0 ? (

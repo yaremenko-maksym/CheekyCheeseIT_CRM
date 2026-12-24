@@ -12,7 +12,7 @@
  *   - Если iframe не загрузился за 3 секунды — показывает кнопку «Завантажити PDF» (ссылка с `download`).
  *   - hasError → показывает состояние ошибки.
  */
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { AlertTriangle, Download, ExternalLink, FileText, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,8 @@ export interface PdfPreviewProps {
   isLoading: boolean
   /** True if the fetch failed. */
   hasError: boolean
+  /** Said instead of the usual text, with `hasError`. */
+  errorText?: ReactNode
   /** Имя файла для download-атрибута кнопки «Завантажити PDF». */
   filename?: string
   /** Accessible label / title for the preview iframe (defaults to `Попередній перегляд: ${filename}`). */
@@ -45,6 +47,7 @@ export function PdfPreview({
   blobUrl,
   isLoading,
   hasError,
+  errorText,
   filename = 'document.pdf',
   label,
   className,
@@ -191,8 +194,10 @@ export function PdfPreview({
           data-testid={`${testId}-error`}
         >
           <AlertTriangle className="h-8 w-8 text-destructive/60" />
-          <p className="text-sm text-balance text-muted-foreground">
-            <Trans>Не вдалося завантажити PDF — спробуйте відкрити файл ще раз</Trans>
+          <p role="alert" className="text-sm text-balance text-muted-foreground">
+            {errorText ?? (
+              <Trans>Не вдалося завантажити PDF — спробуйте відкрити файл ще раз</Trans>
+            )}
           </p>
         </div>
       )}

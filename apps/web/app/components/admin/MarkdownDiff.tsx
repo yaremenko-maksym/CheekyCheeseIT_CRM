@@ -1,6 +1,8 @@
 import { Trans } from '@lingui/react/macro'
 import { diffText } from '@/lib/text-diff'
 
+const whole = (value: string, added: boolean) => ({ value, added, removed: !added })
+
 interface MarkdownDiffProps {
   oldText: string
   newText: string
@@ -29,7 +31,7 @@ export function MarkdownDiff({ oldText, newText }: MarkdownDiffProps) {
     )
   }
 
-  const parts = diffText(oldText, newText)
+  const parts = diffText(oldText, newText) ?? [whole(oldText, false), whole(newText, true)]
 
   if (!parts.some((part) => part.added || part.removed)) {
     return (

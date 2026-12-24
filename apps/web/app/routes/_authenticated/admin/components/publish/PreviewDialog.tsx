@@ -12,9 +12,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api } from '@/lib/axios'
+import { getAxiosStatus } from '@/lib/axios-utils'
 
-type Pdf = { url: string | null; failed: boolean }
-const LOADING: Pdf = { url: null, failed: false }
+type Pdf = { url: string | null; failed: 'often' | 'other' | null }
+const LOADING: Pdf = { url: null, failed: null }
 
 /** Where the server draws the PDF, and what it is asked. */
 export interface PreviewRequest {
@@ -36,11 +37,12 @@ function ServerPdf({ request: asked }: { request: PreviewRequest }) {
         .then((res) => {
           if (request.signal.aborted) return
           url = URL.createObjectURL(res.data)
-          setPdf({ url, failed: false })
+          setPdf({ url, failed: null })
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           // Stryker disable next-line ConditionalExpression: seen only when development mounts twice
-          if (!request.signal.aborted) setPdf({ url: null, failed: true })
+          if (request.signal.aborted) return
+          setPdf({ url: null, failed: getAxiosStatus(error) === 429 ? 'often' : 'other' })
         })
       return () => {
         request.abort()
@@ -54,7 +56,12 @@ function ServerPdf({ request: asked }: { request: PreviewRequest }) {
     <PdfPreview
       blobUrl={pdf.url}
       isLoading={pdf.url === null && !pdf.failed}
-      hasError={pdf.failed}
+      hasError={pdf.failed !== null}
+      errorText={
+        pdf.failed === 'often' ? (
+          <Trans>Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз</Trans>
+        ) : undefined
+      }
       filename={sent.filename}
       className="h-[65vh]"
       testId="preview-pdf"

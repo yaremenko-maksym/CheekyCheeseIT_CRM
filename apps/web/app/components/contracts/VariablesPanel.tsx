@@ -375,7 +375,7 @@ export function VariablesPanel({
         <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-foreground">
-              <Trans>Кастомні змінні</Trans>
+              <Trans>Власні змінні</Trans>
             </span>
             <Badge variant="secondary" className="h-5 text-xs px-1.5">
               {customVariables.length}
@@ -395,7 +395,7 @@ export function VariablesPanel({
 
         {customVariables.length === 0 ? (
           <p className="px-2 text-[13px] text-muted-foreground italic">
-            <Trans>Кастомні змінні не додані</Trans>
+            <Trans>Власних змінних ще немає</Trans>
           </p>
         ) : (
           <div className="space-y-0.5">

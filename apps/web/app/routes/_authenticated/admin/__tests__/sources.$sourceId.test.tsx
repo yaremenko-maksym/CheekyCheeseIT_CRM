@@ -270,6 +270,19 @@ describe('loading and failing', () => {
     expect(screen.queryByTestId('job-source-facts')).toBeNull()
   })
 
+  it('another try keeps the failure on the screen, its button busy and focused', async () => {
+    apiGet.mockRejectedValueOnce(refused(500))
+    show()
+    const failure = await screen.findByTestId('job-source-detail-error')
+    const retry = within(failure).getByRole('button', { name: 'Повторити' })
+    apiGet.mockReturnValue(new Promise(() => {}))
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    expect(failure).toBeInTheDocument()
+  })
+
   it('says that the source cannot be loaded, and loads it again on request', async () => {
     apiGet.mockRejectedValueOnce(refused(500))
     show()

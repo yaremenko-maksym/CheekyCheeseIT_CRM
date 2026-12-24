@@ -7,6 +7,7 @@ import { contractTargetRoleSchema, formatDate } from '@crm/shared'
 import type { ContractTargetRole, ContractTemplateRow, Locale } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ByDevice } from '@/hooks/use-device-class'
 import { useRoutePending } from '@/hooks/use-route-pending'
@@ -41,20 +42,17 @@ function ContractsListPage() {
   for (const template of query.data ?? [])
     if (template.isActive) active[template.targetRole] = template
 
-  const { pending, showSkeleton } = useRoutePending(query.isLoading)
+  const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
 
   let body: ReactNode
   if (pending) {
-    body = showSkeleton ? (
-      <Skeleton data-testid="contract-templates-loading" className="h-[321px] rounded-xl" />
-    ) : (
-      <div className="min-h-40" aria-busy="true" />
-    )
-  } else if (query.isError && !query.data) {
+    body = showSkeleton ? <ListLoading /> : <div className="min-h-40" aria-busy="true" />
+  } else if (!query.data) {
     // Without this every role would read «Не налаштовано».
     body = (
       <LoadFailed
         title={<Trans>Не вдалося завантажити шаблони</Trans>}
+        busy={query.isFetching}
         onRetry={() => void query.refetch()}
       />
     )
@@ -74,11 +72,33 @@ function ContractsListPage() {
           <Trans>Шаблони договорів</Trans>
         </h2>
         <p className="text-[13px] leading-[18px] text-muted-foreground">
-          <Trans>Один активний шаблон на роль. Нова версія діє для нових підписань.</Trans>
+          <Trans>
+            Один активний шаблон на роль. Нову версію отримають контракти, створені після
+            публікації. Уже підготовлені контракти зберігають свій текст.
+          </Trans>
         </p>
       </div>
       {body}
     </div>
+  )
+}
+
+/** The rows as they will be, so that nothing under them moves. */
+function ListLoading() {
+  return (
+    <LoadingSkeleton
+      data-testid="contract-templates-loading"
+      className="animate-none divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+    >
+      <div className="h-[33px] max-sm:hidden" />
+      {ALL_ROLES.map((role) => (
+        <div key={role} data-testid="contract-templates-loading-row" className="px-3 sm:py-1">
+          <div className="flex h-16 items-center sm:h-11 lg:pointer-fine:h-8">
+            <Skeleton className="h-4 w-40" />
+          </div>
+        </div>
+      ))}
+    </LoadingSkeleton>
   )
 }
 

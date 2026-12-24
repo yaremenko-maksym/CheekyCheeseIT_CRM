@@ -174,6 +174,25 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     expect(requests('/documents')).toEqual([{}])
   })
 
+  it('sorts again when the language changes: each has its own order of letters', async () => {
+    server.get['/documents'] = () => [
+      doc('a', 'CONTRACT', 'Acta.pdf'),
+      doc('contract-viewer', 'CONTRACT', 'contract', {
+        source: 'employee_contract',
+        nameKind: 'CONTRACT_SIGNED',
+        contractNumber: '7',
+        originalName: null,
+      }),
+    ]
+    renderPage(DocumentsPage, 'ADMIN')
+    await list()
+    await pick('documents-sort', 'Ім’я: А–Я')
+    expect(names()).toEqual(['Трудовий договір 7', 'Acta.pdf'])
+    await act(() => loadCatalog('en'))
+    await waitFor(() => expect(names()[0]).toBe('Acta.pdf'))
+    expect(names()).toHaveLength(2)
+  })
+
   it('sorts inside each section', async () => {
     server.get['/documents'] = () => [
       doc('a', 'SCAN', 'Бета.pdf', { sizeBytes: 5 }),
@@ -269,10 +288,19 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     }
     await act(() => client.refetchQueries({ queryKey: ['documents'] }))
     const notice = await screen.findByTestId('documents-stale')
+    // Under the toolbar, so that the search and the filters do not move.
+    expect(
+      screen.getByTestId('documents-search').compareDocumentPosition(notice) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     server.get['/documents'] = () => MIXED.slice(0, 2)
-    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    const retry = within(notice).getByRole('button', { name: 'Повторити' })
+    act(() => retry.focus())
+    fireEvent.click(retry)
     await waitFor(() => expect(names()).toHaveLength(2))
     expect(screen.queryByTestId('documents-stale')).toBeNull()
+    await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
+    expect(screen.getByTestId('documents-search')).not.toHaveAttribute('tabindex')
   })
 
   it('keeps the rows offline and says that writes will not work', async () => {
@@ -462,7 +490,7 @@ describe('empty states', () => {
   it.each([
     ['ADMIN', 'Тут з’являться резюме, скани й договори, які ви додасте.'],
     ['HR', 'Тут з’являться резюме й скани, які ви додасте.'],
-    ['JUNIOR', 'Тут з’являться ваші договори й рахунки, щойно їх додасть адміністратор.'],
+    ['JUNIOR', 'Тут з’являться ваші договори й рахунки, а також резюме та скани, які ви додасте.'],
   ] as const)('%s reads what will appear here', async (role, text) => {
     renderPage(DocumentsPage, role)
     const empty = await screen.findByTestId('documents-empty-generic')
@@ -494,12 +522,12 @@ describe('empty states', () => {
 
   it.each([
     ['uk', 'Пошук «акт» у категорії «Договори»'],
-    ['en', 'Search «акт» in «Contracts»'],
+    ['en', 'Search “акт” in “Contracts”'],
   ] as const)('%s names the query and the category', async (locale, text) => {
     await loadCatalog(locale)
     renderPage(DocumentsPage, 'SENIOR', { category: 'CONTRACT' })
     const first = await screen.findByTestId('documents-empty-no-results')
-    expect(first).toHaveTextContent('«')
+    expect(first).toHaveTextContent(locale === 'uk' ? '«Договори»' : '“Contracts”')
     fireEvent.change(screen.getByTestId('documents-search'), { target: { value: 'акт' } })
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
@@ -592,7 +620,16 @@ describe('long list on desktop', () => {
     expect(await list()).toHaveLength(50)
     const pager = screen.getByTestId('documents-pager')
     expect(within(pager).getByRole('status')).toHaveTextContent('З 1 до 50 із 120')
-    expect(within(pager).getByRole('button', { name: 'Попередня сторінка' })).toBeDisabled()
+    const edge = (name: string) => within(pager).getByRole('button', { name })
+    // At the end an arrow does nothing, but it keeps the focus of the one who pressed it.
+    const expectEnd = (name: string, range: string) => {
+      expect(edge(name)).toHaveAttribute('aria-disabled', 'true')
+      expect(edge(name)).toBeEnabled()
+      fireEvent.click(edge(name))
+      expect(within(pager).getByRole('status')).toHaveTextContent(range)
+    }
+    expectEnd('Попередня сторінка', 'З 1 до 50 із 120')
+    expect(edge('Наступна сторінка')).not.toHaveAttribute('aria-disabled')
     expect(within(pager).getByRole('button', { name: 'Сторінка 1' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -601,7 +638,8 @@ describe('long list on desktop', () => {
     expect(within(pager).getByRole('status')).toHaveTextContent('З 51 до 100 із 120')
     fireEvent.click(within(pager).getByRole('button', { name: 'Сторінка 3' }))
     expect(within(pager).getByRole('status')).toHaveTextContent('З 101 до 120 із 120')
-    expect(within(pager).getByRole('button', { name: 'Наступна сторінка' })).toBeDisabled()
+    expectEnd('Наступна сторінка', 'З 101 до 120 із 120')
+    expect(edge('Попередня сторінка')).not.toHaveAttribute('aria-disabled')
     expect(names()).toHaveLength(20)
     fireEvent.click(within(pager).getByRole('button', { name: 'Попередня сторінка' }))
     expect(names()[0]).toBe('Файл 050.pdf')

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { CloudAlert, FileQuestion } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { API_ERROR_MESSAGES, type SessionUser, type TosVersionDto } from '@crm/shared'
 import { MarkdownText } from '@/components/markdown-text'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
 import { api } from '@/lib/axios'
@@ -37,7 +37,10 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     networkMode: 'always',
     refetchOnReconnect: true,
   })
-  const { pending: loading, showSkeleton } = useRoutePending(query.isLoading)
+  // The first load only: another try keeps the failure, with its button, on the screen.
+  const { pending: loading, showSkeleton } = useRoutePending(
+    query.isLoading && query.errorUpdateCount === 0,
+  )
   const tos = query.data
 
   const write = useStepWrite({
@@ -60,7 +63,8 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
 
   const changed = !write.unknown && tos != null && tickedId !== null && tickedId !== tos.id
   const notice = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  // With the notice itself, not after it: a reader must not hear the title in between.
+  useLayoutEffect(() => {
     if (changed) notice.current!.focus()
   }, [changed])
 
@@ -69,7 +73,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     return (
       <Step title={title}>
         {showSkeleton ? (
-          <Skeleton data-testid="tos-step-loading" className="h-72 rounded-xl" />
+          <LoadingSkeleton data-testid="tos-step-loading" className="h-72 rounded-xl" />
         ) : (
           <div className="min-h-40" aria-busy="true" />
         )}
@@ -78,7 +82,8 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
   }
   if (tos === undefined) {
     return (
-      <Step title={title}>
+      // A step of its own: the terms after it take the focus of its button to their title.
+      <Step key="failed" title={title}>
         <StepNotice
           testId="tos-step-failed"
           icon={CloudAlert}
@@ -86,7 +91,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
           title={<Trans>Не вдалося завантажити умови</Trans>}
           text={<Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>}
         >
-          <RetryButton onClick={() => void query.refetch()} />
+          <RetryButton busy={query.isFetching} onClick={() => void query.refetch()} />
         </StepNotice>
       </Step>
     )
@@ -110,7 +115,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     <Step
       testId="accept-tos-form"
       title={title}
-      lead={<Trans>Прочитайте умови до кінця, щоб продовжити.</Trans>}
+      lead={<Trans>Прочитайте умови, перш ніж приймати їх.</Trans>}
       action={
         write.unknown ? (
           <StepButton

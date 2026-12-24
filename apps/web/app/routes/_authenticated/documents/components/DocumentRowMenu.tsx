@@ -74,7 +74,7 @@ export function DocumentRowMenu({
             onSelect={() => handlers.onDownload(doc)}
           >
             <Download aria-hidden />
-            <Trans>Скачати</Trans>
+            <Trans>Завантажити</Trans>
           </DropdownMenuItem>
         ) : null}
         {actions.remove ? (

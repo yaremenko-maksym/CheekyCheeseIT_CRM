@@ -21,7 +21,7 @@ export function saveFile(url: string, name: string): void {
   link.remove()
 }
 
-/** «Скачати» of a document: a stored file by its signed link, a virtual contract as a blob. */
+/** «Завантажити» of a document: a stored file by its signed link, a virtual contract as a blob. */
 export function useDocumentDownload(): (doc: Document) => Promise<void> {
   const client = useQueryClient()
   const { t, i18n } = useLingui()
@@ -41,7 +41,7 @@ export function useDocumentDownload(): (doc: Document) => Promise<void> {
       })
       window.open(url, '_blank', 'noopener,noreferrer')
     } catch (error) {
-      const fallback = t`Не вдалося скачати файл. Спробуйте ще раз`
+      const fallback = t`Не вдалося завантажити файл. Спробуйте ще раз`
       toast.error(getApiErrorMessage(error, fallback) || fallback)
     }
   }

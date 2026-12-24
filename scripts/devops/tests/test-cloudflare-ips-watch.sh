@@ -127,7 +127,7 @@ guard_test_shim "$WS" curl "$SHIM_BODY"
 # $1 = repo file, remaining = extra env assignments (NAME=value)
 #
 # Goes through `env` explicitly (same technique as
-# test-check-required-checks-complete.sh's run_guard) rather than bare
+# the guard tests of this directory) rather than bare
 # `NAME=value ... command` prefix syntax: bash only recognizes a WORD as a
 # prefix assignment by its LITERAL SOURCE TEXT at parse time — a
 # `${extra_env[@]}` expansion is a single parameter-expansion token, so even

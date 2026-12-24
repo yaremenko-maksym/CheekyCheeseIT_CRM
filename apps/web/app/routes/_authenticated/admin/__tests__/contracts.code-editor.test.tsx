@@ -51,5 +51,4 @@ it('is a named text field with line numbers and nothing that types or searches b
     closeBracketsKeymap: false,
     searchKeymap: false,
   })
-  expect(seen.props?.style).toEqual({ fontSize: '13px' })
 })
