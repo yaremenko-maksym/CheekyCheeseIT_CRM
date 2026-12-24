@@ -44,9 +44,10 @@ interface IdentitySectionProps {
   originalEmail: string
   /**
    * ut-9: called with the trimmed new email when an Edit-mode admin commits a
-   * changed, non-empty address. The parent owns the warning state + dialog.
+   * changed, non-empty address. The parent owns the warning state + dialog, and gives the focus
+   * back to `next`: the control the admin was heading for.
    */
-  onEmailChangeIntent: (email: string) => void
+  onEmailChangeIntent: (email: string, next: HTMLElement | null) => void
 }
 
 /**
@@ -103,7 +104,7 @@ export function IdentitySection({
                 placeholder="user@cheekycheese.dev"
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
-                onBlur={() => {
+                onBlur={(e) => {
                   field.handleBlur()
                   // ut-9: in Edit mode, surface the warning dialog
                   // once the admin commits an email that differs from
@@ -117,7 +118,15 @@ export function IdentitySection({
                     field.state.value.trim().length > 0
                   ) {
                     // Stryker disable next-line MethodExpression: the email input is type="email", whose HTML value-sanitization algorithm already strips leading/trailing whitespace before any typed value reaches the form state (WHATWG HTML §4.10.5.1.4, verified in jsdom), so dropping `.trim()` is unobservable through the UI
-                    onEmailChangeIntent(field.state.value.trim())
+                    const email = field.state.value.trim()
+                    // Safari names no control for a click on a button: the edit dialog itself then,
+                    // which is where a click beside the controls puts the focus.
+                    const next =
+                      e.relatedTarget instanceof HTMLElement
+                        ? e.relatedTarget
+                        : e.currentTarget.closest<HTMLElement>('[role="dialog"]')
+                    // At once: a tap on «Зберегти» would otherwise save before the warning opens.
+                    onEmailChangeIntent(email, next)
                   }
                 }}
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}

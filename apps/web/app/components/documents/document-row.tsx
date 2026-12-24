@@ -48,12 +48,8 @@ import {
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { formatBytes } from '@/lib/format-bytes'
-import {
-  useDeleteDocument,
-  useDocumentDownloadUrl,
-  useHardDeleteDocument,
-  useRestoreDocument,
-} from '@/hooks/use-documents'
+import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
+import { useDocumentDownload } from '@/hooks/use-document-download'
 import { getDocumentDisplayName } from './document-display-name'
 
 interface DocumentRowProps {
@@ -73,7 +69,6 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
   const [confirmSoftDelete, setConfirmSoftDelete] = useState(false)
   const [confirmHardDelete, setConfirmHardDelete] = useState(false)
 
-  const downloadQuery = useDocumentDownloadUrl(doc.id, { enabled: false })
   const softDelete = useDeleteDocument()
   const restore = useRestoreDocument()
   const hardDelete = useHardDeleteDocument()
@@ -94,17 +89,11 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
 
   const uploaderLabel = doc.uploadedByDisplayName ?? t`Видалений користувач`
   const displayName = getDocumentDisplayName(i18n, doc)
+  const { download, isDownloading } = useDocumentDownload(doc, displayName)
 
   const Icon = CATEGORY_ICON_MAP[doc.category] ?? FileText
 
   const relativeDate = formatRelativeTime(doc.createdAt, locale)
-
-  async function handleDownload() {
-    const result = await downloadQuery.refetch()
-    const url = result.data?.url
-    if (!url) return
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
 
   return (
     <div
@@ -179,8 +168,9 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
         <Button
           size="sm"
           variant="ghost"
-          onClick={handleDownload}
-          disabled={downloadQuery.isFetching}
+          onClick={() => void download()}
+          className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          aria-disabled={isDownloading || undefined}
           data-testid="document-row-download"
           data-track="document-download"
           aria-label={t`Завантажити`}
