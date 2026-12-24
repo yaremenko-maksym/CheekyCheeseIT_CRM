@@ -203,17 +203,18 @@ export function describeNotification<T extends NewNotificationType>(
       // COPY-H-6 (PROJECT-scope) + COPY-H-3 (BASE-scope — «частка за
       // замовчуванням», без переворота порядка).
       const d = data as NotificationDataByType['SHARE_CONFIRM_REQUIRED']
-      // S5 H1 (item 193): a "clear override" proposal (`proposedPercent === null`)
-      // shows the percent that applies after approval instead of the old `не задана`.
+      // S5 H1 (item 193): the percent that applies after approval, not the proposed one: a cleared
+      // override falls back to the team or the default, and a project that owes no cut stays at 0.
       // The default suffix is added only when that percent IS the default (a team override
       // can supply it too), and never in BASE scope, whose own text already says "default".
-      // Old rows without `effectivePercentAfterApproval` keep the old rendering.
-      const change =
-        d.proposedPercent === null &&
-        d.effectivePercentAfterApproval !== undefined &&
-        d.effectivePercentAfterApproval !== null
-          ? `${percentText(d.previousPercent, i18n)} → ${percentText(d.effectivePercentAfterApproval, i18n)}${d.scope === 'PROJECT' && d.effectiveIsDefault ? ` ${renderMessage(i18n, MISC_MESSAGES.percentDefaultSuffix)}` : ''}`
-          : `${percentText(d.previousPercent, i18n)} → ${percentText(d.proposedPercent, i18n)}`
+      // Old rows without `effectivePercentAfterApproval` show the proposed percent.
+      const effective = d.effectivePercentAfterApproval ?? null
+      const after = percentText(effective ?? d.proposedPercent, i18n)
+      const suffix =
+        d.scope === 'PROJECT' && effective !== null && d.effectiveIsDefault
+          ? ` ${renderMessage(i18n, MISC_MESSAGES.percentDefaultSuffix)}`
+          : ''
+      const change = `${percentText(d.previousPercent, i18n)} → ${after}${suffix}`
       return d.scope === 'BASE'
         ? renderMessage(i18n, DETAIL_MESSAGES.SHARE_CONFIRM_REQUIRED_BASE, { change })
         : renderMessage(i18n, DETAIL_MESSAGES.SHARE_CONFIRM_REQUIRED_PROJECT, {
