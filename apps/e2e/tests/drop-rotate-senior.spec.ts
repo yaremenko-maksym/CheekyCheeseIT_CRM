@@ -8,6 +8,7 @@
  *
  * Coverage:
  *   - Rotate-senior button visible only on drop-team detail (ADMIN view)
+ *   - MANAGER sees it; an HR member of the team does not (keeps add-member)
  *   - Senior-team detail page does NOT render the rotate button
  *   - Button label reads «Назначить синьора» when the drop-team has no
  *     active senior
@@ -18,7 +19,25 @@
  * (no active senior) fixtures.
  */
 
-import { test, expect, USERS, TEAMS, DROP_TEAM, DROP_TEAM_VACANT, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  mockAuthAs,
+  USERS,
+  TEAMS,
+  DROP_TEAM,
+  DROP_TEAM_VACANT,
+  API_RE,
+} from './fixtures'
+import type { MockUser } from './fixtures/mock-data'
+
+const MANAGER = {
+  ...USERS.junior,
+  id: 'a0000000-0000-4000-8000-0000000000d1',
+  email: 'manager@cheekycheese.dev',
+  displayName: 'Manager User',
+  role: 'MANAGER',
+} as unknown as MockUser
 
 /**
  * Pre-load fixture sets so the page sees all relevant teams: legacy
@@ -96,6 +115,23 @@ test.describe('Drop rotate-senior — AC4', () => {
 
     const submit = page.getByTestId('team-rotate-senior-submit')
     await expect(submit).toBeDisabled()
+  })
+
+  // Role matrix aligned with the owner decision of 2026-12-23: only ADMIN and MANAGER rotate.
+  test('HR member of the drop-team keeps add-member but has no rotate-senior button', async ({
+    asHr: page,
+  }) => {
+    await withFullTeamList(page)
+    await page.goto(`/team/${DROP_TEAM.id}`)
+    await expect(page.getByTestId('team-add-member-button')).toBeVisible()
+    await expect(page.getByTestId('team-rotate-senior-button')).toHaveCount(0)
+  })
+
+  test('MANAGER sees the rotate-senior button on a live drop-team', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await withFullTeamList(page)
+    await page.goto(`/team/${DROP_TEAM.id}`)
+    await expect(page.getByTestId('team-rotate-senior-button')).toBeVisible()
   })
 
   test('Senior-team URL — no rotate trigger even when ADMIN tries to access the dialog directly', async ({

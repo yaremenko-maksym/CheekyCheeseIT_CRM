@@ -189,6 +189,7 @@ Stats (`/stats`): a role outside the row is sent to its role home (`ROLE_HOME`: 
 - ADMIN or MANAGER creates and archives a team; a MANAGER only their own, with people exclusively theirs. An HR gets a team by creating a SENIOR, which builds the senior's team.
 - A JUNIOR on a team roster is **derived** from `project_members`, whatever `team_members` holds (ADMIN, HR or the team's MANAGER can store a JUNIOR there too). `TeamsService.mapTeam()` pulls JUNIORs from `project_members` WHERE `leftAt IS NULL` AND `project.seniorId = team's senior`.
 - Protection: you cannot remove the SENIOR (`TEAM_CANNOT_REMOVE_SENIOR`; rotate the senior or archive the team), you cannot remove the last HR (`HR_REQUIRED_MINIMUM_ONE`).
+- Rotating the senior of a drop team (`POST /teams/:id/rotate-senior`): ADMIN, or the team's MANAGER with a senior exclusively theirs (owner decision 2026-12-23). Every other role, an HR of the team included, gets 403; the UI shows the action to ADMIN and MANAGER only.
 - **HR scope** (owner decision 2026-11-19, reverses task-hr-team-exclude-drop): a project is in an HR's scope when its SENIOR **or** its DROP is an active member of one of the HR's active teams (`getHrScope` / `hrCoversProject` in `common/hr-access.service.ts`). HR lists DROP teams, opens the DROP's profile, and reaches juniors of drop-projects. Creating a project stays senior-scoped. An HR cannot add a SENIOR or a DROP to a team (`TEAM_ADD_SENIOR_ADMIN_ONLY`, `TEAM_ADD_DROP_ADMIN_ONLY`), since that membership grants scope: ADMIN adds them, and a MANAGER when the person is exclusively theirs. HR CONTRACT documents stay senior-only (open owner question).
 
 ### 4.2. Projects
@@ -315,7 +316,7 @@ Use as the base, do not replace with your own implementations.
 - **Vite SPA**: `app/client.tsx` — the entry point (`createRoot` + `RouterProvider`). `index.html` in the root of `apps/web/`. This is **NOT** TanStack Start/vinxi — SSR is not needed.
 - **Fastify**: forced via `pnpm.overrides` (a conflict with `@fastify/helmet`); the version lives in `version-pins.md`.
 - **`pnpm.overrides`**: do NOT add for `@tanstack/router-*` — it breaks the build.
-- **TanStack Router + Plugin**: a peer-matched pair, EXACT-pinned — react-router `1.170.15` + plugin `1.168.18` (the numbers do NOT match; do not bump separately and do not switch to caret) — see `rules/common/version-pins.md`.
+- **TanStack Router + Plugin**: a peer-matched pair, EXACT-pinned — react-router `1.170.46` + plugin `1.168.48` (the numbers do NOT match; do not bump separately and do not switch to caret) — see `rules/common/version-pins.md`.
 - **Tailwind v4 dark mode**: `@custom-variant dark (&:is(.dark *))` + `class="dark"` on `<html>`.
 - **shadcn/ui tokens**: `@theme inline {}` maps CSS vars → Tailwind utilities. `:root` = light, `.dark` = dark.
 - **`exactOptionalPropertyTypes`**: Radix CheckboxItem `checked` — pass via `...props`, do NOT destructure.
