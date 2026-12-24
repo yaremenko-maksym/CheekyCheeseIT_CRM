@@ -711,11 +711,17 @@ describe('list (batch GET)', () => {
       code: 'ECONNRESET',
     },
     { name: 'an error without a code', error: new Error('secret'), code: undefined },
-    {
-      name: 'a code that is a sentence is not logged',
-      error: Object.assign(new Error('secret'), { code: 'ROW secret ROW' }),
+    ...[
+      ['that is a sentence', 'ROW secret ROW'],
+      ['of 1 character', 'E'],
+      ['of 65 characters', 'E'.repeat(65)],
+      ['in lower case', 'econnreset'],
+      ['with punctuation', 'ECONN-RESET'],
+    ].map(([what, code]) => ({
+      name: `a code ${what} is not logged`,
+      error: Object.assign(new Error('secret'), { code }),
       code: undefined,
-    },
+    })),
   ])('CR-L-2: the answer is given although it cannot be stored: $name', async ({ error, code }) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { svc, db } = make({
