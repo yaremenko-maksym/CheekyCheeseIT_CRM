@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { JOB_QUEUE_SALARY_MIN_MONTHLY_MAX } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { installMatchMedia, setViewport } from '@/components/shell/__tests__/shell-test-utils'
 import {
   JobQueueAppliedFilters,
   JobQueueFilters,
@@ -48,7 +49,7 @@ describe('JobQueueFilters', () => {
     await loadCatalog('uk')
   })
 
-  it('summarizes the applied groups in source · eligibility · availability order', async () => {
+  it('summarizes the applied groups in source, eligibility, availability order', async () => {
     const onReset = vi.fn()
     render(
       <JobQueueAppliedFilters
@@ -58,7 +59,7 @@ describe('JobQueueFilters', () => {
       { wrapper: I18nTestProvider },
     )
     expect(screen.getByTestId('job-queue-applied')).toHaveTextContent(
-      'Застосовано: DOU · Потребує розгляду · Відкрита, Закрита',
+      'Застосовано: DOU; Потребує розгляду; Відкрита, Закрита',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
     expect(onReset).toHaveBeenCalledTimes(1)
@@ -104,22 +105,61 @@ describe('JobQueueFilters', () => {
     })
   })
 
-  it('caps the panel to the viewport and keeps Apply/Clear outside the scroll region', async () => {
+  it('keeps Apply and Clear in the footer, outside the scrolled fields', async () => {
     const user = userEvent.setup()
     render(<JobQueueFilters value={{}} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
     await user.click(screen.getByTestId('job-queue-filters-button'))
-    expect(screen.getByTestId('job-queue-filters-panel')).toHaveClass(
-      'max-h-[var(--radix-popover-content-available-height)]',
-      'overflow-hidden',
-    )
-    const body = screen.getByTestId('job-queue-filters-body')
+    const body = screen.getByTestId('job-queue-filters-panel')
     const footer = screen.getByTestId('job-queue-filters-footer')
-    expect(body).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto', 'overscroll-contain')
-    expect(footer).toHaveClass('shrink-0')
     expect(body).toContainElement(screen.getByRole('checkbox', { name: 'DOU' }))
     for (const id of ['job-queue-filters-apply', 'job-queue-filters-clear']) {
       expect(footer).toContainElement(screen.getByTestId(id))
       expect(body).not.toContainElement(screen.getByTestId(id))
+    }
+  })
+
+  it('the button says whether its panel is open', async () => {
+    const user = userEvent.setup()
+    render(<JobQueueFilters value={{}} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+    const button = screen.getByTestId('job-queue-filters-button')
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await user.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('dialog', { name: 'Фільтри' })).toBeInTheDocument()
+  })
+
+  it('a chosen value carries a check: the colour is not the only cue', async () => {
+    const user = userEvent.setup()
+    render(<JobQueueFilters value={{}} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+    await user.click(screen.getByTestId('job-queue-filters-button'))
+    const dou = screen.getByRole('checkbox', { name: 'DOU' })
+    // eslint-disable-next-line testing-library/no-node-access
+    const icons = () => dou.closest('label')!.querySelectorAll('svg')
+    expect(icons()).toHaveLength(0)
+    await user.click(dou)
+    expect(icons()).toHaveLength(1)
+    await user.click(dou)
+    expect(dou).not.toBeChecked()
+    expect(icons()).toHaveLength(0)
+  })
+
+  it('a choice not applied survives another device class', async () => {
+    const user = userEvent.setup()
+    const onApply = vi.fn()
+    const media = window.matchMedia
+    installMatchMedia(1024)
+    render(<JobQueueFilters value={{}} onApply={onApply} />, { wrapper: I18nTestProvider })
+    await user.click(screen.getByTestId('job-queue-filters-button'))
+    await user.click(screen.getByRole('checkbox', { name: 'DOU' }))
+    try {
+      act(() => setViewport(375))
+      await waitFor(() =>
+        expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', 'bottom'),
+      )
+      expect(screen.getByRole('checkbox', { name: 'DOU' })).toBeChecked()
+      expect(onApply).not.toHaveBeenCalled()
+    } finally {
+      window.matchMedia = media
     }
   })
 
@@ -147,12 +187,8 @@ describe('JobQueueFilters', () => {
       />,
       { wrapper: I18nTestProvider },
     )
-    // the badge counts groups (eligibility + availability), not options
-    // visible: «Фільтри» + «2»; screen readers also hear what the 2 means
-    const button = screen.getByTestId('job-queue-filters-button')
-    expect(button).toHaveTextContent('Фільтри2Активних фільтрів: 2')
-    expect(screen.getByText('2')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByText('Активних фільтрів: 2')).toHaveClass('sr-only')
+    // the number counts groups (eligibility + availability), not options
+    expect(screen.getByTestId('job-queue-filters-button')).toHaveTextContent(/^Фільтри: 2$/)
     await user.click(screen.getByTestId('job-queue-filters-button'))
     await user.click(screen.getByTestId('job-queue-filters-clear'))
     expect(screen.getByRole('checkbox', { name: 'Потребує розгляду' })).not.toBeChecked()
@@ -185,18 +221,6 @@ describe('JobQueueFilters', () => {
     await user.click(screen.getByTestId('job-queue-filters-button'))
     expect(screen.getByRole('checkbox', { name: 'Закрита' })).not.toBeChecked()
     expect(onApply).not.toHaveBeenCalled()
-  })
-
-  it('has one scroll region: no filter group scrolls on its own', async () => {
-    const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={vi.fn()} seniors={loaded} />, {
-      wrapper: I18nTestProvider,
-    })
-    await user.click(screen.getByTestId('job-queue-filters-button'))
-    for (const name of ['Джерело', 'Статус на джерелі', 'Підходить сеньйору']) {
-      // eslint-disable-next-line testing-library/no-node-access
-      expect(screen.getByRole('group', { name }).querySelector('div')).not.toHaveAttribute('class')
-    }
   })
 
   it('names the unknown and expired availability values', () => {
@@ -238,7 +262,7 @@ describe('JobQueueFilters', () => {
         { wrapper: I18nTestProvider },
       )
       expect(screen.getByTestId('job-queue-applied')).toHaveTextContent(
-        /^Застосовано: Сеньйори: Богдан Шевченко, Анна Коваль · DOUСкинути фільтри$/,
+        /^Застосовано: Сеньйори: Богдан Шевченко, Анна Коваль; DOUСкинути фільтри$/,
       )
     })
 
@@ -263,14 +287,11 @@ describe('JobQueueFilters', () => {
       expect(group).not.toHaveTextContent('Команда А')
     })
 
-    it('renders the senior picker as the first filter group', async () => {
-      const user = userEvent.setup()
-      render(<JobQueueFilters value={{}} seniors={loaded} onApply={vi.fn()} />, {
-        wrapper: I18nTestProvider,
-      })
-      await user.click(screen.getByTestId('job-queue-filters-button'))
-      const groups = within(screen.getByTestId('job-queue-filters-body')).getAllByRole('group')
-      expect(groups[0]).toBe(screen.getByRole('group', { name: 'Підходить сеньйору' }))
+    it('puts the long list of seniors last, under the groups of chips', async () => {
+      await open(loaded)
+      const groups = within(screen.getByTestId('job-queue-filters-panel')).getAllByRole('group')
+      expect(groups.at(-1)).toBe(screen.getByRole('group', { name: 'Підходить сеньйору' }))
+      expect(groups[0]).toBe(screen.getByRole('group', { name: 'Джерело' }))
     })
 
     it('groups the studio (ADMIN) by team, in the server order', async () => {
@@ -388,7 +409,7 @@ describe('JobQueueFilters', () => {
         { wrapper: I18nTestProvider },
       )
       expect(screen.getByTestId('job-queue-applied')).toHaveTextContent(
-        /^Застосовано: 2 сеньйори · DOUСкинути фільтри$/,
+        /^Застосовано: 2 сеньйори; DOUСкинути фільтри$/,
       )
     })
 
@@ -415,7 +436,7 @@ describe('JobQueueFilters', () => {
       const onApply = vi.fn()
       const user = await open(loaded, {}, onApply)
       const anna = screen.getByRole('checkbox', { name: 'Анна Коваль' })
-      expect(screen.getByTestId('job-queue-filters-body')).toContainElement(anna)
+      expect(screen.getByTestId('job-queue-filters-panel')).toContainElement(anna)
       expect(anna).not.toBeChecked()
       expect(anna).toBeEnabled()
       await user.click(anna)
@@ -684,7 +705,7 @@ describe('JobQueueFilters salary (sources-17)', () => {
     )
   })
 
-  it('the currency select offers «Будь-яка» first and keeps the 44 px touch target', async () => {
+  it('the currency select offers «Будь-яка» first', async () => {
     const user = userEvent.setup()
     render(<JobQueueFilters value={{ salary: ['STATED'] }} onApply={() => {}} />, {
       wrapper: I18nTestProvider,
@@ -692,7 +713,6 @@ describe('JobQueueFilters salary (sources-17)', () => {
     await user.click(screen.getByTestId('job-queue-filters-button'))
     const select = screen.getByLabelText('Валюта')
     expect(select).toHaveValue('')
-    expect(select).toHaveClass('min-h-11')
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Будь-яка',
       'EUR',

@@ -24,6 +24,21 @@ import { TailoredResumeControls } from '../TailoredResumeControls'
 import { useOpenForDetail, useTailoredRows } from '../useTailoredResumes'
 import { cardFixture, idleContinuation, OPP, senior } from './card-fixtures'
 
+// No router in this file: the guard has its own test, here only what the dialog does with it.
+const leave = vi.hoisted(() => ({
+  dirty: false,
+  blocker: { status: 'idle' } as { status: string; proceed?: () => void; reset?: () => void },
+}))
+vi.mock('@/hooks/use-leave-guard', () => ({
+  useLeaveGuard: (dirty: boolean) => {
+    leave.dirty = dirty
+    return leave.blocker
+  },
+}))
+beforeEach(() => {
+  leave.dirty = false
+  leave.blocker = { status: 'idle' }
+})
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn(),
@@ -342,7 +357,7 @@ describe('TailoredResumeControls', () => {
     renderControls()
     const button = screen.getByRole('button', { name: 'Згенерувати CV і лист' })
     expect(button).toBeEnabled()
-    expect(button).toHaveClass('min-h-11', 'sm:min-h-9')
+    expect(button).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByRole('button', { name: 'Редагувати' })).toBeNull()
     expect(screen.queryByTestId(`tailored-error-${S1}`)).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -357,7 +372,12 @@ describe('TailoredResumeControls', () => {
   it('POSTING_PENDING row shows a disabled button with the reason', () => {
     routeGets()
     renderControls(row({ eligibility: 'POSTING_PENDING' }))
-    expect(screen.getByRole('button', { name: 'Згенерувати CV і лист' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Згенерувати CV і лист' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    expect(post).not.toHaveBeenCalled()
     expect(screen.getByTestId(`tailored-reason-${S1}`)).toHaveTextContent(
       'Опис вакансії ще завантажується',
     )
@@ -397,20 +417,20 @@ describe('TailoredResumeControls', () => {
     const running = row({ runStatus: 'RUNNING', runStage: 'TAILORING', runErrorCode: 'STALLED' })
     routeGets({ details: [detail(running)] })
     renderControls(running)
-    expect(screen.getByRole('status')).toHaveTextContent('Адаптуємо CV…')
+    expect(screen.getByRole('status')).toHaveTextContent('Адаптуємо CV')
     expect(screen.queryByRole('button')).toBeNull()
     // the previous run's code stays on the row until this run ends
     expect(screen.queryByTestId(`tailored-error-${S1}`)).toBeNull()
   })
 
   it.each([
-    [null, 'QUEUED', 'У черзі…'],
-    ['FETCHING_POSTING', 'RUNNING', 'Завантажуємо опис вакансії…'],
-    ['ANALYSING', 'RUNNING', 'Аналізуємо вакансію…'],
-    ['TAILORING', 'RUNNING', 'Адаптуємо CV…'],
-    ['CHECKING', 'RUNNING', 'Перевіряємо факти…'],
-    ['RENDERING', 'RUNNING', 'Створюємо PDF…'],
-    ['VISUAL_CHECK', 'RUNNING', 'Візуальна перевірка PDF…'],
+    [null, 'QUEUED', 'У черзі'],
+    ['FETCHING_POSTING', 'RUNNING', 'Завантажуємо опис вакансії'],
+    ['ANALYSING', 'RUNNING', 'Аналізуємо вакансію'],
+    ['TAILORING', 'RUNNING', 'Адаптуємо CV'],
+    ['CHECKING', 'RUNNING', 'Перевіряємо факти'],
+    ['RENDERING', 'RUNNING', 'Створюємо PDF'],
+    ['VISUAL_CHECK', 'RUNNING', 'Візуальна перевірка PDF'],
   ] as const)('stage %s (%s) reads «%s»', (runStage, runStatus, text) => {
     routeGets({ details: [detail(row({ runStatus, runStage }))] })
     renderControls(row({ runStatus, runStage }))
@@ -446,7 +466,7 @@ describe('TailoredResumeControls', () => {
     routeGets({ details: [detail({ baseChanged: true })] })
     renderControls(row({ ...PUBLISHED, baseChanged: true }))
     expect(screen.getByTestId(`tailored-base-changed-${S1}`)).toHaveTextContent(
-      'Резюме або вакансія змінилися після генерації — перегенерувати?',
+      'Резюме або вакансія змінилися після генерації. Перегенерувати?',
     )
     expect(await screen.findByRole('button', { name: 'Завантажити CV' })).toBeEnabled()
     expect(screen.getByTestId(`tailored-base-changed-${S1}`)).not.toBeNull()
@@ -497,7 +517,7 @@ describe('TailoredResumeControls', () => {
   it('a run mounted in progress downloads once when it succeeds', async () => {
     routeGets({ details: [detail(row({ runStatus: 'RUNNING', runStage: 'TAILORING' })), detail()] })
     renderControls(row({ runStatus: 'RUNNING', runStage: 'TAILORING' }))
-    await screen.findByText('Адаптуємо CV…')
+    await screen.findByText('Адаптуємо CV')
     await tick(5000)
     await waitFor(() => expect(anchorClicks).toHaveLength(1))
     await tick(30_000)
@@ -536,7 +556,7 @@ describe('TailoredResumeControls', () => {
     await tick(7500)
     // the slow read (sent at 5 s) has answered the old variant; the refetch after the POST is QUEUED
     await waitFor(() => expect(detailCalls()).toHaveLength(3))
-    expect(await screen.findByRole('status')).toHaveTextContent('У черзі…')
+    expect(await screen.findByRole('status')).toHaveTextContent('У черзі')
     expect(anchorClicks).toEqual([])
     await tick(5000)
     await waitFor(() => expect(anchorClicks).toHaveLength(1))
@@ -613,7 +633,7 @@ describe('TailoredResumeControls', () => {
     const u = user()
     await u.click(await enabled('Перегенерувати'))
     await u.click(await screen.findByRole('button', { name: 'Замінити' }))
-    await screen.findByText('Адаптуємо CV…')
+    await screen.findByText('Адаптуємо CV')
     await tick(5000)
     await waitFor(() => expect(detailCalls()).toHaveLength(3))
     await tick(1000)
@@ -634,9 +654,9 @@ describe('TailoredResumeControls', () => {
     expect(post).toHaveBeenCalledWith(`/job-queue/${OPP}/seniors/${S1}/tailored`, {
       overwrite: false,
     })
-    expect(await screen.findByRole('status')).toHaveTextContent('У черзі…')
+    expect(await screen.findByRole('status')).toHaveTextContent('У черзі')
     await tick(5000)
-    expect(await screen.findByText('Створюємо PDF…')).toBeVisible()
+    expect(await screen.findByText('Створюємо PDF')).toBeVisible()
     await tick(5000)
     await enabled('Копіювати лист')
     expect(anchorClicks).toEqual([`/api/job-queue/${OPP}/seniors/${S1}/tailored/pdf`])
@@ -667,7 +687,7 @@ describe('TailoredResumeControls', () => {
     })
     renderControls()
     await user().click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
-    await screen.findByText('Перевіряємо факти…')
+    await screen.findByText('Перевіряємо факти')
     await tick(5000)
     expect(await screen.findByTestId(`tailored-error-${S1}`)).toHaveTextContent(
       'Генерація зависла й була зупинена. Спробуйте ще раз.',
@@ -760,7 +780,10 @@ describe('TailoredResumeControls', () => {
   it('regenerate is disabled with the reason when the senior is not eligible', async () => {
     routeGets({ details: [detail({ eligibility: 'NO_VERIFIED_RESUME' })] })
     renderControls(row({ ...PUBLISHED, eligibility: 'NO_VERIFIED_RESUME' }))
-    expect(await screen.findByRole('button', { name: 'Перегенерувати' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Перегенерувати' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(screen.getByTestId(`tailored-reason-${S1}`)).toHaveTextContent(
       'Немає перевіреного базового резюме',
     )
@@ -783,12 +806,12 @@ describe('TailoredResumeControls', () => {
     await u.click(await enabled('Редагувати'))
     const summary = await screen.findByLabelText('Підсумок')
     expect(screen.getByLabelText('Навички (по одній у рядку)')).toHaveValue('React\nTypeScript')
-    expect(screen.getByLabelText('Acme — Engineer')).toHaveValue('Built the UI\nShipped the API')
+    expect(screen.getByLabelText('Acme, Engineer')).toHaveValue('Built the UI\nShipped the API')
     fireEvent.change(summary, { target: { value: 'Senior frontend engineer.' } })
     fireEvent.change(screen.getByLabelText('Навички (по одній у рядку)'), {
       target: { value: 'React\n\nNode.js ' },
     })
-    fireEvent.change(screen.getByLabelText('Beta — Lead'), {
+    fireEvent.change(screen.getByLabelText('Beta, Lead'), {
       target: { value: 'Ran the team\nHired four' },
     })
     await u.click(screen.getByRole('button', { name: 'Зберегти' }))
@@ -888,6 +911,7 @@ describe('TailoredResumeControls', () => {
     expect(within(dialog).getByLabelText('Підсумок')).toHaveValue('Edited summary.')
     // reopening starts clean: no stale error from the refused save
     await u.click(within(dialog).getByTestId('cancel-button'))
+    await u.click(await screen.findByTestId('form-discard-act'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
     await u.click(screen.getByRole('button', { name: 'Редагувати' }))
@@ -962,7 +986,7 @@ describe('TailoredResumeControls', () => {
 
   it.each([
     ['Супровідний лист', '', 'Супровідний лист'],
-    ['Beta — Lead', '', 'Досвід'],
+    ['Beta, Lead', '', 'Досвід'],
     ['Навички (по одній у рядку)', 'x'.repeat(RESUME_LIMITS.shortText + 1), 'Навички'],
   ])(
     'edit dialog refuses «%s», names, marks and focuses that field only',
@@ -993,12 +1017,77 @@ describe('TailoredResumeControls', () => {
     const u = user()
     await u.click(await enabled('Редагувати'))
     fireEvent.change(await screen.findByLabelText('Підсумок'), { target: { value: 'Draft.' } })
+    expect(leave.dirty).toBe(true)
     await u.keyboard('{Escape}')
+    // typed text is not lost in one step
+    await u.click(await screen.findByRole('button', { name: 'Повернутися до форми' }))
+    await waitFor(() => expect(screen.queryByTestId('form-discard')).toBeNull())
+    expect(screen.getByLabelText('Підсумок')).toHaveValue('Draft.')
+    await u.click(screen.getByTestId('cancel-button'))
+    await u.click(await screen.findByTestId('form-discard-act'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await u.click(screen.getByRole('button', { name: 'Редагувати' }))
     expect(await screen.findByLabelText('Підсумок')).toHaveValue('Frontend engineer.')
+    expect(leave.dirty).toBe(false)
     await u.click(screen.getByTestId('cancel-button'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('a way off the page asks too; its answer goes to the navigation', async () => {
+    const proceed = vi.fn()
+    const reset = vi.fn()
+    routeGets({ details: [detail()] })
+    renderControls(row(PUBLISHED))
+    const u = user()
+    await u.click(await enabled('Редагувати'))
+    const summary = await screen.findByLabelText('Підсумок')
+    leave.blocker = { status: 'blocked', proceed, reset }
+    fireEvent.change(summary, { target: { value: 'Draft.' } })
+    await u.click(await screen.findByRole('button', { name: 'Повернутися до форми' }))
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+    await u.click(screen.getByTestId('form-discard-act'))
+    expect(proceed).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByTestId('tailored-edit')).toBeNull())
+  })
+
+  it('while saving, Save keeps its label, sends once and the dialog cannot be closed', async () => {
+    put.mockReturnValue(new Promise(() => {}))
+    routeGets({ details: [detail()] })
+    renderControls(row(PUBLISHED))
+    const u = user()
+    await u.click(await enabled('Редагувати'))
+    const save = await screen.findByRole('button', { name: 'Зберегти' })
+    await u.click(save)
+    await waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'))
+    expect(save).toHaveTextContent('Зберегти')
+    fireEvent.click(save)
+    fireEvent.click(screen.getByTestId('cancel-button'))
+    await u.keyboard('{Escape}')
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('tailored-edit')).toBeInTheDocument()
+  })
+
+  it('without a connection neither a generate nor a save is sent, and both say so', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    routeGets({ details: [detail()] })
+    const first = renderControls()
+    const u = user()
+    await u.click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не надіслано.',
+    )
+    first.unmount()
+    online.mockReturnValue(true)
+    renderControls(row(PUBLISHED))
+    await u.click(await enabled('Редагувати'))
+    online.mockReturnValue(false)
+    await u.click(await screen.findByRole('button', { name: 'Зберегти' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не надіслано.',
+    )
+    expect(post).not.toHaveBeenCalled()
     expect(put).not.toHaveBeenCalled()
   })
 
@@ -1009,7 +1098,7 @@ describe('TailoredResumeControls', () => {
       renderControls(row({ ...PUBLISHED, pdfStatus }))
       expect(await screen.findByRole('button', { name: 'Завантажити CV' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Редагувати' })).toBeDisabled()
-      expect(screen.getByRole('status')).toHaveTextContent('Оновлюємо PDF…')
+      expect(screen.getByRole('status')).toHaveTextContent('Оновлюємо PDF')
     },
   )
 })

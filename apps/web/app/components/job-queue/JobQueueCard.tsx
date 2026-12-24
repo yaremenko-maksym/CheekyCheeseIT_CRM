@@ -152,7 +152,7 @@ function CardBody({
   scope: QueueScopeSignature
   card: JobQueueCardResponseDto
   refetch: () => void
-  titleRef: RefObject<HTMLHeadingElement | null>
+  titleRef: RefObject<HTMLElement | null>
   onAccessLost: () => void
 }) {
   const gate = useCardGate(card, refetch, titleRef)
@@ -199,7 +199,7 @@ function CardBody({
       />
       {/* backlog 417: the card schema allows an empty description; no heading over nothing */}
       {card.descriptionMd.trim() !== '' && (
-        <Section title={<Trans>Опис</Trans>}>
+        <Section heading="h3" title={<Trans>Опис</Trans>}>
           <Clamped lines={DESCRIPTION_LINES}>
             <PostingMarkdown markdown={card.descriptionMd} testId="job-queue-card-description" />
           </Clamped>
@@ -219,7 +219,7 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
   if (stack.length === 0) return null
   const hits = new Set(card.matchedKeywords.map((k) => k.toLowerCase()))
   return (
-    <Section title={<Trans>Збіг стеку</Trans>}>
+    <Section heading="h3" title={<Trans>Збіг стеку</Trans>}>
       <div data-testid="job-queue-card-stack" className="flex flex-wrap gap-1.5">
         {stack.map((keyword) => {
           const hit = hits.has(keyword.toLowerCase())

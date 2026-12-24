@@ -13975,7 +13975,7 @@ msgstr "+ Register"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці"
-msgstr "Type of cooperation"
+msgstr "Contract type"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скидання…"

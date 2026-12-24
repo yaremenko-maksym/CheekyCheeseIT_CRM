@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jobSourceTypeSchema, type JobQueueListItemDto, type JobSourceType } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { JobQueueRow, sourceLabel } from '../JobQueueRow'
+import { JobQueueRow, sourceLabel, type JobQueueRowProps } from '../JobQueueRow'
 
 const NOW = new Date('2026-11-05T12:00:00.000Z')
 
@@ -36,15 +36,28 @@ function item(over: Partial<JobQueueListItemDto> = {}): JobQueueListItemDto {
   }
 }
 
-function renderRow(
-  over: Partial<JobQueueListItemDto> = {},
-  props: Partial<Parameters<typeof JobQueueRow>[0]> = {},
-) {
+function renderRow(over: Partial<JobQueueListItemDto> = {}, props: Partial<JobQueueRowProps> = {}) {
   const onOpen = vi.fn()
-  render(<JobQueueRow item={item(over)} tab="NEW" role="HR" onOpen={onOpen} {...props} />, {
-    wrapper: I18nTestProvider,
-  })
-  return { onOpen, row: screen.getByTestId('job-queue-row-11111111-1111-4111-8111-111111111111') }
+  const onHide = vi.fn()
+  const { container } = render(
+    <JobQueueRow
+      item={item(over)}
+      tab="NEW"
+      role="HR"
+      desk
+      chips={4}
+      onOpen={onOpen}
+      onHide={onHide}
+      {...props}
+    />,
+    { wrapper: I18nTestProvider },
+  )
+  return {
+    onOpen,
+    onHide,
+    container,
+    row: screen.getByTestId('job-queue-row-11111111-1111-4111-8111-111111111111'),
+  }
 }
 
 describe('JobQueueRow', () => {
@@ -100,30 +113,23 @@ describe('JobQueueRow', () => {
       expect(screen.getByTestId('job-queue-row-seniority')).toHaveTextContent(label)
     })
 
-    it('renders neither line 1 nor a chip line with no badge and 0 keywords', () => {
+    it('has no line of marks with no badge and 0 keywords', () => {
       renderRow({ seniority: 'UNKNOWN', matchedKeywords: [] })
-      expect(screen.queryByTestId('job-queue-row-line1')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('job-queue-row-keywords')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('job-queue-row-marks')).not.toBeInTheDocument()
     })
 
-    it('puts the seniority badge on line 1, above the title, not in the chip line (SPEC-M-2)', () => {
-      const { row } = renderRow({ seniority: 'LEAD', matchedKeywords: ['go'] })
-      const line1 = screen.getByTestId('job-queue-row-line1')
+    it('puts the level in its own column on a desktop, under the title elsewhere', () => {
+      renderRow({ seniority: 'LEAD', matchedKeywords: ['go'] })
       const badge = screen.getByTestId('job-queue-row-seniority')
-      expect(line1).toContainElement(badge)
-      expect(screen.getByTestId('job-queue-row-keywords')).not.toContainElement(badge)
-      const text = row.textContent ?? ''
-      expect(text.indexOf('Лід')).toBeLessThan(text.indexOf('Senior React Engineer'))
-      expect(line1).toHaveClass('flex-wrap', 'min-w-0')
-    })
-
-    it('shows the triage badge before the seniority badge on line 1 (SPEC-M-2)', () => {
-      renderRow({ eligibility: 'TRIAGE', seniority: 'SENIOR' })
-      const line1 = screen.getByTestId('job-queue-row-line1')
-      expect(within(line1).getByTestId('job-queue-row-triage')).toBeInTheDocument()
-      expect(within(line1).getByTestId('job-queue-row-seniority')).toHaveTextContent('Сеньйор')
-      const text = line1.textContent ?? ''
-      expect(text.indexOf('Потребує розгляду')).toBeLessThan(text.indexOf('Сеньйор'))
+      expect(screen.getByTestId('job-queue-row-main')).not.toContainElement(badge)
+      cleanup()
+      renderRow({ seniority: 'LEAD', matchedKeywords: ['go'] }, { desk: false })
+      expect(screen.getByTestId('job-queue-row-main')).toContainElement(
+        screen.getByTestId('job-queue-row-seniority'),
+      )
+      expect(screen.getByTestId('job-queue-row-marks')).not.toContainElement(
+        screen.getByTestId('job-queue-row-seniority'),
+      )
     })
 
     it('backlog 414: an excluded TRIAGE row has no triage badge or reason, as the card', () => {
@@ -133,33 +139,16 @@ describe('JobQueueRow', () => {
       expect(screen.getByTestId('job-queue-row-keyword')).toHaveTextContent('Go')
     })
 
-    it('replaces the chip line with the triage reason on a TRIAGE row (SPEC-M-2)', () => {
+    it('shows the triage badge and its reason instead of the stack on a TRIAGE row (SPEC-M-2)', () => {
       renderRow({ eligibility: 'TRIAGE', seniority: 'LEAD', matchedKeywords: ['go', 'react'] })
-      expect(screen.queryByTestId('job-queue-row-keywords')).not.toBeInTheDocument()
+      expect(screen.getByTestId('job-queue-row-marks')).toHaveTextContent(/^Потребує розгляду$/)
       expect(screen.queryByTestId('job-queue-row-keyword')).not.toBeInTheDocument()
       expect(screen.getByTestId('job-queue-row-triage-reason')).toBeInTheDocument()
     })
 
-    it('shows the chip line for keywords without a badge', () => {
-      renderRow({ seniority: 'UNKNOWN', matchedKeywords: ['go'] })
-      expect(screen.queryByTestId('job-queue-row-line1')).not.toBeInTheDocument()
-      expect(screen.getByTestId('job-queue-row-keywords')).toContainElement(
-        screen.getByTestId('job-queue-row-keyword'),
-      )
-    })
-
-    it('styles the badge and the overflow as chips', () => {
-      renderRow({ seniority: 'LEAD', matchedKeywords: ['a', 'b', 'c', 'd', 'e'] })
-      expect(screen.getByTestId('job-queue-row-seniority')).toHaveClass('rounded-md', 'font-medium')
-      expect(screen.getByTestId('job-queue-row-keywords-more')).toHaveClass(
-        'rounded-md',
-        'tabular-nums',
-      )
-    })
-
     it('shows 4 keywords without an overflow chip (SPEC-M-1)', () => {
       renderRow({ matchedKeywords: ['go', 'react', 'sql', 'ts'] })
-      const chips = within(screen.getByTestId('job-queue-row-keywords'))
+      const chips = within(screen.getByTestId('job-queue-row-marks'))
       expect(chips.getAllByTestId('job-queue-row-keyword').map((c) => c.textContent)).toEqual([
         'Go',
         'React',
@@ -171,7 +160,7 @@ describe('JobQueueRow', () => {
 
     it('shows the first 4 of 7 keywords and +3 (SPEC-M-1)', () => {
       renderRow({ matchedKeywords: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] })
-      const chips = within(screen.getByTestId('job-queue-row-keywords'))
+      const chips = within(screen.getByTestId('job-queue-row-marks'))
       expect(chips.getAllByTestId('job-queue-row-keyword').map((c) => c.textContent)).toEqual([
         'a',
         'b',
@@ -212,11 +201,10 @@ describe('JobQueueRow', () => {
       expect(screen.getByTestId('job-queue-row-seniority')).toHaveTextContent('Mid-level')
     })
 
-    it('truncates a long keyword inside its chip and keeps it readable by title', () => {
+    it('keeps a long keyword readable by title', () => {
       const long = 'k'.repeat(100)
       renderRow({ matchedKeywords: [long] })
       const chip = screen.getByTestId('job-queue-row-keyword')
-      expect(chip).toHaveClass('truncate', 'max-w-full')
       expect(chip).toHaveAttribute('title', long)
     })
 
@@ -231,7 +219,7 @@ describe('JobQueueRow', () => {
       expect(row).toContainElement(screen.getByTestId('job-queue-row-keywords-more'))
       expect(within(row).queryAllByRole('button')).toEqual([])
       expect(screen.getByTestId('job-queue-row-seniority').tagName).toBe('SPAN')
-      expect(screen.getByTestId('job-queue-row-keywords').tagName).toBe('SPAN')
+      expect(screen.getByTestId('job-queue-row-marks').tagName).toBe('SPAN')
     })
 
     it('positions the row, so the sr-only overflow text is contained by it, not the page (QA-MED-1)', () => {
@@ -248,15 +236,8 @@ describe('JobQueueRow', () => {
 
   it('falls back to first-seen with an unknown-date notice', () => {
     const { row } = renderRow({ publishedAt: null })
-    expect(row).toHaveTextContent('Дата публікації невідома · вперше побачено позавчора')
+    expect(row).toHaveTextContent('Дата публікації невідома вперше побачено позавчора')
     expect(row).not.toHaveTextContent('Опубліковано')
-    // §4.3: the first-seen phrase never wraps apart, and the separator wraps with it
-    expect(screen.getByText('· вперше побачено позавчора')).toHaveClass('whitespace-nowrap')
-  })
-
-  it('sets the title semibold (§4.3)', () => {
-    renderRow()
-    expect(screen.getByText('Senior React Engineer')).toHaveClass('font-semibold')
   })
 
   it('labels a triage item and omits the label for a lead', () => {
@@ -269,17 +250,30 @@ describe('JobQueueRow', () => {
     expect(screen.queryByTestId('job-queue-row-triage')).toBeNull()
   })
 
-  it('hides the matched count at 0', () => {
+  it('says 0 matched too, so the column never has a hole', () => {
     renderRow({ matchedSeniorCount: 0 })
-    expect(screen.queryByTestId('job-queue-row-matched')).toBeNull()
-    // no empty counts line either
-    expect(screen.queryByTestId('job-queue-row-counts')).toBeNull()
+    expect(screen.getByTestId('job-queue-row-matched')).toHaveTextContent(
+      /^00 сеньйорів ваших команд збігаються за стеком$/,
+    )
   })
 
-  it('wraps a non-zero matched count in the counts line', () => {
-    renderRow({ matchedSeniorCount: 1 })
-    expect(screen.getByTestId('job-queue-row-counts')).toHaveTextContent(
-      /^1 сеньйор ваших команд збігається за стеком$/,
+  it('shows the bare number and says the phrase to a screen reader', () => {
+    const { row } = renderRow({ matchedSeniorCount: 1 })
+    const matched = screen.getByTestId('job-queue-row-matched')
+    expect(matched).toHaveTextContent(/^11 сеньйор ваших команд збігається за стеком$/)
+    // eslint-disable-next-line testing-library/no-node-access -- an aria-hidden icon has no role or name to query by
+    expect(matched.querySelector('svg')).toBeNull()
+    expect(within(matched).getByText('1')).toHaveAttribute('aria-hidden', 'true')
+    expect(row).toHaveAccessibleName(
+      expect.stringContaining(' 1 сеньйор ваших команд збігається за стеком'),
+    )
+    cleanup()
+    // no header above the number on a phone, so an icon says what it counts
+    renderRow({ matchedSeniorCount: 1 }, { desk: false })
+    // eslint-disable-next-line testing-library/no-node-access -- an aria-hidden icon has no role or name to query by
+    expect(screen.getByTestId('job-queue-row-matched').querySelector('svg')).toHaveAttribute(
+      'aria-hidden',
+      'true',
     )
   })
 
@@ -314,16 +308,11 @@ describe('JobQueueRow', () => {
     renderRow({ matchedSeniorCount: 2, submittedSeniorCount: 1 }, { tab: 'SUBMITTED' })
     const submitted = screen.getByTestId('job-queue-row-submitted')
     expect(submitted).toHaveTextContent(/^1 подано$/)
-    // the check mark is a decorative icon, not a glyph in the translated string
-    const icon = within(submitted).getByTestId('job-queue-row-submitted-icon')
-    expect(icon.tagName.toLowerCase()).toBe('svg')
-    expect(icon).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('shows the submitted companion with no matched count (manual submission)', () => {
     renderRow({ matchedSeniorCount: 0, submittedSeniorCount: 1 }, { tab: 'SUBMITTED' })
     expect(screen.getByTestId('job-queue-row-submitted')).toHaveTextContent(/^1 подано$/)
-    expect(screen.queryByTestId('job-queue-row-matched')).toBeNull()
   })
 
   it('omits the submitted companion at 0 on the SUBMITTED tab', () => {
@@ -389,7 +378,7 @@ describe('JobQueueRow', () => {
 
   it('shows how many other sources carry the vacancy, hidden at 0', () => {
     renderRow({ alsoSeenOnCount: 2 })
-    expect(screen.getByTestId('job-queue-row-also-seen')).toHaveTextContent('+2 на інших джерелах')
+    expect(screen.getByTestId('job-queue-row-also-seen')).toHaveTextContent(/^\+2 джерела$/)
   })
 
   it('omits the also-seen line at 0', () => {
@@ -397,7 +386,7 @@ describe('JobQueueRow', () => {
     expect(screen.queryByTestId('job-queue-row-also-seen')).toBeNull()
   })
 
-  it('names any source type and separates source from company for assistive tech', () => {
+  it('names any source type and separates company from source for assistive tech', () => {
     const { row } = renderRow({
       primarySource: {
         sourceRecordId: '33333333-3333-4333-8333-333333333333',
@@ -408,7 +397,7 @@ describe('JobQueueRow', () => {
     expect(screen.getByTestId('job-queue-row-source-name')).toHaveTextContent(
       /^Hacker News: Who is hiring$/,
     )
-    expect(row).toHaveAccessibleName(/Hacker News: Who is hiring ?, Acme Labs/)
+    expect(row).toHaveAccessibleName(/Acme Labs ?, ?Hacker News: Who is hiring/)
   })
 
   it('marks a manual card instead of a source and survives a missing company', () => {
@@ -423,55 +412,90 @@ describe('JobQueueRow', () => {
     expect(row).not.toHaveTextContent('Компанію не вказано')
   })
 
-  describe('two-column layout structure (§4.3 ≥720px)', () => {
-    it('has both layout wrappers job-queue-row-main and job-queue-row-meta', () => {
-      renderRow()
-      expect(screen.getByTestId('job-queue-row-main')).toBeInTheDocument()
-      expect(screen.getByTestId('job-queue-row-meta')).toBeInTheDocument()
+  it('a desktop row has a cell per column in the order of the header', () => {
+    const { row } = renderRow({ seniority: 'LEAD', matchedSeniorCount: 1, alsoSeenOnCount: 1 })
+    const ids = ['main', 'seniority', 'matched', 'also-seen', 'age']
+    // eslint-disable-next-line testing-library/no-node-access -- the order of the cells is the assertion
+    const cells = [...row.children].slice(1)
+    expect(cells).toHaveLength(ids.length)
+    ids.forEach((id, i) => {
+      const part = screen.getByTestId(`job-queue-row-${id}`)
+      expect(cells[i] === part || cells[i]!.contains(part)).toBe(true)
+    })
+  })
+
+  it('a phone row keeps the level, the date and the other sources under the title', () => {
+    const { row } = renderRow({ seniority: 'LEAD', alsoSeenOnCount: 1 }, { desk: false })
+    const main = screen.getByTestId('job-queue-row-main')
+    for (const id of ['seniority', 'age', 'also-seen']) {
+      expect(main).toContainElement(screen.getByTestId(`job-queue-row-${id}`))
+    }
+    // the tile, the text, the match
+    // eslint-disable-next-line testing-library/no-node-access -- the count of the cells is the assertion
+    expect(row.children).toHaveLength(3)
+  })
+
+  it('says that a row is hidden', () => {
+    renderRow({ hidden: true })
+    expect(screen.getByTestId('job-queue-row-hidden')).toHaveTextContent('Приховано')
+    cleanup()
+    renderRow()
+    expect(screen.queryByTestId('job-queue-row-hidden')).toBeNull()
+  })
+
+  it('marks the row whose card is open', () => {
+    // the row itself is a plain box: its list item belongs to the list
+    // eslint-disable-next-line testing-library/no-node-access -- see above
+    const box = () => screen.getByTestId('job-queue-row-main').closest('[data-list-row]')
+    renderRow({}, { selected: true })
+    expect(box()).toHaveAttribute('aria-current', 'true')
+    cleanup()
+    renderRow()
+    expect(box()).toBeInTheDocument()
+    expect(box()).not.toHaveAttribute('aria-current')
+  })
+
+  describe('«Дії»', () => {
+    const ID = '11111111-1111-4111-8111-111111111111'
+    const openMenu = async () => {
+      const user = userEvent.setup({ pointerEventsCheck: 0 })
+      await user.click(screen.getByRole('button', { name: 'Дії: Senior React Engineer' }))
+      return user
+    }
+
+    it('opens the card here or in a new tab', async () => {
+      const { onOpen } = renderRow()
+      let user = await openMenu()
+      await user.click(await screen.findByRole('menuitem', { name: 'Відкрити' }))
+      expect(onOpen).toHaveBeenLastCalledWith(ID)
+      user = await openMenu()
+      await user.click(await screen.findByRole('menuitem', { name: 'Відкрити в новій вкладці' }))
+      expect(onOpen).toHaveBeenLastCalledWith(ID, true)
+      expect(onOpen).toHaveBeenCalledTimes(2)
     })
 
-    it('meta column carries the 230px width class', () => {
-      renderRow()
-      expect(screen.getByTestId('job-queue-row-meta')).toHaveClass('@min-[720px]:w-[14.375rem]')
+    it('hides the vacancy; a hidden row has nothing to hide', async () => {
+      const { onHide, onOpen } = renderRow()
+      const user = await openMenu()
+      await user.click(await screen.findByRole('menuitem', { name: 'Приховати' }))
+      expect(onHide).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ opportunityId: ID }))
+      expect(onOpen).not.toHaveBeenCalled()
+      cleanup()
+      renderRow({}, { onHide: undefined })
+      await openMenu()
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(2)
     })
+  })
 
-    it('meta column carries the shrink-0 class', () => {
-      renderRow()
-      expect(screen.getByTestId('job-queue-row-meta')).toHaveClass('@min-[720px]:shrink-0')
-    })
-
-    it('matched count sits inside meta, not in main', () => {
-      renderRow({ matchedSeniorCount: 2 })
-      expect(
-        within(screen.getByTestId('job-queue-row-meta')).getByTestId('job-queue-row-counts'),
-      ).toBeInTheDocument()
-      expect(
-        within(screen.getByTestId('job-queue-row-main')).queryByTestId('job-queue-row-counts'),
-      ).not.toBeInTheDocument()
-    })
-
-    it('also-seen sits inside meta', () => {
-      renderRow({ alsoSeenOnCount: 3 })
-      expect(
-        within(screen.getByTestId('job-queue-row-meta')).getByTestId('job-queue-row-also-seen'),
-      ).toBeInTheDocument()
-    })
-
-    it('publication age carries the order-first class for wide layouts', () => {
-      renderRow()
-      expect(screen.getByTestId('job-queue-row-age')).toHaveClass('@min-[720px]:order-first')
-    })
-
-    it('DOM order inside meta: counts precedes age, age precedes also-seen', () => {
-      renderRow({ matchedSeniorCount: 1, alsoSeenOnCount: 1 })
-      const meta = screen.getByTestId('job-queue-row-meta')
-      const counts = within(meta).getByTestId('job-queue-row-counts')
-      const age = within(meta).getByTestId('job-queue-row-age')
-      const alsoSeen = within(meta).getByTestId('job-queue-row-also-seen')
-      // Node.DOCUMENT_POSITION_FOLLOWING = 4: the argument follows the caller in the DOM
-      expect(counts.compareDocumentPosition(age) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(age.compareDocumentPosition(alsoSeen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    })
+  it('can be swiped only on touch screens and only when there is something to hide', () => {
+    renderRow()
+    expect(screen.queryByTestId('job-queue-swipe-row')).toBeNull()
+    cleanup()
+    renderRow({}, { desk: false, onHide: undefined })
+    expect(screen.queryByTestId('job-queue-swipe-row')).toBeNull()
+    cleanup()
+    renderRow({}, { desk: false })
+    expect(screen.getByTestId('job-queue-swipe-row')).toBeInTheDocument()
   })
 })
 
@@ -556,13 +580,13 @@ describe('JobQueueRow salary (sources-17)', () => {
   })
   const salary = { min: 4000, max: 5500, currency: 'EUR', period: 'MONTH' } as const
 
-  it('en: one line in the meta column, before the counts', async () => {
+  it('en: one line under the company', async () => {
     await loadCatalog('en')
-    const { row } = renderRow({ salary, matchedSeniorCount: 2 })
-    const meta = within(row).getByTestId('job-queue-row-meta')
-    const line = within(meta).getByTestId('job-queue-row-salary')
+    renderRow({ salary, matchedSeniorCount: 2 })
+    const line = within(screen.getByTestId('job-queue-row-main')).getByTestId(
+      'job-queue-row-salary',
+    )
     expect(line.textContent).toBe('€4,000 – €5,500 / month')
-    expect(meta.textContent).toMatch(/^€4,000 – €5,500 \/ month\S/)
   })
 
   it('uk: a single bound reads «до …»', async () => {

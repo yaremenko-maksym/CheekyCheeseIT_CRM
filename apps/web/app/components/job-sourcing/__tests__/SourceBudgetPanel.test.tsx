@@ -456,7 +456,9 @@ describe('SourceBudgetPanel (AC7)', () => {
       await loadCatalog('en')
       mockState = { isLoading: true, isError: false }
       const loading = renderPanel()
-      expect(await screen.findByTestId('job-source-budgets')).toHaveTextContent('Loading…')
+      expect(await screen.findByTestId('job-source-budgets')).toHaveTextContent(
+        'Loading the sources',
+      )
       loading.unmount()
       mockState = { isLoading: false, isError: true }
       const failed = renderPanel()

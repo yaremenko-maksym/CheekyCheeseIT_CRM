@@ -5,17 +5,25 @@ import { cn } from '@/lib/utils'
 /** The line of the reading text, `leading-[22px]`. */
 const LINE_PX = 22
 
-/** One part of a read view under its small heading. */
-export function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
+/** One part of a read view under its small heading; `h3` inside a panel, whose title is the `h2`. */
+export function Section({
+  title,
+  heading: Heading = 'h2',
+  children,
+}: {
+  title: ReactNode
+  heading?: 'h2' | 'h3'
+  children: ReactNode
+}) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="pt-6">
-      <h2
+      <Heading
         id={id}
         className="pb-1 text-xs font-semibold uppercase leading-5 tracking-wide text-muted-foreground"
       >
         {title}
-      </h2>
+      </Heading>
       {children}
     </section>
   )
