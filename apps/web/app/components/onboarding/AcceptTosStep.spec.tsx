@@ -326,14 +326,55 @@ describe('accepting', () => {
     expect(asked('/onboarding/status')).toBe(0)
   })
 
-  it('refuses offline at the press', async () => {
-    open()
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-    online(false)
-    click('accept-tos-button')
-    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent('Немає з’єднання')
-    expect(asked('/tos/current')).toBe(1)
-    expect(api.post).not.toHaveBeenCalled()
+  // Main queues such a press and sends it after the reconnect. Here nobody agrees to a text later,
+  // away from the screen: the press is refused, and only another one sends.
+  describe('pressed offline', () => {
+    const connection = (is: boolean) => {
+      online(is)
+      act(() => onlineManager.setOnline(is))
+    }
+    afterEach(() => onlineManager.setOnline(true))
+    const pressOffline = async () => {
+      fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+      connection(false)
+      click('accept-tos-button')
+      expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent(
+        'Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться',
+      )
+    }
+    const reconnect = async () => {
+      connection(true)
+      // the reconnect reads the terms again; a queued request would leave with it
+      await waitFor(() => expect(asked('/tos/current')).toBe(2))
+      await act(() => new Promise((done) => setTimeout(done, 5)))
+      expect(api.post).not.toHaveBeenCalled()
+    }
+
+    it('nothing is sent, then or after the reconnect; another press sends the text on the screen', async () => {
+      open(READER)
+      await pressOffline()
+      await reconnect()
+      expect(byId('accept-tos-checkbox')).toBeChecked()
+      click('accept-tos-button')
+      await waitFor(() => expect(sentVersions()).toEqual([terms(3).id]))
+    })
+
+    it('a newer version came meanwhile: it is shown from its start and has to be ticked itself', async () => {
+      open(READER)
+      const old = await screen.findByRole('region')
+      await pressOffline()
+      server.terms = () => terms(4)
+      await reconnect()
+      expect(await screen.findByTestId('tos-changed-alert')).toBeInTheDocument()
+      expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.')
+      expect(old).not.toBeInTheDocument()
+      expect(byId('accept-tos-checkbox')).not.toBeChecked()
+      click('accept-tos-button')
+      await act(() => new Promise((done) => setTimeout(done, 5)))
+      expect(api.post).not.toHaveBeenCalled()
+      await accept()
+      await waitFor(() => expect(sentVersions()).toEqual([terms(4).id]))
+    })
   })
 
   it('an answer without a known reason still says what to do', async () => {
