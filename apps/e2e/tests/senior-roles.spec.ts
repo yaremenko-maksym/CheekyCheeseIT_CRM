@@ -4,7 +4,7 @@
  * A SENIOR is described by technical roles instead of a three-technology stack
  * (`docs/design/senior-roles-ui.md`, plan `docs/superpowers/plans/2026-11-16-senior-roles.md`).
  * Three forms write them through the shared `RolesSection` (admin `UserDialog`, HR
- * `HrCreateSeniorDialog`, the senior's own `ProfileEditFields`) and the read surfaces render
+ * `HrCreateSeniorDialog`, the senior's own work panel on `/profile`) and the read surfaces render
  * `RoleChips`.
  *
  * Pattern: REAL stack. `loginViaApi` plants a real JWT cookie and every assertion about a write, a
@@ -297,7 +297,13 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
     try {
       await loginViaApi(page, SEED_EMAILS.seniorC)
       await page.goto('/profile')
+      // Read on the page, edited in its panel.
+      await page.getByTestId('profile-edit-work').click()
       await expect(page.getByTestId('roles-section')).toBeVisible()
+      const patches: string[] = []
+      page.on('request', (req) => {
+        if (req.method() === 'PATCH') patches.push(new URL(req.url()).pathname)
+      })
 
       // Clear the baseline, so the add below is the only source of roles.
       for (const role of BASELINE_ROLES) {
@@ -313,20 +319,22 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
       )
       await pickRoles(page, [role])
       await expect(page.getByTestId(`roles-section-chip-${role}`)).toBeVisible()
-      // The debounced autosave reaches the API, and the API stored it.
+      const save = page.getByTestId('section-edit-save')
+      await save.click()
+      // The panel closes on the answer of the API, and the API stored it.
       await saved
-      await expect
-        .poll(async () => (await rolesOf(page, id)).join(','), {
-          message: 'the autosaved role reaches the database',
-        })
-        .toBe(role)
+      await expect(save).toBeHidden()
+      expect(await rolesOf(page, id)).toEqual([role])
+      expect(patches).toHaveLength(1)
 
-      // Clearing the last role is refused in the form itself: the message says it was not saved.
+      // Clearing the last role is refused in the form itself: the error, and nothing is sent.
+      await page.getByTestId('profile-edit-work').click()
       await page.getByTestId(`roles-section-remove-${role}`).click()
-      await expect(page.getByTestId('roles-section-error')).toBeVisible()
       await expect(page.getByTestId(`roles-section-chip-${role}`)).toHaveCount(0)
-      // The empty selection never reached the API: the stored value is still the single role.
-      // (`ProfileEditFields` cancels the pending save, so there is nothing in flight to outrun.)
+      await save.click()
+      await expect(page.getByTestId('roles-section-error')).toBeVisible()
+      await expect(save).toBeVisible()
+      expect(patches, 'the empty selection is not sent').toHaveLength(1)
       expect(await rolesOf(page, id)).toEqual([role])
     } finally {
       await setRolesViaApi(page, id, BASELINE_ROLES)
@@ -423,6 +431,7 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
       try {
         await loginViaApi(page, SEED_EMAILS.seniorShared)
         await page.goto('/profile')
+        await page.getByTestId('profile-edit-work').tap()
         await expect(page.getByTestId('roles-section')).toBeVisible()
         for (const role of BASELINE_ROLES) {
           await page.getByTestId(`roles-section-remove-${role}`).tap()
@@ -444,9 +453,10 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
         )
         expect(overflow, 'no horizontal overflow at 390px').toBeLessThanOrEqual(0)
 
-        // Remove by tap: the chip goes, and the error appears because none are left.
+        // Remove by tap: the chip goes, and the save is refused because none are left.
         await page.getByTestId(`roles-section-remove-${role}`).tap()
         await expect(chip).toHaveCount(0)
+        await page.getByTestId('section-edit-save').tap()
         await expect(page.getByTestId('roles-section-error')).toBeVisible()
       } finally {
         await setRolesViaApi(page, id, BASELINE_ROLES)

@@ -860,10 +860,15 @@ test.describe('Users page refactor (PR 2)', () => {
   test.describe('AdminActionsMenu unarchive', () => {
     test('archived user profile shows Восстановить из архива action', async ({ page }) => {
       await mockAuthAs(page, USERS.admin)
-      const archivedJunior = { ...USERS.junior, archivedAt: '2026-01-01T00:00:00.000Z' }
+      const body = buildAdminViewingUser(USERS.junior) as { user: Record<string, unknown> }
+      // On the built body: the builder writes its own `archivedAt: null` over the one of its user.
+      const archived = {
+        ...body,
+        user: { ...body.user, archivedAt: '2026-01-01T00:00:00.000Z' },
+      }
       // Override /users/:id to return archived profile (UserWithPermissionsResponse shape)
       await page.route(new RegExp(`${API_RE}/users/${USERS.junior.id}$`), (r) =>
-        jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(archivedJunior)),
+        jsonValid(r, userWithPermissionsResponseSchema, archived),
       )
       await page.goto(`/profile/${USERS.junior.id}`)
       // Open the actions menu
@@ -951,10 +956,10 @@ test.describe('Users desktop table geometry', () => {
         expect(Math.abs(after.x - before.x), `${before.id} x`).toBeLessThanOrEqual(1)
         expect(Math.abs(after.width - before.width), `${before.id} width`).toBeLessThanOrEqual(1)
       }
-      // The count sits inside the toolbar, not cut by it.
+      // The count ends with the card. Not with the table: that one leaves room for the scrollbar.
       const count = await box(page.getByTestId('users-count'))
-      const table = await box(page.getByTestId('users-desk-table'))
-      expect(count.x + count.width).toBeLessThanOrEqual(table.x + table.width + 2)
+      const card = await box(page.getByTestId('users-desk-table').locator('..'))
+      expect(Math.abs(count.x + count.width - (card.x + card.width))).toBeLessThanOrEqual(1)
     })
 
     test('the scroll area keeps its scrollbar gutter, so a long list measures like a short one', async ({
