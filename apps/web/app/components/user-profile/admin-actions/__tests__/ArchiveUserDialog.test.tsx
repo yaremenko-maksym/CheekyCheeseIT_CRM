@@ -110,6 +110,7 @@ describe('ArchiveUserDialog (profile page) — mounts on the CrmDialogContent pa
     expect(within(dialog).getByText('Архівувати користувача')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Скасувати' })).toBeInTheDocument()
     expect(screen.getByTestId('archive-confirm-submit')).toBeInTheDocument()
+    expect(screen.getByRole('dialog').innerHTML).toContain('text-sm break-words')
   })
 
   it('COPY-L-10: the sr-only accessible description names the user being archived', async () => {

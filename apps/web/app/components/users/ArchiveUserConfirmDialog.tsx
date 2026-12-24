@@ -311,7 +311,7 @@ function ArchiveDialog({
   ) : null
 
   const body = (
-    <div className="space-y-3 text-sm">
+    <div className="space-y-3 text-sm break-words">
       {failure}
       {loading ? (
         <div data-testid="archive-impact-loading">

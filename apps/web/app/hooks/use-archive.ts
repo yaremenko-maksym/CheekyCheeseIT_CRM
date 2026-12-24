@@ -76,6 +76,8 @@ export function useArchiveEntity(
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
+    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
+    networkMode: 'always',
     mutationFn: () => api.delete(`/${ENDPOINTS[entityType]}/${entityId}`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
@@ -128,6 +130,8 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
+    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
+    networkMode: 'always',
     mutationFn: ({ cascade }: { cascade?: boolean } = {}) =>
       api
         .post(`/${ENDPOINTS[entityType]}/${entityId}/unarchive${cascade ? '?cascade=true' : ''}`)

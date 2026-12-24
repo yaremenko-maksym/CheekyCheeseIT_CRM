@@ -116,12 +116,9 @@ export function useArchiveUser(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
-    mutationFn: async () => {
-      assertOnline()
-      return (await api.delete(`/users/${userId}`)).data
-    },
+    mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })

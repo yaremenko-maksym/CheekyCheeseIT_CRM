@@ -1019,6 +1019,22 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(status()).toBeEmptyDOMElement()
   })
 
+  it('two Enter presses before the next render send one DELETE', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    // A long name without spaces wraps inside the dialog; happy-dom runs no layout, so the class.
+    expect(screen.getByRole('dialog').innerHTML).toContain('text-sm break-words')
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+    expect(await screen.findByRole('group', { name: ARCHIVED })).toBeInTheDocument()
+    expect(del).toHaveBeenCalledTimes(1)
+  })
+
   it('offline the archive fails at once and is not sent after a reconnect', async () => {
     renderPage()
     fireEvent.click(screen.getByText('open'))

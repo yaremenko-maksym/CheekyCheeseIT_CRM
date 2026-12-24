@@ -34,12 +34,6 @@ msgstr "{from}–{to} з {totalItems}"
 msgid "Перевірка в блокчейні (недоступна в тестовому середовищі)"
 msgstr "Перевірка в блокчейні (недоступна в тестовому середовищі)"
 
-#. placeholder {0}: impact.teamName
-#. placeholder {1}: impact.projectsCount
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Команда <0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
-msgstr "Команда <0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Опис (Markdown)"
@@ -2151,6 +2145,12 @@ msgstr "Зберегти зміну"
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "потрібен ключ доступу"
 msgstr "потрібен ключ доступу"
+
+#. placeholder {0}: impact.teamName
+#. placeholder {1}: impact.projectsCount ?? 0
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "<0>{entityName}</0> та «<1>{0}</1>»: це пов’язана пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її проєкти ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
+msgstr "<0>{entityName}</0> та «<1>{0}</1>»: це пов’язана пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її проєкти ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора заархівовано"
@@ -5237,10 +5237,6 @@ msgstr "Частка чистого прибутку"
 msgid "Видалити транзакцію?"
 msgstr "Видалити транзакцію?"
 
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "назва проєкту"
-msgstr "назва проєкту"
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати Webhook URL"
 msgstr "Скопіювати Webhook URL"
@@ -6282,6 +6278,12 @@ msgstr "Буде створено чернетку проєкту і запит 
 #: apps/web/app/hooks/use-legend.ts
 msgid "Легенду збережено"
 msgstr "Легенду збережено"
+
+#. placeholder {0}: impact.teamName
+#. placeholder {1}: impact.projectsCount
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "<0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
+msgstr "<0>{0}</0> і її дроп <1>{dropName}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль <2>дропа</2>, команда і всі її проєкти з дропом ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
 
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Не вдалося відкрити резюме. Оновіть сторінку."
@@ -9576,12 +9578,6 @@ msgstr "Опублікувати нову версію (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "З’явилися оновлення."
 
-#. placeholder {0}: impact.teamName
-#. placeholder {1}: impact.projectsCount ?? 0
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "<0>{entityName}</0> та команда «<1>{0}</1>»: це пов’язана пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її проєкти ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
-msgstr "<0>{entityName}</0> та команда «<1>{0}</1>»: це пов’язана пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її проєкти ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
-
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"
 msgstr "Мідл"
@@ -10233,6 +10229,10 @@ msgstr "Підтвердження відновлення раніше вида�
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "через 3 місяці"
 msgstr "через 3 місяці"
+
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Підтвердження архівації."
+msgstr "Підтвердження архівації."
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть компанію"
@@ -11746,6 +11746,11 @@ msgstr "Вручну"
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду заархівовано"
 msgstr "Команду заархівовано"
+
+#. placeholder {0}: impact.teamName
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "В архів піде тільки <0>{0}</0>: активного дропа в команді немає. Без дропа відновити команду з архіву не можна."
+msgstr "В архів піде тільки <0>{0}</0>: активного дропа в команді немає. Без дропа відновити команду з архіву не можна."
 
 #. placeholder {0}: selected.length
 #: apps/web/app/components/users/HrChipsField.tsx
@@ -14395,6 +14400,10 @@ msgstr "Вийти"
 msgid "Транскрипт ще обробляється."
 msgstr "Транскрипт ще обробляється."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "назву проєкту"
+msgstr "назву проєкту"
+
 #: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -15491,11 +15500,6 @@ msgstr "Попередній перегляд умов"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Виплата"
-
-#. placeholder {0}: impact.teamName
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
-msgstr "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
