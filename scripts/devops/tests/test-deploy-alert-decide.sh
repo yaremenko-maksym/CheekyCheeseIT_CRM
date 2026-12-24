@@ -145,6 +145,8 @@ group = re.search(r"(?m)^concurrency:\n(?:  .*\n)*?  group: (\S+)", deploy)
 checks = {
     "job if admits cancelled": "github.event.workflow_run.conclusion == 'cancelled'" in alert,
     "job if admits timed_out": "github.event.workflow_run.conclusion == 'timed_out'" in alert,
+    "job if requires this repository's run": "github.event.workflow_run.head_repository.full_name == github.repository &&" in alert,
+    "job if refuses pull_request runs": "github.event.workflow_run.event != 'pull_request' &&" in alert,
     "checks: read": re.search(r"(?m)^      checks: read\b", alert) is not None,
     "decide step runs the script": "run: python3 scripts/devops/deploy-alert-decide.py" in alert,
     "GROUP is deploy.yml's concurrency group": bool(group) and f"GROUP: {group.group(1)}\n" in alert,
@@ -161,7 +163,7 @@ sys.exit(1 if bad else 0)
 PY
 ALERT_YML="$REPO_ROOT/.github/workflows/deploy-alert.yml"
 DEPLOY_YML="$REPO_ROOT/.github/workflows/deploy.yml"
-assert_green "the real deploy-alert.yml is wired" --contains "wiring checks: 10" --contains "OK: wiring" \
+assert_green "the real deploy-alert.yml is wired" --contains "wiring checks: 12" --contains "OK: wiring" \
   -- python3 "$WS/wiring.py" "$ALERT_YML" "$DEPLOY_YML"
 mutate() { # mutate <name> <sed expression>: prints a mutated copy of deploy-alert.yml
   sed "$2" "$ALERT_YML" >"$WS/alert-$1.yml"
@@ -170,6 +172,8 @@ mutate() { # mutate <name> <sed expression>: prints a mutated copy of deploy-ale
 for m in \
   "nocancelled|s/github.event.workflow_run.conclusion == 'cancelled' || //" \
   "notimedout|s/ || github.event.workflow_run.conclusion == 'timed_out'//" \
+  "norepo|/github.event.workflow_run.head_repository.full_name == github.repository/d" \
+  "noevent|/github.event.workflow_run.event != 'pull_request'/d" \
   "nochecks|/^      checks: read/d" \
   "norun|/run: python3 scripts\/devops\/deploy-alert-decide.py/d" \
   "group|s/GROUP: deploy-production/GROUP: other/" \

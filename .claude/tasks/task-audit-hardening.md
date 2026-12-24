@@ -219,7 +219,8 @@ Follow-ups left by the merged audit PRs. Each item was first reproduced on `main
 1. `test-check-runner-variable.sh` has the seven cases of issue #1842, each proven by removing the
    reader rule it pins.
 2. `deploy-alert.yml` alerts on a `Deploy` run whose job hit its own `timeout-minutes` and names that
-   job `(timed out)`; a run superseded on its concurrency group stays silent; any other cancel alerts.
+   job `(timed out)`; a run superseded on its concurrency group stays silent unless a job really
+   failed; any other cancel alerts. The alert reacts only to this repository's own Deploy runs.
    The decision is `scripts/devops/deploy-alert-decide.py` with red and green cases, and no step it
    touches discards stderr.
 3. Flow Gate: stricter marker parsing. A body with a security-marker line, parsed or not (status-word prose excepted), is not
@@ -230,15 +231,16 @@ Follow-ups left by the merged audit PRs. Each item was first reproduced on `main
    prints the verdicts and reads or writes no issue; the scheduled run is unchanged. Both have tests.
 6. Every issue label of `check-scheduled-workflows.py` and every default label of
    `post-merge-alert.sh` is declared in `.github/labels.yml`, checked by the existing label test.
-7. The restore-drill guard also covers workflow-level `defaults:` / `env:`, steps writing
-   `$GITHUB_ENV` / `$GITHUB_PATH`, flow-style YAML, and the `set +e` that opens `finish()`; each has a
-   red case.
+7. The restore-drill guard also covers workflow-level `defaults:` / `env:` (quoted or spaced keys
+   too), steps writing `$GITHUB_ENV` / `$GITHUB_PATH`, quoted or spaced step keys, flow-style YAML
+   (a flow value on its own line too), and the `set +e` that opens `finish()`; each has a red case.
+   The post-deploy smoke guard keeps refusing a secret in a top-level `env:` after its job.
 8. A failed mutation sweep's text names what is unknown and never opens like a clean night.
 9. The comments on the cancelled post-merge alert point to J5, not J1.
 10. `version-pins.md` records the exact `fast-check` pin with its reason.
 11. `docs/runbooks/human-only.md` has the `CI_RUNNER` / `CI_RUNNER_TRUSTED` entry.
-12. The extraction rehearsal prints listening ports with their process and the container state when
-    it fails; no env, no logs.
+12. The extraction rehearsal prints its own listening ports with their process and the state of its
+    own compose projects' containers when it fails; no env, no logs.
 
 ## M. Runner selection
 
@@ -398,12 +400,12 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
 - A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
 - A1 (J7): a cancelled `Deploy` run alerts unless a job annotation shows it was superseded on its own concurrency group (`deploy-production`); a manual or unknown cancel alerts too. A job counts as timed out on a `timed_out` conclusion or the annotation "has exceeded the maximum execution time", the shape of run 51371263528 and of public runs. Of the last 200 `Deploy` runs, 58 were cancelled and all 58 classify as superseded, so the rule adds no alert to them. `deploy-alert.yml` gains `checks: read` to read the annotations.
-- A1 (J7): when the job list or an annotation cannot be read, the deploy alert fires with the generic leg `deploy` and the `gh` error in the log.
+- A1 (J7): when the job list or an annotation cannot be read, or an item in it is not a JSON object, the deploy alert fires with the generic leg `deploy` and the error in the log. A job that really failed alerts even when the run was superseded; a cancelled run with no jobs alerts. CR and LF in `failed_legs` become spaces.
 - A1 (J7): a line that starts as the security marker (any case, leading markup or a list number, a short gap such as `(round 2)`, with or without a separator) makes its body a security review for the Flow Gate, and that body's `Verdict: APPROVE` is not the code review. The one exception is prose: the text after the marker starts with `not`, `no`, `none`, `n/a`, `pending`, `see`, `covered` or `skipped`, and the line holds no verdict word (approve, block, pass, fail, reject, lgtm). `Security review: not approved` and `| Security review | pass |` still count, `Security review - not needed` does not. On the reviews of 25 merged PRs (131 bodies) the rule marks the same 36 bodies as main.
 - A1 (J7): the reviewer-prompt examples also change the posted body's first line from `Code Review: APPROVE` to `Verdict: APPROVE`, the line the Flow Gate reads; `autotest.md` has the same example and is outside this item.
 - A1 (J7): inside GitHub Actions with no `ALERT_REPO`, `check-scheduled-workflows.py` prints the verdicts, reads and writes no issue, and exits 2, so the misconfigured scheduled run is red.
 - A1 (J7): the existing label test also reads `post-merge-alert.sh`'s default labels; four were undeclared (`backup-stale`, `resume-perf-broken`, `mutants-surviving`, `signal-plus-deploy-broken`) and are declared, because all four kinds alert through the fallback channel.
-- A1 (J7): `scripts/devops/tests/lib/job-wiring.py` gains `--top-forbid`, and a top-level key after the `jobs:` block now counts as top level (it was read as part of the last job).
+- A1 (J7): `scripts/devops/tests/lib/job-wiring.py` gains `--top-forbid`, and a top-level key after the `jobs:` block now counts as top level (it was read as part of the last job). The post-deploy smoke guard therefore adds `--top-forbid 'secrets\.'`, so a secret in a top-level `env:` after its job stays red. The drill guard reads a quoted or spaced key (`"defaults":`, `env :`, `if :`) as the key itself and refuses a flow value that starts on its own line.
 - A1 (J7): the `set +e` in `finish()` is checked by the order of the function's first lines, because every cleanup command carries its own `||` and no run fails without it.
-- A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them.
+- A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
 - A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
