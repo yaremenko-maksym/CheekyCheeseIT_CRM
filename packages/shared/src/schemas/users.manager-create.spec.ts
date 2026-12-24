@@ -103,6 +103,7 @@ describe('managerCreateDropSchema', () => {
         ...drop,
         dropSharePercent: 7,
         registrationAddress: 'Kyiv',
+        locale: 'en',
         telegramChannel: '@drop_team',
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: `0x${'a'.repeat(40)}`,
@@ -116,6 +117,7 @@ describe('managerCreateDropSchema', () => {
       ...drop,
       dropSharePercent: 7,
       registrationAddress: 'Kyiv',
+      locale: 'en',
     })
   })
 

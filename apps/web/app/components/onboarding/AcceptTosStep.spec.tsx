@@ -210,6 +210,19 @@ describe('accepting', () => {
     expect(asked('/tos/current')).toBe(4)
   })
 
+  it('an answer that finds the status gone with the old account is no failure', async () => {
+    const { client } = open()
+    server.write = () => {
+      client.removeQueries({ queryKey: ['onboarding-status'] })
+      return {}
+    }
+    await accept()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(asked('/onboarding/status')).toBe(0)
+  })
+
   it('a version published meanwhile is shown, read and ticked before anything is sent', async () => {
     const others = otherReads(open().client)
     fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
