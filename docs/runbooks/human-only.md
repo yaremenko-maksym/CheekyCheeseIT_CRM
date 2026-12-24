@@ -320,6 +320,16 @@ run it again with `--yes`. It removes the listed checkouts one literal path at a
 once. Use `--days N` to change the threshold.
 **Where to move:** a scheduled owner task, once the dry-run lists have been clean for a few weeks.
 
+### 15. Runner repository variables `CI_RUNNER` / `CI_RUNNER_TRUSTED` (added 2026-12-24)
+
+**Why a human:** a repository setting that changes where every job runs; agents do not change repository
+settings.
+**Automated:** every workflow job picks its runner through these two variables and falls back to the hosted
+runner while they are unset (`scripts/devops/check-runner-variable.py` enforces the form).
+**Human remainder:** set the two variables only after Master confirms in the chat that the server
+preconditions are met. Until then, both stay unset.
+**Where to move:** nowhere; this is a one-time switch.
+
 ---
 
 ## What is NOT written here

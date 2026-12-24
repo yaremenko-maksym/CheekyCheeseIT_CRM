@@ -57,6 +57,15 @@ jobs:
       - name: Rehearse
         run: bash scripts/devops/rehearse-extraction-deploy-paths.sh
 
+      # On failure only: what holds each port and the state of each container. No env, no logs:
+      # names, states, exit codes and port bindings carry no secret.
+      - name: Listening ports and container state on failure
+        if: failure()
+        run: |
+          sudo ss -ltnp
+          docker ps -a --format '{{.Names}} state={{.State}} status={{.Status}} ports={{.Ports}}'
+          docker ps -aq | xargs -r docker inspect -f '{{.Name}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} error={{.State.Error}}'
+
       - name: Containers and networks at the end
         if: always()
         run: |
