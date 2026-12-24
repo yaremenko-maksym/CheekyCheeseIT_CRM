@@ -242,6 +242,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — GET ?seniorId=all (D1) over H
       position: 0,
     })
     expect(move.status, JSON.stringify(move.body)).toBe(403)
+    expect((move.body as { code?: string }).code).toBe('MANAGER_USER_NOT_EXCLUSIVE')
   })
 
   it('HR and MANAGER with no accessible senior get [] (the filter is never dropped)', async () => {

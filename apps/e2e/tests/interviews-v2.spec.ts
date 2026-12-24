@@ -1,5 +1,5 @@
 /**
- * Redesigned Interviews screen, desktop board (≥1024 px) — Chromium only.
+ * Redesigned Interviews screen, desktop board (≥1024 px), in Chromium and webkit-iphone.
  *
  * Mocked API (`mockAuthAs` + the stateful `mockBoard`), no live database. Covers create, the
  * read view → edit form → unsaved-changes question, moves from the «Дії» menu, the detail and a
