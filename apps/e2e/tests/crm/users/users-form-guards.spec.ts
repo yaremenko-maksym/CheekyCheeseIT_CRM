@@ -151,8 +151,13 @@ test.describe('User form: leaving the page', () => {
       if (r.request().method() === 'PATCH') await held
       return r.fallback()
     })
-    await page.getByTestId('user-dialog-submit').click()
-    await expect(page.getByTestId('user-dialog-submit')).toHaveAttribute('aria-busy', 'true')
+    // Half a second after an answer a press is the rest of a double one, and saves nothing.
+    await expect(async () => {
+      await page.getByTestId('user-dialog-submit').click()
+      await expect(page.getByTestId('user-dialog-submit')).toHaveAttribute('aria-busy', 'true', {
+        timeout: 300,
+      })
+    }).toPass()
     await page.goBack().catch(() => {})
     await expect(card(page)).toContainText('Запит ще виконується')
     await expect(page.getByTestId('user-dialog-name')).toBeVisible()

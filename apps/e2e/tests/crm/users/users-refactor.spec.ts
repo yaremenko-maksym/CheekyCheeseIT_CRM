@@ -947,6 +947,8 @@ test.describe('Users desktop table geometry', () => {
       await page.goto('/users')
       await expect(page.getByTestId('users-skeleton-row').first()).toBeVisible()
       await expect(page.getByTestId('users-count')).toBeEmpty()
+      // The fallback font has other widths than the web font.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const loading = await toolbarBoxes(page)
       release()
       await expect(page.getByTestId('users-count')).not.toBeEmpty()
@@ -997,10 +999,10 @@ test.describe('Users desktop table geometry', () => {
             rows.map((row, at) => ({
               ...USERS.junior,
               technicalRoles: [],
-              ...row,
-              id: `a0000000-0000-4000-8000-0000000000e${at}`,
               displayName: `Користувач ${at + 1}`,
               email: `oleksandr.kovalenko${at}@example.com`,
+              ...row,
+              id: `a0000000-0000-4000-8000-0000000000e${at}`,
             })),
           )
         : route.fallback(),
@@ -1141,7 +1143,13 @@ test.describe('Users desktop table geometry', () => {
       await page.setViewportSize({ width, height: 1024 })
       await serveTechRows(
         page,
-        TECH_ROWS.map((row) => ({ ...row, role: 'JUNIOR', techStack: ['React'] })),
+        TECH_ROWS.map((row) => ({
+          ...row,
+          role: 'JUNIOR',
+          techStack: ['React'],
+          // One line everywhere: a long address wraps at 768, and its row is higher.
+          email: 'anna@example.com',
+        })),
       )
       const release = await holdUsersList(page)
       await page.goto('/users')

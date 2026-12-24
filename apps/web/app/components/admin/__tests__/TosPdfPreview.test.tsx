@@ -439,7 +439,7 @@ describe('TosPdfPreview', () => {
     })
     vi.useRealTimers()
 
-    expect(mockToastError).toHaveBeenCalledWith('Could not load the preview PDF')
+    expect(mockToastError).toHaveBeenCalledWith('Couldn’t load the preview PDF')
   })
 
   // MUT-1 (fix-round 2): a real ABORT RACE — a SECOND load (refresh) fires
