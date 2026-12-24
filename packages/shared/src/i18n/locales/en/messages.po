@@ -6764,6 +6764,7 @@ msgstr "Leave"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
+#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Без проєкту"
 msgstr "No project"
@@ -8687,6 +8688,10 @@ msgstr "Add a note"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Фінальна"
 msgstr "Final"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/MoneyEditConfirm.tsx
+msgid "Транзакцію тим часом змінили. Зараз збережено {stored}."
+msgstr "The transaction has changed meanwhile. {stored} is stored now."
 
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "PDF-документ"
@@ -12458,6 +12463,7 @@ msgstr "Could not delete the transaction"
 #: apps/web/app/components/pending/pending-title.ts
 #: apps/web/app/components/projects/legend-author.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+#: apps/web/app/routes/_authenticated/finance/utils/tx-date.ts
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Невідомо"
 msgstr "Unknown"
@@ -16017,8 +16023,11 @@ msgstr "How much of the net profit the manager receives"
 msgid "Запустіть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
 msgstr "Run the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DetailsCard.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx

@@ -21,6 +21,7 @@ import {
   isMoneyEdit,
 } from '../../edit-request'
 import { isStalePlan } from '../../edit-writes'
+import { RowChangedError } from '../../row-writes'
 import { CASCADE_STATUS_ID, CascadeImpactPanel } from './CascadeImpactPanel'
 import type { LeaveSheet } from './CreateTransactionDialog'
 import { TxDateField, isReasonRequiredError } from './TxDateField'
@@ -32,7 +33,7 @@ import { useFailureText } from './edit/EditOutcomeAlert'
 import { EditReceipt } from './edit/EditReceipt'
 import { EditSession } from './edit/EditSession'
 import { EditSheet } from './edit/EditSheet'
-import { MoneyEditConfirm } from './edit/MoneyEditConfirm'
+import { MoneyEditConfirm, isRowChanged, type StoredMoney } from './edit/MoneyEditConfirm'
 import { rowMoney } from './edit/edit-saved'
 import { useCommonErrors, useEditErrors } from './edit/use-edit-errors'
 import { useEditForm } from './edit/use-edit-form'
@@ -71,7 +72,12 @@ function AdminEditForm({
   const cascade = useCascadePreviewState(base, form.amount)
   const { preview } = cascade
   // The request the confirm asks about: a plan loaded meanwhile is not the one that was seen.
-  const [confirming, setConfirming] = useState<AdminUpdateTransactionDto | null>(null)
+  const [confirming, setConfirming] = useState<{
+    request: AdminUpdateTransactionDto
+    was: StoredMoney | undefined
+  } | null>(null)
+  const asked = confirming?.request
+  const was = confirming?.was
 
   const isEditable = EDITABLE_TYPES.includes(base.type) && !base.payoutRequestId
   // The ledger has recorded the payment: the currency and the month are locked with it.
@@ -141,8 +147,16 @@ function AdminEditForm({
           // Stryker disable next-line OptionalChaining: an amount without its plan is held above.
           const version = (cascade.previewAmountIsCurrent && preview?.version) || undefined
           const request = adminEditRequest(base, form, version)
-          if (isMoneyEdit(request)) setConfirming(request)
-          else if (isEmptyRequest(request) && !mayRepairInvoice) {
+          if (isMoneyEdit(request)) {
+            // A plan has read the row after this form was filled.
+            const plan = version && preview?.plan
+            setConfirming({
+              request,
+              was: plan
+                ? { amount: plan.oldSourceAmount, currency: plan.sourceCurrency }
+                : undefined,
+            })
+          } else if (isEmptyRequest(request) && !mayRepairInvoice) {
             state.discard()
             onClose()
           } else save(request)
@@ -266,15 +280,21 @@ function AdminEditForm({
         )}
       </EditSheet>
       <MoneyEditConfirm
-        open={open && confirming !== null}
+        open={open && !!asked}
         tx={base}
+        was={was}
         name={base.notes || i18n._(typeLabelMessage(base.type))}
         amount={parseStrictAmount(form.amount)}
         currency={form.currency}
-        onBack={() => setConfirming(null)}
+        onBack={() => {
+          setConfirming(null)
+          // The form was filled from a row that is no more: the same way out as every other conflict.
+          if (asked && was && isRowChanged(base, was))
+            void state.send(asked, () => Promise.reject(new RowChangedError()))
+        }}
         onSave={() => {
           setConfirming(null)
-          save(confirming!)
+          save(asked!)
         }}
       />
     </>

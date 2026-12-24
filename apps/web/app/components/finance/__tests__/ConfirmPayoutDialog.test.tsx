@@ -529,7 +529,7 @@ describe('ConfirmPayoutDialog', () => {
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
   })
 
-  // Sender row — `senderName ?? displayCounterpartyLabel(senderLabel, …) ?? '—'`.
+  // Sender row — `senderName ?? displayCounterpartyLabel(senderLabel, …) ?? 'Не вказано'`.
   // The span carries title={senderDisplay}, so getByTitle pins the exact text and
   // a `??` → `&&` swap fails on at least one of these cases.
   describe('sender display', () => {
@@ -565,14 +565,14 @@ describe('ConfirmPayoutDialog', () => {
       expect(screen.getByTitle('Acme Ltd')).toHaveTextContent('Acme Ltd')
     })
 
-    it('falls back to the dash when there is neither name nor label', () => {
+    it('says so when there is neither name nor label', () => {
       render(
         <ConfirmPayoutDialog
           tx={makeTx({ senderName: null, senderLabel: null })}
           onClose={vi.fn()}
         />,
       )
-      expect(screen.getByTitle('—')).toHaveTextContent('—')
+      expect(screen.getByTitle('Не вказано')).toHaveTextContent('—')
     })
   })
 })

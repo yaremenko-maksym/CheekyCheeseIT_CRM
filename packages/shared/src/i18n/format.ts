@@ -174,12 +174,15 @@ export function formatMoney(
   return `${body} ${currency}`
 }
 
-/** How many decimals two different amounts need to read differently: two, or up to the six stored. */
+/** How many decimals two different amounts, and their difference, need to show: two, or up to the six stored. */
 export function decimalsToTellApart(a: number, b: number): number {
   let decimals = 2
   // Stryker disable next-line StringLiteral: both texts are of one locale, any locale will do.
   const text = (n: number) => formatNumber(n, 'en', { maximumFractionDigits: decimals })
-  while (decimals < 6 && a !== b && text(a) === text(b)) decimals++
+  const difference = Math.abs(a - b)
+  // 40.004999 and 40.005 read as 40.00 and 40.01: a cent that is not there.
+  while (decimals < 6 && a !== b && (text(a) === text(b) || text(difference) === text(0)))
+    decimals++
   return decimals
 }
 

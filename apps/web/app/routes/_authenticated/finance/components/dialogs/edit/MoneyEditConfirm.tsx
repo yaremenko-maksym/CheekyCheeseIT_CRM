@@ -19,10 +19,16 @@ const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal [@media(pointer:fi
 const ROW = 'flex items-baseline justify-between gap-4'
 // Stryker restore StringLiteral
 
+export interface StoredMoney {
+  amount: number
+  currency: string
+}
+
 /** The old and the new money of a row, asked about before anything is sent. */
 export function MoneyEditConfirm({
   open,
   tx,
+  was = { amount: Number(tx.amount), currency: tx.currency },
   name,
   amount,
   currency,
@@ -31,6 +37,8 @@ export function MoneyEditConfirm({
 }: {
   open: boolean
   tx: TransactionDto
+  /** The stored money the change starts from: the reviewed plan may know a newer one than `tx`. */
+  was?: StoredMoney | undefined
   /** What the person knows the row by. */
   name: string
   amount: number
@@ -39,11 +47,13 @@ export function MoneyEditConfirm({
   onSave: () => void
 }) {
   const locale = useLocale()
-  const was = Number(tx.amount)
-  const difference = signedAmount(tx.type, amount) - signedAmount(tx.type, was)
-  const decimals = Math.max(
-    decimalsToTellApart(was, amount),
-    decimalsToTellApart(Math.abs(difference), 0),
+  const difference = signedAmount(tx.type, amount) - signedAmount(tx.type, was.amount)
+  const decimals = decimalsToTellApart(was.amount, amount)
+  const stored = signedMoney(
+    signedAmount(tx.type, was.amount),
+    was.currency as Currency,
+    locale,
+    decimals,
   )
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onBack()}>
@@ -62,11 +72,14 @@ export function MoneyEditConfirm({
             <Trans>Змінити суму?</Trans>
           </AlertDialogDescription>
         </div>
+        {isRowChanged(tx, was) && (
+          <p role="alert" className="text-sm" data-testid="edit-confirm-changed">
+            <Trans>Транзакцію тим часом змінили. Зараз збережено {stored}.</Trans>
+          </p>
+        )}
         <dl className="space-y-2 tabular-nums">
           <Line label={<Trans>Було</Trans>}>
-            <s className="text-muted-foreground">
-              {signedMoney(signedAmount(tx.type, was), tx.currency as Currency, locale, decimals)}
-            </s>
+            <s className="text-muted-foreground">{stored}</s>
           </Line>
           <Line label={<Trans>Стане</Trans>}>
             <span className="text-xl font-bold">
@@ -74,7 +87,7 @@ export function MoneyEditConfirm({
             </span>
           </Line>
           {/* Two currencies have no difference. */}
-          {currency === tx.currency && (
+          {currency === was.currency && (
             <Line label={<Trans>Різниця</Trans>}>
               <span className="text-muted-foreground">
                 {signedMoney(difference, currency, locale, decimals)}
@@ -108,6 +121,9 @@ export function MoneyEditConfirm({
     </AlertDialog>
   )
 }
+
+export const isRowChanged = (tx: TransactionDto, was: StoredMoney): boolean =>
+  was.amount !== Number(tx.amount) || was.currency !== tx.currency
 
 const Line = ({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode => (
   <div className={ROW}>

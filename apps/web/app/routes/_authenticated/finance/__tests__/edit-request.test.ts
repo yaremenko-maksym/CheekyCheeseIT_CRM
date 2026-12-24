@@ -3,6 +3,7 @@ import type { TransactionDto } from '@crm/shared'
 import { emptyReceiptState } from '../components/ReceiptInput'
 import {
   adminEditRequest,
+  asSent,
   editFormOf,
   editOutcome,
   hasStoredReceipt,
@@ -271,6 +272,23 @@ describe('what became of an edit without an answer', () => {
     expect(storedFields({ amount: 5, cascadeVersion: 'v', backdateReason: 'r' })).toEqual([
       ['amount', 5],
     ])
+  })
+})
+
+describe('asSent', () => {
+  it('the row as the save left it, whatever its answer held', () => {
+    const answer = row({ notes: 'theirs', receiverLabel: 'theirs', txDate: '2026-11-01' })
+    const request = { notes: null, category: 'Офіс', txDate: '2026-11-08', backdateReason: 'r' }
+    expect(asSent(answer, request)).toEqual({
+      ...answer,
+      notes: null,
+      receiverLabel: 'Офіс',
+      txDate: '2026-11-08',
+    })
+    expect(asSent(answer, { salaryMonth: '2026-10' })).toEqual({
+      ...answer,
+      salaryMonth: '2026-10',
+    })
   })
 })
 

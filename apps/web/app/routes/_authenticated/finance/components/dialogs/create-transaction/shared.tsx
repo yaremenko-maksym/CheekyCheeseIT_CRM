@@ -1,7 +1,7 @@
 import type React from 'react'
 import { HandCoins, TrendingUp, Wallet } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
+import { i18n, type MessageDescriptor } from '@lingui/core'
 import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
 import {
   addCalendarMonths,
@@ -233,7 +233,7 @@ export function computeObligationPreviews(
   if (project.seniorId && !seniorIsAdmin && project.effectiveSeniorSharePercent != null) {
     previews.push({
       role: 'SENIOR',
-      name: project.seniorName || '—',
+      name: project.seniorName || i18n._(msg`Не вказано`),
       percent: project.effectiveSeniorSharePercent,
       source: project.effectiveSeniorShareSource ?? 'USER_DEFAULT',
       amount: roundShareAmount(safeAmount, project.effectiveSeniorSharePercent),
@@ -242,7 +242,7 @@ export function computeObligationPreviews(
   if (project.dropId && project.effectiveDropSharePercent != null) {
     previews.push({
       role: 'DROP',
-      name: project.dropName || '—',
+      name: project.dropName || i18n._(msg`Не вказано`),
       percent: project.effectiveDropSharePercent,
       source: project.effectiveDropShareSource ?? 'USER_DEFAULT',
       amount: roundShareAmount(safeAmount, project.effectiveDropSharePercent),

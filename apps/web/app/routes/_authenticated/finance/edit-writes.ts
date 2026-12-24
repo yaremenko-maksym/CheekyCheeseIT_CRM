@@ -6,7 +6,13 @@ import { holdReload } from '@/lib/reload-guard'
 import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { financeApi } from './api'
 import { dropReceiptUpload } from './components/dialogs/create-transaction/receipt-upload'
-import { editOutcome, type EditForm, type EditKind, type EditRequest } from './edit-request'
+import {
+  isOvertaken,
+  editOutcome,
+  type EditForm,
+  type EditKind,
+  type EditRequest,
+} from './edit-request'
 import {
   RowChangedError,
   SERVER_LIMIT_MS,
@@ -169,7 +175,8 @@ export async function checkEdit(txId: string): Promise<void> {
   if (!isCurrent(write)) return
   if (write.phase === 'check') {
     // A refused save has landed nowhere. A row that is as it was leaves only the refusal itself.
-    const isSame = now.updatedAt === write.tx.updatedAt
+    const isSame =
+      now.updatedAt === write.tx.updatedAt && !isOvertaken(write.request, write.tx, now)
     put({
       ...write,
       phase: isSame ? 'failed' : 'check',

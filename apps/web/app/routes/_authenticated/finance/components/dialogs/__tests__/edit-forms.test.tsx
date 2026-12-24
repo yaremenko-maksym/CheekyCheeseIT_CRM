@@ -1513,6 +1513,22 @@ describe('an undo after someone else', () => {
     expect(notes()).toHaveValue('Чуже')
   })
 
+  it.each([
+    ['at once', 't2'],
+    ['with a later stamp', 't3'],
+  ])('the answer to the save already held the value of someone else: %s', async (_, updatedAt) => {
+    const theirs = row({ notes: 'Чуже', updatedAt: 't2' })
+    send.adminUpdateTransaction.mockResolvedValueOnce(theirs)
+    open(ADMIN, row())
+    change(ADMIN)
+    press(ADMIN.submit)
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    send.getTransaction.mockResolvedValue({ ...theirs, updatedAt })
+    await act(() => feedback.undoToast.mock.lastCall![0].undo())
+    expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1)
+    expect(getEdit('tx-1')).toMatchObject({ phase: 'check', now: { notes: 'Чуже' } })
+  })
+
   it('only another field was changed: the undo goes on', async () => {
     const undo = await saveNotes()
     send.getTransaction.mockResolvedValue(

@@ -199,7 +199,7 @@ export function groupByProject(txs: TransactionDto[]): ProjectIncomeGroup[] {
   const map = new Map<string, ProjectIncomeGroup>()
   for (const tx of txs) {
     const projectId = tx.projectId ?? 'unassigned'
-    const projectName = tx.projectName ?? '—'
+    const projectName = tx.projectName ?? i18n._(msg`Без проєкту`)
     const existing = map.get(projectId)
     if (existing) existing.incomes.push(tx)
     else map.set(projectId, { projectId, projectName, incomes: [tx] })

@@ -660,6 +660,94 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     expect(screen.queryByTestId('cascade-stale-banner') !== null).toBe(isStale)
   })
 
+  const planFrom = (oldSourceAmount: number, newSourceAmount: number) => {
+    const plan = planWith([SENIOR_SHARE])
+    return { ...plan, plan: { ...plan.plan!, oldSourceAmount, newSourceAmount } }
+  }
+  const confirmText = () =>
+    screen.getByTestId('edit-confirm-money').textContent!.replace(/\s/g, ' ')
+
+  describe('the plan was made from an amount someone saved after this form was opened', () => {
+    async function ask() {
+      getEditCascadePreviewMock.mockResolvedValue(planFrom(22000, 25000))
+      renderDialog()
+      typeAmount('25000')
+      await screen.findByTestId('cascade-derivative-der-1')
+      await waitFor(() => expectSaveHeld(false))
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+    }
+
+    it('the confirm says so and counts from what is stored now', async () => {
+      await ask()
+      expect(screen.getByTestId('edit-confirm-changed').textContent!.replace(/\s/g, ' ')).toBe(
+        'Транзакцію тим часом змінили. Зараз збережено +22 000,00 USDT.',
+      )
+      expect(screen.getByTestId('edit-confirm-changed')).toHaveAttribute('role', 'alert')
+      expect(confirmText()).toContain('22 000,00 USDTСтане')
+      expect(confirmText()).toContain('Різниця+3 000,00 USDT')
+      expect(confirmText()).not.toContain('20 000,00')
+      fireEvent.click(screen.getByTestId('edit-confirm-money-save'))
+      await waitFor(() =>
+        expect(adminUpdateTransactionMock).toHaveBeenCalledExactlyOnceWith(PAID_TX.id, {
+          amount: 25000,
+          cascadeVersion: VERSION,
+        }),
+      )
+    })
+
+    it('going back opens the conflict: the stored row, and what was typed beside it', async () => {
+      getTransactionMock.mockResolvedValue({ ...PAID_TX, amount: '22000', updatedAt: 'later' })
+      await ask()
+      fireEvent.click(screen.getByTestId('edit-confirm-money-back'))
+      await waitFor(() =>
+        expect(screen.getByTestId('edit-outcome')).toHaveAttribute('data-phase', 'check'),
+      )
+      expect(screen.getByTestId('edit-outcome')).toHaveTextContent('Транзакцію тим часом змінили')
+      expect(screen.getByTestId('edit-entered')).toHaveTextContent('25000')
+      expect(
+        screen
+          .getByTestId<HTMLInputElement>('amount-currency-amount-input')
+          .value.replace(/\s/g, ''),
+      ).toBe('22000,00')
+      expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    })
+  })
+
+  it('amounts a millionth apart are not shown a cent apart', async () => {
+    getEditCascadePreviewMock.mockResolvedValue(planFrom(40.004999, 40.005))
+    renderDialog({ ...PAID_TX, amount: '40.004999' })
+    typeAmount('40.005000')
+    expect(await screen.findByTestId('cascade-source-amount')).toHaveTextContent(
+      /40,004999\sUSDT.*40,005000\sUSDT/,
+    )
+  })
+
+  it('another currency in the plan is a changed row too', async () => {
+    const plan = planFrom(20000, 25000)
+    getEditCascadePreviewMock.mockResolvedValue({
+      ...plan,
+      plan: { ...plan.plan, sourceCurrency: 'EUR' },
+    })
+    renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    await waitFor(() => expectSaveHeld(false))
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByTestId('edit-confirm-changed')).toHaveTextContent('EUR')
+  })
+
+  it('a row nobody changed: going back asks nothing and says nothing', async () => {
+    renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    await waitFor(() => expectSaveHeld(false))
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.queryByTestId('edit-confirm-changed')).toBeNull()
+    fireEvent.click(screen.getByTestId('edit-confirm-money-back'))
+    expect(getTransactionMock).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('edit-outcome')).toBeNull()
+  })
+
   it('a stale plan of a row someone changed: their amount is shown before the next save', async () => {
     adminUpdateTransactionMock.mockRejectedValueOnce(
       axiosError(409, 'raw server text', 'FINANCE_CASCADE_PREVIEW_STALE'),
@@ -678,9 +766,11 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     ).toBe('21000,00')
     expect(screen.queryByTestId('cascade-stale-banner')).toBeNull()
 
+    getEditCascadePreviewMock.mockResolvedValue(planFrom(21000, 26000))
     typeAmount('26000')
     await waitFor(() => expectSaveHeld(false))
     fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.queryByTestId('edit-confirm-changed')).toBeNull()
     expect(screen.getByTestId('edit-confirm-money').textContent!.replace(/\s/g, ' ')).toContain(
       '21 000,00 USDT',
     )

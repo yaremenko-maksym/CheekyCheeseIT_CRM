@@ -8,6 +8,7 @@ import { financeApi } from '../../../api'
 import { typeLabelMessage } from '../../../constants'
 import { signedAmount, signedMoney } from '../../../draft-view'
 import {
+  asSent,
   editFormOf,
   hasStoredReceipt,
   isOvertaken,
@@ -72,19 +73,20 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
   const what = `${i18n._(typeLabelMessage(now.type))} ${rowMoney(now, locale)}`
   const undo = kind === 'admin' ? undoRequest(before, request as AdminUpdateTransactionDto) : null
   if (undo) {
+    const ours = asSent(now, request as AdminUpdateTransactionDto)
     undoToast({
       message: msg`Зміни збережено. ${what}`,
       undo: async () => {
         // A failed undo stays with the pill and the row, like every edit that did not land.
         await sendEdit(userId, {
           kind,
-          tx: now,
+          tx: ours,
           request: undo,
-          form: { ...editFormOf(now), ...detailsOf(before, undo) },
+          form: { ...editFormOf(ours), ...detailsOf(before, undo) },
           run: async () => {
             // Stryker disable next-line ArrowFunction: no row is no row, `null` or `undefined`.
             const current = await financeApi.getTransaction(now.id).catch(() => null)
-            if (!current || isOvertaken(undo, now, current)) throw new RowChangedError()
+            if (!current || isOvertaken(undo, ours, current)) throw new RowChangedError()
             return financeApi.adminUpdateTransaction(now.id, undo)
           },
           isFirstSend: false,

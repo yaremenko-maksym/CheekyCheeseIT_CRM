@@ -145,6 +145,18 @@ export function undoRequest(
   return fields.length > 0 ? undo : null
 }
 
+/** The row as a details save left it. Its answer is read apart, so it may already hold a newer value. */
+export function asSent(answer: TransactionDto, sent: AdminUpdateTransactionDto): TransactionDto {
+  const { notes, category, salaryMonth, txDate } = sent
+  return {
+    ...answer,
+    ...(notes !== undefined && { notes }),
+    ...(category !== undefined && { receiverLabel: category }),
+    ...(salaryMonth !== undefined && { salaryMonth }),
+    ...(txDate !== undefined && { txDate }),
+  }
+}
+
 /** One form for what a request sends and what the row holds for the same field. */
 function plain(field: string, value: unknown): string {
   if (value == null) return ''
