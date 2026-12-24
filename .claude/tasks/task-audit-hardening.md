@@ -309,12 +309,17 @@ Follow-ups of #1844 (issue #1850). Each item was first reproduced on `main`.
    could-not-evaluate and could-not-plan lines are escaped the same way; the could-not-plan line
    goes to stderr, because the workflow sends stdout to the plan file.
 4. The word `set` in the post-deploy smoke and restore-drill guards is an allow-list, whatever
-   follows it. The smoke job holds no word `set`. The drill job holds it only in the line
-   `set -euo pipefail`, alone on its line; any other `set` is refused, including more text after
-   `pipefail` on that line. Red in both test scripts: `set +e`, `set +o errexit`, `set -u 2>&1 +e`,
-   `set -e &>/dev/null +e`, `set>/dev/null +e`, a quoted `"set" +e`, `set -o errexit` and `set +x`;
-   in the drill also `set -euo pipefail 2>&1 +e` and `set -euo pipefail; set +e`. Green: the current
-   workflows, and `reset` and `offset`.
+   follows it, read on the job text with its comment lines kept. The smoke job holds no word `set`.
+   The drill job holds it only in the line `set -euo pipefail`, alone on its line; any other `set` is
+   refused, including more text after `pipefail` on that line. The rule keeps an accidental or
+   careless edit from switching errexit off through the word `set`. It is not a defence against a
+   writer who disguises the command on purpose; review of the workflow diff is for that. Other ways
+   to change errexit (`shopt`, `bash +e`) are outside this rule. Red in both test scripts: `set +e`,
+   `set +o errexit`, `set -u 2>&1 +e`, `set -e &>/dev/null +e`, `set>/dev/null +e`, a quoted
+   `"set" +e`, `set -o errexit`, `set +x`, `set-output`, a whole-line comment holding the word, and a
+   line starting with `#` inside a quoted string that runs `set +e`; in the drill also
+   `set -euo pipefail 2>&1 +e` and `set -euo pipefail; set +e`. Green: the current workflows, a
+   whole-line comment without the word, and `reset`, `offset`, `settings` and `setup`.
 5. A changed-file name, current or previous, that holds a C0 control character, DEL, U+2028 or
    U+2029 is refused as malformed input (exit 2). The refusal quotes the name as JSON with every
    such character escaped, so no line of the log or the summary starts with text from the name.
@@ -349,11 +354,26 @@ Fix round 3 on #1855 (owner decision 2026-12-24, scope: the `set` rule only):
 - CR-M-4: criterion 4. The allow-list replaces the coarse rule in both scripts; red cases that only
   told forms of the old rule apart are removed, `set -o errexit` and `set +x` move from green to
   red. With the old rule put back, the new red cases fail (5 in the smoke suite, 7 in the drill
-  suite).
+  suite, measured at `da5e2f96`).
 - Correction in the same round: the rules match the bare word `set` (`\bset\b`), so nothing after
   the word is read; red cases for `set>/dev/null +e` and a quoted `"set" +e`; the bare-`set` and tab
   cases are dropped, and `set-output` is no longer green. With the previous patterns put back, the
-  two new cases fail in each suite.
+  two new cases fail in each suite (measured at `807c0e42`).
+
+Fix round 4 on #1855 (review set 4 on `807c0e42`; same owner decision and scope):
+
+- CR-M-5: criterion 4. `job-wiring.py` gains `--raw-forbid`, a `--forbid` on the same job with its
+  comment lines kept; no other option sees different text. The two `set` rules use it. New cases
+  per script: a line starting with `#` inside a quoted string that runs `set +e` (red), a
+  whole-line comment holding the word (red), one without it (green). The real jobs have no extra
+  raw hit. With the two rules back on `--forbid`, at `aa217b8f`: smoke 93 passed / 2 failed, drill
+  274 / 2 (the two comment red cases).
+- SPEC-L-1: the round 3 counts above name their commit. Re-measured at `aa217b8f`: the coarse rule
+  put back gives smoke 88 / 7 and drill 268 / 8; the first allow-list patterns put back give smoke
+  92 / 3 and drill 273 / 3.
+- CR LOW notes: a red case for `set-output` and a green case for `settings setup` (pins the
+  trailing `\b`) in each script; the `shopt` / `bash +e` note is answered by the boundary sentence
+  in criterion 4.
 
 ## L. Who may rotate the senior of a team
 
@@ -659,7 +679,7 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
 - A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
 - A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
 - A1 (J8): the gate splits text on one line-end rule (CR, LF or CRLF) in `firstLine`, `stripNonProse` and `proseLines`; the Task, Plan and Skip texts it quotes come from line regexes that also stop at a CR; one CLI test feeds a CR into each of these texts and into the commit subject and asserts that none reaches the log or the summary.
-- A1 (J8): the guards match the bare word `set` and read nothing after it, so neither bash's option grammar nor redirections or quotes matter: the smoke job may hold no such word, the drill job only the line `set -euo pipefail`. `reset` and `offset` stay green; `set-output` (deprecated) is red. The rule is not anchored to a command: a trailing comment or an `echo` holding `set` is red too, and that is accepted; the wiring check drops whole-line comments before it reads any rule.
+- A1 (J8): the guards match the bare word `set` and read nothing after it, on the job text with its comment lines kept (`--raw-forbid`; the other rules still read the job without them): the smoke job may hold no such word, the drill job only the line `set -euo pipefail`. The rule keeps an accidental or careless edit from switching errexit off through the word `set`. It is not a defence against a writer who disguises the command on purpose; review of the workflow diff is for that. Other ways to change errexit (`shopt`, `bash +e`) are outside this rule. `reset`, `offset`, `settings` and `setup` stay green; `set-output` (deprecated) is red. The rule is not anchored to a command: any comment or `echo` holding the word is red too, and that is accepted.
 - A1 (J8): the file-name check also covers the paths of the drift measurement (`compares` `paths` and `ownedAt`), because those names reach the same log and summary lines.
 - A1 (J8): the patch of a changed file is still split on LF only, because a diff's line prefix (`+`, `-` or a space) follows LF only.
 - A1 (J8): issue #1850 names three mutations; the stale-step note and the choice of the newest dropped body are proven by two separate mutations, so four are shown.
