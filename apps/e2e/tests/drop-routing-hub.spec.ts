@@ -224,7 +224,7 @@ test.describe('A. DROP hub — / root render', () => {
     // separator is a non-breaking space, \s matches it).
     const balance = page.getByTestId('drop-kpi-balance')
     await expect(balance).toContainText(/1\s250,50/, { timeout: 8_000 })
-    await expect(balance).toContainText(/7\s%/)
+    await expect(balance).toContainText(/Частка 7%/)
 
     // Pending obligation amount (800.48) + «2 obligations» sub-label.
     await expect(page.getByTestId('drop-kpi-pending-obligation')).toContainText(/800,48/)
