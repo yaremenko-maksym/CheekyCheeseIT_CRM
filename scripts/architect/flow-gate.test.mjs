@@ -779,6 +779,66 @@ test('a Review step that drops an APPROVE for a security-review line says so and
   assert.doesNotMatch(stale.detail, /first pass/)
 })
 
+// Line ends CR, LF and CRLF are treated alike: each case is judged the same for all three.
+const LINE_ENDS = [
+  ['LF', (s) => s],
+  ['CR', (s) => s.replace(/\n/g, '\r')],
+  ['CRLF', (s) => s.replace(/\n/g, '\r\n')],
+]
+const atH = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
+for (const [name, end] of LINE_ENDS) {
+  test(`line ends (${name}): a security-review body's Verdict: APPROVE is not the code review`, () => {
+    const sec = end('Security review: no findings\n\nVerdict: APPROVE')
+    assert.equal(looksLikeSecurityMarker(sec), true)
+    const r = ev(good({ reviews: [rv('Spec Review: PASS'), rv(sec, atH(12))] }))
+    assert.equal(status(r, 'Review'), 'missing')
+  })
+  test(`line ends (${name}): a later Verdict: BLOCK after an intro line stands`, () => {
+    const r = ev(
+      good({
+        reviews: [
+          rv('Spec Review: PASS'),
+          rv('Verdict: APPROVE', atH(11)),
+          rv(end('Findings below.\nVerdict: BLOCK'), atH(12)),
+        ],
+      }),
+    )
+    assert.equal(status(r, 'Review'), 'rejected')
+  })
+  test(`line ends (${name}): a later Spec Review: ISSUES after an intro line stands`, () => {
+    const r = ev(
+      good({
+        reviews: [
+          rv('Verdict: APPROVE'),
+          rv('Spec Review: PASS', atH(11)),
+          rv(end('Checked against the task.\nSpec Review: ISSUES'), atH(12)),
+        ],
+      }),
+    )
+    assert.equal(status(r, 'Spec-Review'), 'rejected')
+  })
+  test(`line ends (${name}): a quoted line is not read, the line after it is`, () => {
+    const r = ev(
+      good({
+        reviews: [
+          rv('Spec Review: PASS'),
+          rv('Verdict: APPROVE', atH(11)),
+          rv(end('> Verdict: APPROVE\nVerdict: BLOCK'), atH(12)),
+        ],
+      }),
+    )
+    assert.equal(status(r, 'Review'), 'rejected')
+  })
+  test(`line ends (${name}): a fenced block ends at its closing line, so a Skip- line after it is read`, () => {
+    const fence = end(
+      '```\nan example\n```\nSkip-Tests: covered by the existing integration spec\n',
+    )
+    assert.equal(bodyLine(fence, 'Skip-Tests'), 'covered by the existing integration spec')
+    const r = ev(good({ files: [API], body: `${FULL_BODY}${fence}` }))
+    assert.equal(status(r, 'Tests'), 'skipped')
+  })
+}
+
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {
   const block = rv('Security Review: BLOCK', { at: '2026-10-21T11:00:00Z' })
   const run = (...extra) => ev(good({ reviews: [...FULL_REVIEWS, ...extra] }))

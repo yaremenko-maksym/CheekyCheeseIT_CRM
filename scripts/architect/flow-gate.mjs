@@ -450,6 +450,8 @@ export function completenessProblem(pr, entries) {
 // is not a statement either.
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+// Line ends CR, LF and CRLF are treated alike wherever the gate reads text line by line.
+const LINE_END = /\r\n|\r|\n/
 
 export function stripNonProse(text) {
   const noComments = String(text ?? '')
@@ -457,7 +459,7 @@ export function stripNonProse(text) {
     .replace(/<!--[\s\S]*$/, '')
   const out = []
   let fence = null // the opening run (e.g. "```" or "~~~~") while inside a fenced block
-  for (const line of noComments.split(/\r?\n/)) {
+  for (const line of noComments.split(LINE_END)) {
     const m = FENCE_RE.exec(line)
     if (fence) {
       if (
@@ -527,7 +529,7 @@ export const MARKERS = Object.freeze({
  */
 export function proseLines(text) {
   const out = []
-  for (const raw of stripNonProse(text).split(/\r?\n/)) {
+  for (const raw of stripNonProse(text).split(LINE_END)) {
     if (/^\s*>/.test(raw)) continue
     out.push(raw.replace(/^[\s#*_`-]+/, '').replace(/[*_`]+/g, ''))
   }
@@ -1033,7 +1035,7 @@ export const STEPS = Object.freeze([
 // other PR texts the gate quotes come from line regexes that already stop at a CR.
 export const firstLine = (m) =>
   String(m ?? '')
-    .split(/\r\n|\r|\n/)[0]
+    .split(LINE_END)[0]
     .slice(0, 72)
 
 // Workflow-command escaping, as the Actions toolkit does it (`@actions/core` `escapeData` and

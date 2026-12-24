@@ -303,10 +303,12 @@ Follow-ups of #1844 (issue #1850). Each item was first reproduced on `main`.
    `not_run` verdict is red".
 3. Workflow-command data printed by `flow-gate.mjs` is escaped as the Actions toolkit escapes it
    (`%`, CR and LF in data; also `:` and `,` in properties), and a commit subject ends at CR, LF or
-   CRLF. No PR text splits a line of the gate's log or summary.
-4. The post-deploy smoke and restore-drill guards refuse `set +e` in any flag grouping or order
-   (`set +xe`, `set +u +e`, `set -o pipefail +e`), with a red case for each form in both test
-   scripts; the current workflows stay green.
+   CRLF. No PR text splits a line of the gate's log or summary. In review and PR bodies, line ends
+   CR, LF and CRLF are treated alike (markers, quoted lines, fenced blocks, `Skip-` lines).
+4. The post-deploy smoke and restore-drill guards refuse `set +e` and `set +o errexit` in any flag
+   grouping or order (`set +xe`, `set +u +e`, `set -o pipefail +e`, `set -u +o errexit`,
+   `set +o errexit +x`), with a red case for each form in both test scripts; `set -o errexit` and
+   the current workflows stay green.
 
 ## L. Who may rotate the senior of a team
 
@@ -559,8 +561,8 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (J7): the `set +e` in `finish()` is checked by the order of the function's first lines, because every cleanup command carries its own `||` and no run fails without it.
 - A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
 - A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
-- A1 (J8): the Task, Plan and Skip texts the gate quotes come from line regexes that already stop at a CR, so only the commit subject needed a new line-end rule; one CLI test feeds a CR into each of these texts and into the commit subject and asserts that none reaches the log or the summary.
-- A1 (J8): the `set +e` rule reads one `set` command on one line: flag groups and `-o name` / `+o name` pairs in any order before a `+` group holding `e`; `set +o errexit` keeps its own rule.
+- A1 (J8): the gate splits text on one line-end rule (CR, LF or CRLF) in `firstLine`, `stripNonProse` and `proseLines`; the Task, Plan and Skip texts it quotes come from line regexes that also stop at a CR; one CLI test feeds a CR into each of these texts and into the commit subject and asserts that none reaches the log or the summary.
+- A1 (J8): one rule reads one `set` command on one line: flag groups and `-o name` / `+o name` pairs in any order before a `+` group holding `e` or a `+o errexit`; it replaces the separate `set +o errexit` rule.
 - A1 (J8): issue #1850 names three mutations; the stale-step note and the choice of the newest dropped body are proven by two separate mutations, so four are shown.
 - A1 (H2): the check runs over plain `ssh` with the restore drill's pinned host key rather than the drill's ssh action, so the remote output stays in a runner temp file and the job log holds only the verdict line. The interpreter accepts an exact repeat of the output and refuses a differing one.
 - A1 (H2): an invariant the code guarantees only from a given change judges rows created after that change was live on production (the end of the deploy that carried it is the cut-off in the SQL file); older rows are not judged. An income with a share whose amount was set by a direct admin edit (journalled on the share row) is not judged either, because that edit is not bounded by the income.
