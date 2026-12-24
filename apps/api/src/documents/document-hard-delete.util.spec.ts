@@ -15,44 +15,76 @@ function makeHarness(opts: { row?: unknown; s3Reject?: (key: string) => boolean 
   const db = {
     db: { delete: del, query: { documents: { findFirst } } },
   } as unknown as DatabaseService
+  const remove = async (key: string) => {
+    calls.push(`s3:${key}`)
+    if (opts.s3Reject?.(key)) throw new Error(`boom ${key}`)
+  }
   const s3 = {
-    delete: vi.fn(async (key: string) => {
-      calls.push(`s3:${key}`)
-      if (opts.s3Reject?.(key)) throw new Error(`boom ${key}`)
-    }),
+    delete: vi.fn(remove),
+    deleteOrThrow: vi.fn(remove),
   } as unknown as S3Service
-  const logger = { warn: vi.fn() } as unknown as Logger
+  const logger = { warn: vi.fn(), error: vi.fn() } as unknown as Logger
   return { calls, where, del, findFirst, db, s3, logger }
 }
 
 describe('executeHardDelete', () => {
   it('deletes main S3 key, then thumbnail key, then the DB row (in that order)', async () => {
     const h = makeHarness()
-    await executeHardDelete(h.db, h.s3, { id: 'd1', s3Key: 'main/k', thumbnailS3Key: 'thumb/k' })
+    await executeHardDelete(h.db, h.s3, h.logger, {
+      id: 'd1',
+      s3Key: 'main/k',
+      thumbnailS3Key: 'thumb/k',
+    })
     expect(h.calls).toEqual(['s3:main/k', 's3:thumb/k', 'db.delete'])
-    expect(h.s3.delete).toHaveBeenCalledTimes(2)
     expect(h.where).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the time limit for the file and for the thumbnail', async () => {
+    const h = makeHarness()
+    await executeHardDelete(h.db, h.s3, h.logger, { id: 'd1', s3Key: 'm', thumbnailS3Key: 't' })
+    const bounded = { timeoutMs: 3_000 }
+    expect(h.s3.deleteOrThrow).toHaveBeenNthCalledWith(1, 'm', bounded)
+    expect(h.s3.deleteOrThrow).toHaveBeenNthCalledWith(2, 't', bounded)
+    expect(h.s3.delete).not.toHaveBeenCalled()
   })
 
   it('skips the thumbnail S3 delete when thumbnailS3Key is null', async () => {
     const h = makeHarness()
-    await executeHardDelete(h.db, h.s3, { id: 'd1', s3Key: 'main/k', thumbnailS3Key: null })
+    await executeHardDelete(h.db, h.s3, h.logger, {
+      id: 'd1',
+      s3Key: 'main/k',
+      thumbnailS3Key: null,
+    })
     expect(h.calls).toEqual(['s3:main/k', 'db.delete'])
-    expect(h.s3.delete).toHaveBeenCalledTimes(1)
+    expect(h.s3.deleteOrThrow).toHaveBeenCalledTimes(1)
   })
 
-  it('does NOT delete the DB row when the S3 delete throws (S3 first)', async () => {
-    const h = makeHarness({ s3Reject: () => true })
+  it.each([
+    { failing: 'main/k', calls: ['s3:main/k'] },
+    { failing: 'thumb/k', calls: ['s3:main/k', 's3:thumb/k'] },
+  ])('storage fails on $failing: 503, the row stays', async ({ failing, calls }) => {
+    const h = makeHarness({ s3Reject: (key) => key === failing })
     await expect(
-      executeHardDelete(h.db, h.s3, { id: 'd1', s3Key: 'main/k', thumbnailS3Key: 't' }),
-    ).rejects.toThrow('boom main/k')
-    expect(h.where).not.toHaveBeenCalled()
-    expect(h.s3.delete).toHaveBeenCalledTimes(1)
+      executeHardDelete(h.db, h.s3, h.logger, {
+        id: 'd1',
+        s3Key: 'main/k',
+        thumbnailS3Key: 'thumb/k',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'DOCUMENT_DELETE_STORAGE_FAILED',
+        statusCode: 503,
+      }),
+    })
+    expect(h.calls).toEqual(calls)
+    expect(h.logger.error).toHaveBeenCalledWith(
+      `Document d1: storage delete failed, row kept: boom ${failing}`,
+    )
   })
 
   it('targets the DB row via delete(documents).where(...)', async () => {
     const h = makeHarness()
-    await executeHardDelete(h.db, h.s3, { id: 'd1', s3Key: 'k', thumbnailS3Key: null })
+    await executeHardDelete(h.db, h.s3, h.logger, { id: 'd1', s3Key: 'k', thumbnailS3Key: null })
     expect(h.del).toHaveBeenCalledTimes(1)
     expect(h.where).toHaveBeenCalledTimes(1)
   })
@@ -63,14 +95,14 @@ describe('hardDeleteById', () => {
     const h = makeHarness({ row: undefined })
     let caught: unknown
     try {
-      await hardDeleteById(h.db, h.s3, 'missing')
+      await hardDeleteById(h.db, h.s3, h.logger, 'missing')
     } catch (e) {
       caught = e
     }
     expect(caught).toBeInstanceOf(HttpException)
     expect((caught as HttpException).getStatus()).toBe(404)
     expect(JSON.stringify((caught as HttpException).getResponse())).toContain('DOCUMENT_NOT_FOUND')
-    expect(h.s3.delete).not.toHaveBeenCalled()
+    expect(h.s3.deleteOrThrow).not.toHaveBeenCalled()
     expect(h.del).not.toHaveBeenCalled()
   })
 
@@ -78,7 +110,7 @@ describe('hardDeleteById', () => {
     const h = makeHarness({
       row: { id: 'd9', s3Key: 'm9', thumbnailS3Key: 't9', deletedAt: null },
     })
-    await hardDeleteById(h.db, h.s3, 'd9')
+    await hardDeleteById(h.db, h.s3, h.logger, 'd9')
     expect(h.findFirst).toHaveBeenCalledTimes(1)
     expect(h.findFirst).toHaveBeenCalledWith({ where: expect.anything() })
     expect(h.calls).toEqual(['s3:m9', 's3:t9', 'db.delete'])
