@@ -35,6 +35,7 @@ import {
   approveProjectViaAPI,
   findUserByEmailViaApi,
 } from './fixtures'
+import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
 
 const REAL_API = `${REAL_API_BASE}/api`
@@ -236,7 +237,7 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
     }
   })
 
-  test('SENIOR rejects their own draft — button disabled until a reason is typed, project becomes REJECTED with that reason', async ({
+  test('SENIOR rejects their own draft — an empty reason is not sent, project becomes REJECTED with that reason', async ({
     page,
   }) => {
     const suffix = uniqueSuffix()
@@ -256,11 +257,13 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await row.getByTestId(`project-approval-reject-${projectId}`).click()
 
       const submit = page.getByTestId('project-approval-reject-submit')
-      // AC4: reason required BEFORE send, not a 400 after.
-      await expect(submit).toBeDisabled()
+      const uk = await loadMessages('uk')
+      // AC4: reason required BEFORE send, not a 400 after: the form says so and takes the focus.
+      await submit.click()
+      await expect(page.getByText(assertInCatalog(uk, 'Вкажіть причину відмови.'))).toBeVisible()
+      await expect(page.getByTestId('project-approval-reject-reason')).toBeFocused()
 
       await page.getByTestId('project-approval-reject-reason').fill('нет бюджета на Q3')
-      await expect(submit).not.toBeDisabled()
       await submit.click()
 
       await expect(page.getByText('Відхилити проєкт')).not.toBeVisible()

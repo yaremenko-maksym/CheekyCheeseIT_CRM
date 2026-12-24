@@ -38,7 +38,7 @@ export function ProjectFormPanel({
   open,
   title,
   description,
-  docked = false,
+  docked,
   dirty,
   writer,
   submitLabel,

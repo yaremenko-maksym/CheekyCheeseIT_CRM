@@ -1,5 +1,5 @@
 /** One row of `/pending`: what each kind says and which decision it offers in which zone. */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PendingItemOrUnknown } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -236,6 +236,20 @@ describe('a contract and an unknown kind', () => {
     expect(screen.getByText('Готовий до підпису')).toBeVisible()
     expect(meta()).toHaveTextContent(/^3 дні тому$/)
     expect(screen.getByTestId('pending-item-open-subj-1')).toHaveClass('bg-primary')
+  })
+
+  it.each([
+    ['a contract', CONTRACT],
+    ['an unknown kind', UNKNOWN],
+  ])('%s is never answered here, whatever actions it carries', (_what, row) => {
+    const all = { ...row, actions: ['approve', 'reject', 'cancel', 'open'], waitingFor: ['Ihor'] }
+    show(all)
+    expect(actions().map((el) => el.textContent)).toEqual(['Відкрити'])
+    cleanup()
+    show(all, 'proposedByMe')
+    expect(actions().map((el) => el.textContent)).toEqual(['Відкрити'])
+    // Only the title of a usual share names the one who has to answer.
+    expect(meta()).toHaveTextContent('Чекаємо: Ihor')
   })
 
   it('an unknown kind asks for a reload and guesses nothing', () => {

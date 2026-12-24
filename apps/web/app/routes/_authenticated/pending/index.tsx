@@ -168,7 +168,7 @@ function PendingScreen() {
   const content = () => {
     if (pending) return showSkeleton ? <PendingSkeleton /> : null
     // Data that came before stays, with a warning above it; a row still in the list may be decided.
-    const nothingYet = mine.length + proposedByMe.length === 0 && query.data === undefined
+    const nothingYet = query.data === undefined
     if (nothingYet && !online) {
       return (
         <StateBlock

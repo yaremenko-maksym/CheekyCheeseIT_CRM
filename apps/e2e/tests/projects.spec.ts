@@ -716,8 +716,14 @@ test.describe('Projects list v2', () => {
         posts.push(r.request().url())
         return r.abort('connectionreset')
       }
-      const row = listRow(9, { companyName: 'Northwind Labs', name: 'Нова версія' })
-      return giveList(r, made ? [...LIST, { ...row, seniorId: USERS.senior.id }] : LIST)
+      // The check looks for a project made after the press, not for an older namesake.
+      const row = listRow(9, {
+        companyName: 'Northwind Labs',
+        name: 'Нова версія',
+        seniorId: USERS.senior.id,
+        createdAt: new Date().toISOString(),
+      })
+      return giveList(r, made ? [...LIST, row] : LIST)
     })
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder('AI Platform v2').fill('Нова версія')

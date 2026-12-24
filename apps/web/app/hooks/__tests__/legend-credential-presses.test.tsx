@@ -81,7 +81,12 @@ describe('two presses at once', () => {
     ['the legend', useUpsertLegend, { values: { fullName: 'Persona Kit' }, from: null }, 'put'],
     ['a new password', useCreateCredential, { label: 'Mail', password: 'x' }, 'post'],
     ['a changed password', useUpdateCredential, { id: 'c-1', data: { label: 'M' } }, 'patch'],
-    ['a changed one of a user', useUpdateUserCredential, { id: 'c-1', data: { label: 'M' } }, 'patch'],
+    [
+      'a changed one of a user',
+      useUpdateUserCredential,
+      { id: 'c-1', data: { label: 'M' } },
+      'patch',
+    ],
     ['a deleted password', useDeleteCredential, 'c-1', 'delete'],
     ['a shown password', useRevealCredential, 'c-1', 'get'],
     ['a shown one of a user', useRevealUserCredential, 'c-1', 'get'],
@@ -106,15 +111,27 @@ describe('two presses at once', () => {
 it.each([
   ['of a project', useRevealCredential],
   ['of a user', useRevealUserCredential],
-])('a password %s asked for offline is refused, not shown on reconnect', async (_whose, useReveal) => {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-  onlineManager.setOnline(false)
-  const result = use(() => useReveal('p-1'))
+])(
+  'a password %s asked for offline is refused, not shown on reconnect',
+  async (_whose, useReveal) => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onlineManager.setOnline(false)
+    const result = use(() => useReveal('p-1'))
+    await act(async () => {
+      await expect(result.current.mutateAsync('c-1')).rejects.toThrow()
+    })
+    act(() => onlineManager.setOnline(true))
+    expect(api.get).not.toHaveBeenCalled()
+  },
+)
+
+it('the password of a user is asked for at its own address and handed over as it is', async () => {
+  api.get.mockResolvedValue({ data: { password: 'demo-word' } })
+  const result = use(() => useRevealUserCredential('u-1'))
   await act(async () => {
-    await expect(result.current.mutateAsync('c-1')).rejects.toThrow()
+    await expect(result.current.mutateAsync('c-1')).resolves.toBe('demo-word')
   })
-  act(() => onlineManager.setOnline(true))
-  expect(api.get).not.toHaveBeenCalled()
+  expect(api.get).toHaveBeenCalledExactlyOnceWith('/users/u-1/credentials/c-1/reveal')
 })
 
 describe('a legend is read again right before it is written', () => {
@@ -199,43 +216,47 @@ describe('another project while the first one is on its way', () => {
       'credentials',
     ],
     ['a deleted password', useDeleteCredential, 'c-1', 'delete', 'credentials'],
-  ] as const)('%s goes out for both, each with its own message', async (_name, hook, vars, verb, part) => {
-    api.get.mockResolvedValue({ data: null })
-    const answers: ((value: unknown) => void)[] = []
-    api[verb].mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
-    const client = new QueryClient()
-    const refreshed = vi.spyOn(client, 'invalidateQueries')
-    const { result, rerender } = renderHook(
-      ({ projectId }) => (hook as (id: string) => ReturnType<typeof useAddLegendEntry>)(projectId),
-      {
-        initialProps: { projectId: 'A' },
-        wrapper: ({ children }) => (
-          <QueryClientProvider client={client}>
-            <I18nTestProvider>{children}</I18nTestProvider>
-          </QueryClientProvider>
-        ),
-      },
-    )
-    act(() => result.current.mutate(vars as never))
-    await waitFor(() => expect(answers).toHaveLength(1))
-    rerender({ projectId: 'B' })
-    // The button of B is not held by the write of A.
-    expect(result.current.isPending).toBe(false)
-    act(() => result.current.mutate(vars as never))
-    await waitFor(() => expect(answers).toHaveLength(2))
-    const urls = api[verb].mock.calls.map(([url]) => String(url))
-    expect(urls[0]).toContain('/projects/A/')
-    expect(urls[1]).toContain('/projects/B/')
+  ] as const)(
+    '%s goes out for both, each with its own message',
+    async (_name, hook, vars, verb, part) => {
+      api.get.mockResolvedValue({ data: null })
+      const answers: ((value: unknown) => void)[] = []
+      api[verb].mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+      const client = new QueryClient()
+      const refreshed = vi.spyOn(client, 'invalidateQueries')
+      const { result, rerender } = renderHook(
+        ({ projectId }) =>
+          (hook as (id: string) => ReturnType<typeof useAddLegendEntry>)(projectId),
+        {
+          initialProps: { projectId: 'A' },
+          wrapper: ({ children }) => (
+            <QueryClientProvider client={client}>
+              <I18nTestProvider>{children}</I18nTestProvider>
+            </QueryClientProvider>
+          ),
+        },
+      )
+      act(() => result.current.mutate(vars as never))
+      await waitFor(() => expect(answers).toHaveLength(1))
+      rerender({ projectId: 'B' })
+      // The button of B is not held by the write of A.
+      expect(result.current.isPending).toBe(false)
+      act(() => result.current.mutate(vars as never))
+      await waitFor(() => expect(answers).toHaveLength(2))
+      const urls = api[verb].mock.calls.map(([url]) => String(url))
+      expect(urls[0]).toContain('/projects/A/')
+      expect(urls[1]).toContain('/projects/B/')
 
-    const told = () => refreshed.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))
-    const answer = part === 'legend' ? LEGEND : CREDENTIAL
-    await act(async () => answers[0]!({ data: answer }))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
-    expect(told().every((key) => key?.includes('"A"') && !key.includes('"B"'))).toBe(true)
-    await act(async () => answers[1]!({ data: answer }))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
-    expect(told().at(-1)).toContain('"B"')
-  })
+      const told = () => refreshed.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))
+      const answer = part === 'legend' ? LEGEND : CREDENTIAL
+      await act(async () => answers[0]!({ data: answer }))
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+      expect(told().every((key) => key?.includes('"A"') && !key.includes('"B"'))).toBe(true)
+      await act(async () => answers[1]!({ data: answer }))
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
+      expect(told().at(-1)).toContain('"B"')
+    },
+  )
 
   it.each([
     ['a shown password', useRevealCredential, 'c-1'],

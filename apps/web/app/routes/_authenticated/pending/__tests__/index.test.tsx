@@ -78,6 +78,7 @@ let mockState: {
   proposedByMe: PendingItem[]
   isLoading: boolean
   isError: boolean
+  isFetching?: boolean
   dataUpdatedAt: number
   data?: unknown
   refetch: () => void
@@ -251,7 +252,9 @@ describe('/pending — AC6 states', () => {
     renderPage()
     // A fast load must not flash the skeleton: nothing shows before the pending delay.
     expect(screen.queryByTestId('pending-loading')).not.toBeInTheDocument()
-    expect(await screen.findByTestId('pending-loading')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Завантаження рішень' })).toBeVisible()
+    expect(screen.getByTestId('pending-loading').children.length).toBeGreaterThan(1)
+    expect(screen.getByTestId('pending-page')).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByTestId('pending-empty')).not.toBeInTheDocument()
   })
 
@@ -267,12 +270,24 @@ describe('/pending — AC6 states', () => {
     const retry = screen.getByRole('button', { name: 'Повторити завантаження' })
     // The VISIBLE label is shorter than the aria-label — assert it separately.
     expect(retry).toHaveTextContent('Повторити')
+    expect(screen.getByTestId('pending-error')).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    expect(retry).not.toHaveAttribute('aria-busy')
     fireEvent.click(retry)
     expect(refetchSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('error: the retry says that it is on its way', () => {
+    mockState = { ...mockState, isError: true, isFetching: true }
+    renderPage()
+    expect(screen.getByRole('button', { name: 'Повторити завантаження' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    )
+  })
+
   it('both zones empty: shows the global empty state with the exact copy', () => {
     renderPage()
+    expect(screen.getByTestId('pending-page')).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('pending-empty')).toBeInTheDocument()
     expect(screen.getByText('Нічого не чекає на ваше рішення')).toBeInTheDocument()
     // COPY-M-6 (fix-round 3): the subline stopped explaining «ничего не ждёт»
@@ -678,7 +693,13 @@ describe('/pending, a list that could not be read again', () => {
 
   it('keeps the rows and their buttons, warns above them and offers a retry', () => {
     const refetch = vi.fn()
-    mockState = { ...mockState, mine: [item({ subjectId: 'p1' })], isError: true, refetch }
+    mockState = {
+      ...mockState,
+      data: {},
+      mine: [item({ subjectId: 'p1' })],
+      isError: true,
+      refetch,
+    }
     renderPage()
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     expect(screen.getByTestId('project-approval-approve-p1')).toBeEnabled()
@@ -698,14 +719,16 @@ describe('/pending, a list that could not be read again', () => {
     offline()
     mockState = { ...mockState, isError: true }
     renderPage()
-    expect(screen.getByTestId('pending-offline')).toHaveTextContent(/^Немає з’єднання/)
+    expect(screen.getByTestId('pending-offline')).toHaveTextContent(
+      /^Немає з’єднання\s*Рішення з’являться, щойно з’єднання повернеться\.$/,
+    )
     expect(screen.queryByTestId('pending-empty')).toBeNull()
     expect(screen.queryByTestId('pending-error')).toBeNull()
   })
 
   it('offline with rows keeps them', () => {
     offline()
-    mockState = { ...mockState, mine: [item({ subjectId: 'p1' })] }
+    mockState = { ...mockState, data: {}, mine: [item({ subjectId: 'p1' })] }
     renderPage()
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     expect(screen.queryByTestId('pending-offline')).toBeNull()

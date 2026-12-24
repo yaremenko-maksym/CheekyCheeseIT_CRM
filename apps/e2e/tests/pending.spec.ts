@@ -131,7 +131,7 @@ test.describe('/pending — AC4: project approval actions', () => {
     }
   })
 
-  test('SENIOR: reject a pending project with a reason — row disappears, toast; submit is disabled with an empty reason', async ({
+  test('SENIOR: reject a pending project with a reason — row disappears, toast; an empty reason is not sent', async ({
     page,
     senior,
   }) => {
@@ -156,10 +156,11 @@ test.describe('/pending — AC4: project approval actions', () => {
 
       await page.getByTestId(`project-approval-reject-${projectId}`).click()
       const submit = page.getByTestId('project-approval-reject-submit')
-      await expect(submit).toBeDisabled()
+      await submit.click()
+      await expect(page.getByText(assertInCatalog(uk, 'Вкажіть причину відмови.'))).toBeVisible()
+      await expect(page.getByTestId('project-approval-reject-reason')).toBeFocused()
 
       await page.getByTestId('project-approval-reject-reason').fill('Нет бюджета на Q4')
-      await expect(submit).toBeEnabled()
       await submit.click()
 
       await expect(row).toBeHidden()

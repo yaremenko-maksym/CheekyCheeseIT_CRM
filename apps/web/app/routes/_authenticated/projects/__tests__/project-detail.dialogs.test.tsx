@@ -282,7 +282,33 @@ describe('the width of the window', () => {
     expect([...column.classList].filter((name) => name.startsWith('max-w-'))).toEqual(
       cap ? [cap] : [],
     )
+    // Side by side from 1440, one under the other below it.
+    expect(screen.getByTestId('project-overview-columns')).toHaveClass(
+      size === 1440 ? 'grid-cols-2' : 'grid-cols-1',
+    )
   })
+})
+
+it('a senior archived with the project: asks about both, and «Скасувати» sends nothing', async () => {
+  http.post.mockRejectedValue(
+    Object.assign(new Error('conflict'), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          requiresCascade: true,
+          entities: [{ type: 'user', id: 'senior', name: 'Person senior' }],
+        },
+      },
+    }),
+  )
+  openPage({ archivedAt: '2026-10-01T00:00:00.000Z' })
+  await press('project-unarchive-button')
+  const dialog = within(await screen.findByTestId('cascade-unarchive-dialog'))
+  expect(dialog.getByText('Person senior')).toBeInTheDocument()
+  await userEvent.click(dialog.getByRole('button', { name: /Скасувати|Назад/ }))
+  await gone('cascade-unarchive-dialog')
+  expect(http.post).toHaveBeenCalledExactlyOnceWith('/projects/p-1/unarchive')
 })
 
 describe('who sees the page', () => {

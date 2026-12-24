@@ -96,6 +96,14 @@ afterEach(() => {
 
 const question = () => screen.queryByTestId('project-form-discard')
 
+it('a phone: the form takes the whole height at once', async () => {
+  width = 375
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(800)
+  panel()
+  const form = await screen.findByRole('dialog', { name: 'Форма' })
+  await waitFor(() => expect(form.style.getPropertyValue('--drawer-snap-point-offset')).toBe('0px'))
+})
+
 describe('leaving the page', () => {
   it.each([
     [true, true, true],
