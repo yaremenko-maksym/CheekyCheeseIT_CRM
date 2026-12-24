@@ -373,6 +373,7 @@ function isAxiosErrorShape(err: unknown): boolean {
  *   // "Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз."
  */
 export function getUserFacingErrorMessage(err: unknown): string {
+  if (err instanceof OfflineError) return err.message
   const backendMessage = extractBackendMessage(err)
   if (backendMessage !== undefined) return backendMessage
 

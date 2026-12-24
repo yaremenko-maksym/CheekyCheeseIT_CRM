@@ -8,6 +8,7 @@ import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { contractKeys } from '@/components/user-profile/contract/useEmployeeContract'
 import { isStillSignedInAs } from '@/context/auth'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, hasNoAnswer } from '@/lib/axios-utils'
 import { feedbackSession, snackbar } from '@/lib/undo-toast'
@@ -441,5 +442,9 @@ export function useUserDialogMutations({
     }
   }
 
-  return { createMutation, contractMutation, updateMutation }
+  return {
+    createMutation: useOneAtATime(createMutation),
+    contractMutation: useOneAtATime(contractMutation),
+    updateMutation: useOneAtATime(updateMutation),
+  }
 }

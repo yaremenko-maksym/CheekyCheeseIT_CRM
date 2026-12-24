@@ -1,9 +1,11 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseMutationResult } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto, UserProfileDto, UserWithPermissionsResponse } from '@crm/shared'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import {
   assertOnline,
@@ -113,7 +115,7 @@ export function useMe(enabled = true) {
 export function useArchiveUser(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async () => {
@@ -131,6 +133,7 @@ export function useArchiveUser(userId: string) {
       toast.error(reason ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -144,7 +147,7 @@ export function useArchiveUser(userId: string) {
 export function useResendPersonalEmailInvite(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async () => {
@@ -172,6 +175,7 @@ export function useResendPersonalEmailInvite(userId: string) {
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося надіслати запрошення. Спробуйте ще раз`)),
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -184,7 +188,7 @@ export function useResendPersonalEmailInvite(userId: string) {
 export function useChangePersonalEmail(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (personalEmail: string | null) => {
@@ -216,6 +220,7 @@ export function useChangePersonalEmail(userId: string) {
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося змінити особистий email. Спробуйте ще раз`)),
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -266,9 +271,29 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
 }
 
 // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
-export const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
+export const shareAnswerKey = (scope: PendingShareScope, id: string) => [
+  'senior-share-answer',
+  scope,
+  id,
+]
 
-/** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
+/**
+ * One answer at a time per proposal, read at the press: the button learns of the other answer only
+ * with the next render.
+ */
+export function useOneAnswer<TData, TError, TVariables>(
+  scope: PendingShareScope,
+  id: string,
+  mutation: UseMutationResult<TData, TError, TVariables>,
+): UseMutationResult<TData, TError, TVariables> {
+  const qc = useQueryClient()
+  const mutate: typeof mutation.mutate = (...call) => {
+    if (qc.isMutating({ mutationKey: shareAnswerKey(scope, id) }) === 0) mutation.mutate(...call)
+  }
+  return { ...mutation, mutate } as typeof mutation
+}
+
+/** While either answer is on its way, the buttons of both are dimmed. */
 export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
   return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
 }
@@ -299,7 +324,7 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
     // Both scopes can appear on the /pending screen's `mine` list.
     qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: shareAnswerKey(scope, id),
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
@@ -342,6 +367,7 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
       invalidate()
     },
   })
+  return useOneAnswer(scope, id, mutation)
 }
 
 /** Rejection counterpart of `useApproveSeniorShareChange` — reason required (design spec §3 decision 3). Same `scope` generalization, same reasoning. */
@@ -358,7 +384,7 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
     }
     qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: shareAnswerKey(scope, id),
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
@@ -400,6 +426,7 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       invalidate()
     },
   })
+  return useOneAnswer(scope, id, mutation)
 }
 
 // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key

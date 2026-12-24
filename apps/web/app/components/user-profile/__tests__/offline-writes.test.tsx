@@ -5,22 +5,10 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SeniorAvailabilitySection } from '@/components/senior-availability/SeniorAvailabilitySection'
 import { useUpdateNotificationPreference } from '@/hooks/use-notification-preferences'
-import {
-  useApproveSeniorShareChange,
-  useArchiveUser,
-  useChangePersonalEmail,
-  useRejectSeniorShareChange,
-  useResendPersonalEmailInvite,
-} from '@/hooks/use-user-profile'
+import { useApproveSeniorShareChange, useRejectSeniorShareChange } from '@/hooks/use-user-profile'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { AdminNoteDialog } from '../admin-actions/AdminNoteDialog'
-import {
-  useMarkContractReady,
-  useResetContractToTemplate,
-  useRevertContract,
-  useSaveContractBody,
-  useSaveContractCustomValues,
-} from '../contract/useEmployeeContract'
+import { PROFILE_WRITES } from './profile-writes'
 
 const http = vi.hoisted(() => ({
   get: vi.fn(),
@@ -58,28 +46,6 @@ const send = (useSend: () => () => void) => {
   const Send = () => <button onClick={useSend()}>send</button>
   return <Send />
 }
-const contractWrites = [
-  ['the text of a contract', () => useSaveContractBody('u1').mutate.bind(null, 'Текст')],
-  ['a contract that is ready', () => useMarkContractReady('u1').mutate.bind(null, undefined)],
-  ['a contract back to a draft', () => useRevertContract('u1').mutate.bind(null, 'SIGNED')],
-  [
-    'a contract from the template',
-    () => useResetContractToTemplate('u1').mutate.bind(null, undefined),
-  ],
-  [
-    'the values of a contract',
-    () => useSaveContractCustomValues('u1').mutate.bind(null, { a: 'b' }),
-  ],
-] as const
-const personWrites = [
-  ['the archive of a profile', () => useArchiveUser('u1').mutate.bind(null, undefined)],
-  [
-    'an invitation sent again',
-    () => useResendPersonalEmailInvite('u1').mutate.bind(null, undefined),
-  ],
-  ['a personal email', () => useChangePersonalEmail('u1').mutate.bind(null, null)],
-] as const
-
 let client: QueryClient
 const show = (ui: React.ReactElement) =>
   render(ui, {
@@ -144,7 +110,7 @@ it.each([
   expect(await refusalOf(ui)).toBe(message)
 })
 
-it.each([...contractWrites, ...personWrites])('%s', async (_, useSend) => {
+it.each(PROFILE_WRITES)('%s', async (_, useSend) => {
   expect(await refusalOf(send(useSend))).toBe(REFUSAL)
 })
 it('the availability of a senior', async () => {

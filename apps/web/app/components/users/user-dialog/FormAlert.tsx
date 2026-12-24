@@ -5,27 +5,25 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 const TONES = {
-  // Stryker disable StringLiteral: colours only; the role and the icon tell the tones apart
   error: {
     role: 'alert',
     Icon: CircleAlert,
-    box: 'border-destructive/40 bg-destructive/10',
-    icon: 'text-destructive',
+    // Stryker disable next-line StringLiteral: colours only; the role and the icon tell the tones apart
+    look: ['border-destructive/40 bg-destructive/10', 'text-destructive'],
   },
   unknown: {
     role: 'alert',
     Icon: CircleHelp,
-    box: 'border-amber-500/40 bg-amber-500/10',
-    icon: 'text-amber-300',
+    // Stryker disable next-line StringLiteral: colours only; the role and the icon tell the tones apart
+    look: ['border-amber-500/40 bg-amber-500/10', 'text-amber-300'],
   },
   notice: {
     role: 'status',
     Icon: Info,
-    box: 'border-border bg-muted/40',
-    icon: 'text-muted-foreground',
+    // Stryker disable next-line StringLiteral: colours only; the role and the icon tell the tones apart
+    look: ['border-border bg-muted/40', 'text-muted-foreground'],
   },
-  // Stryker restore StringLiteral
-}
+} as const
 
 /**
  * What the last request ended with, at the top of the form. It takes the focus when it appears, so
@@ -48,7 +46,8 @@ export function FormAlert({
   const ref = useRef<HTMLDivElement>(null)
   // Stryker disable next-line OptionalChaining,ArrayDeclaration: equivalent, the alert is mounted when effects run, and a constant list runs them once
   useEffect(() => ref.current?.focus(), [])
-  const { role, Icon, box, icon } = TONES[tone]
+  const { role, Icon, look } = TONES[tone]
+  const [box, icon] = look
   return (
     <div
       ref={ref}

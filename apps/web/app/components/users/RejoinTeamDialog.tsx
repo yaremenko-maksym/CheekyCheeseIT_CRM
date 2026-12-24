@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/select'
 import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
 
@@ -77,24 +78,28 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     setSelectedHrIds(initialHr)
   }, [open, hrUsers.length])
 
-  const mutation = useMutation({
-    mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
-      api.post('/users/me/rejoin-team', data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['team'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      void queryClient.invalidateQueries({ queryKey: ['interviews'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(t`Команду оновлено`)
-      handleClose()
-    },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
+        api.post('/users/me/rejoin-team', data),
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: ['teams'] })
+        void queryClient.invalidateQueries({ queryKey: ['team'] })
+        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+        void queryClient.invalidateQueries({ queryKey: ['interviews'] })
+        void queryClient.invalidateQueries({ queryKey: ['users'] })
+        void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+        void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+        toast.success(t`Команду оновлено`)
+        handleClose()
+      },
+      onError: (err: unknown) => {
+        toast.error(
+          getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`),
+        )
+      },
+    }),
+  )
 
   const form = useForm({
     defaultValues: {

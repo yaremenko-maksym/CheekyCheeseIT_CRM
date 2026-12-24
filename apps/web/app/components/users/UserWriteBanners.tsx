@@ -128,21 +128,21 @@ export function WriteDetail({ write }: { write: Write }) {
 }
 
 const TONES = {
-  // Stryker disable StringLiteral: colours only; the icon and the text tell the tones apart
-  wait: { Icon: Loader2, box: 'border-border bg-card', icon: 'animate-spin text-primary' },
+  // Stryker disable next-line StringLiteral: colours only; the icon and the text tell the tones apart
+  wait: { Icon: Loader2, look: ['border-border bg-card', 'animate-spin text-primary'] },
   unknown: {
     Icon: CircleHelp,
-    box: 'border-amber-500/40 bg-amber-500/10',
-    icon: 'text-amber-300',
+    // Stryker disable next-line StringLiteral: colours only; the icon and the text tell the tones apart
+    look: ['border-amber-500/40 bg-amber-500/10', 'text-amber-300'],
   },
   failed: {
     Icon: CircleAlert,
-    box: 'border-destructive/40 bg-destructive/10',
-    icon: 'text-red-400',
+    // Stryker disable next-line StringLiteral: colours only; the icon and the text tell the tones apart
+    look: ['border-destructive/40 bg-destructive/10', 'text-red-400'],
   },
-  notice: { Icon: Info, box: 'border-border bg-card', icon: 'text-muted-foreground' },
-  // Stryker restore StringLiteral
-}
+  // Stryker disable next-line StringLiteral: colours only; the icon and the text tell the tones apart
+  notice: { Icon: Info, look: ['border-border bg-card', 'text-muted-foreground'] },
+} as const
 const TONE_OF: Record<WriteState, keyof typeof TONES> = {
   pending: 'wait',
   unknown: 'unknown',
@@ -252,7 +252,9 @@ export function UserWriteBanners({
       className={cn('@container flex shrink-0 flex-col gap-1.5 outline-none', className)}
     >
       {shown.map((write) => {
-        const { Icon, box, icon } = TONES[TONE_OF[write.state]]
+        const tone = TONES[TONE_OF[write.state]]
+        const [box, icon] = tone.look
+        const { Icon } = tone
         const action = actionOf(write)
         return (
           <div

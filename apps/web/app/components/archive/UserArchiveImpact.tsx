@@ -232,20 +232,19 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
   const assignsTeams = role === 'HR' || role === 'MANAGER'
   const worksOnProjects = role === 'JUNIOR'
 
-  // Stryker disable StringLiteral: Lingui's macro must read the `{' '}` of these messages as literals at compile time; an instrumented one misses the en entry and the dry run fails before any mutant
   if (leadsTeam) {
     if (impact.teamName && projects > 0) {
+      // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+      // prettier-ignore
       return (
         <Trans>
-          <Name>{entityName}</Name>, команда «{impact.teamName}» і{' '}
-          <Plural
+          <Name>{entityName}</Name>, команда «{impact.teamName}» і <Plural
             value={projects}
             one="# проєкт"
             few="# проєкти"
             many="# проєктів"
             other="# проєкту"
-          />{' '}
-          підуть в архів.
+          /> підуть в архів.
         </Trans>
       )
     }
@@ -257,26 +256,27 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
       )
     }
     if (projects > 0) {
+      // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+      // prettier-ignore
       return (
         <Trans>
-          <Name>{entityName}</Name> і{' '}
-          <Plural
+          <Name>{entityName}</Name> і <Plural
             value={projects}
             one="# проєкт"
             few="# проєкти"
             many="# проєктів"
             other="# проєкту"
-          />{' '}
-          підуть в архів.
+          /> підуть в архів.
         </Trans>
       )
     }
   }
   if (assignsTeams) {
+    // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+    // prettier-ignore
     return (
       <Trans>
-        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з{' '}
-        <Plural
+        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з <Plural
           value={impact.teamsCount ?? 0}
           one="# команди"
           few="# команд"
@@ -288,10 +288,11 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
     )
   }
   if (worksOnProjects) {
+    // The spaces stay in the text: Lingui's macro must read them, and an instrumented {' '} it cannot.
+    // prettier-ignore
     return (
       <Trans>
-        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з{' '}
-        <Plural
+        Профіль <Name>{entityName}</Name> піде в архів, його буде прибрано з <Plural
           value={projects}
           one="# активного проєкту"
           few="# активних проєктів"
@@ -307,5 +308,4 @@ function renderSummary(entityName: string, impact: UserImpact): React.ReactNode 
       Профіль <Name>{entityName}</Name> піде в архів.
     </Trans>
   )
-  // Stryker restore StringLiteral
 }

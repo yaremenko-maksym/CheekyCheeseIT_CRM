@@ -64,7 +64,6 @@ export function TechAutocompleteInput({
 
   // On the window in the capture phase: Radix closes its dialog from a capture listener on the
   // document, which runs before every React handler, so `stopPropagation` in `onKeyDown` is too late.
-  // Stryker disable ArrayDeclaration: any constant dependency subscribes exactly once
   useEffect(() => {
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.target !== inputRef.current) return
@@ -77,8 +76,8 @@ export function TechAutocompleteInput({
     }
     window.addEventListener('keydown', onEscape, true)
     return () => window.removeEventListener('keydown', onEscape, true)
+    // Stryker disable next-line ArrayDeclaration: any constant dependency subscribes exactly once
   }, [])
-  // Stryker restore ArrayDeclaration
 
   const limitReached = value.length >= maxItems
 

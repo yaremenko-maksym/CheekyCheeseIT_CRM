@@ -12,6 +12,19 @@ import { IS_APPLE } from '@/lib/shortcuts'
 import { cn, isImeKey } from '@/lib/utils'
 
 /** From here the panel stands beside the list instead of over it (spec §2.4). */
+const PRIMARY_BESIDE_SECOND =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+  'h-auto min-h-9 whitespace-normal px-3.5 py-1 leading-tight'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const PRIMARY_ALONE = 'px-4 min-[90rem]:px-5'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const HEAD = 'h-14 shrink-0 items-center gap-2 border-b border-border px-6'
+const HEAD_WITH_LEAD =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+  'grid grid-cols-[minmax(max-content,1fr)_max-content_minmax(max-content,1fr)]'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const HEAD_ALONE = 'flex'
+
 const DOCK_QUERY = '(min-width: 90rem)'
 
 function subscribeDock(onChange: () => void): () => void {
@@ -290,13 +303,8 @@ export function UserFormPanel({
               {/* With a second action of its own the labels need the whole row; one may take two lines. */}
               <ActionButton
                 action={primary}
-                // Stryker disable ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout
-                className={cn(
-                  'px-4 min-[90rem]:px-5',
-                  secondary &&
-                    'h-auto min-h-9 whitespace-normal px-3.5 py-1 leading-tight min-[90rem]:px-3.5',
-                )}
-                // Stryker restore ConditionalExpression,LogicalOperator,StringLiteral
+                // Stryker disable next-line ConditionalExpression: layout only; happy-dom computes no layout
+                className={secondary ? PRIMARY_BESIDE_SECOND : PRIMARY_ALONE}
               >
                 {secondary ? null : (
                   <kbd
@@ -360,16 +368,7 @@ function PanelContent({
               'top-[var(--safe-top)] z-50 w-[400px] lg:w-[420px] min-[90rem]:w-[480px]',
         )}
       >
-        <div
-          // Stryker disable StringLiteral: layout only; happy-dom computes no layout
-          className={cn(
-            'shrink-0 items-center gap-2 border-b border-border px-6',
-            lead
-              ? 'grid h-14 grid-cols-[minmax(max-content,1fr)_max-content_minmax(max-content,1fr)]'
-              : 'flex h-14',
-          )}
-          // Stryker restore StringLiteral
-        >
+        <div className={cn(HEAD, lead ? HEAD_WITH_LEAD : HEAD_ALONE)}>
           {lead}
           <DialogPrimitive.Title className="text-[17px] font-semibold">
             {title}

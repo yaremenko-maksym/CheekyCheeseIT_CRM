@@ -23,7 +23,8 @@ import {
   type SeniorResumeResponse,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { assertOnline, getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import { dismissFailedUploads, enqueueUpload, useIsUploading } from '@/lib/upload-queue'
 
@@ -165,10 +166,14 @@ export function useSaveResumeLayout(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['save-senior-resume-layout', userId],
-    mutationFn: (layout: ResumeLayoutOptions) =>
-      api.put(`/users/${userId}/resume/layout`, { layout }).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async (layout: ResumeLayoutOptions) => {
+      assertOnline()
+      return parseResponse(await api.put(`/users/${userId}/resume/layout`, { layout }))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -176,6 +181,7 @@ export function useSaveResumeLayout(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /** `PUT header` — HR's overrides of the PDF header; `null` fields follow the profile. */
@@ -183,10 +189,14 @@ export function useSaveResumeHeader(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['save-senior-resume-header', userId],
-    mutationFn: (header: ResumeHeaderOverrides) =>
-      api.put(`/users/${userId}/resume/header`, { header }).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async (header: ResumeHeaderOverrides) => {
+      assertOnline()
+      return parseResponse(await api.put(`/users/${userId}/resume/header`, { header }))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -194,6 +204,7 @@ export function useSaveResumeHeader(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -216,10 +227,14 @@ export function useSaveResumeFacts(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['save-senior-resume-facts', userId],
-    mutationFn: ({ facts }: { facts: ResumeFacts; silent?: boolean }) =>
-      api.put(`/users/${userId}/resume/facts`, { facts }).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async ({ facts }: { facts: ResumeFacts; silent?: boolean }) => {
+      assertOnline()
+      return parseResponse(await api.put(`/users/${userId}/resume/facts`, { facts }))
+    },
     onSuccess: (data, { silent }) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -227,6 +242,7 @@ export function useSaveResumeFacts(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /** `POST submit` — starts the check run. */
@@ -234,9 +250,14 @@ export function useSubmitResume(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['submit-senior-resume', userId],
-    mutationFn: () => api.post(`/users/${userId}/resume/submit`).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      return parseResponse(await api.post(`/users/${userId}/resume/submit`))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -244,6 +265,7 @@ export function useSubmitResume(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -262,9 +284,14 @@ function useStagedAction<TInput>(
 ) {
   const qc = useQueryClient()
   const onWriteError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: [key, userId],
-    mutationFn: (input: TInput) => send(input).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async (input: TInput) => {
+      assertOnline()
+      return parseResponse(await send(input))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -282,6 +309,7 @@ function useStagedAction<TInput>(
       onWriteError(e)
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** `POST confirm` — ADMIN/HR only; the server promotes the staged result. */
@@ -384,10 +412,14 @@ export function useIngestResumeText(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['ingest-senior-resume-text', userId],
-    mutationFn: (text: string) =>
-      api.post(`/users/${userId}/resume/text`, { text }).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async (text: string) => {
+      assertOnline()
+      return parseResponse(await api.post(`/users/${userId}/resume/text`, { text }))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       dismissFailedUploads(uploadSubject(userId))
@@ -395,6 +427,7 @@ export function useIngestResumeText(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -409,9 +442,14 @@ export function useDeleteResume(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['delete-senior-resume', userId],
-    mutationFn: () => api.delete(`/users/${userId}/resume`).then(parseResponse),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      return parseResponse(await api.delete(`/users/${userId}/resume`))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       qc.removeQueries({ queryKey: ['senior-resume-source', userId] })
@@ -420,6 +458,7 @@ export function useDeleteResume(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**

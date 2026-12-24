@@ -23,6 +23,7 @@ import {
   seniorShareErrorMessage,
   shareAnswerKey,
   useIsAnsweringShare,
+  useOneAnswer,
 } from '@/hooks/use-user-profile'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
@@ -98,10 +99,9 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
     void qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
 
-  const mutationKey = shareAnswerKey(scope, id)
   const isAnswering = useIsAnsweringShare(scope, id)
-  const { mutate, isPending } = useMutation({
-    mutationKey,
+  const mutation = useMutation({
+    mutationKey: shareAnswerKey(scope, id),
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async () => {
@@ -130,12 +130,11 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
       invalidate()
     },
   })
+  const { mutate, isPending } = useOneAnswer(scope, id, mutation)
   return {
     isPending,
     isAnswering,
-    cancel: (onDone?: () => void) => {
-      if (qc.isMutating({ mutationKey }) === 0) mutate(undefined, { onSuccess: () => onDone?.() })
-    },
+    cancel: (onDone?: () => void) => mutate(undefined, { onSuccess: () => onDone?.() }),
   }
 }
 

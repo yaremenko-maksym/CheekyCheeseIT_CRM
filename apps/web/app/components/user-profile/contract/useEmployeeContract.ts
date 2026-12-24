@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { EmployeeContractDto, EmployeeContractStatus, RevertContractBody } from '@crm/shared'
 import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
@@ -118,7 +119,7 @@ async function refetchContractOn409(
 export function useSaveContractBody(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (bodyMarkdown: string) => {
@@ -135,13 +136,14 @@ export function useSaveContractBody(userId: string) {
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** POST /api/users/:id/contract/ready — DRAFT → READY_TO_SIGN. */
 export function useMarkContractReady(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async () => {
@@ -158,13 +160,14 @@ export function useMarkContractReady(userId: string) {
       toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`), { duration: 10_000 })
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** POST /api/users/:id/contract/revert — READY_TO_SIGN | SIGNED → DRAFT. */
 export function useRevertContract(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     // `expectedStatus` = the status the page shows (the one the dialog's warning was chosen from);
@@ -186,13 +189,14 @@ export function useRevertContract(userId: string) {
       toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** POST /api/users/:id/contract/reset — re-derive body from active template. DRAFT only. */
 export function useResetContractToTemplate(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async () => {
@@ -211,6 +215,7 @@ export function useResetContractToTemplate(userId: string) {
       toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 // ─── PDF blob fetch ───────────────────────────────────────────────────────────
@@ -264,7 +269,7 @@ export function useContractVariables(userId: string) {
 export function useSaveContractCustomValues(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (customValues: Record<string, string>) => {
@@ -286,6 +291,7 @@ export function useSaveContractCustomValues(userId: string) {
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти значення змінних`))
     },
   })
+  return useOneAtATime(mutation)
 }
 
 // ─── Re-export shared type for convenience ────────────────────────────────────

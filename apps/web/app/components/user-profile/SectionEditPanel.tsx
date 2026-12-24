@@ -14,6 +14,7 @@ import {
   NotSentError,
 } from '@/components/users/user-dialog/useUserDialogMutations'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
@@ -115,17 +116,19 @@ export function SectionEditPanel({
   /** Empty once the form is closed: an answer after that has nothing to close. */
   const body = useRef<HTMLDivElement>(null)
 
-  const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
-    mutationFn: save,
-    onSuccess: () => {
-      if (body.current) onClose()
-    },
-    onError: (error) => {
-      if (!body.current) onError(error)
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      networkMode: 'always',
+      mutationFn: save,
+      onSuccess: () => {
+        if (body.current) onClose()
+      },
+      onError: (error) => {
+        if (!body.current) onError(error)
+      },
+    }),
+  )
   const leaving = useLeaveGuard(dirty && !mutation.isSuccess, true)
 
   const send = (one: SectionSave) => {

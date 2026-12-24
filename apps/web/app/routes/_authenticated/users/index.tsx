@@ -9,7 +9,6 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { Button } from '@/components/ui/button'
 import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
-import { cn } from '@/lib/utils'
 import { UserDialog } from '@/components/users/UserDialog'
 import { UserWriteBanners } from '@/components/users/UserWriteBanners'
 import { dropWrite, mayStillRun } from '@/lib/user-writes'
@@ -61,12 +60,11 @@ function UsersPage() {
   // Old links keep working: the validated search already says `status=archived`; rewriting it
   // drops `archived` from the address bar without a history entry. Read from `window.location`
   // (the raw address), because the validated search no longer carries `archived`.
-  // Stryker disable ArrayDeclaration: equivalent, the router keeps one navigate for the route
   useEffect(() => {
     const raw = Object.fromEntries(new URLSearchParams(window.location.search))
     if (isLegacyArchivedLink(raw)) void navigate({ search: (prev) => prev, replace: true })
+    // Stryker disable next-line ArrayDeclaration: equivalent, the router keeps one navigate for the route
   }, [navigate])
-  // Stryker restore ArrayDeclaration
 
   if (!me) return null
 
@@ -296,13 +294,11 @@ function UsersPageContent({
 
   return (
     <div
-      className={cn(
-        // Stryker disable ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout
-        'flex h-full flex-col',
-        // The docked form is 480 px wide at the right edge of the window, over the page's own padding.
-        (createOpen || editUser) && 'min-[90rem]:pr-[480px]',
-        // Stryker restore ConditionalExpression,LogicalOperator,StringLiteral
-      )}
+      // The docked form is 480 px wide at the right edge of the window, over the page's own padding.
+      data-testid="users-page"
+      data-form-open={createOpen || editUser ? true : undefined}
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+      className="flex h-full flex-col data-form-open:min-[90rem]:pr-[480px]"
     >
       <ByDevice mobile={touchList('mobile')} tablet={touchList('tablet')} desktop={desktop} />
 

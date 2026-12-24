@@ -310,6 +310,22 @@ describe('/users on a desktop', () => {
     await waitFor(() => expect(add).toHaveFocus())
   })
 
+  it('gives its room to the docked form only while the create or the edit form is open', async () => {
+    renderRoute(1280)
+    await screen.findByTestId('user-row-u-1')
+    const page = screen.getByTestId('users-page')
+    expect(page).not.toHaveAttribute('data-form-open')
+    for (const [opener, close] of [
+      ['Додати користувача', 'close-stub'],
+      ['Редагувати Олена Коваль', 'close-edit-stub'],
+    ] as const) {
+      await userEvent.click(screen.getByRole('button', { name: opener }))
+      expect(page).toHaveAttribute('data-form-open', 'true')
+      await userEvent.click(screen.getByRole('button', { name: close }))
+      expect(page).not.toHaveAttribute('data-form-open')
+    }
+  })
+
   it('opens the edit dialog for the row and marks that row selected until it closes', async () => {
     apiGet.mockResolvedValue({ data: [USER, HR] })
     renderRoute(1280)

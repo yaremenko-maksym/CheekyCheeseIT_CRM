@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { RecordSection } from '@/components/user-profile/RecordSection'
 import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { OfflineError } from '@/lib/axios-utils'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
@@ -81,27 +82,29 @@ function AvailabilityForm({
     const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
     qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
   }
-  const save = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
-    mutationFn: (body: SeniorAvailabilityDto) =>
-      section.save({
-        target: `availability ${userId}`,
-        send: () => put(body),
-        // The API has no way back to «never set».
-        undo:
-          saved && JSON.stringify(saved) !== JSON.stringify(body) ? () => put(saved) : undefined,
-        saved: msg`Доступність збережено`,
-        // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
-        refresh: [],
-      }),
-    onError: (error) =>
-      toast.error(
-        error instanceof OfflineError
-          ? error.message
-          : t`Не вдалося зберегти доступність. Спробуйте ще раз.`,
-      ),
-  })
+  const save = useOneAtATime(
+    useMutation({
+      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      networkMode: 'always',
+      mutationFn: (body: SeniorAvailabilityDto) =>
+        section.save({
+          target: `availability ${userId}`,
+          send: () => put(body),
+          // The API has no way back to «never set».
+          undo:
+            saved && JSON.stringify(saved) !== JSON.stringify(body) ? () => put(saved) : undefined,
+          saved: msg`Доступність збережено`,
+          // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
+          refresh: [],
+        }),
+      onError: (error) =>
+        toast.error(
+          error instanceof OfflineError
+            ? error.message
+            : t`Не вдалося зберегти доступність. Спробуйте ще раз.`,
+        ),
+    }),
+  )
   const form = useForm({
     defaultValues: {
       status: saved?.status ?? ('FREE' as Status),
