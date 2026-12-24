@@ -15,6 +15,6 @@ export async function readContractHash(
     },
     send: async () => undefined,
   }
-  await controller.getOwnPdf(signer, reply as unknown as FastifyReply, {})
+  await controller.getOwnPdf(signer, reply as unknown as FastifyReply, { userId: signer.id })
   return headers.get(CONTRACT_TEXT_HASH_HEADER) as string
 }
