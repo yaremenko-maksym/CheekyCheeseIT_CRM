@@ -821,9 +821,10 @@ DRILL_ARGS=(--job drill \
     --forbid '^\s*set \+e' \
     --forbid '^\s+shell:' \
     --forbid '\bexit 0\b' \
-    --top-forbid '^(defaults|env):' \
+    --top-forbid "^[\"']?(defaults|env)[\"']?\\s*:" \
     --forbid 'GITHUB_ENV|GITHUB_PATH' \
-    --forbid '^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)')
+    --forbid "^\\s+(-\\s+)?([\"'][\\w-]+[\"']\\s*|[\\w-]+\\s+):(\\s|\$)" \
+    --forbid '^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)|:[ \t]*(#[^\n]*)?\n[ \t]*[{[]')
 for pin in "${DRILL_PINS[@]}"; do DRILL_ARGS+=(--require-line "$pin"); done
 for pin in "${DRILL_COUNTED[@]}"; do DRILL_ARGS+=(--line-count "$pin"); done
 drill_wiring() { python3 "$LIB_DIR/job-wiring.py" "$1" "${DRILL_ARGS[@]}"; }
@@ -942,23 +943,35 @@ open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
 PY
   drill_wiring "$WS/drill-top.yml"
 }
-assert_red "wiring: workflow-level defaults: is red" --contains 'top level must not contain /^(defaults|env):/' \
+TOP_MSG="top level must not contain /^[\"']?(defaults|env)[\"']?\\s*:/"
+assert_red "wiring: workflow-level defaults: is red" --contains "$TOP_MSG" \
   -- top_drill before 'defaults:\n  run:\n    shell: bash {0}'
-assert_red "wiring: workflow-level env: is red" --contains 'top level must not contain /^(defaults|env):/' \
+assert_red "wiring: workflow-level env: is red" --contains "$TOP_MSG" \
   -- top_drill before 'env:\n  VERDICT: ok'
 assert_red "wiring: workflow-level env: after the jobs block is red" \
-  --contains 'top level must not contain /^(defaults|env):/' -- top_drill after 'env:\n  VERDICT: ok'
+  --contains "$TOP_MSG" -- top_drill after 'env:\n  VERDICT: ok'
+assert_red "wiring: a quoted workflow-level \"defaults\": is red" --contains "$TOP_MSG" \
+  -- top_drill before '"defaults":\n  run:\n    shell: bash {0}'
+assert_red "wiring: a spaced workflow-level env : after the jobs block is red" --contains "$TOP_MSG" \
+  -- top_drill after 'env :\n  VERDICT: ok'
+KEY_MSG="must not contain /^\\s+(-\\s+)?([\"'][\\w-]+[\"']\\s*|[\\w-]+\\s+):(\\s|\$)/"
+assert_red "wiring: a quoted \"continue-on-error\": step key is red" --contains "$KEY_MSG" \
+  -- add_drill "- name: Interpret the drill result" 0 '        "continue-on-error": true'
+assert_red "wiring: a spaced if : step key is red" --contains "$KEY_MSG" \
+  -- add_drill "- name: Interpret the drill result" 0 '        if : false'
 assert_red "wiring: a step writing GITHUB_ENV is red" --contains 'must not contain /GITHUB_ENV|GITHUB_PATH/' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo "VERDICT=ok" >> "$GITHUB_ENV"'
 assert_red "wiring: a step writing GITHUB_PATH is red" --contains 'must not contain /GITHUB_ENV|GITHUB_PATH/' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"'
-FLOW_MSG='must not contain /^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)/'
+FLOW_MSG='must not contain /^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)|:[ \t]*(#[^\n]*)?\n[ \t]*[{[]/'
 assert_red "wiring: a flow-style step carrying if: and continue-on-error is red" --contains "$FLOW_MSG" \
   -- add_drill "$FINAL_STEP" -1 '      - { name: Skip, if: false, continue-on-error: true, run: "true" }'
 assert_red "wiring: a flow-style mapping value is red" --contains "$FLOW_MSG" \
   -- add_drill "- name: Interpret the drill result" 0 '        with: { if: false }'
 assert_red "wiring: a flow-style sequence value is red" --contains "$FLOW_MSG" \
   -- add_drill "timeout-minutes: 70" 0 '    needs: [ prep ]'
+assert_red "wiring: a flow value on its own line is red" --contains "$FLOW_MSG" \
+  -- add_drill "- name: Interpret the drill result" 0 $'        with:\n          { if: false }'
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"

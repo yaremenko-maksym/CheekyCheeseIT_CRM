@@ -250,6 +250,7 @@ SMOKE_ARGS=(--job smoke \
     --require "SMOKE_ALLOW_UNKNOWN_COMMIT: \\$\\{\\{ inputs\\.image_tag != '' && '1' \\|\\| '' \\}\\}" \
     --require '^    timeout-minutes: 10\s*$' \
     --forbid 'secrets\.' \
+    --top-forbid 'secrets\.' \
     --forbid '^    environment:' \
     --forbid '^      (issues|packages|pull-requests|id-token): write' \
     --forbid '^\s+continue-on-error:' \
@@ -276,6 +277,10 @@ open(sys.argv[2], "w", encoding="utf-8").write(s)
 PY
 assert_red "wiring: a smoke job handed a secret is red" --contains "secrets" \
   -- smoke_wiring "$WS/with-secret.yml"
+# A top-level env after the jobs block reaches every job's steps, the smoke job's too.
+{ cat "$DEPLOY_YML"; printf 'env:\n  TOKEN: ${{ secrets.VPS_SSH_KEY }}\n'; } >"$WS/top-env-secret.yml"
+assert_red "wiring: a top-level env after the jobs block that uses a secret is red" \
+  --contains "top level must not contain /secrets" -- smoke_wiring "$WS/top-env-secret.yml"
 
 sed "s/inputs.image_tag != '' \&\& '1'/'1'/" "$DEPLOY_YML" >"$WS/always-unknown.yml"
 assert_red "wiring: a smoke that always accepts an unknown commit is red" \
