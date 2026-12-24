@@ -60,9 +60,9 @@ export function MoneyRow({
   testId,
   statusTestId,
 }: {
-  tx: Pick<TransactionDto, 'type' | 'status' | 'amount' | 'currency'>
+  tx: Pick<TransactionDto, 'type' | 'status' | 'amount' | 'currency' | 'projectName'>
   title: ReactNode
-  /** The title as text: it names the menu of the row. */
+  /** The title as text: it names the row and its menu. */
   name: string
   project?: ReactNode
   /** Already formatted: each list shows its own day. */
@@ -77,8 +77,14 @@ export function MoneyRow({
   const phone = useDeviceClass() === 'mobile'
   const TypeIcon = TYPE_ICONS[tx.type] ?? ArrowLeftRight
   const ActionIcon = action?.icon
+  const type = i18n._(typeLabelMessage(tx.type))
+  const status = i18n._(STATUS_LABEL_MESSAGES[tx.status])
+  const amount = fmtAmount(tx.amount, tx.currency)
   return (
     <li
+      aria-label={[name, type, project && tx.projectName, amount, status]
+        .filter(Boolean)
+        .join(', ')}
       data-testid={testId}
       className="@container grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_15rem]"
     >
@@ -91,10 +97,10 @@ export function MoneyRow({
           </span>
         }
         title={title}
-        amount={fmtAmount(tx.amount, tx.currency)}
+        amount={amount}
         line2={
           <>
-            <span className="font-medium">{i18n._(typeLabelMessage(tx.type))}</span>
+            <span className="font-medium">{type}</span>
             {project}
             <span className="tabular-nums">{date}</span>
             {note}
@@ -106,7 +112,7 @@ export function MoneyRow({
             className={`text-[11px] ${STATUS_COLORS[tx.status]}`}
             data-testid={statusTestId}
           >
-            {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+            {status}
           </Badge>
         }
       />

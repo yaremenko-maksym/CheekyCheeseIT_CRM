@@ -13,14 +13,14 @@ vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value 
 import { MoneyRow } from '../MoneyRow'
 
 const run = vi.fn()
-const row = (over: Partial<TransactionDto> = {}, withAction = true) =>
+const row = (over: Partial<TransactionDto> = {}, withAction = true, project?: string) =>
   render(
     <ul>
       <MoneyRow
         tx={{ type: 'SALARY', status: 'PENDING', amount: '1200', currency: 'USD', ...over }}
         title="Ігор Сидоренко"
         name="Ігор Сидоренко"
-        project="Альфа"
+        project={project ?? 'Альфа'}
         date="01.06.26"
         action={withAction ? { label: 'Оплатити', icon: Wallet, testId: 'pay', run } : undefined}
         testId="row"
@@ -44,6 +44,15 @@ describe('MoneyRow', () => {
       'Ігор Сидоренко1 200,00 USDЗарплатаАльфа01.06.26Очікує валідаціїОплатити',
     )
     expect(screen.getByTestId('status')).toHaveTextContent('Очікує валідації')
+  })
+
+  it.each([
+    ['Альфа', 'Ігор Сидоренко, Зарплата, Альфа, 1 200,00 USD, Очікує валідації'],
+    // The title may be the project itself: it is not said twice.
+    ['', 'Ігор Сидоренко, Зарплата, 1 200,00 USD, Очікує валідації'],
+  ])('a screen reader hears the row as one name (project "%s")', (project, name) => {
+    row({ projectName: 'Альфа' }, true, project)
+    expect(screen.getByRole('listitem').getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe(name)
   })
 
   it.each<TransactionDto['type']>(['SALARY', 'PAYOUT', 'EXPENSE'])('%s has an icon', (type) => {
