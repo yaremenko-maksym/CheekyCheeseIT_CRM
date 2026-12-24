@@ -35,7 +35,7 @@ function controlClass(desk: boolean, active = false): string {
     // Stryker disable next-line StringLiteral: size and colour classes; happy-dom computes no layout
     'flex w-auto shrink-0 items-center gap-1 whitespace-nowrap border font-medium shadow-none',
     desk
-      ? 'h-8 max-w-60 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
+      ? 'h-8 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
       : 'h-11 rounded-full border-border bg-surface px-3.5 text-[15px]',
     active && 'border-primary/30 bg-yellow-subtle text-foreground',
     FOCUS_RING,
@@ -61,6 +61,8 @@ export interface ProjectsToolbarProps {
   owners: ProjectOwner[] | null
   /** The people did not load: the control becomes the way to ask again. */
   ownersFailed: boolean
+  /** The answer to that is on its way. */
+  ownersBusy: boolean
   onRetryOwners: () => void
   ownerId: string
   /** The name of the picked person, even when the current view has no project of theirs. */
@@ -84,6 +86,7 @@ export function ProjectsToolbar({
   viewLabel,
   owners,
   ownersFailed,
+  ownersBusy,
   onRetryOwners,
   ownerId,
   ownerName,
@@ -165,10 +168,14 @@ export function ProjectsToolbar({
     <button
       type="button"
       data-testid="projects-owners-retry"
-      onClick={onRetryOwners}
+      aria-busy={ownersBusy || undefined}
+      aria-disabled={ownersBusy || undefined}
+      onClick={() => {
+        if (!ownersBusy) onRetryOwners()
+      }}
       className={controlClass(desk)}
     >
-      <RefreshCw aria-hidden className="size-3.5" />
+      <RefreshCw aria-hidden className={cn('size-3.5', ownersBusy && 'motion-safe:animate-spin')} />
       <Trans>Повторити список відповідальних</Trans>
     </button>
   ) : owners ? (
@@ -186,7 +193,7 @@ export function ProjectsToolbar({
         </SelectItem>
         {owners.map(({ id, displayName, role }) => (
           <SelectItem key={id} value={id} className={OPTION_CLASS}>
-            {role === 'ADMIN' ? t`${displayName} (адмін)` : displayName}
+            {role === 'ADMIN' ? t`${displayName} (адміністратор)` : displayName}
           </SelectItem>
         ))}
       </SelectContent>

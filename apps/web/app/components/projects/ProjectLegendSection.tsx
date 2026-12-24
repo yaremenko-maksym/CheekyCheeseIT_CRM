@@ -12,7 +12,7 @@
  */
 import { useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { Loader2, Pencil, Plus, Save, X } from 'lucide-react'
+import { Pencil, Plus, Save, X } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
 import { upsertLegendSchema, formatDate, type Legend } from '@crm/shared'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,7 @@ import {
   useUpsertLegend,
 } from '@/hooks/use-legend'
 import { useLocale } from '@/lib/i18n'
+import { PendingButton } from '@/routes/_authenticated/projects/components/PendingButton'
 import { InfoRow, Section } from '@/routes/_authenticated/projects/components/Section'
 import { BlockFailure } from './BlockFailure'
 import { LegendClash } from './LegendClash'
@@ -131,12 +132,16 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
     setEditing(false)
   }
 
-  const handleAddEntry = async () => {
-    if (!entryText.trim()) return
-    await addEntry.mutateAsync({ text: entryText.trim() })
-    setEntryText('')
-    setShowEntryForm(false)
-  }
+  const handleAddEntry = () =>
+    addEntry.mutate(
+      { text: entryText.trim() },
+      {
+        onSuccess: () => {
+          setEntryText('')
+          setShowEntryForm(false)
+        },
+      },
+    )
 
   // ── Read-only view ────────────────────────────────────────────────────────
   if (!editing) {
@@ -255,19 +260,16 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                     className="text-sm"
                   />
                   <div className="flex flex-wrap gap-2 max-lg:*:min-h-11">
-                    <Button
+                    <PendingButton
                       size="sm"
-                      onClick={() => void handleAddEntry()}
-                      disabled={addEntry.isPending || !entryText.trim()}
+                      onClick={handleAddEntry}
+                      pending={addEntry.isPending}
+                      blocked={!entryText.trim()}
                       data-testid="legend-entry-save-button"
                     >
-                      {addEntry.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                      ) : (
-                        <Save className="h-3.5 w-3.5 mr-1" />
-                      )}
+                      <Save className="h-3.5 w-3.5" />
                       {t`Зберегти запис`}
-                    </Button>
+                    </PendingButton>
                     <Button
                       variant="secondary"
                       size="sm"
@@ -314,7 +316,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
           onSubmit={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            // Enter in a field gets here past the disabled button.
+            // Enter in a field gets here past the busy button.
             if (!upsert.isPending) void form.handleSubmit()
           }}
           className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
@@ -470,19 +472,15 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
             >
               {t`Скасувати`}
             </Button>
-            <Button
+            <PendingButton
               type="submit"
               size="sm"
-              disabled={upsert.isPending}
+              pending={upsert.isPending}
               data-testid="legend-save-button"
             >
-              {upsert.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
-              ) : (
-                <Save className="h-4 w-4 mr-1" />
-              )}
+              <Save className="h-4 w-4" />
               {t`Зберегти`}
-            </Button>
+            </PendingButton>
           </div>
         </form>
       </div>

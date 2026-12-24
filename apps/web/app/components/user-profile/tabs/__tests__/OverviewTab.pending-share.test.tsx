@@ -676,7 +676,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
         // процент", is what got rejected.
         // COPY-M-9 (#667 fix-round 4): and the object leads the sentence,
         // as it does in the confirming half and in the row itself.
-        'Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка за замовчуванням: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.',
       ),
     )
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['user-profile', USER_ID] })

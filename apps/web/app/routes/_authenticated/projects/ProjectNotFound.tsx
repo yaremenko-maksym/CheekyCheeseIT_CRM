@@ -14,6 +14,7 @@ export function ProjectNotFound() {
       icon={FolderX}
       testId="project-not-found"
       title={<Trans>Проєкт не знайдено</Trans>}
+      titleAs="h1"
       text={<Trans>Можливо, у вас немає доступу до цього проєкту</Trans>}
     >
       <Button asChild variant="secondary" className={STATE_BUTTON}>
@@ -27,10 +28,12 @@ export function ProjectNotFound() {
 
 /** Nothing to show and no answer: offline has its own words, a refusal and silence share one. */
 export function ProjectLoadError({
+  titleAs,
   online,
   busy,
   onRetry,
 }: {
+  titleAs?: 'h1' | undefined
   online: boolean
   busy: boolean
   onRetry: () => void
@@ -41,6 +44,7 @@ export function ProjectLoadError({
         icon={WifiOff}
         testId="project-offline-empty"
         title={<Trans>Немає з’єднання</Trans>}
+        titleAs={titleAs}
         text={<Trans>Проєкт з’явиться, щойно з’єднання повернеться.</Trans>}
       />
     )
@@ -51,7 +55,8 @@ export function ProjectLoadError({
       icon={CloudAlert}
       testId="project-load-error"
       title={<Trans>Не вдалося завантажити проєкт</Trans>}
-      text={<Trans>Сервер не надіслав проєкт. Спробуйте ще раз.</Trans>}
+      titleAs={titleAs}
+      text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
     >
       <Button
         type="button"

@@ -99,7 +99,12 @@ export function PersonaSenior({ projectId }: { projectId: string }) {
         </Link>
       }
     >
-      <Loaded query={legend} testId="persona" skeleton={personSkeleton}>
+      <Loaded
+        query={legend}
+        testId="persona"
+        failure={<Trans>Не вдалося завантажити легенду.</Trans>}
+        skeleton={personSkeleton}
+      >
         {(data) => (
           <Person testId="persona" name={data?.fullName ?? <NotSet />} note={data?.presentedRole} />
         )}
@@ -112,7 +117,12 @@ export function MyHr({ projectId }: { projectId: string }) {
   const contact = useHrContact(projectId)
   return (
     <Section title={<Trans>Ваш HR</Trans>} testId="hr-inline">
-      <Loaded query={contact} testId="hr" skeleton={personSkeleton}>
+      <Loaded
+        query={contact}
+        testId="hr"
+        failure={<Trans>Не вдалося завантажити контакти HR.</Trans>}
+        skeleton={personSkeleton}
+      >
         {(hr) =>
           hr && (hr.displayName || hr.telegram || hr.phone) ? (
             <>
@@ -158,7 +168,12 @@ export function MySalary() {
   const meta = useSalaryMeta()
   return (
     <Section title={<Trans>Моя зарплата</Trans>} testId="salary-snapshot-card">
-      <Loaded query={meta} testId="salary" skeleton={<Skeleton className="mb-3 h-[58px] w-48" />}>
+      <Loaded
+        query={meta}
+        testId="salary"
+        failure={<Trans>Не вдалося завантажити зарплату.</Trans>}
+        skeleton={<Skeleton className="mb-3 h-[58px] w-48" />}
+      >
         {({ monthlySalary, salaryCurrency, changedAt }) =>
           monthlySalary == null ? (
             <p className={EMPTY} data-testid="salary-no-rate">
@@ -199,7 +214,12 @@ export function MyPayouts() {
   const payouts = useSalaryPayouts()
   return (
     <Section title={<Trans>Останні виплати</Trans>} testId="salary-tx-list">
-      <Loaded query={payouts} testId="payouts" skeleton={<Skeleton className="mb-3 h-28 w-full" />}>
+      <Loaded
+        query={payouts}
+        testId="payouts"
+        failure={<Trans>Не вдалося завантажити виплати.</Trans>}
+        skeleton={<Skeleton className="mb-3 h-28 w-full" />}
+      >
         {(rows) =>
           rows.length === 0 ? (
             <p className={EMPTY}>

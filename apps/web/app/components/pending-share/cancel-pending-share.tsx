@@ -6,20 +6,16 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { toast } from 'sonner'
 import type { PendingSeniorShare, ProjectDetailDto, UserWithPermissionsResponse } from '@crm/shared'
-import { Button } from '@/components/ui/button'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { api } from '@/lib/axios'
+import { assertOnline, OfflineWriteError } from '@/lib/write-errors'
 import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
+import { useAuth } from '@/context/auth'
+import { useOnline } from '@/hooks/use-online'
+import { PendingButton } from '@/routes/_authenticated/projects/components/PendingButton'
+import { ProjectConfirm } from '@/routes/_authenticated/projects/components/ProjectConfirm'
+import { sendWrite, writeKey } from '@/routes/_authenticated/projects/project-writes'
+import { readProject } from '@/routes/_authenticated/projects/use-project-writer'
 
 /**
  * task-648-fix-round-2 (SR-H-2 / SPEC-H-2 / CR-H-3 / UX-H-3(r2) / QA-HIGH-2).
@@ -43,12 +39,28 @@ import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
 export type PendingShareScope = 'user' | 'project'
 
+/** The proposed percent as the screens show it: a proposal to drop the own share carries none. */
+const shownPercent = (
+  pending: Pick<PendingSeniorShare, 'percent' | 'effectivePercentAfterApproval'>,
+) => pending.percent ?? pending.effectivePercentAfterApproval
+
+/** Another write of the project has to be checked first, or nobody knows what became of this one. */
+class WithdrawalNotSettledError extends Error {
+  constructor(readonly kind: 'blocked' | 'unknown') {
+    super(kind)
+  }
+}
+const NOT_SETTLED: Record<WithdrawalNotSettledError['kind'], MessageDescriptor> = {
+  blocked: msg`Попередня зміна цього проєкту ще без відповіді. Перевірте її на сторінці проєкту.`,
+  unknown: msg`Відповіді не було. Невідомо, чи пропозицію скасовано. Перевірте це на сторінці проєкту.`,
+}
+
 // task-i18n-stage3c-pr3: module-level `msg` descriptors resolved through the
 // shared `@lingui/core` `i18n` singleton (not a hook) inside `useMutation`
 // callbacks — same non-component pattern as `project-approval-caption.ts`.
-const CANCELLED_KEEPS_PREVIOUS: MessageDescriptor = msg`Пропозицію скасовано — діє попередній відсоток`
-const CANCELLED_KEEPS_PERCENT: MessageDescriptor = msg`Пропозицію скасовано — діє {percent}%`
-const CANCEL_FAILED: MessageDescriptor = msg`Не вдалося скасувати пропозицію`
+const CANCELLED_KEEPS_PREVIOUS: MessageDescriptor = msg`Пропозицію скасовано. Діє попередній відсоток.`
+const CANCELLED_KEEPS_PERCENT: MessageDescriptor = msg`Пропозицію скасовано. Діє {percent}%.`
+const CANCEL_FAILED: MessageDescriptor = msg`Не вдалося скасувати пропозицію. Спробуйте ще раз трохи пізніше.`
 
 /**
  * `UserWithPermissionsResponse` (users half) and `ProjectDetailDto` (project
@@ -66,8 +78,13 @@ function effectivePercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
-export function useCancelPendingShare(scope: PendingShareScope, id: string) {
+export function useCancelPendingShare(
+  scope: PendingShareScope,
+  id: string,
+  pendingPercent: number,
+) {
   const qc = useQueryClient()
+  const { user } = useAuth()
 
   const invalidate = () => {
     if (scope === 'user') {
@@ -88,14 +105,31 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
     void qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
 
+  /** A withdrawal is one more write of its project: one at a time, and an unanswered one is checked first. */
+  const withdrawFromProject = async () => {
+    const result = await sendWrite(
+      writeKey(user?.id, id),
+      () => api.post<unknown>(`/projects/${id}/senior-share/cancel`),
+      // Closed is what was asked for, but the senior may have closed it by an approval.
+      () =>
+        readProject(id).then(({ pendingSeniorShare: open }) =>
+          open && shownPercent(open) === pendingPercent ? false : 'gone',
+        ),
+    )
+    if (result.kind === 'saved') return result.data.data
+    if (result.kind === 'refused') throw result.error
+    if (result.kind === 'offline') throw new OfflineWriteError()
+    throw new WithdrawalNotSettledError(result.kind)
+  }
+
   return useMutation({
+    // Never sent by itself once the connection is back: by then another proposal may be open.
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+    networkMode: 'always',
     mutationFn: async () => {
-      const response = await api.post<unknown>(
-        scope === 'user'
-          ? `/users/${id}/senior-share/cancel`
-          : `/projects/${id}/senior-share/cancel`,
-      )
-      return response.data
+      if (scope === 'project') return withdrawFromProject()
+      assertOnline()
+      return (await api.post<unknown>(`/users/${id}/senior-share/cancel`)).data
     },
     onSuccess: (data) => {
       const percent = effectivePercentOf(scope, data)
@@ -110,7 +144,8 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
       // Same 404/409 mapping the approve/reject pair uses, and the same
       // refetch-on-failure (QA-MED-5, round 1): a proposal someone else
       // already resolved must not leave a live-looking button on screen.
-      toast.error(seniorShareErrorMessage(err, i18n._(CANCEL_FAILED)))
+      if (err instanceof WithdrawalNotSettledError) toast.error(i18n._(NOT_SETTLED[err.kind]))
+      else toast.error(seniorShareErrorMessage(err, i18n._(CANCEL_FAILED)))
       invalidate()
     },
   })
@@ -140,11 +175,14 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
 export function CancelPendingShareButton({
   scope,
   id,
+  currentPercent,
   pendingPercent,
   onActed,
 }: {
   scope: PendingShareScope
   id: string
+  /** The share in force, named beside the proposed one in the question. */
+  currentPercent?: number
   /**
    * The proposed percent, named in the confirmation question. Always the
    * already-resolved number (`percent === null ? effectivePercentAfterApproval
@@ -168,106 +206,115 @@ export function CancelPendingShareButton({
    */
   onActed?: () => void
 }) {
-  const { t } = useLingui()
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const cancelMutation = useCancelPendingShare(scope, id)
   return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-11 w-full sm:w-auto lg:pointer-fine:h-8"
-        disabled={cancelMutation.isPending}
-        onClick={() => setConfirmOpen(true)}
-        data-testid={`cancel-pending-share-${scope}`}
-      >
-        {/* task-648-fix-round-3 (COPY-L-12): «Отмена…» sat one dialog away
-            from «Отмена» meaning "close this dialog" — the in-flight label
-            now names the process, like the other 8 in the repo. */}
-        {cancelMutation.isPending ? t`Скасовуємо пропозицію…` : t`Скасувати пропозицію`}
-      </Button>
-      <CancelPendingShareConfirm
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        scope={scope}
-        pendingPercent={pendingPercent}
-        // task-648-fix-round-3: no `setConfirmOpen(false)` here. Radix's
-        // `AlertDialogAction` closes the dialog itself on click, so the
-        // explicit call was dead — the mutation gate proved it by flipping it
-        // to `true` and watching "the confirmation closes" stay green. Deleted
-        // rather than suppressed: a line that cannot change behaviour is not a
-        // line worth explaining.
-        onConfirm={() => cancelMutation.mutate(undefined, { onSuccess: () => onActed?.() })}
-      />
-    </>
+    <CancelPendingShare
+      scope={scope}
+      id={id}
+      testScope={scope}
+      currentPercent={currentPercent}
+      pendingPercent={pendingPercent}
+      onActed={onActed}
+    />
   )
 }
 
 /**
- * task-648-fix-round-3 (COPY-M-14). Shared by both withdraw buttons (the one
- * next to the indicator and the one inside the edit dialogs) so the question
- * is asked in exactly one wording.
- *
- * The second sentence answers the question the reader actually has before
- * pressing an irreversible button — "does this change what I am paid today?"
- * — rather than restating the button.
+ * COPY-M-14: one question in one wording for both buttons. It names the share in force and the one
+ * that goes, because the reader asks «does this change what is paid today?».
  */
 function CancelPendingShareConfirm({
   open,
-  onOpenChange,
   scope,
+  currentPercent,
   pendingPercent,
+  onBack,
   onConfirm,
 }: {
   open: boolean
-  onOpenChange: (next: boolean) => void
-  /**
-   * Test-id discriminator, not a behavioral switch: a `user`/`project`
-   * indicator button and its `…-in-dialog` twin can both be mounted on the
-   * same page, and Playwright's strict mode fails on two nodes sharing a
-   * test-id (playwright-patterns, "strict-mode resolution").
-   */
+  /** Also a test id: an indicator button and its `…-in-dialog` twin can stand on one page. */
   scope: PendingShareScope | `${PendingShareScope}-in-dialog`
+  currentPercent: number | undefined
   pendingPercent: number
+  onBack: () => void
   onConfirm: () => void
 }) {
   const { t } = useLingui()
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent data-testid={`cancel-pending-share-confirm-${scope}`}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t`Скасувати пропозицію ${pendingPercent}%?`}</AlertDialogTitle>
-          <AlertDialogDescription>{t`Діюча частка не зміниться.`}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          {/* «Оставить», not «Отмена»: on a dialog whose whole subject is
-              cancelling something, «Отмена» would be the same word for both
-              answers. */}
-          {/* manual-qa round 5 (QA-MED-6): `AlertDialogCancel`/`AlertDialogAction`
-              fall back to `buttonVariants()`'s default size (`h-9` = 36px) unless
-              told otherwise — measured live at 320/375 and confirmed against
-              `apps/web/app/components/ui/button.tsx`. The sibling reject dialog
-              (`OverviewTab.tsx`) already solved exactly this with `h-11 sm:h-9`
-              on both footer buttons; this is the same fix, so the two
-              irreversible-action dialogs this feature ships stop disagreeing on
-              the one thing UX-H-1 (round 1) fixed everywhere else. */}
-          <AlertDialogCancel
-            className="h-11 sm:h-9"
-            data-testid={`cancel-pending-share-keep-${scope}`}
-          >
-            {t`Залишити`}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className="h-11 sm:h-9"
-            onClick={onConfirm}
-            data-testid={`cancel-pending-share-confirm-button-${scope}`}
-          >
-            {t`Скасувати пропозицію`}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ProjectConfirm
+      open={open}
+      title={t`Скасувати пропозицію ${pendingPercent}%?`}
+      description={t`Діюча частка не зміниться.`}
+      // «Залишити», not «Скасувати»: here that word would name both answers.
+      back={t`Залишити`}
+      act={t`Скасувати пропозицію`}
+      testId={`cancel-pending-share-confirm-${scope}`}
+      actTestId={`cancel-pending-share-confirm-button-${scope}`}
+      onBack={onBack}
+      onAct={onConfirm}
+    >
+      {currentPercent === undefined ? null : (
+        <dl
+          className="grid grid-cols-2 text-[15px] leading-5 tabular-nums"
+          data-testid={`cancel-pending-share-numbers-${scope}`}
+        >
+          <div>
+            <dt className="text-[13px] text-muted-foreground">{t`Діюча`}</dt>
+            <dd className="font-semibold">{currentPercent}%</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-muted-foreground">{t`Пропозиція`}</dt>
+            <dd>{pendingPercent}%</dd>
+          </div>
+        </dl>
+      )}
+    </ProjectConfirm>
+  )
+}
+
+/** The button and its question, the same beside the indicator and inside the edit forms. */
+function CancelPendingShare({
+  scope,
+  id,
+  testScope,
+  currentPercent,
+  pendingPercent,
+  onActed,
+}: {
+  scope: PendingShareScope
+  id: string
+  testScope: PendingShareScope | `${PendingShareScope}-in-dialog`
+  currentPercent: number | undefined
+  pendingPercent: number
+  onActed?: (() => void) | undefined
+}) {
+  const { t } = useLingui()
+  const online = useOnline()
+  const [asking, setAsking] = useState(false)
+  const cancel = useCancelPendingShare(scope, id, pendingPercent)
+  return (
+    <>
+      <PendingButton
+        variant="outline"
+        className="w-full sm:w-auto lg:pointer-fine:h-8"
+        pending={cancel.isPending}
+        blocked={!online}
+        onClick={() => setAsking(true)}
+        data-testid={`cancel-pending-share-${testScope}`}
+      >
+        {t`Скасувати пропозицію`}
+      </PendingButton>
+      <CancelPendingShareConfirm
+        open={asking}
+        scope={testScope}
+        currentPercent={currentPercent}
+        pendingPercent={pendingPercent}
+        onBack={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false)
+          cancel.mutate(undefined, { onSuccess: () => onActed?.() })
+        }}
+      />
+    </>
   )
 }
 
@@ -312,12 +359,15 @@ export function pendingShareAudience(
 export function PendingShareEditNotice({
   scope,
   id,
+  currentPercent,
   pendingPercent,
   approverName,
   testId,
 }: {
   scope: PendingShareScope
   id: string
+  /** The share in force, named beside the proposed one in the question. */
+  currentPercent?: number
   /** The proposed percent. Already resolved by the server for the project
    * half's "clear the override" case (`effectivePercentAfterApproval`), so
    * this component never guesses a number. */
@@ -325,9 +375,6 @@ export function PendingShareEditNotice({
   approverName: string
   testId?: string
 }) {
-  const { t } = useLingui()
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const cancelMutation = useCancelPendingShare(scope, id)
   return (
     <div
       className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-2"
@@ -349,32 +396,12 @@ export function PendingShareEditNotice({
           Підтверджує {approverName}. Нове значення замінить пропозицію.
         </Trans>
       </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-11 w-full sm:w-auto lg:pointer-fine:h-8"
-        disabled={cancelMutation.isPending}
-        onClick={() => setConfirmOpen(true)}
-        data-testid={`cancel-pending-share-${scope}-in-dialog`}
-      >
-        {cancelMutation.isPending ? t`Скасовуємо пропозицію…` : t`Скасувати пропозицію`}
-      </Button>
-      {/* task-648-fix-round-3 (COPY-M-14): the same confirmation as the
-          indicator's button — an irreversible action asks once, in one
-          wording, wherever it is reached from. */}
-      <CancelPendingShareConfirm
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        scope={`${scope}-in-dialog`}
+      <CancelPendingShare
+        scope={scope}
+        id={id}
+        testScope={`${scope}-in-dialog`}
+        currentPercent={currentPercent}
         pendingPercent={pendingPercent}
-        // task-648-fix-round-3: no `setConfirmOpen(false)` here. Radix's
-        // `AlertDialogAction` closes the dialog itself on click, so the
-        // explicit call was dead — the mutation gate proved it by flipping it
-        // to `true` and watching "the confirmation closes" stay green. Deleted
-        // rather than suppressed: a line that cannot change behaviour is not a
-        // line worth explaining.
-        onConfirm={() => cancelMutation.mutate()}
       />
     </div>
   )

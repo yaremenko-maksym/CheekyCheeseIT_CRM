@@ -3,6 +3,7 @@ import { Archive, Ellipsis, Pencil } from 'lucide-react'
 import type { ProjectDetailDto, Role } from '@crm/shared'
 import { formatNumber } from '@crm/shared'
 import { type ExchangeRates, fmtUsd } from '@/routes/_authenticated/finance/constants'
+import { cn } from '@/lib/utils'
 import { PROJECT_HEADING_ID } from './constants'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
@@ -131,7 +132,10 @@ export function ProjectHero({
   const locale = useLocale()
   const { rate, currency } = project
   return (
-    <header data-testid="project-identity" className="flex items-start gap-3.5 pb-1">
+    <header
+      data-testid="project-identity"
+      className="flex items-start gap-3.5 pb-1 max-lg:flex-wrap"
+    >
       <ProjectLogo
         documentId={project.logoDocumentId}
         externalUrl={project.logoExternalUrl}
@@ -171,7 +175,15 @@ export function ProjectHero({
         </div>
         <ProjectHeaderApprovalNote project={project} viewerId={viewerId} />
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      {/* «Відновити» is wide: below the desktop it takes a line of its own, not the room of the name. */}
+      <div
+        data-testid="project-hero-actions"
+        className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes; the E2E measures the row
+          'flex shrink-0 items-center gap-2',
+          project.archivedAt && 'max-lg:basis-full empty:hidden',
+        )}
+      >
         {project.archivedAt ? (
           canArchive ? (
             <ProjectUnarchiveHeaderButton

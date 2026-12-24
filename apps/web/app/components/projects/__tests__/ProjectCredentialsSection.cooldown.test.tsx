@@ -35,8 +35,8 @@ vi.mock('@/hooks/use-credentials', () => ({
 import { ProjectCredentialsSection } from '../ProjectCredentialsSection'
 
 const secondsLeft = () => {
-  const title = screen.getByTestId('credentials-reveal-btn-cred-1').getAttribute('title') ?? ''
-  return Number(/(\d+)/.exec(title)?.[1])
+  // In words in the line of the password: a finger cannot open a `title`.
+  return Number(/(\d+)/.exec(screen.getByText(/^Available in \d+/).textContent)?.[1])
 }
 
 describe('ProjectCredentialsSection — 429 cooldown countdown', () => {
@@ -87,6 +87,7 @@ describe('ProjectCredentialsSection — 429 cooldown countdown', () => {
     })
     expect(vi.getTimerCount()).toBe(0)
     expect(button).not.toHaveAttribute('aria-disabled')
-    expect(button).not.toHaveAttribute('title')
+    expect(screen.queryByText(/^Available in/)).toBeNull()
+    expect(screen.getByText('••••••••')).toBeInTheDocument()
   })
 })

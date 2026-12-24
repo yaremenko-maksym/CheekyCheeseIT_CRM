@@ -156,7 +156,9 @@ function ProjectDetailScreen() {
 
   const retry = () => void detail.refetch()
   if (!project) {
-    return <ProjectLoadError online={online} busy={detail.isFetching} onRetry={retry} />
+    return (
+      <ProjectLoadError titleAs="h1" online={online} busy={detail.isFetching} onRetry={retry} />
+    )
   }
 
   const activeMembers = project.members.filter((m) => m.leftAt === null)

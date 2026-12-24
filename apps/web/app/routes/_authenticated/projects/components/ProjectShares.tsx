@@ -78,7 +78,12 @@ export function ProjectShareInfo({
             </p>
           ) : null}
           {canCancelPendingShare ? (
-            <CancelPendingShareButton scope="project" id={project.id} pendingPercent={proposed} />
+            <CancelPendingShareButton
+              scope="project"
+              id={project.id}
+              currentPercent={inForce}
+              pendingPercent={proposed}
+            />
           ) : null}
         </>
       ) : null}

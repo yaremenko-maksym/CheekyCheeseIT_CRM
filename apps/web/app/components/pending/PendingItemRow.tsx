@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { Briefcase, FileSignature, HelpCircle, Percent, type LucideIcon } from 'lucide-react'
+import type { RejectState } from '@/components/pending/DecisionActions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/lib/i18n'
@@ -93,7 +94,7 @@ function ViewerShare({ item }: { item: PendingItem & { kind: 'PROJECT_APPROVAL' 
   if (item.viewerSharePercent == null) {
     return (
       <p className="text-amber-300">
-        <Trans>Частка не прийшла із сервера. Не підтверджуйте наосліп, запитайте адміна.</Trans>
+        <Trans>Вашої частки тут немає. Поки не підтверджуйте, запитайте адміністратора.</Trans>
       </p>
     )
   }
@@ -140,18 +141,17 @@ function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boo
 const DECISION =
   'flex-wrap justify-start max-[374px]:gap-2 max-[374px]:*:px-3 sm:max-lg:*:flex-none lg:justify-end'
 
-function Actions({ item, zone, onActed, onRejectOpenChange }: PendingItemRowProps) {
+function Actions({ item, zone, onActed, onRejectStateChange }: PendingItemRowProps) {
   const has = (a: PendingItemOrUnknown['actions'][number]) => item.actions.includes(a)
   const decide = zone === 'mine' && has('approve') && has('reject')
 
   if (item.kind === 'PROJECT_APPROVAL' && decide) {
     return (
       <ProjectApprovalActions
-        wide
         projectId={item.subjectId}
         companyName={item.titleParams.projectName}
         onActed={onActed}
-        onRejectOpenChange={onRejectOpenChange}
+        onRejectStateChange={onRejectStateChange}
         className={DECISION}
       />
     )
@@ -162,7 +162,7 @@ function Actions({ item, zone, onActed, onRejectOpenChange }: PendingItemRowProp
         scope={shareScopeOf(item)}
         id={item.subjectId}
         onActed={onActed}
-        onRejectOpenChange={onRejectOpenChange}
+        onRejectStateChange={onRejectStateChange}
         className={DECISION}
       />
     )
@@ -172,6 +172,7 @@ function Actions({ item, zone, onActed, onRejectOpenChange }: PendingItemRowProp
       <CancelPendingShareButton
         scope={shareScopeOf(item)}
         id={item.subjectId}
+        currentPercent={item.currentPercent}
         pendingPercent={item.pendingPercent}
         onActed={onActed}
       />
@@ -187,7 +188,7 @@ export interface PendingItemRowProps {
   zone: PendingZone
   onActed: () => void
   /** The reject form of this row opened or closed. */
-  onRejectOpenChange: (open: boolean) => void
+  onRejectStateChange: (state: RejectState) => void
 }
 
 /** One row shape for every kind: the tile, what it is about, and the decision in one fixed place. */

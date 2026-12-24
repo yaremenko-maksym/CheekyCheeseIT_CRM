@@ -329,6 +329,36 @@ test.describe('AC1 — JUNIOR hub /project', () => {
     await expect(page.getByText('USDT')).toHaveCount(0)
   })
 
+  test('two to four projects with long company names fit the width of the page', async ({
+    asJunior: page,
+  }) => {
+    await mockJuniorProjectsAndLegend(page)
+    const names = [
+      'Blue Harbor International Shipping',
+      'Northwind Laboratories Europe',
+      'Cedar Point Logistics',
+      'Fernwood Analytics Group',
+    ]
+    for (const count of [2, 4]) {
+      const mine = names.slice(0, count).map((companyName, i) => ({
+        ...JUNIOR_PROJECT,
+        id: i === 0 ? JUNIOR_PROJECT_ID : `a0000000-0000-4000-8000-00000000009${i}`,
+        companyName,
+      }))
+      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) => r.fulfill({ json: mine }))
+      await page.goto('/project')
+      await expect(page.getByTestId('project-switcher').getByRole('button')).toHaveCount(count)
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      for (const width of [320, 375, 768, 1024]) {
+        await page.setViewportSize({ width, height: 900 })
+        const wide = await page
+          .getByTestId('junior-hub')
+          .evaluate((el) => el.scrollWidth - el.clientWidth)
+        expect(wide, `${count} projects at ${width}`).toBeLessThanOrEqual(0)
+      }
+    }
+  })
+
   test('persona card shows legend name/role — real senior identity absent', async ({
     asJunior: page,
   }) => {

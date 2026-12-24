@@ -8,7 +8,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { SectionNav } from '@/routes/_authenticated/projects/components/SectionNav'
-import { useDeviceClass } from '@/hooks/use-device-class'
 
 /** More of them do not fit side by side on a phone (spec §4). */
 const SEGMENTS = 4
@@ -24,7 +23,6 @@ export function ProjectPicker({
   onChange: (id: string) => void
 }) {
   const { t } = useLingui()
-  const phone = useDeviceClass() === 'mobile'
   if (projects.length < 2) return null
   const label = t`Вибір проєкту`
   if (projects.length <= SEGMENTS) {
@@ -32,7 +30,7 @@ export function ProjectPicker({
       <SectionNav
         label={label}
         testId="project-switcher"
-        fill={phone}
+        wrap
         items={projects.map((p) => ({ value: p.id, label: p.companyName }))}
         value={value}
         onChange={onChange}
@@ -44,7 +42,7 @@ export function ProjectPicker({
       <SelectTrigger
         aria-label={label}
         data-testid="project-switcher"
-        className="h-11 w-full sm:w-72 lg:pointer-fine:h-9"
+        className="h-auto min-h-11 w-full whitespace-normal py-1.5 text-left wrap-anywhere sm:w-72 lg:pointer-fine:min-h-9 [&>span]:line-clamp-none"
       >
         <SelectValue />
       </SelectTrigger>

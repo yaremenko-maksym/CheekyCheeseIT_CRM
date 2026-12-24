@@ -260,7 +260,7 @@ describe('a write that got no answer', () => {
 
   it.each([
     ['running', 'Сервер ще може зберегти зміни. Перевірте ще раз за хвилину.'],
-    ['failed', 'Перевірити не вдалося. Спробуйте ще раз.'],
+    ['failed', 'Перевірити не вдалося. Спробуйте ще раз трохи пізніше.'],
     ['unseen', 'Звідси не видно, чи створено цей проєкт'],
   ] as const)('a check that ends as %s settles nothing and says why', async (result, words) => {
     const settled = vi.fn()

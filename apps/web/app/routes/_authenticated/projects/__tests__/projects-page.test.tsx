@@ -218,8 +218,8 @@ describe('search, filter and order', () => {
     await waitFor(() => expect(rows()).toHaveLength(2))
     await userEvent.click(screen.getByRole('combobox', { name: 'Відповідальний: усі' }))
     const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
-    expect(names).toEqual(['Усі відповідальні', 'Anna Kit', 'Lena Lead (адмін)'])
-    await userEvent.click(screen.getByRole('option', { name: 'Lena Lead (адмін)' }))
+    expect(names).toEqual(['Усі відповідальні', 'Anna Kit', 'Lena Lead (адміністратор)'])
+    await userEvent.click(screen.getByRole('option', { name: 'Lena Lead (адміністратор)' }))
     expect(rows()).toEqual(['Beta'])
     expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 1 з 2')
     expect(screen.getByRole('combobox', { name: 'Відповідальний: Lena Lead' })).toBeInTheDocument()
@@ -231,7 +231,7 @@ describe('search, filter and order', () => {
     await waitFor(() => expect(rows()).toEqual(['Beta']))
     await userEvent.click(screen.getByRole('combobox', { name: 'Відповідальний: усі' }))
     const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
-    expect(names).toEqual(['Усі відповідальні', 'Anna Kit', 'Lena Lead (адмін)'])
+    expect(names).toEqual(['Усі відповідальні', 'Anna Kit', 'Lena Lead (адміністратор)'])
   })
 
   it('a control that narrows the list stands out, and only that one', async () => {
@@ -334,8 +334,14 @@ describe('search, filter and order', () => {
     renderPage()
     await waitFor(() => expect(rows()).toHaveLength(2))
     const again = await screen.findByTestId('projects-owners-retry')
-    replies.users = ok(PEOPLE)
+    expect(again).not.toHaveAttribute('aria-busy')
+    let answer!: (value: unknown) => void
+    replies.users = vi.fn(() => new Promise<never>((resolve) => (answer = resolve as never)))
     await userEvent.click(again)
+    expect(again).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(again)
+    expect(replies.users).toHaveBeenCalledOnce()
+    await act(async () => answer(await ok(PEOPLE)()))
     expect(await screen.findByTestId('projects-senior-filter')).toBeInTheDocument()
     expect(listReads()).toBe(1)
   })
@@ -345,7 +351,7 @@ describe('nothing in the view', () => {
   it.each([
     ['ADMIN', undefined, 'Проєктів поки немає', 'Створіть перший проєкт'],
     ['JUNIOR', undefined, 'Проєктів поки немає', 'до яких вас додасть адміністратор'],
-    ['ADMIN', 'PENDING', 'Немає проєктів на підтвердженні', ''],
+    ['ADMIN', 'PENDING', 'Немає проєктів, що очікують рішення', ''],
     ['SENIOR', 'PENDING', 'Немає проєктів, що очікують вашого рішення', ''],
     ['ADMIN', 'REJECTED', 'Відхилених проєктів немає', ''],
     ['ADMIN', 'ARCHIVED', 'Архів порожній', ''],

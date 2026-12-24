@@ -626,6 +626,42 @@ describe('/pending, a proposal replaced under an open reject form', () => {
     expect(snackbar).not.toHaveBeenCalled()
   })
 
+  it('a reason whose answer was lost may be saved: says only that the proposal is closed', async () => {
+    mockPost.mockRejectedValueOnce(new Error('Network Error'))
+    const { again } = await openForm()
+    await userEvent.click(screen.getByTestId('senior-share-reject-submit'))
+    await waitFor(() =>
+      expect(screen.getByTestId('senior-share-reject-submit')).not.toHaveAttribute('aria-busy'),
+    )
+    replace(again)
+    expect(snackbar.mock.calls.map(([call]) => i18n._(call.message))).toEqual([
+      'Пропозицію вже закрито або змінено.',
+    ])
+  })
+
+  it('a reason the server refused was not stored, and that is said', async () => {
+    mockPost.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    const { again } = await openForm()
+    await userEvent.click(screen.getByTestId('senior-share-reject-submit'))
+    await waitFor(() =>
+      expect(screen.getByTestId('senior-share-reject-submit')).not.toHaveAttribute('aria-busy'),
+    )
+    replace(again)
+    expect(snackbar.mock.calls.map(([call]) => i18n._(call.message))).toEqual([CLOSED])
+  })
+
+  it('another write of the page does not hide that the reason was not sent', async () => {
+    mockState = { ...mockState, mine: [share('first'), item({ subjectId: 'p1' })] }
+    mockPost.mockReturnValueOnce(new Promise(() => {}))
+    const { again } = renderAgain()
+    await userEvent.click(screen.getByTestId('project-approval-approve-p1'))
+    await userEvent.click(screen.getByTestId('senior-share-reject-user-s1'))
+    await userEvent.type(screen.getByTestId('senior-share-reject-reason'), 'Ні')
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1' })] }
+    again()
+    expect(snackbar.mock.calls.map(([call]) => i18n._(call.message))).toEqual([CLOSED])
+  })
+
   it('says nothing when the form was closed before', async () => {
     mockState = { ...mockState, mine: [share('first')] }
     const { again } = renderAgain()

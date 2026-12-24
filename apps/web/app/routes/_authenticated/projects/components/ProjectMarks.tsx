@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDto } from '@crm/shared'
+import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
 import { projectStatusBadge } from '@/components/projects/ProjectStatusBadge'
 import { resolveProjectApprovalCaption } from '@/components/projects/project-approval-caption'
 import { cn } from '@/lib/utils'
+import { PROJECTS_HEADING_ID, projectLinkId } from '../constants'
 import { listedSeniorShare, owesDecision, showsDrop, type ProjectsViewer } from '../projects-list'
 
 const TONE = {
@@ -119,19 +121,22 @@ export function ApprovalNote({
           {t`Причина завантажується`}
         </p>
       )}
-      {acts ? (
-        <div
-          // The buttons lie above the row's link. 44 px wherever a finger may press them.
-          className="relative z-[2] max-w-full [&_button]:h-11 lg:pointer-fine:[&_button]:h-8"
-        >
-          <ProjectApprovalActions
-            projectId={project.id}
-            companyName={project.companyName}
-            // Stryker disable next-line StringLiteral: side of the pair only
-            className="justify-start"
-          />
-        </div>
-      ) : null}
+      {acts ? <Answers project={project} /> : null}
+    </div>
+  )
+}
+
+function Answers({ project }: { project: ProjectDto }) {
+  const place = useRef<HTMLDivElement>(null)
+  useFocusOnLeave(place, `${projectLinkId(project.id)} ${PROJECTS_HEADING_ID}`)
+  return (
+    // The buttons lie above the row's link.
+    <div ref={place} className="relative z-[2] max-w-full">
+      <ProjectApprovalActions
+        projectId={project.id}
+        companyName={project.companyName}
+        className="justify-start"
+      />
     </div>
   )
 }

@@ -18,6 +18,7 @@ export function StateBlock({
   icon: Icon,
   failed = false,
   title,
+  titleAs: Title = 'p',
   text,
   testId,
   children,
@@ -25,6 +26,8 @@ export function StateBlock({
   icon: LucideIcon
   failed?: boolean
   title: ReactNode
+  /** `h1` where the page has no other heading. */
+  titleAs?: 'h1' | 'p' | undefined
   text?: ReactNode
   testId: string
   children?: ReactNode
@@ -41,7 +44,7 @@ export function StateBlock({
           className={failed ? 'size-6 text-destructive' : 'size-6 text-muted-foreground'}
         />
       </span>
-      <p className="mt-4 text-[17px] font-semibold leading-6">{title}</p>
+      <Title className="mt-4 text-[17px] font-semibold leading-6">{title}</Title>
       {text ? (
         <p className="mt-1.5 max-w-75 text-[13px] leading-[18px] text-muted-foreground wrap-anywhere">
           {text}
@@ -78,7 +81,7 @@ export function ProjectsLoadFailure({
       icon={CloudAlert}
       testId="projects-fetch-error"
       title={<Trans>Не вдалося завантажити проєкти</Trans>}
-      text={<Trans>Сервер не надіслав список. Спробуйте ще раз.</Trans>}
+      text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
     >
       <Button
         type="button"
@@ -158,7 +161,7 @@ export function ProjectsEmpty({
           testId="projects-empty"
           title={
             isAdmin
-              ? t`Немає проєктів на підтвердженні`
+              ? t`Немає проєктів, що очікують рішення`
               : t`Немає проєктів, що очікують вашого рішення`
           }
         />

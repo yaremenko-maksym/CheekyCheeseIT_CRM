@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { Loader2 } from 'lucide-react'
 import {
@@ -49,6 +49,7 @@ export function ProjectConfirm({
   pending = false,
   disabled = false,
   focus,
+  leaveTo,
   onBack,
   onAct,
   testId,
@@ -67,6 +68,8 @@ export function ProjectConfirm({
   disabled?: boolean
   /** The field the question starts with; the way back without one. */
   focus?: RefObject<HTMLElement | null>
+  /** The id that takes the focus when the button that opened the question is gone by the end of it. */
+  leaveTo?: string
   onBack: () => void
   /** Without it there is nothing to confirm, only the way back. */
   onAct?: (() => void) | undefined
@@ -76,6 +79,7 @@ export function ProjectConfirm({
   const { t } = useLingui()
   const stopped = pending || disabled
   const sheetKind = useSheetKind()
+  const opener = useRef<Element | null>(null)
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
       <AlertDialogContent
@@ -85,7 +89,14 @@ export function ProjectConfirm({
           'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-xl bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]'
         }
         data-testid={testId}
+        onCloseAutoFocus={(event) => {
+          const next = leaveTo && document.getElementById(leaveTo)
+          if (!next || opener.current?.isConnected) return
+          event.preventDefault()
+          next.focus()
+        }}
         onOpenAutoFocus={(event) => {
+          opener.current = document.activeElement
           if (!focus) return
           event.preventDefault()
           focus.current?.focus()
@@ -130,7 +141,7 @@ export function ProjectConfirm({
               data-testid={actTestId ?? `${testId}-act`}
             >
               {pending ? (
-                <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" />
+                <Loader2 aria-hidden className="absolute left-2 h-4 w-4 motion-safe:animate-spin" />
               ) : null}
               {act}
             </AlertDialogAction>

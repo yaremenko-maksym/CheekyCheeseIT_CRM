@@ -17,7 +17,8 @@ export function PendingButton({
 }: Omit<ComponentProps<typeof Button>, 'asChild' | 'disabled' | 'onClick'> & {
   pending?: boolean
   blocked?: boolean
-  onClick: MouseEventHandler<HTMLButtonElement>
+  /** Absent on the submit button of a form. */
+  onClick?: MouseEventHandler<HTMLButtonElement>
 }) {
   const stopped = pending || blocked
   return (
@@ -32,10 +33,13 @@ export function PendingButton({
       aria-busy={pending || undefined}
       aria-disabled={stopped || undefined}
       onClick={(event) => {
-        if (!stopped) onClick(event)
+        if (stopped) event.preventDefault()
+        else onClick?.(event)
       }}
     >
-      {pending ? <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" /> : null}
+      {pending ? (
+        <Loader2 aria-hidden className="absolute left-2 h-4 w-4 motion-safe:animate-spin" />
+      ) : null}
       {children}
     </Button>
   )

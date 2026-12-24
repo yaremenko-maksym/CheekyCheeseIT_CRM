@@ -262,32 +262,42 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     vi.mocked(toast.error).mockReset()
   })
 
-  it('opens with an empty reason and the confirm disabled', async () => {
+  it.each(['', '   '])(
+    'a press with the reason "%s" sends nothing and says what is missing',
+    async (typed) => {
+      renderBanner()
+      const user = userEvent.setup()
+      await user.click(screen.getByTestId('pending-share-reject-button'))
+      const field = await screen.findByLabelText('Причина відмови, обов’язково')
+      expect(field).toHaveValue('')
+      expect(field).not.toHaveAttribute('aria-invalid')
+      if (typed) await user.type(field, typed)
+
+      const act = screen.getByTestId('pending-share-reject-confirm')
+      expect(act).not.toHaveAttribute('aria-disabled')
+      await user.click(act)
+      expect(api.post).not.toHaveBeenCalled()
+      expect(field).toHaveFocus()
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAccessibleDescription('Вкажіть причину відмови.')
+
+      await user.type(field, 'x')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(field).not.toHaveAttribute('aria-invalid')
+    },
+  )
+
+  it('the question asked again starts without the old error', async () => {
     renderBanner()
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-share-reject-button'))
-
-    expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('')
-    expect(screen.getByTestId('pending-share-reject-confirm')).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-    expect(screen.getByTestId('pending-share-reject-confirm')).toHaveTextContent('Відхилити')
-  })
-
-  it('treats a reason of only spaces as no reason at all', async () => {
-    renderBanner()
-    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('pending-share-reject-confirm'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await user.click(screen.getByTestId('pending-share-reject-button'))
-    await user.type(await screen.findByTestId('pending-share-reject-reason'), '   ')
-
-    // Without the `.trim()` a non-empty string of spaces enables the button
-    // and the admin receives a blank explanation — which is the one thing
-    // this dialog exists to prevent («Причина обов’язкова»).
-    expect(screen.getByTestId('pending-share-reject-confirm')).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
+    await screen.findByRole('alertdialog')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('«Скасувати» closes the dialog without calling anything', async () => {

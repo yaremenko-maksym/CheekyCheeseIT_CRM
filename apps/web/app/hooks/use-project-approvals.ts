@@ -52,6 +52,7 @@ function assertOnline(): void {
 export function useApproveProjectDraft() {
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async (projectId: string) => {
       assertOnline()
@@ -74,6 +75,7 @@ export function useApproveProjectDraft() {
 export function useRejectProjectDraft() {
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async ({ projectId, reason }: { projectId: string; reason: string }) => {
       assertOnline()

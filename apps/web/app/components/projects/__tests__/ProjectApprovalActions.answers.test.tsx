@@ -43,7 +43,7 @@ function show() {
   render(
     <QueryClientProvider client={client}>
       <I18nTestProvider>
-        <ProjectApprovalActions wide projectId="p1" companyName="Альфа" onActed={onActed} />
+        <ProjectApprovalActions projectId="p1" companyName="Альфа" onActed={onActed} />
       </I18nTestProvider>
     </QueryClientProvider>,
   )

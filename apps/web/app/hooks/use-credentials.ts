@@ -61,6 +61,7 @@ export function useCreateCredential(projectId: string) {
   const { t } = useLingui()
   return useOneAtATime(useMutation({
     mutationKey: [projectId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async (data: CreateCredentialDto) => {
       const dto = createCredentialSchema.parse(data)
@@ -86,6 +87,7 @@ export function useUpdateCredential(projectId: string) {
   const { t } = useLingui()
   return useOneAtATime(useMutation({
     mutationKey: [projectId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
@@ -111,6 +113,7 @@ export function useDeleteCredential(projectId: string) {
   const { t } = useLingui()
   return useOneAtATime(useMutation({
     mutationKey: [projectId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async (id: string) => {
       assertOnline()
@@ -140,6 +143,7 @@ export function useDeleteCredential(projectId: string) {
 export function useRevealCredential(projectId: string) {
   return useOneAtATime(useMutation<string, unknown, string>({
     mutationKey: [projectId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async (credentialId: string) => {
       assertOnline()
@@ -185,6 +189,7 @@ export function useUpdateUserCredential(userId: string) {
   const { t } = useLingui()
   return useOneAtATime(useMutation({
     mutationKey: [userId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
@@ -208,6 +213,7 @@ export function useUpdateUserCredential(userId: string) {
 export function useRevealUserCredential(userId: string) {
   return useOneAtATime(useMutation<string, unknown, string>({
     mutationKey: [userId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async (credentialId: string) => {
       assertOnline()

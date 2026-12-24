@@ -916,6 +916,46 @@ test.describe('Project detail v2', () => {
     await onEveryWidth(page, 'detail-archived', scroller(page), nothingCut(page))
   })
 
+  test('detail-archived: the name keeps the room it needs beside the way back', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page, (r) => giveDetail(r, { archivedAt: '2026-05-10T00:00:00.000Z' }))
+    await open(page)
+    const name = page.getByTestId('project-identity').getByRole('heading', { level: 1 })
+    await expect(name).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 900 })
+      // «International» is the longest word: with less room it breaks into pieces.
+      expect((await name.boundingBox())?.width, `name at ${width}`).toBeGreaterThan(150)
+    }
+  })
+
+  test('detail-nobody-to-add: the heading and the reason do not push each other out', async ({
+    asAdmin: page,
+  }) => {
+    await page.route(new RegExp(`${API_RE}/users$`), (r) => r.fulfill({ json: [] }))
+    await serve(page, (r) => giveDetail(r))
+    await page.setViewportSize({ width: 375, height: 900 })
+    await open(page)
+    await page.getByTestId('tab-members').click()
+    const card = page.getByTestId('effective-team-card')
+    const reason = card.getByText(assertInCatalog(uk, 'Немає кого додати'))
+    await expect(reason).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 900 })
+      const cut = await card.evaluate((el) => {
+        const heading = el.querySelector('h2')!
+        return {
+          card: el.scrollWidth - el.clientWidth,
+          heading: heading.scrollWidth - heading.clientWidth,
+        }
+      })
+      expect(cut, `at ${width}`).toEqual({ card: 0, heading: 0 })
+    }
+  })
+
   test('detail-share-banner: the senior reads both numbers on every width', async ({
     asSenior: page,
   }) => {

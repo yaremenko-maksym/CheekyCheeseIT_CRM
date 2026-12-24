@@ -354,7 +354,7 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     await submitAndGetBody()
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
-        'Не вдалося створити проєкт. Дані залишилися у формі, спробуйте ще раз.',
+        'Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.',
       ),
     )
   })

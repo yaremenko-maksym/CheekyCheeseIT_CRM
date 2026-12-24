@@ -33,6 +33,7 @@ function MyProject() {
   return (
     <MyProjectPage
       testId="junior-hub"
+      notice="mine"
       title={<Trans>Мій проєкт</Trans>}
       wanted={wanted}
       onPick={(project) => void navigate({ to: '/project', search: { project }, replace: true })}

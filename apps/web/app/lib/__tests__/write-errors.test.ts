@@ -27,6 +27,7 @@ describe('writeErrorMessage', () => {
     ['no answer', new AxiosError('Network Error'), UNKNOWN],
     ['500', answer(500), UNKNOWN],
     ['504', answer(504), UNKNOWN],
+    ['an answer that refuses', answer(403), 'x'],
     ['a refusal without a reason', { response: { status: 499 } }, 'Не вийшло'],
     ['something that is no request at all', {}, 'Не вийшло'],
   ])('%s', (_what, error, text) => {

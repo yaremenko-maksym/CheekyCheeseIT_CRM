@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { cn } from '@/lib/utils'
+import { projectLinkId } from '../constants'
 import { activeJuniors, projectRate, type ProjectsViewer } from '../projects-list'
 import { ApprovalNote, DropPill, StatusPills } from './ProjectMarks'
 
@@ -51,6 +52,7 @@ function TouchRow({
         />
       </span>
       <Link
+        id={projectLinkId(project.id)}
         to="/projects/$projectId"
         params={{ projectId: project.id }}
         // The link covers the whole row; its text is the company, so that is its name.

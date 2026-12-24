@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { cn } from '@/lib/utils'
+import { projectLinkId } from '../constants'
 import { activeJuniors, projectRate, type ProjectsViewer } from '../projects-list'
 import { ApprovalNote, DropPill, StatusPills } from './ProjectMarks'
 import { LOGO_TILE } from './ProjectsTouchList'
@@ -68,6 +69,7 @@ function DeskRow({
           </span>
           <div className="min-w-0">
             <Link
+              id={projectLinkId(project.id)}
               to="/projects/$projectId"
               params={{ projectId: project.id }}
               className="rounded-sm font-semibold wrap-anywhere hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

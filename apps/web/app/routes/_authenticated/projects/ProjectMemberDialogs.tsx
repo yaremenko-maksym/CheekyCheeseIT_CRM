@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectMemberDto } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { PendingButton } from './components/PendingButton'
+import { TEAM_HEADING_ID } from './constants'
 import { PersonPicker } from './components/PersonPicker'
 import { ProjectConfirm } from './components/ProjectConfirm'
 import { readProject, useProjectWriter } from './use-project-writer'
@@ -58,7 +59,7 @@ export function ProjectMemberDialogs({
     const result = await writer.send(
       () => api.delete(`/projects/${projectId}/members/${userId}`),
       () => inTeam(userId).then((still) => !still),
-      t`Не вдалося прибрати зі складу. Спробуйте ще раз.`,
+      t`Не вдалося прибрати зі складу. Спробуйте ще раз трохи пізніше.`,
     )
     if (result.kind === 'saved' || result.kind === 'unknown') onCloseRemoveMember()
   }
@@ -68,7 +69,7 @@ export function ProjectMemberDialogs({
     const result = await writer.send(
       () => api.post(`/projects/${projectId}/members`, { userId }),
       () => inTeam(userId),
-      t`Не вдалося додати до складу. Спробуйте ще раз.`,
+      t`Не вдалося додати до складу. Спробуйте ще раз трохи пізніше.`,
     )
     setAdding(null)
     if (result.kind === 'saved') onMemberAdded(userId)
@@ -91,6 +92,7 @@ export function ProjectMemberDialogs({
         pending={writer.state === 'pending'}
         disabled={writer.blocked}
         testId="remove-member-dialog"
+        leaveTo={TEAM_HEADING_ID}
         onBack={onCloseRemoveMember}
         onAct={() => removeMemberTarget && void remove(removeMemberTarget.userId)}
       />

@@ -78,7 +78,7 @@ export function useCreateProjectForm({
             return true
           return seesDrafts && matches.length === 0 ? false : null
         }),
-      t`Не вдалося створити проєкт. Дані залишилися у формі, спробуйте ще раз.`,
+      t`Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
     )
     if (result.kind === 'saved') created()
   }

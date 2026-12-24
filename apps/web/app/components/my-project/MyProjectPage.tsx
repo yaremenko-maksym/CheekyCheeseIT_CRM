@@ -29,17 +29,20 @@ export const COLUMN = 'flex min-w-0 flex-col gap-3'
 export function MyProjectPage({
   title,
   testId,
+  notice,
   wanted,
   onPick,
-  formOpen = false,
+  formOpen,
   children,
 }: {
   title: ReactNode
   testId: string
+  /** What the notices of the page speak of: only one of the two pages has passwords. */
+  notice: 'mine' | 'project'
   wanted: string | undefined
   onPick: (projectId: string) => void
   /** A form of the chosen project is open: the page makes room and keeps the project. */
-  formOpen?: boolean
+  formOpen?: boolean | undefined
   children: (project: ProjectDto) => ReactNode
 }) {
   const { t } = useLingui()
@@ -69,7 +72,7 @@ export function MyProjectPage({
     return (
       <>
         <ProjectsNotice
-          of="mine"
+          of={notice}
           online={online}
           failed={query.isError}
           busy={query.isFetching}
@@ -101,12 +104,12 @@ export function MyProjectPage({
       aria-busy={pending || undefined}
     >
       <div
+        data-testid={`${testId}-column`}
         className={cn(
           COLUMN,
           // In rem as `lg` is: a px variant sorts before it and would lose to it.
           // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
           'max-w-[680px] px-4 pb-6 pt-3 lg:max-w-[760px] lg:pt-5 min-[90rem]:max-w-none',
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
           formOpen && DOCK_ROOM,
         )}
       >

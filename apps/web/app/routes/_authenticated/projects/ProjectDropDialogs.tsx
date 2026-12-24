@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { api } from '@/lib/axios'
 import { PendingButton } from './components/PendingButton'
+import { TEAM_HEADING_ID } from './constants'
 import { PersonPicker, type PickerPerson } from './components/PersonPicker'
 import { ProjectConfirm } from './components/ProjectConfirm'
 import { readProject, useProjectWriter } from './use-project-writer'
@@ -89,6 +90,7 @@ export function ProjectDropDialogs({
         pending={writer.state === 'pending'}
         disabled={writer.blocked}
         testId="detach-drop-dialog"
+        leaveTo={TEAM_HEADING_ID}
         actTestId="detach-drop-confirm-btn"
         onBack={onCloseDetachDropConfirm}
         onAct={() => void setDrop(null)}

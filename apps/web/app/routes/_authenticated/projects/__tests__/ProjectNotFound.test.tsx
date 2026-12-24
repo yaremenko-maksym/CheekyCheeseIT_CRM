@@ -28,6 +28,7 @@ describe('ProjectNotFound (QA-LOW-2)', () => {
     )
     const root = screen.getByTestId('project-not-found')
     expect(root.textContent).toContain('Проєкт не знайдено')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Проєкт не знайдено')
     expect(root.textContent).toContain('Можливо, у вас немає доступу до цього проєкту')
     const link = screen.getByRole('link')
     expect(link.getAttribute('href')).toBe('/projects')
@@ -44,4 +45,18 @@ it.each([true, false])('the retry of a project that did not load, on its way: %s
   const retry = screen.getByRole('button', { name: 'Повторити' })
   expect(retry.getAttribute('aria-busy')).toBe(busy ? 'true' : null)
   expect(retry).toHaveClass('h-11', 'motion-safe:aria-busy:[&>svg]:animate-spin')
+  // The page of the viewer's own project has a heading already.
+  expect(screen.queryByRole('heading')).toBeNull()
+})
+
+it.each([
+  [true, 'Не вдалося завантажити проєкт'],
+  [false, 'Немає з’єднання'],
+])('is the heading of a page that has no other; online: %s', (online, title) => {
+  render(
+    <I18nTestProvider>
+      <ProjectLoadError titleAs="h1" online={online} busy={false} onRetry={vi.fn()} />
+    </I18nTestProvider>,
+  )
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title)
 })

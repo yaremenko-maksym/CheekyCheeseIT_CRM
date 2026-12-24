@@ -1,4 +1,5 @@
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
+import type { RejectState } from './DecisionActions'
 import { PendingItemRow, type PendingZone } from '@/components/pending/PendingItemRow'
 import { pendingItemKey } from './pending-item-key'
 import type { PendingItemKind, PendingItemOrUnknown } from '@crm/shared'
@@ -18,7 +19,7 @@ export interface PendingKindSectionProps {
   items: PendingItemOrUnknown[]
   zone: PendingZone
   onActed: (item: PendingItemOrUnknown) => void
-  onRejectOpenChange: (item: PendingItemOrUnknown, open: boolean) => void
+  onRejectStateChange: (item: PendingItemOrUnknown, state: RejectState) => void
 }
 
 /**
@@ -37,7 +38,7 @@ export function PendingKindSection({
   items,
   zone,
   onActed,
-  onRejectOpenChange,
+  onRejectStateChange,
 }: PendingKindSectionProps) {
   const shouldReduceMotion = useReducedMotion()
   if (items.length === 0) return null
@@ -57,8 +58,7 @@ export function PendingKindSection({
       </div>
       <ul data-testid={`pending-kind-section-${zone}-${kind}`}>
         {/* task-667-mutation-web: every motion prop below (the
-            `AnimatePresence`/`m.li` `initial`s, `exit`, `transition`,
-            and the list `key`) is a genuine mutation-gate equivalent in THIS
+            `AnimatePresence`/`m.li` `initial`s, `exit`, `transition`) is a genuine mutation-gate equivalent in THIS
             harness — verified empirically, not assumed: a probe test that
             dumped `container.querySelectorAll('li')[n].outerHTML` for a
             mounted, populated section showed a bare `<li>` with NO `style`
@@ -66,20 +66,13 @@ export function PendingKindSection({
             project's vitest environment, see apps/web/vitest.config.ts)
             never runs motion's real style-application path, so no
             DOM-based assertion in this suite can distinguish any of these
-            values from a mutated one. `key` is included for a second,
-            independent reason on top of that: React never renders `key` to
-            the DOM, and `PendingItemRow` is a pure function of its own
-            props with no internal/DOM state a wrong-instance reuse across a
-            re-render could visibly corrupt — the content-only assertions
-            this whole test file uses cannot tell a stable key from a
-            colliding one either. */}
+            values from a mutated one. */}
         <AnimatePresence
           // Stryker disable next-line BooleanLiteral: see the block comment above — no observable DOM effect in this test harness. (Placed on the ATTRIBUTE itself, not as a `{/* */}` JSX-child comment above the element — verified live that the latter position does NOT get picked up by Stryker's directive scanner for this node.)
           initial={false}
         >
           {items.map((item) => (
             <m.li
-              // Stryker disable next-line StringLiteral: see the block comment above — `key` is never rendered to the DOM and this component has no state a collision could visibly corrupt
               key={pendingItemKey(item)}
               // `layout="position"`, not bare `layout`: the rows only ever
               // need to SLIDE UP into a departing row's gap, and the plain
@@ -100,7 +93,7 @@ export function PendingKindSection({
                 item={item}
                 zone={zone}
                 onActed={() => onActed(item)}
-                onRejectOpenChange={(open) => onRejectOpenChange(item, open)}
+                onRejectStateChange={(open) => onRejectStateChange(item, open)}
               />
             </m.li>
           ))}

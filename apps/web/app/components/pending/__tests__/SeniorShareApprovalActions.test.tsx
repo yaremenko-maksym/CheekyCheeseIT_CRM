@@ -18,7 +18,7 @@ const ID = 'p-1'
 const failure = (status: number) =>
   Object.assign(new Error('failed'), { isAxiosError: true, response: { status, data: {} } })
 const onActed = vi.fn()
-const onRejectOpenChange = vi.fn()
+const onRejectStateChange = vi.fn()
 
 function show(props: Partial<React.ComponentProps<typeof SeniorShareApprovalActions>> = {}) {
   const client = new QueryClient()
@@ -29,7 +29,7 @@ function show(props: Partial<React.ComponentProps<typeof SeniorShareApprovalActi
         scope="project"
         id={ID}
         onActed={onActed}
-        onRejectOpenChange={onRejectOpenChange}
+        onRejectStateChange={onRejectStateChange}
         {...props}
       />
     </QueryClientProvider>
@@ -109,11 +109,14 @@ describe('approve', () => {
     await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
   })
 
-  it('offline sends nothing, now or later', async () => {
+  it('offline neither answer can be given: a press sends nothing, now or later', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     show()
-    fireEvent.click(approve())
-    expect(await screen.findByText('Немає з’єднання. Нічого не надіслано.')).toBeVisible()
+    for (const button of [approve(), reject()]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(button)
+    }
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(post).not.toHaveBeenCalled()
   })
 })
@@ -122,14 +125,16 @@ describe('reject', () => {
   it('wants a reason, sends it trimmed and tells the page', async () => {
     show()
     await userEvent.click(reject())
-    expect(onRejectOpenChange).toHaveBeenLastCalledWith(true)
+    expect(onRejectStateChange.mock.calls).toEqual([['closed'], ['typing']])
     const form = within(
       await screen.findByRole('dialog', { name: 'Відхилити пропозицію щодо частки' }),
     )
-    expect(form.getByText(/Адмін побачить причину/)).toBeInTheDocument()
-    expect(submit()).toBeDisabled()
+    expect(form.getByText(/Адміністратор побачить причину/)).toBeInTheDocument()
     await userEvent.type(reason(), '   ')
-    expect(submit()).toBeDisabled()
+    await userEvent.click(submit())
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
+    expect(reason()).toHaveFocus()
     await userEvent.type(reason(), 'Не та сума ')
     expect(reason()).toHaveAccessibleName('Причина відмови, обов’язково')
     expect(reason()).toHaveAccessibleDescription('14/500')
@@ -138,8 +143,8 @@ describe('reject', () => {
     expect(post.mock.calls).toEqual([
       [`/projects/${ID}/senior-share/reject`, { reason: 'Не та сума' }],
     ])
-    expect(onRejectOpenChange).toHaveBeenLastCalledWith(false)
     await formClosed()
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('closed')
     await userEvent.click(reject())
     expect(reason()).toHaveValue('')
   })
@@ -184,17 +189,18 @@ describe('reject', () => {
     expect(onActed).not.toHaveBeenCalled()
   })
 
-  it('offline sends nothing and keeps the reason', async () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  it('the connection lost over an open form: nothing is sent and the reason stays', async () => {
     show()
     await userEvent.click(reject())
     await userEvent.type(reason(), 'Ні')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     await userEvent.click(submit())
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Немає з’єднання. Нічого не надіслано.',
     )
     expect(reason()).toHaveValue('Ні')
     expect(post).not.toHaveBeenCalled()
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
   })
 
   it('closes at once without text, and asks before a typed reason is lost', async () => {
@@ -202,7 +208,7 @@ describe('reject', () => {
     await userEvent.click(reject())
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await formClosed()
-    expect(onRejectOpenChange).toHaveBeenLastCalledWith(false)
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('closed')
 
     await userEvent.click(reject())
     await userEvent.type(reason(), 'Ні')

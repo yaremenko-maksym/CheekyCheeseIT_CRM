@@ -62,7 +62,7 @@ describe('PendingKindSection', () => {
         items={[]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     expect(container).toBeEmptyDOMElement()
@@ -79,7 +79,7 @@ describe('PendingKindSection', () => {
         ]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     expect(screen.getByRole('heading', { level: 3, name: 'Проєкти' })).toBeInTheDocument()
@@ -95,7 +95,7 @@ describe('PendingKindSection', () => {
         items={[item({ subjectId: 'p1' })]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     expect(screen.getByRole('heading', { level: 3, name: 'Проєкти' })).toHaveAttribute(
@@ -112,7 +112,7 @@ describe('PendingKindSection', () => {
         items={[item({ subjectId: 'p1' })]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     expect(screen.getByTestId('pending-kind-section-mine-PROJECT_APPROVAL')).toBeInTheDocument()
@@ -134,7 +134,7 @@ describe('PendingKindSection', () => {
         items={[item({ subjectId: 'p1' })]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     expect(screen.getByTestId('pending-kind-heading-mine-PROJECT_APPROVAL')).toBeInTheDocument()
@@ -153,7 +153,7 @@ describe('PendingKindSection — locale independence of the selectors', () => {
         items={[item({})]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     const ukTestId = screen
@@ -167,7 +167,7 @@ describe('PendingKindSection — locale independence of the selectors', () => {
         items={[item({})]}
         zone="mine"
         onActed={vi.fn()}
-        onRejectOpenChange={vi.fn()}
+        onRejectStateChange={vi.fn()}
       />,
     )
     const enTestId = screen

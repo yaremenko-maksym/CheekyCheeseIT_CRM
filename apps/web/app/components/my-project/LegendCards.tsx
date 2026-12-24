@@ -76,7 +76,8 @@ export function PersonaCard({ legend, onOpen }: CardProps) {
 
 export function CoverCard({ legend, onOpen }: CardProps) {
   const { t } = useLingui()
-  const filled = Boolean(legend?.presentedRole || legend?.presentedStack || legend?.backstory)
+  const cover =
+    legend && (legend.presentedRole || legend.presentedStack || legend.backstory) ? legend : null
   return (
     <Section
       title={<Trans>Кавер-сторі</Trans>}
@@ -84,25 +85,25 @@ export function CoverCard({ legend, onOpen }: CardProps) {
       action={
         onOpen ? (
           <EditAction
-            filled={filled}
-            label={filled ? t`Редагувати кавер-сторі` : t`Заповнити кавер-сторі`}
+            filled={cover !== null}
+            label={cover ? t`Редагувати кавер-сторі` : t`Заповнити кавер-сторі`}
             onClick={() => onOpen('cover')}
           />
         ) : null
       }
     >
-      {filled ? (
+      {cover ? (
         <dl>
           <InfoRow label={<Trans>Посада для клієнта</Trans>}>
-            <Value>{legend?.presentedRole}</Value>
+            <Value>{cover.presentedRole}</Value>
           </InfoRow>
           <InfoRow label={<Trans>Стек для клієнта</Trans>}>
-            <Value>{legend?.presentedStack}</Value>
+            <Value>{cover.presentedStack}</Value>
           </InfoRow>
           <InfoRow label={<Trans>Бекстори</Trans>}>
-            {legend?.backstory ? (
+            {cover.backstory ? (
               <div className="-my-1">
-                <ClampedText text={legend.backstory} />
+                <ClampedText text={cover.backstory} />
               </div>
             ) : (
               <NotSet />

@@ -6,7 +6,7 @@
  * SO4-L-3: a 400 (malformed id, ParseUUIDPipe) can never load, so it is "not found" too.
  */
 import type { ReactNode } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -147,8 +147,9 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     render(<Page />, { wrapper: I18nTestProvider })
     expect(screen.queryByTestId('project-not-found')).toBeNull()
     const block = screen.getByTestId('project-load-error')
+    expect(within(block).getByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(block).toHaveTextContent('Не вдалося завантажити проєкт')
-    expect(block).toHaveTextContent('Сервер не надіслав проєкт. Спробуйте ще раз.')
+    expect(block).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
     const button = screen.getByRole('button', { name: 'Повторити' })
     expect(button).toBeEnabled()
     fireEvent.click(button)

@@ -50,6 +50,8 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const reload = () => {
   const event = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(event)
+  // An old browser asks only when `returnValue` is a text, and any text is shown to nobody.
+  if (event.defaultPrevented) expect((event as { returnValue: unknown }).returnValue).toBe('')
   return event.defaultPrevented
 }
 

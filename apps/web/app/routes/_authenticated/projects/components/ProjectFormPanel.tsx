@@ -117,7 +117,9 @@ export function ProjectFormPanel({
         data-testid="project-form-submit"
         data-track={submitTrack}
       >
-        {pending ? <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" /> : null}
+        {pending ? (
+          <Loader2 aria-hidden className="absolute left-2 h-4 w-4 motion-safe:animate-spin" />
+        ) : null}
         {submitLabel}
         {keyboard ? (
           <kbd aria-hidden className="ml-2 rounded bg-primary-foreground/10 px-1 text-[11px]">

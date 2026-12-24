@@ -10,6 +10,7 @@ import { BlockFailure } from '@/components/projects/BlockFailure'
 export function Loaded<T>({
   query,
   testId,
+  failure,
   skeleton,
   children,
 }: {
@@ -18,6 +19,8 @@ export function Loaded<T>({
     'data' | 'isError' | 'isFetching' | 'isPaused' | 'errorUpdateCount'
   > & { refetch: () => Promise<unknown> }
   testId: string
+  /** What did not load: the line is also read out alone, away from the heading of its card. */
+  failure: ReactNode
   /** Bars in the size of the real content. */
   skeleton: ReactNode
   children: (data: T) => ReactNode
@@ -28,7 +31,7 @@ export function Loaded<T>({
     if (query.errorUpdateCount === 0 && !query.isPaused) return skeleton
     return (
       <BlockFailure testId={`${testId}-error`} {...retry}>
-        <Trans>Не вдалося завантажити.</Trans>
+        {failure}
       </BlockFailure>
     )
   }

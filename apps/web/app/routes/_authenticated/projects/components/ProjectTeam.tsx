@@ -1,14 +1,16 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { UserPlus } from 'lucide-react'
 import type { ProjectDetailDto, ProjectMemberDto, Role } from '@crm/shared'
 import { formatDate } from '@crm/shared'
+import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
+import { TEAM_HEADING_ID } from '../constants'
 import { projectTeam, type TeamPerson } from '../project-team'
 import { BlockFailure } from '@/components/projects/BlockFailure'
 import { Section } from './Section'
@@ -44,8 +46,12 @@ function PersonRow({
   testId?: string
   action?: ReactNode
 }) {
+  // «Прибрати» got its focus back from the question; the row leaves with it.
+  const row = useRef<HTMLLIElement>(null)
+  useFocusOnLeave(row, TEAM_HEADING_ID)
   return (
     <li
+      ref={row}
       data-team-row
       data-testid={testId}
       className="grid min-h-14 grid-cols-[36px_minmax(0,1fr)_max-content] items-center gap-x-3 border-t border-border/60 py-1.5"
@@ -85,45 +91,44 @@ function Missing({ testId, children }: { testId: string; children: ReactNode }) 
   )
 }
 
-/** A button that has nobody to offer stays in its place and says why in words beside it. */
+/** A button that has nobody to offer stays in its place; `NobodyToOffer` says why in words. */
 function OfferButton({
   label,
-  none,
   noneId,
   count,
   testId,
   onClick,
 }: {
   label: string
-  none: string
   noneId: string
   /** `null`: not known yet. */
   count: number | null
   testId: string
   onClick: () => void
 }) {
-  const empty = count === 0
   return (
-    <span className="flex flex-wrap items-center gap-x-2">
-      {empty ? (
-        <span id={noneId} className="text-[13px] text-muted-foreground">
-          {none}
-        </span>
-      ) : null}
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className={HEAD_BUTTON}
-        disabled={!count}
-        aria-describedby={empty ? noneId : undefined}
-        data-testid={testId}
-        onClick={onClick}
-      >
-        <UserPlus aria-hidden className="size-4" />
-        {label}
-      </Button>
-    </span>
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      className={HEAD_BUTTON}
+      disabled={!count}
+      aria-describedby={count === 0 ? noneId : undefined}
+      data-testid={testId}
+      onClick={onClick}
+    >
+      <UserPlus aria-hidden className="size-4" />
+      {label}
+    </Button>
+  )
+}
+
+/** On a line of its own: beside the button it pushed the heading out of a phone. */
+function NobodyToOffer({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="pb-2 text-[13px] leading-[18px] text-muted-foreground">
+      {children}
+    </p>
   )
 }
 
@@ -172,17 +177,18 @@ export function ProjectTeam({
   // Nobody joins an archived project.
   const open = !project.archivedAt
   const canAttachDrop = open && canManageDrop && project.dropId === null
+  const canAdd = open && canAddMembers
 
   return (
     <>
       <Section
         testId="effective-team-card"
         title={<Trans>Склад</Trans>}
+        titleId={TEAM_HEADING_ID}
         action={
-          open && canAddMembers ? (
+          canAdd ? (
             <OfferButton
               label={t`Додати до складу`}
-              none={t`Немає кого додати`}
               noneId="project-nobody-to-add"
               count={people.ready ? availableToAddCount : null}
               testId="add-member-btn"
@@ -191,6 +197,11 @@ export function ProjectTeam({
           ) : null
         }
       >
+        {canAdd && people.ready && availableToAddCount === 0 ? (
+          <NobodyToOffer id="project-nobody-to-add">
+            <Trans>Немає кого додати</Trans>
+          </NobodyToOffer>
+        ) : null}
         {hasSenior ? null : (
           <Missing testId="effective-team-senior">
             <Trans>Сеньйор не призначений</Trans>
@@ -252,10 +263,14 @@ export function ProjectTeam({
           </BlockFailure>
         ) : null}
         {canAttachDrop ? (
-          <div className="flex border-t border-border/60 py-1.5">
+          <div className="border-t border-border/60 py-1.5">
+            {people.ready && dropCandidatesCount === 0 ? (
+              <NobodyToOffer id="project-no-drops">
+                <Trans>Немає доступних дропів</Trans>
+              </NobodyToOffer>
+            ) : null}
             <OfferButton
               label={t`Прив’язати дропа`}
-              none={t`Немає доступних дропів`}
               noneId="project-no-drops"
               count={people.ready ? dropCandidatesCount : null}
               testId="attach-drop-btn"

@@ -697,13 +697,16 @@ describe('ProjectEditFields — plain inputs reach the form', () => {
   it('free-text field inputs and the notes textarea write to the form', async () => {
     const onSubmit = vi.fn()
     render(<Harness onSubmit={onSubmit} canEditOverride={true} dropId={null} viewerRole="ADMIN" />)
-    // DOM order of the textboxes: name, company, techStack, teamSize,
-    // benefits, salaryReview, corpTech, notes (textarea), amount.
+    // DOM order of the textboxes, as in the create form: company, name, amount, techStack,
+    // teamSize, benefits, salaryReview, corpTech, notes (textarea).
     const boxes = screen.getAllByRole('textbox')
     expect(boxes).toHaveLength(9)
-    fireEvent.change(boxes[2]!, { target: { value: 'React, Nest' } })
-    expect(boxes[7]!.tagName).toBe('TEXTAREA')
-    fireEvent.change(boxes[7]!, { target: { value: 'hello notes' } })
+    expect(boxes[0]).toHaveAccessibleName('Компанія')
+    expect(boxes[1]).toHaveAccessibleName('Назва проєкту')
+    expect(boxes[2]).toBe(screen.getByTestId('amount-currency-amount-input'))
+    fireEvent.change(boxes[3]!, { target: { value: 'React, Nest' } })
+    expect(boxes[8]!.tagName).toBe('TEXTAREA')
+    fireEvent.change(boxes[8]!, { target: { value: 'hello notes' } })
     const values = await submitValues(onSubmit)
     expect(values.techStack).toBe('React, Nest')
     expect(values.notesGeneral).toBe('hello notes')

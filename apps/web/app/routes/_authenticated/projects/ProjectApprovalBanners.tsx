@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
 import {
   resolveProjectApprovalCaption,
@@ -46,6 +47,7 @@ export function PendingShareApprovalBanner({
   const reasonField = useRef<HTMLTextAreaElement>(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const [missing, setMissing] = useState(false)
   const [sending, setSending] = useState<'approve' | 'reject' | null>(null)
 
   /**
@@ -62,15 +64,8 @@ export function PendingShareApprovalBanner({
         : 'gone'
     })
 
-  /** The answered proposal leaves the page: the focus goes to its heading, not to nowhere. */
   const card = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const section = card.current!
-    return () => {
-      if (section.contains(document.activeElement))
-        document.getElementById(PROJECT_HEADING_ID)?.focus()
-    }
-  }, [])
+  useFocusOnLeave(card, PROJECT_HEADING_ID)
 
   const approve = async () => {
     setSending('approve')
@@ -94,6 +89,11 @@ export function PendingShareApprovalBanner({
   }
 
   const reject = async () => {
+    if (!reason.trim()) {
+      setMissing(true)
+      reasonField.current?.focus()
+      return
+    }
     setSending('reject')
     const result = await writer.send(
       () => api.post(`/projects/${projectId}/senior-share/reject`, { reason }),
@@ -181,29 +181,46 @@ export function PendingShareApprovalBanner({
         act={<Trans>Відхилити</Trans>}
         destructive
         pending={sending === 'reject'}
-        disabled={!reason.trim() || writer.blocked}
+        disabled={writer.blocked}
         focus={reasonField}
         testId="pending-share-reject-dialog"
         actTestId="pending-share-reject-confirm"
-        onBack={() => setRejectOpen(false)}
+        onBack={() => {
+          setRejectOpen(false)
+          setMissing(false)
+        }}
         onAct={() => void reject()}
       >
         <div className="space-y-1.5 px-0.5 pb-0.5">
           <Label htmlFor="pending-share-reject-reason">
-            <Trans>Причина відмови *</Trans>
+            <Trans>Причина відмови, обов’язково</Trans>
           </Label>
           <Textarea
             ref={reasonField}
             id="pending-share-reject-reason"
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => {
+              setReason(e.target.value)
+              setMissing(false)
+            }}
+            aria-invalid={missing || undefined}
+            aria-describedby={missing ? 'pending-share-reject-error' : undefined}
             // Stryker disable next-line StringLiteral: placeholder text only, no test reads it
-            placeholder={t`Наприклад: домовилися про 30%`}
+            placeholder={t`Наприклад, домовилися про 30%`}
             maxLength={500}
             rows={3}
             className="text-base"
             data-testid="pending-share-reject-reason"
           />
+          {missing ? (
+            <p
+              id="pending-share-reject-error"
+              role="alert"
+              className="text-[13px] leading-[18px] text-destructive"
+            >
+              <Trans>Вкажіть причину відмови.</Trans>
+            </p>
+          ) : null}
           <p className="text-right text-[13px] tabular-nums text-muted-foreground">
             {reason.length}/500
           </p>

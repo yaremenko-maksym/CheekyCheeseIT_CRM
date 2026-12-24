@@ -82,7 +82,7 @@ export function ProjectEditDialog({
           read.current = now
           return editLanded(data, now)
         }),
-      t`Не вдалося зберегти зміни. Дані залишилися у формі, спробуйте ще раз.`,
+      t`Не вдалося зберегти зміни. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
     )
     if (result.kind === 'unknown') return
     if (result.kind !== 'saved') {

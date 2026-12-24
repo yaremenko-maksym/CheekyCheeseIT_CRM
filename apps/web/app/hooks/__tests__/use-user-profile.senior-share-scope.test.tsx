@@ -100,9 +100,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41 } })
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
   })
 
   it('COPY-L-1: names the project when the response carries it — on /pending the row disappears as the toast appears', async () => {
@@ -245,7 +243,9 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 30 } } })
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+    )
   })
 
   it('COPY-M-9: project scope, reject — the object comes first, and the object is the SHARE, not the project', async () => {
@@ -259,7 +259,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     // проекту «X» теперь 30%») already names it that way.
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Частка в проєкті «TechFlow»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка в проєкті «TechFlow»: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.',
       ),
     )
   })
@@ -270,7 +270,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину',
+        'Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.',
       ),
     )
   })
@@ -295,7 +295,9 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     })
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+    )
   })
 
   it('COPY-M-9: user scope, reject — «Доля по умолчанию: …», not «по доле по умолчанию» with two «по» in a row', async () => {
@@ -304,7 +306,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка за замовчуванням: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.',
       ),
     )
   })

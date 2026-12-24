@@ -10,11 +10,11 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 const stub = vi.hoisted(
   () =>
     (testId: string) =>
-    ({ onActed, onRejectOpenChange, className: _, ...props }: Record<string, unknown>) => (
+    ({ onActed, onRejectStateChange, className: _, ...props }: Record<string, unknown>) => (
       <button
         data-testid={testId}
         onClick={onActed as () => void}
-        onDoubleClick={() => (onRejectOpenChange as (open: boolean) => void)(true)}
+        onDoubleClick={() => (onRejectStateChange as (open: boolean) => void)(true)}
       >
         {JSON.stringify(props)}
       </button>
@@ -76,14 +76,14 @@ const UNKNOWN = {
 }
 
 const onActed = vi.fn()
-const onRejectOpenChange = vi.fn()
+const onRejectStateChange = vi.fn()
 function show(item: object, zone: PendingZone = 'mine') {
   render(
     <PendingItemRow
       item={item as PendingItemOrUnknown}
       zone={zone}
       onActed={onActed}
-      onRejectOpenChange={onRejectOpenChange}
+      onRejectStateChange={onRejectStateChange}
     />,
     { wrapper: I18nTestProvider },
   )
@@ -113,7 +113,6 @@ describe('a project that waits for an approval', () => {
     ])
     expect(actions()).toHaveLength(1)
     expect(JSON.parse(screen.getByTestId('project-actions').textContent!)).toEqual({
-      wide: true,
       projectId: 'subj-1',
       companyName: 'Acme',
     })
@@ -124,7 +123,7 @@ describe('a project that waits for an approval', () => {
     fireEvent.click(screen.getByTestId('project-actions'))
     expect(onActed).toHaveBeenCalledTimes(1)
     fireEvent.doubleClick(screen.getByTestId('project-actions'))
-    expect(onRejectOpenChange).toHaveBeenCalledWith(true)
+    expect(onRejectStateChange).toHaveBeenCalledWith(true)
   })
 
   it('says that the proposer is unknown, and nothing about a senior it was not given', () => {
@@ -136,7 +135,7 @@ describe('a project that waits for an approval', () => {
   it('warns when the share of the viewer did not come, zero is a share', () => {
     show({ ...PROJECT, viewerSharePercent: null })
     expect(meta()).toHaveTextContent(
-      'Частка не прийшла із сервера. Не підтверджуйте наосліп, запитайте адміна.',
+      'Вашої частки тут немає. Поки не підтверджуйте, запитайте адміністратора.',
     )
     document.body.replaceChildren()
     show({ ...PROJECT, viewerSharePercent: 0 })
@@ -181,7 +180,7 @@ describe('a senior share that waits for an answer', () => {
       id: 'subj-1',
     })
     fireEvent.doubleClick(screen.getByTestId('share-actions'))
-    expect(onRejectOpenChange).toHaveBeenCalledWith(true)
+    expect(onRejectStateChange).toHaveBeenCalledWith(true)
   })
 
   it('a usual share is answered for the person', () => {
@@ -196,6 +195,7 @@ describe('a senior share that waits for an answer', () => {
     expect(JSON.parse(screen.getByTestId('cancel-share').textContent!)).toEqual({
       scope: 'project',
       id: 'subj-1',
+      currentPercent: 26,
       pendingPercent: 31,
     })
     fireEvent.click(screen.getByTestId('cancel-share'))

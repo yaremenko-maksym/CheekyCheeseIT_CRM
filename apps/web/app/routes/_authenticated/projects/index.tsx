@@ -25,6 +25,7 @@ import {
   projectStatusTabsFor,
   STATUS_FILTER_LABEL_MESSAGES,
   type ProjectStatusFilter,
+  PROJECTS_HEADING_ID,
 } from './constants'
 import { ProjectCreateDialog } from './components/ProjectCreateDialog'
 import { DOCK_ROOM } from './components/ProjectFormPanel'
@@ -176,7 +177,11 @@ function ProjectsScreen() {
   if (denied) return null
 
   const title = (
-    <h1 className={device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only'}>
+    <h1
+      id={PROJECTS_HEADING_ID}
+      tabIndex={-1}
+      className={device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only'}
+    >
       <Trans>Проєкти</Trans>
     </h1>
   )
@@ -308,7 +313,9 @@ function ProjectsScreen() {
       viewLabel={viewLabel}
       // Already there while the people load: a filter that came later would move the row.
       owners={isAdmin && (people.isPending || owners.length > 0) ? owners : null}
-      ownersFailed={isAdmin && people.isError && !people.data}
+      // Another try keeps the control in its place: the status alone goes back to "pending".
+      ownersFailed={isAdmin && people.errorUpdateCount > 0 && !people.data}
+      ownersBusy={people.isFetching}
       onRetryOwners={() => void people.refetch()}
       ownerId={ownerId}
       ownerName={ownerName}

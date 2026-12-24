@@ -4,6 +4,9 @@ import type { ProjectPaymentType, Role } from '@crm/shared'
 
 /** The heading of the project page: the focus lands on it when what held it leaves the page. */
 export const PROJECT_HEADING_ID = 'project-heading'
+/** The same on the list: the link of the row, and the title of the page when the row is gone too. */
+export const projectLinkId = (projectId: string) => `project-link-${projectId}`
+export const PROJECTS_HEADING_ID = 'projects-heading'
 
 /**
  * task-drop-share-override-and-receiver (Surface C). Single label source for
@@ -102,3 +105,6 @@ export const EDIT_FIELD_LABEL_MESSAGES = {
   'techStack' | 'teamSize' | 'benefits' | 'paymentType' | 'salaryReview' | 'corpTech',
   MessageDescriptor
 >
+
+/** «Склад»: the focus goes here when the row it stood in leaves the team. */
+export const TEAM_HEADING_ID = 'project-team-heading'

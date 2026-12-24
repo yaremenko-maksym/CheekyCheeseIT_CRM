@@ -26,14 +26,14 @@ export const Route = createFileRoute('/_authenticated/legend')({
 /** Keyed by the account: nothing of the one who left meets the one who came. */
 function LegendRoute() {
   const { user } = useAuth()
+  const role = user?.role
   const { denied } = useRoleGuard(['JUNIOR', 'ADMIN', 'HR'])
   const navigate = useNavigate()
 
   // The legend speaks of a SENIOR or a DROP: they get their own page, not a refusal.
   useEffect(() => {
-    if (user?.role === 'SENIOR' || user?.role === 'DROP')
-      void navigate({ to: '/profile', replace: true })
-  }, [user, navigate])
+    if (role === 'SENIOR' || role === 'DROP') void navigate({ to: '/profile', replace: true })
+  }, [role, navigate])
 
   return denied || !user ? null : <LegendPage key={user.id} />
 }
@@ -42,8 +42,7 @@ interface OpenForm {
   kind: LegendFormKind
   /** Every opening is a new form. */
   opening: number
-  projectId: string
-  legend: Legend | null
+  of: { projectId: string; legend: Legend | null }
 }
 
 function LegendPage() {
@@ -54,20 +53,16 @@ function LegendPage() {
   const [open, setOpen] = useState(false)
 
   const openForm = (projectId: string, legend: Legend | null) => (kind: LegendFormKind) => {
-    setForm((last) => ({ kind, projectId, legend, opening: (last?.opening ?? 0) + 1 }))
+    setForm({ kind, opening: Date.now(), of: { projectId, legend } })
     setOpen(true)
   }
-  const shared = form && {
-    open,
-    projectId: form.projectId,
-    legend: form.legend,
-    onClose: () => setOpen(false),
-  }
+  const shared = { open, onClose: () => setOpen(false) }
 
   return (
     <>
       <MyProjectPage
         testId="legend-page"
+        notice="project"
         title={<Trans>Легенда</Trans>}
         wanted={wanted}
         onPick={(project) => void navigate({ to: '/legend', search: { project }, replace: true })}
@@ -82,11 +77,11 @@ function LegendPage() {
           />
         )}
       </MyProjectPage>
-      {form && shared ? (
+      {form ? (
         form.kind === 'entry' ? (
-          <LegendEntryForm key={form.opening} {...shared} />
+          <LegendEntryForm key={form.opening} {...form.of} {...shared} />
         ) : (
-          <LegendEditForm key={form.opening} kind={form.kind} {...shared} />
+          <LegendEditForm key={form.opening} kind={form.kind} {...form.of} {...shared} />
         )
       ) : null}
     </>
@@ -111,6 +106,7 @@ function LegendContent({
       <Loaded
         query={query}
         testId="legend"
+        failure={<Trans>Не вдалося завантажити легенду.</Trans>}
         skeleton={
           <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
             <div className={COLUMN}>

@@ -713,7 +713,7 @@ describe('ProjectEditDialog — a refused save', () => {
     await save()
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Не вдалося зберегти зміни. Дані залишилися у формі, спробуйте ще раз.',
+        'Не вдалося зберегти зміни. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.',
       ),
     )
   })
@@ -832,7 +832,7 @@ describe('ProjectEditDialog: an answer that never came', () => {
     vi.mocked(api.get).mockRejectedValue(new Error('Network Error'))
     await userEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
     expect(screen.getByTestId('project-write-unanswered')).toHaveTextContent(
-      'Перевірити не вдалося. Спробуйте ще раз.',
+      'Перевірити не вдалося. Спробуйте ще раз трохи пізніше.',
     )
   })
 

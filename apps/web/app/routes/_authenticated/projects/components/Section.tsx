@@ -5,11 +5,14 @@ import { cn } from '@/lib/utils'
 /** One block of the project page (spec §3): a quiet heading, an optional action, the content. */
 export function Section({
   title,
+  titleId,
   action,
   testId,
   children,
 }: {
   title: ReactNode
+  /** The heading can take the focus of something that has left the block. */
+  titleId?: string
   action?: ReactNode
   testId?: string
   children: ReactNode
@@ -20,7 +23,11 @@ export function Section({
       className="min-w-0 rounded-xl border border-border bg-card px-4 py-1"
     >
       <div className="flex min-h-11 items-center justify-between gap-x-3 [&>:last-child:not(h2)]:shrink-0">
-        <h2 className="min-w-0 text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground">
+        <h2
+          id={titleId}
+          tabIndex={titleId ? -1 : undefined}
+          className="min-w-0 outline-none text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground"
+        >
           {title}
         </h2>
         {action}

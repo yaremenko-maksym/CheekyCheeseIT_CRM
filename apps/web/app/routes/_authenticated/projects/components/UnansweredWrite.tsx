@@ -45,7 +45,7 @@ function Notice({ writer, onSettled }: UnansweredWriteProps) {
             : last === 'unseen'
               ? t`Звідси не видно, чи створено цей проєкт. Проєкти, що очікують рішення, бачать не всі. Запитайте адміністратора й лише тоді дозвольте новий запис.`
               : last === 'failed'
-                ? t`Перевірити не вдалося. Спробуйте ще раз.`
+                ? t`Перевірити не вдалося. Спробуйте ще раз трохи пізніше.`
                 : t`Перевірте, перш ніж змінювати щось ще.`}
         </p>
       </div>
@@ -67,7 +67,9 @@ function Notice({ writer, onSettled }: UnansweredWriteProps) {
         aria-disabled={busy || undefined}
         onClick={() => !busy && void check()}
       >
-        {busy ? <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" /> : null}
+        {busy ? (
+          <Loader2 aria-hidden className="absolute left-2 h-4 w-4 motion-safe:animate-spin" />
+        ) : null}
         {t`Перевірити`}
       </Button>
     </div>

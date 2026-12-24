@@ -78,7 +78,7 @@ const SALARY = {
 }
 
 type Reply = () => Promise<unknown>
-let replies: Record<'projects' | 'legend' | 'hr' | 'salary' | 'payouts', Reply>
+let replies: Record<'projects' | 'legend' | 'hr' | 'salary' | 'payouts' | 'passwords', Reply>
 const reads = (part: string) => get.mock.calls.filter(([url]) => String(url).includes(part)).length
 
 const tree = (client: QueryClient) => {
@@ -113,6 +113,7 @@ beforeEach(async () => {
     hr: async () => HR,
     salary: async () => SALARY,
     payouts: async () => [],
+    passwords: async () => [],
   }
   get.mockReset()
   get.mockImplementation(async (url: string) => {
@@ -127,7 +128,9 @@ beforeEach(async () => {
               ? replies.salary
               : url === '/transactions'
                 ? replies.payouts
-                : async () => []
+                : url.endsWith('/credentials')
+                  ? replies.passwords
+                  : async () => []
     return { data: await reply() }
   })
 })
@@ -143,13 +146,41 @@ describe('/project: which project', () => {
     expect(screen.queryByTestId('project-switcher')).toBeNull()
     const facts = screen.getByTestId('project-info-card')
     expect(facts).toHaveTextContent('E-Commerce')
-    expect(facts).toHaveTextContent('Активний')
+    expect(within(facts).getByText('Активний')).toHaveClass('text-green-400')
+    expect(screen.getByTestId('junior-hub')).not.toHaveAttribute('aria-busy')
     expect(await screen.findByTestId('persona-fullname')).toHaveTextContent('Maksym Karpenko')
     expect(screen.getByTestId('persona-role')).toHaveTextContent('Senior Frontend Engineer')
     expect(await within(screen.getByTestId('hr-inline')).findByText('Oksana Boiko')).toBeVisible()
     for (const part of ['/legend', '/hr-contact', '/salary-meta', '/transactions'])
       expect(reads(part)).toBe(1)
     expect(get.mock.calls.filter(([url]) => url === '/projects')).toHaveLength(1)
+  })
+
+  it('an archived project says so', async () => {
+    replies.projects = async () => [{ ...ALPHA, archivedAt: '2026-05-10T00:00:00.000Z' }]
+    renderPage()
+    const facts = within(await screen.findByTestId('project-info-card'))
+    expect(facts.getByText('В архіві')).toHaveClass('text-secondary-foreground')
+  })
+
+  it('four projects are still side by side, and long names wrap', async () => {
+    replies.projects = async () => ['A1', 'B2', 'C3', 'D4'].map((id) => project(id))
+    renderPage()
+    const picker = await screen.findByTestId('project-switcher')
+    expect(picker).toHaveClass('flex-wrap')
+    const names = within(picker).getAllByRole('button')
+    expect(names).toHaveLength(4)
+    expect(names[0]).toHaveClass('whitespace-normal', 'wrap-anywhere')
+  })
+
+  it('another project brings its own HR', async () => {
+    replies.projects = async () => [ALPHA, BETA]
+    const { again } = renderPage()
+    expect(await screen.findByTestId('hr-fullname')).toHaveTextContent('Oksana Boiko')
+    replies.hr = async () => ({ ...HR, displayName: 'Other HR' })
+    route.search = { project: 'Beta' }
+    again()
+    expect(await screen.findByText('Other HR')).toBeInTheDocument()
   })
 
   it('offers every project and puts the choice into the address', async () => {
@@ -222,8 +253,14 @@ describe('/project: no project to show', () => {
     renderPage()
     const error = await screen.findByTestId('project-load-error')
     expect(screen.queryByTestId('my-project-none')).toBeNull()
-    replies.projects = async () => [ALPHA]
-    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
+    expect(error).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    const retry = within(error).getByRole('button', { name: 'Повторити' })
+    let answer!: (rows: unknown) => void
+    replies.projects = () => new Promise((resolve) => (answer = resolve))
+    await userEvent.click(retry)
+    // The failure stays while the next answer is on its way.
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    await act(async () => answer([ALPHA]))
     expect(await screen.findByTestId('project-identity')).toBeVisible()
   })
 
@@ -267,24 +304,133 @@ describe('/project: no project to show', () => {
 
 describe('/project: one block at a time', () => {
   it.each([
-    ['legend', 'persona', 'persona-card'],
-    ['hr', 'hr', 'hr-inline'],
-    ['salary', 'salary', 'salary-snapshot-card'],
-    ['payouts', 'payouts', 'salary-tx-list'],
-  ] as const)('a failed %s says so in its own block and asks again', async (part, id, card) => {
-    replies[part] = () => Promise.reject(failure(400))
+    ['legend', 'persona', 'persona-card', 'Не вдалося завантажити легенду.'],
+    ['hr', 'hr', 'hr-inline', 'Не вдалося завантажити контакти HR.'],
+    ['salary', 'salary', 'salary-snapshot-card', 'Не вдалося завантажити зарплату.'],
+    ['payouts', 'payouts', 'salary-tx-list', 'Не вдалося завантажити виплати.'],
+  ] as const)(
+    'a failed %s says so in its own block and asks again',
+    async (part, id, card, text) => {
+      replies[part] = () => Promise.reject(failure(400))
+      renderPage()
+      const error = await within(await screen.findByTestId(card)).findByTestId(`${id}-error`)
+      expect(error).toHaveTextContent(text)
+      expect(within(error).getByRole('button', { name: 'Повторити' })).not.toHaveAttribute(
+        'aria-busy',
+      )
+      expect(screen.getAllByTestId(/-error$/)).toHaveLength(1)
+      replies[part] = {
+        legend: async () => PERSONA,
+        hr: async () => HR,
+        salary: async () => SALARY,
+        payouts: async () => [],
+      }[part]
+      await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
+      await waitFor(() => expect(screen.queryByTestId(`${id}-error`)).toBeNull())
+    },
+  )
+
+  it('says nothing of a failure while the first answer is on its way', async () => {
+    replies.salary = () => new Promise(() => {})
     renderPage()
-    const error = await within(await screen.findByTestId(card)).findByTestId(`${id}-error`)
-    expect(error).toHaveTextContent('Не вдалося завантажити.')
-    expect(screen.getAllByTestId(/-error$/)).toHaveLength(1)
-    replies[part] = {
-      legend: async () => PERSONA,
-      hr: async () => HR,
-      salary: async () => SALARY,
-      payouts: async () => [],
-    }[part]
-    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
-    await waitFor(() => expect(screen.queryByTestId(`${id}-error`)).toBeNull())
+    await screen.findByTestId('persona-fullname')
+    expect(screen.queryByTestId('salary-error')).toBeNull()
+    expect(screen.queryByTestId('salary-rate-zone')).toBeNull()
+  })
+
+  it.each([
+    ['salary', ['salary', 'meta'], 'salary-stale', '1 200 USDT'],
+    ['hr', ['hr-contact', 'Alpha'], 'hr-stale', 'Oksana Boiko'],
+  ] as const)(
+    'keeps the old %s under a warning when a refresh fails',
+    async (part, queryKey, stale, old) => {
+      const { client } = renderPage()
+      await screen.findByText(old)
+      replies[part] = () => Promise.reject(failure(500))
+      await act(() => client.refetchQueries({ queryKey }))
+      expect(await screen.findByTestId(stale)).toBeInTheDocument()
+      expect(screen.getByText(old)).toBeInTheDocument()
+    },
+  )
+
+  it('does not ask for the HR again on every visit', async () => {
+    const { client } = renderPage()
+    await screen.findByText('Oksana Boiko')
+    cleanup()
+    const minutes = Date.now() + 4 * 60_000
+    vi.spyOn(Date, 'now').mockReturnValue(minutes)
+    render(tree(client), { wrapper: I18nTestProvider })
+    await screen.findByText('Oksana Boiko')
+    expect(reads('/hr-contact')).toBe(1)
+  })
+
+  it('shows the passwords of the project without a way to change them', async () => {
+    replies.passwords = async () => [
+      {
+        id: 'd0000000-0000-4000-8000-000000000001',
+        projectId: 'd0000000-0000-4000-8000-000000000002',
+        label: 'Mail',
+        login: null,
+        url: null,
+        notes: null,
+        createdAt: '2026-09-01T10:00:00.000Z',
+        updatedAt: '2026-09-01T10:00:00.000Z',
+      },
+    ]
+    renderPage()
+    const card = within(await screen.findByTestId('credentials-section'))
+    expect(await card.findByText('Mail')).toBeInTheDocument()
+    expect(card.getByRole('button', { name: 'Показати пароль' })).toBeInTheDocument()
+    expect(card.queryByRole('button', { name: 'Редагувати' })).toBeNull()
+    expect(card.queryByRole('button', { name: 'Видалити' })).toBeNull()
+  })
+
+  it('stands for a face with the initials of a name, and with nothing for no name', async () => {
+    renderPage()
+    expect(
+      await within(await screen.findByTestId('hr-inline')).findByText('OB'),
+    ).toBeInTheDocument()
+    cleanup()
+    replies.legend = async () => null
+    renderPage()
+    await screen.findByTestId('persona-fullname')
+    expect(screen.getByTestId('persona-card')).toHaveTextContent(
+      /^Сеньйор проєктуВідкрити легендуНе вказано$/,
+    )
+  })
+
+  it('shows the photo of the HR', async () => {
+    vi.stubGlobal(
+      'Image',
+      class extends EventTarget {
+        complete = true
+        naturalWidth = 40
+        src = ''
+      },
+    )
+    replies.hr = async () => ({ ...HR, avatarUrl: 'https://img.example.com/hr.png' })
+    renderPage()
+    const card = await screen.findByTestId('hr-inline')
+    expect(await within(card).findByRole('presentation')).toHaveAttribute(
+      'src',
+      'https://img.example.com/hr.png',
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('an HR without a name and contacts is nobody yet', async () => {
+    replies.hr = async () => ({ displayName: null, telegram: null, phone: null, avatarUrl: null })
+    renderPage()
+    expect(await screen.findByText('HR не призначений')).toBeInTheDocument()
+  })
+
+  it('takes only the first @ off a contact', async () => {
+    replies.hr = async () => ({ ...HR, telegram: 'oksana@work' })
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'oksana@work' })).toHaveAttribute(
+      'href',
+      'https://t.me/oksana@work',
+    )
   })
 
   it('keeps the old payouts under a warning when a refresh fails', async () => {

@@ -17,6 +17,7 @@ import { getAxiosStatus, hasNoAnswer } from '@/lib/axios-utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, writeErrorMessage } from '@/lib/write-errors'
 
+// Stryker disable next-line StringLiteral: a mark in the cache; any text that is not a legend serves
 const REFUSED = 'refused'
 
 export type LegendField = keyof UpsertLegendDto
@@ -163,6 +164,7 @@ export function useUpsertLegend(projectId: string) {
   return useOneAtATime(useMutation({
     // Another project is another write: the one on its way keeps its own answer.
     mutationKey: [projectId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: (write: LegendWrite) => putLegend(projectId, write),
     onSuccess: () => {
@@ -184,6 +186,7 @@ export function useAddLegendEntry(projectId: string) {
   const { t } = useLingui()
   return useOneAtATime(useMutation({
     mutationKey: [projectId],
+    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
     networkMode: 'always',
     mutationFn: async (data: AddLegendEntryDto) => {
       assertOnline()

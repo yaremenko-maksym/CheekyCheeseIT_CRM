@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useQueryClient } from '@tanstack/react-query'
+import type { RejectState } from '@/components/pending/DecisionActions'
 import { createFileRoute } from '@tanstack/react-router'
 import { CloudAlert, Inbox, RefreshCw, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -103,7 +103,6 @@ export function PendingPage() {
 function PendingScreen() {
   const { t } = useLingui()
   const online = useOnline()
-  const queryClient = useQueryClient()
   const query = usePendingItems()
   const { mine, proposedByMe } = query
   const { pending, showSkeleton } = useRoutePending(query.isLoading)
@@ -113,15 +112,21 @@ function PendingScreen() {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
 
   /** The proposal whose reject form is open: the form goes with its row, so the page tells why. */
-  const rejecting = useRef<string | null>(null)
+  const rejecting = useRef<{ key: string; state: RejectState } | null>(null)
   useEffect(() => {
     const open = rejecting.current
-    if (open === null || [...mine, ...proposedByMe].some((i) => pendingItemKey(i) === open)) return
+    if (!open || [...mine, ...proposedByMe].some((i) => pendingItemKey(i) === open.key)) return
     rejecting.current = null
-    // The reason is already on its way: its own answer tells how it went.
-    if (queryClient.isMutating() > 0) return
-    snackbar({ message: msg`Пропозицію вже закрито або змінено. Причину не надіслано.` })
-  }, [mine, proposedByMe, queryClient])
+    // On its way: its own answer tells how it went.
+    if (open.state === 'sending') return
+    snackbar({
+      message:
+        open.state === 'typing'
+          ? msg`Пропозицію вже закрито або змінено. Причину не надіслано.`
+          : // It was sent and may be what closed the proposal.
+            msg`Пропозицію вже закрито або змінено.`,
+    })
+  }, [mine, proposedByMe])
 
   const visibleMine = mine.filter((i) => !dismissed.has(pendingItemKey(i)))
   const visibleOther = proposedByMe.filter((i) => !dismissed.has(pendingItemKey(i)))
@@ -152,8 +157,10 @@ function PendingScreen() {
       zone={id}
       items={items}
       onActed={(item) => handleActed(item, id)}
-      onRejectOpenChange={(item, open) => {
-        rejecting.current = open ? pendingItemKey(item) : null
+      onRejectStateChange={(item, state) => {
+        const key = pendingItemKey(item)
+        if (state !== 'closed') rejecting.current = { key, state }
+        else if (rejecting.current?.key === key) rejecting.current = null
       }}
     />
   )
@@ -179,7 +186,7 @@ function PendingScreen() {
           icon={CloudAlert}
           testId="pending-error"
           title={t`Не вдалося завантажити, що чекає на рішення`}
-          text={t`Сервер не надіслав список. Спробуйте ще раз.`}
+          text={t`Спробуйте ще раз трохи пізніше.`}
         >
           <Button
             type="button"
@@ -243,12 +250,12 @@ function Zone({
   zone,
   items,
   onActed,
-  onRejectOpenChange,
+  onRejectStateChange,
 }: {
   zone: PendingZone
   items: PendingItemOrUnknown[]
   onActed: (item: PendingItemOrUnknown) => void
-  onRejectOpenChange: (item: PendingItemOrUnknown, open: boolean) => void
+  onRejectStateChange: (item: PendingItemOrUnknown, state: RejectState) => void
 }) {
   const { t, i18n } = useLingui()
   if (items.length === 0) return null
@@ -270,7 +277,7 @@ function Zone({
             items={items.filter((i) => sectionKindOf(i) === kind)}
             zone={zone}
             onActed={onActed}
-            onRejectOpenChange={onRejectOpenChange}
+            onRejectStateChange={onRejectStateChange}
           />
         ),
       )}

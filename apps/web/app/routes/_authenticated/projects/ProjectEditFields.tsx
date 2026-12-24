@@ -97,31 +97,41 @@ export function ProjectEditFields({
   if (mode === 'info') {
     return (
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label asChild>
-            <span id="edit-project-logo-label">{t`Логотип компанії`}</span>
-          </Label>
-          <form.Subscribe selector={(s: { values: ProjectFormValues }) => s.values}>
-            {(values: ProjectFormValues) => (
-              <ImageUploadField
-                labelledBy="edit-project-logo-label"
-                value={{
-                  documentId: values.logoDocumentId,
-                  externalUrl: values.logoExternalUrl,
-                }}
-                onChange={(v) => {
-                  form.setFieldValue('logoDocumentId', v.documentId)
-                  form.setFieldValue('logoExternalUrl', v.externalUrl)
-                }}
-                category="LOGO"
-                // Stryker disable next-line ConditionalExpression: `{ projectId: undefined }` and `{}` are indistinguishable downstream — `useUploadDocument` appends projectId only when truthy. The `=== undefined` and object-literal mutants ARE killed (see the "sends no projectId" test).
-                {...(projectId !== undefined ? { projectId } : {})}
-                urlPlaceholder="https://example.com/logo.png"
-                testId="edit-project-logo"
-              />
-            )}
-          </form.Subscribe>
-        </div>
+        <form.Field
+          name="companyName"
+          validators={{
+            onBlur: ({ value }: { value: string }) => nameError(value),
+          }}
+        >
+          {(field: AnyField) => {
+            const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
+            return (
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="edit-project-companyName"
+                  className={cn(err && 'text-destructive')}
+                >{t`Компанія`}</Label>
+                <Input
+                  id="edit-project-companyName"
+                  value={field.state.value}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    field.handleChange(e.target.value)
+                  }
+                  onBlur={field.handleBlur}
+                  aria-invalid={err ? true : undefined}
+                  aria-describedby={err ? 'edit-project-companyName-error' : undefined}
+                  placeholder="TechCorp AI"
+                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                />
+                {err && (
+                  <p id="edit-project-companyName-error" className="text-xs text-destructive">
+                    {err}
+                  </p>
+                )}
+              </div>
+            )
+          }}
+        </form.Field>
 
         <form.Field
           name="name"
@@ -160,163 +170,6 @@ export function ProjectEditFields({
         </form.Field>
 
         <form.Field
-          name="companyName"
-          validators={{
-            onBlur: ({ value }: { value: string }) => nameError(value),
-          }}
-        >
-          {(field: AnyField) => {
-            const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
-            return (
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="edit-project-companyName"
-                  className={cn(err && 'text-destructive')}
-                >{t`Компанія`}</Label>
-                <Input
-                  id="edit-project-companyName"
-                  value={field.state.value}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    field.handleChange(e.target.value)
-                  }
-                  onBlur={field.handleBlur}
-                  aria-invalid={err ? true : undefined}
-                  aria-describedby={err ? 'edit-project-companyName-error' : undefined}
-                  placeholder="TechCorp AI"
-                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                />
-                {err && (
-                  <p id="edit-project-companyName-error" className="text-xs text-destructive">
-                    {err}
-                  </p>
-                )}
-              </div>
-            )
-          }}
-        </form.Field>
-
-        <form.Field name="domain">
-          {(field: AnyField) => (
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-project-domain">{t`Домен`}</Label>
-              <select
-                id="edit-project-domain"
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
-                value={field.state.value}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-                  field.handleChange(e.target.value)
-                }
-              >
-                {IT_DOMAINS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </form.Field>
-
-        <div className="border-t border-border pt-3 space-y-3">
-          {(
-            [
-              'techStack',
-              'teamSize',
-              'benefits',
-              'paymentType',
-              'salaryReview',
-              'corpTech',
-            ] as const
-          ).map((fieldName) => {
-            // task-drop-share-override-and-receiver (Surface C). paymentType
-            // moves from free-text Input to a 3-value Select. Field-scoped RBAC
-            // reuses `canEditOverride` (ADMIN edits; everyone else who
-            // can reach this dialog — i.e. HR — sees it disabled/read).
-            if (fieldName === 'paymentType') {
-              // Stryker disable next-line StringLiteral: placeholder never renders in practice — `paymentType` always has a value (defaults to 'FOP'), so no test can observe this text. A JSX comment on the element itself does not suppress Stryker (urok #700) — the literal has to move to a plain JS assignment instead.
-              const paymentTypePlaceholder = t`Виберіть тип оплати`
-              return (
-                <form.Field key="paymentType" name="paymentType">
-                  {(field: AnyField) => (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="edit-project-paymentType">
-                        {i18n._(EDIT_FIELD_LABEL_MESSAGES.paymentType)}
-                      </Label>
-                      <Select
-                        value={field.state.value as string}
-                        onValueChange={(v) => field.handleChange(v)}
-                        disabled={!canEditOverride}
-                      >
-                        <SelectTrigger
-                          id="edit-project-paymentType"
-                          className="h-9 text-sm"
-                          data-testid="project-payment-type-trigger"
-                        >
-                          <SelectValue placeholder={paymentTypePlaceholder} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="FOP" className="text-sm">
-                            {i18n._(PAYMENT_TYPE_MESSAGES.FOP)}
-                          </SelectItem>
-                          <SelectItem value="GIG_CONTRACT" className="text-sm">
-                            {i18n._(PAYMENT_TYPE_MESSAGES.GIG_CONTRACT)}
-                          </SelectItem>
-                          <SelectItem value="USDT" className="text-sm">
-                            {i18n._(PAYMENT_TYPE_MESSAGES.USDT)}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      {!canEditOverride && (
-                        <p className="text-xs text-muted-foreground italic">
-                          <Trans>Змінювати може лише {adminLabel}.</Trans>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </form.Field>
-              )
-            }
-            return (
-              <form.Field key={fieldName} name={fieldName}>
-                {(field: AnyField) => (
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`edit-project-${fieldName}`}>
-                      {i18n._(EDIT_FIELD_LABEL_MESSAGES[fieldName])}
-                    </Label>
-                    <Input
-                      id={`edit-project-${fieldName}`}
-                      maxLength={PROJECT_TEXT_MAX[fieldName]}
-                      value={field.state.value as string}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        field.handleChange(e.target.value)
-                      }
-                      placeholder=""
-                    />
-                  </div>
-                )}
-              </form.Field>
-            )
-          })}
-          <form.Field name="notesGeneral">
-            {(field: AnyField) => (
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-project-notesGeneral">{t`Загальні нотатки`}</Label>
-                <textarea
-                  id="edit-project-notesGeneral"
-                  maxLength={PROJECT_TEXT_MAX.notesGeneral}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
-                  value={field.state.value as string}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-                    field.handleChange(e.target.value)
-                  }
-                  placeholder=""
-                />
-              </div>
-            )}
-          </form.Field>
-        </div>
-
-        <form.Field
           name="rate"
           validators={{
             onSubmit: ({ value }: { value: string }) => {
@@ -346,6 +199,138 @@ export function ProjectEditFields({
             </form.Subscribe>
           )}
         </form.Field>
+
+        {/* ADMIN sets it; everyone else who can open the form (HR) reads it. */}
+        <form.Field name="paymentType">
+          {(field: AnyField) => (
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-project-paymentType">
+                {i18n._(EDIT_FIELD_LABEL_MESSAGES.paymentType)}
+              </Label>
+              <Select
+                value={field.state.value as string}
+                onValueChange={(v) => field.handleChange(v)}
+                disabled={!canEditOverride}
+              >
+                <SelectTrigger
+                  id="edit-project-paymentType"
+                  className="h-9 text-sm"
+                  data-testid="project-payment-type-trigger"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="FOP" className="text-sm">
+                    {i18n._(PAYMENT_TYPE_MESSAGES.FOP)}
+                  </SelectItem>
+                  <SelectItem value="GIG_CONTRACT" className="text-sm">
+                    {i18n._(PAYMENT_TYPE_MESSAGES.GIG_CONTRACT)}
+                  </SelectItem>
+                  <SelectItem value="USDT" className="text-sm">
+                    {i18n._(PAYMENT_TYPE_MESSAGES.USDT)}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              {!canEditOverride && (
+                <p className="text-xs text-muted-foreground italic">
+                  <Trans>Змінювати може лише {adminLabel}.</Trans>
+                </p>
+              )}
+            </div>
+          )}
+        </form.Field>
+
+        <form.Field name="domain">
+          {(field: AnyField) => (
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-project-domain">{t`Домен`}</Label>
+              <select
+                id="edit-project-domain"
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+                value={field.state.value}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                  field.handleChange(e.target.value)
+                }
+              >
+                {IT_DOMAINS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </form.Field>
+
+        <div className="space-y-1.5">
+          <Label asChild>
+            <span id="edit-project-logo-label">{t`Логотип компанії`}</span>
+          </Label>
+          <form.Subscribe selector={(s: { values: ProjectFormValues }) => s.values}>
+            {(values: ProjectFormValues) => (
+              <ImageUploadField
+                labelledBy="edit-project-logo-label"
+                value={{
+                  documentId: values.logoDocumentId,
+                  externalUrl: values.logoExternalUrl,
+                }}
+                onChange={(v) => {
+                  form.setFieldValue('logoDocumentId', v.documentId)
+                  form.setFieldValue('logoExternalUrl', v.externalUrl)
+                }}
+                category="LOGO"
+                // Stryker disable next-line ConditionalExpression: `{ projectId: undefined }` and `{}` are indistinguishable downstream — `useUploadDocument` appends projectId only when truthy. The `=== undefined` and object-literal mutants ARE killed (see the "sends no projectId" test).
+                {...(projectId !== undefined ? { projectId } : {})}
+                urlPlaceholder="https://example.com/logo.png"
+                testId="edit-project-logo"
+              />
+            )}
+          </form.Subscribe>
+        </div>
+
+        <div className="border-t border-border pt-3 space-y-3">
+          {(['techStack', 'teamSize', 'benefits', 'salaryReview', 'corpTech'] as const).map(
+            (fieldName) => {
+              return (
+                <form.Field key={fieldName} name={fieldName}>
+                  {(field: AnyField) => (
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`edit-project-${fieldName}`}>
+                        {i18n._(EDIT_FIELD_LABEL_MESSAGES[fieldName])}
+                      </Label>
+                      <Input
+                        id={`edit-project-${fieldName}`}
+                        maxLength={PROJECT_TEXT_MAX[fieldName]}
+                        value={field.state.value as string}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                          field.handleChange(e.target.value)
+                        }
+                        placeholder=""
+                      />
+                    </div>
+                  )}
+                </form.Field>
+              )
+            },
+          )}
+          <form.Field name="notesGeneral">
+            {(field: AnyField) => (
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-project-notesGeneral">{t`Загальні нотатки`}</Label>
+                <textarea
+                  id="edit-project-notesGeneral"
+                  maxLength={PROJECT_TEXT_MAX.notesGeneral}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
+                  value={field.state.value as string}
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                    field.handleChange(e.target.value)
+                  }
+                  placeholder=""
+                />
+              </div>
+            )}
+          </form.Field>
+        </div>
 
         {/* Per-project SENIOR share — round-3 UI (PR #39 round 2):
             ShareSlider всегда виден; implicit reset (когда value === default —

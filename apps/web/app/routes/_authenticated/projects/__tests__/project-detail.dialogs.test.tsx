@@ -167,6 +167,29 @@ it('asks before a member leaves, and the way back sends nothing', async () => {
   expect(http.delete).not.toHaveBeenCalled()
 })
 
+it('a member who is off the team leaves the focus on the heading of the team', async () => {
+  openPage({ members: [member('June')] })
+  http.delete.mockImplementationOnce(async () => {
+    answers.project = detail({ members: [] })
+    return { data: {} }
+  })
+  await press('remove-member-btn')
+  const question = within(await screen.findByTestId('remove-member-dialog'))
+  await userEvent.click(question.getByRole('button', { name: 'Прибрати' }))
+  await gone('remove-member-dialog')
+  await gone('remove-member-btn')
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Склад' })).toHaveFocus())
+})
+
+it('the way back from the question keeps the focus on the button of the member', async () => {
+  openPage({ members: [member('June')] })
+  await press('remove-member-btn')
+  await screen.findByTestId('remove-member-dialog')
+  await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+  await gone('remove-member-dialog')
+  expect(screen.getByTestId('remove-member-btn')).toHaveFocus()
+})
+
 describe('the drop of the project', () => {
   it('offers drops only, and binds the one chosen', async () => {
     openPage()
@@ -190,6 +213,19 @@ describe('the drop of the project', () => {
       expect(http.patch).toHaveBeenCalledExactlyOnceWith('/projects/p-1', { dropId: null }),
     )
     await gone('detach-drop-dialog')
+  })
+
+  it('unbound, it leaves the focus on the heading of the team', async () => {
+    openPage({ dropId: 'drop-1', dropName: 'Denys Drop' })
+    http.patch.mockImplementationOnce(async () => {
+      answers.project = detail({ dropId: null })
+      return { data: {} }
+    })
+    await press('detach-drop-btn')
+    await userEvent.click(await screen.findByTestId('detach-drop-confirm-btn'))
+    await gone('detach-drop-dialog')
+    await gone('detach-drop-btn')
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Склад' })).toHaveFocus())
   })
 })
 

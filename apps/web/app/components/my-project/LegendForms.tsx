@@ -31,13 +31,12 @@ interface LegendFormProps {
 
 const ENTRY_LIMIT = 2000
 
-/** The names an ADMIN or HR gets offered for an empty persona; a JUNIOR gets none from the API. */
+/** An ADMIN or HR gets the known address offered for an empty one; a JUNIOR gets none from the API. */
 function startValues(kind: 'persona' | 'cover', legend: Legend | null): Values {
   const values = legendFormValues(legend)
   if (kind === 'cover') return values
   return {
     ...values,
-    fullName: values.fullName || (legend?.defaults?.fullName ?? ''),
     address: values.address || (legend?.defaults?.address ?? ''),
   }
 }
@@ -116,7 +115,6 @@ export function LegendEditForm({
 
   /** The save is in: the form closes, unless text was typed after the press. Then that text stays. */
   const settle = (reference: Values, now: Legend) => {
-    sent.current = null
     setClash(null)
     if (LEGEND_FIELDS.every((field) => latest.current[field] === reference[field])) onClose()
     else rebase(reference, now)
@@ -126,7 +124,7 @@ export function LegendEditForm({
     const pressed = latest.current
     if (kind === 'persona' && pressed.fullName.trim() === '') {
       setNoName(true)
-      nameRef.current?.focus()
+      nameRef.current!.focus()
       return
     }
     const dto = Object.fromEntries(
@@ -141,15 +139,16 @@ export function LegendEditForm({
       onClose()
       return
     }
-    sent.current = pressed
     const result = await save(write)
     if (result.kind === 'saved') {
       announce(kind, result.data, write)
       settle(pressed, result.data)
-    } else if (result.kind !== 'unknown') sent.current = null
-    if (result.kind === 'refused' && result.error instanceof LegendChangedError) {
-      rebase(legendFormValues(from), result.error.now)
-      setClash(result.error)
+    } else if (result.kind === 'unknown') sent.current = pressed
+    else {
+      const { error } = result as { error?: unknown }
+      if (!(error instanceof LegendChangedError)) return
+      rebase(legendFormValues(from), error.now)
+      setClash(error)
     }
   }
 
@@ -168,7 +167,7 @@ export function LegendEditForm({
         kind === 'persona' ? (
           <Trans>Ім’я, дата народження, адреса й хобі для клієнта.</Trans>
         ) : (
-          <Trans>Посада, стек і біографія для клієнта.</Trans>
+          <Trans>Посада, стек і бекстори для клієнта.</Trans>
         )
       }
       dirty={LEGEND_FIELDS.some((name) => values[name] !== filled[name])}
@@ -177,8 +176,7 @@ export function LegendEditForm({
       onSubmit={() => void submit()}
       onClose={onClose}
       onSettled={(result) => {
-        const now = found()
-        if (result === 'saved' && now) settle(sent.current ?? filled, now)
+        if (result === 'saved') settle(sent.current ?? filled, found()!)
       }}
     >
       {clash ? <LegendClash clash={clash} /> : null}
@@ -245,7 +243,7 @@ export function LegendEntryForm({ open, projectId, legend, onClose }: LegendForm
   const submit = () => {
     if (text.trim() === '') {
       setEmpty(true)
-      textRef.current?.focus()
+      textRef.current!.focus()
     } else setAsking(true)
   }
   const add = async () => {

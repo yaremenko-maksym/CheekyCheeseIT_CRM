@@ -4,7 +4,7 @@
  * testids), not derived from the component. Every RBAC-gated element is asserted on BOTH
  * branches of its gate.
  */
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto, Role } from '@crm/shared'
@@ -214,6 +214,14 @@ describe('ProjectHero — header action buttons', () => {
     await userEvent.click(btn)
     expect(onCascadeRequired).toHaveBeenCalledTimes(1)
     expect(onCascadeRequired).toHaveBeenCalledWith(ENTITIES)
+  })
+
+  it('unarchive: stands on a line of its own below the desktop, the other actions beside the name', () => {
+    setup({ canArchive: true }, { archivedAt: '2026-05-10T00:00:00.000Z' })
+    expect(screen.getByTestId('project-hero-actions')).toHaveClass('max-lg:basis-full')
+    cleanup()
+    setup({ canArchive: true })
+    expect(screen.getByTestId('project-hero-actions')).not.toHaveClass('max-lg:basis-full')
   })
 
   it('unarchive: hidden without canArchive on an archived project', () => {

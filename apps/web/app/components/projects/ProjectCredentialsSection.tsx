@@ -10,22 +10,12 @@
  * demand and keeps it in LOCAL row state only (never in the query cache). The
  * revealed value auto-hides after 30s via a CSS timer bar.
  */
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useState } from 'react'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { AnimatePresence, m } from 'motion/react'
 import { Check, Copy, ExternalLink, Eye, EyeOff, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
 import { createCredentialSchema, type ProjectCredential } from '@crm/shared'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -37,6 +27,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { PendingButton } from '@/routes/_authenticated/projects/components/PendingButton'
+import { ProjectConfirm } from '@/routes/_authenticated/projects/components/ProjectConfirm'
 import { Section } from '@/routes/_authenticated/projects/components/Section'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -50,6 +42,7 @@ import {
   useUpdateCredential,
 } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
+import { snackbar } from '@/lib/undo-toast'
 import { OfflineWriteError } from '@/lib/write-errors'
 import { cn } from '@/lib/utils'
 import { stripProtocol } from '@/lib/strip-protocol'
@@ -241,14 +234,12 @@ function CredentialRow({
   const [plaintext, setPlaintext] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const [clipboardStatus, setClipboardStatus] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   // 429 cooldown — disable reveal for N seconds (§9.3).
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
   // The clock lives in state: a render-time Date.now() is not a compiler memo dependency.
   // Set from the clock when a cooldown starts; unread while there is none.
   const [now, setNow] = useState(0)
-  const revealBtnRef = useRef<HTMLButtonElement>(null)
 
   // Tick every second while in cooldown so the disabled countdown updates.
   useEffect(() => {
@@ -267,13 +258,6 @@ function CredentialRow({
     const id = window.setTimeout(() => setCopied(false), 2000)
     return () => window.clearTimeout(id)
   }, [copied])
-
-  // Clear the aria-live clipboard status after 3s so a repeat copy re-announces.
-  useEffect(() => {
-    if (!clipboardStatus) return
-    const id = window.setTimeout(() => setClipboardStatus(''), 3000)
-    return () => window.clearTimeout(id)
-  }, [clipboardStatus])
 
   // No cooldown: (0 - now) is never positive, so this is 0.
   const cooldownSeconds = Math.max(0, Math.ceil(((cooldownUntil ?? 0) - now) / 1000))
@@ -310,15 +294,11 @@ function CredentialRow({
   const handleCopy = async () => {
     if (plaintext === null) return
     try {
-      // navigator.clipboard requires a secure context + permission; fall back
-      // gracefully so the action never throws to the user.
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(plaintext)
-      }
+      await navigator.clipboard.writeText(plaintext)
       setCopied(true)
-      setClipboardStatus(t`Пароль скопійовано`)
+      snackbar({ message: msg`Пароль скопійовано` })
     } catch {
-      // Clipboard blocked — surface a soft inline error, keep plaintext visible.
+      // No permission, or no clipboard outside a secure context: the password stays on the screen.
       setError(t`Не вдалося скопіювати. Скопіюйте вручну.`)
     }
   }
@@ -328,130 +308,106 @@ function CredentialRow({
     setPlaintext(null)
   }
 
-  const handleDelete = async () => {
-    await del.mutateAsync(credential.id)
-    setConfirmOpen(false)
-  }
-
   const revealed = plaintext !== null
 
   return (
     <div className="py-1.5" data-testid={`credentials-item-${credential.id}`}>
       <div className="flex items-start gap-2">
-        {/* Label + login + url (flex-1, truncates) */}
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1 wrap-anywhere">
           <p
-            className="text-sm font-medium truncate"
-            title={credential.label}
+            className="text-[15px] font-medium leading-5"
             data-testid={`credentials-label-${credential.id}`}
           >
             {credential.label}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            {credential.login && (
-              <span className="truncate max-w-[160px] sm:max-w-[240px]" title={credential.login}>
-                {credential.login}
-              </span>
-            )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
+            {credential.login && <span className="min-w-0">{credential.login}</span>}
             {credential.url && (
               <a
                 href={credential.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="relative inline-flex max-w-[120px] items-center gap-1 transition-colors after:absolute after:-inset-y-3.5 after:inset-x-0 hover:text-foreground sm:max-w-[180px]"
+                className="relative inline-flex min-w-0 items-center gap-1 transition-colors after:absolute after:-inset-y-3.5 after:inset-x-0 hover:text-foreground"
               >
-                <span className="truncate">{stripProtocol(credential.url)}</span>
+                <span className="min-w-0">{stripProtocol(credential.url)}</span>
                 <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             )}
           </div>
-          {/* Static mask — NOT an input, never carries plaintext */}
-          {!revealed && (
-            <p className="text-sm text-muted-foreground tracking-widest font-mono mt-0.5">
-              ••••••••
-            </p>
-          )}
         </div>
-
-        {/* Actions */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          <IconButton
-            ref={revealBtnRef}
-            testId={`credentials-reveal-btn-${credential.id}`}
-            label={revealed ? t`Сховати пароль` : t`Показати пароль`}
-            ariaPressed={revealed}
-            disabled={revealDisabled}
-            title={cooldownSeconds > 0 ? t`Доступно через ${cooldownSeconds}с` : undefined}
-            onClick={() => void handleToggleReveal()}
-          >
-            {reveal.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : revealed ? (
-              <EyeOff className="h-4 w-4" />
-            ) : (
-              <Eye className="h-4 w-4" />
-            )}
-          </IconButton>
-
-          {revealed && (
+        {canEdit && (
+          <div className="flex shrink-0 items-center gap-0.5">
             <IconButton
-              testId={`credentials-copy-btn-${credential.id}`}
-              label={copied ? t`Скопійовано` : t`Копіювати пароль`}
-              onClick={() => void handleCopy()}
+              testId={`credentials-edit-btn-${credential.id}`}
+              label={t`Редагувати`}
+              onClick={() => onEdit(credential)}
             >
-              {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+              <Pencil className="h-4 w-4" />
             </IconButton>
-          )}
-
-          {canEdit && (
-            <>
-              <IconButton
-                testId={`credentials-edit-btn-${credential.id}`}
-                label={t`Редагувати`}
-                onClick={() => onEdit(credential)}
-              >
-                <Pencil className="h-4 w-4" />
-              </IconButton>
-              <IconButton
-                testId={`credentials-delete-btn-${credential.id}`}
-                label={t`Видалити`}
-                onClick={() => setConfirmOpen(true)}
-              >
-                <Trash2 className="h-4 w-4" />
-              </IconButton>
-            </>
-          )}
-        </div>
+            <IconButton
+              testId={`credentials-delete-btn-${credential.id}`}
+              label={t`Видалити`}
+              onClick={() => setConfirmOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </IconButton>
+          </div>
+        )}
       </div>
 
-      {/* Reveal block — concentric "safe" box with countdown bar */}
-      <AnimatePresence>
-        {revealed && (
-          <m.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0, transition: { duration: 0.15 } }}
-            transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
-            className="overflow-hidden"
-          >
-            <div className="mt-2 bg-muted/40 rounded-[calc(var(--radius)-4px)] px-3 py-2">
+      {/* One line of a fixed height for the mask, the password and the wait: the row never jumps. */}
+      <div className="flex items-center gap-0.5">
+        <div className="relative flex h-11 min-w-0 flex-1 items-center overflow-hidden lg:pointer-fine:h-7">
+          {revealed ? (
+            <>
               <span
-                className="font-mono text-sm font-medium tabular-nums tracking-[0.12em] text-foreground select-text break-all"
+                className="select-text overflow-x-auto whitespace-nowrap font-mono text-sm font-medium tabular-nums tracking-[0.12em]"
                 data-testid={`credentials-password-display-${credential.id}`}
               >
                 {plaintext}
               </span>
-              <div className="mt-1.5 h-0.5 w-full bg-primary/30 rounded-full overflow-hidden">
-                <div
-                  className="credentials-timer-bar h-full bg-primary/60"
-                  data-testid={`credentials-timer-bar-${credential.id}`}
-                  onAnimationEnd={handleAutoHide}
-                />
-              </div>
-            </div>
-          </m.div>
+              <span
+                className="credentials-timer-bar absolute inset-x-0 bottom-0 h-0.5 bg-primary/60"
+                data-testid={`credentials-timer-bar-${credential.id}`}
+                onAnimationEnd={handleAutoHide}
+              />
+            </>
+          ) : cooldownSeconds > 0 ? (
+            <span className="text-[13px] tabular-nums text-muted-foreground">
+              {t`Доступно через ${cooldownSeconds}с`}
+            </span>
+          ) : (
+            // Static mask: never carries the password, not even its length.
+            <span aria-hidden className="font-mono text-sm tracking-widest text-muted-foreground">
+              ••••••••
+            </span>
+          )}
+        </div>
+        {revealed && (
+          <IconButton
+            testId={`credentials-copy-btn-${credential.id}`}
+            label={copied ? t`Скопійовано` : t`Копіювати пароль`}
+            onClick={() => void handleCopy()}
+          >
+            {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+          </IconButton>
         )}
-      </AnimatePresence>
+        <IconButton
+          testId={`credentials-reveal-btn-${credential.id}`}
+          label={revealed ? t`Сховати пароль` : t`Показати пароль`}
+          ariaPressed={revealed}
+          disabled={revealDisabled}
+          onClick={() => void handleToggleReveal()}
+        >
+          {reveal.isPending ? (
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+          ) : revealed ? (
+            <EyeOff className="h-4 w-4" />
+          ) : (
+            <Eye className="h-4 w-4" />
+          )}
+        </IconButton>
+      </div>
 
       {/* Inline error (403 / 429 / network) */}
       {error && (
@@ -463,41 +419,17 @@ function CredentialRow({
         </p>
       )}
 
-      {/* aria-live status for clipboard (SC 4.1.3) */}
-      <div
-        aria-live="polite"
-        aria-atomic="true"
-        className="sr-only"
-        data-testid="credentials-clipboard-status"
-      >
-        {clipboardStatus}
-      </div>
-
-      {/* Delete confirm */}
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent data-testid="credentials-delete-confirm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t`Видалити акаунт?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t`Запис «${credential.label}» буде видалено безповоротно.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t`Скасувати`}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault()
-                void handleDelete()
-              }}
-              disabled={del.isPending}
-              className="bg-destructive text-white hover:bg-destructive/90"
-            >
-              {del.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-              {t`Видалити`}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ProjectConfirm
+        open={confirmOpen}
+        title={t`Видалити акаунт?`}
+        description={t`Запис «${credential.label}» буде видалено безповоротно.`}
+        act={t`Видалити`}
+        destructive
+        pending={del.isPending}
+        testId="credentials-delete-confirm"
+        onBack={() => setConfirmOpen(false)}
+        onAct={() => del.mutate(credential.id, { onSuccess: () => setConfirmOpen(false) })}
+      />
     </div>
   )
 }
@@ -568,7 +500,7 @@ function CredentialDialog({
           onSubmit={(e) => {
             e.preventDefault()
             e.stopPropagation()
-            // Enter in a field gets here past the disabled button.
+            // Enter in a field gets here past the busy button.
             if (!pending) void form.handleSubmit()
           }}
           className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
@@ -625,14 +557,13 @@ function CredentialDialog({
                     onBlur={field.handleBlur}
                     onChange={(e) => field.handleChange(e.target.value)}
                     placeholder={isEdit ? t`Залиште порожнім, щоб не змінювати` : t`Пароль акаунта`}
-                    className="pr-9"
+                    className="pr-11"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
                     aria-label={showPassword ? t`Сховати пароль` : t`Показати пароль`}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                    tabIndex={-1}
+                    className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:size-9"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -682,10 +613,9 @@ function CredentialDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t`Скасувати`}
             </Button>
-            <Button type="submit" disabled={pending} data-testid="credentials-dialog-submit">
-              {pending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+            <PendingButton type="submit" pending={pending} data-testid="credentials-dialog-submit">
               {t`Зберегти`}
-            </Button>
+            </PendingButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -700,15 +630,12 @@ const IconButton = forwardRef<
   {
     testId: string
     label: string
-    // `| undefined` explicit so callers can pass conditional `title={... : undefined}`
-    // under exactOptionalPropertyTypes (project tsconfig gotcha).
     ariaPressed?: boolean | undefined
     disabled?: boolean | undefined
-    title?: string | undefined
     onClick: () => void
     children: React.ReactNode
   }
->(function IconButton({ testId, label, ariaPressed, disabled, title, onClick, children }, ref) {
+>(function IconButton({ testId, label, ariaPressed, disabled, onClick, children }, ref) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -722,7 +649,6 @@ const IconButton = forwardRef<
           aria-pressed={ariaPressed}
           // Not `disabled`: a browser drops the focus of a disabled button to <body>.
           aria-disabled={disabled || undefined}
-          title={title}
           data-testid={testId}
           onClick={disabled ? undefined : onClick}
         >
