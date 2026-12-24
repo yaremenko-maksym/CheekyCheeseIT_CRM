@@ -174,7 +174,8 @@ for (const bp of BREAKPOINTS) {
       await expect(detail).toBeVisible()
       await expect(detail.getByTestId('job-source-detail-error')).toHaveCount(0)
       await expect(detail.getByRole('heading', { level: 2, name: 'DOU_RSS' })).toBeVisible()
-      await expect(detail.getByTestId('back-button')).toBeVisible()
+      // On a phone the bar carries the way back.
+      await expect(page.getByTestId(bp.width < 640 ? 'topbar-back' : 'back-button')).toBeVisible()
       await expect(detail.getByTestId('job-source-event-row')).toHaveCount(2)
       await expect(detail.getByTestId('job-source-event-row').last()).toBeVisible()
       await expect(detail.getByTestId('job-source-run-row')).toHaveCount(1)

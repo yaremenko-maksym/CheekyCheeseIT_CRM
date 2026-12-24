@@ -15,7 +15,7 @@ import { jobSourceHealthQueryKey } from '@/hooks/use-job-source-admin'
 import { SourceEnableHint, SourceEnableSwitch, SourceResetFailures } from '../SourceAdminControls'
 
 vi.mock('@/lib/axios', () => ({ api: { patch: vi.fn(), post: vi.fn() } }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const ID = '11111111-1111-4111-8111-111111111111'
 // REMOTIVE_API's display name (`sourceLabel`) plus the row's short id: the accessible name of both
@@ -356,5 +356,76 @@ describe('SourceResetFailures', () => {
     expect(api.post).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  const openWithReason = async () => {
+    render(<SourceResetFailures source={row({ consecutiveFailures: 2 })} />)
+    await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+    await userEvent.type(screen.getByRole('textbox'), 'provider fixed its side')
+    return screen.getByRole('button', { name: 'Reset' })
+  }
+
+  it('sends one request for two submits and keeps the button, its label and the focus', async () => {
+    let settle!: (value: unknown) => void
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (settle = resolve)) as never)
+    const submit = await openWithReason()
+    expect(submit).not.toHaveAttribute('aria-disabled')
+    expect(submit).not.toHaveAttribute('aria-busy')
+    submit.focus()
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    expect(submit).toHaveTextContent('Reset')
+    expect(submit).toHaveFocus()
+    expect(screen.getByRole('textbox')).toHaveAttribute('readonly')
+    fireEvent.click(submit)
+    await act(async () => settle({ data: undefined }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([undefined, 503])(
+    'tells an answer that never came (%s) as unknown and keeps the question open',
+    async (status) => {
+      vi.mocked(api.post).mockRejectedValue({
+        isAxiosError: true,
+        ...(status ? { response: { status, data: {} } } : {}),
+      })
+      const submit = await openWithReason()
+      await userEvent.click(submit)
+      await waitFor(() =>
+        expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+          'It is not known whether the failures were reset. Check the state of the source',
+        ),
+      )
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('textbox')).toHaveValue('provider fixed its side')
+    },
+  )
+
+  it('sends no reset offline', async () => {
+    const submit = await openWithReason()
+    vi.stubGlobal('navigator', { ...navigator, onLine: false })
+    fireEvent.click(submit)
+    vi.unstubAllGlobals()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(OFFLINE))
+    expect(api.post).not.toHaveBeenCalled()
+  })
+})
+
+const OFFLINE = 'No connection, so nothing was sent. Try again when it is back'
+
+describe('SourceEnableSwitch offline', () => {
+  it('sends nothing and says so', async () => {
+    vi.clearAllMocks()
+    await loadCatalog('en')
+    render(<SourceEnableSwitch source={row({ enabled: true })} />)
+    vi.stubGlobal('navigator', { ...navigator, onLine: false })
+    fireEvent.click(screen.getByRole('switch'))
+    vi.unstubAllGlobals()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(OFFLINE)
+    expect(api.patch).not.toHaveBeenCalled()
   })
 })

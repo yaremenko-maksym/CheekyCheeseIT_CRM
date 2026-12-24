@@ -3,7 +3,14 @@
  * (ADR 2026-11-03 §H.8, task 5.4c-H4).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render as rtlRender, screen, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -56,8 +63,10 @@ const ROW = {
   profileSummary: null,
 }
 
-function render(ui: ReactElement) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function render(
+  ui: ReactElement,
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return rtlRender(ui, {
     wrapper: ({ children }) => (
       <I18nTestProvider>
@@ -85,6 +94,7 @@ describe('/admin/sources — loading', () => {
     apiGetMock.mockReturnValue(new Promise(() => {}))
     render(<SourcesHealthPage />)
     await expectRoutePendingPhases()
+    expect(screen.getAllByTestId('job-source-skeleton-row')).toHaveLength(4)
     expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
     expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
   })
@@ -234,5 +244,64 @@ describe('/admin/sources — an off BLOCKED row', () => {
     )
     // The short id that disambiguates the switch's name is shown in the row too.
     expect(within(row).getByRole('link')).toHaveTextContent('11111111')
+  })
+})
+
+describe('/admin/sources: the rows of the new layout', () => {
+  beforeEach(async () => {
+    apiGetMock.mockReset()
+    await loadCatalog('uk')
+  })
+  const list = (items: unknown[]) => ({ data: { items, sourcingNotice: null } })
+
+  it('lets a long type break after an underscore and joins the schedule without a dot', async () => {
+    const window = { timeZone: 'Europe/Kyiv', days: ['MON'], from: '09:00', to: '18:00' }
+    const profileSummary = {
+      intervalMinutes: 60,
+      offIntervalMinutes: null,
+      window,
+      fixedSlotTimes: null,
+      floorHours: 1,
+    }
+    apiGetMock.mockResolvedValue(list([{ ...ROW, profileSummary }]))
+    render(<SourcesHealthPage />)
+    const row = await screen.findByTestId('job-source-health-row')
+    expect(row.innerHTML).toContain('REMOTIVE_<wbr>API')
+    expect(row).toHaveTextContent('кожні 1 год: Пн 09:00–18:00')
+    expect(screen.getByTestId('job-source-admin-list')).not.toHaveTextContent(/[—·…]/)
+  })
+
+  it('says that there is no source yet only when the server said so', async () => {
+    apiGetMock.mockResolvedValue(list([]))
+    render(<SourcesHealthPage />)
+    expect(await screen.findByText('Джерел ще не налаштовано.')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+  })
+
+  it('loads the list again from the failure', async () => {
+    apiGetMock.mockRejectedValueOnce(new Error('boom'))
+    render(<SourcesHealthPage />)
+    const failure = await screen.findByTestId('job-source-admin-error')
+    expect(failure).toHaveTextContent('Не вдалося завантажити стан джерел')
+    apiGetMock.mockResolvedValue(list([ROW]))
+    fireEvent.click(within(failure).getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId('job-source-health-row')).toBeInTheDocument()
+    expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+  })
+
+  it('keeps the rows when a refresh fails, and says that they are old', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    apiGetMock.mockResolvedValue(list([ROW]))
+    render(<SourcesHealthPage />, qc)
+    await screen.findByTestId('job-source-health-row')
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
+    apiGetMock.mockRejectedValueOnce(new Error('boom'))
+    await act(() => qc.refetchQueries())
+    const notice = await screen.findByTestId('stale-notice')
+    expect(screen.getByTestId('job-source-health-row')).toBeInTheDocument()
+    expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(screen.queryByTestId('stale-notice')).toBeNull())
   })
 })

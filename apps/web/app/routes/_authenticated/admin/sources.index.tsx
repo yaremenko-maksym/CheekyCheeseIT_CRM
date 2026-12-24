@@ -1,7 +1,7 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useId } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Rss } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { JobSourceOperationalRowDto } from '@crm/shared'
 import { AiLimitsNotice } from '@/components/job-sourcing/AiLimitsNotice'
@@ -11,14 +11,15 @@ import {
   SourceResetFailures,
   sourceShortId,
 } from '@/components/job-sourcing/SourceAdminControls'
+import { SourceTypeName } from '@/components/job-sourcing/SourceTypeName'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useJobSourceHealth } from '@/hooks/use-job-source-admin'
 import {
   stateBadgeVariant,
   useSourceHealthLabels,
 } from '@/components/job-sourcing/use-source-health-labels'
+import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/')({
   component: SourcesHealthPage,
@@ -43,6 +44,11 @@ function useFreshness() {
   }
 }
 
+/** One set of tracks for the rows and their skeleton; on a phone the facts stand under each other. */
+const TRACKS =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+  'grid grid-cols-[minmax(0,1fr)_20px] items-start gap-x-3 gap-y-2 sm:grid-cols-[220px_176px_minmax(0,1fr)_20px]'
+
 function SourceRow({
   source,
   fresh,
@@ -58,64 +64,98 @@ function SourceRow({
   const hintId = useId()
 
   return (
-    <div
+    <li
       data-testid="job-source-health-row"
       data-source-type={source.type}
       data-state={source.state ?? 'NONE'}
-      className="flex flex-col gap-2 rounded-lg border border-border/60 px-4 py-3"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link
-          to="/admin/sources/$sourceId"
-          params={{ sourceId: source.id }}
-          className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md transition-colors hover:bg-muted/40"
-        >
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-sm text-foreground">{source.type}</span>
-              <span className="font-mono text-xs text-muted-foreground">
-                {sourceShortId(source.id)}
-              </span>
-              <Badge variant={stateBadgeVariant(source.state)}>{stateLabel(source.state)}</Badge>
-              {source.reasonCode && (
-                <span className="text-xs text-muted-foreground">
-                  {reasonLabel(source.reasonCode)}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-              <span>{profileSummaryText(source.profileSummary)}</span>
-              <span>
-                {lastAttempt ? (
-                  <Trans>Остання спроба: {lastAttempt}</Trans>
-                ) : (
-                  <Trans>Ще не запускалося</Trans>
-                )}
-              </span>
-              {lastSuccess && (
-                <span>
-                  <Trans>Остання успішна спроба: {lastSuccess}</Trans>
-                </span>
-              )}
-              {newest && (
-                <span>
-                  <Trans>Остання вакансія: {newest}</Trans>
-                </span>
-              )}
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </Link>
-        {/* The switch last, so it stays in one column on every row. */}
+      <Link
+        to="/admin/sources/$sourceId"
+        params={{ sourceId: source.id }}
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes neither
+        className={`${TRACKS} rounded-xl py-3 pr-3 pl-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`}
+      >
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-sm font-semibold">
+            <SourceTypeName type={source.type} />
+          </span>
+          <span className="font-mono text-[13px] leading-[18px] text-muted-foreground">
+            {sourceShortId(source.id)}
+          </span>
+        </span>
+        <span className="flex min-w-0 flex-col items-start gap-1 max-sm:col-start-1">
+          <Badge
+            variant={stateBadgeVariant(source.state)}
+            className="h-[22px] rounded-full px-2 font-medium"
+          >
+            {stateLabel(source.state)}
+          </Badge>
+          {source.reasonCode && (
+            <span className="text-[13px] leading-[18px] text-muted-foreground">
+              {reasonLabel(source.reasonCode)}
+            </span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-col gap-0.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums max-sm:col-start-1">
+          <span>{profileSummaryText(source.profileSummary)}</span>
+          <span>
+            {lastAttempt ? (
+              <Trans>Остання спроба: {lastAttempt}</Trans>
+            ) : (
+              <Trans>Ще не запускалося</Trans>
+            )}
+          </span>
+          {lastSuccess && (
+            <span>
+              <Trans>Остання успішна спроба: {lastSuccess}</Trans>
+            </span>
+          )}
+          {newest && (
+            <span>
+              <Trans>Остання вакансія: {newest}</Trans>
+            </span>
+          )}
+        </span>
+        <ChevronRight
+          aria-hidden
+          className="col-start-2 row-start-1 mt-0.5 h-[18px] w-[18px] text-muted-foreground sm:col-start-4"
+        />
+      </Link>
+      {/* Not in the link: a control inside a link is not reachable on its own. */}
+      <div className="flex flex-col gap-2 px-4 pb-3">
         <div
-          className="flex flex-wrap items-center gap-3 sm:shrink-0"
+          className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[220px_auto] sm:justify-start lg:pointer-fine:min-h-9"
           data-testid="job-source-row-controls"
         >
-          <SourceResetFailures source={source} />
           <SourceEnableSwitch source={source} hintId={hintId} />
+          <SourceResetFailures source={source} />
+        </div>
+        <SourceEnableHint source={source} id={hintId} />
+      </div>
+    </li>
+  )
+}
+
+function SkeletonRow() {
+  return (
+    <div aria-hidden data-testid="job-source-skeleton-row">
+      {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes none */}
+      <div className={`${TRACKS} py-3 pr-3 pl-4`}>
+        <div className="flex h-10 flex-col justify-around">
+          <Skeleton className="h-3.5 w-36" />
+          <Skeleton className="h-2.5 w-16" />
+        </div>
+        <Skeleton className="h-[22px] w-20 rounded-full max-sm:col-start-1" />
+        <div className="flex h-[78px] flex-col justify-around max-sm:col-start-1">
+          <Skeleton className="h-2.5 w-20" />
+          <Skeleton className="h-2.5 w-44 max-w-full" />
+          <Skeleton className="h-2.5 w-52 max-w-full" />
+          <Skeleton className="h-2.5 w-40 max-w-full" />
         </div>
       </div>
-      <SourceEnableHint source={source} id={hintId} />
+      <div className="flex h-14 items-center px-4 pb-3 lg:pointer-fine:h-12">
+        <Skeleton className="h-5 w-9 rounded-full" />
+      </div>
     </div>
   )
 }
@@ -127,7 +167,7 @@ function SourcesHealthPage() {
   const { pending, showSkeleton } = useRoutePending(isLoading)
 
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-4" data-testid="job-source-admin-list">
+    <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-admin-list">
       <p className="text-sm text-muted-foreground">
         <Trans>
           Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою
@@ -137,40 +177,37 @@ function SourcesHealthPage() {
 
       <AiLimitsNotice notice={data?.sourcingNotice} testId="job-source-admin-ai-limits" />
 
-      {showSkeleton && (
-        <div className="space-y-2">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-16 w-full" />
-          ))}
-        </div>
-      )}
+      {isError && data ? <StaleNotice onRetry={() => void refetch()} /> : null}
 
-      {isError && !pending && (
-        <div
-          role="alert"
-          className="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 px-4 py-3 text-sm text-destructive"
-          data-testid="job-source-admin-error"
-        >
-          <span>
-            <Trans>Не вдалося завантажити стан джерел.</Trans>
-          </span>
-          <Button size="sm" variant="outline" onClick={() => void refetch()}>
-            <Trans>Повторити</Trans>
-          </Button>
+      {pending ? (
+        showSkeleton ? (
+          <div className="divide-y divide-border rounded-xl border border-border bg-card">
+            {[0, 1, 2, 3].map((i) => (
+              <SkeletonRow key={i} />
+            ))}
+          </div>
+        ) : null
+      ) : !data ? (
+        <div data-testid="job-source-admin-error">
+          <LoadFailed
+            title={<Trans>Не вдалося завантажити стан джерел.</Trans>}
+            retry={<Trans>Повторити</Trans>}
+            onRetry={() => void refetch()}
+          />
         </div>
-      )}
-
-      {!pending && !isError && (
-        <div className="flex flex-col gap-2">
-          {data?.items.map((source) => (
+      ) : data.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 py-12 text-center">
+          <Rss aria-hidden className="h-6 w-6 text-muted-foreground" />
+          <p className="font-semibold">
+            <Trans>Джерел ще не налаштовано.</Trans>
+          </p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {data.items.map((source) => (
             <SourceRow key={source.id} source={source} fresh={fresh} />
           ))}
-          {(data?.items.length ?? 0) === 0 && (
-            <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              <Trans>Джерел ще не налаштовано.</Trans>
-            </p>
-          )}
-        </div>
+        </ul>
       )}
     </div>
   )

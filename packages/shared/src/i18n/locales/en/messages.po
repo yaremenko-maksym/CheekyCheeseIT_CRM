@@ -184,6 +184,10 @@ msgstr "Add variable"
 msgid "Виберіть співробітника"
 msgstr "Select an employee"
 
+#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+msgid "Невідомо, чи помилки скинуто. Перевірте стан джерела"
+msgstr "It is not known whether the failures were reset. Check the state of the source"
+
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Доступ лише для адміністратора"
 msgstr "Admin access only"
@@ -212,6 +216,10 @@ msgstr "(team share)"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "{0, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}"
 msgstr "{0, plural, one {recipient} other {recipients}}"
+
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Нотатку не можна редагувати: вона залишається в історії джерела. Зафіксуйте оголошення провайдера або рішення."
+msgstr "A note can't be edited: it stays in the source's history. Record a provider announcement or a decision."
 
 #: apps/web/app/lib/nav-model.ts
 msgid "Робота"
@@ -728,6 +736,7 @@ msgstr "Runs"
 
 #: apps/web/app/components/onboarding/use-step-write.ts
 #: apps/web/app/hooks/use-documents.ts
+#: apps/web/app/hooks/use-offline-refusal.ts
 #: apps/web/app/routes/_authenticated/admin/components/publish/use-versioned-publish.ts
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
@@ -2289,10 +2298,6 @@ msgstr "Employee"
 msgid "В активних стадіях"
 msgstr "In active stages"
 
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-msgid "Періодичність:"
-msgstr "Cadence:"
-
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "{n, plural, one {# сеньйор} few {# сеньйори} many {# сеньйорів} other {# сеньйора}}"
 msgstr "{n, plural, one {# senior} other {# seniors}}"
@@ -2463,6 +2468,10 @@ msgstr "Loading the image"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Локація (необов’язково)"
 msgstr "Location (optional)"
+
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Зберігаємо"
+msgstr "Saving"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -5019,6 +5028,7 @@ msgstr "Try again. If it happens again, change the template or contact an admin.
 #: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Джерела вакансій"
 msgstr "Vacancy sources"
 
@@ -5380,10 +5390,6 @@ msgstr "dates in the wrong format"
 msgid "Завантажити, щоб заповнити"
 msgstr "Upload to prefill"
 
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-msgid "Остання вакансія:"
-msgstr "Newest vacancy:"
-
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "У черзі…"
 msgstr "Queued…"
@@ -5500,6 +5506,7 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
@@ -6044,10 +6051,6 @@ msgstr "Could not load the preview PDF"
 msgid "Ставка"
 msgstr "Rate"
 
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-msgid "Нотатку не можна редагувати — вона залишається в історії джерела. Зафіксуйте оголошення провайдера або рішення."
-msgstr "A note can't be edited — it stays in the source's history. Record a provider announcement or a decision."
-
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "особистий відсоток сеньйора за замовчуванням"
 msgstr "the senior's own default percentage"
@@ -6544,6 +6547,10 @@ msgstr "{0, plural, one {# HR on the team stays an active member and keeps getti
 #: apps/web/app/routes/_authenticated/admin/components/publish/PreviewDialog.tsx
 msgid "Оновити"
 msgstr "Refresh"
+
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Нотатка"
+msgstr "Note"
 
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Умови використання не знайдено"
@@ -7414,6 +7421,10 @@ msgstr "User filter"
 msgid "Авто (100 − sharePercent)"
 msgstr "Auto (100 − sharePercent)"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Невідомо, чи нотатку додано. Перевірте історію подій, перш ніж надсилати ще раз"
+msgstr "It is not known whether the note was added. Check the event history before you send it again"
+
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 msgid "Не заповнено — контракт із цією змінною не можна буде позначити готовим"
 msgstr "Not filled in. A contract that uses this variable cannot be marked ready"
@@ -7614,6 +7625,10 @@ msgstr "Add personal email"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Нарахування"
 msgstr "Accrual"
+
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Періодичність"
+msgstr "Cadence"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Вакансію не вдалося перевірити"
@@ -7910,6 +7925,7 @@ msgstr "Share proposal approved"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Причина"
 msgstr "Reason"
 
@@ -9768,10 +9784,6 @@ msgstr "Actions"
 msgid "Не вдалося змінити стан підключення"
 msgstr "Couldn't change the connection status"
 
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-msgid "Остання спроба:"
-msgstr "Last attempt:"
-
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 msgid "Призначаємо…"
 msgstr "Assigning…"
@@ -9792,10 +9804,6 @@ msgstr "Start month, job {position}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Додаткова інформація…"
 msgstr "Additional information…"
-
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-msgid "Остання успішна спроба:"
-msgstr "Last successful attempt:"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Перейменувати підключення"
@@ -10325,7 +10333,12 @@ msgstr "Board removed"
 msgid "Надіслано"
 msgstr "Submitted"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Остання успішна спроба"
+msgstr "Last successful attempt"
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Остання спроба"
 msgstr "Last attempt"
 
@@ -13432,6 +13445,7 @@ msgid "Банк"
 msgstr "Bank"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Немає даних"
 msgstr "No data"
 
@@ -13455,6 +13469,7 @@ msgstr "Custom"
 msgid "Почніть вводити «До CRM» в адресному рядку й виберіть закладку серед підказок. CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
 msgstr "Start typing “To CRM” in the address bar and pick the bookmark from the suggestions. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Ще не запускалося"
 msgstr "Not run yet"
@@ -15006,6 +15021,10 @@ msgstr "Lead"
 msgid "Статус на джерелі"
 msgstr "Status on source"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Остання вакансія"
+msgstr "Newest vacancy"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріпіть чек або вкажіть посилання на підтвердження"
 msgstr "Attach a receipt or provide a confirmation link"
@@ -15069,6 +15088,11 @@ msgstr "Avatar"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Signing secret"
 msgstr "Signing secret"
+
+#. placeholder {0}: event.actorName
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Нотатка: {0}"
+msgstr "Note: {0}"
 
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Відкрити оригінал"
@@ -15468,11 +15492,6 @@ msgstr "Enter at least 3 characters of the reason"
 msgid "Перейменувати"
 msgstr "Rename"
 
-#. placeholder {0}: event.actorName ?? '—'
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
-msgid "Нотатка — {0}"
-msgstr "Note — {0}"
-
 #: apps/web/app/routes/login.tsx
 msgid "Термін дії запрошення закінчився. Попросіть адміністратора надіслати його ще раз."
 msgstr "The invitation has expired. Ask an admin to send it again."
@@ -15629,7 +15648,6 @@ msgstr "Parties"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx

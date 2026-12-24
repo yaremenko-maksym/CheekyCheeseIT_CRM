@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useQueryClient } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { JOB_SOURCE_RESET_REASON_MAX, type JobSourceOperationalRowDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
@@ -18,7 +19,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { jobSourceHealthQueryKey, useResetJobSourceFailures } from '@/hooks/use-job-source-admin'
 import { useSetJobSourceEnabled } from '@/hooks/use-job-sourcing'
-import { getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { sourceLabel } from '@/components/job-queue/JobQueueRow'
 import { readinessPhrases } from './readiness-reason'
 
@@ -51,16 +54,14 @@ export function SourceEnableSwitch({
   source: JobSourceOperationalRowDto
   hintId?: string
 }) {
-  // `mutate` twice in one tick would send two requests before `isPending` re-renders the switch.
-  const inFlight = useRef(false)
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const mutation = useSetJobSourceEnabled()
+  const mutation = useOneAtATime(useSetJobSourceEnabled())
+  const refusedOffline = useOfflineRefusal()
   const blocked = cannotEnable(source)
 
   const onCheckedChange = (enabled: boolean) => {
-    if (blocked || inFlight.current) return
-    inFlight.current = true
+    if (blocked || mutation.isPending || refusedOffline()) return
     mutation.mutate(
       { id: source.id, enabled },
       {
@@ -70,9 +71,6 @@ export function SourceEnableSwitch({
           // shows the server's readiness without a reload. Here, not in the shared hook, whose
           // other caller (`SourceSwitchCard`) deliberately refetches nothing on a refusal.
           void queryClient.invalidateQueries({ queryKey: jobSourceHealthQueryKey })
-        },
-        onSettled: () => {
-          inFlight.current = false
         },
       },
     )
@@ -142,23 +140,27 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const reasonId = useId()
-  const mutation = useResetJobSourceFailures(source.id)
+  const mutation = useOneAtATime(useResetJobSourceFailures(source.id))
+  const refusedOffline = useOfflineRefusal()
 
   if (source.consecutiveFailures === 0 && source.cooldownUntil === null) return null
 
   const trimmed = reason.trim()
-  const canSubmit = trimmed.length > 0 && !mutation.isPending
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!canSubmit) return
+    if (!trimmed || mutation.isPending || refusedOffline()) return
     mutation.mutate(trimmed, {
       onSuccess: () => {
         toast.success(t`Помилки скинуто`)
         setReason('')
         setOpen(false)
       },
-      onError: (error) => toast.error(getUserFacingErrorMessage(error)),
+      onError: (error) => {
+        if (hasNoAnswer(error))
+          toast.warning(t`Невідомо, чи помилки скинуто. Перевірте стан джерела`)
+        else toast.error(getUserFacingErrorMessage(error))
+      },
     })
   }
 
@@ -200,6 +202,7 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
               onChange={(event) => setReason(event.target.value)}
               maxLength={JOB_SOURCE_RESET_REASON_MAX}
               required
+              readOnly={mutation.isPending}
               rows={3}
               data-testid="job-source-reset-reason"
             />
@@ -207,10 +210,19 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
           <DialogFooter>
             <Button
               type="submit"
-              disabled={!canSubmit}
-              className="min-h-11 sm:min-h-9"
+              disabled={!trimmed}
+              // Not `disabled` while it runs: the focus stays on it.
+              aria-disabled={mutation.isPending || undefined}
+              aria-busy={mutation.isPending || undefined}
+              className="relative h-11 min-w-32 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9"
               data-testid="job-source-reset-submit"
             >
+              {mutation.isPending ? (
+                <Loader2
+                  aria-hidden
+                  className="absolute left-3 h-4 w-4 animate-spin motion-reduce:animate-none"
+                />
+              ) : null}
               <Trans>Скинути</Trans>
             </Button>
           </DialogFooter>
