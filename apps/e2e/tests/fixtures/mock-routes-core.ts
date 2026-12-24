@@ -247,7 +247,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
 
   // Teams. PATCH /teams/:id and rotate-senior answer `teamWriteResponseSchema` (audit §K): the
   // team row without `members`, plus `managerId`; only the schema's keys of a PATCH body come back.
-  const teamWrite = (team: (typeof ALL_TEAMS)[number], patch: object = {}) =>
+  const teamWrite = (team: (typeof ALL_TEAMS)[number] | undefined, patch: object = {}) =>
     Object.fromEntries(
       Object.entries({ ...team, managerId: null, ...patch }).filter(
         ([k]) => k in teamWriteResponseSchema.shape,
