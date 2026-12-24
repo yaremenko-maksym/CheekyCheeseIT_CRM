@@ -200,7 +200,10 @@ export function OnboardingFrame({
           {phone ? <div className="flex px-4 pt-2">{email}</div> : null}
         </header>
       )}
-      <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+      {/* The layout (`route.tsx`) puts the focus here when a step ends. */}
+      <main tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+        {children}
+      </main>
     </div>
   )
 }

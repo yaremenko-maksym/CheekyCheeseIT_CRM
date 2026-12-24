@@ -1,7 +1,7 @@
 import { Fragment, type ReactElement } from 'react'
 import { expect } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
 import { installMatchMedia } from '@/components/shell/__tests__/shell-test-utils'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -28,7 +28,9 @@ export function renderStep(step: (user: SessionUser) => ReactElement, user = per
     <I18nTestProvider>
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <Session />
+          <main tabIndex={-1}>
+            <Session />
+          </main>
         </TooltipProvider>
       </QueryClientProvider>
     </I18nTestProvider>,
@@ -53,6 +55,14 @@ export function otherReads(client: QueryClient) {
   })
 }
 export const UNTOUCHED = { refreshed: false, stopped: false }
+
+/** The wizard around the step: it reads the status again after a step that is done. */
+export const watchStatus = (client: QueryClient) =>
+  new QueryObserver(client, {
+    queryKey: ['onboarding-status'],
+    queryFn: async () => (await api.get('/onboarding/status')).data as unknown,
+    staleTime: Infinity,
+  }).subscribe(() => {})
 
 /** Opens the contract, sees it load, and closes it again: that opens the consent. */
 export async function readContract() {

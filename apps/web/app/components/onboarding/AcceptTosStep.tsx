@@ -59,6 +59,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
       await api.post('/tos/accept', { userId })
     },
     onDone: () => toast.success(t`Умови використання прийнято`),
+    onAskedAgain: () => void client.invalidateQueries({ queryKey: TOS_CURRENT }),
   })
 
   const changed = !write.unknown && tos != null && tickedId !== null && tickedId !== tos.id

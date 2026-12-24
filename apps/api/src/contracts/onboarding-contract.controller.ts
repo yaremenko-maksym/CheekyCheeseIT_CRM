@@ -70,7 +70,7 @@ export class OnboardingContractController {
     @Query() query: unknown,
   ): Promise<void> {
     const { userId: openedByUserId } = contractPreviewQuerySchema.parse(query)
-    if (openedByUserId && openedByUserId.toLowerCase() !== user.id) {
+    if (openedByUserId.toLowerCase() !== user.id) {
       throw apiError('CONTRACT_SIGN_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
     }
     const contract = await this.service.getReadyForSigning(user.id)

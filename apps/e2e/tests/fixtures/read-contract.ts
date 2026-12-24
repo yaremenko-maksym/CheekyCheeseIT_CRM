@@ -1,9 +1,17 @@
 import { expect, type Page, type Route } from '@playwright/test'
-import { CONTRACT_TEXT_HASH_HEADER } from '../../../../packages/shared/src/schemas/contracts'
+import {
+  CONTRACT_TEXT_HASH_HEADER,
+  contractPreviewQuerySchema,
+} from '../../../../packages/shared/src/schemas/contracts'
 
-/** Answers `GET /onboarding/contract/pdf`: without the hash of its text nothing can be signed. */
-export const contractPdf = (route: Route, textHash = 'hash-1') =>
-  route.fulfill({
+/**
+ * Answers `GET /onboarding/contract/pdf`: without the hash of its text nothing can be signed. As the
+ * API does, it answers 400 to a request that does not name the account.
+ */
+export const contractPdf = (route: Route, textHash = 'hash-1') => {
+  const query = Object.fromEntries(new URL(route.request().url()).searchParams)
+  if (!contractPreviewQuerySchema.safeParse(query).success) return route.fulfill({ status: 400 })
+  return route.fulfill({
     status: 200,
     contentType: 'application/pdf',
     headers: {
@@ -12,6 +20,7 @@ export const contractPdf = (route: Route, textHash = 'hash-1') =>
     },
     body: Buffer.from('%PDF-1.4 mock'),
   })
+}
 
 /**
  * The consent on the contract step opens once the contract has been opened. The download stands for

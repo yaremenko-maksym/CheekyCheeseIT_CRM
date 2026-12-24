@@ -1,6 +1,6 @@
 /** The parts every step is built from: where the focus goes, and what a state looks like. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { FileText } from 'lucide-react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { Consent, Step, StepAlert, StepNotice } from '../step-parts'
@@ -11,14 +11,36 @@ const icon = (testId: string) => screen.getByTestId(testId).querySelector('svg')
 beforeEach(() => loadCatalog('uk'))
 afterEach(() => vi.restoreAllMocks())
 
-describe('the title of a step', () => {
-  it('takes the focus without a jump of the page, and is not a stop of the Tab key', () => {
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
-    render(<Step title="Крок">{null}</Step>)
-    const title = screen.getByRole('heading', { name: 'Крок' })
-    expect(title).toHaveFocus()
-    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
-    expect(title).toHaveAttribute('tabindex', '-1')
+describe('the focus of a step', () => {
+  const page = (step: string) => (
+    <>
+      <input aria-label="elsewhere" />
+      <main tabIndex={-1}>
+        <Step key={step} title={step}>
+          <button>{step}</button>
+        </Step>
+      </main>
+    </>
+  )
+
+  it('is left where it is by a step that opens', () => {
+    render(page('one'))
+    expect(document.body).toHaveFocus()
+  })
+
+  it('goes to the card when the step takes its focused button away', async () => {
+    const { rerender } = render(page('one'))
+    screen.getByRole('button', { name: 'one' }).focus()
+    rerender(page('two'))
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+  })
+
+  it('stays with a control outside of the step that goes away', async () => {
+    const { rerender } = render(page('one'))
+    screen.getByLabelText('elsewhere').focus()
+    rerender(page('two'))
+    await new Promise((done) => setTimeout(done, 5))
+    expect(screen.getByLabelText('elsewhere')).toHaveFocus()
   })
 })
 
