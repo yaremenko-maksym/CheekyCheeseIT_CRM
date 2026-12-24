@@ -72,16 +72,12 @@ describe('canRotateSeniorOn (#1615 group 4)', () => {
     )
   })
 
-  it('ADMIN and an HR member keep the action; an HR outsider and other roles do not', () => {
+  // Role matrix aligned with the owner decision of 2026-12-23: only ADMIN and MANAGER rotate.
+  it('ADMIN keeps the action; an HR (member of the team or not) and other roles do not', () => {
     expect(canRotateSeniorOn({ id: 'adm-1', role: 'ADMIN' }, live)).toBe(true)
-    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, live)).toBe(true)
+    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, live)).toBe(false)
     expect(canRotateSeniorOn({ id: 'hr-2', role: 'HR' }, live)).toBe(false)
     expect(canRotateSeniorOn({ id: 'hr-1', role: 'SENIOR' }, live)).toBe(false)
-  })
-
-  it('an HR member of a two-member team keeps the action (any member matches, not every one)', () => {
-    const twoMembers = { ...live, members: [{ userId: 'drop-1' }, { userId: 'hr-1' }] }
-    expect(canRotateSeniorOn({ id: 'hr-1', role: 'HR' }, twoMembers)).toBe(true)
   })
 
   it('no viewer or no team means no action', () => {

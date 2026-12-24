@@ -51,8 +51,8 @@ function TeamDetailPage() {
   // ut-39b: explicit Archive button triggers ArchiveConfirmDialog (same flow
   // the AdminActionsMenu dropdown used to provide).
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
-  // Drop role - phase 1 (AC5): rotate-senior dialog state. ADMIN / HR of
-  // the team can swap the active senior of a drop-team.
+  // Drop role - phase 1 (AC5): rotate-senior dialog state. ADMIN or the
+  // team's MANAGER can swap the active senior of a drop-team (owner decision 2026-12-23).
   const [rotateSeniorOpen, setRotateSeniorOpen] = useState(false)
   const [newSeniorId, setNewSeniorId] = useState<string>('')
 
