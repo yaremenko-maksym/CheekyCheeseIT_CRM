@@ -89,7 +89,7 @@ describe.skipIf(!hasDatabaseUrl())(
     const byEmail = async (local: string) =>
       (
         await q(
-          `SELECT id, role::text AS role, created_by_id, payment_method, wallet_usdt_erc20, bank_uah_iban
+          `SELECT id, role::text AS role, created_by_id, payment_method, wallet_usdt_erc20, bank_uah_iban, locale
            FROM users WHERE email = $1`,
           [`${local}${DOMAIN}`],
         )
@@ -245,6 +245,7 @@ describe.skipIf(!hasDatabaseUrl())(
           payment_method: null,
           wallet_usdt_erc20: null,
           bank_uah_iban: null,
+          locale: 'uk',
         })
         // Review round 1 (SR-H-1): the answer is his profile-view projection, never the raw row.
         const created = res.body as { teamId: string; user: Record<string, unknown> }
@@ -308,6 +309,26 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await byEmail('drop-no-legal')).toBeUndefined()
       })
 
+      // MANAGER first: the ADMIN's drop team has no manager, after it HR_A is no longer only his.
+      it.each(['MANAGER', 'ADMIN'] as const)(
+        '%s: the chosen interface language is stored',
+        async (role) => {
+          const local = `locale-${role.toLowerCase()}`
+          const res = await app.call(
+            role === 'ADMIN' ? app.admin : mgrA,
+            'POST',
+            '/api/users/drops',
+            dropBody(local, {
+              paymentMethod: 'USDT_ERC20',
+              walletUsdtErc20: `0x${'b'.repeat(40)}`,
+              locale: 'en',
+            }),
+          )
+          expect(res.status, JSON.stringify(res.body)).toBe(201)
+          expect(await byEmail(local)).toMatchObject({ locale: 'en' })
+        },
+      )
+
       it('ADMIN still stores the requisites and leaves the team unassigned', async () => {
         const res = await app.call(
           app.admin,
@@ -323,6 +344,7 @@ describe.skipIf(!hasDatabaseUrl())(
           payment_method: 'USDT_ERC20',
           wallet_usdt_erc20: `0x${'b'.repeat(40)}`,
           created_by_id: null,
+          locale: 'uk',
         })
         const teamId = (res.body as { teamId: string }).teamId
         const team = (await q(`SELECT manager_id FROM teams WHERE id = $1`, [teamId])).rows[0]

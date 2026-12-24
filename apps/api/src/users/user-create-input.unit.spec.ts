@@ -263,6 +263,7 @@ describe('create a drop: what reaches the service', () => {
     dropSharePercent: 0,
     paymentMethod: 'BANK_UAH_FOP',
     hrIds: [HR_ID],
+    locale: 'en',
   }
 
   it('ADMIN: every field, and null for what is missing', async () => {
@@ -280,7 +281,11 @@ describe('create a drop: what reaches the service', () => {
 
   it('MANAGER: no payout requisites, whatever he sends', async () => {
     const allowed = { ...NAMES, ...PROFILE, ...LEGAL, ...ADDRESS, hrIds: [HR_ID] }
-    expect(await run('MANAGER').drop(FULL_DROP)).toStrictEqual({ ...allowed, dropSharePercent: 0 })
+    expect(await run('MANAGER').drop(FULL_DROP)).toStrictEqual({
+      ...allowed,
+      dropSharePercent: 0,
+      locale: 'en',
+    })
     expect(await run('MANAGER').drop({ ...NAMES, ...LEGAL, hrIds: [HR_ID] })).toStrictEqual({
       ...NAMES,
       ...NO_PROFILE,
