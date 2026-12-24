@@ -1,4 +1,6 @@
 import { ConflictException } from '@nestjs/common'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import { TosService } from './tos.service'
 import type { DatabaseService } from '../database/database.service'
@@ -401,6 +403,10 @@ describe('TosService', () => {
     })
 
     describe('the version that was on the screen', () => {
+      const rendered = (where: SQL) => {
+        const { sql, params } = new PgDialect().sqlToQuery(where)
+        return { sql, params }
+      }
       /** `shown`: what the locked read of that version finds while it is active. */
       const setup = (shown: object[], rows: object[]) => {
         const mockDb = makeDb({ existingAcceptance: makeAcceptance({ id: 'accepted-before' }) })
@@ -408,7 +414,8 @@ describe('TosService', () => {
         const values = vi.fn(() => ({
           onConflictDoNothing: () => ({ returning: () => Promise.resolve(rows) }),
         }))
-        const select = vi.fn(() => ({ from: () => ({ where: () => ({ for: lock }) }) }))
+        const where = vi.fn((_: SQL) => ({ for: lock }))
+        const select = vi.fn(() => ({ from: () => ({ where }) }))
         const tx = {
           select,
           insert: () => ({ values }),
@@ -422,23 +429,29 @@ describe('TosService', () => {
           openedByUserId: 'senior-1',
           tosVersionId: 'tos-shown',
         })
-        return { mockDb, select, lock, values, running }
+        return { mockDb, select, where, lock, values, running }
       }
 
       it('is the one that is recorded, under a lock that a publication waits for', async () => {
         const row = makeAcceptance({ id: 'new-acceptance' })
-        const { mockDb, select, lock, values, running } = setup([{ id: 'tos-shown' }], [row])
+        const { mockDb, select, where, lock, values, running } = setup([{ id: 'tos-shown' }], [row])
         expect(await running).toEqual(row)
         // Not the whole row: the text of the terms can be 100 kB.
         expect(select).toHaveBeenCalledExactlyOnceWith({ id: tosVersions.id })
+        expect(rendered(where.mock.calls[0]![0])).toEqual({
+          sql: '("tos_versions"."id" = $1 and "tos_versions"."is_active" = $2)',
+          params: ['tos-shown', true],
+        })
         expect(lock).toHaveBeenCalledExactlyOnceWith('share')
         expect(values).toHaveBeenCalledWith(expect.objectContaining({ tosVersionId: 'tos-shown' }))
         expect(mockDb.db.insert).not.toHaveBeenCalled()
       })
 
-      it('accepted before: the same row is returned', async () => {
-        const { running } = setup([{ id: 'tos-shown' }], [])
+      it('accepted before: the row of that version is returned', async () => {
+        const { mockDb, running } = setup([{ id: 'tos-shown' }], [])
         expect(await running).toMatchObject({ id: 'accepted-before' })
+        const [query] = mockDb.db.query.tosAcceptances.findFirst.mock.calls[0]!
+        expect(rendered(query.where).params).toEqual(['senior-1', 'tos-shown'])
       })
 
       it('no longer active: 409 TOS_VERSION_CHANGED, nothing written', async () => {
