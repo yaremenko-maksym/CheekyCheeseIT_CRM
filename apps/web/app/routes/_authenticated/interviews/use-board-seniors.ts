@@ -39,6 +39,17 @@ export function useBoardSeniors(enabled: boolean, staleTime = 5 * 60_000) {
 }
 
 /**
+ * A write on one card changes two boards, its senior's and «усі», each with its own cache entry. The open
+ * one is refetched, the others go stale. The selector's list shares the prefix and is left alone.
+ */
+export function invalidateBoards(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: ['interviews'],
+    predicate: ({ queryKey }) => queryKey[1] !== BOARD_SENIORS_QUERY_KEY[1],
+  })
+}
+
+/**
  * S4 (PR #1593): a MANAGER's write refused with `MANAGER_USER_NOT_EXCLUSIVE` means the senior was
  * shared since the selector loaded, so its cached `canWrite` is stale: refetch the selector.
  */
