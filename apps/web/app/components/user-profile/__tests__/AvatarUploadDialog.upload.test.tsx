@@ -14,7 +14,8 @@ import { i18n } from '@/lib/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
 
-const crop = vi.hoisted(() => ({ run: vi.fn() }))
+const { crop, sameUser } = vi.hoisted(() => ({ crop: { run: vi.fn() }, sameUser: vi.fn() }))
+vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameUser }))
 vi.mock('@/lib/axios', () => ({ api: { post: vi.fn(), patch: vi.fn(), get: vi.fn() } }))
 vi.mock('../cropImage', () => ({ getCroppedDataUrl: crop.run }))
 // happy-dom never loads the image, so the real cropper never reports an area.
@@ -100,6 +101,7 @@ beforeEach(async () => {
   crop.run.mockReset().mockResolvedValue('data:image/jpeg;base64,AAAA')
   post.mockReset().mockResolvedValue({ data: { id: 'doc-1' } })
   patch.mockReset().mockResolvedValue({ data: {} })
+  sameUser.mockReset().mockResolvedValue(true)
   qc = new QueryClient()
   refetched = []
   vi.spyOn(qc, 'invalidateQueries').mockImplementation((filters) => {
@@ -222,6 +224,24 @@ describe('AvatarUploadDialog: the upload', () => {
     expect(post).toHaveBeenCalledTimes(2)
     expect(patch).not.toHaveBeenCalled()
     expect(said()).toEqual([])
+  })
+})
+
+describe('AvatarUploadDialog: someone else signed in from another tab', () => {
+  it.each([
+    ['is another person', () => sameUser.mockResolvedValue(false)],
+    ['cannot be told', () => sameUser.mockRejectedValue(new Error('net'))],
+  ])('the viewer %s: neither a picture nor a reset is written', async (_, viewer) => {
+    viewer()
+    show('doc-0')
+    fireEvent.click(button('Повернути стандартний'))
+    await flush()
+    expect(sameUser).toHaveBeenLastCalledWith(qc, 'user-1')
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося повернути стандартний аватар')
+    await pickAndSave()
+    expect(sameUser).toHaveBeenCalledTimes(2)
+    expect(jobs).toMatchObject([{ state: 'error' }])
+    expect(patch).not.toHaveBeenCalled()
   })
 })
 
@@ -409,6 +429,7 @@ describe('AvatarUploadDialog: the default avatar', () => {
     patch.mockReturnValueOnce(answer.promise as never)
     show('doc-0')
     fireEvent.click(button('Повернути стандартний'))
+    await flush()
     expect(patch.mock.calls).toEqual([['/users/me', { avatarDocumentId: null }]])
     for (const name of [
       'Вибрати зображення',

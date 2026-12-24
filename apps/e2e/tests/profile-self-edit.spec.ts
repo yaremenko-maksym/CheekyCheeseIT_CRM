@@ -8,6 +8,8 @@
 import type { Page, Request } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 
 let uk: Record<string, string>
 test.beforeAll(async () => {
@@ -100,6 +102,51 @@ test.describe('Profile self-edit: one section at a time', () => {
     await page.getByRole('button', { name: assertInCatalog(uk, 'Залишитися') }).click()
     await expect(question).toHaveCount(0)
     await expect(page.getByLabel('Telegram')).toHaveValue('@not_saved')
+  })
+
+  test('the avatar: the dialog closes at once, the pill shows the upload, then the avatar is set', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, USERS.junior)
+    let finishUpload: () => void = () => {}
+    const allowed = new Promise<void>((resolve) => (finishUpload = resolve))
+    const DOC_ID = 'd0000000-0000-4000-8000-000000000001'
+    await page.route(`${API_GLOB}/documents`, async (r) => {
+      if (r.request().method() !== 'POST') return r.fallback()
+      await allowed
+      return jsonValid(r, documentSchema, {
+        id: DOC_ID,
+        ownerId: USERS.junior.id,
+        projectId: null,
+        category: 'AVATAR',
+        name: 'avatar.jpg',
+        originalName: 'avatar.jpg',
+        thumbnailS3Key: null,
+        sizeBytes: 1024,
+        mimeType: 'image/jpeg',
+        uploadedBy: USERS.junior.id,
+        uploadedByDisplayName: USERS.junior.displayName,
+        deletedAt: null,
+        deletedBy: null,
+        createdAt: '2026-12-24T10:00:00.000Z',
+      })
+    })
+    await page.goto('/profile')
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити аватар') }).click()
+    // Any real picture: the cropper has to decode it.
+    const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 200 } })
+    await page
+      .getByTestId('avatar-file-input')
+      .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: picture })
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
+
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByTestId('upload-pill')).toBeVisible()
+    const patched = page.waitForRequest(isPatchMe)
+    finishUpload()
+    expect((await patched).postDataJSON()).toEqual({ avatarDocumentId: DOC_ID })
+    await expect(page.getByText(assertInCatalog(uk, 'Аватар оновлено')).last()).toBeVisible()
+    await expect(page.getByTestId('upload-pill')).toHaveCount(0)
   })
 
   // Plan level: the page asks for each thing once, a save sends one write, a breakpoint asks nothing.
