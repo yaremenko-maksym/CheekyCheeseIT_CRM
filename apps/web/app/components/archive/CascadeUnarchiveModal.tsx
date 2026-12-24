@@ -52,7 +52,7 @@ export function CascadeUnarchiveModal({
             <Trans>Відновлення проєкту разом із пов’язаними командою і профілем.</Trans>
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 text-sm">
+        <div className="min-w-0 space-y-3 text-sm break-words">
           <p className="text-muted-foreground">
             <Trans>
               Для відновлення проєкту <strong className="text-foreground">{projectName}</strong>{' '}
