@@ -287,9 +287,13 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="ghost"
-              className="text-muted-foreground hover:text-destructive"
-              onClick={() => setConfirmSoftDelete(true)}
-              disabled={softDelete.isPending}
+              // Stryker disable next-line StringLiteral: a colour class, which no unit test can see
+              className="text-muted-foreground hover:text-destructive aria-disabled:opacity-50"
+              onClick={() => {
+                if (!softDelete.isPending) setConfirmSoftDelete(true)
+              }}
+              // Not `disabled`: the closing question gives the focus back to this button.
+              aria-disabled={softDelete.isPending || undefined}
               data-testid="document-delete"
               aria-label={t`Видалити`}
             >

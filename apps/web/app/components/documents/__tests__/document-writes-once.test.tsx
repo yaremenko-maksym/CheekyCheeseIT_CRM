@@ -108,7 +108,32 @@ it.each([
   await waitFor(() => expect(write).toHaveBeenCalled())
   expect(write).toHaveBeenCalledTimes(1)
   // Until the answer the way to it stays closed.
-  await waitFor(() => expect(screen.getByTestId(id)).toBeDisabled())
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  fireEvent.click(screen.getByTestId(id))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['card', card(active), 'document-delete'],
+  ['dialog', dialog(active), 'document-detail-delete'],
+])('%s: the delete button keeps the focus while it waits and after a refusal', async (...row) => {
+  const [, surface, id] = row
+  let refuse = () => {}
+  api.delete.mockImplementation(
+    () => new Promise((_, reject) => (refuse = () => reject(new Error('refused')))),
+  )
+  draw(surface)
+  const button = await screen.findByTestId(id)
+  act(() => button.focus())
+  fireEvent.click(button)
+  const question = await screen.findByRole('alertdialog')
+  fireEvent.click(within(question).getByRole('button', { name: ARCHIVE }))
+  await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+  await waitFor(() => expect(button).toHaveFocus())
+  await act(async () => refuse())
+  await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+  expect(button).toHaveFocus()
 })
 
 it('after a refusal the same button sends again', async () => {
