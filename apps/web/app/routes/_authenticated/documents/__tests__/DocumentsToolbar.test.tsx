@@ -49,6 +49,9 @@ describe('the names', () => {
     toolbar('desktop')
     const field = screen.getByRole('searchbox', { name: 'Пошук за назвою' })
     expect(field).toHaveAttribute('placeholder', 'Пошук за назвою')
+    // The sign lies over the field: a press on it has to reach the field.
+    // eslint-disable-next-line testing-library/no-node-access -- a decorative icon has no role to ask for
+    expect(field.parentElement!.querySelector('svg')).toHaveClass('pointer-events-none')
   })
 
   it('the invoice feed is searched by the counterparty', () => {

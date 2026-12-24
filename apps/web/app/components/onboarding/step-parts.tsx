@@ -21,10 +21,13 @@ export function Step({
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   // The step before took the focus away with it. Focus that is somewhere else is the user's.
-  useEffect(() => {
-    if (document.activeElement === document.body) heading.current!.focus({ preventScroll: true })
+  useEffect(
+    () => {
+      if (document.activeElement === document.body) heading.current!.focus({ preventScroll: true })
+    },
     // Stryker disable next-line ArrayDeclaration: any list that never changes runs the effect once
-  }, [])
+    [],
+  )
   return (
     <div className="flex flex-1 flex-col" data-testid={testId}>
       <div className="flex w-full flex-1 flex-col gap-4 px-4 pt-4 pb-6 sm:max-w-[624px] sm:px-6 lg:max-w-[704px] lg:px-8 lg:pt-10 min-[90rem]:max-w-[824px]">

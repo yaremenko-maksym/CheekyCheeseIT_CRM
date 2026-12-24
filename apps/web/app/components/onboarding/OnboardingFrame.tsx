@@ -74,7 +74,11 @@ export function OnboardingFrame({
           aria-current={step === id ? 'step' : undefined}
           className={
             phone
-              ? cn('h-1 flex-1 rounded-full', behind || step === id ? 'bg-primary' : 'bg-accent')
+              ? cn(
+                  // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                  'h-1 flex-1 rounded-full',
+                  behind || step === id ? 'bg-primary' : 'bg-accent',
+                )
               : cn(
                   // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                   'flex items-center gap-2.5 text-sm',

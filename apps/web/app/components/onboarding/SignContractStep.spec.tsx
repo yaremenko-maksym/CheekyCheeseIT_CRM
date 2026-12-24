@@ -236,9 +236,11 @@ describe('what holds the signature back', () => {
   it('a contract taken back to draft: the account and the status are read again', async () => {
     server.pdf = () => Promise.reject(refusal(409, 'CONTRACT_NOT_READY'))
     const { client } = open()
+    const others = otherReads(client)
     await screen.findByTestId('pdf-error')
     expect(client.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true)
     await waitFor(() => expect(asked('/auth/me')).toBe(1))
+    expect(others()).toEqual(UNTOUCHED)
   })
 
   it.each([null, '  '])('there is no legal name in the profile: %j', async (legalFullName) => {
