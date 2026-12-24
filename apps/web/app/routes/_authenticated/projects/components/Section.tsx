@@ -47,7 +47,7 @@ export function InfoRow({
       className={cn(
         // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
         'grid gap-x-4 gap-y-1 border-t border-border/60 py-2.5 text-[15px] leading-5 min-[375px]:grid-cols-[136px_minmax(0,1fr)]',
-        // Stryker disable next-line ConditionalExpression,BooleanLiteral,StringLiteral: as above
+        // Stryker disable next-line ConditionalExpression,BooleanLiteral,StringLiteral: no layout in happy-dom, the E2E measures it
         !stacked && 'grid-cols-[104px_minmax(0,1fr)]',
       )}
     >

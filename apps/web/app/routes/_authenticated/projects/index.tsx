@@ -159,7 +159,8 @@ function ProjectsScreen() {
   const owners = useMemo(() => {
     const leads = new Set(inView.map((p) => p.seniorId))
     // Stryker disable next-line ArrayDeclaration: a string is nobody's senior, the filter drops it
-    return (people.data ?? [])
+    const everyone = people.data ?? []
+    return everyone
       .filter((u) => u.role === 'SENIOR' || leads.has(u.id))
       .sort((a, b) => compareNames(locale)(a.displayName, b.displayName))
   }, [people.data, inView, locale])
