@@ -88,6 +88,7 @@ describe('the vacancies', () => {
 
   it('a close shows at once, then the answer; the way back publishes again', async () => {
     const { client, list } = show({ status: 'PUBLISHED' })
+    const asksAgain = vi.spyOn(client, 'invalidateQueries')
     const answer = held(async () => ({
       data: { ...makeVacancy(), status: 'CLOSED', updatedAt: saved('')[2] },
     }))
@@ -98,8 +99,8 @@ describe('the vacancies', () => {
     await waitFor(() => expect(list()).toEqual([row(other), saved('CLOSED')]))
     await waitFor(() => expect(said(undoToast)).toEqual(['Вакансію закрито']))
     expect(snackbar).not.toHaveBeenCalled()
-    // only the list of vacancies is out of date, not the applications under it
-    await waitFor(() => expect(client.getQueryState(VACANCIES_QUERY_KEY)?.isInvalidated).toBe(true))
+    // only the list of vacancies is asked for again, not the applications under it
+    expect(asksAgain.mock.calls).toEqual([[{ queryKey: VACANCIES_QUERY_KEY, exact: true }]])
     expect(client.getQueryState(OTHER_LIST)?.isInvalidated).toBe(false)
     await undoLast()
     expect(api.patch).toHaveBeenLastCalledWith('/vacancies/vac-1', { status: 'PUBLISHED' })
@@ -261,13 +262,17 @@ describe('the applications of a vacancy', () => {
 
   it('a status goes into its own row, and the way back puts the old one', async () => {
     const { client, list } = show()
+    const asksAgain = vi.spyOn(client, 'invalidateQueries')
     press('review app-1')
     await waitFor(() => expect(said(undoToast)).toEqual(['Статус відгуку змінено']))
     expect(list()).toEqual([
       ['app-0', 'REJECTED'],
       ['app-1', 'VIEWED'],
     ])
-    await waitFor(() => expect(client.getQueryState(KEY)?.isInvalidated).toBe(true))
+    expect(asksAgain.mock.calls).toEqual([
+      [{ queryKey: KEY, exact: true }],
+      [{ queryKey: VACANCIES_QUERY_KEY, exact: true }],
+    ])
     // the address of an open preview is not asked for again
     expect(client.getQueryState(PREVIEW)?.isInvalidated).toBe(false)
     await undoLast()

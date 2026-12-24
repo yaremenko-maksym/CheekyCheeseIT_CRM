@@ -112,6 +112,8 @@ test('the counts of the tabs come and go without moving the search', async ({ as
   await page.goto('/job-queue')
   await expect(page.getByTestId(ROW)).toBeVisible()
   const search = page.getByTestId('job-queue-search')
+  // The tabs before the search change their width with the font.
+  await page.evaluate(() => document.fonts.ready)
   const before = await search.boundingBox()
   let open = () => {}
   const held = new Promise<void>((resolve) => (open = resolve))
@@ -224,17 +226,21 @@ test.describe('by touch', () => {
     await page.goto('/job-queue')
     const row = page.getByTestId(ROW)
     await expect(row).toBeVisible()
+    // The finger comes down on «Дії» at the right edge: the swipe must not open its menu.
+    const more = page.locator('[data-testid^="job-queue-more-"]').first()
     const swipe = async () => {
-      const box = (await row.boundingBox())!
+      const box = (await more.boundingBox())!
+      const from = box.x + box.width / 2
       const y = box.y + box.height / 2
       const at = (x: number) => ({ touchPoints: [{ x, y }] })
       const touch = await page.context().newCDPSession(page)
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(300) })
-      for (const x of [270, 230, 190])
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(x) })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(from) })
+      for (const dx of [30, 70, 110])
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(from - dx) })
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await touch.detach()
       await settled(page)
+      await expect(page.getByRole('menu')).toHaveCount(0)
     }
     const hide = page.getByTestId('job-queue-swipe-hide').first()
 

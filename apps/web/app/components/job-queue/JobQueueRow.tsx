@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -138,9 +139,20 @@ export interface JobQueueRowProps {
 function RowMenu({ item, onOpen, onHide }: Pick<JobQueueRowProps, 'item' | 'onOpen' | 'onHide'>) {
   const { t } = useLingui()
   const id = item.opportunityId
+  const [open, setOpen] = useState(false)
+  const touched = useRef(false)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
+        // Radix opens on the touch itself; a finger that comes down here may be starting a swipe of
+        // the row, so it opens with the click, which a swipe keeps to itself.
+        onPointerDown={(event) => {
+          touched.current = event.pointerType === 'touch'
+          if (touched.current) event.preventDefault()
+        }}
+        onClick={() => {
+          if (touched.current) setOpen(true)
+        }}
         aria-label={t`Дії: ${item.title}`}
         data-testid={`job-queue-more-${id}`}
         className="flex size-11 items-center justify-center rounded-lg text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:size-8"

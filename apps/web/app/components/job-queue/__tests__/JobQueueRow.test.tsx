@@ -464,6 +464,44 @@ describe('JobQueueRow', () => {
       return user
     }
 
+    const name = { name: 'Дії: Senior React Engineer' }
+    const finger = { pointerType: 'touch', pointerId: 3, button: 0, clientX: 300, clientY: 20 }
+
+    it('a finger opens it with its tap, not with the touch', () => {
+      renderRow({}, { desk: false })
+      const button = screen.getByRole('button', name)
+      fireEvent.pointerDown(button, finger)
+      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.pointerUp(button, finger)
+      fireEvent.click(button)
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it('a swipe that starts on its button moves the row and opens no menu', () => {
+      renderRow({}, { desk: false })
+      const button = screen.getByRole('button', name)
+      const row = screen.getByTestId('job-queue-swipe-row')
+      row.setPointerCapture = vi.fn()
+      // a row 400 px wide: a swipe over half of it would hide it
+      // eslint-disable-next-line testing-library/no-node-access
+      Object.defineProperty(row.parentElement!, 'offsetWidth', { value: 400 })
+      fireEvent.pointerDown(button, finger)
+      fireEvent.pointerMove(button, { ...finger, clientX: 190 })
+      fireEvent.pointerUp(button, finger)
+      fireEvent.click(button)
+      expect(row.style.transform).toBe('translateX(-96px)')
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+
+    it('a mouse opens it with the press, and the click after it does not close it', () => {
+      renderRow()
+      const button = screen.getByRole('button', name)
+      fireEvent.pointerDown(button, { ...finger, pointerType: 'mouse' })
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+      fireEvent.click(button)
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
     it('opens the card here or in a new tab', async () => {
       const { onOpen } = renderRow()
       let user = await openMenu()

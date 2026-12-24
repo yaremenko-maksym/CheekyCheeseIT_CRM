@@ -21,7 +21,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
     y: 0,
     from: 0,
   })
-  /** The click that ends a swipe, or the tap that puts the row back, opens nothing. */
+  /** The click that ends a swipe opens nothing. */
   const swiped = useRef(false)
   const forget = useRef<number>(undefined)
   const [offset, setOffset] = useState(0)
@@ -58,17 +58,12 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
     setOffset(Math.min(0, at.from + x))
   }
   const onPointerUp = () => {
-    const tapped = finger.current.phase === 'down'
     end()
     forget.current = window.setTimeout(() => {
       swiped.current = false
     }, CLICK_MS)
-    // A tap puts a row that is aside back here and not on its click: a browser may keep to itself
-    // the click of a tap that soon follows a swipe.
-    if (tapped && open) {
-      swiped.current = true
-      setOffset(0)
-    } else if (offset < -row.current!.offsetWidth / 2) {
+    // after a tap the row is at one of its two rests, and stays there
+    if (offset < -row.current!.offsetWidth / 2) {
       setOffset(0)
       onHide()
     } else setOffset(offset <= -REVEAL_PX / 2 ? -REVEAL_PX : 0)
