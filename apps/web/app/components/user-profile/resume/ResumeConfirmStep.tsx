@@ -326,7 +326,7 @@ export function ResumeConfirmStep({
       <Tabs
         defaultValue="text"
         // Side by side by the width of the section, not of the window: the page list stands beside it.
-        className="@min-[700px]:grid @min-[700px]:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] @min-[700px]:items-start @min-[700px]:gap-4"
+        className="@min-[700px]:grid @min-[700px]:grid-cols-[minmax(360px,1fr)_minmax(320px,420px)] @min-[700px]:items-start @min-[700px]:gap-4"
       >
         <TabsList className="grid w-full grid-cols-2 @min-[700px]:hidden" aria-label={t`Перегляд`}>
           <TabsTrigger value="text" className="h-11 sm:h-9">

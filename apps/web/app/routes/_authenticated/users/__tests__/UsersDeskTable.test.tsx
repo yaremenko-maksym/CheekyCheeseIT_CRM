@@ -647,7 +647,7 @@ describe('desktop table: archive column', () => {
     // The name track is the flexible one.
     expect(tracks()).toEqual([
       ['user', ''],
-      ['role', '124px'],
+      ['role', '116px'],
       ['archived', '124px'],
       ['actions', '84px'],
     ])
@@ -946,8 +946,8 @@ describe('desktop table: column set by width and pointer', () => {
     setup()
     expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Дії'])
     expect(tracks()).toEqual([
-      ['user', '220px'],
-      ['role', '124px'],
+      ['user', '210px'],
+      ['role', '116px'],
       ['email', ''],
       ['actions', '84px'],
     ])
@@ -963,11 +963,11 @@ describe('desktop table: column set by width and pointer', () => {
     setup()
     expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Додано', 'Технології', 'Дії'])
     expect(tracks()).toEqual([
-      ['user', '220px'],
-      ['role', '124px'],
+      ['user', '210px'],
+      ['role', '116px'],
       ['email', ''],
-      ['added', '136px'],
-      ['tech', '178px'],
+      ['added', '128px'],
+      ['tech', '204px'],
       ['actions', '84px'],
     ])
     expect(row().queryByTestId('user-telegram')).not.toBeInTheDocument()
@@ -977,10 +977,10 @@ describe('desktop table: column set by width and pointer', () => {
     layout.width = W1440
     const techTrack = () => tracks().find(([key]) => key === 'tech')
     const view = setupWith({ users: undefined, filtered: [], pending: true, showSkeleton: true })
-    expect(techTrack()).toEqual(['tech', '210px'])
+    expect(techTrack()).toEqual(['tech', '236px'])
     for (const all of [[makeUser()], [makeUser({ techStack: ['Go'] })], []]) {
       view.rerender({ all })
-      expect(techTrack()).toEqual(['tech', '210px'])
+      expect(techTrack()).toEqual(['tech', '236px'])
     }
   })
 
@@ -1007,7 +1007,7 @@ describe('desktop table: column set by width and pointer', () => {
     expect(tracks()).toEqual([
       ['user', ''],
       ['role', '150px'],
-      ['added', '136px'],
+      ['added', '128px'],
       ['actions', '124px'],
     ])
     expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'touch-stacked')
@@ -1035,10 +1035,10 @@ describe('desktop table: column set by width and pointer', () => {
     setup()
     expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Додано', 'Дії'])
     expect(tracks()).toEqual([
-      ['user', '220px'],
-      ['role', '124px'],
+      ['user', '210px'],
+      ['role', '116px'],
       ['email', ''],
-      ['added', '136px'],
+      ['added', '128px'],
       ['actions', '124px'],
     ])
     expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'touch')

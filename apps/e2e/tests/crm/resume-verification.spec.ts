@@ -405,7 +405,8 @@ test.describe('Verified base resume — check and confirm', () => {
   }
 
   // The section stands beside the 200 px list of the page: its layout follows its own width.
-  for (const width of [1024, 1280, 1440]) {
+  // 1246: a 1280 px window less the 34 px that two classic scrollbars take on CI.
+  for (const width of [1024, 1246, 1280, 1440]) {
     test(`${width} px: the facts and the confirm step stay inside the section`, async ({
       page,
     }) => {
@@ -420,7 +421,7 @@ test.describe('Verified base resume — check and confirm', () => {
         const [a, b] = [(await left.boundingBox())!, (await right.boundingBox())!]
         return a.x + a.width <= b.x
       }
-      // 488 px at 1024 is one column; from 1280 the panel stands beside the form.
+      // 488 px at 1024 is one column; from 1246 the panel stands beside the form.
       expect(await beside(form, panel)).toBe(width > 1024)
       expect((await form.boundingBox())!.width).toBeGreaterThan(400)
 

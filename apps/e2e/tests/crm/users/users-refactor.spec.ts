@@ -1016,7 +1016,8 @@ test.describe('Users desktop table geometry', () => {
     if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
   }
 
-  for (const width of [1280, 1440, 1920]) {
+  // 1246: a 1280 px window less the 34 px that two classic scrollbars take on CI.
+  for (const width of [1246, 1280, 1440, 1920]) {
     test.describe(`fine pointer, ${width}`, () => {
       test.use({ viewport: { width, height: 800 } })
 
