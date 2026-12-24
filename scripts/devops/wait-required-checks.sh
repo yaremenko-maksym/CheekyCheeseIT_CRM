@@ -47,11 +47,11 @@ EVAL='
     elif ($run.conclusion | IN("success", "skipped", "neutral")) then "pass \($c)"
     else "fail:\($run.conclusion) \($c)" end'
 
-# read_failed <what> [detail]: a failed poll; the WARN line carries the first line of the error,
-# escaped as workflow command data (%, CR, LF).
+# read_failed <what> [detail]: a failed poll; the WARN line carries the first error line (not a
+# data line of an earlier page: a `{...}` object or a bare suite id), escaped as workflow command data.
 read_failed() {
   local first
-  first=$(printf '%s\n' "${2:-$_TIMEOUT_OUT}" | sed -n 1p | tr -d '\r' | cut -c1-200)
+  first=$(printf '%s\n' "${2:-$_TIMEOUT_OUT}" | tr -d '\r' | grep -v -m1 -E '^(\{|[0-9]+$)' | cut -c1-200)
   first=${first//%/%25}
   lines="WARN: $1 read failed this poll (rc=$_TIMEOUT_RC: ${first:-no output}) — treated as transient"
 }
@@ -59,17 +59,18 @@ read_failed() {
 # poll: sets $lines; returns 1 when a read failed (never an empty filter that passes).
 poll() {
   local suites runs
+  # Check runs first: every suite they name already exists when the workflow runs are read next.
+  run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api --paginate \
+    "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" \
+    --jq '.check_runs[] | {name, status, conclusion, started_at, app_id: .app.id, suite: .check_suite.id}'
+  [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed check-runs; return 1; }
+  runs=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s . 2>&1) || { read_failed check-runs "$runs"; return 1; }
   run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api --paginate \
     "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
     --jq '.workflow_runs[] | select(.event == "pull_request" or .event == "pull_request_target") | .check_suite_id'
   [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed workflow-runs; return 1; }
   suites=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s 'if all(type == "number") then . else error("not a check suite id") end' 2>&1) ||
     { read_failed workflow-runs "$suites"; return 1; }
-  run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api --paginate \
-    "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" \
-    --jq '.check_runs[] | {name, status, conclusion, started_at, app_id: .app.id, suite: .check_suite.id}'
-  [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed check-runs; return 1; }
-  runs=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s . 2>&1) || { read_failed check-runs "$runs"; return 1; }
   lines=$(jq -nr --argjson runs "$runs" --argjson ctx "$ctx_json" --argjson suites "$suites" "$EVAL" 2>&1) ||
     { read_failed check-runs "$lines"; return 1; }
 }

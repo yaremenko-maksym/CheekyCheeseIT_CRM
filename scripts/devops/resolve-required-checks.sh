@@ -13,15 +13,18 @@
 # Env: REPO (owner/repo), GH_TOKEN (read by gh; a token that may read branch protection),
 #      REQUIRED_CHECKS_FILE (default: .github/required-checks.json next to this checkout),
 #      GH_BIN (default gh; tests point it at a stub), GITHUB_OUTPUT (optional: `list` output,
-#      one name per line).
+#      one name per line), CALL_TIMEOUT_SECONDS (60; a call that does not answer in time stops).
 # Exit: 0 the list is printed (and written to GITHUB_OUTPUT); 1 stop.
 # Tests: scripts/devops/tests/test-resolve-required-checks.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/run-with-timeout.sh
+. "$SCRIPT_DIR/lib/run-with-timeout.sh"
 : "${REPO:?REPO env var required (owner/repo)}"
 FILE="${REQUIRED_CHECKS_FILE:-$SCRIPT_DIR/../../.github/required-checks.json}"
 GH_BIN="${GH_BIN:-gh}"
+CALL_TIMEOUT_SECONDS="${CALL_TIMEOUT_SECONDS:-60}"
 PLAN_MSG="Upgrade to GitHub Pro or make this repository public to enable this feature."
 SHOWN=".github/required-checks.json"
 
@@ -40,9 +43,13 @@ dup=$(jq -r 'group_by(.) | map(select(length > 1) | .[0]) | .[]' <<<"$file_json"
 
 errf=$(mktemp)
 trap 'rm -f "$errf"' EXIT
-body=$("$GH_BIN" api "repos/$REPO/branches/main/protection" 2>"$errf")
-rc=$?
+# stderr stays in its own file (the plan answer is told apart by it); exec makes the timed process gh.
+read_protection() { exec "$GH_BIN" api "repos/$REPO/branches/main/protection" 2>"$errf"; }
+run_with_timeout "$CALL_TIMEOUT_SECONDS" read_protection
+body=$_TIMEOUT_OUT
+rc=$_TIMEOUT_RC
 err=$(cat "$errf")
+[ "$rc" -ne 124 ] || stop "reading branch protection did not answer within ${CALL_TIMEOUT_SECONDS}s — not merging."
 
 if [ "$rc" -eq 0 ]; then
   prot_json=$(jq -c '.required_status_checks.contexts

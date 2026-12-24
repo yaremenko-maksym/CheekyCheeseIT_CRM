@@ -254,8 +254,11 @@ in a second rather than take it on faith.
 
 **Solution:**
 
-1. `gh workflow run ci.yml --ref <branch>` — `ci.yml` has `workflow_dispatch`
-2. Or an empty commit from a real user: `git commit --allow-empty && git push`
+1. Close and reopen the PR (`gh pr close N && gh pr reopen N`): it starts `pull_request` runs.
+2. Or an empty commit pushed by a person: `git commit --allow-empty && git push`
+
+A `gh workflow run ci.yml --ref <branch>` run does not count for the merge: the merge workflows read
+only check runs of `pull_request` / `pull_request_target` workflow runs (task-audit-hardening §M2).
 
 ---
 

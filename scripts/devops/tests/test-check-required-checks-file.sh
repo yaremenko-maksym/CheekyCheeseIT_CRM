@@ -38,8 +38,10 @@ jobs:
     steps:
       # branches/main/protection in a comment is fine
       - run: bash scripts/devops/resolve-required-checks.sh
-      - run: bash scripts/devops/wait-required-checks.sh
-      - env:
+      - id: wait_checks
+        run: bash scripts/devops/wait-required-checks.sh
+      - if: steps.pipeline_files.outputs.touches_workflows == 'false'
+        env:
           MATCH_HEAD: abc
         run: bash scripts/devops/gh-merge-pr-with-retry.sh
 "
@@ -60,8 +62,11 @@ jobs:
             /scripts/devops/
             /.github/required-checks.json
       - run: bash scripts/devops/resolve-required-checks.sh
-      - run: bash scripts/devops/wait-required-checks.sh
-      - run: MATCH_HEAD=\"\$HEAD_SHA\" bash scripts/devops/gh-merge-pr-with-retry.sh
+      - id: wait_checks
+        continue-on-error: true
+        run: bash scripts/devops/wait-required-checks.sh
+      - if: steps.wait_checks.outcome == 'success'
+        run: MATCH_HEAD=\"\$HEAD_SHA\" bash scripts/devops/gh-merge-pr-with-retry.sh
 "
 
 # $1 case name; $2 list; $3 ci.yml; $4 auto-merge; $5 owner-verdict ("-" = leave the file out).
@@ -140,16 +145,54 @@ assert_red "owner-verdict's sparse checkout without the list file" --contains "d
   -- run_guard "$(case_of sparse "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$SPARSE_LINE"/}")"
 
 # Token scopes the waiter reads with (SR-M-1 / CR-M-3).
-assert_red "auto-merge without checks: read" --contains "auto-merge-on-label.yml: no \`checks: read\` permission" \
+assert_red "auto-merge without checks: read" --contains "auto-merge-on-label.yml: the merge job has no \`checks: read\` permission" \
   -- run_guard "$(case_of nochecks "$LIST_OK" "$CI_OK" "${AUTO_OK/      checks: read
 /}" "$OWNER_OK")"
-assert_red "owner-verdict without actions: read" --contains "owner-verdict-merge.yml: no \`actions: read\` permission" \
+assert_red "owner-verdict without actions: read" --contains "owner-verdict-merge.yml: the merge job has no \`actions: read\` permission" \
   -- run_guard "$(case_of noactions "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/  actions: read # a trailing comment is fine
 /}")"
 assert_red "a scope only in a comment does not count" --contains "no \`checks: read\` permission" \
   -- run_guard "$(case_of scopecomment "$LIST_OK" "$CI_OK" "${AUTO_OK/      checks: read/      # checks: read}" "$OWNER_OK")"
 assert_red "checks: none does not count" --contains "no \`checks: read\` permission" \
   -- run_guard "$(case_of scopenone "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/  checks: read/  checks: none}")"
+assert_red "a scope only in another job does not count (SR-L-7)" \
+  --contains "auto-merge-on-label.yml: the merge job has no \`checks: read\` permission" \
+  -- run_guard "$(case_of scopeotherjob "$LIST_OK" "$CI_OK" "${AUTO_OK/      checks: read
+/}  other:
+    runs-on: x
+    permissions:
+      checks: read
+" "$OWNER_OK")"
+
+# Every pull request into main runs a workflow that produces a required name (SO-3a).
+for key in paths paths-ignore branches-ignore; do
+  assert_red "the pull_request trigger of a producing workflow has $key -> refused" \
+    --contains "ci.yml: the pull_request trigger has \`$key\`" \
+    -- run_guard "$(case_of "f-$key" "$LIST_OK" "${CI_OK/  pull_request:/  pull_request:
+    $key: ['apps/**']}" "$AUTO_OK" "$OWNER_OK")"
+done
+assert_red "branches without main -> refused" --contains "ci.yml: the pull_request trigger has \`branches\` without main" \
+  -- run_guard "$(case_of nomain "$LIST_OK" "${CI_OK/  pull_request:/  pull_request:
+    branches: [develop]}" "$AUTO_OK" "$OWNER_OK")"
+assert_green "branches with main (inline or as a list) are fine" --contains "OK: 2" \
+  -- run_guard "$(case_of withmain "$LIST_OK" "${CI_OK/  pull_request:/  pull_request:
+    branches:
+      - 'main'
+      - develop}" "$AUTO_OK" "$OWNER_OK")"
+assert_green "a filter on a push trigger is not read" --contains "OK: 2" \
+  -- run_guard "$(case_of pushpaths "$LIST_OK" "${CI_OK/  push:/  push:
+    paths: ['x/**']}" "$AUTO_OK" "$OWNER_OK")"
+
+# The squash runs only after a successful wait (SO-3b).
+assert_red "a squash step with always() -> refused" --contains "auto-merge-on-label.yml: the squash step's \`if\` uses a status function" \
+  -- run_guard "$(case_of squashalways "$LIST_OK" "$CI_OK" "${AUTO_OK/- if: steps.pipeline/- if: always() || steps.pipeline}" "$OWNER_OK")"
+assert_red "continue-on-error on the wait without an outcome check -> refused" \
+  --contains "auto-merge-on-label.yml: the wait step may fail without stopping the squash" \
+  -- run_guard "$(case_of coe "$LIST_OK" "$CI_OK" "${AUTO_OK/      - id: wait_checks/      - id: wait_checks
+        continue-on-error: true}" "$OWNER_OK")"
+assert_red "owner-verdict's squash not gated on the wait outcome -> refused" \
+  --contains "owner-verdict-merge.yml: the wait step may fail without stopping the squash" \
+  -- run_guard "$(case_of nooutcome "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/steps.wait_checks.outcome/steps.other.outcome}")"
 
 # Each name is the name of exactly one pull-request job (F2).
 assert_red "two jobs of one workflow carry a required name -> refused" \

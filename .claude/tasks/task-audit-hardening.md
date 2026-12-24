@@ -415,25 +415,34 @@ else stays the same.
    the merge and names both lists. When the API answers that branch protection is not available on the plan
    (HTTP 403 with that exact message), the file alone is used and the log says so. Any other failure (a failed
    call, an unreadable answer, an empty list, a missing, empty or malformed file, a blank or duplicate name)
-   stops the merge. Each rule has a red case with a fake `gh`.
+   stops the merge; so does a protection read that does not answer within `CALL_TIMEOUT_SECONDS` (60).
+   `auto-merge-on-label.yml` has `timeout-minutes: 45`. Each rule has a red case with a fake `gh`.
 3. Both workflows wait on the check runs of the exact head SHA they judge, with
    `scripts/devops/wait-required-checks.sh`: every listed check exists there, was produced by the GitHub
    Actions app (id 15368) in a workflow run started by `pull_request` or `pull_request_target` (the check
    suite ids of `actions/runs?head_sha=`), and its newest run is completed with `success`, `skipped` or
    `neutral`. A run without `started_at` counts as the newest. A failed read of either list is a failed poll,
-   and a name with no run left is missing. A failed read prints the first line of the error. Both merge
+   and a name with no run left is missing. Both reads are paginated, the check runs with `filter=latest`, and
+   the check runs are read before the workflow runs. A failed read prints the first error line, never a data
+   line of an earlier page. Both merge
    calls carry that SHA (`--match-head-commit`), so a push during the wait is not merged. No `--admin`. The
    PR-level waiter `check-required-checks-complete.sh`, which followed the PR's current head, is removed.
    The waiter's tests live in `scripts/devops/tests/test-wait-required-checks.sh`.
 4. `scripts/devops/check-required-checks-file.py` and its test fail when a listed name matches no job `name:`
-   of a workflow that runs on `pull_request` or `pull_request_target`, or more than one such job, when either
-   merge workflow does not run the shared scripts, does not pin its merge to the head SHA, or lacks the
-   `checks` or `actions` permission, when either holds its own list, and when the owner-verdict sparse
-   checkout leaves the file out. Each rule has a red case; the test runs on the real repository in
+   of a workflow that runs on `pull_request` or `pull_request_target`, or more than one such job; when the
+   pull-request trigger of such a workflow has `paths`, `paths-ignore`, `branches-ignore`, or `branches`
+   without `main`; when either merge workflow does not run the shared scripts, does not pin its merge to the
+   head SHA, or gives the job that runs the waiter (its own `permissions:`, else the workflow's) no `checks`
+   or `actions` permission; when the squash step can run after a failed wait (its `if` uses `always()`,
+   `failure()` or `cancelled()`, or the wait step has `continue-on-error` and the squash `if` does not
+   require the wait step's outcome `success`); when either holds its own list; and when the owner-verdict
+   sparse checkout leaves the file out. Each rule has a red case; the test runs on the real repository in
    `guard_tests`.
 4a. A failed list read has its own comment in `owner-verdict-merge.yml` (`list-stopped`), never the `pending`
    text; the label workflow shows the wait report only when the wait failed. The file and branch protection
-   must be equal sets; the order of changes is in `.claude/agents/contracts.md` §4.1.
+   must be equal sets; the order of changes is in `.claude/agents/contracts.md` §4.1. Docs that start CI
+   again on a pull request name a way that produces `pull_request` runs (close and reopen, or a commit pushed
+   by a person), not `gh workflow run`.
 5. No job uses `environment:` (removed from `deploy.yml`, `deploy-signal-plus.yml`, `host-key-pin-canary.yml`,
    `salary-month-shift.yml`). `check-runner-variable.py` fails on a job `environment:` key, plain, quoted or
    spaced, with red cases.
@@ -614,6 +623,17 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
 - A1 (M2): the file and branch protection change in this order: the job exists on `main`, the file PR merges,
   then the owner updates branch protection. Whichever side changes first, a merge in the window between the
   two changes needs the owner (`.claude/agents/contracts.md` §4.1).
+- A1 (M2): the squash gate is pinned in the shape each merge workflow has today: the label workflow's wait step
+  has no `continue-on-error` and its squash `if` uses no status function; the owner-verdict wait step has
+  `continue-on-error: true` (its comment step reads the outcome) and its squash `if` requires
+  `steps.wait_checks.outcome == 'success'`.
+- A1 (M2): the resolver keeps gh's stderr in its own file under `run_with_timeout`, so the plan answer is still
+  told apart by the body and stderr separately; a call that does not answer in time stops the merge.
+- A1 (M2): the guard reads the `checks` and `actions` scopes from the merge job's own `permissions:` block,
+  else from the workflow-level block; a scope granted only to another job does not count.
+- A1 (M2): a workflow that produces a required name keeps its `pull_request` trigger free of `paths`,
+  `paths-ignore` and `branches-ignore`, and lists `main` when it has `branches`; `push` filters are not
+  checked.
 - A1 (M2): the list is read from the file in the checkout of `main`, so a PR that changes the file is judged by
   the list already on `main`, and its own change applies from the next merge on.
 - A1 (M2): only `DOCKER_BUILD_RECORD_UPLOAD` is turned off. `DOCKER_BUILD_SUMMARY` stays on in the deploy

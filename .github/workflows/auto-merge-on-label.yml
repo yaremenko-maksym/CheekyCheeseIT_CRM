@@ -34,6 +34,7 @@ jobs:
   merge:
     name: Squash merge if CI green
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 45
     if: |
       github.event.label.name == 'merge-approved' &&
       !contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') &&
@@ -120,7 +121,7 @@ jobs:
       # check runs of the labeled head SHA until EVERY listed check has a GitHub Actions run that
       # passed, and a check still missing at the timeout is a failure. The merge below is pinned
       # to the same SHA (`--match-head-commit`), so a push during the wait is not merged.
-      # Tests: scripts/devops/tests/test-check-owner-approval.sh (section "wait-required-checks.sh").
+      # Tests: scripts/devops/tests/test-wait-required-checks.sh.
       # Backlog 289: GitHub refuses to merge a draft, and the refusal used to show only in the job
       # log while the red check read like a code problem. Refuse here, before waiting or merging,
       # and say "draft" in the check summary and on the PR.

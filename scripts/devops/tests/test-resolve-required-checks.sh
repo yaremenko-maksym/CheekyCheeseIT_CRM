@@ -13,9 +13,10 @@ T="$(guard_test_workspace)"
 trap 'rm -rf "$T"' EXIT
 
 # The stub answers any `gh` call with $STUB_OUT on stdout and $STUB_ERR on stderr, exits $STUB_RC, and
-# logs its argv to $STUB_LOG.
+# logs its argv to $STUB_LOG; STUB_SLEEP makes it hang first.
 STUB="$T/stub-gh"
 printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$*" >>"${STUB_LOG:-/dev/null}"' \
+  '[ -z "${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"' \
   'if [ -n "${STUB_OUT:-}" ]; then cat "$STUB_OUT"; fi' \
   'if [ -n "${STUB_ERR:-}" ]; then printf "%s\n" "$STUB_ERR" >&2; fi' 'exit "${STUB_RC:-0}"' >"$STUB"
 chmod +x "$STUB"
@@ -35,6 +36,7 @@ resolve() {
   env REPO=acme/crm GH_BIN="$STUB" REQUIRED_CHECKS_FILE="$1" STUB_RC="$2" STUB_OUT="$3" STUB_ERR="${4:-}" \
     STUB_LOG="$T/gh.log" GITHUB_OUTPUT="$T/gh-output" bash "$RESOLVE"
 }
+resolve_hung() { STUB_SLEEP=30 CALL_TIMEOUT_SECONDS=1 resolve "$@"; }
 output_list() { cat "$T/gh-output"; }
 
 echo "== test-resolve-required-checks.sh =="
@@ -101,6 +103,12 @@ assert_red "protection with an empty list -> stops" --contains "could not read r
 NO_RSC="$(answer norsc '{"url":"x"}')"
 assert_red "protection without required_status_checks -> stops" \
   --contains "could not read required_status_checks.contexts" -- resolve "$T/list.json" 0 "$NO_RSC"
+start=$(date +%s)
+assert_red "a protection call that hangs -> stops at CALL_TIMEOUT_SECONDS" \
+  --contains "did not answer within 1s" --not-contains "OK:" \
+  -- resolve_hung "$T/list.json" 0 "$SAME"
+elapsed=$(($(date +%s) - start))
+assert_green "  ...within seconds, not the hang (${elapsed}s)" -- test "$elapsed" -lt 15
 
 # ── red: the list file ─────────────────────────────────────────────────────────
 list_case() { printf '%s' "$2" >"$T/$1.json"; printf '%s' "$T/$1.json"; }

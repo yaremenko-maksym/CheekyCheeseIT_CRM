@@ -44,7 +44,8 @@
 #
 # Tests: exercised indirectly via
 #   scripts/devops/tests/test-gh-merge-pr-with-retry.sh
-#   scripts/devops/tests/test-check-owner-approval.sh (wait-required-checks.sh)
+#   scripts/devops/tests/test-wait-required-checks.sh (wait-required-checks.sh)
+#   scripts/devops/tests/test-resolve-required-checks.sh (resolve-required-checks.sh)
 # (the merge retry suite proves this wrapper actually cuts a hung
 # call off and lets a subsequent retry recover — there is no separate
 # standalone test file for this lib, matching how tests/lib/harness.sh and

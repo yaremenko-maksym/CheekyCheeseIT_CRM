@@ -16,7 +16,8 @@ HEAD=1111111111111111111111111111111111111111
 # The stub answers `gh api <url> ... --jq <expr>` by running the real <expr> with jq over a raw API
 # answer file: $RUNS_OUT for actions/runs, the n-th file of $CR_OUT (space separated, the last one
 # repeats) for check-runs on the n-th call. RUNS_RC / CR_RC set the exit code (with RUNS_ERR /
-# CR_ERR printed), STUB_SLEEP makes every call hang. argv is logged to $STUB_LOG.
+# CR_ERR printed; CR_PAGE1 prints that answer's data first, as a later page failing), STUB_SLEEP
+# makes every call hang. argv is logged to $STUB_LOG.
 STUB="$T/stub-gh"
 cat >"$STUB" <<'STUB_EOF'
 #!/usr/bin/env bash
@@ -31,7 +32,8 @@ done
 case "$url" in
   */actions/runs*) [ "${RUNS_RC:-0}" -eq 0 ] || { printf '%s\n' "${RUNS_ERR:-}"; exit "$RUNS_RC"; }
     file="$RUNS_OUT" ;;
-  */check-runs*) [ "${CR_RC:-0}" -eq 0 ] || { printf '%s\n' "${CR_ERR:-}"; exit "$CR_RC"; }
+  */check-runs*) [ -z "${CR_PAGE1:-}" ] || [ "${CR_RC:-0}" -eq 0 ] || jq -c "$expr" <"$CR_PAGE1"
+    [ "${CR_RC:-0}" -eq 0 ] || { printf '%s\n' "${CR_ERR:-}"; exit "$CR_RC"; }
     n=$(($(cat "$CR_COUNT" 2>/dev/null || echo 0) + 1)); echo "$n" >"$CR_COUNT"
     set -- $CR_OUT; [ "$n" -le "$#" ] || n=$#; eval "file=\${$n}" ;;
   *) echo "unexpected url: $url"; exit 9 ;;
@@ -90,6 +92,11 @@ assert_green "all required contexts green on HEAD_SHA -> merge" --contains "all 
 assert_green "it reads commits/<HEAD_SHA>/check-runs and actions/runs?head_sha=<HEAD_SHA>, not the PR's checks" \
   --contains "commits/$HEAD/check-runs" --contains "actions/runs?head_sha=$HEAD" --not-contains "pr checks" \
   -- cat "$T/wait.log"
+assert_green "the check-runs read is paginated and asks for the latest run of each name" \
+  --contains "--paginate" --contains "filter=latest" -- grep 'check-runs' "$T/wait.log"
+assert_green "the workflow runs read is paginated" --contains "--paginate" -- grep 'actions/runs' "$T/wait.log"
+assert_green "check runs are read before workflow runs" --contains "check-runs" --not-contains "actions/runs" \
+  -- sed -n 1p "$T/wait.log"
 assert_green "a pull_request_target run (Flow Gate) counts" --contains "pass Flow Gate" -- wait_checks "$GREEN"
 assert_red "a failed required check -> refused" --contains "fail:failure CI" \
   -- wait_checks "$(cr red "CI|completed|failure|$T0" "$FG_OK")"
@@ -134,6 +141,9 @@ assert_red "the check-runs read fails -> not green; the WARN line names the firs
   -- wait_checks "$GREEN" CR_RC=1 CR_ERR=$'gh: Not Found (HTTP 404)\nsecond line'
 assert_red "the WARN line escapes % as workflow command data" --contains "rc=1: 100%25 broken" \
   --not-contains "second line" -- wait_checks "$GREEN" CR_RC=1 CR_ERR=$'100% broken\r\nsecond line'
+assert_red "a later page fails after page 1 -> the WARN line holds the error, no page 1 data" \
+  --contains "rc=1: gh: Server Error (HTTP 502))" --not-contains '{"name"' \
+  -- wait_checks "$GREEN" CR_RC=1 CR_PAGE1="$GREEN" CR_ERR="gh: Server Error (HTTP 502)"
 PEND="$(cr poll-pending "CI|in_progress|null|$T0" "$FG_OK")"
 assert_green "pending on the first poll, green on the second -> merge" --contains "all required checks are green" \
   -- wait_checks "$PEND $GREEN" TIMEOUT_SECONDS=30
