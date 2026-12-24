@@ -53,9 +53,23 @@ YML
 runs() { printf '%s' "$1" >"$CASE/gh/runs-nightly.yml.json"; }
 
 check() {
-  REPO=acme/app ALERT_REPO=acme/telemetry NOW_EPOCH="$NOW" \
+  GITHUB_ACTIONS=true REPO=acme/app ALERT_REPO=acme/telemetry NOW_EPOCH="$NOW" \
     GH_CMD="python3 $FAKE_GH" FAKE_GH_DIR="$(native "$CASE/gh")" \
     python3 "$CASE/scripts/devops/check-scheduled-workflows.py"
+}
+
+# check_env <GITHUB_ACTIONS value, "-" = unset> <ALERT_REPO> [args...]: prints EXIT=<code>.
+check_env() {
+  local ga="$1" alert="$2" rc
+  shift 2
+  local ga_arg=(-u GITHUB_ACTIONS)
+  [ "$ga" = "-" ] || ga_arg=("GITHUB_ACTIONS=$ga")
+  env "${ga_arg[@]}" REPO=acme/app ALERT_REPO="$alert" NOW_EPOCH="$NOW" \
+    GH_CMD="python3 $FAKE_GH" FAKE_GH_DIR="$(native "$CASE/gh")" \
+    python3 "$CASE/scripts/devops/check-scheduled-workflows.py" "$@"
+  rc=$?
+  echo "EXIT=$rc"
+  return "$rc"
 }
 
 r() { # r <id> <conclusion> <createdAt>
@@ -291,6 +305,50 @@ rm -f "$CASE/.github/workflows/nightly.yml"
 assert_red "no scheduled workflow found is an error, not an all-clear" \
   --contains "::error::" \
   -- check
+
+# ── a run by hand prints the verdict and writes no issue ──────────────────────
+# Red for more than 2 days, an open issue for a workflow that is gone: a real
+# run would open one issue and close the other. A dry run touches neither.
+dry_case() {
+  new_case "$1"
+  runs "[$(r 2 failure 2026-12-20T04:17:00Z),$(r 1 failure 2026-12-10T04:17:00Z)]"
+  printf '[{"number":13,"title":"Scheduled workflow unhealthy: gone.yml","body":"x"}]' >"$CASE/gh/issues.json"
+}
+no_issue_calls() { # the run list was read (non-empty log), and no issue or label call was made
+  [ -s "$CASE/gh/calls.log" ] || { echo "FAIL: calls.log is empty: nothing was read"; return 1; }
+  cat "$CASE/gh/calls.log"
+}
+dry_case dry-local
+assert_green "outside GitHub Actions: verdict printed, dry run, exit 0" \
+  --contains "nightly.yml: red since 2026-12-10T04:17:00Z" \
+  --contains "dry run (outside GitHub Actions): no issue was read or written" --contains "EXIT=0" \
+  -- check_env - acme/telemetry
+assert_green "outside GitHub Actions: no issue or label call" \
+  --contains "run list" --not-contains "issue " --not-contains "label " -- no_issue_calls
+dry_case dry-flag
+assert_green "--dry-run inside GitHub Actions: verdict printed, exit 0" \
+  --contains "nightly.yml: red since" --contains "dry run (--dry-run)" --contains "EXIT=0" \
+  -- check_env true acme/telemetry --dry-run
+assert_green "--dry-run: no issue or label call" \
+  --contains "run list" --not-contains "issue " --not-contains "label " -- no_issue_calls
+dry_case dry-noalert
+assert_green "no ALERT_REPO outside GitHub Actions: verdict printed, exit 0" \
+  --contains "nightly.yml: red since" --contains "dry run (outside GitHub Actions)" --contains "EXIT=0" \
+  -- check_env - ""
+dry_case dry-noalert-actions
+assert_red "no ALERT_REPO inside GitHub Actions: verdict printed, then exit 2" \
+  --contains "nightly.yml: red since" --contains "dry run (no ALERT_REPO)" \
+  --contains "ALERT_REPO is required in GitHub Actions" --contains "EXIT=2" \
+  -- check_env true ""
+assert_green "no ALERT_REPO inside GitHub Actions: no issue or label call" \
+  --contains "run list" --not-contains "issue " --not-contains "label " -- no_issue_calls
+dry_case dry-badarg
+assert_red "an unknown argument is a usage error" --contains "usage:" --contains "EXIT=2" \
+  -- check_env true acme/telemetry --dryrun
+dry_case real-in-actions
+assert_green "control: inside GitHub Actions with ALERT_REPO the same state writes issues" \
+  --contains "opened issue for nightly.yml" --contains "closed issue #13 for gone.yml" --contains "EXIT=0" \
+  -- check_env true acme/telemetry
 
 # ── the real host: audit-nightly.yml runs the check with the right env ───────
 # Line-based, like the other workflow guards. Each mutation below removes or
