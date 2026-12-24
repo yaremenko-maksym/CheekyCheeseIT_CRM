@@ -26,8 +26,7 @@ interface TopBarProps {
   banners?: ReactNode
 }
 
-/** A pushed screen is a route with a path param (a record), e.g. /projects/$projectId. */
-/** A page under a section: one thing of it, or the form for a new one. */
+/** A pushed screen: one record (a path param, e.g. /projects/$projectId) or the page for a new one. */
 function useIsPushed(): boolean {
   return useRouterState({
     select: (s) => {
