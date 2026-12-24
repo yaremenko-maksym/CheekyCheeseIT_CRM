@@ -35,7 +35,7 @@ const MIN_ZOOM = 1
 const MAX_ZOOM = 5
 
 function dataUrlToFile(dataUrl: string, filename: string): File {
-  const [head = '', data = ''] = dataUrl.split(';base64,')
+  const [head, data] = dataUrl.split(';base64,') as [string, string]
   const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
   return new File([bytes], filename, { type: head.replace('data:', '') })
 }
@@ -77,7 +77,7 @@ export function AvatarUploadDialog({
     [],
   )
 
-  const step = source !== null ? 'crop' : link !== null ? 'link' : 'choice'
+  const choosing = source === null && link === null
   const limit = formatBytes(AVATAR_MAX_BYTES, locale)
 
   function startCrop(image: string) {
@@ -116,8 +116,8 @@ export function AvatarUploadDialog({
     else setError(t`Не вдалося прочитати файл`)
   }
 
-  function takeLink(typed: string) {
-    const address = typed.trim()
+  /** The field is of type `url`: the browser gives its value without the spaces around it. */
+  function takeLink(address: string) {
     const protocol = URL.canParse(address) && new URL(address).protocol
     if (!address) setError(t`Введіть посилання на зображення`)
     else if (!protocol) setError(t`Некоректне посилання`)
@@ -126,7 +126,9 @@ export function AvatarUploadDialog({
   }
 
   async function save(image: string, pixels: Area) {
+    // Stryker disable next-line UpdateOperator: equivalent, closing counts on from here, and only the difference is read
     const mine = ++attempt.current
+    // Stryker disable next-line StringLiteral: equivalent, only `null` or not is read of it
     setBusy('cropping')
     setError(null)
     try {
@@ -160,7 +162,7 @@ export function AvatarUploadDialog({
 
   const overDropZone = (over: boolean) => (event: DragEvent) => {
     event.preventDefault()
-    setDragOver(over && step === 'choice' && busy === null)
+    setDragOver(over && choosing && busy === null)
   }
   function drop(event: DragEvent) {
     const [file] = event.dataTransfer.files
@@ -168,35 +170,34 @@ export function AvatarUploadDialog({
     overDropZone(false)(event)
   }
 
-  const footer =
-    step === 'choice' ? undefined : (
-      <>
+  const footer = choosing ? undefined : (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 flex-1"
+        onClick={back}
+        disabled={busy !== null}
+      >
+        <Trans>Назад</Trans>
+      </Button>
+      {source !== null ? (
         <Button
           type="button"
-          variant="outline"
           className="h-11 flex-1"
-          onClick={back}
-          disabled={busy !== null}
+          onClick={() => area && void save(source, area)}
+          disabled={busy !== null || !area}
+          aria-busy={busy !== null}
         >
-          <Trans>Назад</Trans>
+          <Trans>Зберегти</Trans>
         </Button>
-        {source !== null ? (
-          <Button
-            type="button"
-            className="h-11 flex-1"
-            onClick={() => area && void save(source, area)}
-            disabled={busy !== null || !area}
-            aria-busy={busy !== null}
-          >
-            <Trans>Зберегти</Trans>
-          </Button>
-        ) : (
-          <Button type="submit" form="avatar-link" className="h-11 flex-1">
-            <Trans>Продовжити</Trans>
-          </Button>
-        )}
-      </>
-    )
+      ) : (
+        <Button type="submit" form="avatar-link" className="h-11 flex-1">
+          <Trans>Продовжити</Trans>
+        </Button>
+      )}
+    </>
+  )
 
   return (
     <ResponsiveSheet
@@ -205,7 +206,7 @@ export function AvatarUploadDialog({
       side="center"
       // The answer to a reset is said here, so the dialog waits for it.
       dismissible={busy !== 'resetting'}
-      title={step === 'crop' ? t`Кадрування` : t`Аватар профілю`}
+      title={source !== null ? t`Кадрування` : t`Аватар профілю`}
       footer={footer}
     >
       <div
@@ -221,7 +222,7 @@ export function AvatarUploadDialog({
           </div>
         )}
 
-        {step === 'choice' && (
+        {choosing && (
           <>
             <div className="flex items-center gap-4">
               <UserAvatar
@@ -245,9 +246,11 @@ export function AvatarUploadDialog({
               accept="image/png,image/jpeg,image/gif,image/webp"
               className="hidden"
               onChange={(event) => {
+                // Stryker disable next-line OptionalChaining: equivalent, a file input always has a list
                 const file = event.target.files?.[0]
                 if (file) void takeFile(file)
                 // The same file picked again must be a change again.
+                // Stryker disable next-line StringLiteral: a browser takes no other value here, and happy-dom keeps none
                 event.target.value = ''
               }}
             />
@@ -256,6 +259,7 @@ export function AvatarUploadDialog({
                 type="button"
                 autoFocus
                 className="h-11 gap-2"
+                // Stryker disable next-line OptionalChaining: equivalent, the input stands beside the button
                 onClick={() => fileRef.current?.click()}
                 disabled={busy !== null}
               >

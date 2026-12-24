@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { NotSentError } from '@/components/users/user-dialog/useUserDialogMutations'
+import { OtherViewerError } from '@/components/users/user-dialog/useUserDialogMutations'
 import { isStillSignedInAs } from '@/context/auth'
 import { uploadDocument } from '@/hooks/use-documents'
 import { api } from '@/lib/axios'
@@ -19,7 +19,7 @@ export function useAvatarChange(userId: string) {
 
   const setAvatar = async (avatarDocumentId: string | null) => {
     // `me` is whoever the cookie names: another tab may have signed in someone else.
-    if (!(await isStillSignedInAs(qc, userId))) throw new NotSentError(false)
+    if (!(await isStillSignedInAs(qc, userId))) throw new OtherViewerError()
     try {
       await api.patch('/users/me', { avatarDocumentId })
     } finally {

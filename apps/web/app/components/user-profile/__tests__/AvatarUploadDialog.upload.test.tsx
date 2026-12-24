@@ -98,7 +98,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
   clearSnackbars()
   installFakePreviewWorker(photo)
-  crop.run.mockReset().mockResolvedValue('data:image/jpeg;base64,AAAA')
+  crop.run.mockReset().mockResolvedValue('data:image/jpeg;base64,AQID')
   post.mockReset().mockResolvedValue({ data: { id: 'doc-1' } })
   patch.mockReset().mockResolvedValue({ data: {} })
   sameUser.mockReset().mockResolvedValue(true)
@@ -129,13 +129,16 @@ describe('AvatarUploadDialog: the upload', () => {
     const [path, body, config] = post.mock.calls[0]!
     expect(path).toBe('/documents')
     const form = body as FormData
+    expect([...form.keys()].sort()).toEqual(['category', 'file', 'ownerId'])
     expect(form.get('category')).toBe('AVATAR')
     expect(form.get('ownerId')).toBe('user-1')
     const file = form.get('file') as File
     expect(file.type).toBe('image/jpeg')
     expect(file.name).toMatch(/^avatar-\d+\.jpg$/)
-    expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array(3))
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
     act(() => config!.onUploadProgress!({ loaded: 40, total: 100 } as never))
+    expect(jobs).toMatchObject([{ progress: 40 }])
+    act(() => config!.onUploadProgress!({ loaded: 90 } as never))
     expect(jobs).toMatchObject([{ progress: 40 }])
     expect(patch).not.toHaveBeenCalled()
 
@@ -253,6 +256,7 @@ describe('AvatarUploadDialog: the crop', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося обрізати зображення')
     expect(post).not.toHaveBeenCalled()
     expect(button('Зберегти')).toBeEnabled()
+    expect(button('Зберегти')).toHaveAttribute('aria-busy', 'false')
     fireEvent.click(button('Зберегти'))
     expect(screen.queryByRole('alert')).toBeNull()
     await flush()
@@ -266,6 +270,7 @@ describe('AvatarUploadDialog: the crop', () => {
     show()
     await pickAndSave()
     expect(button('Зберегти')).toBeDisabled()
+    expect(button('Зберегти')).toHaveAttribute('aria-busy', 'true')
     expect(button('Назад')).toBeDisabled()
     fireEvent.keyDown(dialog()!, { key: 'Escape' })
     expect(dialog()).toBeNull()
@@ -304,6 +309,9 @@ describe('AvatarUploadDialog: the choice', () => {
     fireEvent.click(button('Вказати посилання'))
     const link = screen.getByRole('textbox', { name: 'Посилання на зображення' })
     expect(link).toHaveFocus()
+    expect(link).toHaveValue('')
+    expect(link).toHaveAttribute('spellcheck', 'false')
+    expect(link).not.toHaveAttribute('aria-describedby')
     const go = (value: string) => {
       fireEvent.change(link, { target: { value } })
       fireEvent.click(button('Продовжити'))
@@ -322,6 +330,7 @@ describe('AvatarUploadDialog: the choice', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     go(' https://example.com/a.png ')
     expect(await screen.findByTestId('cropper')).toHaveAttribute('src', 'https://example.com/a.png')
+    expect(screen.queryByRole('textbox')).toBeNull()
     // Only a blob URL is ours to revoke.
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     fireEvent.click(button('Назад'))
@@ -402,6 +411,20 @@ describe('AvatarUploadDialog: the choice', () => {
     expect(screen.getByTestId('cropper')).toBeVisible()
   })
 
+  it('the first step has neither the link field nor the buttons of the other steps', () => {
+    show()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull()
+  })
+
+  it('a file picker closed without a choice changes nothing', async () => {
+    show()
+    fireEvent.change(screen.getByTestId('avatar-file-input'), { target: { files: [] } })
+    await flush()
+    expect(button('Вибрати зображення')).toBeEnabled()
+    expect(previewRequests).toEqual([])
+  })
+
   it('a drop without a file changes nothing', () => {
     show()
     const zone = screen.getByTestId('avatar-drop-zone')
@@ -459,6 +482,26 @@ describe('AvatarUploadDialog: the default avatar', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося повернути стандартний аватар')
     expect(button('Повернути стандартний')).toBeEnabled()
     expect(said()).toEqual([])
+  })
+
+  it('a picture, a reset and a picture again: only the last picture is set', async () => {
+    const older = held()
+    post.mockReturnValueOnce(older.promise as never)
+    const newer = held()
+    post.mockReturnValueOnce(newer.promise as never)
+    show('doc-0')
+    await pickAndSave()
+    reopen()
+    fireEvent.click(button('Повернути стандартний'))
+    await flush()
+    reopen()
+    await pickAndSave()
+    older.resolve({ data: { id: 'doc-old' } })
+    await flush()
+    expect(patch.mock.calls).toEqual([['/users/me', { avatarDocumentId: null }]])
+    newer.resolve({ data: { id: 'doc-new' } })
+    await flush()
+    expect(patch).toHaveBeenLastCalledWith('/users/me', { avatarDocumentId: 'doc-new' })
   })
 
   it('wins over an upload that is still running, and over a failed one', async () => {

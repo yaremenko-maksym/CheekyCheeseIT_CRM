@@ -130,6 +130,8 @@ describe('useUploadResumeSource: through the upload queue', () => {
     act(() => hook().upload.mutate(file))
     expect(jobs).toMatchObject([{ label: 'resume.pdf', state: 'uploading', progress: 0 }])
     expect([hook().upload.isPending, hook().other.isPending]).toEqual([true, false])
+    // The client's default JSON type is taken away, so the browser writes the multipart one.
+    expect(Object.entries(post.mock.calls[0]![2]!.headers!)).toEqual([['Content-Type', undefined]])
     const progress = post.mock.calls[0]![2]!.onUploadProgress!
     act(() => progress({ loaded: 1, total: 4 } as never))
     expect(jobs).toMatchObject([{ progress: 25 }])
