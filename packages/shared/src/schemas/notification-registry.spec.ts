@@ -644,16 +644,18 @@ describe('describeNotification — подробности из данных, н�
     })
     expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('26% → 30% · проєкт Acme')
   })
-  it('a numeric proposal renders proposedPercent, never the effective percent or the suffix', () => {
+  it('a numeric proposal on a project that owes no cut shows 0%, not the proposed number', () => {
     const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({
       scope: 'PROJECT',
       projectName: 'Acme',
-      previousPercent: 26,
-      proposedPercent: 30,
-      effectivePercentAfterApproval: 25,
+      previousPercent: 0,
+      proposedPercent: 32,
+      effectivePercentAfterApproval: 0,
+      effectiveIsDefault: false,
       approvalId: uuid,
     })
-    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('26% → 30% · проєкт Acme')
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, UK)).toBe('0% → 0% · проєкт Acme')
+    expect(describeNotification('SHARE_CONFIRM_REQUIRED', data, EN)).toBe('0% → 0% · project Acme')
   })
   it('a null effective percent keeps the old «не задана» rendering without the suffix', () => {
     const data = notificationDataSchemaFor('SHARE_CONFIRM_REQUIRED').parse({

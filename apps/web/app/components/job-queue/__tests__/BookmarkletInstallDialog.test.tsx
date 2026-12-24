@@ -139,7 +139,7 @@ describe('BookmarkletInstallDialog', () => {
 
   it.each([
     ['android', CHROME_ANDROID, 'в адресному рядку'],
-    ['ios', SAFARI_IPHONE, 'Натисніть закладку «До CRM»'],
+    ['ios', SAFARI_IPHONE, 'Запустіть закладку «До CRM»'],
   ] as const)(
     'names nothing a phone lacks on %s: no shortcut, no bookmarks bar, no dragging',
     async (browser, ua, run) => {

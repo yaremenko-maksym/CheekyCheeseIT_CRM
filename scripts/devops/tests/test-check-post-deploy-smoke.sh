@@ -217,7 +217,8 @@ assert_red "a non-hex EXPECTED_COMMIT refuses to run" --contains "EXPECTED_COMMI
 DEPLOY_YML="$REPO_ROOT/.github/workflows/deploy.yml"
 # Every line the verdict or the alert reads, pinned verbatim: a changed,
 # duplicated or deleted line is red (one mutated copy per pin below).
-mapfile -t SMOKE_PINS <<'PINS'
+SMOKE_PINS=()
+while IFS= read -r pin; do SMOKE_PINS+=("$pin"); done <<'PINS'
 name: Post-deploy smoke
 needs: [build, deploy]
 if: ${{ needs.deploy.result == 'success' }}
@@ -234,8 +235,12 @@ uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 - name: Smoke-check production from outside (no credentials)
 env:
 PINS
-# Pins catch a changed, duplicated or deleted line; the forbids below catch an
-# added line that would turn a red smoke green.
+# Pins catch a changed, duplicated or deleted pinned line. An added line is red
+# only when a forbid below matches it (each has a red case); any other added
+# line passes this check.
+# A step-level `if:` at the step-key indentation (8 spaces, as in deploy.yml):
+# plain, quoted, spaced, or as the first key on the step's dash line.
+SMOKE_IF_RX="^      [- ] [\"']?if[\"']?[ \\t]*:"
 SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
     --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
@@ -248,6 +253,7 @@ SMOKE_ARGS=(--job smoke \
     --forbid '^    environment:' \
     --forbid '^      (issues|packages|pull-requests|id-token): write' \
     --forbid '^\s+continue-on-error:' \
+    --forbid "$SMOKE_IF_RX" \
     --forbid '\|\|\s*true\b' \
     --forbid '^\s*set \+e' \
     --forbid '^\s+shell:' \
@@ -298,9 +304,36 @@ assert_red "wiring: continue-on-error added to the smoke step is red" \
   -- add_smoke "$SMOKE_STEP" 0 "        continue-on-error: true"
 assert_red "wiring: shell: added to the smoke step is red" \
   -- add_smoke "$SMOKE_STEP" 0 "        shell: bash {0}"
+IF_MSG="must not contain /$SMOKE_IF_RX/"
+assert_red "wiring: a step-level if: on the smoke step is red" --contains "$IF_MSG" \
+  -- add_smoke "$SMOKE_STEP" 0 "        if: false"
+assert_red 'wiring: a step-level "if": on the smoke step is red' --contains "$IF_MSG" \
+  -- add_smoke "$SMOKE_STEP" 0 '        "if": false'
+assert_red "wiring: a step-level 'if': on the smoke step is red" --contains "$IF_MSG" \
+  -- add_smoke "$SMOKE_STEP" 0 "        'if': false"
+assert_red "wiring: a step-level 'if :' on the smoke step is red" --contains "$IF_MSG" \
+  -- add_smoke "$SMOKE_STEP" 0 "        if : false"
+assert_red "wiring: an if: as the first key of the smoke step is red" --contains "$IF_MSG" \
+  -- add_smoke "$SMOKE_STEP" replace $'      - if: false\n        name: Smoke-check production from outside (no credentials)'
+assert_red "wiring: environment: added to the smoke job is red" \
+  --contains 'must not contain /^    environment:/' \
+  -- add_smoke "timeout-minutes: 10" 0 "    environment: production"
+assert_red "wiring: a write permission added to the smoke job is red" \
+  --contains 'must not contain /^      (issues|packages|pull-requests|id-token): write/' \
+  -- add_smoke "contents: read" 0 "      issues: write"
+assert_red "wiring: set +e added to the smoke job is red" --contains 'must not contain /^\s*set \+e/' \
+  -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" 0 \
+  $'      - name: Extra\n        run: |\n          set +e\n          true'
+assert_red "wiring: exit 0 added to the smoke job is red" --contains 'must not contain /\bexit 0\b/' \
+  -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" 0 \
+  $'      - name: Extra\n        run: |\n          true\n          exit 0'
 assert_red "wiring: || true on the smoke command is red" \
   -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" replace \
   "        run: python3 scripts/devops/check-post-deploy-smoke.py || true"
+assert_red "wiring: a command ending in || true added to the smoke job is red" \
+  --contains 'must not contain /\|\|\s*true\b/' \
+  -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" 0 \
+  $'      - name: Extra\n        run: false || true'
 
 # Every line of the smoke job is guarded: the allow-list is empty.
 printf '' >"$WS/smoke-allow.txt"

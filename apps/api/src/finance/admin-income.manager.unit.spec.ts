@@ -69,6 +69,8 @@ function make(
     // named-receiver re-check: the receiver's users row, then the project row).
     locked?: unknown[][]
     replay?: Record<string, unknown>
+    // Answers, in order, of the idempotency-key lookups; overrides `replay` when given.
+    replays?: Array<Record<string, unknown> | undefined>
   } = {},
 ) {
   const inserted: Record<string, unknown>[] = []
@@ -96,6 +98,7 @@ function make(
       },
     }),
   }
+  const replayQueue = opts.replays ? [...opts.replays] : null
   const userQueue = [...(opts.users ?? [MANAGER_ROW])]
   const usersFindFirst = vi.fn(async () => userQueue.shift())
   const db = {
@@ -104,13 +107,15 @@ function make(
       query: {
         projects: { findFirst: vi.fn(async () => (opts.project === null ? undefined : project)) },
         users: { findFirst: usersFindFirst },
-        transactions: { findFirst: vi.fn(async () => opts.replay) },
+        transactions: {
+          findFirst: vi.fn(async () => (replayQueue ? replayQueue.shift() : opts.replay)),
+        },
       },
     },
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new AdminIncomeService(db as never, lifecycle as never)
-  return { svc, inserted, liveFindFirst, usersFindFirst, lockedFor }
+  return { svc, inserted, liveFindFirst, usersFindFirst, lockedFor, transaction: db.db.transaction }
 }
 
 const snapshot = (managerId: string | null) => ({
@@ -418,6 +423,60 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
       expect.anything(),
       expect.objectContaining({ senior: expect.objectContaining({ id: SENIOR_ROW.id }) }),
     )
+  })
+
+  // Owner decision 2026-12-23 (audit H, F2): the drop payout path's rule, one shared check —
+  // senior + drop above 100 % is refused before any write; exactly 100 % books.
+  describe('senior + drop shares above 100 % (audit H)', () => {
+    const SENIOR_ROW = { id: 'senior-9', role: 'SENIOR', archivedAt: null, seniorSharePercent: 30 }
+    const DROP_ROW = { id: 'drop-1', role: 'DROP', archivedAt: null, dropSharePercent: 5 }
+    const SUM_EXCEEDS = { status: 400, response: { code: 'FINANCE_SHARES_SUM_EXCEEDS_100' } }
+    // The senior snapshot is mocked at 30 %, so the drop percent decides the sum.
+    const withDropShare = (dropPercent: number, extra: Parameters<typeof make>[0] = {}) => {
+      vi.mocked(resolveDropShare).mockReturnValue({
+        value: dropPercent,
+        source: 'PROJECT',
+      } as never)
+      return make({
+        paymentType: 'USDT',
+        project: { seniorId: SENIOR_ROW.id, dropId: DROP_ROW.id },
+        users: [SENIOR_ROW, DROP_ROW],
+        ...extra,
+      })
+    }
+    const declareSelf = (h: ReturnType<typeof make>) =>
+      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER)
+    beforeEach(() => vi.mocked(bookAdminObligations).mockClear())
+
+    it('refuses 30 + 71 with 400 FINANCE_SHARES_SUM_EXCEEDS_100 before any write', async () => {
+      const h = withDropShare(71)
+      await expect(declareSelf(h)).rejects.toMatchObject(SUM_EXCEEDS)
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+      expect(vi.mocked(bookAdminObligations)).not.toHaveBeenCalled()
+    })
+
+    it('books 30 + 70 = exactly 100', async () => {
+      const h = withDropShare(70)
+      await expect(declareSelf(h)).resolves.toEqual({ id: 'tx-1' })
+      expect(h.inserted[0]).toMatchObject({ seniorSharePercent: 30, dropSharePercent: 70 })
+      expect(vi.mocked(bookAdminObligations)).toHaveBeenCalledTimes(1)
+    })
+
+    it('a committed key still replays its row, even if the shares now add up above 100', async () => {
+      const committed = {
+        id: 'tx-old',
+        createdBy: MANAGER.id,
+        receiverId: MANAGER.id,
+        fundingSource: null,
+        amount: '100',
+      }
+      // The early lookup misses (a concurrent submit commits just after it); the re-read finds it.
+      const h = withDropShare(71, { replays: [undefined, committed] })
+      await expect(declareSelf(h)).resolves.toEqual({ id: 'tx-old' })
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+    })
   })
 
   it('refuses another manager’s snapshot and writes nothing', async () => {

@@ -171,7 +171,7 @@ async function mockContractPdf(
   opts: { succeed: boolean } = { succeed: true },
 ): Promise<{ callCount: () => number }> {
   let calls = 0
-  await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) => {
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => {
     calls++
     if (!opts.succeed) {
       return r.fulfill({ status: 500, body: 'Internal Server Error' })
@@ -288,7 +288,7 @@ async function mockFullOnboardingApi(
   )
 
   // A3-4: PDF endpoint for personal contract (replaces old preview-rendered)
-  await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) =>
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
     r.fulfill({
       status: 200,
       contentType: 'application/pdf',
@@ -682,7 +682,7 @@ test.describe('Sign flow — happy path (regression guard for full wizard)', () 
     await mockUnboardedStatus(page)
     await mockContractTemplate(page)
     // A3-4: mock the PDF endpoint (replaces old preview-rendered)
-    await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) =>
+    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
       r.fulfill({
         status: 200,
         contentType: 'application/pdf',

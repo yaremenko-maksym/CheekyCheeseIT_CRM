@@ -57,9 +57,9 @@ function OnboardingRoot() {
     // Full-screen layout without sidebar — wizard card is centred
     <div className="relative flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-12">
       {/* Logout button — top-right corner, always accessible even without sidebar */}
-      <div className="absolute right-4 top-4 flex items-center gap-2 sm:gap-3">
+      <div className="absolute inset-x-4 top-4 flex items-center justify-end gap-2 sm:gap-3">
         <span
-          className="hidden text-sm text-muted-foreground sm:inline"
+          className="min-w-0 truncate text-sm text-muted-foreground"
           data-testid="onboarding-user-email"
         >
           {user.email}
@@ -84,7 +84,8 @@ function OnboardingRoot() {
 
       {/* Wizard card */}
       <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-4 sm:p-8 shadow-lg">
-        <Outlet />
+        {/* A step belongs to one account: ticks and answers of another one do not carry over */}
+        <Outlet key={user.id} />
       </div>
 
       {/* Footer */}

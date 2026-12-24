@@ -5017,6 +5017,11 @@ msgstr "Дія"
 msgid "Оновити картку"
 msgstr "Оновити картку"
 
+#. placeholder {0}: names.split(', ').length
+#: apps/web/app/components/archive/DetachedSeniors.tsx
+msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+msgstr "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки джерела: {name}"
 msgstr "Скинути помилки джерела: {name}"
@@ -6200,10 +6205,6 @@ msgstr "Трудовий договір {contractNumber}"
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Трудовий договір (очікує підпису)"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
-msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
-
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
 msgstr "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -6219,6 +6220,10 @@ msgstr "Створення транзакції"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsEmptyStates.tsx
 msgid "Ще немає документів"
 msgstr "Ще немає документів"
+
+#: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
+msgid "Не збережено: введіть повний номер телефону"
+msgstr "Не збережено: введіть повний номер телефону"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -7885,10 +7890,6 @@ msgstr "Напишіть лише число, наприклад 1000,50 або 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Документ підписано"
 msgstr "Документ підписано"
-
-#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
-msgid "Натисніть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
-msgstr "Натисніть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Правка суми цього рядка заборонена, причина нижче"
@@ -9627,7 +9628,9 @@ msgstr "Посилання на вакансію"
 msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 msgstr "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 
+#. placeholder {0}: i18n.number(Math.floor(salaryLimit(salaryCurrency)))
 #. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Сума не може перевищувати {0}"
 msgstr "Сума не може перевищувати {0}"
@@ -9809,6 +9812,7 @@ msgid "Додайте будь-яку сторінку в закладки (Cmd+
 msgstr "Додайте будь-яку сторінку в закладки (Cmd+D), потім відкрийте «Закладки» → «Редагувати закладки», знайдіть її там, клацніть правою кнопкою й змініть адресу."
 
 #: apps/web/app/hooks/use-archive.ts
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
 msgstr "Не вдалося заархівувати. Спробуйте ще раз"
 
@@ -10685,6 +10689,10 @@ msgstr "Скинути прив’язку"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа заархівовано"
+msgstr "Команду та дропа заархівовано"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
@@ -12082,6 +12090,10 @@ msgstr "Дата транзакції"
 msgid "Активні ({0})"
 msgstr "Активні ({0})"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа відновлено"
+msgstr "Команду та дропа відновлено"
+
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "За релевантністю"
 msgstr "За релевантністю"
@@ -12385,11 +12397,6 @@ msgstr "Нотатка рекордера"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Не вдалося позначити готовим"
-
-#. placeholder {0}: impact.seniorName || '—'
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
-msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
@@ -15289,6 +15296,10 @@ msgstr "Створити media token"
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Скільки чистого прибутку отримує менеджер"
 msgstr "Скільки чистого прибутку отримує менеджер"
+
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Запустіть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
+msgstr "Запустіть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Не вказано"

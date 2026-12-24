@@ -5017,6 +5017,11 @@ msgstr "Action"
 msgid "Оновити картку"
 msgstr "Refresh card"
 
+#. placeholder {0}: names.split(', ').length
+#: apps/web/app/components/archive/DetachedSeniors.tsx
+msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+msgstr "{0, plural, =1 {The active senior} other {Active seniors}} will be unassigned from the team without being archived: {names}."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки джерела: {name}"
 msgstr "Reset source failures: {name}"
@@ -6200,10 +6205,6 @@ msgstr "Employment contract {contractNumber}"
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Employment contract (awaiting signature)"
 
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
-msgstr "Active seniors will be unassigned from the team without being archived: {detachedSeniorName}."
-
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
 msgstr "Too many requests. Try again shortly or fill in the fields by hand."
@@ -6219,6 +6220,10 @@ msgstr "Creating a transaction"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsEmptyStates.tsx
 msgid "Ще немає документів"
 msgstr "No documents yet"
+
+#: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
+msgid "Не збережено: введіть повний номер телефону"
+msgstr "Not saved: enter a full phone number"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -7885,10 +7890,6 @@ msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or curr
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Документ підписано"
 msgstr "Document signed"
-
-#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
-msgid "Натисніть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
-msgstr "Click the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Правка суми цього рядка заборонена, причина нижче"
@@ -9627,7 +9628,9 @@ msgstr "Vacancy link"
 msgid "Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору."
 msgstr "Your access to the CRM has been turned off. If this is a mistake, contact an admin."
 
+#. placeholder {0}: i18n.number(Math.floor(salaryLimit(salaryCurrency)))
 #. placeholder {0}: i18n.number(VACANCY_SALARY_MAX)
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Сума не може перевищувати {0}"
 msgstr "Amount cannot exceed {0}"
@@ -9809,6 +9812,7 @@ msgid "Додайте будь-яку сторінку в закладки (Cmd+
 msgstr "Bookmark any page (Cmd+D), then open “Bookmarks” → “Edit Bookmarks”, find it there, right-click it and choose “Edit Address”."
 
 #: apps/web/app/hooks/use-archive.ts
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
 msgstr "Could not archive. Try again"
 
@@ -10685,6 +10689,10 @@ msgstr "Reset binding"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "JPEG image"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа заархівовано"
+msgstr "Team and drop archived"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
@@ -12082,6 +12090,10 @@ msgstr "Transaction date"
 msgid "Активні ({0})"
 msgstr "Active ({0})"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа відновлено"
+msgstr "Team and drop restored"
+
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "За релевантністю"
 msgstr "By relevance"
@@ -12385,11 +12397,6 @@ msgstr "Recorder note"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Could not mark as ready"
-
-#. placeholder {0}: impact.seniorName || '—'
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
-msgstr "Active seniors will be unassigned from the team without being archived: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
@@ -15289,6 +15296,10 @@ msgstr "Create media token"
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Скільки чистого прибутку отримує менеджер"
 msgstr "How much of the net profit the manager receives"
+
+#: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
+msgid "Запустіть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
+msgstr "Run the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Не вказано"

@@ -57,6 +57,17 @@ export const DEFAULT_SENIOR_SHARE_PERCENT = 40
 export const LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT = 26
 
 /**
+ * The one rule for every path that turns a senior and a drop percent into
+ * obligations: the two shares are additive against the gross, so together
+ * they may reach 100 but never exceed it.
+ */
+export function assertShareSumWithin100(seniorPercent: number, dropPercent: number): void {
+  if (seniorPercent + dropPercent > 100) {
+    throw apiError('FINANCE_SHARES_SUM_EXCEEDS_100', HttpStatus.BAD_REQUEST)
+  }
+}
+
+/**
  * Distribute a drop-project's incoming amount across senior, drop, and the
  * two admin partners. Spec §8.1 example for income $1000, senior 26%,
  * drop 5%:
@@ -89,9 +100,7 @@ export function computeDropDistribution(
   const seniorPercent = senior.seniorSharePercent ?? DEFAULT_SENIOR_SHARE_PERCENT
   const dropPercent = drop.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT
 
-  if (seniorPercent + dropPercent > 100) {
-    throw apiError('FINANCE_SHARES_SUM_EXCEEDS_100', HttpStatus.BAD_REQUEST)
-  }
+  assertShareSumWithin100(seniorPercent, dropPercent)
 
   // Decimal-safe share math (see roundShareAmount) — scale to integer minor
   // units, round once, divide back. Shared with bookAdminObligations so the

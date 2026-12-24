@@ -192,7 +192,9 @@ export function TeamDetailHeader({
             <Trans>Архівувати</Trans>
           </Button>
         )}
-        {canArchive && team.archivedAt && <TeamUnarchiveHeaderButton teamId={team.id} />}
+        {canArchive && team.archivedAt && (
+          <TeamUnarchiveHeaderButton teamId={team.id} isDropTeam={team.type === 'DROP'} />
+        )}
       </div>
     </m.div>
   )

@@ -335,6 +335,7 @@ describe('UsersController.createUser — ADMIN forwarding is exact', () => {
       teamMode: 'JOIN_DROP_TEAM',
       dropTeamId: DROP_TEAM_ID,
       legalFullName: 'Підроблений Іван Іванович',
+      registrationAddress: 'м. Київ',
       locale: 'en',
       actorRole: 'ADMIN',
       actorId: adminActor.id,
@@ -361,6 +362,7 @@ describe('UsersController.createUser — ADMIN forwarding is exact', () => {
       'salaryCurrency',
       'teamMode',
       'dropTeamId',
+      'registrationAddress',
       'locale',
     ]) {
       expect(sent).not.toHaveProperty(key)

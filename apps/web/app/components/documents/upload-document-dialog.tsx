@@ -232,6 +232,8 @@ export function UploadDocumentDialog({
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
+              // A key pressed on the "remove file" button belongs to that button.
+              if (e.target !== e.currentTarget) return
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
                 inputRef.current?.click()
