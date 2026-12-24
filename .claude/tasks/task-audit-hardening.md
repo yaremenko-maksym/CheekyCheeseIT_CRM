@@ -521,3 +521,10 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
   changed: they are small, and `telemetry-digest.yml` reads the night summaries of the last 7 nightly runs.
 - A1 (M2): no runbook promises the old artifact periods (English and Russian searched); the nightly tally
   downloads its reports in the same run.
+- A1 (M2): `.github/required-checks.json` joins the Owner Verdict `pipeline` zone in
+  `scripts/devops/owner-verdict-zones.json`, like `CODEOWNERS`, so a change to the list needs the owner's
+  verdict. It is not added to the flow-gate critical paths, which leave workflow files out as well.
+- A1 (M2): the job `environment:` rule lives in `check-runner-variable.py`, the existing per-job workflow
+  guard that already parses job keys, rather than in a new script.
+- A1 (M2): the fake `gh` keeps its `pr checks` branch after `check-required-checks-complete.sh` is removed;
+  no test calls it now, and removing it is a separate cleanup.

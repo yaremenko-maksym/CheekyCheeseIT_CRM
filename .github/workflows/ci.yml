@@ -2031,7 +2031,7 @@ jobs:
         with:
           name: mutation-report-pr-${{ github.event.pull_request.number }}-${{ matrix.package.slug }}
           path: reports/mutation/
-          retention-days: 7
+          retention-days: 2
           if-no-files-found: ignore
 
       - name: Docs-only short-circuit
@@ -3003,7 +3003,7 @@ jobs:
         with:
           name: playwright-report-${{ matrix.shard.name }}-${{ github.sha }}
           path: apps/e2e/playwright-report/
-          retention-days: 7
+          retention-days: 3
 
       - name: Print logs on failure
         if: failure() && steps.scope.outputs.code == 'true'

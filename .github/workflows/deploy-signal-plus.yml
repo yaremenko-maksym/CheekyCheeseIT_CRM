@@ -72,6 +72,10 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
+    env:
+      # build-push-action does not upload its .dockerbuild record artifact; nothing
+      # reads it (task-audit-hardening §M2, same setting as ci.yml).
+      DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -232,7 +236,6 @@ jobs:
     # cannot reach the VPS or any deploy secret through this workflow.
     if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    environment: production
     permissions:
       contents: read
       packages: write
@@ -249,6 +252,9 @@ jobs:
       # script's own guard), so its absence failed "Resolve alert channel"
       # outright and no KIND=signal-plus alert was ever opened.
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
+      # build-push-action does not upload its .dockerbuild record artifact
+      # (task-audit-hardening §M2, same setting as ci.yml).
+      DOCKER_BUILD_RECORD_UPLOAD: false
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

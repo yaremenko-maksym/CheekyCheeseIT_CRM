@@ -24,9 +24,10 @@ The guard fails (exit 1) when:
     the two forms, or a pin file that no longer holds the job's literal `runs-on:` line
     (the entry is no longer needed);
   - a job calls a reusable workflow (`uses:` on the job), or a workflow file yields no job;
+  - a job names a GitHub Environment (`environment:`; task-audit-hardening §M2);
   - a workflow file holds YAML this guard does not read: an anchor or alias, or a
-    `runs-on`, `permissions`, `uses` or `secrets` key that is quoted or has a space before
-    its colon. Block scalar text (`run: |`) is not YAML structure and is not checked.
+    `runs-on`, `permissions`, `uses`, `secrets` or `environment` key that is quoted or has a
+    space before its colon. Block scalar text (`run: |`) is not YAML structure and is not checked.
 
 "Uses a secret": a `${{ }}` expression naming `secrets` in the job, or at the workflow
 level (any key outside `jobs:`), in any form (`secrets.X`, `secrets['X']`,
@@ -75,6 +76,7 @@ JOB_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 RUNS_ON_RE = re.compile(r"^    runs-on:(?P<v>.*)$")
 TRAILING_COMMENT_RE = re.compile(r"\s+#.*$")
 CALL_RE = re.compile(r"^    uses:")
+ENV_RE = re.compile(r"^    environment:")
 EXPR_RE = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 # Expression context names are case-insensitive (`SECRETS.X` works), so the scan is too.
 SECRETS_RE = re.compile(r"\bsecrets\b", re.IGNORECASE)
@@ -82,7 +84,7 @@ GITHUB_TOKEN_RE = re.compile(r"\bsecrets\s*\.\s*GITHUB_TOKEN\b", re.IGNORECASE)
 # YAML spellings the line reader would misread, so they fail instead (see unreadable()).
 SEQ_RE = re.compile(r"^(?:-\s+)+")
 KEY_RE = re.compile(r"""^(?P<key>'[^']*'|"[^"]*"|[^\s'"#{\[][^#]*?)\s*:(?:\s+(?P<rest>.*))?$""")
-WATCHED = ("runs-on", "permissions", "uses", "secrets")
+WATCHED = ("runs-on", "permissions", "uses", "secrets", "environment")
 _W = "(?:" + "|".join(WATCHED) + ")"
 ODD_KEY_RE = re.compile(r"""^(?:(['"])""" + _W + r"""\1\s*|""" + _W + r"""\s+):(?:\s|$)""")
 NODE_PROP_RE = re.compile(r"^[&*][A-Za-z0-9_-]+(?:[\s,\]}]|$)")
@@ -223,6 +225,9 @@ def main():
         wf_write = perms_write(top, 0)
         for job, body in jobs.items():
             ref = "{}:{}".format(name, job)
+            if any(ENV_RE.match(l) for l in body):
+                fails.append("{}: `environment:` is not used; jobs do not depend on a GitHub "
+                             "Environment (task-audit-hardening §M2)".format(ref))
             if any(CALL_RE.match(l) for l in body):
                 fails.append("{}: reusable workflow calls are not supported by this guard".format(ref))
                 continue

@@ -28,7 +28,6 @@ jobs:
   shift-salary-months:
     name: Shift salary_month on VPS
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    environment: production
 
     steps:
       - name: Run salary_month shift via SSH

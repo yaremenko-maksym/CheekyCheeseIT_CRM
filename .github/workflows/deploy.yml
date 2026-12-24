@@ -181,6 +181,11 @@ jobs:
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
 
+    env:
+      # build-push-action does not upload its .dockerbuild record artifact; nothing
+      # reads it (task-audit-hardening §M2, same setting as ci.yml).
+      DOCKER_BUILD_RECORD_UPLOAD: false
+
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -928,7 +933,6 @@ jobs:
     name: Write .env.production on VPS
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: build
-    environment: production
     # Repo access is limited to running the checked-in deployment preflight
     # before any production configuration is written over SSH.
     permissions:
@@ -1326,7 +1330,6 @@ jobs:
     name: Copy compose files to VPS
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: build
-    environment: production
     # Checks out the repo (compose files) then SCPs them — read-only on contents.
     permissions:
       contents: read
@@ -1597,7 +1600,6 @@ jobs:
     name: Deploy Stack on VPS
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: [build, write-env, copy-compose]
-    environment: production
     # Pulls images from GHCR on the VPS → needs packages:read (not write).
     # issues:write (task-infra-prod-backup-safety-net, 2026-08-03) is for the
     # backup-freshness alert steps near the end of this job — added HERE

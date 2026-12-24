@@ -2,8 +2,8 @@
 # test-check-runner-variable.sh — proves scripts/devops/check-runner-variable.py goes RED on
 # a job whose runs-on is not one of the two runner-variable forms, on a CI_RUNNER job that
 # uses a secret (step, job, workflow level) or has write permissions or no permissions
-# block, on a reusable-workflow call, on YAML it does not read (anchors, aliases, quoted or
-# spaced keys), and on a stale allow-list entry; GREEN on correct workflows; exit 2 when it
+# block, on a job that names a GitHub Environment (§M2), on a reusable-workflow call, on
+# YAML it does not read (anchors, aliases, quoted or spaced keys), and on a stale allow-list entry; GREEN on correct workflows; exit 2 when it
 # read no job;
 # and GREEN on the real repository with a non-zero job count (task-audit-hardening §M1).
 set -u
@@ -194,6 +194,15 @@ assert_red "CI_RUNNER + workflow-level env secret after jobs: -> red" \
   --contains "ci.yml:build: uses a secret but runs on vars.CI_RUNNER" -- run_guard "$case_after"
 assert_green "fixture: the env block after jobs: is at the top level" \
   -- grep -n '^env:$' "$case_after/.github/workflows/ci.yml"
+assert_red "a job that names a GitHub Environment -> red (§M2)" \
+  --contains "ci.yml:build: \`environment:\` is not used" \
+  -- run_guard "$(make_case environment "$(one_job "$T" "    environment: production
+$READ")")"
+assert_red "an Environment in its object form -> red (§M2)" \
+  --contains "ci.yml:build: \`environment:\` is not used" \
+  -- run_guard "$(make_case environment-obj "$(one_job "$T" "    environment:
+      name: production
+$READ")")"
 assert_red "a job that calls a reusable workflow -> red" \
   --contains "ci.yml:call: reusable workflow calls are not supported by this guard" \
   -- run_guard "$(make_case call "name: CI
@@ -251,7 +260,7 @@ $READ")")"
 assert_red "a YAML alias -> red" --contains "YAML anchor or alias" \
   -- run_guard "$(make_case alias "$(one_job "$V" "    env: *common
 $READ")")"
-for key in runs-on permissions uses secrets; do
+for key in runs-on permissions uses secrets environment; do
   assert_red "a quoted \`$key\` key -> red" --contains "is quoted or has a space before its colon" \
     -- run_guard "$(make_case "quoted-$key" "$(one_job "$V" "    \"$key\": x
 $READ")")"
