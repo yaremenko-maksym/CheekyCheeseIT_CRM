@@ -301,6 +301,7 @@ function InterviewsPage() {
             className={STATE_ACTION}
             onClick={() => setRejoinDialogOpen(true)}
           >
+            <Plus aria-hidden="true" className="size-4" />
             <Trans>Створити або обрати команду</Trans>
           </Button>
         </StateBlock>
@@ -321,7 +322,9 @@ function InterviewsPage() {
       onChange={setSeniorFilter}
     />
   )
-  const profileLink = !allMode && !isSenior && boardSeniorId && (
+  // a link can carry any id: offer the profile only of a senior the list or the board knows
+  const seniorKnown = seniors.some((s) => s.id === boardSeniorId) || interviews.length > 0
+  const profileLink = !allMode && !isSenior && seniorKnown && (
     <Link
       to="/profile/$userId"
       params={{ userId: boardSeniorId }}

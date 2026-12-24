@@ -450,6 +450,22 @@ describe('/interviews — the toolbar per role', () => {
     expect(screen.queryByText('Профіль')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['a listed senior with no cards', 's-1', [], true],
+    ['a senior outside the list whose board has cards', 's-9', [{ seniorId: 's-9' }], true],
+    ['an unknown id', 's-9', [], false],
+  ] as const)('«Профіль» of %s', async (_name, seniorId, cards, shown) => {
+    // catches: a link to the profile of an id that nobody has
+    route.search = { seniorId }
+    serve(
+      cards.map((extra, i) => card(`i-${i}`, extra)),
+      [ANNA, BOB],
+    )
+    renderPage()
+    expect(await screen.findByRole('option', { name: 'Bob' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryAllByText('Профіль')).toHaveLength(shown ? 1 : 0))
+  })
+
   it('picking a senior navigates to their board and closes the open card', async () => {
     serve([card('i-1')], [ANNA])
     renderPage()
