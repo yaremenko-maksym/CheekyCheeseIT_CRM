@@ -4876,6 +4876,11 @@ msgstr "Ви увійшли як інший співробітник — при�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "Умови змінилися, тому їх не прийнято. Прочитайте нову версію й прийміть її"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "Користувача вже заархівовано"
 
@@ -5407,6 +5412,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
@@ -9625,6 +9631,10 @@ msgstr "Некоректне посилання"
 #: apps/web/app/components/onboarding/TosUpdateBanner.tsx
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "Опубліковано нову версію Умов використання. <0>Читати →</0>"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Не вдалося завантажити Умови використання"
+msgstr "Не вдалося завантажити Умови використання"
 
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
