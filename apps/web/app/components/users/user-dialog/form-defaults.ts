@@ -17,6 +17,9 @@ import { defaultPaymentMethod } from './validation'
  */
 export const NEW_SENIOR_SHARE_PERCENT = 40
 
+/** What the form shows for a DROP without a stored share. */
+export const DEFAULT_DROP_SHARE_PERCENT = 5
+
 /**
  * Single source of the UserDialog form default values. Used by BOTH the
  * initial `useForm({ defaultValues })` (create, or edit before the re-seed
@@ -88,7 +91,7 @@ export function buildUserDialogDefaults(
     dropTeamId: '' as string,
     // DROP role — share % the drop keeps from each payout. Default 5
     // matches the spec and `createDropSchema` default.
-    dropSharePercent: editingUser?.dropSharePercent ?? 5,
+    dropSharePercent: editingUser?.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT,
     // task-manager-share-slider: a MANAGER's share of net profit starts at 0 (refused on submit);
     // edit shows the stored percent, a stored NULL as 0.
     managerSharePercent: editingUser?.managerSharePercent ?? 0,

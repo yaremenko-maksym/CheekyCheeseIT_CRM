@@ -1073,11 +1073,23 @@ function makeEditValue(overrides: Partial<EditUserFormValue> = {}): EditUserForm
 
 const EDIT_DEPS = {
   editingUser: SNAPSHOT,
+  seededUser: SNAPSHOT,
+  dropShareTouched: false,
   hrIds: ['hr1'],
   exchangeRates: RATES,
   // the seeded senior team, as untouched (CR5-L-1: team fields are sent only when changed)
   seededTeam: { hrIds: ['hr1'] },
 }
+
+/** The payout keys of a payload. */
+const paymentPart = (p: object) =>
+  Object.fromEntries(Object.entries(p).filter(([key]) => /^(payment|wallet|bank)/.test(key)))
+
+/** Deps of a form that was seeded with these stored values. */
+const seededWith = (over: object) => ({
+  ...EDIT_DEPS,
+  seededUser: { ...SNAPSHOT, ...over } as UserProfileDto,
+})
 
 describe('buildEditUpdatePayload', () => {
   it('untouched SENIOR: no email, no share, no team fields, no payment slice; exact shape', () => {
@@ -1100,6 +1112,7 @@ describe('buildEditUpdatePayload', () => {
     const p = buildEditUpdatePayload(makeEditValue({ email: 'z@x.com' }), {
       ...EDIT_DEPS,
       editingUser: null,
+      seededUser: null,
     })
     expect('email' in p).toBe(false)
   })
@@ -1115,6 +1128,7 @@ describe('buildEditUpdatePayload', () => {
     const p = buildEditUpdatePayload(makeEditValue({ seniorSharePercent: 40 }), {
       ...EDIT_DEPS,
       editingUser: null,
+      seededUser: null,
     })
     expect('seniorSharePercent' in p).toBe(false)
   })
@@ -1123,6 +1137,7 @@ describe('buildEditUpdatePayload', () => {
     const p = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR', monthlySalary: '900' }), {
       ...EDIT_DEPS,
       editingUser: null,
+      seededUser: null,
     })
     expect(p.monthlySalary).toBe(900)
   })
@@ -1145,6 +1160,7 @@ describe('buildEditUpdatePayload', () => {
   it('paymentChanged: method change (USDT -> BANK) sends the BANK slice only', () => {
     const p = buildEditUpdatePayload(
       makeEditValue({
+        role: 'DROP',
         paymentMethod: 'BANK_UAH_FOP',
         bankUahRecipient: ' R ',
         bankUahIban: 'UA1',
@@ -1195,7 +1211,7 @@ describe('buildEditUpdatePayload', () => {
       bankUahRnokpp: '123',
       bankUahBankName: 'B',
     } as unknown as UserProfileDto
-    const bankDeps = { ...EDIT_DEPS, editingUser: BANK_SNAPSHOT }
+    const bankDeps = { ...EDIT_DEPS, seededUser: BANK_SNAPSHOT }
     const bankValue = (over: Partial<EditUserFormValue> = {}) =>
       makeEditValue({
         role: 'JUNIOR',
@@ -1232,7 +1248,6 @@ describe('buildEditUpdatePayload', () => {
       ['bankUahRecipient', { bankUahRecipient: 'R2' }],
       ['bankUahIban', { bankUahIban: 'UA2' }],
       ['bankUahRnokpp', { bankUahRnokpp: '999' }],
-      ['bankUahBankName', { bankUahBankName: 'B2' }],
     ] as const)('a lone %s change sends the full trimmed BANK slice', (_n, over) => {
       const p = buildEditUpdatePayload(
         bankValue({
@@ -1255,6 +1270,36 @@ describe('buildEditUpdatePayload', () => {
       expect(p).toMatchObject(expected)
     })
 
+    it.each([
+      [' B2 ', 'B2'],
+      [' ', null],
+    ])(
+      'only the bank name changed (%j): it goes alone, without the bank details',
+      (typed, sent) => {
+        const p = buildEditUpdatePayload(bankValue({ bankUahBankName: typed }), bankDeps)
+        expect(paymentPart(p)).toStrictEqual({ bankUahBankName: sent })
+      },
+    )
+
+    it('outer spaces in the stored details are no change: the bank name still goes alone', () => {
+      const p = buildEditUpdatePayload(
+        bankValue({ bankUahRecipient: ' Іваненко Іван ', bankUahBankName: 'Моно' }),
+        {
+          ...bankDeps,
+          seededUser: { ...bankDeps.seededUser, bankUahRecipient: ' Іваненко Іван ' },
+        } as typeof bankDeps,
+      )
+      expect(paymentPart(p)).toStrictEqual({ bankUahBankName: 'Моно' })
+    })
+
+    it('a change left in the hidden wallet fields sends nothing', () => {
+      const p = buildEditUpdatePayload(
+        bankValue({ walletUsdtErc20: '0xZ', walletUsdtLabel: 'z' }),
+        bankDeps,
+      )
+      expect(paymentPart(p)).toStrictEqual({})
+    })
+
     it('blank bank values in the slice become null', () => {
       const p = buildEditUpdatePayload(
         bankValue({ bankUahIban: '  ', bankUahRnokpp: '', bankUahBankName: ' ' }),
@@ -1269,16 +1314,94 @@ describe('buildEditUpdatePayload', () => {
     })
   })
 
+  it('only the wallet address changed: method, address and label go together', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ walletUsdtErc20: '0xZ' }), EDIT_DEPS)
+    expect(paymentPart(p)).toStrictEqual({
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: '0xZ',
+      walletUsdtLabel: 'main',
+    })
+  })
+
   it.each([
-    ['walletUsdtErc20', { walletUsdtErc20: '0xZ' }],
-    ['walletUsdtLabel', { walletUsdtLabel: 'other' }],
-    ['bankUahRecipient', { bankUahRecipient: 'x' }],
-    ['bankUahIban', { bankUahIban: 'x' }],
-    ['bankUahRnokpp', { bankUahRnokpp: 'x' }],
-    ['bankUahBankName', { bankUahBankName: 'x' }],
-  ] as const)('paymentChanged: a lone %s change triggers the payment slice', (_n, over) => {
-    const p = buildEditUpdatePayload(makeEditValue(over), EDIT_DEPS)
-    expect(p.paymentMethod).toBe('USDT_ERC20')
+    [' other ', 'other'],
+    [' ', null],
+  ])('only the wallet label changed (%j): it goes alone, without the address', (typed, sent) => {
+    const p = buildEditUpdatePayload(makeEditValue({ walletUsdtLabel: typed }), EDIT_DEPS)
+    expect(paymentPart(p)).toStrictEqual({ walletUsdtLabel: sent })
+  })
+
+  // the form shows these two roles the wallet fields only, whatever method is stored
+  describe.each(['SENIOR', 'ADMIN'] as const)('%s with a stored bank method', (role) => {
+    const STORED = {
+      role,
+      paymentMethod: 'BANK_UAH_FOP',
+      walletUsdtErc20: null,
+      walletUsdtLabel: null,
+      bankUahRecipient: 'R',
+    }
+    const payment = (typed: Partial<EditUserFormValue>, stored: object = {}) =>
+      paymentPart(
+        buildEditUpdatePayload(
+          makeEditValue({
+            role,
+            paymentMethod: 'BANK_UAH_FOP',
+            walletUsdtErc20: '',
+            walletUsdtLabel: '',
+            bankUahRecipient: 'R',
+            ...typed,
+          }),
+          seededWith({ ...STORED, ...stored }),
+        ),
+      )
+
+    it('a new wallet is sent with the method and the label', () => {
+      expect(payment({ walletUsdtErc20: ' 0xZ ' })).toStrictEqual({
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: '0xZ',
+        walletUsdtLabel: null,
+      })
+    })
+
+    it('a name-only save sends nothing, with a stored wallet or without', () => {
+      expect(payment({ displayName: 'New' })).toStrictEqual({})
+      expect(
+        payment({ displayName: 'New', walletUsdtErc20: '0xW' }, { walletUsdtErc20: '0xW' }),
+      ).toStrictEqual({})
+    })
+
+    // with the method the API would clear the stored bank details
+    it.each([
+      ['new', 'new'],
+      [' ', null],
+    ])('a changed or cleared label (%j) goes alone, without the method', (typed, sent) => {
+      const stored = { walletUsdtErc20: '0xW', walletUsdtLabel: 'main' }
+      expect(payment({ ...stored, walletUsdtLabel: typed }, stored)).toStrictEqual({
+        walletUsdtLabel: sent,
+      })
+    })
+
+    it('a change left in the hidden bank fields sends nothing', () => {
+      expect(payment({ bankUahRecipient: 'other', bankUahBankName: 'x' })).toStrictEqual({})
+    })
+  })
+
+  it('a method toggled under another role does not count once the role is SENIOR again', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ paymentMethod: 'BANK_UAH_FOP' }), EDIT_DEPS)
+    expect(paymentPart(p)).toStrictEqual({})
+  })
+
+  it('a change left in the hidden bank fields sends nothing', () => {
+    const p = buildEditUpdatePayload(
+      makeEditValue({
+        bankUahRecipient: 'x',
+        bankUahIban: 'x',
+        bankUahRnokpp: 'x',
+        bankUahBankName: 'x',
+      }),
+      EDIT_DEPS,
+    )
+    expect(paymentPart(p)).toStrictEqual({})
   })
 
   it('paymentChanged false: whitespace-only differences send NO payment slice', () => {
@@ -1290,22 +1413,45 @@ describe('buildEditUpdatePayload', () => {
     expect('walletUsdtErc20' in p).toBe(false)
   })
 
-  it('paymentChanged: null server method falls back to the role default', () => {
-    const snap = { ...SNAPSHOT, paymentMethod: null } as unknown as UserProfileDto
-    // SENIOR default is USDT_ERC20 -> unchanged
-    const same = buildEditUpdatePayload(makeEditValue(), { ...EDIT_DEPS, editingUser: snap })
-    expect('paymentMethod' in same).toBe(false)
-    // JUNIOR default is BANK_UAH_FOP -> USDT form value counts as changed
-    const diff = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR' }), {
-      ...EDIT_DEPS,
-      editingUser: snap,
+  it('a name-only save of a JUNIOR paid in USDT, not the default of the role, sends no payout field', () => {
+    const p = buildEditUpdatePayload(
+      makeEditValue({ role: 'JUNIOR', displayName: 'New' }),
+      seededWith({ role: 'JUNIOR', paymentMethod: 'USDT_ERC20' }),
+    )
+    expect(p.displayName).toBe('New')
+    expect(paymentPart(p)).toStrictEqual({})
+  })
+
+  describe('no stored method: the default of the stored role stands in for it', () => {
+    const payment = (storedRole: string, typed: Partial<EditUserFormValue>) =>
+      paymentPart(
+        buildEditUpdatePayload(
+          makeEditValue(typed),
+          seededWith({ role: storedRole, paymentMethod: null }),
+        ),
+      )
+
+    it('an untouched form or another role picked sends nothing', () => {
+      expect(payment('SENIOR', { paymentMethod: 'USDT_ERC20' })).toStrictEqual({})
+      expect(payment('SENIOR', { role: 'JUNIOR', paymentMethod: 'USDT_ERC20' })).toStrictEqual({})
+      expect(payment('JUNIOR', { role: 'SENIOR', paymentMethod: 'BANK_UAH_FOP' })).toStrictEqual({})
     })
-    expect(diff.paymentMethod).toBe('USDT_ERC20')
+
+    it('a method picked by the person is sent', () => {
+      expect(payment('SENIOR', { role: 'JUNIOR', paymentMethod: 'BANK_UAH_FOP' })).toHaveProperty(
+        'paymentMethod',
+        'BANK_UAH_FOP',
+      )
+      expect(payment('JUNIOR', { role: 'JUNIOR', paymentMethod: 'USDT_ERC20' })).toHaveProperty(
+        'paymentMethod',
+        'USDT_ERC20',
+      )
+    })
   })
 
   it('paymentChanged: a MANAGER with a null server method defaults to BANK_UAH_FOP (manager-role PR 2)', () => {
     const snap = { ...SNAPSHOT, role: 'MANAGER', paymentMethod: null } as unknown as UserProfileDto
-    const deps = { ...EDIT_DEPS, editingUser: snap }
+    const deps = { ...EDIT_DEPS, seededUser: snap }
     // the bank default with the stored (empty) bank fields: nothing changed, no payment slice
     const same = buildEditUpdatePayload(
       makeEditValue({ role: 'MANAGER', paymentMethod: 'BANK_UAH_FOP', walletUsdtErc20: '0xW' }),
@@ -1323,11 +1469,12 @@ describe('buildEditUpdatePayload', () => {
     const p = buildEditUpdatePayload(makeEditValue({ walletUsdtErc20: '0xOTHER' }), {
       ...EDIT_DEPS,
       editingUser: null,
+      seededUser: null,
     })
     expect('paymentMethod' in p).toBe(false)
   })
 
-  it('DROP: dropSharePercent present, NO salary, NO senior fields', () => {
+  it('DROP: a changed dropSharePercent present, NO salary, NO senior fields', () => {
     const p = buildEditUpdatePayload(
       makeEditValue({ role: 'DROP', dropSharePercent: 35, monthlySalary: '100' }),
       EDIT_DEPS,
@@ -1351,10 +1498,97 @@ describe('buildEditUpdatePayload', () => {
   it('non-SENIOR: blank salary sends null (clear), still with salaryCurrency USD', () => {
     const p = buildEditUpdatePayload(
       makeEditValue({ role: 'JUNIOR', monthlySalary: '' }),
-      EDIT_DEPS,
+      seededWith({ monthlySalary: '1000.00', salaryCurrency: 'USD' }),
     )
     expect(p.monthlySalary).toBeNull()
     expect(p.salaryCurrency).toBe('USD')
+  })
+
+  it.each([
+    ['the same digits', '1000.00', 'USD', { monthlySalary: '1000.00', salaryCurrency: 'USD' }],
+    ['other digits', ' 1000 ', 'USD', { monthlySalary: '1000.00', salaryCurrency: 'USD' }],
+    ['no stored currency', '1000.00', 'USD', { monthlySalary: '1000.00', salaryCurrency: null }],
+    ['another currency', '1000.00', 'EUR', { monthlySalary: '1000.00', salaryCurrency: 'EUR' }],
+    ['none stored', '', 'USD', { monthlySalary: null, salaryCurrency: 'USD' }],
+    ['only spaces', '  ', 'USD', { monthlySalary: null, salaryCurrency: 'USD' }],
+    ['none on both sides', null, 'USD', { monthlySalary: null, salaryCurrency: 'USD' }],
+    ['not in the list row', '', 'USD', {}],
+  ] as const)(
+    'a salary equal to the seeded one is not sent: %s',
+    (_n, monthlySalary, salaryCurrency, seeded) => {
+      const p = buildEditUpdatePayload(
+        makeEditValue({ role: 'JUNIOR', monthlySalary, salaryCurrency }),
+        seededWith(seeded),
+      )
+      expect('monthlySalary' in p).toBe(false)
+      expect('salaryCurrency' in p).toBe(false)
+    },
+  )
+
+  it('the seeded user decides, not the refetched one', () => {
+    const deps = {
+      ...seededWith({ monthlySalary: '1000.00', dropSharePercent: 5 }),
+      editingUser: {
+        ...SNAPSHOT,
+        monthlySalary: '1200.00',
+        dropSharePercent: 10,
+      } as UserProfileDto,
+    }
+    const junior = (monthlySalary: string) =>
+      buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR', monthlySalary }), deps)
+    expect('monthlySalary' in junior('1000.00')).toBe(false)
+    expect(junior('1200').monthlySalary).toBe(1200)
+
+    const drop = (dropSharePercent: number) =>
+      buildEditUpdatePayload(makeEditValue({ role: 'DROP', dropSharePercent }), deps)
+    expect('dropSharePercent' in drop(5)).toBe(false)
+    expect(drop(10).dropSharePercent).toBe(10)
+  })
+
+  it('the same digits in another currency are a change', () => {
+    const p = buildEditUpdatePayload(
+      makeEditValue({ role: 'JUNIOR', monthlySalary: '4100', salaryCurrency: 'UAH' }),
+      seededWith({ monthlySalary: '4100.00', salaryCurrency: 'USD' }),
+    )
+    expect(p.monthlySalary).toBe(100)
+    expect(p.salaryCurrency).toBe('USD')
+  })
+
+  it('DROP: a touched share is sent at the default only when none is stored', () => {
+    const sent = (stored: number | null) =>
+      buildEditUpdatePayload(makeEditValue({ role: 'DROP', dropSharePercent: 5 }), {
+        ...seededWith({ dropSharePercent: stored }),
+        dropShareTouched: true,
+      }).dropSharePercent
+    expect(sent(null)).toBe(5)
+    expect(sent(5)).toBe(undefined)
+  })
+
+  it('DROP without a seeded user: another share than the default is sent', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'DROP', dropSharePercent: 10 }), {
+      ...EDIT_DEPS,
+      seededUser: null,
+    })
+    expect(p.dropSharePercent).toBe(10)
+  })
+
+  it('DROP with no seeded user: the default the form shows is no change', () => {
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'DROP', dropSharePercent: 5 }), {
+      ...EDIT_DEPS,
+      seededUser: null,
+      dropShareTouched: true,
+    })
+    expect('dropSharePercent' in p).toBe(false)
+  })
+
+  it('DROP without a stored share:the default the form shows is no change', () => {
+    for (const seeded of [{ dropSharePercent: null }, {}]) {
+      const p = buildEditUpdatePayload(
+        makeEditValue({ role: 'DROP', dropSharePercent: 5 }),
+        seededWith(seeded),
+      )
+      expect('dropSharePercent' in p).toBe(false)
+    }
   })
 
   it('SENIOR never carries salary fields', () => {
@@ -1505,28 +1739,51 @@ describe('manager share (task-manager-share-slider)', () => {
   const manager = (stored: number | null | undefined) =>
     ({ ...SNAPSHOT, role: 'MANAGER', managerSharePercent: stored }) as unknown as UserProfileDto
 
+  it('compares with the seeded user, and asks the stored one only for the role', () => {
+    const change = (managerSharePercent: number) =>
+      managerShareChange({ role: 'MANAGER', managerSharePercent }, manager(45), manager(40))
+    expect(change(40)).toBe(undefined)
+    expect(change(45)).toBe(45)
+  })
+
   it('returns the new percent only when it differs from the stored one', () => {
-    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 45 }, manager(40))).toBe(45)
-    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 40 }, manager(40))).toBe(
-      undefined,
-    )
+    expect(
+      managerShareChange({ role: 'MANAGER', managerSharePercent: 45 }, manager(40), manager(40)),
+    ).toBe(45)
+    expect(
+      managerShareChange({ role: 'MANAGER', managerSharePercent: 40 }, manager(40), manager(40)),
+    ).toBe(undefined)
   })
 
   it('a stored NULL counts as 0, so any value above 0 is a change', () => {
-    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, manager(null))).toBe(25)
+    expect(
+      managerShareChange(
+        { role: 'MANAGER', managerSharePercent: 25 },
+        manager(null),
+        manager(null),
+      ),
+    ).toBe(25)
   })
 
   it('sends nothing without a loaded stored value or for a non-MANAGER', () => {
     expect(
-      managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, manager(undefined)),
+      managerShareChange(
+        { role: 'MANAGER', managerSharePercent: 25 },
+        manager(undefined),
+        manager(undefined),
+      ),
     ).toBe(undefined)
-    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, null)).toBe(undefined)
-    // the stored role decides, not the form role (the user PATCH sends no role)
-    const storedJunior = { ...manager(40), role: 'JUNIOR' } as UserProfileDto
-    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, storedJunior)).toBe(
+    expect(managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, null, null)).toBe(
       undefined,
     )
-    expect(managerShareChange({ role: 'JUNIOR', managerSharePercent: 25 }, manager(40))).toBe(25)
+    // the stored role decides, not the form role (the user PATCH sends no role)
+    const storedJunior = { ...manager(40), role: 'JUNIOR' } as UserProfileDto
+    expect(
+      managerShareChange({ role: 'MANAGER', managerSharePercent: 25 }, storedJunior, storedJunior),
+    ).toBe(undefined)
+    expect(
+      managerShareChange({ role: 'JUNIOR', managerSharePercent: 25 }, manager(40), manager(40)),
+    ).toBe(25)
   })
 })
 

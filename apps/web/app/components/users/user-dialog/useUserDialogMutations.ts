@@ -16,8 +16,16 @@ import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import type { WizardStep } from './useCreateWizard'
 
-/** The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). */
-export type EditUserSubmit = AdminUpdateUserDto & { managerSharePercent?: number | undefined }
+/**
+ * The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). `id` is the
+ * user it was submitted for, `stillOpen` tells whether the form it came from is still the one on
+ * screen: it can be closed, and opened again, before the save is over.
+ */
+export type EditUserSubmit = AdminUpdateUserDto & {
+  id: string
+  stillOpen: () => boolean
+  managerSharePercent?: number | undefined
+}
 
 /** The profile PATCH of an edit saved; only the manager-share PATCH after it failed. */
 class ManagerShareNotSavedError extends Error {
@@ -33,7 +41,8 @@ type UseUserDialogMutationsArgs = {
   setCreatedUserId: (id: string | null) => void
   setCurrentStep: (step: WizardStep) => void
   setHasContract: (value: boolean) => void
-  editingUser: UserProfileDto | null | undefined
+  /** The profile PATCH of an edit is stored; the manager-share PATCH after it may still fail. */
+  onProfileSaved: (sent: AdminUpdateUserDto) => void
   onClose: () => void
   /** A MANAGER create (manager-role plan PR 3): no contract wizard, the dialog closes on success. */
   closeOnCreate?: boolean
@@ -51,7 +60,7 @@ export function useUserDialogMutations({
   setCreatedUserId,
   setCurrentStep,
   setHasContract,
-  editingUser,
+  onProfileSaved,
   onClose,
   closeOnCreate = false,
 }: UseUserDialogMutationsArgs) {
@@ -199,9 +208,9 @@ export function useUserDialogMutations({
   const updateMutation = useMutation({
     // task-manager-share-slider AC 3: a changed manager share rides along and goes through the
     // existing ADMIN-only setter after the profile PATCH (no second write path).
-    mutationFn: async ({ managerSharePercent, ...data }: EditUserSubmit) => {
-      const id = editingUser!.id
+    mutationFn: async ({ id, stillOpen, managerSharePercent, ...data }: EditUserSubmit) => {
       const res = await api.patch<UserProfileDto>(`/users/${id}`, data)
+      if (stillOpen()) onProfileSaved(data)
       if (managerSharePercent !== undefined) {
         try {
           await api.patch(`/users/${id}/manager-share`, { managerSharePercent })
@@ -213,13 +222,13 @@ export function useUserDialogMutations({
     },
     // PR #1611 round 1 (CR-M-2): a failed share PATCH comes after a saved profile PATCH, so the
     // lists refresh on any outcome, not only on success.
-    onSettled: () => {
+    onSettled: (_data, _error, { id }) => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['user-profile', editingUser?.id] })
+      void queryClient.invalidateQueries({ queryKey: ['user-profile', id] })
     },
-    onSuccess: (response) => {
+    onSuccess: (response, { stillOpen }) => {
       // task-648-fix-round-2 (COPY-H-6): «Пользователь обновлён» is a lie for
       // the one field this whole PR exists for — the live column was NOT
       // updated, a proposal was opened. Every other field on the same form
@@ -241,7 +250,7 @@ export function useUserDialogMutations({
       } else {
         toast.success(t`Зміни збережено`)
       }
-      onClose()
+      if (stillOpen()) onClose()
     },
     onError: (err: AxiosError<{ message?: string }> | ManagerShareNotSavedError) => {
       if (err instanceof ManagerShareNotSavedError) {

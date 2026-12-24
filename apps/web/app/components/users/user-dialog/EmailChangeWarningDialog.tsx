@@ -15,12 +15,10 @@ interface EmailChangeWarningDialogProps {
   pendingEmailChange: string | null
   editingUser: Pick<UserProfileDto, 'displayName'> | null
   originalEmail: string
-  /** Cancel button: the parent reverts the form's email field and clears the pending change. */
+  /** Every dismissal but Confirm (Cancel, Esc): the parent puts the original email back. */
   onCancel: () => void
   /** Confirm button: the parent keeps the new email and clears the pending change. */
   onConfirm: () => void
-  /** Dismiss (Esc / overlay): the parent clears the pending change only. */
-  onDismiss: () => void
 }
 
 /**
@@ -34,10 +32,9 @@ export function EmailChangeWarningDialog({
   originalEmail,
   onCancel,
   onConfirm,
-  onDismiss,
 }: EmailChangeWarningDialogProps) {
   return (
-    <AlertDialog open={!!pendingEmailChange} onOpenChange={(o) => !o && onDismiss()}>
+    <AlertDialog open={!!pendingEmailChange} onOpenChange={(o) => !o && onCancel()}>
       <AlertDialogContent data-testid="email-change-warning">
         <AlertDialogHeader>
           <AlertDialogTitle>
@@ -60,10 +57,17 @@ export function EmailChangeWarningDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel onClick={onCancel}>
+          <AlertDialogCancel>
             <Trans>Скасувати</Trans>
           </AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} data-testid="email-change-confirm">
+          <AlertDialogAction
+            onClick={(e) => {
+              // the parent closes it: Radix's own close reports onOpenChange(false), a cancel here
+              e.preventDefault()
+              onConfirm()
+            }}
+            data-testid="email-change-confirm"
+          >
             <Trans>Підтвердити зміну</Trans>
           </AlertDialogAction>
         </AlertDialogFooter>

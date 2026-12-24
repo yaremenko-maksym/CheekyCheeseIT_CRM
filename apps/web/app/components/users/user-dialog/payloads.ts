@@ -12,6 +12,7 @@ import type { Currency } from '@/components/ui/amount-currency-input'
 import { hasRealPhone } from '@/lib/format-phone'
 import { parseStrictAmount } from '@/lib/utils'
 import { type Role, normalizeTelegram } from '../constants'
+import { DEFAULT_DROP_SHARE_PERCENT } from './form-defaults'
 import type { SeededTeamSnapshot } from './useTeamSelection'
 import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import { defaultPaymentMethod, type ExchangeRates } from './validation'
@@ -78,6 +79,21 @@ export function computeMonthlySalaryUsd(args: {
   // No usable rate: NaN, which the form and the schema refuse. The typed number would be saved as USD,
   // and `null` would clear the salary.
   return Number((convertAmount(num, salaryCurrency, 'USD', exchangeRates) ?? NaN).toFixed(2))
+}
+
+/** Does the form hold another salary than `user`? The same amount in other digits is no change. */
+export function isSalaryChanged(
+  value: { monthlySalary: unknown; salaryCurrency: Currency },
+  user: Pick<UserProfileDto, 'monthlySalary' | 'salaryCurrency'> | null,
+): boolean {
+  const now = String(value.monthlySalary ?? '').trim()
+  const was = String(user?.monthlySalary ?? '')
+  if (now === '') return was !== ''
+  return (
+    parseStrictAmount(now) !== parseStrictAmount(was) ||
+    // Stryker disable next-line OptionalChaining: without a user the amounts above already differ, so `user` is never null here; `?.` only satisfies the type
+    value.salaryCurrency !== (user?.salaryCurrency ?? 'USD')
+  )
 }
 
 /** Everything the CREATE payload closes over beyond the form `value`. */
@@ -355,46 +371,98 @@ export type EditUserFormValue = {
 
 /** Everything the EDIT payload closes over beyond the form `value`. */
 export type EditUserPayloadDeps = CreateUserPayloadDeps & {
-  /** SERVER snapshot — change-detection compares against this, never the form's initial. */
+  /** The user as last fetched; only its stored role is read. */
   editingUser: UserProfileDto | null
+  /**
+   * The user the form was filled from. Money, payout details and the email that still equal it stay
+   * off the wire, so a save does not undo a value someone else stored while the form was open.
+   */
+  seededUser: UserProfileDto | null
+  /** The person moved the drop share, even if back to where it was. */
+  dropShareTouched: boolean
   /** The senior's team as seeded from the server (`useTeamSelection`); null until seeded. */
   seededTeam: SeededTeamSnapshot | null
 }
 
 /**
+ * The payout part of an edit. The method and the details it requires describe one destination, so a
+ * change of any of them sends the complete set. A lone change of the optional field goes alone: the
+ * details next to it may be older than the stored ones. Fields of the method not chosen are hidden
+ * and never count. A SENIOR or an ADMIN sees the wallet fields only, whatever method is stored: only
+ * a changed wallet replaces a stored bank method (with the method the API clears the bank details).
+ * The form's role decides, as it does for the fields on screen.
+ */
+function paymentChange(
+  value: EditUserFormValue,
+  seededUser: UserProfileDto | null,
+): AdminUpdateUserDto {
+  if (!seededUser) return {}
+  const usdtOnly = defaultPaymentMethod(value.role) === 'USDT_ERC20'
+  const paymentMethod = usdtOnly ? 'USDT_ERC20' : value.paymentMethod
+  // the form was filled from the stored role, so a missing method falls back to that role's default
+  const methodChanged =
+    !usdtOnly &&
+    paymentMethod !== (seededUser.paymentMethod ?? defaultPaymentMethod(seededUser.role))
+  const changed = (
+    key:
+      | 'walletUsdtErc20'
+      | 'walletUsdtLabel'
+      | 'bankUahRecipient'
+      | 'bankUahIban'
+      | 'bankUahRnokpp'
+      | 'bankUahBankName',
+  ) => value[key].trim() !== (seededUser[key] ?? '').trim()
+
+  if (paymentMethod === 'USDT_ERC20') {
+    const label = { walletUsdtLabel: value.walletUsdtLabel.trim() || null }
+    if (methodChanged || changed('walletUsdtErc20')) {
+      return { paymentMethod, walletUsdtErc20: value.walletUsdtErc20.trim() || null, ...label }
+    }
+    return changed('walletUsdtLabel') ? label : {}
+  }
+  const bankName = { bankUahBankName: value.bankUahBankName.trim() || null }
+  if (
+    methodChanged ||
+    changed('bankUahRecipient') ||
+    changed('bankUahIban') ||
+    changed('bankUahRnokpp')
+  ) {
+    return {
+      paymentMethod,
+      bankUahRecipient: value.bankUahRecipient.trim() || null,
+      bankUahIban: value.bankUahIban.trim() || null,
+      bankUahRnokpp: value.bankUahRnokpp.trim() || null,
+      ...bankName,
+    }
+  }
+  return changed('bankUahBankName') ? bankName : {}
+}
+
+/**
  * Normal EDIT (PATCH) payload. Verbatim move from `onSubmit`, including the
- * server-snapshot change-detection (`paymentChanged`, `shareChanged`, email);
+ * change-detection against `seededUser` (`paymentChange`, `shareChanged`, email);
  * `adminUpdateUserSchema.safeParse` and `mutate` stay in the caller.
  */
 export function buildEditUpdatePayload(
   value: EditUserFormValue,
-  { editingUser, hrIds, exchangeRates, seededTeam }: EditUserPayloadDeps,
+  {
+    editingUser,
+    seededUser,
+    dropShareTouched,
+    hrIds,
+    exchangeRates,
+    seededTeam,
+  }: EditUserPayloadDeps,
 ): AdminUpdateUserDto {
   const isSenior = value.role === 'SENIOR'
   const isDrop = value.role === 'DROP'
 
-  // Detect whether admin actually touched any payment requisite field.
-  // When nothing changed we omit the entire payment slice — otherwise
-  // `refineRequisitePresence` would block submit for users with empty
-  // requisites in seed data (e.g. SENIOR without a wallet) even when the
-  // admin only edited unrelated fields like HR.
-  const paymentChanged =
-    !!editingUser &&
-    (value.paymentMethod !== (editingUser.paymentMethod ?? defaultPaymentMethod(value.role)) ||
-      value.walletUsdtErc20.trim() !== (editingUser.walletUsdtErc20 ?? '') ||
-      value.walletUsdtLabel.trim() !== (editingUser.walletUsdtLabel ?? '') ||
-      value.bankUahRecipient.trim() !== (editingUser.bankUahRecipient ?? '') ||
-      value.bankUahIban.trim() !== (editingUser.bankUahIban ?? '') ||
-      value.bankUahRnokpp.trim() !== (editingUser.bankUahRnokpp ?? '') ||
-      value.bankUahBankName.trim() !== (editingUser.bankUahBankName ?? ''))
-
-  // task-648-fix-round-2 (SR-M-5): see the payload comment below. Same
-  // `!!editingUser &&` shape as `paymentChanged` directly above — with
-  // no server snapshot to compare against there is no evidence the
+  // task-648-fix-round-2 (SR-M-5): see the payload comment below. With
+  // no seeded user to compare against there is no evidence the
   // operator changed anything, so the field stays off the wire.
   // `seniorSharePercent` is a non-nullable `number` on `UserProfileDto`,
   // so no `?? 26` fallback: it would be unreachable.
-  const shareChanged = !!editingUser && value.seniorSharePercent !== editingUser.seniorSharePercent
+  const shareChanged = !!seededUser && value.seniorSharePercent !== seededUser.seniorSharePercent
 
   // CR5-L-1 (manager-role plan PR 3): the team HRs go on the wire only when they differ from the
   // seeded team. An untouched save would otherwise re-send them and trip the API's team-scope check
@@ -405,8 +473,8 @@ export function buildEditUpdatePayload(
     (hrIds.length !== seededTeam.hrIds.length || hrIds.some((id) => !seededHrIds.has(id)))
 
   const payload: AdminUpdateUserDto = {
-    ...(editingUser &&
-      value.email.trim() !== editingUser.email && {
+    ...(seededUser &&
+      value.email.trim() !== seededUser.email && {
         email: value.email.trim(),
       }),
     displayName: value.displayName.trim(),
@@ -421,9 +489,9 @@ export function buildEditUpdatePayload(
     // explicit "cancel the live proposal". Manual QA reproduced the
     // full path: one phone edit, `PENDING → CANCELLED`, no signal.
     // Same rule the project form has always used (`overrideChanged` in
-    // `$projectId.tsx`): compare against the SERVER snapshot, not
-    // against the form's own initial value, so a value typed and typed
-    // back also counts as unchanged.
+    // `$projectId.tsx`): compare against the stored values the
+    // form was seeded with, so a value typed and typed back also counts
+    // as unchanged.
     ...(isSenior && {
       ...(shareChanged && { seniorSharePercent: value.seniorSharePercent }),
       ...(hrIdsChanged && { hrIds }),
@@ -432,9 +500,12 @@ export function buildEditUpdatePayload(
     // this branch was missing entirely, unlike the isSenior one above.
     // The field renders and submits fine, but nothing carried the new
     // value to the PATCH body, so admin edits never persisted.
-    ...(isDrop && {
-      dropSharePercent: value.dropSharePercent,
-    }),
+    ...(isDrop &&
+      // no stored share is shown as the default: chosen on purpose, the default is a change too
+      (value.dropSharePercent !== (seededUser?.dropSharePercent ?? DEFAULT_DROP_SHARE_PERCENT) ||
+        (seededUser?.dropSharePercent === null && dropShareTouched)) && {
+        dropSharePercent: value.dropSharePercent,
+      }),
     // DROP has no salary field in the finance section (Section 4 renders
     // SENIOR-slider / DROP-slider / salary-field, mutually exclusive) —
     // exclude it here so the payload doesn't re-send/clamp salaryCurrency
@@ -442,7 +513,8 @@ export function buildEditUpdatePayload(
     ...(!isSenior &&
       value.role !== 'DROP' &&
       // the PATCH sends no role, so the stored role decides (a MANAGER has no salary)
-      (editingUser?.role ?? value.role) !== 'MANAGER' && {
+      (editingUser?.role ?? value.role) !== 'MANAGER' &&
+      isSalaryChanged(value, seededUser) && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,
@@ -459,41 +531,26 @@ export function buildEditUpdatePayload(
     }),
     // ФОП юридические данные — передаём null при очистке поля.
     registrationAddress: value.registrationAddress.trim() || null,
-    // Payment requisites — only include when admin actually changed them.
-    // Sending paymentMethod without matching requisite fields would trip
-    // `refineRequisitePresence` on the shared schema and block submit.
-    ...(paymentChanged && {
-      paymentMethod: value.paymentMethod,
-      ...(value.paymentMethod === 'USDT_ERC20' && {
-        walletUsdtErc20: value.walletUsdtErc20.trim() || null,
-        walletUsdtLabel: value.walletUsdtLabel.trim() || null,
-      }),
-      ...(value.paymentMethod === 'BANK_UAH_FOP' && {
-        bankUahRecipient: value.bankUahRecipient.trim() || null,
-        bankUahIban: value.bankUahIban.trim() || null,
-        bankUahRnokpp: value.bankUahRnokpp.trim() || null,
-        bankUahBankName: value.bankUahBankName.trim() || null,
-      }),
-    }),
+    ...paymentChange(value, seededUser),
   }
   return payload
 }
 
 /**
  * task-manager-share-slider (AC 3): the new manager share for `PATCH users/:id/manager-share`, or
- * undefined when nothing is to be sent. Compares against the SERVER snapshot, where a stored NULL
- * counts as 0. No loaded snapshot value (a non-ADMIN viewer, or the full profile still loading)
+ * undefined when nothing is to be sent. Compares against the user the form was seeded with, where a
+ * stored NULL counts as 0. No loaded snapshot value (a non-ADMIN viewer, or the full profile still loading)
  * means no evidence of a change, so nothing is sent.
  */
 export function managerShareChange(
   value: { role: string; managerSharePercent: number },
-  editingUser:
-    (Pick<UserProfileDto, 'managerSharePercent'> & Partial<Pick<UserProfileDto, 'role'>>) | null,
+  editingUser: Pick<UserProfileDto, 'role'> | null,
+  seededUser: Pick<UserProfileDto, 'managerSharePercent'> | null,
 ): number | undefined {
   // the user PATCH sends no role, so the stored role decides
   const role = editingUser?.role ?? value.role
-  if (role !== 'MANAGER' || editingUser?.managerSharePercent === undefined) return undefined
-  return value.managerSharePercent === (editingUser.managerSharePercent ?? 0)
+  if (role !== 'MANAGER' || seededUser?.managerSharePercent === undefined) return undefined
+  return value.managerSharePercent === (seededUser.managerSharePercent ?? 0)
     ? undefined
     : value.managerSharePercent
 }

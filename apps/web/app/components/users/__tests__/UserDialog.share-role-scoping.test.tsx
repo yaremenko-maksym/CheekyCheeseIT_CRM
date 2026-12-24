@@ -11,7 +11,13 @@
  *     `salaryCurrency` for a DROP target (DROP has no salary field in the
  *     Finance section — the payload now mirrors what's actually rendered).
  */
-import { render as rtlRender, screen, waitFor, type RenderOptions } from '@testing-library/react'
+import {
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  type RenderOptions,
+} from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -234,7 +240,7 @@ describe('UserDialog — DROP role-scoped share/salary fields (LOW findings PR #
     expect(payload).not.toHaveProperty('salaryCurrency')
   })
 
-  it('edit-payload for a HR (salary-role) target still includes monthlySalary/salaryCurrency (regression)', async () => {
+  it('edit-payload for a HR (salary-role) target includes a changed monthlySalary with its currency (regression)', async () => {
     mockUseUser.mockReturnValue({ data: mockProfileResponse(hrProfile), isLoading: false })
     mockPatch.mockResolvedValue({ data: hrProfile })
 
@@ -244,13 +250,16 @@ describe('UserDialog — DROP role-scoped share/salary fields (LOW findings PR #
     await waitFor(() => {
       expect(screen.getByTestId('user-dialog-submit')).toBeInTheDocument()
     })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '1750' },
+    })
     await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalled()
     })
     const payload = mockPatch.mock.calls[0]?.[1] as Record<string, unknown>
-    expect(payload).toHaveProperty('monthlySalary')
+    expect(payload).toHaveProperty('monthlySalary', 1750)
     expect(payload).toHaveProperty('salaryCurrency', 'USD')
   })
 })
