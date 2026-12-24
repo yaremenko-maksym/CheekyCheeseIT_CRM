@@ -74,8 +74,8 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
     return (
       <>
         <Trans>
-          <Name>{entityName}</Name> та команда «<strong>{impact.teamName}</strong>» — пов’язана
-          пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її
+          <Name>{entityName}</Name> та «<strong>{impact.teamName}</strong>» — пов’язана пара,
+          архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її
           проєкти (
           <Plural
             value={impact.projectsCount ?? 0}
