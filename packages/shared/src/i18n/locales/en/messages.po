@@ -552,7 +552,7 @@ msgstr "No earnings in the last months yet"
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 msgid "Не вдалося відкрити файл. Спробуйте ще раз"
-msgstr "Could not open the file. Please try again"
+msgstr "Couldn’t open the file. Please try again"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Підтвердження HR"
@@ -728,11 +728,6 @@ msgstr "Runs"
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 msgstr "No connection, so nothing was sent. Try again when it is back"
-
-#: apps/web/app/routes/_authenticated/admin/login-as.tsx
-#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
-msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
-msgstr "The server did not respond. Nothing changed. Try again."
 
 #. placeholder {0}: filtered.length
 #. placeholder {1}: (users ?? []).length
@@ -1097,7 +1092,7 @@ msgstr "Job {position}"
 
 #: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
 msgid "Ще невідомо, чи шаблон опубліковано. Якщо перейти, перевірте версію у списку."
-msgstr "It is not known yet whether the template was published. If you leave, check the version in the list."
+msgstr "We don’t know yet whether the template was published. If you leave, check the version in the list."
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Порожня відповідь"
@@ -1553,7 +1548,7 @@ msgstr "Too many requests in a row. Wait a bit and try again"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 msgctxt "the file of a preview"
 msgid "Не вдалося завантажити файл"
-msgstr "Could not load the file"
+msgstr "Couldn’t load the file"
 
 #. placeholder {0}: variable.key
 #: apps/web/app/components/contracts/VariablesPanel.tsx
@@ -1940,7 +1935,7 @@ msgstr "Name, link {position}"
 
 #: apps/web/app/routes/_authenticated/admin/components/contracts/TemplateConfirm.tsx
 msgid "Невідомо, чи шаблон опубліковано: сервер цього не підтвердив. Перевірте, перш ніж надсилати ще раз."
-msgstr "It is not known whether the template was published: the server did not confirm it. Check before you send it again."
+msgstr "We don’t know whether the template was published: the server did not confirm it. Check before you send it again."
 
 #. placeholder {0}: sourceLabel(source.sourceType)
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
@@ -4981,7 +4976,7 @@ msgstr "Responses growing"
 
 #: apps/web/app/routes/_authenticated/admin/components/publish/use-versioned-publish.ts
 msgid "Не вдалося перевірити. Спробуйте ще раз"
-msgstr "Could not check. Try again"
+msgstr "Couldn’t check. Try again"
 
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Без засічок, акцентна лінія під заголовками"
@@ -5522,6 +5517,8 @@ msgid "Немає нових вакансій"
 msgstr "No new vacancies"
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+#: apps/web/app/components/onboarding/step-parts.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -7487,7 +7484,7 @@ msgstr "New signing secret"
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Не вдалося завантажити документи"
-msgstr "Could not load documents"
+msgstr "Couldn’t load documents"
 
 #: apps/web/app/hooks/use-notification-preferences.ts
 msgid "Спробуйте ще раз"
@@ -7694,7 +7691,7 @@ msgstr "Auto"
 
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Не вдалося перевірити, що лишилося зробити"
-msgstr "Couldn't check what is left to do"
+msgstr "Couldn’t check what is left to do"
 
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 msgid "Не вдалося змінити мову інтерфейсу. Спробуйте ще раз"
@@ -8614,7 +8611,7 @@ msgstr "Deletion reason: <0>{0}</0>"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Невідомо, чи умови опубліковано: сервер цього не підтвердив. Перевірте, перш ніж надсилати ще раз."
-msgstr "It is not known whether the terms were published: the server did not confirm it. Check before you send them again."
+msgstr "We don’t know whether the terms were published: the server did not confirm it. Check before you send them again."
 
 #. placeholder {0}: salaryTx.salaryMonth ?? salaryTx.createdAt
 #: apps/web/app/routes/_authenticated/finance/index.tsx
@@ -8710,7 +8707,7 @@ msgstr "The recording will be removed from this interview and returned to the li
 
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 msgid "Не вдалося оновити. Показано дані, завантажені раніше."
-msgstr "Could not refresh. Showing the data loaded earlier."
+msgstr "Couldn’t refresh. Showing the data loaded earlier."
 
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
@@ -8788,7 +8785,7 @@ msgstr "Transaction details"
 
 #: apps/web/app/routes/_authenticated/documents/DocumentsPage.tsx
 msgid "Не вдалося оновити. Показано документи, завантажені раніше."
-msgstr "Could not refresh. Showing the documents loaded earlier."
+msgstr "Couldn’t refresh. Showing the documents loaded earlier."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Баланс {name} невідомий — попередній баланс не вдалося розрахувати. Виплату не заблоковано."
@@ -10445,7 +10442,7 @@ msgstr "Couldn't load the recording."
 
 #: apps/web/app/routes/_authenticated/admin/components/contracts/use-template-publish.ts
 msgid "Не вдалося перевірити поточну версію, тож шаблон не надіслано"
-msgstr "Could not check the current version, so the template was not sent"
+msgstr "Couldn’t check the current version, so the template was not sent"
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
@@ -10650,11 +10647,6 @@ msgstr "Internal notes…"
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {drop}"
 msgstr "Awaiting {drop}"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-#: apps/web/app/components/onboarding/step-parts.tsx
-msgid "Спробувати ще"
-msgstr "Try again"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Дата підпису"
@@ -11795,7 +11787,7 @@ msgstr "Could not build the resume PDF. Change the formatting or contact an admi
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Невідомо, чи контракт підписано"
-msgstr "It is not known whether the contract is signed"
+msgstr "We don’t know whether the contract is signed"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Адреса для отримання виплат у мережі Ethereum"
@@ -12214,7 +12206,8 @@ msgstr "Could not copy — copy it manually"
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
-#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
+#: apps/web/app/components/retry-advice.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
 
@@ -12253,7 +12246,7 @@ msgstr "Share in project “{projectName}”"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Не вдалося опублікувати умови"
-msgstr "Could not publish the terms"
+msgstr "Couldn’t publish the terms"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Застарілий фід"
@@ -12527,7 +12520,7 @@ msgstr "Category: contracts"
 #: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 msgid "Не вдалося завантажити шаблони"
-msgstr "Could not load the templates"
+msgstr "Couldn’t load the templates"
 
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співробітників"
@@ -12733,9 +12726,7 @@ msgstr "Full name"
 msgid "Зображення WebP"
 msgstr "WebP image"
 
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+#: apps/web/app/components/retry-advice.tsx
 msgid "Перевірте з’єднання і спробуйте ще раз."
 msgstr "Check the connection and try again."
 
@@ -13173,7 +13164,7 @@ msgstr "Reason for rejection *"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Ще невідомо, чи умови опубліковано. Якщо перейти, перевірте версію в історії."
-msgstr "It is not known yet whether the terms were published. If you leave, check the version in the history."
+msgstr "We don’t know yet whether the terms were published. If you leave, check the version in the history."
 
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Немає транзакцій у роботі. Додайте дохід, щоб почати."
@@ -14679,7 +14670,7 @@ msgstr "The settlement with the senior has been completed"
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Не вдалося завантажити умови"
-msgstr "Could not load the terms"
+msgstr "Couldn’t load the terms"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Перевірте правильність посилання або QR-коду. Якщо документ існує — можливо, його ще не згенеровано або не підписали обидві сторони."
@@ -15118,7 +15109,7 @@ msgstr "Select a recipient"
 
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Невідомо, чи умови прийнято"
-msgstr "It is not known whether the terms are accepted"
+msgstr "We don’t know whether the terms are accepted"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "У застосунку"
@@ -15828,7 +15819,7 @@ msgstr "This vacancy could not be verified, so the system does not offer it to s
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Не вдалося перевірити поточну версію, тож умови не надіслано"
-msgstr "Could not check the current version, so the terms were not sent"
+msgstr "Couldn’t check the current version, so the terms were not sent"
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора відновлено"
@@ -15845,7 +15836,7 @@ msgstr "Confirm the settlement"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Не вдалося оновити секрет"
-msgstr "Couldn't update the signing secret"
+msgstr "Couldn’t update the signing secret"
 
 #: apps/web/app/components/shell/TopBar.tsx
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
@@ -16308,7 +16299,7 @@ msgstr "Preview is unavailable for this file format — download it to open."
 
 #: apps/web/app/components/onboarding/use-step-write.ts
 msgid "Не вдалося зв’язатися із сервером, тож нічого не надіслано"
-msgstr "Couldn't reach the server, so nothing was sent"
+msgstr "Couldn’t reach the server, so nothing was sent"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Переказ"
@@ -17079,7 +17070,7 @@ msgstr "About"
 
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Не вдалося завантажити дані"
-msgstr "Could not load the data"
+msgstr "Couldn’t load the data"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 msgid "Згорнути"

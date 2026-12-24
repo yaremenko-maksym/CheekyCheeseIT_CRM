@@ -262,12 +262,12 @@ describe('before the status is known', () => {
   it('a failed read ends the loading, and the retry opens the step', async () => {
     await openWizard(fails)
     expect(await screen.findByTestId('onboarding-status-failed', {}, SLOW)).toHaveTextContent(
-      'Не вдалося перевірити, що лишилося зробитиПеревірте з’єднання і спробуйте ще раз.',
+      'Не вдалося перевірити, що лишилося зробитиСпробуйте ще раз трохи пізніше.',
     )
     expect(screen.queryByTestId('onboarding-loading')).not.toBeInTheDocument()
     const answer = later<unknown>()
     server.status = () => answer.promise
-    const retry = screen.getByRole('button', { name: 'Спробувати ще' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     retry.focus()
     fireEvent.click(retry)
     // The failure stays while it waits, so the focus has where to be.

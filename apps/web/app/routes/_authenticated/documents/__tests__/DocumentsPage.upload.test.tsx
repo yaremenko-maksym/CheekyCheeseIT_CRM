@@ -197,7 +197,7 @@ describe('upload', () => {
     const box = screen.getByRole('heading', { level: 1 }).parentElement
     const ROOM = 'min-[90rem]:pr-[484px]'
     expect(box).toHaveClass(ROOM)
-    fireEvent.click(screen.getByRole('button', { name: 'Старе.pdf' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Старе.pdf' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull())
     const panel = await screen.findByRole('dialog', { name: 'Старе.pdf' })
     expect(box).toHaveClass(ROOM)

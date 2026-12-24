@@ -396,6 +396,9 @@ describe('publishing', () => {
     expect(screen.queryByTestId(/^markdown-diff/)).not.toBeInTheDocument()
 
     const toggle = button('Показати зміни')
+    // under a finger both the button of the page and this one are 44 px
+    expect(toggle).toHaveClass('h-11')
+    expect(screen.getByTestId('publish-template-button')).toHaveClass('h-11')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(toggle).not.toHaveAttribute('aria-controls')
     expect(toggle).toHaveClass('text-primary')

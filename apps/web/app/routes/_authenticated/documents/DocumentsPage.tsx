@@ -459,7 +459,7 @@ export function DocumentsPage({
       {desk ? (
         <div
           className={cn(
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
             // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
             panelOpen && 'min-[90rem]:pr-[484px]',
@@ -499,10 +499,9 @@ export function DocumentsPage({
             <h1
               className={cn(
                 device === 'mobile'
-                  ? // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+                  ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                     'px-4 pt-1 text-[28px] font-bold leading-9'
-                  : // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
-                    'sr-only',
+                  : 'sr-only',
               )}
             >
               <Trans>Документи</Trans>

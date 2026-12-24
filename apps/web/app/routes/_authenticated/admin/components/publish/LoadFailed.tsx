@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
+import { RetryAdvice } from '@/components/retry-advice'
 import { BusyButton } from '@/components/ui/busy-button'
-import { useOnline } from '@/hooks/use-online'
 import { useFocusTitle } from './use-focus-title'
 
 /** The last read failed: what is on the screen may be old, and stays there. */
@@ -32,17 +32,14 @@ export function StaleNotice({ onRetry }: { onRetry: () => void }) {
 /** It stays on the screen during another try, so that the button keeps the focus. */
 export function LoadFailed({
   title,
-  text,
   busy,
   onRetry,
 }: {
   title: ReactNode
-  text?: ReactNode
   busy: boolean
   onRetry: () => void
 }) {
   const box = useFocusTitle()
-  const online = useOnline()
   return (
     <div
       ref={box}
@@ -53,12 +50,7 @@ export function LoadFailed({
       <AlertTriangle aria-hidden className="h-8 w-8 text-destructive" />
       <p className="font-semibold">{title}</p>
       <p className="text-sm text-muted-foreground">
-        {text ??
-          (online ? (
-            <Trans>Спробуйте ще раз трохи пізніше.</Trans>
-          ) : (
-            <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
-          ))}
+        <RetryAdvice />
       </p>
       <BusyButton variant="secondary" busy={busy} onClick={onRetry}>
         <Trans>Повторити</Trans>

@@ -141,9 +141,9 @@ export function SignContractStep({ user }: { user: SessionUser }) {
       // The sheet of a phone has its title and the button under it in the same height.
       className={
         phone
-          ? // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+          ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'h-[55dvh]'
-          : // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+          : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'h-[70vh]'
       }
       testId="onboarding-contract-pdf"
@@ -255,7 +255,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
             data-testid="open-contract-button"
           >
             {pdfFailed ? (
-              <Trans>Спробувати ще</Trans>
+              <Trans>Повторити</Trans>
             ) : (
               <>
                 <Eye aria-hidden className="mr-2 h-4 w-4" />

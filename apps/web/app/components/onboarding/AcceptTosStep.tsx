@@ -5,6 +5,7 @@ import { CloudAlert, FileQuestion } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { API_ERROR_MESSAGES, type SessionUser, type TosVersionDto } from '@crm/shared'
 import { MarkdownText } from '@/components/markdown-text'
+import { RetryAdvice } from '@/components/retry-advice'
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
@@ -90,7 +91,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
           icon={CloudAlert}
           iconClass="text-destructive"
           title={<Trans>Не вдалося завантажити умови</Trans>}
-          text={<Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>}
+          text={<RetryAdvice />}
         >
           <RetryButton busy={query.isFetching} onClick={() => void query.refetch()} />
         </StepNotice>

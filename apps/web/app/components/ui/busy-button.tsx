@@ -21,7 +21,6 @@ export function BusyButton({
         if (!busy) onClick()
       }}
       className={cn(
-        // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
         'relative h-11 px-7 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9',
         className,
       )}

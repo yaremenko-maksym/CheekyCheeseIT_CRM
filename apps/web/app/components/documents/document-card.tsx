@@ -276,7 +276,6 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="ghost"
-              // Stryker disable next-line StringLiteral: a colour class, which no unit test can see
               className="text-muted-foreground hover:text-destructive aria-disabled:opacity-50"
               onClick={() => {
                 if (!softDelete.isPending) setConfirmSoftDelete(true)

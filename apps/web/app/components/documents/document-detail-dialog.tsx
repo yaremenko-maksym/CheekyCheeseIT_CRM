@@ -484,7 +484,6 @@ export function DocumentDetailDialog({
                 onClick={() => {
                   if (!softDelete.isPending) setConfirmSoftDelete(true)
                 }}
-                // Stryker disable next-line StringLiteral: a colour class, which no unit test can see
                 className="border-destructive/40 text-destructive hover:bg-destructive/5 aria-disabled:opacity-50"
                 // Not `disabled`: the closing question gives the focus back to this button.
                 aria-disabled={softDelete.isPending || undefined}

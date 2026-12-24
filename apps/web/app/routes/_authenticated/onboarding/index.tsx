@@ -12,6 +12,7 @@ import { ContractWaitScreen } from '@/components/onboarding/ContractWaitScreen'
 import { OnboardingFrame, type OnboardingStep } from '@/components/onboarding/OnboardingFrame'
 import { SignContractStep } from '@/components/onboarding/SignContractStep'
 import { RetryButton, Step, StepNotice } from '@/components/onboarding/step-parts'
+import { RetryAdvice } from '@/components/retry-advice'
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { useRoutePending } from '@/hooks/use-route-pending'
 
@@ -72,7 +73,7 @@ function Wizard({ user }: { user: SessionUser }) {
               icon={CloudAlert}
               iconClass="text-destructive"
               title={<Trans>Не вдалося перевірити, що лишилося зробити</Trans>}
-              text={<Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>}
+              text={<RetryAdvice />}
             >
               <RetryButton busy={query.isFetching} onClick={() => void query.refetch()} />
             </StepNotice>

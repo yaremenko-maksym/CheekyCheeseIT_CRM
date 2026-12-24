@@ -29,11 +29,8 @@ import type { UploadTarget } from '../hooks/useUploadTarget'
 import { DocumentsPanel } from './DocumentsPanel'
 import { FileTypeIcon } from './FileTypeIcon'
 
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const SELECT = 'h-12 border-input-border text-base lg:pointer-fine:h-10 lg:pointer-fine:text-sm'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const OPTION = 'pointer-coarse:min-h-11 pointer-coarse:text-base'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const BUTTON = 'h-11 w-full lg:pointer-fine:h-9'
 
 function Field({ label, id, children }: { label: string; id?: string; children: ReactNode }) {

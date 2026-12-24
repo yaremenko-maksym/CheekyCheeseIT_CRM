@@ -14,14 +14,12 @@ import { FileTypeIcon } from './FileTypeIcon'
 
 export const SKELETON_ROWS = 8
 
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const TD = 'px-3 py-2.5 align-top leading-5'
 /** «Розмір» needs a wide table: it goes when the panel stands beside the list and at 1024 px. */
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const SIZE_CELL = 'hidden @min-[900px]:table-cell'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const FIGURE = 'whitespace-nowrap tabular-nums text-muted-foreground'
 
 function DeskRow({
@@ -52,7 +50,7 @@ function DeskRow({
         if (e.currentTarget.contains(target) && !target.closest('button')) handlers.onOpen(doc)
       }}
       className={cn(
-        // Stryker disable next-line StringLiteral: a colour class, which no unit test can see
+        // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
         'cursor-pointer border-t border-border/80 hover:bg-accent/50',
         selected && 'bg-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-accent',
       )}
@@ -69,7 +67,6 @@ function DeskRow({
             aria-current={selected || undefined}
             onClick={() => handlers.onOpen(doc)}
             className={cn(
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 rounded-sm text-left leading-5 [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11',
               doc.deletedAt && 'text-muted-foreground',
             )}
@@ -79,7 +76,6 @@ function DeskRow({
         </div>
       </td>
       {showOwner ? (
-        // Stryker disable next-line StringLiteral: colour and wrapping only
         <td className={cn(TD, 'text-muted-foreground [overflow-wrap:anywhere]')}>{owner}</td>
       ) : null}
       <td className={cn(TD, FIGURE)}>{listDate(doc.createdAt, locale)}</td>

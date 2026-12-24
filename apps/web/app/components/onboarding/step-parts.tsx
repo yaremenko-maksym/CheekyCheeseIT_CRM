@@ -240,7 +240,7 @@ export function StepNotice({
 export function RetryButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
   return (
     <BusyButton variant="secondary" busy={busy} onClick={onClick}>
-      <Trans>Спробувати ще</Trans>
+      <Trans>Повторити</Trans>
     </BusyButton>
   )
 }

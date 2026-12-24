@@ -25,6 +25,8 @@ it('a button that waits keeps the focus and its words, and takes no second press
   expect(onClick).toHaveBeenCalledTimes(1)
   expect(button).toHaveFocus()
   expect(button).toHaveAttribute('aria-busy', 'true')
+  // held, it looks held; a finger has its 44 px
+  expect(button).toHaveClass('aria-disabled:opacity-45', 'h-11')
 })
 
 it.each([

@@ -729,11 +729,6 @@ msgstr "Запуски"
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 msgstr "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 
-#: apps/web/app/routes/_authenticated/admin/login-as.tsx
-#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
-msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
-msgstr "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
-
 #. placeholder {0}: filtered.length
 #. placeholder {1}: (users ?? []).length
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -5522,6 +5517,8 @@ msgid "Немає нових вакансій"
 msgstr "Немає нових вакансій"
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+#: apps/web/app/components/onboarding/step-parts.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -10651,11 +10648,6 @@ msgstr "Внутрішні нотатки…"
 msgid "Підтверджує {drop}"
 msgstr "Підтверджує {drop}"
 
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-#: apps/web/app/components/onboarding/step-parts.tsx
-msgid "Спробувати ще"
-msgstr "Спробувати ще"
-
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Дата підпису"
 msgstr "Дата підпису"
@@ -12214,7 +12206,8 @@ msgstr "Не вдалося скопіювати — скопіюйте вруч
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
-#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
+#: apps/web/app/components/retry-advice.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Спробуйте ще раз трохи пізніше."
 
@@ -12733,9 +12726,7 @@ msgstr "ПІБ"
 msgid "Зображення WebP"
 msgstr "Зображення WebP"
 
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
-#: apps/web/app/routes/_authenticated/onboarding/index.tsx
+#: apps/web/app/components/retry-advice.tsx
 msgid "Перевірте з’єднання і спробуйте ще раз."
 msgstr "Перевірте з’єднання і спробуйте ще раз."
 

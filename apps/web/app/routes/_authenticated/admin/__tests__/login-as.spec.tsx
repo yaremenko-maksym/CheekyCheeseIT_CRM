@@ -218,7 +218,7 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
 
     const failure = await screen.findByRole('alert')
     expect(failure).toHaveTextContent(
-      'Не вдалося завантажити даніСервер не відповів. Нічого не змінено. Спробуйте ще раз.Повторити',
+      'Не вдалося завантажити даніСпробуйте ще раз трохи пізніше.Повторити',
     )
     expect(screen.queryByText('Користувачів не знайдено')).toBeNull()
     expect(screen.queryByText(/ із /)).toBeNull()

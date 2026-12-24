@@ -405,6 +405,8 @@ describe('a publish without an answer', () => {
     accept({ bodyMarkdown: 'theirs' })
     fireEvent.click(screen.getByTestId('check-publish-button'))
     expect(await screen.findByTestId('version-conflict')).toBeInTheDocument()
+    for (const name of ['Взяти нову версію', 'Лишити мій текст'])
+      expect(screen.getByRole('button', { name })).toHaveClass('h-11')
     expect(server.posts).toHaveLength(1)
   })
 })

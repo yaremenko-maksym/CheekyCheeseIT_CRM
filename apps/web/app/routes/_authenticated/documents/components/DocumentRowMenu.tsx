@@ -22,9 +22,8 @@ export interface DocumentHandlers {
   isBusy: (doc: Document) => boolean
 }
 
-// Stryker disable next-line StringLiteral: item height only; happy-dom computes no layout
 const ITEM = 'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base'
-// Stryker disable next-line StringLiteral: a colour class, which no unit test can see
+// Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const DANGER_ITEM = cn(ITEM, 'text-destructive focus:text-destructive')
 
 export function DocumentRowMenu({
@@ -51,7 +50,6 @@ export function DocumentRowMenu({
           data-testid="document-row-menu"
           aria-label={t`Дії: ${name}`}
           className={cn(
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
             'relative z-[1] flex items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent',
             className,
           )}

@@ -189,11 +189,11 @@ describe('what holds the signature back', () => {
     expectRefused('sign-contract-document')
     const answer = later<string>()
     server.pdf = () => answer.promise
-    const retry = screen.getByRole('button', { name: 'Спробувати ще' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     retry.focus()
     fireEvent.click(retry)
     expect(retry).toHaveAttribute('aria-busy', 'true')
-    expect(retry).toHaveAccessibleName('Спробувати ще')
+    expect(retry).toHaveAccessibleName('Повторити')
     fireEvent.click(retry)
     expect(asked('/onboarding/contract/pdf')).toBe(2)
     await act(async () => answer.resolve('hash-2'))

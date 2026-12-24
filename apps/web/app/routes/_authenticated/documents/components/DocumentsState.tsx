@@ -10,9 +10,7 @@ import { SECTION_MESSAGES } from '../messages'
 import type { Role } from '../types'
 
 const FINANCE_LINK =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
   'mt-4 inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
 const BUTTON = 'mt-4 h-11 px-5 lg:pointer-fine:h-9'
 
 function StateBlock({
@@ -35,12 +33,12 @@ function StateBlock({
         <Icon
           aria-hidden
           className={cn(
-            // Stryker disable next-line StringLiteral: only a size, which no unit test can see
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'h-5 w-5',
             tone
-              ? // Stryker disable next-line StringLiteral: only a colour, which no unit test can see
+              ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                 'text-destructive'
-              : // Stryker disable next-line StringLiteral: only a colour, which no unit test can see
+              : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
                 'text-muted-foreground',
           )}
         />
@@ -55,7 +53,7 @@ function Line({ children }: { children: ReactNode }) {
   return <p className="mt-1 max-w-80 text-[13px] leading-5 text-muted-foreground">{children}</p>
 }
 
-/** No data: offline has its own words, everything else is a server that did not answer. */
+/** No data: offline has its own words; of everything else the page does not know the cause. */
 export function DocumentsLoadFailure({
   online,
   busy,
@@ -73,7 +71,7 @@ export function DocumentsLoadFailure({
       title={<Trans>Не вдалося завантажити документи</Trans>}
     >
       <Line>
-        <Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>
+        <Trans>Спробуйте ще раз трохи пізніше.</Trans>
       </Line>
       <Button
         type="button"
@@ -85,7 +83,7 @@ export function DocumentsLoadFailure({
         <RefreshCw
           aria-hidden
           className={cn(
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'mr-2 h-4 w-4 motion-reduce:animate-none',
             busy && 'animate-spin',
           )}
