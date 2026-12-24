@@ -544,10 +544,9 @@ test.describe('Project status filter — AC5 (responsive)', () => {
           }
           boxes.push([name, box])
         }
-        if (width < 1024) {
-          for (const button of [pieces.approve, pieces.reject]) {
-            expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-          }
+        const target = width < 1024 ? 44 : 24
+        for (const button of [pieces.approve, pieces.reject]) {
+          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(target)
         }
       }
     } finally {
