@@ -9,6 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
+import { cn } from '@/lib/utils'
 
 /** Asked before an unpublished text is dropped; the first focus is on the answer that keeps it. */
 export function Question({
@@ -38,7 +40,7 @@ export function Question({
         <AlertDialogFooter className="gap-2 sm:grid sm:grid-cols-2 sm:space-x-0">
           <AlertDialogCancel className="mt-0 h-11 lg:pointer-fine:h-9">{keep}</AlertDialogCancel>
           <AlertDialogAction
-            className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90 lg:pointer-fine:h-9"
+            className={cn(OUTLINE_DESTRUCTIVE, 'h-11 lg:pointer-fine:h-9')}
             // The dialog's own close would also run `onKeep`.
             onClick={(event) => {
               event.preventDefault()
