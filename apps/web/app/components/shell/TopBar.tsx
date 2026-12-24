@@ -51,7 +51,7 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const standalone = useStandalone()
   const item = navItemForPath(pathname)
   // The address of an unknown page may still start like a section: the bar must not name it.
-  const notFound = useRouterState({ select: (s) => s.matches.some((m) => m.globalNotFound) })
+  const notFound = useRouterState({ select: (s) => s.matches.some((m) => m._notFound) })
   // On the phone and the tablet the state title is in large type right under the bar.
   const notFoundTitle = variant === 'desktop' ? t`Сторінку не знайдено` : ''
   const title = notFound ? notFoundTitle : item ? i18n._(item.label) : ''
