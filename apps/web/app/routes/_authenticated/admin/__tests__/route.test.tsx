@@ -48,7 +48,7 @@ const LABELS = [
 ] as const
 
 /** Sections that draw their own h2; the layout must not add a second one. */
-const NAMES_ITSELF = ['contracts', 'company', 'tos']
+const NAMES_ITSELF = ['integrations', 'contracts', 'company', 'tos']
 
 function Body({ path }: { path: string }) {
   mounts(path)
@@ -255,7 +255,6 @@ describe('the strip, from 640 px', () => {
 
   it.each([
     ['login-as', 'Увійти як'],
-    ['integrations', 'Інтеграції'],
     ['sources', 'Джерела вакансій'],
   ])('names /admin/%s, which has no heading of its own', async (value, name) => {
     await open(`/admin/${value}`, 1024)
@@ -333,9 +332,9 @@ describe('the list of sections, on the phone', () => {
   it('a row opens its section, the way back returns to the list; the focus follows', async () => {
     const { router, user } = await open('/admin', 375)
 
-    await user.click(screen.getByRole('link', { name: /Інтеграції/ }))
+    await user.click(screen.getByRole('link', { name: /Увійти як/ }))
     await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 2, name: 'Інтеграції' })).toHaveFocus(),
+      expect(screen.getByRole('heading', { level: 2, name: 'Увійти як' })).toHaveFocus(),
     )
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 

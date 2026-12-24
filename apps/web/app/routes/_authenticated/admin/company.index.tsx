@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Trans } from '@lingui/react/macro'
 import { CompanyDetailsForm, CompanyDetailsSkeleton } from '@/components/admin/CompanyDetailsForm'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useRoutePending } from '@/hooks/use-route-pending'
+import { LoadFailed } from './components/publish/LoadFailed'
 
 // Stryker disable next-line StringLiteral: the generated route tree sets the path; this literal only types it.
 export const Route = createFileRoute('/_authenticated/admin/company/')({
@@ -13,7 +12,7 @@ export const Route = createFileRoute('/_authenticated/admin/company/')({
 
 function CompanyDetailsPage() {
   const query = useCompanyDetails()
-  const { pending, showSkeleton } = useRoutePending(query.isLoading)
+  const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
 
   async function reload() {
     const { data } = await query.refetch({ throwOnError: true })
@@ -23,12 +22,12 @@ function CompanyDetailsPage() {
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-4">
+    <div className="flex w-full max-w-[760px] flex-col gap-3">
       <div>
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-xl leading-7 font-semibold">
           <Trans>Реквізити компанії</Trans>
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
           <Trans>Збережені значення діють для контрактів, які ще не надіслано на підпис.</Trans>
         </p>
       </div>
@@ -37,21 +36,12 @@ function CompanyDetailsPage() {
       ) : query.data ? (
         <CompanyDetailsForm details={query.data} onReload={reload} />
       ) : (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>
-              <Trans>Не вдалося завантажити реквізити компанії.</Trans>
-            </span>
-            <Button
-              variant="outline"
-              className="h-11 lg:h-9"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              <Trans>Повторити</Trans>
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <LoadFailed
+          title={<Trans>Не вдалося завантажити реквізити компанії.</Trans>}
+          retry={<Trans>Повторити</Trans>}
+          busy={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
       )}
     </div>
   )

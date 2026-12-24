@@ -152,7 +152,7 @@ msgstr "Оновиться {resetAt}."
 msgid "Видалити вакансію"
 msgstr "Видалити вакансію"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Назва використовується лише для розрізнення підключень у CRM."
 msgstr "Назва використовується лише для розрізнення підключень у CRM."
 
@@ -687,8 +687,8 @@ msgid "Транзакцію не можна редагувати (це випл�
 msgstr "Транзакцію не можна редагувати (це виплата або транзакція прив’язана до заявки на виплату)"
 
 #: apps/web/app/routes/_authenticated/admin/components/contracts/TemplateConfirm.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не налаштовано"
 msgstr "Не налаштовано"
 
@@ -700,7 +700,7 @@ msgstr "Не налаштовано"
 msgid "{0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}"
 msgstr "{0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Signing secret оновлено"
 msgstr "Signing secret оновлено"
 
@@ -937,7 +937,7 @@ msgstr "Дата народження"
 msgid "Шаблони договорів за ролями"
 msgstr "Шаблони договорів за ролями"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Скопіювати media token"
 msgstr "Скопіювати media token"
 
@@ -1180,7 +1180,7 @@ msgstr "Зміна шаблону чи оформлення скасує рез�
 msgid "Не вдалося зберегти доступність. Спробуйте ще раз."
 msgstr "Не вдалося зберегти доступність. Спробуйте ще раз."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Не вдалося оновити signing secret"
 msgstr "Не вдалося оновити signing secret"
 
@@ -1250,7 +1250,7 @@ msgstr "Не вдалося видалити вакансію. Спробуйт�
 msgid "Використовуватиметься український банківський рахунок ФОП."
 msgstr "Використовуватиметься український банківський рахунок ФОП."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Підключено"
 msgstr "Підключено"
 
@@ -1276,7 +1276,7 @@ msgstr "Вільно"
 msgid "Перевірте хеш і спробуйте знову."
 msgstr "Перевірте хеш і спробуйте знову."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Налаштувати signing secret"
 msgstr "Налаштувати signing secret"
 
@@ -1814,7 +1814,7 @@ msgstr "Згенерований текст не пройшов звірку з 
 msgid "Сума всіх виплачених зарплат співробітникам компанії за весь час."
 msgstr "Сума всіх виплачених зарплат співробітникам компанії за весь час."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно буде налаштувати новий signing secret."
 msgstr "Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно буде налаштувати новий signing secret."
 
@@ -2488,12 +2488,13 @@ msgstr "Зображення завантажується"
 msgid "Локація (необов’язково)"
 msgstr "Локація (необов’язково)"
 
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Зберігаємо"
 msgstr "Зберігаємо"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 msgstr "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 
@@ -2515,6 +2516,10 @@ msgstr "Будь-яка зміна почне діяти після підтве
 msgid "Причина звільнення (обов’язково)"
 msgstr "Причина звільнення (обов’язково)"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
+msgid "Ще не було"
+msgstr "Ще не було"
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
 msgstr "Введіть посилання на зображення"
@@ -2530,7 +2535,7 @@ msgstr "Нотатку додано"
 msgid "Замінити чек"
 msgstr "Замінити чек"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Після збереження значення секрету більше не відображається в CRM."
 msgstr "Після збереження значення секрету більше не відображається в CRM."
 
@@ -5206,7 +5211,7 @@ msgstr "Видалити транзакцію?"
 msgid "назва проєкту"
 msgstr "назва проєкту"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Скопіювати Webhook URL"
 msgstr "Скопіювати Webhook URL"
 
@@ -5559,10 +5564,8 @@ msgstr "Повторити"
 msgid "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
 msgstr "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
 
-#. placeholder {0}: formatDate(connection.mediaTokenUpdatedAt)
-#. placeholder {0}: formatDate(connection.signingSecretUpdatedAt)
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#. placeholder {0}: fmt(at)
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Оновлено: {0}"
 msgstr "Оновлено: {0}"
 
@@ -6152,7 +6155,7 @@ msgstr "Не вдалося створити PDF. Спробуйте ще раз
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Готово"
 msgstr "Готово"
 
@@ -6438,7 +6441,7 @@ msgstr "Медіа"
 msgid "Частка менеджера (%)"
 msgstr "Частка менеджера (%)"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Прив’язку скинуто. Налаштуйте новий секрет."
 msgstr "Прив’язку скинуто. Налаштуйте новий секрет."
 
@@ -6670,7 +6673,7 @@ msgstr "Дата виплати"
 msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
 msgstr "Підписаний контракт може переглядати лише його користувач або адміністратор"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення створено, але секрет не вдалося зберегти"
 msgstr "Підключення створено, але секрет не вдалося зберегти"
 
@@ -6705,7 +6708,7 @@ msgstr "Архівувати користувача"
 msgid "Співбесіди"
 msgstr "Співбесіди"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Налаштовано"
 msgstr "Налаштовано"
 
@@ -7031,7 +7034,7 @@ msgstr "{n, plural, one {Почалося завантаження # файлу}
 msgid "Категорія"
 msgstr "Категорія"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Замінити signing secret"
 msgstr "Замінити signing secret"
 
@@ -7232,8 +7235,7 @@ msgstr "Транскрипт, нотатки та аналіз, отримані
 msgid "Використовуватиметься адреса гаманця в мережі Ethereum."
 msgstr "Використовуватиметься адреса гаманця в мережі Ethereum."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Введіть назву підключення"
 msgstr "Введіть назву підключення"
 
@@ -7263,6 +7265,7 @@ msgstr "Файл резюме"
 msgid "Відхилений"
 msgstr "Відхилений"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -7274,7 +7277,7 @@ msgstr "Додати підключення"
 msgid "Підписання контракту"
 msgstr "Підписання контракту"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Створіть підключення та одразу задайте signing secret. Після збереження його не можна переглянути."
 msgstr "Створіть підключення та одразу задайте signing secret. Після збереження його не можна переглянути."
 
@@ -7812,12 +7815,8 @@ msgstr "Створюємо PDF…"
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserDialogFooter.tsx
 #: apps/web/app/lib/undo-toast.ts
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentConfirms.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
@@ -8664,6 +8663,10 @@ msgstr "Не вдалося скопіювати скрипт. Перетягн�
 msgid "Не вдалося завантажити проєкти"
 msgstr "Не вдалося завантажити проєкти"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Невідомо, чи підключення створено. Перевірте список, перш ніж додавати ще раз"
+msgstr "Невідомо, чи підключення створено. Перевірте список, перш ніж додавати ще раз"
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на місяць"
 msgstr "Ліміт акаунта на місяць"
@@ -9089,7 +9092,8 @@ msgstr "Підтверджує {senior}"
 msgid "Нерелевантна"
 msgstr "Нерелевантна"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Дії з підключенням"
 msgstr "Дії з підключенням"
 
@@ -9189,10 +9193,6 @@ msgstr "Аватари додають у профілях користувачі
 msgid "Немає логотипів"
 msgstr "Немає логотипів"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Заміна…"
-msgstr "Заміна…"
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Нотатки за часом"
 msgstr "Нотатки за часом"
@@ -9229,7 +9229,7 @@ msgstr "USDT (ERC-20) — мережа Ethereum"
 msgid "Версія {0} · останній редактор: {1}"
 msgstr "Версія {0} · останній редактор: {1}"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Очікує перевірки"
 msgstr "Очікує перевірки"
 
@@ -9314,7 +9314,7 @@ msgstr "Частка сеньйора"
 msgid "Видалити співбесіду?"
 msgstr "Видалити співбесіду?"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Новий signing secret"
 msgstr "Новий signing secret"
 
@@ -9832,13 +9832,17 @@ msgstr "Місяць початку, місце роботи {position}"
 msgid "Додаткова інформація…"
 msgstr "Додаткова інформація…"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Підключення створено. Невідомо, чи збережено секрет: перевірте його у списку"
+msgstr "Підключення створено. Невідомо, чи збережено секрет: перевірте його у списку"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Перейменувати підключення"
 msgstr "Перейменувати підключення"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/users/UserDialog.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -9921,7 +9925,7 @@ msgstr "Ліміт акаунта"
 msgid "Введіть додатне число"
 msgstr "Введіть додатне число"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Секрет"
 msgstr "Секрет"
 
@@ -10259,7 +10263,7 @@ msgstr "Підписів немає"
 msgid "Поки немає відгуків"
 msgstr "Поки немає відгуків"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Не вдалося скопіювати Webhook URL"
 msgstr "Не вдалося скопіювати Webhook URL"
 
@@ -10923,7 +10927,7 @@ msgstr "Можна прикріпити пізніше в розділі «Пр�
 msgid "Раніше подано: {earlier}."
 msgstr "Раніше подано: {earlier}."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Скинути прив’язку?"
 msgstr "Скинути прив’язку?"
 
@@ -10995,7 +10999,7 @@ msgstr "Ваша команда ще нікого не подала"
 msgid "Верстка збирається у фоні — сторінку оновлювати не потрібно."
 msgstr "Верстка збирається у фоні — сторінку оновлювати не потрібно."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скинути прив’язку"
 msgstr "Скинути прив’язку"
@@ -11508,7 +11512,7 @@ msgstr "Збір запускається за розкладом і кнопк�
 msgid "Проєкт з дропом"
 msgstr "Проєкт з дропом"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Webhook URL"
 msgstr "Webhook URL"
 
@@ -11528,7 +11532,6 @@ msgstr "Інші розділи"
 msgid "Створити першу версію"
 msgstr "Створити першу версію"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
@@ -11589,6 +11592,10 @@ msgstr "сеньйора"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Пт"
 msgstr "Пт"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/use-connection-writes.ts
+msgid "Невідомо, чи зміну збережено. Перевірте підключення у списку"
+msgstr "Невідомо, чи зміну збережено. Перевірте підключення у списку"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
@@ -12082,6 +12089,7 @@ msgid "Перейшли в «Найнято»"
 msgstr "Перейшли в «Найнято»"
 
 #: apps/web/app/routes/_authenticated/admin/components/sections.ts
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Інтеграції"
 msgstr "Інтеграції"
 
@@ -12089,7 +12097,7 @@ msgstr "Інтеграції"
 msgid "Додати акаунт проєкту"
 msgstr "Додати акаунт проєкту"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення створено"
 msgstr "Підключення створено"
 
@@ -12417,17 +12425,13 @@ msgstr "Категорія: аватари"
 msgid "Текст прийнято, розпізнаємо резюме"
 msgstr "Текст прийнято, розпізнаємо резюме"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Секрет не налаштовано"
 msgstr "Секрет не налаштовано"
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "У профілі не вказано"
 msgstr "У профілі не вказано"
-
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Media token скопійовано"
-msgstr "Media token скопійовано"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Неприпустимий формат"
@@ -12543,7 +12547,7 @@ msgstr "Документи"
 msgid "Профіль можна відновити з архіву."
 msgstr "Профіль можна відновити з архіву."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Остання перевірка"
 msgstr "Остання перевірка"
 
@@ -13018,8 +13022,8 @@ msgstr "Реквізити для виплат"
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsDeskTable.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
@@ -13056,7 +13060,7 @@ msgstr "Створити свою команду"
 msgid "Ступінь / спеціальність"
 msgstr "Ступінь / спеціальність"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Потрібен секрет"
 msgstr "Потрібен секрет"
 
@@ -13066,7 +13070,7 @@ msgstr "Приховати"
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Вимкнено"
 msgstr "Вимкнено"
 
@@ -13078,7 +13082,7 @@ msgstr "Уже підготовлені контракти не змінятьс
 msgid "Особисті дані"
 msgstr "Особисті дані"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Секрет налаштовано"
 msgstr "Секрет налаштовано"
 
@@ -13372,6 +13376,7 @@ msgstr "Перевірка не почалася: заповніть поля з
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/CopyField.tsx
 msgid "Скопійовано"
 msgstr "Скопійовано"
 
@@ -13476,7 +13481,7 @@ msgstr "Нараховано"
 msgid "Сума джерела:"
 msgstr "Сума джерела:"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Media token"
 msgstr "Media token"
 
@@ -13718,7 +13723,7 @@ msgstr "Курс: 1 {0} = {1} {2}"
 msgid "Замінити media token"
 msgstr "Замінити media token"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Не вдалося перейменувати підключення"
 msgstr "Не вдалося перейменувати підключення"
 
@@ -14229,10 +14234,6 @@ msgstr "{ownSkills} + {fromJobs} з досвіду = {totalSkills} з 5"
 msgid "+ Зареєструвати"
 msgstr "+ Зареєструвати"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Скидання…"
-msgstr "Скидання…"
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Транскрипт ще обробляється."
 msgstr "Транскрипт ще обробляється."
@@ -14705,7 +14706,7 @@ msgstr "Відкинути"
 msgid "Дані для контракту"
 msgstr "Дані для контракту"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Цей token показується лише один раз. Скопіюйте його в налаштування CRM destination у розширенні. Після заміни попередній token одразу перестає працювати."
 msgstr "Цей token показується лише один раз. Скопіюйте його в налаштування CRM destination у розширенні. Після заміни попередній token одразу перестає працювати."
 
@@ -14743,7 +14744,7 @@ msgstr "Сховати пароль"
 msgid "прихований розділ потрапив у PDF"
 msgstr "прихований розділ потрапив у PDF"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Остання подія"
 msgstr "Остання подія"
 
@@ -14854,7 +14855,7 @@ msgstr "За замовчуванням — {defaultDropSharePercent}%. Те с�
 msgid "Статистика"
 msgstr "Статистика"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Не вдалося створити підключення"
 msgstr "Не вдалося створити підключення"
 
@@ -14906,7 +14907,7 @@ msgstr "PDF не читається як текст"
 msgid "{n, plural, one {# змінна} few {# змінні} many {# змінних} other {# змінної}}"
 msgstr "{n, plural, one {# змінна} few {# змінні} many {# змінних} other {# змінної}}"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення перейменовано"
 msgstr "Підключення перейменовано"
 
@@ -14997,8 +14998,8 @@ msgstr "Не вдалося прочитати файл"
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/UserDialog.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -15205,7 +15206,7 @@ msgstr "Відкрийте сторінку вакансії."
 msgid "Аватар"
 msgstr "Аватар"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Signing secret"
 msgstr "Signing secret"
 
@@ -15685,11 +15686,11 @@ msgstr "Посада, місце роботи {position}"
 msgid "Очікують рішення"
 msgstr "Очікують рішення"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Media token для Meeting Recorder"
 msgstr "Media token для Meeting Recorder"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Поточний token розширення буде відкликано одразу. Активні або повторні запити на завантаження медіа з ним перестануть проходити, доки новий token не буде збережено в розширенні."
 msgstr "Поточний token розширення буде відкликано одразу. Активні або повторні запити на завантаження медіа з ним перестануть проходити, доки новий token не буде збережено в розширенні."
 
@@ -15703,7 +15704,7 @@ msgstr "Частка дропа ({dropPct}%)"
 msgid "Розмір"
 msgstr "Розмір"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Замінити media token?"
 msgstr "Замінити media token?"
 
@@ -15768,8 +15769,6 @@ msgstr "Сторони"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
@@ -16061,7 +16060,7 @@ msgstr "Попередній перегляд контракту"
 msgid "Ще немає чеків"
 msgstr "Ще немає чеків"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Не вдалося скинути прив’язку"
 msgstr "Не вдалося скинути прив’язку"
 
@@ -16083,6 +16082,10 @@ msgstr "Відправник"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Вакансія «{0}» буде видалена назавжди. Цю дію не можна скасувати."
 msgstr "Вакансія «{0}» буде видалена назавжди. Цю дію не можна скасувати."
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз"
+msgstr "Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"
@@ -16218,7 +16221,7 @@ msgstr "Файл занадто великий."
 msgid "висячий рядок"
 msgstr "висячий рядок"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Замінити token"
 msgstr "Замінити token"
 
@@ -16253,6 +16256,10 @@ msgstr "Дохід з проєкту (готівка)"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
 msgstr "З клієнтом"
+
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз"
+msgstr "Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -16473,7 +16480,7 @@ msgstr "Мовчить"
 msgid "Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче."
 msgstr "Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче."
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Не вдалося скопіювати media token"
 msgstr "Не вдалося скопіювати media token"
 
@@ -17029,10 +17036,6 @@ msgstr "Скинути"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Базове резюме змінилося під час генерації. Спробуйте ще раз."
 msgstr "Базове резюме змінилося під час генерації. Спробуйте ще раз."
-
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Webhook URL скопійовано"
-msgstr "Webhook URL скопійовано"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx

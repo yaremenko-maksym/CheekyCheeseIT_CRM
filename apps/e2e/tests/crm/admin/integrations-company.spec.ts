@@ -1,0 +1,195 @@
+/**
+ * Redesign v2, Task 7.1: the integrations and the company details on every width. What the server
+ * does is proven elsewhere (`admin-company-details.spec.ts` runs against the real one).
+ */
+import { expect, type Locator, type Page } from '@playwright/test'
+import { API_GLOB, test } from '../../fixtures'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { companyDetailsResponseSchema } from '../../../../../packages/shared/src/schemas/company-details'
+import {
+  meetingRecorderConnectionSchema,
+  meetingRecorderMediaTokenResponseSchema,
+  type MeetingRecorderConnectionDto,
+} from '../../../../../packages/shared/src/schemas/meeting-recorder'
+
+const ID = '11111111-1111-4111-8111-111111111111'
+const AT = '2026-12-04T16:20:00.000Z'
+// The shape the schema asks for, and nothing a server ever gave out.
+const TOKEN = `mrmt_${'a'.repeat(43)}`
+
+const CONNECTION: MeetingRecorderConnectionDto = {
+  id: ID,
+  name: 'Співбесіди, офіс',
+  enabled: true,
+  secretSet: true,
+  mediaProvisioned: true,
+  mediaTokenUpdatedAt: AT,
+  expectedSource: null,
+  signingSecretUpdatedAt: AT,
+  lastVerifiedAt: AT,
+  lastEventAt: null,
+  createdAt: AT,
+  updatedAt: AT,
+  webhookPath: `/api/public/integrations/meeting-recorder/${ID}/events`,
+}
+const CONNECTIONS_URL = `${API_GLOB}/integrations/meeting-recorder/connections`
+
+const serveConnections = (page: Page) =>
+  page.route(CONNECTIONS_URL, (route) =>
+    jsonValid(route, meetingRecorderConnectionSchema.array(), [
+      CONNECTION,
+      { ...CONNECTION, id: ID.replace(/^1/, '2'), name: 'Демо-кімната', secretSet: false },
+    ]),
+  )
+const serveCompany = (page: Page) =>
+  page.route(`${API_GLOB}/company-details`, (route) =>
+    jsonValid(route, companyDetailsResponseSchema, {
+      companyName: 'Test Company',
+      companyLegalName: 'Test Company LLC',
+      companyAddress: '1 Test Street',
+      companyCountry: 'Testland',
+      companyContactEmail: 'contracts@example.com',
+      companyRegNumber: 'TEST-REG-000',
+      companyVat: '',
+      companyBank: 'Test Bank\nAccount TEST-000',
+      companyAuthorityBasis: '',
+      version: 3,
+      updatedAt: AT,
+    }),
+  )
+
+async function expectNoPageOverflow(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+const box = async (locator: Locator) => (await locator.boundingBox())!
+
+const SIZES = [
+  [1440, 900],
+  [1024, 768],
+  [768, 1024],
+  [375, 812],
+  [320, 640],
+] as const
+
+test('the connections keep their values in one column on every width', async ({
+  asAdmin: page,
+}) => {
+  await serveConnections(page)
+  await page.goto('/admin/integrations')
+  const cards = page.getByTestId('connection-card')
+  await expect(cards).toHaveCount(2)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Інтеграції')
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await expectNoPageOverflow(page)
+    expect((await box(cards.first())).width).toBeLessThanOrEqual(760)
+    const values = await Promise.all((await cards.getByRole('definition').all()).map(box))
+    expect(values).toHaveLength(10)
+    expect(new Set(values.map(({ x }) => x)).size).toBe(1)
+    const buttons = await Promise.all((await cards.getByRole('button').all()).map(box))
+    const smallest = Math.min(...buttons.flatMap((one) => [one.width, one.height]))
+    expect(smallest).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+    expect((await box(page.getByRole('button', { name: 'Додати підключення' }))).height).toBe(
+      width < 1024 ? 44 : 36,
+    )
+  }
+})
+
+test('a copied address says so without moving anything', async ({ asAdmin: page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await serveConnections(page)
+  await page.goto('/admin/integrations')
+  const cards = page.getByTestId('connection-card')
+  await expect(cards).toHaveCount(2)
+  const before = await box(cards.nth(1))
+  await cards.first().getByRole('button', { name: 'Скопіювати Webhook URL' }).click()
+  await expect(cards.first().getByText('Скопійовано')).toBeVisible()
+  expect(await box(cards.nth(1))).toEqual(before)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    CONNECTION.webhookPath,
+  )
+})
+
+for (const width of [375, 1440]) {
+  test(`${width}: a new media token is asked about, sent once and shown once`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serveConnections(page)
+    let sent = 0
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await page.route(`${CONNECTIONS_URL}/${ID}/token`, async (route) => {
+      sent += 1
+      await held
+      await jsonValid(route, meetingRecorderMediaTokenResponseSchema, { token: TOKEN })
+    })
+    await page.goto('/admin/integrations')
+    await page.getByRole('button', { name: 'Дії з підключенням' }).first().click()
+    await page
+      .getByRole(width < 640 ? 'button' : 'menuitem', { name: 'Замінити media token' })
+      .click()
+    const question = page.getByRole('alertdialog', { name: 'Замінити media token?' })
+    const replace = question.getByRole('button', { name: 'Замінити token' })
+    const before = await box(replace)
+    expect(before.width).toBe((await box(question.getByTestId('cancel-button'))).width)
+    await replace.dblclick()
+    await expect(replace).toHaveAttribute('aria-busy', 'true')
+    await expect(replace).toBeFocused()
+    const after = await box(replace)
+    expect([after.width, after.height]).toEqual([before.width, before.height])
+    answer()
+
+    const dialog = page.getByRole('dialog', { name: 'Media token для Meeting Recorder' })
+    await expect(dialog.getByText(TOKEN)).toBeVisible()
+    await expect(question).toHaveCount(0)
+    await expectNoPageOverflow(page)
+    await dialog.getByRole('button', { name: 'Готово' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText(TOKEN)).toHaveCount(0)
+    expect(sent).toBe(1)
+    // The page can still be used: no layer of a closed dialog is left over it.
+    await page.getByRole('button', { name: 'Дії з підключенням' }).first().click()
+  })
+}
+
+test('the company form fits every width, its fields in one column', async ({ asAdmin: page }) => {
+  await serveCompany(page)
+  await page.goto('/admin/company')
+  const form = page.getByTestId('company-details-form')
+  await expect(form).toBeVisible()
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await expectNoPageOverflow(page)
+    expect((await box(form)).width).toBeLessThanOrEqual(760)
+    const fields = await Promise.all((await form.getByRole('textbox').all()).map(box))
+    expect(fields).toHaveLength(9)
+    expect(new Set(fields.map(({ x }) => x)).size).toBe(1)
+    expect(new Set(fields.map((one) => one.width)).size).toBe(1)
+    const smallest = Math.min(...fields.map((one) => one.height))
+    expect(smallest).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+  }
+})
+
+test('nothing jumps when the company details arrive', async ({ asAdmin: page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await serveCompany(page)
+  await page.route(`${API_GLOB}/company-details`, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/admin/company')
+  const skeleton = page.getByTestId('company-details-skeleton')
+  await expect(skeleton).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => null))
+  const before = await box(skeleton)
+  answer()
+  const form = page.getByTestId('company-details-form')
+  await expect(form).toBeVisible()
+  const { x, y, width } = await box(form)
+  expect([x, y, width]).toEqual([before.x, before.y, before.width])
+})

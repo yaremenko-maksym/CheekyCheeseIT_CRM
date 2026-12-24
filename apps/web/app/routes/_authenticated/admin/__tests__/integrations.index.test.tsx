@@ -1,46 +1,57 @@
 /**
  * routes/_authenticated/admin/integrations.index.tsx — the create, rename and secret dialogs of the
- * meeting recorder (CR-865-M-8). Written against the `useState` version and kept unchanged over
- * the move to TanStack Form.
+ * meeting recorder (CR-865-M-8), and since the redesign the page around them: cards, menu, the
+ * one-time media token.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { installMatchMedia } from '@/components/shell/__tests__/shell-test-utils'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const { recorderApi, connections } = vi.hoisted(() => {
+const { recorderApi, connections, query } = vi.hoisted(() => {
   const connection = (id: string, name: string) => ({
     id,
     name,
     enabled: true,
     secretSet: false,
     mediaProvisioned: false,
-    mediaTokenUpdatedAt: null,
+    mediaTokenUpdatedAt: null as string | null,
     expectedSource: null,
-    signingSecretUpdatedAt: null,
-    lastVerifiedAt: null,
-    lastEventAt: null,
+    signingSecretUpdatedAt: null as string | null,
+    lastVerifiedAt: null as string | null,
+    lastEventAt: null as string | null,
     webhookPath: `/webhook/${id}`,
   })
+  const connections = [connection('c-1', 'Alpha'), connection('c-2', 'Beta')]
   return {
+    query: {
+      data: connections as Array<ReturnType<typeof connection>> | undefined,
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      errorUpdateCount: 0,
+      refetch: vi.fn(),
+    },
     recorderApi: {
+      issueMediaToken: vi.fn(),
       createConnection: vi.fn(),
       updateConnection: vi.fn(),
       setConnectionSecret: vi.fn(),
       resetConnectionPairing: vi.fn(),
     },
-    connections: [connection('c-1', 'Alpha'), connection('c-2', 'Beta')],
+    connections,
   }
 })
 
 vi.mock('@/lib/meeting-recorder-api', () => ({
   MEETING_RECORDER_CONNECTIONS_QUERY_KEY: ['meeting-recorder', 'connections'],
   meetingRecorderApi: recorderApi,
-  useMeetingRecorderConnections: () => ({ data: connections, isLoading: false, isError: false }),
+  useMeetingRecorderConnections: () => query,
 }))
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 import { toast } from 'sonner'
 import { Route } from '../integrations.index'
@@ -51,6 +62,12 @@ const Page = Route.options.component!
 const SECRET = `whsec_${btoa('x'.repeat(24))}`
 const NAME_REQUIRED = 'Введіть назву підключення'
 const SECRET_INVALID = 'Секрет має починатися з whsec_ і містити 24–64 байти Base64'
+
+/** The server said no; an error without a status never got an answer. */
+const refused = { response: { status: 400 } }
+const noAnswer = new Error('Network Error')
+const UNKNOWN = 'Невідомо, чи зміну збережено. Перевірте підключення у списку'
+const OFFLINE = 'Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться'
 
 const CONNECTIONS_KEY = ['meeting-recorder', 'connections']
 const OTHER_KEY = ['something-else']
@@ -125,10 +142,32 @@ function pending<T>() {
   return { promise, resolve }
 }
 
+const setOnline = (online: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+
 beforeEach(async () => {
   vi.resetAllMocks()
+  Object.assign(query, {
+    data: connections,
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    errorUpdateCount: 0,
+  })
   await loadCatalog('uk')
 })
+
+afterEach(() => {
+  installMatchMedia(1024)
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+/** While it waits the button keeps its label and the focus, and takes no second press. */
+async function expectBusy(control: HTMLElement) {
+  await waitFor(() => expect(control).toHaveAttribute('aria-busy', 'true'))
+  expect(control).toHaveAttribute('aria-disabled', 'true')
+  expect(control).toBeEnabled()
+}
 
 describe('create dialog', () => {
   it('shows both errors on submit and clears each one when its field changes', async () => {
@@ -179,7 +218,9 @@ describe('create dialog', () => {
     await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
     await user.click(button(dialog, 'Створити'))
 
-    await waitFor(() => expect(button(dialog, 'Створення…')).toBeDisabled())
+    await expectBusy(button(dialog, 'Створити'))
+    expect(button(dialog, 'Створити')).toHaveFocus()
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Зберігаємо')
     expect(button(dialog, 'Скасувати')).toBeDisabled()
     expect(within(dialog).getByLabelText('Signing secret')).toHaveValue('')
     await user.keyboard('{Escape}')
@@ -200,7 +241,7 @@ describe('create dialog', () => {
   })
 
   it('a failed create keeps the name, drops the secret and can be sent again', async () => {
-    recorderApi.createConnection.mockRejectedValueOnce(new Error('x'))
+    recorderApi.createConnection.mockRejectedValueOnce(refused)
     recorderApi.createConnection.mockResolvedValueOnce({ id: 'c-3' })
     const user = setup()
     const dialog = await openCreate(user)
@@ -219,7 +260,7 @@ describe('create dialog', () => {
 
   it('a saved connection with a refused secret closes and says so', async () => {
     recorderApi.createConnection.mockResolvedValueOnce({ id: 'c-3' })
-    recorderApi.setConnectionSecret.mockRejectedValueOnce(new Error('x'))
+    recorderApi.setConnectionSecret.mockRejectedValueOnce(refused)
     const user = setup()
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
@@ -288,7 +329,7 @@ describe('rename dialog', () => {
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Перейменувати')
     await user.click(button(dialog, 'Зберегти'))
-    await waitFor(() => expect(button(dialog, 'Збереження…')).toBeDisabled())
+    await expectBusy(button(dialog, 'Зберегти'))
     await user.keyboard('{Escape}')
     expect(dialog).toHaveAttribute('data-state', 'open')
 
@@ -297,7 +338,7 @@ describe('rename dialog', () => {
   })
 
   it('a failed rename keeps the dialog and the typed name', async () => {
-    recorderApi.updateConnection.mockRejectedValueOnce(new Error('x'))
+    recorderApi.updateConnection.mockRejectedValueOnce(refused)
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Перейменувати')
     await user.type(within(dialog).getByLabelText('Назва'), '2')
@@ -330,7 +371,7 @@ describe('secret dialog', () => {
     expect(within(dialog).queryByText(SECRET_INVALID)).not.toBeInTheDocument()
     await user.type(secret, SECRET)
     await user.click(button(dialog, 'Зберегти'))
-    await waitFor(() => expect(button(dialog, 'Збереження…')).toBeDisabled())
+    await expectBusy(button(dialog, 'Зберегти'))
     expect(secret).toHaveValue('')
     expectSecretNotCached()
 
@@ -343,7 +384,7 @@ describe('secret dialog', () => {
   })
 
   it('a failed save keeps the dialog open with an empty field', async () => {
-    recorderApi.setConnectionSecret.mockRejectedValueOnce(new Error('x'))
+    recorderApi.setConnectionSecret.mockRejectedValueOnce(refused)
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
     await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
@@ -370,7 +411,10 @@ describe('reset pairing dialog', () => {
     const user = setup()
     const dialog = await openReset(user)
     await user.click(button(dialog, 'Скинути прив’язку'))
-    await waitFor(() => expect(button(dialog, 'Скидання…')).toBeDisabled())
+    await expectBusy(button(dialog, 'Скинути прив’язку'))
+    expect(button(dialog, 'Скасувати')).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(dialog).toHaveAttribute('data-state', 'open')
 
     await act(async () => request.resolve({}))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
@@ -380,11 +424,520 @@ describe('reset pairing dialog', () => {
   })
 
   it('a failed reset says so and keeps the dialog', async () => {
-    recorderApi.resetConnectionPairing.mockRejectedValueOnce(new Error('x'))
+    recorderApi.resetConnectionPairing.mockRejectedValueOnce(refused)
     const user = setup()
     const dialog = await openReset(user)
     await user.click(button(dialog, 'Скинути прив’язку'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося скинути прив’язку'))
-    expect(button(dialog, 'Скинути прив’язку')).toBeEnabled()
+    expect(button(dialog, 'Скинути прив’язку')).not.toHaveAttribute('aria-busy')
+  })
+})
+
+describe('the list', () => {
+  const card = (index: number) => screen.getAllByTestId('connection-card')[index]!
+  const facts = (index: number) =>
+    within(card(index))
+      .getAllByRole('term')
+      .map((term, i) => [
+        term.textContent,
+        within(card(index)).getAllByRole('definition')[i]!.textContent,
+      ])
+
+  it('names the page and draws one card per connection, every value beside its name', () => {
+    query.data = [
+      {
+        ...connections[0]!,
+        secretSet: true,
+        mediaProvisioned: true,
+        signingSecretUpdatedAt: '2026-12-02T10:00:00.000Z',
+        mediaTokenUpdatedAt: '2026-12-03T10:00:00.000Z',
+        lastVerifiedAt: '2026-12-04T10:00:00.000Z',
+        lastEventAt: '2026-12-05T10:00:00.000Z',
+      },
+      connections[1]!,
+    ]
+    setup()
+    expect(screen.getByRole('heading', { level: 2, name: 'Інтеграції' })).toBeInTheDocument()
+    expect(within(card(0)).getByRole('heading', { level: 3, name: 'Alpha' })).toBeInTheDocument()
+    const url = `${window.location.origin}/webhook/`
+    const [webhook, ...rest] = facts(0)
+    expect(webhook).toEqual(['Webhook URL', `${url}c-1`])
+    expect(rest).toEqual([
+      ['Секрет', expect.stringMatching(/^Секрет налаштованоОновлено: 2 груд\. 2026/)],
+      ['Остання перевірка', expect.stringMatching(/^4 груд\. 2026.*\d:00/)],
+      ['Остання подія', expect.stringMatching(/^5 груд\. 2026.*\d:00/)],
+      ['Media token', expect.stringMatching(/^НалаштованоОновлено: 3 груд\. 2026/)],
+    ])
+    expect(facts(1)).toEqual([
+      ['Webhook URL', `${url}c-2`],
+      ['Секрет', 'Секрет не налаштовано'],
+      ['Остання перевірка', 'Ще не було'],
+      ['Остання подія', 'Ще не було'],
+      ['Media token', 'Не налаштовано'],
+    ])
+  })
+
+  it.each([
+    ['Вимкнено', { enabled: false, secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' }],
+    ['Потрібен секрет', { secretSet: false }],
+    ['Очікує перевірки', { secretSet: true }],
+    ['Підключено', { secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' }],
+  ])('says «%s»', (label, state) => {
+    query.data = [{ ...connections[0]!, ...state }]
+    setup()
+    expect(within(card(0)).getByTestId('connection-status')).toHaveTextContent(label)
+  })
+
+  it('an empty list has one button, its own', () => {
+    query.data = []
+    setup()
+    expect(screen.getByText('Підключень Meeting Recorder поки немає')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Додати підключення' })).toHaveLength(1)
+  })
+
+  it('says that it loads, and offers nothing to add yet', async () => {
+    Object.assign(query, { data: undefined, isLoading: true })
+    setup()
+    expect(await screen.findByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Додати підключення' })).toBeNull()
+  })
+
+  it('a list that cannot be loaded says so; another try keeps the button', async () => {
+    Object.assign(query, { data: undefined, isError: true, errorUpdateCount: 1 })
+    const user = setup()
+    const failure = screen.getByRole('alert')
+    expect(failure).toHaveTextContent('Не вдалося завантажити підключення Meeting Recorder.')
+    expect(screen.queryByRole('button', { name: 'Додати підключення' })).toBeNull()
+    await user.click(button(failure, 'Повторити'))
+    expect(query.refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('another try does not go back to the placeholder', () => {
+    Object.assign(query, {
+      data: undefined,
+      isLoading: true,
+      isFetching: true,
+      errorUpdateCount: 1,
+    })
+    setup()
+    expect(button(screen.getByRole('alert'), 'Повторити')).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('a failed refresh keeps the cards and says that they are old', async () => {
+    Object.assign(query, { isError: true })
+    const user = setup()
+    expect(screen.getAllByTestId('connection-card')).toHaveLength(2)
+    const notice = screen.getByTestId('stale-notice')
+    await user.click(button(notice, 'Повторити'))
+    expect(query.refetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the webhook address', () => {
+  it('is copied in its field, which says so for a moment', async () => {
+    setup()
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    const copy = screen.getAllByRole('button', { name: 'Скопіювати Webhook URL' })[1]!
+    expect(screen.queryByText('Скопійовано')).toBeNull()
+    fireEvent.click(copy)
+    expect(await screen.findByText('Скопійовано')).toHaveAttribute('role', 'status')
+    expect(write.mock.calls).toEqual([[`${window.location.origin}/webhook/c-2`]])
+    act(() => vi.advanceTimersByTime(3000))
+    expect(screen.queryByText('Скопійовано')).toBeNull()
+  })
+
+  it('a refused copy is told, not shown as done', async () => {
+    setup()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Скопіювати Webhook URL' })[0]!)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося скопіювати Webhook URL'),
+    )
+    expect(screen.queryByText('Скопійовано')).toBeNull()
+  })
+})
+
+describe('the menu', () => {
+  const openMenu = (user: User, index = 0) =>
+    user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[index]!)
+
+  it('names what each action does now, the reset last', async () => {
+    query.data = [
+      connections[0]!,
+      { ...connections[1]!, enabled: false, secretSet: true, mediaProvisioned: true },
+    ]
+    const user = setup()
+    await openMenu(user)
+    const names = () => screen.getAllByRole('menuitem').map((item) => item.textContent)
+    expect(names()).toEqual([
+      'Перейменувати',
+      'Вимкнути',
+      'Налаштувати секрет',
+      'Створити media token',
+      'Скинути прив’язку',
+    ])
+    await user.keyboard('{Escape}')
+    await openMenu(user, 1)
+    expect(names()).toEqual([
+      'Перейменувати',
+      'Увімкнути',
+      'Замінити секрет',
+      'Замінити media token',
+      'Скинути прив’язку',
+    ])
+  })
+
+  it('is a sheet under the name of the connection on a phone', async () => {
+    installMatchMedia(375)
+    const user = setup()
+    await openMenu(user, 1)
+    const sheet = await screen.findByRole('dialog', { name: 'Beta' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    await user.click(button(sheet, 'Перейменувати'))
+    const dialog = await screen.findByRole('dialog', { name: 'Перейменувати підключення' })
+    expect(within(dialog).getByLabelText('Назва')).toHaveValue('Beta')
+    expect(screen.queryByRole('dialog', { name: 'Beta' })).toBeNull()
+  })
+
+  it('the sheet closes without an action too', async () => {
+    installMatchMedia(375)
+    const user = setup()
+    await openMenu(user)
+    await screen.findByRole('dialog', { name: 'Alpha' })
+    await user.keyboard('{Escape}')
+    await closed()
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]).toHaveFocus(),
+    )
+  })
+
+  it.each([
+    [0, 'Вимкнути', { enabled: false }, 'Підключення вимкнено'],
+    [1, 'Увімкнути', { enabled: true }, 'Підключення увімкнено'],
+  ])('switch %i: «%s» is sent and told', async (index, name, body, told) => {
+    query.data = [connections[0]!, { ...connections[1]!, enabled: false }]
+    const request = pending<object>()
+    recorderApi.updateConnection.mockReturnValueOnce(request.promise)
+    const user = setup()
+    await openMenu(user, index)
+    await user.click(await screen.findByRole('menuitem', { name }))
+    expect(recorderApi.updateConnection.mock.calls).toEqual([[`c-${index + 1}`, body]])
+
+    // Nothing else may be written until the answer.
+    await openMenu(user, 0)
+    for (const item of screen.getAllByRole('menuitem'))
+      expect(item).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+
+    await act(async () => request.resolve({}))
+    expect(toast.success).toHaveBeenCalledWith(told)
+    expectOnlyConnectionsRefreshed()
+  })
+
+  it('a refused switch says so', async () => {
+    recorderApi.updateConnection.mockRejectedValueOnce(refused)
+    const user = setup()
+    await openMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Вимкнути' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити стан підключення'),
+    )
+  })
+})
+
+describe('the media token', () => {
+  // Not a real one: it only has to be found again.
+  const TOKEN = 'test-media-token'
+  const token = () => screen.queryByText(TOKEN)
+
+  function expectTokenNotKept() {
+    const kept = JSON.stringify([
+      client
+        .getQueryCache()
+        .getAll()
+        .map((entry) => entry.state),
+      client
+        .getMutationCache()
+        .getAll()
+        .map((entry) => entry.state),
+      { ...localStorage },
+      { ...sessionStorage },
+    ])
+    expect(kept).not.toContain(TOKEN)
+  }
+
+  async function press(user: User, name: string) {
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+    await user.click(await screen.findByRole('menuitem', { name }))
+  }
+
+  it('is shown once, copied in place, and gone with its dialog', async () => {
+    recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level),
+    )
+    const user = setup()
+    await press(user, 'Створити media token')
+    const dialog = await screen.findByRole('dialog', { name: 'Media token для Meeting Recorder' })
+    expect(within(dialog).getByText(TOKEN)).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Alpha')
+    expect(recorderApi.issueMediaToken.mock.calls).toEqual([['c-1']])
+    expect(toast.success).toHaveBeenCalledWith('Media token створено')
+    expectOnlyConnectionsRefreshed()
+    expectTokenNotKept()
+
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    await user.click(button(dialog, 'Скопіювати media token'))
+    expect(await within(dialog).findByText('Скопійовано')).toBeInTheDocument()
+    expect(write.mock.calls).toEqual([[TOKEN]])
+
+    await user.click(button(dialog, 'Готово'))
+    await closed()
+    expect(token()).toBeNull()
+    expectTokenNotKept()
+    for (const log of logs) expect(JSON.stringify(log.mock.calls)).not.toContain(TOKEN)
+  })
+
+  it('Escape drops it as well', async () => {
+    recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+    const user = setup()
+    await press(user, 'Створити media token')
+    await screen.findByText(TOKEN)
+    await user.keyboard('{Escape}')
+    await closed()
+    expect(token()).toBeNull()
+  })
+
+  it('a replacement is asked about, sent once, and answers with the new token', async () => {
+    query.data = [{ ...connections[0]!, mediaProvisioned: true }]
+    const request = pending<{ token: string }>()
+    recorderApi.issueMediaToken.mockReturnValueOnce(request.promise)
+    const user = setup()
+    await press(user, 'Замінити media token')
+    const question = await screen.findByRole('alertdialog', { name: 'Замінити media token?' })
+    expect(recorderApi.issueMediaToken).not.toHaveBeenCalled()
+    const replace = button(question, 'Замінити token')
+    act(() => {
+      replace.click()
+      replace.click()
+    })
+    await expectBusy(replace)
+    expect(button(question, 'Скасувати')).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(question).toHaveAttribute('data-state', 'open')
+
+    await act(async () => request.resolve({ token: TOKEN }))
+    expect(await screen.findByText(TOKEN)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(recorderApi.issueMediaToken).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledWith('Media token замінено')
+  })
+
+  it('a refused replacement says so and keeps the question', async () => {
+    query.data = [{ ...connections[0]!, mediaProvisioned: true }]
+    recorderApi.issueMediaToken.mockRejectedValueOnce(refused)
+    const user = setup()
+    await press(user, 'Замінити media token')
+    const question = await screen.findByRole('alertdialog')
+    await user.click(button(question, 'Замінити token'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося створити media token'))
+    expect(button(question, 'Замінити token')).not.toHaveAttribute('aria-busy')
+    await user.click(button(question, 'Скасувати'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('one that got lost on its way is told: the old one may be dead already', async () => {
+    query.data = [{ ...connections[0]!, mediaProvisioned: true }]
+    recorderApi.issueMediaToken.mockRejectedValueOnce(noAnswer)
+    const user = setup()
+    await press(user, 'Замінити media token')
+    await user.click(button(await screen.findByRole('alertdialog'), 'Замінити token'))
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз',
+      ),
+    )
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(toast.error).not.toHaveBeenCalled()
+    expectOnlyConnectionsRefreshed()
+  })
+})
+
+describe('a write without an answer closes its dialog and reads the list again', () => {
+  const cases: Array<[string, (user: User) => Promise<void>, () => void]> = [
+    [
+      'rename',
+      async (user) => {
+        await user.click(button(await openFromMenu(user, 0, 'Перейменувати'), 'Зберегти'))
+      },
+      () => recorderApi.updateConnection.mockRejectedValueOnce(noAnswer),
+    ],
+    [
+      'secret',
+      async (user) => {
+        const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
+        await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+        await user.click(button(dialog, 'Зберегти'))
+      },
+      () => recorderApi.setConnectionSecret.mockRejectedValueOnce(noAnswer),
+    ],
+    [
+      'switch',
+      async (user) => {
+        await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+        await user.click(await screen.findByRole('menuitem', { name: 'Вимкнути' }))
+      },
+      () => recorderApi.updateConnection.mockRejectedValueOnce(noAnswer),
+    ],
+    [
+      'reset',
+      async (user) => {
+        await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+        await user.click(await screen.findByRole('menuitem', { name: 'Скинути прив’язку' }))
+        await user.click(button(await screen.findByRole('alertdialog'), 'Скинути прив’язку'))
+      },
+      () => recorderApi.resetConnectionPairing.mockRejectedValueOnce(noAnswer),
+    ],
+  ]
+  it.each(cases)('%s', async (_name, write, fail) => {
+    fail()
+    const user = setup()
+    await write(user)
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(UNKNOWN))
+    await closed()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(toast.error).not.toHaveBeenCalled()
+    expectOnlyConnectionsRefreshed()
+  })
+
+  async function create(user: User) {
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
+    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.click(button(dialog, 'Створити'))
+  }
+
+  it('create: the list is looked at before another one is added', async () => {
+    recorderApi.createConnection.mockRejectedValueOnce(noAnswer)
+    await create(setup())
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Невідомо, чи підключення створено. Перевірте список, перш ніж додавати ще раз',
+      ),
+    )
+    await closed()
+    expectOnlyConnectionsRefreshed()
+  })
+
+  it('create, and only the secret got no answer', async () => {
+    recorderApi.createConnection.mockResolvedValueOnce({ id: 'c-3' })
+    recorderApi.setConnectionSecret.mockRejectedValueOnce(noAnswer)
+    await create(setup())
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Підключення створено. Невідомо, чи збережено секрет: перевірте його у списку',
+      ),
+    )
+    await closed()
+  })
+})
+
+describe('offline nothing is sent', () => {
+  it.each([
+    ['Вимкнути', recorderApi.updateConnection],
+    ['Створити media token', recorderApi.issueMediaToken],
+  ])('«%s»', async (name, call) => {
+    const user = setup()
+    setOnline(false)
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+    await user.click(await screen.findByRole('menuitem', { name }))
+    expect(toast.error).toHaveBeenCalledWith(OFFLINE)
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('a dialog keeps what was typed, the secret too', async () => {
+    const user = setup()
+    setOnline(false)
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
+    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.click(button(dialog, 'Створити'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(OFFLINE))
+    expect(recorderApi.createConnection).not.toHaveBeenCalled()
+    expect(within(dialog).getByLabelText('Signing secret')).toHaveValue(SECRET)
+    await user.click(button(dialog, 'Скасувати'))
+    await closed()
+
+    const secret = await openFromMenu(user, 0, 'Налаштувати секрет')
+    await user.type(within(secret).getByLabelText('Новий signing secret'), SECRET)
+    await user.click(button(secret, 'Зберегти'))
+    expect(recorderApi.setConnectionSecret).not.toHaveBeenCalled()
+    expect(within(secret).getByLabelText('Новий signing secret')).toHaveValue(SECRET)
+    await user.click(button(secret, 'Скасувати'))
+    await closed()
+
+    const rename = await openFromMenu(user, 0, 'Перейменувати')
+    await user.click(button(rename, 'Зберегти'))
+    expect(recorderApi.updateConnection).not.toHaveBeenCalled()
+    await user.click(button(rename, 'Скасувати'))
+    await closed()
+
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: 'Скинути прив’язку' }))
+    await user.click(button(await screen.findByRole('alertdialog'), 'Скинути прив’язку'))
+    expect(recorderApi.resetConnectionPairing).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledTimes(4)
+  })
+})
+
+describe('two fast presses send one request', () => {
+  const twice = (control: HTMLElement) =>
+    act(() => {
+      control.click()
+      control.click()
+    })
+
+  it('rename', async () => {
+    recorderApi.updateConnection.mockResolvedValue({})
+    const user = setup()
+    await twice(button(await openFromMenu(user, 0, 'Перейменувати'), 'Зберегти'))
+    await closed()
+    expect(recorderApi.updateConnection).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('reset', async () => {
+    recorderApi.resetConnectionPairing.mockResolvedValue({})
+    const user = setup()
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+    await user.click(await screen.findByRole('menuitem', { name: 'Скинути прив’язку' }))
+    await twice(button(await screen.findByRole('alertdialog'), 'Скинути прив’язку'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(recorderApi.resetConnectionPairing).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('secret', async () => {
+    recorderApi.setConnectionSecret.mockResolvedValue({})
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
+    await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+    await twice(button(dialog, 'Зберегти'))
+    await closed()
+    expect(recorderApi.setConnectionSecret).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('create', async () => {
+    recorderApi.createConnection.mockResolvedValue({ id: 'c-3' })
+    const user = setup()
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
+    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await twice(button(dialog, 'Створити'))
+    await closed()
+    expect(recorderApi.createConnection).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
   })
 })

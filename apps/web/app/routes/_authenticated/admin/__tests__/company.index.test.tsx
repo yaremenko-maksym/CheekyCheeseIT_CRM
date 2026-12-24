@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -14,7 +19,7 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const apiMock = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: apiMock }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 import { toast } from 'sonner'
 import { Route } from '../company.index'
@@ -87,7 +92,16 @@ const LABELS = {
   companyBank: 'Банківські реквізити',
   companyAuthorityBasis: 'Підстава повноважень',
 }
-const WIDE = ['companyAddress', 'companyAuthorityBasis', 'companyBank']
+
+/** It stays in the tab order: a press on it leaves the focus where it is. */
+function expectNothingToSave() {
+  expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+  expect(saveButton()).not.toHaveAttribute('aria-busy')
+}
+function expectCanSave() {
+  expect(saveButton()).not.toHaveAttribute('aria-disabled')
+  expect(saveButton()).not.toHaveAttribute('aria-busy')
+}
 
 function leavePage() {
   const event = new Event('beforeunload', { cancelable: true })
@@ -120,15 +134,9 @@ describe('company details page — loading', () => {
 
     const skeleton = await screen.findByTestId('company-details-skeleton')
     expect(screen.queryByTestId('company-details-form')).not.toBeInTheDocument()
-    // The same fields as the form: nothing jumps when the values arrive.
-    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelectorAll('.space-y-1\\.5')).toHaveLength(9)
-    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelectorAll('.md\\:col-span-2')).toHaveLength(3)
-    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelectorAll('.h-\\[100px\\]')).toHaveLength(1)
-    // eslint-disable-next-line testing-library/no-node-access -- the blocks have no role or testid
-    expect(skeleton.querySelector('.md\\:col-span-2 .h-\\[100px\\]')).toBeInTheDocument()
+    // The same rows as the form: nothing jumps when the values arrive.
+    expect(within(skeleton).getAllByTestId('company-details-skeleton-row')).toHaveLength(9)
+    expect(skeleton).toHaveAccessibleName('Завантаження')
   })
 
   it('shows an error with a retry that loads the form', async () => {
@@ -136,6 +144,10 @@ describe('company details page — loading', () => {
     await renderPage()
 
     const retry = await screen.findByRole('button', { name: 'Повторити' })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Не вдалося завантажити реквізити компанії.',
+    )
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Реквізити компанії')
     apiMock.get.mockResolvedValue({ data: DETAILS })
     await userEvent.click(retry)
 
@@ -157,7 +169,7 @@ describe('company details page — clean and dirty', () => {
     expect(field('companyVat')).toHaveValue('')
     expect(field('companyBank')).toHaveValue('Test Bank\nAccount TEST-000')
     expect(field('companyAuthorityBasis')).toHaveValue('')
-    expect(saveButton()).toBeDisabled()
+    expectNothingToSave()
     expect(screen.queryByText('Є незбережені зміни')).not.toBeInTheDocument()
   })
 
@@ -169,13 +181,12 @@ describe('company details page — clean and dirty', () => {
       expect(input.labels?.[0]?.textContent).toBe(label)
       expect(input).toHaveAttribute('aria-required', String(label.endsWith('*')))
       expect(input).toHaveAttribute('spellcheck', 'false')
-      // eslint-disable-next-line testing-library/no-node-access -- the field wrapper has no role or testid
-      expect(input.parentElement).toHaveClass('min-w-0')
-      expect(input.parentElement?.classList.contains('md:col-span-2')).toBe(WIDE.includes(key))
     }
     expect(field('companyContactEmail')).toHaveAttribute('type', 'email')
     for (const name of ['Компанія', 'Реєстрація', 'Банк']) {
-      expect(screen.getByRole('group', { name })).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('group', { name })).getByRole('heading', { level: 3, name }),
+      ).toBeInTheDocument()
     }
   })
 
@@ -206,14 +217,14 @@ describe('company details page — clean and dirty', () => {
 
     await user.type(field('companyName'), ' 2')
 
-    expect(saveButton()).toBeEnabled()
+    expectCanSave()
     expect(screen.getByText('Є незбережені зміни')).toBeInTheDocument()
     const event = leavePage()
     expect(event.defaultPrevented).toBe(true)
     expect(event.returnValue).toBe('')
 
     await user.type(field('companyName'), '{Backspace}{Backspace}')
-    expect(saveButton()).toBeDisabled()
+    expectNothingToSave()
     expect(leavePage().defaultPrevented).toBe(false)
   })
 
@@ -222,7 +233,7 @@ describe('company details page — clean and dirty', () => {
 
     await user.clear(field('companyBank'))
     await user.type(field('companyBank'), 'Test BankAccount TEST-000')
-    expect(saveButton()).toBeEnabled()
+    expectCanSave()
   })
 
   it('does not count spaces or blank bank lines as a change', async () => {
@@ -231,7 +242,7 @@ describe('company details page — clean and dirty', () => {
     await user.type(field('companyName'), '  ')
     await user.type(field('companyBank'), '\n\n')
 
-    expect(saveButton()).toBeDisabled()
+    expectNothingToSave()
     expect(leavePage().defaultPrevented).toBe(false)
   })
 
@@ -261,7 +272,7 @@ describe('company details page — saving', () => {
     const { version: _version, updatedAt: _updatedAt, ...values } = saved
     expect(apiMock.put).toHaveBeenCalledWith('/company-details', { ...values, expectedVersion: 3 })
     expect(field('companyName')).toHaveValue('New Name')
-    expect(saveButton()).toBeDisabled()
+    expectNothingToSave()
     // The variables panel and the contract fill form read these.
     expect(client.getQueryData(['company-details'])).toEqual(saved)
     expect(cancel).toHaveBeenCalledWith({ queryKey: ['company-details'] })
@@ -283,7 +294,11 @@ describe('company details page — saving', () => {
     expect(saveButton().querySelector('svg')).not.toBeInTheDocument()
     await user.click(saveButton())
 
-    await waitFor(() => expect(saveButton()).toBeDisabled())
+    await waitFor(() => expect(saveButton()).toHaveAttribute('aria-busy', 'true'))
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(saveButton()).toHaveFocus()
+    expect(saveButton()).toHaveTextContent('Зберегти')
+    expect(screen.getByText('Зберігаємо')).toHaveAttribute('role', 'status')
     // eslint-disable-next-line testing-library/no-node-access -- the spinner is aria-hidden
     expect(saveButton().querySelector('svg')).toBeInTheDocument()
     expect(field('companyName')).toHaveAttribute('readonly')
@@ -292,15 +307,86 @@ describe('company details page — saving', () => {
 
   it('keeps the typed text and shows a toast when the save fails', async () => {
     const { user } = await renderLoaded()
-    apiMock.put.mockRejectedValue({ isAxiosError: true, response: { status: 500, data: {} } })
+    apiMock.put.mockRejectedValue({ isAxiosError: true, response: { status: 403, data: {} } })
 
     await user.type(field('companyName'), ' 2')
     await user.click(saveButton())
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
     expect(field('companyName')).toHaveValue('Test Company 2')
-    expect(saveButton()).toBeEnabled()
+    expectCanSave()
     expect(screen.queryByTestId('company-details-conflict')).not.toBeInTheDocument()
+  })
+})
+
+describe('company details page: one save at a time', () => {
+  it('two fast presses send one request and tell about it once', async () => {
+    const { user } = await renderLoaded()
+    apiMock.put.mockResolvedValue({
+      data: { ...DETAILS, companyName: 'Test Company 2', version: 4 },
+    })
+    await user.type(field('companyName'), ' 2')
+    await act(async () => {
+      saveButton().click()
+      saveButton().click()
+    })
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(apiMock.put).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('Enter in a field sends nothing while nothing has changed', async () => {
+    const { user } = await renderLoaded()
+    await user.type(field('companyName'), '{Enter}')
+    expect(apiMock.put).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no answer', new Error('Network Error')],
+    ['a server failure', { isAxiosError: true, response: { status: 502, data: {} } }],
+  ])('%s: says that it is not known, keeps the text and can save again', async (_name, error) => {
+    const { user } = await renderLoaded()
+    apiMock.put.mockRejectedValue(error)
+    await user.type(field('companyName'), ' 2')
+    await user.click(saveButton())
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Невідомо, чи реквізити збережено. Спробуйте зберегти ще раз',
+      ),
+    )
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(field('companyName')).toHaveValue('Test Company 2')
+    expectCanSave()
+  })
+
+  it('offline sends nothing and keeps the text', async () => {
+    const { user } = await renderLoaded()
+    await user.type(field('companyName'), ' 2')
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await user.click(saveButton())
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться',
+      ),
+    )
+    online.mockRestore()
+    expect(apiMock.put).not.toHaveBeenCalled()
+    expect(field('companyName')).toHaveValue('Test Company 2')
+    expectCanSave()
+  })
+
+  it('a save and a load started while the library thinks it is offline are not parked', async () => {
+    onlineManager.setOnline(false)
+    try {
+      const { user } = await renderLoaded()
+      apiMock.put.mockResolvedValue({ data: { ...DETAILS, version: 4 } })
+      await user.type(field('companyName'), ' 2')
+      await user.click(saveButton())
+      await waitFor(() => expect(apiMock.put).toHaveBeenCalledTimes(1))
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 })
 
@@ -430,7 +516,7 @@ describe('company details page — another admin saved first', () => {
     await waitFor(() => expect(field('companyName')).toHaveValue('Their Name'))
     expect(field('companyName')).toHaveFocus()
     expect(screen.queryByTestId('company-details-conflict')).not.toBeInTheDocument()
-    expect(saveButton()).toBeDisabled()
+    expectNothingToSave()
 
     apiMock.put.mockResolvedValue({ data: { ...newer, companyName: 'Their Name 2', version: 8 } })
     await user.type(field('companyName'), ' 2')
@@ -450,7 +536,8 @@ describe('company details page — another admin saved first', () => {
     const reload = screen.getByRole('button', { name: 'Завантажити нові значення' })
     await user.click(reload)
 
-    expect(reload).toBeDisabled()
+    expect(reload).toHaveAttribute('aria-busy', 'true')
+    expect(reload).toHaveFocus()
     expect(field('companyName')).toHaveAttribute('readonly')
   })
 
@@ -511,6 +598,6 @@ describe('company details page — another admin saved first', () => {
     await client.refetchQueries({ queryKey: ['company-details'] })
 
     await waitFor(() => expect(field('companyName')).toHaveValue('Their Name'))
-    expect(saveButton()).toBeDisabled()
+    expectNothingToSave()
   })
 })

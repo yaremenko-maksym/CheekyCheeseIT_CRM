@@ -53,6 +53,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     label: msg`Інтеграції`,
     hint: msg`Підключені сервіси`,
     icon: Plug,
+    namesItself: true,
   },
   {
     value: 'sources',

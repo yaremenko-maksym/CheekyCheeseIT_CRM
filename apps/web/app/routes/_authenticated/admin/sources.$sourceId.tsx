@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight, ChevronLeft, Loader2 } from 'lucide-react'
@@ -18,7 +17,6 @@ import {
   stateBadgeVariant,
   useSourceHealthLabels,
 } from '@/components/job-sourcing/use-source-health-labels'
-import { Badge, type BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -28,25 +26,12 @@ import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { Fact, type Format, Pill, useDateTime } from './components/facts'
 import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/$sourceId')({
   component: SourceDetailPage,
 })
-
-type Format = (iso: string) => string
-
-function useDateTime(): Format {
-  const { i18n } = useLingui()
-  return (iso) =>
-    new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-      new Date(iso),
-    )
-}
-
-function Pill(props: BadgeProps) {
-  return <Badge {...props} className="h-[22px] rounded-full px-2 font-medium" />
-}
 
 function RunRow({ run, fmt }: { run: JobSourceRunDto; fmt: Format }) {
   const { outcomeLabel } = useSourceHealthLabels()
@@ -228,15 +213,6 @@ function NoteForm({ sourceId }: { sourceId: string }) {
         {addNote.isPending ? <Trans>Зберігаємо</Trans> : null}
       </span>
     </form>
-  )
-}
-
-function Fact({ name, children }: { name: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-4 py-3 text-[15px] leading-5">
-      <dt className="text-muted-foreground">{name}</dt>
-      <dd className="tabular-nums [overflow-wrap:anywhere]">{children}</dd>
-    </div>
   )
 }
 

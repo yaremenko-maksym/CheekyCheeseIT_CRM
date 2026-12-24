@@ -1,3 +1,6 @@
+import { createElement, type ReactNode } from 'react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/axios', () => ({
@@ -10,7 +13,7 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 import { api } from '@/lib/axios'
-import { meetingRecorderApi } from './meeting-recorder-api'
+import { meetingRecorderApi, useMeetingRecorderConnections } from './meeting-recorder-api'
 
 const CONNECTION_ID = '11111111-1111-4111-8111-111111111111'
 
@@ -83,4 +86,18 @@ describe('meetingRecorderApi', () => {
       `/interview-recordings/${recordingId}/media/${encodeURIComponent(artifactId)}/playback`,
     )
   })
+})
+
+it('offline the list fails at once, and is read when the connection returns', async () => {
+  vi.mocked(api.get).mockRejectedValue(new Error('Network Error'))
+  act(() => onlineManager.setOnline(false))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const { result } = renderHook(() => useMeetingRecorderConnections(), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children),
+  })
+  await waitFor(() => expect(result.current.isError).toBe(true))
+  vi.mocked(api.get).mockResolvedValue({ data: [connection] })
+  act(() => onlineManager.setOnline(true))
+  await waitFor(() => expect(result.current.data).toEqual([connection]))
 })
