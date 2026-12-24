@@ -49,8 +49,12 @@ export function isUserArchiveImpact(
 
 // ── Archive mutation ──────────────────────────────────────────────────────────
 
-/** `isDropTeam`: a drop's team goes with its drop, not with a senior; only the toast differs. */
-export function useArchiveEntity(entityType: EntityType, entityId: string, isDropTeam = false) {
+/** `pair`: who goes to the archive with a team, `null` for nobody; only the toast differs. */
+export function useArchiveEntity(
+  entityType: EntityType,
+  entityId: string,
+  pair: 'SENIOR' | 'DROP' | null = 'SENIOR',
+) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
@@ -69,7 +73,12 @@ export function useArchiveEntity(entityType: EntityType, entityId: string, isDro
       }
       const labels: Record<EntityType, string> = {
         user: t`Користувача заархівовано`,
-        team: isDropTeam ? t`Команду та дропа заархівовано` : t`Команду та сеньйора заархівовано`,
+        team:
+          pair === 'SENIOR'
+            ? t`Команду та сеньйора заархівовано`
+            : pair === 'DROP'
+              ? t`Команду та дропа заархівовано`
+              : t`Команду заархівовано`,
         project: t`Проєкт заархівовано`,
       }
       toast.success(labels[entityType])

@@ -274,14 +274,14 @@ Phase 8 is the **company account**, not on-chain code: smart contracts were canc
 
 **MANDATORY** call `mcp__github__create_pull_request_review` — without it the review will not appear.
 
-#### APPROVE
+#### COMMENT with Verdict: APPROVE
 
 ```json
 {
   "owner": "<repo-owner>",
   "repo": "<repo-name>",
   "pull_number": <PR_NUMBER>,
-  "event": "APPROVE",
+  "event": "COMMENT",
   "body": "Verdict: APPROVE\n\nSecurity Review: APPROVE\n\nThe OWASP Top 10 checklist passed. No hardcoded secrets. npm audit clean (or: moderate findings, do not block). RBAC respected, JWT/cookies configured correctly.\n\n[optional MED-confidence hardening suggestions]"
 }
 ```
@@ -344,7 +344,7 @@ echo "Body saved: $REVIEW_FILE"
 ```bash
 gh api repos/<owner>/<repo>/pulls/<N>/reviews \
   --method POST \
-  --field event=APPROVE \
+  --field event=COMMENT \
   --field body="$(cat $REVIEW_FILE | sed -n '/^## Review body/,$ p' | tail -n +2)"
 ```
 

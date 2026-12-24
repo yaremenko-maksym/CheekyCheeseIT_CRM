@@ -314,8 +314,14 @@ if (sweep === 'skipped') {
   result = 'failure'
   const stepsNote = failedSteps.length > 0 ? ` (first failing step: ${failedSteps.join('; ')})` : ''
   if (unverifiedPackages.length > 0 || unreadable > 0 || reportFiles === 0) {
+    // Audit J7: name what is unknown. Every package has a report when only a report is unparsed,
+    // so "nothing was verified" would be false there.
+    const unknown =
+      unverifiedPackages.length > 0 || reportFiles === 0
+        ? `nothing was verified${unverifiedNote}`
+        : 'the night is unverified: what the unparsed report(s) measured is unknown'
     detail =
-      `sweep did not complete (result=${sweep}) — nothing was verified${unverifiedNote}${stepsNote}` +
+      `sweep did not complete (result=${sweep}) — ${unknown}${stepsNote}` +
       (reportFiles > 0 ? `; the packages that did report: ${counted}` : '') +
       (unreadable > 0 ? `; ${unreadable} report(s) could not be parsed` : '')
     reason = 'incomplete'
@@ -323,7 +329,10 @@ if (sweep === 'skipped') {
     detail = `${counted}; a sweep leg still failed (result=${sweep})${stepsNote}`
     reason = 'survivors'
   } else {
-    detail = `every package reported and nothing survived, but a sweep leg failed (result=${sweep})${stepsNote}; ${counted}`
+    // Audit J7: leads with the unknown, so the line never opens like a clean night.
+    detail =
+      `sweep did not complete (result=${sweep}) — the night is unverified: a failed leg's report can be partial, ` +
+      `so mutants it did not reach are unknown${stepsNote}; reported so far: ${counted}`
     reason = 'incomplete'
   }
 } else if (unreadable > 0) {
