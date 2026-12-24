@@ -123,8 +123,12 @@ export function UploadForm({
   const sent = useRef(false)
   const submit = () => {
     if (sent.current) return
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: narrows the types; the form is drawn only with a file and a target
-    if (!file || !category || !ownerId) return
+    // Stryker disable next-line ConditionalExpression: narrows the type; the form is drawn only with a file
+    if (!file) return
+    // Stryker disable next-line ConditionalExpression: narrows the type; the form is drawn only with a target
+    if (!category) return
+    // Stryker disable next-line ConditionalExpression: narrows the type; the form is drawn only with a target
+    if (!ownerId) return
     sent.current = true
     enqueueUpload(file.name, (onProgress) =>
       upload.mutateAsync({

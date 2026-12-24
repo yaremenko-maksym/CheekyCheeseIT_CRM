@@ -142,7 +142,6 @@ function MeetingRecorderIntegrationsPage() {
     body = (
       <LoadFailed
         title={<Trans>Не вдалося завантажити підключення Meeting Recorder.</Trans>}
-        retry={<Trans>Повторити</Trans>}
         busy={query.isFetching}
         onRetry={() => void query.refetch()}
       />

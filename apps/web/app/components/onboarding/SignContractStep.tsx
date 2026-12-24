@@ -129,8 +129,13 @@ export function SignContractStep({ user }: { user: SessionUser }) {
       filename={file}
       label={t`Попередній перегляд персонального контракту`}
       // The sheet of a phone has its title and the button under it in the same height.
-      // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout, so no unit test can see a class
-      className={phone ? 'h-[55dvh]' : 'h-[70vh]'}
+      className={
+        phone
+          ? // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+            'h-[55dvh]'
+          : // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+            'h-[70vh]'
+      }
       testId="onboarding-contract-pdf"
       onSeen={() => setSeenPdf(pdf)}
     />

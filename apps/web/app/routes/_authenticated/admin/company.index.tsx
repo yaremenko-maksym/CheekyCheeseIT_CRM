@@ -38,7 +38,6 @@ function CompanyDetailsPage() {
       ) : (
         <LoadFailed
           title={<Trans>Не вдалося завантажити реквізити компанії.</Trans>}
-          retry={<Trans>Повторити</Trans>}
           busy={query.isFetching}
           onRetry={() => void query.refetch()}
         />

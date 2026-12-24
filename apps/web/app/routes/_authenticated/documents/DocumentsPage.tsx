@@ -203,6 +203,8 @@ export function DocumentsPage({
     target: UploadTarget
   } | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: only makes room for a panel, which the E2E measures
+  const panelOpen = previewOpen || uploadOpen
   const [archiving, setArchiving] = useState<Document | null>(null)
   const [erasing, setErasing] = useState<Document | null>(null)
 
@@ -465,7 +467,7 @@ export function DocumentsPage({
             'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
             // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
             // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
-            (previewOpen || uploadOpen) && 'min-[90rem]:pr-[484px]',
+            panelOpen && 'min-[90rem]:pr-[484px]',
           )}
         >
           <h1 className="sr-only">
@@ -501,8 +503,12 @@ export function DocumentsPage({
           <div className="max-w-[640px] pb-22 sm:pb-4">
             <h1
               className={cn(
-                // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: happy-dom computes no layout; the E2E measures it
-                device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only',
+                // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: picks a class; the E2E measures it
+                device === 'mobile'
+                  ? // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+                    'px-4 pt-1 text-[28px] font-bold leading-9'
+                  : // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class; the E2E measures it
+                    'sr-only',
               )}
             >
               <Trans>Документи</Trans>

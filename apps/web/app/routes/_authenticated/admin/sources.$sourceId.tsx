@@ -323,7 +323,6 @@ function SourceDetailPage() {
         <div data-testid="job-source-detail-error">
           <LoadFailed
             title={<Trans>Не вдалося завантажити джерело.</Trans>}
-            retry={<Trans>Повторити</Trans>}
             busy={isFetching}
             onRetry={() => void refetch()}
           />

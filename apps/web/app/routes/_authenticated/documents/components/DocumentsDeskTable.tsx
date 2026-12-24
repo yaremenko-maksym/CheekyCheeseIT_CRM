@@ -72,8 +72,8 @@ function DeskRow({
             className={cn(
               // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
               'min-w-0 rounded-sm text-left leading-5 [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11',
-              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,EqualityOperator: colour only; the badge carries the state
-              doc.deletedAt !== null && 'text-muted-foreground',
+              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: colour only; the badge carries the state
+              doc.deletedAt && 'text-muted-foreground',
             )}
           >
             {getDocumentDisplayName(i18n, doc)}

@@ -49,8 +49,14 @@ export function DocumentsPager({
           <Button
             key={slot}
             type="button"
-            // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only; `aria-current` below carries the state
-            variant={slot === page ? 'default' : 'secondary'}
+            variant={
+              // Stryker disable next-line ConditionalExpression,EqualityOperator: colour only; `aria-current` below carries the state
+              slot === page
+                ? // Stryker disable next-line StringLiteral: colour only; `aria-current` below carries the state
+                  'default'
+                : // Stryker disable next-line StringLiteral: colour only; `aria-current` below carries the state
+                  'secondary'
+            }
             className={BUTTON}
             aria-current={slot === page ? 'page' : undefined}
             aria-label={t`Сторінка ${slot}`}

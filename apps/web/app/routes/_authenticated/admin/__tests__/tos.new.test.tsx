@@ -113,7 +113,7 @@ describe('the page', () => {
     )
     expect(screen.queryByTestId('publish-tos-button')).not.toBeInTheDocument()
     expect(screen.queryByTestId('tos-next-version')).not.toBeInTheDocument()
-    fireEvent.click(button('Спробувати ще'))
+    fireEvent.click(button('Повторити'))
     expect(await text()).toHaveValue(OLD)
   })
 
@@ -469,7 +469,7 @@ describe('the focus and the way it looks while it waits', () => {
     let answer = (_: unknown) => {}
     await screen.findByTestId('load-failed')
     api.get.mockReturnValue(new Promise((done) => (answer = done)))
-    const retry = await press('Спробувати ще')
+    const retry = await press('Повторити')
     await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
     expect(retry).toHaveAttribute('aria-disabled', 'true')
     expect(retry).toHaveFocus()
@@ -485,7 +485,7 @@ describe('the focus and the way it looks while it waits', () => {
   it('a retry that fails again is there for the next one', async () => {
     api.get.mockRejectedValueOnce(refused(500)).mockRejectedValueOnce(refused(500))
     await show()
-    const retry = await press('Спробувати ще')
+    const retry = await press('Повторити')
     await waitFor(() => expect(asked('/tos/current')).toBe(2))
     await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
     expect(retry).toHaveFocus()

@@ -105,14 +105,25 @@ export function PublishConfirm({
     onClose()
   }
 
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: picks a colour, which no unit test can see
+  const quiet = phone && changesFirst
   const toggle = (
     <Button
       key="changes"
       type="button"
-      // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: a colour, the text beside it carries the state
-      variant={phone && changesFirst ? 'secondary' : 'ghost'}
-      // Stryker disable next-line all: happy-dom computes no layout, so no unit test can see a class
-      className={cn('h-11 lg:pointer-fine:h-9', !(phone && changesFirst) && 'text-primary')}
+      variant={
+        quiet
+          ? // Stryker disable next-line StringLiteral: a colour, which no unit test can see
+            'secondary'
+          : // Stryker disable next-line StringLiteral: a colour, which no unit test can see
+            'ghost'
+      }
+      className={cn(
+        // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+        'h-11 lg:pointer-fine:h-9',
+        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,BooleanLiteral: a colour, which no unit test can see
+        !quiet && 'text-primary',
+      )}
       aria-expanded={showChanges}
       aria-controls={showChanges ? 'publish-changes' : undefined}
       onClick={() => setShowChanges(!showChanges)}

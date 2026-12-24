@@ -191,7 +191,6 @@ function SourcesHealthPage() {
         <div data-testid="job-source-admin-error">
           <LoadFailed
             title={<Trans>Не вдалося завантажити стан джерел.</Trans>}
-            retry={<Trans>Повторити</Trans>}
             busy={isFetching}
             onRetry={() => void refetch()}
           />

@@ -104,9 +104,13 @@ describe('/admin/contracts', () => {
     api.get.mockRejectedValueOnce(refused(500))
     await show(1024)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити шаблони')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Не вдалося завантажити шаблони')
+    // The connection is there, so it is not blamed.
+    expect(alert).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    expect(alert).not.toHaveTextContent('з’єднання')
     expect(screen.queryByText('Не налаштовано')).not.toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 
@@ -152,11 +156,21 @@ it('says what a new version changes, and what it does not', async () => {
 it('another try keeps the failure on the screen with its button busy', async () => {
   api.get.mockRejectedValueOnce(refused(500))
   await show(1024)
-  const retry = await screen.findByRole('button', { name: 'Спробувати ще' })
+  const retry = await screen.findByRole('button', { name: 'Повторити' })
   api.get.mockReturnValue(new Promise(() => {}))
   act(() => retry.focus())
   await userEvent.setup().click(retry)
   await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
   expect(screen.getByTestId('load-failed')).toBeInTheDocument()
   expect(retry).toHaveFocus()
+})
+
+it('a load that failed offline names the connection', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  api.get.mockRejectedValue(refused())
+  await show(1024)
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('Перевірте з’єднання і спробуйте ще раз.')
+  expect(alert).not.toHaveTextContent('трохи пізніше')
+  online.mockRestore()
 })

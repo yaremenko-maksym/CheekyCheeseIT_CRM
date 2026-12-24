@@ -186,7 +186,6 @@ function LoginAsPageContent({ meId }: { meId: string }) {
             <LoadFailed
               title={<Trans>Не вдалося завантажити дані</Trans>}
               text={<Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>}
-              retry={<Trans>Повторити</Trans>}
               busy={isFetching}
               onRetry={() => void refetch()}
             />

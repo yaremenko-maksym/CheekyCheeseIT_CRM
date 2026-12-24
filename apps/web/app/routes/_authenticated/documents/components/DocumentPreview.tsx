@@ -55,8 +55,17 @@ interface PreviewFile {
   failed: boolean
 }
 
-// Stryker disable next-line ObjectLiteral,BooleanLiteral: lives for one commit, until the loader's first effect reports
-const LOADING = { url: null, expiresAt: undefined, local: false, loading: true, failed: false }
+// Stryker disable next-line ObjectLiteral: lives for one commit, until the loader's first effect reports
+const LOADING = {
+  url: null,
+  expiresAt: undefined,
+  // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
+  local: false,
+  // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
+  loading: true,
+  // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
+  failed: false,
+}
 
 const isPdfLike = (doc: Document) =>
   doc.mimeType === 'application/pdf' || doc.source === 'employee_contract'

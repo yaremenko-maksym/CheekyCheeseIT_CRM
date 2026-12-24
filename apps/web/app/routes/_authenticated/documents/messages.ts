@@ -7,8 +7,13 @@ import type { CategoryFilter } from './types'
 export const SECTION_MESSAGES = {
   CONTRACT: msg`Договори`,
   // «Резюме» is the same word in one and in many; the context keeps «Résumés» apart in English.
-  // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time
-  RESUME: msg({ context: 'document section', message: 'Резюме' }),
+  // Stryker disable next-line ObjectLiteral: Lingui's descriptor macro must read this object as a literal at compile time
+  RESUME: msg({
+    // Stryker disable next-line StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time
+    context: 'document section',
+    // Stryker disable next-line StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time
+    message: 'Резюме',
+  }),
   SCAN: msg`Скани`,
   RECEIPT: msg`Чеки`,
   INVOICE: msg`Рахунки`,
