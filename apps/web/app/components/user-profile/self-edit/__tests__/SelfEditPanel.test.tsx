@@ -535,10 +535,12 @@ describe('requisites', () => {
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
   })
 
-  it('a label alone moves no money and asks nothing', async () => {
+  it('a label alone asks too: it says where the money goes (SP-M-3)', async () => {
     open('requisites')
     type(/^Мітка гаманця/, 'основний')
     await save()
+    expect(http.patch).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
     await waitFor(() =>
       expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me/requisites', {
         paymentMethod: 'USDT_ERC20',

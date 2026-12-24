@@ -63,7 +63,13 @@ describe('MoneyConfirm', () => {
             was: null,
             now: PAYMENT_METHOD_LABELS.BANK_UAH_FOP,
           },
-          { field: 'dropSharePercent', label: msg`Частка дропа`, was: '5%', now: '7%' },
+          {
+            field: 'dropSharePercent',
+            label: msg`Частка дропа`,
+            was: '5%',
+            now: '7%',
+            diff: '+2%',
+          },
           // A stored value is shown as it is, never read as a message.
           { field: 'bankUahRecipient', label: msg`IBAN`, was: 'Ткач {О}', now: 'Ткач Олег' },
         ]}
@@ -82,8 +88,12 @@ describe('MoneyConfirm', () => {
         .map((row) => row.textContent),
     ).toEqual([
       'Спосіб виплатиБулоНе вказаноСтанеФОП (UAH)',
-      'Частка дропаБуло5%Стане7%',
+      'Частка дропаБуло5%Стане7%Різниця+2%',
       'IBANБулоТкач {О}СтанеТкач Олег',
     ])
+    // SP-M-3: the old value is struck out; where there was none, nothing is.
+    expect(within(card).getByText('5%')).toHaveClass('line-through')
+    expect(within(card).getByText('7%')).not.toHaveClass('line-through')
+    expect(within(card).getByText('Не вказано')).not.toHaveClass('line-through')
   })
 })

@@ -168,7 +168,7 @@ describe('OverviewTab — «Доля» card role-aware display', () => {
     it.each([
       [35, '35%'],
       [0, '0%'],
-      [null, 'не вказано'],
+      [null, 'Не вказано'],
     ])('an ADMIN viewer sees %s as "%s"', (managerSharePercent, shown) => {
       renderManager({ managerSharePercent }, { managerShare: true })
       const card = screen.getByTestId('profile-manager-share')

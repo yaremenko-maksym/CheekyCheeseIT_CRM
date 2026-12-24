@@ -205,11 +205,11 @@ describe('SeniorAvailabilitySection', () => {
     let resolve: (v: { data: unknown }) => void = () => undefined
     vi.mocked(api.get).mockReturnValue(new Promise((r) => (resolve = r)))
     renderSection()
-    expect(await screen.findByText('Завантаження')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
     expect(screen.queryByTestId('senior-availability-save')).toBeNull()
     resolve({ data: { status: 'BUSY' } })
     expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
-    expect(screen.queryByText('Завантаження')).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Завантаження' })).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -251,10 +251,14 @@ describe('SeniorAvailabilitySection', () => {
     expect(vi.mocked(api.put)).not.toHaveBeenCalled()
   })
 
-  it('a failed read shows an alert, not a form', async () => {
+  it('a failed read shows an alert, not a form, and asks again on request (DS-M-7)', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('500'))
     renderSection()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити доступність')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
     expect(screen.queryByTestId('senior-availability-save')).toBeNull()
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

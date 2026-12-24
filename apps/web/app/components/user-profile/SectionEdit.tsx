@@ -22,8 +22,8 @@ export function SectionEdit(props: SectionEditProps) {
   const close = () => setOpen(false)
   const labels = {
     contacts: t`Змінити контакти`,
-    work: t`Змінити роботу`,
-    money: t`Змінити гроші`,
+    work: t`Змінити дані про роботу`,
+    money: t`Змінити умови оплати`,
     requisites: t`Змінити реквізити`,
   }
   return (

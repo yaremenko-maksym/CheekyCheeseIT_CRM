@@ -27,6 +27,8 @@ export interface UsersTouchRowProps {
   query: string
   /** The list is sorted by the added date, so the row shows it. */
   showAdded: boolean
+  /** The one row the list was asked to show (foundation: one selection cue). */
+  selected: boolean
   onEdit: (user: UserProfileDto) => void
   onArchive: (user: UserProfileDto) => void
 }
@@ -65,11 +67,7 @@ const ICON_BUTTON = cn(ICON_LAYOUT, 'h-11 w-11 active:bg-accent', FOCUS_RING)
 const SHEET_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
   'flex flex-col justify-center rounded-lg px-2 text-left text-base'
-const SHEET_ACTION = cn(
-  SHEET_LAYOUT,
-  'min-h-12 active:bg-accent aria-disabled:opacity-60',
-  FOCUS_RING,
-)
+const SHEET_ACTION = cn(SHEET_LAYOUT, 'min-h-12 active:bg-accent', FOCUS_RING)
 const MORE_LAYOUT =
   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
   'relative z-10 -my-3 flex shrink-0 items-center justify-center rounded-md'
@@ -251,6 +249,7 @@ export function UsersTouchRow({
   meId,
   query,
   showAdded,
+  selected,
   onEdit,
   onArchive,
 }: UsersTouchRowProps) {
@@ -293,6 +292,7 @@ export function UsersTouchRow({
     'data-testid': `user-row-${user.id}`,
     'data-archived': archived ? 'true' : undefined,
     'data-self': actions.isSelf ? 'true' : undefined,
+    'data-selected': selected ? 'true' : undefined,
   }
   const you = (
     <span
@@ -313,10 +313,15 @@ export function UsersTouchRow({
           : []
     const fit = chipsThatFit(stack)
     const folded = stack.slice(fit)
+    // The handle and the whole chips are on the row; anything else that matched is named (M13).
+    const hidden =
+      reason?.kind === 'tech' &&
+      !stack.slice(0, fit).some((chip) => chip.toLowerCase().includes(query.trim().toLowerCase()))
     return (
       <li
         {...rowProps}
-        className="group relative grid min-h-[74px] grid-cols-[36px_minmax(0,1fr)_196px_104px_44px] items-center gap-3 px-4 [&+li]:before:absolute [&+li]:before:left-16 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
+        // Under 768 px the contacts go under the name: beside it they left the name 68 px (DS-H-1).
+        className="group relative grid min-h-[74px] grid-cols-[36px_minmax(0,1fr)_104px_44px] items-center gap-x-3 px-4 py-2 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] md:grid-cols-[36px_minmax(0,1fr)_196px_104px_44px] [&+li]:before:absolute [&+li]:before:left-16 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
       >
         <div data-testid="user-dim" className="group-data-[archived=true]:opacity-60">
           <UserAvatar
@@ -327,22 +332,35 @@ export function UsersTouchRow({
             className={cn('h-9 w-9', AVATAR_TINT)}
           />
         </div>
-        <div data-testid="user-dim" className="min-w-0 group-data-[archived=true]:opacity-60">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Link
               to="/profile/$userId"
               params={{ userId: user.id }}
-              className="truncate font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+              aria-current={selected || undefined}
+              className="min-w-0 font-medium [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
             >
               {name}
             </Link>
             {actions.isSelf ? you : null}
           </div>
-          <div className="truncate text-sm text-muted-foreground">
+          <div className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
             {archived ? t`Архівовано ${archived}` : user.email}
           </div>
+          {hidden ? (
+            <div
+              data-testid="user-match"
+              className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
+            >
+              {reasonLabel}: <Highlight text={reason.text} query={query} />
+            </div>
+          ) : null}
         </div>
-        <div data-testid="user-dim" className="min-w-0 group-data-[archived=true]:opacity-60">
+        <div
+          data-testid="user-contacts"
+          data-empty={!user.telegram && stack.length === 0 ? 'true' : undefined}
+          className="col-start-2 row-start-2 min-w-0 max-md:data-[empty=true]:hidden md:col-start-3 md:row-start-1"
+        >
           <div className="h-5 truncate text-sm text-muted-foreground">{user.telegram}</div>
           <div className="flex h-5 items-center gap-1">
             {stack.slice(0, fit).map((tech) => (
@@ -361,10 +379,7 @@ export function UsersTouchRow({
             ) : null}
           </div>
         </div>
-        <div
-          data-testid="user-dim"
-          className="flex min-w-0 flex-col items-end gap-1 group-data-[archived=true]:opacity-60"
-        >
+        <div className="col-start-3 row-start-1 flex min-w-0 flex-col items-end gap-1 md:col-start-4">
           <span className="h-5 max-w-full truncate text-xs text-muted-foreground tabular-nums">
             {added}
           </span>
@@ -375,7 +390,10 @@ export function UsersTouchRow({
             {roleLabel}
           </span>
         </div>
-        <div data-testid="user-actions-slot" className="flex h-11 w-11 items-center justify-center">
+        <div
+          data-testid="user-actions-slot"
+          className="col-start-4 row-start-1 flex h-11 w-11 items-center justify-center md:col-start-5"
+        >
           {actions.restore ? (
             restoreButton
           ) : hasActions ? (
@@ -386,15 +404,23 @@ export function UsersTouchRow({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild className="min-h-11">
+                  <Link to="/profile/$userId" params={{ userId: user.id }}>
+                    <Trans>Відкрити профіль</Trans>
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem className="min-h-11" onSelect={() => onEdit(user)}>
                   <Trans>Редагувати</Trans>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={archiveRefused}
                   onSelect={() => onArchive(user)}
-                  className="min-h-11 flex-col items-start justify-center"
+                  // The reason keeps its full contrast: only the label is dimmed (DS-M-2).
+                  className="min-h-11 flex-col items-start justify-center data-[disabled]:opacity-100"
                 >
-                  <Trans>Архівувати</Trans>
+                  <span className={cn(archiveRefused && 'text-muted-foreground')}>
+                    <Trans>Архівувати</Trans>
+                  </span>
                   {archiveRefused ? (
                     <span className="text-xs text-muted-foreground">
                       <Trans>Не можна архівувати себе</Trans>
@@ -423,32 +449,35 @@ export function UsersTouchRow({
   return (
     <li
       {...rowProps}
-      className="group relative flex min-h-[84px] items-center pr-2 [&+li]:before:absolute [&+li]:before:left-[68px] [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
+      className="group relative flex min-h-[84px] items-center pr-2 data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)] [&+li]:before:absolute [&+li]:before:left-[68px] [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border/60"
     >
       <Link
         to="/profile/$userId"
         params={{ userId: user.id }}
         aria-label={rowName}
+        aria-current={selected || undefined}
         aria-haspopup={hasActions ? 'dialog' : undefined}
         {...(hasActions ? longPress : {})}
-        className="flex min-w-0 flex-1 select-none items-center gap-3 self-stretch py-3 pl-4 pr-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-accent group-data-[archived=true]:opacity-60"
+        className="flex min-w-0 flex-1 select-none items-center gap-3 self-stretch py-3 pl-4 pr-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-accent"
       >
         <UserAvatar
           avatarDocumentId={user.avatarDocumentId}
           avatarUrl={user.avatarUrl}
           displayName={name}
           // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-          className={cn('h-10 w-10 shrink-0', AVATAR_TINT)}
+          className={cn('h-10 w-10 shrink-0 group-data-[archived=true]:opacity-60', AVATAR_TINT)}
         />
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="line-clamp-2 font-medium">{name}</span>
+          <span className="block font-medium [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground">
+            {name}
+          </span>
           {reason ? (
-            <span className="block truncate text-xs text-muted-foreground">
+            <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
               {reasonLabel}: <Highlight text={reason.text} query={query} />
             </span>
           ) : null}
           <span className="block truncate text-sm text-muted-foreground">{roleLabel}</span>
-          <span className="block truncate text-sm text-muted-foreground">
+          <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
             {archived ? t`Архівовано ${archived}` : user.email}
           </span>
         </span>
@@ -497,7 +526,9 @@ export function UsersTouchRow({
                   onArchive(user)
                 }}
               >
-                <Trans>Архівувати користувача</Trans>
+                <span className={cn(archiveRefused && 'text-muted-foreground')}>
+                  <Trans>Архівувати користувача</Trans>
+                </span>
                 {archiveRefused ? (
                   <span className="text-sm text-muted-foreground">
                     <Trans>Не можна архівувати себе</Trans>

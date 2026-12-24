@@ -70,14 +70,13 @@ function UsersPage() {
 
   if (!canOpenUsersScreen(me.role)) {
     return (
-      <div className="flex flex-col h-full">
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
-            <p className="text-sm font-medium text-muted-foreground">
-              <Trans>Доступ лише для адміністратора</Trans>
-            </p>
-          </div>
-        </div>
+      <div className="px-4 pt-6 sm:px-6">
+        <h1 className="text-lg font-semibold">
+          <Trans>Користувачі</Trans>
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          <Trans>Доступ лише для адміністратора</Trans>
+        </p>
       </div>
     )
   }
@@ -153,6 +152,10 @@ function UsersPageContent({
     // without it a switch would keep the old language's result (SPEC-M-1).
     [users, search, i18n, i18n.locale, locale],
   )
+
+  // Searched for by the whole email, as «Показати в списку» does: that one row is the chosen one.
+  const wanted = search.q?.trim().toLowerCase()
+  const shownId = filtered.find((user) => user.email.toLowerCase() === wanted)?.id ?? null
 
   const openCreate = () => {
     setEditUser(null)
@@ -259,7 +262,10 @@ function UsersPageContent({
         if (kind !== 'edit' || !mayStillRun(userId)) dropWrite(id)
         openFor(userId, kind === 'archive' ? openArchive : openEdit)
       }}
-      onShowInList={(email) => onSearchChange({ q: email, status: 'all' })}
+      onShowInList={(email) =>
+        // A role filter would hide the row.
+        onSearchChange({ q: email, status: 'all', role: undefined })
+      }
     />
   )
   // Phone and tablet list on the v2 shell (Task 2.1 slice 2).
@@ -268,6 +274,7 @@ function UsersPageContent({
       <UsersTouchList
         device={device}
         onCreate={openCreate}
+        selectedId={shownId}
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         banners={banners('px-4 pt-2')}
         {...listProps}
@@ -286,11 +293,21 @@ function UsersPageContent({
           <Button ref={createTriggerRef} onClick={openCreate} data-testid="users-create-button">
             <Plus className="mr-2 h-4 w-4" />
             <Trans>Додати користувача</Trans>
+            <kbd
+              aria-hidden
+              className="ml-2 hidden rounded bg-primary-foreground/10 px-1.5 text-[11px] leading-4 pointer-fine:inline"
+            >
+              C
+            </kbd>
           </Button>
         </div>
       </PageHeader>
       {deskBanners}
-      <UsersDeskTable {...listProps} selectedId={editUser?.id ?? archiveUser?.id ?? null} />
+      <UsersDeskTable
+        {...listProps}
+        onCreate={openCreate}
+        selectedId={editUser?.id ?? archiveUser?.id ?? shownId}
+      />
     </>
   )
 

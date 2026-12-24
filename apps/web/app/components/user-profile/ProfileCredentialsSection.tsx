@@ -157,7 +157,11 @@ function ProfileCredentialRow({
               ••••••••
             </p>
           )}
-          {error && <p className="text-xs text-destructive mt-0.5">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-0.5 text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">

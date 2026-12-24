@@ -129,8 +129,8 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
       'abc',
       'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
-    ['0,001', 'Сума занадто мала. Мінімум 0.01'],
-    ['1000.555', 'Не більше 2 знаків після крапки, інакше суму буде округлено'],
+    ['0,001', 'Сума занадто мала. Мінімум 0,01'],
+    ['1000.555', 'Не більше 2 знаків після коми, інакше суму буде округлено'],
   ])('any role: %s is refused with its reason', (raw, message) => {
     expect(monthlySalaryError('JUNIOR', raw)).toBe(message)
     expect(monthlySalaryError('MANAGER', raw)).toBe(message)
@@ -138,6 +138,8 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
 
   it('passes a new JUNIOR / HR with a salary above zero, and any other role without one', () => {
     expect(monthlySalaryError('JUNIOR', '0.01')).toBeUndefined()
+    // The hint says «наприклад 1000,50», and the field does take it (CP-L-3).
+    expect(monthlySalaryError('JUNIOR', '1000,50')).toBeUndefined()
     expect(monthlySalaryError('HR', '1500')).toBeUndefined()
     for (const role of ['SENIOR', 'ACCOUNTANT', 'MANAGER', 'DROP', 'ADMIN']) {
       expect(monthlySalaryError(role, '')).toBeUndefined()

@@ -95,6 +95,7 @@ function setup(
   const handlers = {
     onSearchChange: vi.fn(),
     onRetry: vi.fn(),
+    onCreate: vi.fn(),
     onEdit: vi.fn(),
     onArchive: vi.fn(),
   }
@@ -122,6 +123,7 @@ function setupWith(props: SetupProps = {}) {
   const handlers = {
     onSearchChange: vi.fn(),
     onRetry: vi.fn(),
+    onCreate: vi.fn(),
     onEdit: vi.fn(),
     onArchive: vi.fn(),
   }
@@ -900,15 +902,15 @@ describe('desktop table: toolbar', () => {
     const { rerender } = setupWith()
     const box = () => screen.getByRole('searchbox')
     const field = () => screen.getByTestId('users-desk-search-field')
-    expect(field().style.width).toBe('300px')
+    expect(field().style.maxWidth).toBe('300px')
     expect(box()).toHaveAttribute('placeholder', 'Ім’я, email, Telegram')
     layout.width = W1024
     rerender()
-    expect(field().style.width).toBe('240px')
+    expect(field().style.maxWidth).toBe('240px')
     expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
     layout.width = 676
     rerender()
-    expect(field().style.width).toBe('180px')
+    expect(field().style.maxWidth).toBe('180px')
     expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
   })
 
@@ -918,7 +920,7 @@ describe('desktop table: toolbar', () => {
     layout.field = 299
     const { rerender } = setupWith()
     const box = () => screen.getByRole('searchbox')
-    expect(screen.getByTestId('users-desk-search-field').style.width).toBe('300px')
+    expect(screen.getByTestId('users-desk-search-field').style.maxWidth).toBe('300px')
     expect(box()).toHaveAttribute('placeholder', 'Ім’я, email')
     layout.field = 300
     rerender()
@@ -928,7 +930,35 @@ describe('desktop table: toolbar', () => {
   it('keeps room for the count while it is empty, so the toolbar does not move when it fills', () => {
     setup({ users: undefined, filtered: [], showSkeleton: true })
     expect(screen.getByTestId('users-count')).toBeEmptyDOMElement()
-    expect(screen.getByTestId('users-count')).toHaveClass('min-w-[120px]')
+    expect(screen.getByTestId('users-count')).toHaveClass('h-5', '@[900px]:min-w-[120px]')
+  })
+
+  // DS-M-1: beside a chosen role at 1024 px the field had about 31 px for text.
+  it('the search field never gives way under 200 px; the count leaves the row first', () => {
+    setup({ search: { role: 'ADMIN' } })
+    expect(screen.getByTestId('users-desk-search-field')).toHaveClass('min-w-[200px]')
+    expect(screen.getByTestId('users-count')).toHaveClass('basis-full', '@[900px]:basis-auto')
+  })
+
+  // SP-L-1
+  it('«C» opens the create form, but not while something is typed', async () => {
+    const { onCreate } = setup()
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'c' })
+    expect(onCreate).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'c' })
+    expect(onCreate).toHaveBeenCalledOnce()
+  })
+
+  // DS-M-4: these buttons go away with what they undo; the focus fell to the page body.
+  it.each([
+    ['Очистити пошук', { search: { q: 'о' } }],
+    ['Скинути фільтри', { search: { q: 'zzz' }, all: [] }],
+    ['Показати активних', { search: { status: 'archived' as const }, all: [] }],
+    ['Спробувати ще раз', { users: undefined, filtered: [], failed: true }],
+  ])('«%s» leaves the focus in the search field', (name, props) => {
+    setup(props)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(screen.getByRole('searchbox')).toHaveFocus()
   })
 
   it('uses the short placeholder under a coarse pointer at any width', () => {
@@ -936,7 +966,7 @@ describe('desktop table: toolbar', () => {
     layout.coarse = true
     setup()
     expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Ім’я, email')
-    expect(screen.getByTestId('users-desk-search-field').style.width).toBe('300px')
+    expect(screen.getByTestId('users-desk-search-field').style.maxWidth).toBe('300px')
   })
 })
 
@@ -1234,8 +1264,10 @@ describe('desktop table: states', () => {
   })
 
   it('says there are no users yet on an empty unfiltered list', () => {
-    setup({ all: [] })
-    expect(screen.getByRole('heading', { name: 'Користувачів поки немає' })).toBeVisible()
+    const { onCreate } = setup({ all: [] })
+    expect(screen.getByRole('heading', { name: 'Користувачів ще немає' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
+    expect(onCreate).toHaveBeenCalledOnce()
     expect(screen.getByTestId('users-count')).toHaveTextContent(/^$/)
   })
 })

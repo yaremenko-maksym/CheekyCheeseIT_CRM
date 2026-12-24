@@ -242,6 +242,34 @@ afterEach(() => {
   onlineManager.setOnline(true)
 })
 
+// SP-M-1 (PR #1857): with a role filter on, «Показати в списку» led to an empty list.
+it.each([375, 1280])(
+  '«Показати в списку» at %i: every filter off, the row is the chosen one',
+  async (px) => {
+    apiGet.mockResolvedValue({ data: [USER, { ...USER, id: 'u-2', email: 'ihor@example.com' }] })
+    putWrite({
+      id: 'create',
+      kind: 'create',
+      state: 'exists',
+      userId: null,
+      name: 'Ігор',
+      email: 'Ihor@example.com',
+      open: false,
+      holdsValues: false,
+    })
+    address.search = { role: 'HR', status: 'archived' }
+    renderRoute(px)
+    await userEvent.click(await screen.findByRole('button', { name: 'Показати в списку' }))
+    expect(address.search).toEqual({ q: 'Ihor@example.com', status: 'all' })
+    const row = await screen.findByTestId('user-row-u-2')
+    expect(row).toHaveAttribute(px === 375 ? 'data-selected' : 'aria-selected', 'true')
+    act(() => address.set({ q: 'example.com', status: 'all' }))
+    expect(screen.getByTestId('user-row-u-2')).not.toHaveAttribute('data-selected')
+    expect(screen.getByTestId('user-row-u-2')).not.toHaveAttribute('aria-selected', 'true')
+    act(() => dropWrite('create'))
+  },
+)
+
 // SR-L-1 (PR #1857): the open form of one ADMIN could go out as the first save of the next one.
 it('another ADMIN signs in under the open page: the form of the first one is gone', async () => {
   renderRoute(375)
@@ -317,7 +345,8 @@ describe('/users on a desktop', () => {
     renderRoute(1280)
     await screen.findByTestId('user-row-u-1')
     const add = screen.getByRole('button', { name: 'Додати користувача' })
-    expect(add.textContent).toBe('Додати користувача')
+    // The key is drawn, and not read out.
+    expect(add.textContent).toBe('Додати користувачаC')
     await userEvent.click(add)
     expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'close-stub' }))

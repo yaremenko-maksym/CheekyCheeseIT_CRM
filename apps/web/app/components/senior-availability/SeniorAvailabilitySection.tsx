@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
+import { Skeleton } from '@/components/ui/skeleton'
+import { SectionFailed } from '@/components/user-profile/ProfileStates'
 import { RecordSection } from '@/components/user-profile/RecordSection'
 import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
@@ -47,17 +49,9 @@ export function SeniorAvailabilitySection({
   return (
     <RecordSection title={<Trans>Доступність</Trans>} testId="senior-availability-section">
       <div className="space-y-3 border-y border-border bg-card px-4 py-3 sm:border-b-0 sm:bg-transparent sm:px-0">
-        {query.isPending && (
-          <p className="text-[15px] leading-5 text-muted-foreground">
-            <Trans>Завантаження</Trans>
-          </p>
-        )}
-        {query.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            <Trans>Не вдалося завантажити доступність</Trans>
-          </p>
-        )}
-        {query.isSuccess &&
+        {query.isPending && <AvailabilitySkeleton form={canEdit} />}
+        {query.data === undefined && query.isError && <SectionFailed query={query} />}
+        {query.data !== undefined &&
           (canEdit ? (
             // keyed on the saved value: a fresh save re-seeds the draft instead of an effect
             <AvailabilityForm key={JSON.stringify(query.data)} userId={userId} saved={query.data} />
@@ -66,6 +60,31 @@ export function SeniorAvailabilitySection({
           ))}
       </div>
     </RecordSection>
+  )
+}
+
+/** As tall as what comes: the value, and the switch, the day and the button of whoever may set it. */
+function AvailabilitySkeleton({ form }: { form: boolean }) {
+  const { t } = useLingui()
+  return (
+    <div
+      role="status"
+      aria-label={t`Завантаження`}
+      data-testid="senior-availability-loading"
+      className="space-y-3"
+    >
+      <Skeleton className="h-[22px] w-40 sm:h-5" />
+      {form && (
+        <>
+          <Skeleton className="h-[54px] w-full lg:h-[46px]" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <Skeleton className="h-11 w-44 lg:pointer-fine:h-9" />
+        </>
+      )}
+    </div>
   )
 }
 

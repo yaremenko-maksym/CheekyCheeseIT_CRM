@@ -281,7 +281,31 @@ describe('FinanceTab — filtered-empty state (M-5)', () => {
     await user.type(search, 'zzz-no-such-transaction')
 
     await waitFor(() => {
-      expect(screen.getByText('Нічого не знайдено — скиньте фільтри')).toBeInTheDocument()
+      expect(screen.getByText('Нічого не знайдено. Скиньте фільтри')).toBeInTheDocument()
     })
+    // DS-M-4: the button goes away with the filters, the focus goes to the search.
+    await user.click(screen.getByRole('button', { name: 'Скинути' }))
+    expect(search).toHaveValue('')
+    expect(search).toHaveFocus()
+  })
+
+  // SP-M-5: an error read as «Транзакцій поки немає».
+  it('a failed request is not an empty list, and is asked again on request', async () => {
+    viewerRole = 'ADMIN'
+    let broken = true
+    getMock.mockImplementation((url: string) => {
+      if (url.includes('/balances/total-earned/')) return Promise.resolve({ data: EARNED })
+      return broken && url.endsWith('/transactions')
+        ? Promise.reject(new Error('500'))
+        : Promise.resolve({ data: [] })
+    })
+    renderTab('SENIOR')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
+    expect(screen.queryByText('Транзакцій поки немає')).toBeNull()
+    expect(screen.queryByPlaceholderText('Пошук')).toBeNull()
+    broken = false
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByText('Транзакцій поки немає')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

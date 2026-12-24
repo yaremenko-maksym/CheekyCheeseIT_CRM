@@ -128,7 +128,7 @@ describe('what stands above the list', () => {
     ],
     [
       { kind: 'archive', state: 'unknown', reloaded: true, name: '', userId: 'gone' },
-      'Невідомо, чи користувача користувач архівовано',
+      'Невідомо, чи користувача архівовано',
     ],
     [
       { kind: 'archive', state: 'unknown', checkFailed: true },
@@ -169,10 +169,22 @@ describe('what stands above the list', () => {
     expect(within(banner('edit', 'pending')).queryByRole('button')).toBeNull()
   })
 
-  it('without a name and before the list came it still says whose', () => {
-    put({ name: '' })
+  // CP-M-1: «Невідомо, чи користувача користувач архівовано».
+  it.each([
+    ['edit', 'unknown', 'Невідомо, чи зміни збережено'],
+    ['archive', 'unknown', 'Невідомо, чи користувача архівовано'],
+    ['restore', 'unknown', 'Невідомо, чи користувача відновлено'],
+    ['contract', 'unknown', 'Невідомо, чи контракт збережено'],
+    ['ready', 'unknown', 'Невідомо, чи контракт позначено готовим до підписання'],
+    ['edit', 'failed', 'Не вдалося зберегти зміни'],
+    ['archive', 'failed', 'Не вдалося архівувати користувача'],
+    ['restore', 'failed', 'Не вдалося відновити користувача'],
+    ['contract', 'failed', 'Не вдалося зберегти контракт'],
+    ['ready', 'failed', 'Не вдалося позначити контракт готовим до підписання'],
+  ] as const)('%s %s without a name: a whole sentence', (kind, state, text) => {
+    put({ name: '', kind, state })
     show(null as never)
-    expect(banner()).toHaveTextContent('користувач')
+    expect(within(banner(kind, state)).getByText(text)).toBeInTheDocument()
   })
 
   it('takes the focus from code only, never as a stop of its own', () => {
@@ -271,7 +283,7 @@ describe('«Перевірити»', () => {
     fireEvent.click(act$())
     fireEvent.click(act$())
     expect(onCheck).toHaveBeenCalledOnce()
-    expect(act$()).toHaveTextContent('Перевіряємо…')
+    expect(act$()).toHaveTextContent('Перевірити')
     expect(act$()).toHaveAttribute('aria-disabled', 'true')
     await act(async () => answer(() => patchWrite('w', { state: 'unchanged' })))
     expect(banner('edit', 'unchanged')).toBeInTheDocument()

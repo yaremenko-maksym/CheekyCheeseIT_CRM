@@ -137,7 +137,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
 
   it('renders nothing (no dialog) when user is null', () => {
     renderDialog(null)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
   // happy-dom computes no layout; users-form-guards.spec.ts looks for both actions at 568x320.
@@ -156,7 +156,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
       data: { type: 'user', role: 'ADMIN', noDependencies: true },
     })
     renderDialog(makeUser({ displayName: 'Oleksiy Kovalenko' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(
       within(dialog).getByText(
         'Oleksiy Kovalenko більше не зможе увійти в CRM. Профіль можна відновити з архіву.',
@@ -167,7 +167,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
   it('shows skeletons while the impact query is pending', async () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     renderDialog(makeUser({ role: 'JUNIOR' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).queryByTestId('archive-warning-junior')).not.toBeInTheDocument()
   })
 
@@ -179,7 +179,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     // must show the skeleton, not silently render nothing.
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     renderDialog(makeUser({ role: 'JUNIOR', displayName: 'Oleksiy Kovalenko' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     // A POSITIVE assertion on the loading testid (not just the warning's
     // absence) is what actually distinguishes "shows skeleton" from
     // "renders nothing" — a mutant that flips `!impactReady && !isError` to
@@ -196,7 +196,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
       data: { type: 'user', role: 'ADMIN', noDependencies: true },
     })
     renderDialog(makeUser({ id: 'u-42', role: 'ADMIN' }))
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
     expect(api.get).toHaveBeenCalledWith('/users/u-42/archive-impact')
   })
 
@@ -321,7 +321,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     })
     renderDialog(makeUser({ role: 'ADMIN', displayName: 'Oleksiy Kovalenko' }))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     await screen.findByTestId('archive-confirm-name-input')
     expect(dialog.textContent ?? '').toContain('ім’я: Oleksiy Kovalenko')
   })
@@ -341,7 +341,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
 
     const input = await screen.findByTestId('archive-confirm-name-input')
     const submit = screen.getByTestId('archive-confirm-submit')
-    const status = within(screen.getByRole('dialog')).getByRole('status')
+    const status = within(screen.getByRole('alertdialog')).getByRole('status')
     expect(submit).toHaveTextContent(/^Архівувати$/)
     expect(submit).not.toHaveAttribute('aria-busy')
     // 44 px under a finger.
@@ -445,7 +445,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     const user = userEvent.setup()
     const { onClose } = renderDialog(makeUser({ role: 'ADMIN' }))
 
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
     await user.click(screen.getByRole('button', { name: 'Скасувати' }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -504,7 +504,7 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
       })
       renderDialog(makeUser({ role, displayName: 'Oleksiy Kovalenko' }))
 
-      const dialog = await screen.findByRole('dialog')
+      const dialog = await screen.findByRole('alertdialog')
       const block = await within(dialog).findByTestId('archive-warning-senior')
       expect(within(block).getByTestId('archive-confirm-user-name')).toHaveTextContent(
         'Oleksiy Kovalenko',
@@ -526,7 +526,7 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
       })
       renderDialog(makeUser({ role }))
 
-      const dialog = await screen.findByRole('dialog')
+      const dialog = await screen.findByRole('alertdialog')
       expect(await within(dialog).findByTestId(testId)).toBeInTheDocument()
       expect(screen.queryByTestId('archive-pending-transactions-warning')).not.toBeInTheDocument()
     },
@@ -542,7 +542,7 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
     ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
     renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     // Waits for the SKELETON to go away, not just for the always-present
     // name input to appear (that renders on the FIRST paint, before the
     // query has any chance to settle — a false-negative race that let a
@@ -567,7 +567,7 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
     const user = userEvent.setup()
     renderDialog(makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(await within(dialog).findByTestId('archive-impact-error')).toHaveTextContent(
       'Не вдалося порахувати наслідки архівації',
     )
@@ -619,7 +619,7 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
     })
     renderDialog(makeUser({ role: 'JUNIOR' }))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     // No 'user'-typed impact was returned, so neither the warning block nor
     // the pending-list renders — this dialog only recognizes its own shape.
     // See the SENIOR/query-failure test above for why this waits on the
@@ -679,7 +679,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       )
       const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
-      await screen.findByRole('dialog')
+      await screen.findByRole('alertdialog')
       await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
@@ -703,7 +703,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     )
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
     await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
     await user.click(screen.getByTestId('archive-confirm-submit'))
 
@@ -747,7 +747,7 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     const user = userEvent.setup()
     const { onClose } = renderDialog(makeUser({ role: 'SENIOR' }))
 
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
     await user.keyboard('{Escape}')
 
     expect(onClose).toHaveBeenCalledTimes(1)
@@ -815,7 +815,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByText(opener))
     await screen.findByTestId('archive-plain-confirm')
     fireEvent.click(screen.getByTestId('archive-confirm-submit'))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   }
   const undoButton = () => screen.findByRole('button', { name: 'Відновити' })
 
@@ -969,7 +969,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
   })
 
   const CHANGED = 'Дані змінилися. Перевірте їх і підтвердьте ще раз.'
-  const status = () => within(screen.getByRole('dialog')).getByRole('status')
+  const status = () => within(screen.getByRole('alertdialog')).getByRole('status')
 
   it('an impact that changed since it was shown stops the archive and asks again (SOL-U3B-H-1)', async () => {
     renderPage()
@@ -1012,7 +1012,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(del).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     get.mockReturnValue(new Promise(() => {}))
     fireEvent.click(screen.getByText('open'))
     expect(await screen.findByTestId('archive-impact-loading')).toBeInTheDocument()
@@ -1025,7 +1025,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByText('open'))
     const input = await screen.findByTestId('archive-confirm-name-input')
     // A long name without spaces wraps inside the dialog; happy-dom runs no layout, so the class.
-    expect(screen.getByRole('dialog').innerHTML).toContain('text-sm break-words')
+    expect(screen.getByRole('alertdialog').innerHTML).toContain('text-sm break-words')
     fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
     act(() => {
       fireEvent.keyDown(input, { key: 'Enter' })
@@ -1165,7 +1165,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
     act(() => clearSnackbars()) // what `auth.tsx` does on a changed account
     await act(async () => finish({ data: {} }))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(post).not.toHaveBeenCalled()
@@ -1183,7 +1183,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
     act(() => clearSnackbars())
     await act(async () => fail(null))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(findWrite(WRITE)).toBeUndefined()
   })
 
@@ -1197,7 +1197,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2))
     act(() => clearSnackbars())
     await act(async () => answer({ data: EMPTY_HR }))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(del).not.toHaveBeenCalled()
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
@@ -1230,7 +1230,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByTestId('archive-confirm-submit'))
     await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(1))
     fireEvent.click(closeButton())
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     return { ...view, ok, fail }
   }
 
@@ -1310,7 +1310,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(await screen.findByTestId('archive-failed')).toBeInTheDocument()
     fireEvent.click(screen.getByText('open other'))
     fireEvent.click(screen.getByText('open'))
-    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
     // Two of one user would share a key.
     expect(problems).not.toHaveBeenCalled()
     problems.mockRestore()
@@ -1388,7 +1388,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(2))
     expect(get.mock.calls.length).toBeGreaterThan(asked)
     expect(await undoButton()).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('a retry whose check has no answer stays a failure above the list', async () => {
@@ -1400,7 +1400,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     // The retry's own callback comes a few ticks later.
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(del).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('a retry that finds an impact sends nothing and opens the typed confirm', async () => {
@@ -1463,16 +1463,19 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     const list = (archivedAt: string | null) => ({ data: [{ ...HR, archivedAt }] })
 
     it('the dialog says so and asks the server instead of sending again', async () => {
-      expect(await lost()).toHaveTextContent('Невідомо, чи користувача архівовано')
+      expect(await lost()).toHaveTextContent(
+        'Невідомо, чи користувача архівованоВідповідь не надійшла. «Перевірити» оновить список і покаже, чи користувача архівовано.',
+      )
       expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
       let answer!: (value: unknown) => void
       get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
       fireEvent.click(check())
-      expect(check()).toHaveTextContent('Перевіряємо…')
+      expect(check()).toHaveTextContent('Перевірити')
       expect(check()).toHaveAttribute('aria-disabled', 'true')
+      expect(check()).toHaveAttribute('aria-busy', 'true')
       await act(async () => answer(list('2026-12-23T10:00:00Z')))
       expect(await undoButton()).toBeInTheDocument()
-      await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
       expect(del).toHaveBeenCalledTimes(1)
     })
 
@@ -1519,7 +1522,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByText('open'))
     await screen.findByTestId('archive-plain-confirm')
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
-    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
 
     let answer!: (value: unknown) => void
     get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
@@ -1595,7 +1598,7 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
   it('is a sheet named «Архівувати» that does not open the keyboard, with one button in its bar', async () => {
     renderDialog(HR)
     const input = await nameField()
-    const sheet = screen.getByRole('dialog', { name: 'Архівувати' })
+    const sheet = screen.getByRole('alertdialog', { name: 'Архівувати' })
     expect(sheet).toHaveAttribute('data-presentation', 'bottom')
     expect(sheet).toHaveAccessibleDescription(
       'Oleksiy Kovalenko більше не зможе увійти в CRM. Профіль можна відновити з архіву.',
@@ -1692,7 +1695,7 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     fireEvent.click(cancel())
     expect(screen.getByTestId(SUMMARY)).toBeInTheDocument()
     // The exit animation never ends here, so the closing sheet stays in the DOM.
-    const sheet = screen.getByRole('dialog')
+    const sheet = screen.getByRole('alertdialog')
     const running = { finished: new Promise<never>(() => {}), playState: 'running' } as unknown
     sheet.getAnimations = () => [running as Animation]
     rerender(tree(null))
@@ -1771,11 +1774,11 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     get.mockResolvedValue({ data: { ...TYPED, teamsCount: 2 } })
     fireEvent.click(submit())
     await vi.waitFor(() =>
-      expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(
+      expect(within(screen.getByRole('alertdialog')).getByRole('status')).toHaveTextContent(
         'Дані змінилися. Перевірте їх і підтвердьте ще раз.',
       ),
     )
-    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveClass('bg-card')
+    expect(within(screen.getByRole('alertdialog')).getByRole('status')).toHaveClass('bg-card')
     expect(screen.getByTestId(FULL)).toHaveTextContent('2 команд')
     expect(input).toHaveFocus()
     fireEvent.change(input, { target: { value: 'O' } })

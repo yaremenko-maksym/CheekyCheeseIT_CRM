@@ -57,10 +57,11 @@ export function WaitingEdit({
   const primary: PanelAction =
     state === 'pending' || asks
       ? {
-          label: checking ? <Trans>Перевіряємо…</Trans> : <Trans>Перевірити</Trans>,
+          label: <Trans>Перевірити</Trans>,
           onClick: () => void checkWrite(String(writeId)),
           testId: 'user-dialog-check',
-          disabled: !asks || checking,
+          disabled: !asks,
+          pending: checking,
         }
       : {
           label: <Trans>Відкрити</Trans>,

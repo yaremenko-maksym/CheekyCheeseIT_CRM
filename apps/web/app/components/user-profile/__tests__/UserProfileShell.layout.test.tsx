@@ -177,6 +177,8 @@ describe.each(['mobile', 'tablet'])('on a %s', (now) => {
     expect(onTabChange).toHaveBeenLastCalledWith('overview')
     expect(screen.getByTestId('overview')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Фінанси' })).toBeNull()
+    // DS-M-3: back to the row it was opened from, not to the page body.
+    expect(screen.getByRole('button', { name: 'Фінанси' })).toHaveFocus()
   })
 })
 

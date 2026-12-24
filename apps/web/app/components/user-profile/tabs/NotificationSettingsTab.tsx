@@ -386,7 +386,7 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
       {/* COPY-L-3: "уведомлений" repeated the name of the tab this text sits
           under — dropped, not a meaning change. */}
       <p className="text-sm text-muted-foreground">{i18n._(ERROR_STATE_TEXT)}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
+      <Button size="sm" variant="outline" className="pointer-coarse:min-h-11" onClick={onRetry}>
         {i18n._(RETRY_LABEL)}
       </Button>
     </div>

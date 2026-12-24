@@ -1,6 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { cn } from '@/lib/utils'
 import { ConfirmCard } from './ConfirmCard'
 import type { MoneyChange } from './money-changes'
 
@@ -81,21 +82,37 @@ export function LeaveConfirm({
   )
 }
 
-function WasNow({ was, now }: { was: string; now: string }) {
+/** One value under the other, right-aligned (frame `confirm-salary`). */
+function WasNow({
+  was,
+  now,
+  diff,
+}: {
+  /** `null`: nothing was stored. */
+  was: string | null
+  now: string
+  diff?: string | undefined
+}) {
   return (
-    <dl className="grid grid-cols-2 gap-4 tabular-nums [overflow-wrap:anywhere]">
-      <div>
-        <dt className="text-xs text-muted-foreground">
-          <Trans>Було</Trans>
-        </dt>
-        <dd>{was}</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">
-          <Trans>Стане</Trans>
-        </dt>
-        <dd className="font-medium">{now}</dd>
-      </div>
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere] [&>dt]:text-xs [&>dt]:text-muted-foreground">
+      <dt>
+        <Trans>Було</Trans>
+      </dt>
+      <dd className={cn('text-muted-foreground', was !== null && 'line-through')}>
+        {was ?? <Trans>Не вказано</Trans>}
+      </dd>
+      <dt>
+        <Trans>Стане</Trans>
+      </dt>
+      <dd className="text-base font-semibold">{now}</dd>
+      {diff ? (
+        <>
+          <dt>
+            <Trans>Різниця</Trans>
+          </dt>
+          <dd className="text-muted-foreground">{diff}</dd>
+        </>
+      ) : null}
     </dl>
   )
 }
@@ -169,10 +186,10 @@ export function MoneyConfirm({
       testId="user-dialog-money-confirm"
     >
       <ul className="divide-y divide-border rounded-lg border border-border px-4 text-sm">
-        {changes.map(({ field, label, was, now }) => (
+        {changes.map(({ field, label, was, now, diff }) => (
           <li key={field} className="py-3" data-testid={`money-change-${field}`}>
             <p className="pb-1 font-medium">{i18n._(label)}</p>
-            <WasNow was={text(was)} now={text(now)} />
+            <WasNow was={was === null ? null : text(was)} now={text(now)} diff={diff} />
           </li>
         ))}
       </ul>

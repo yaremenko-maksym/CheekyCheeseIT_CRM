@@ -243,7 +243,7 @@ export function ResumeTab({
               deleteMutation.mutate()
             }}
           >
-            {deleteMutation.isPending ? t`Видаляємо…` : t`Видалити`}
+            <Trans>Видалити</Trans>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

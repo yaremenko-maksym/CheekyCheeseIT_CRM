@@ -8,6 +8,7 @@ import { FormIssuesContext, type FormIssues } from '@/components/users/form-issu
 import { FormAlert } from '@/components/users/user-dialog/FormAlert'
 import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
 import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
+import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { UserFormPanel } from '@/components/users/user-dialog/UserFormPanel'
 import {
   isUnknownOutcome,
@@ -189,9 +190,9 @@ export function SectionEditPanel({
             </FormAlert>
           ) : null}
           <FormIssuesContext value={pressed ? issues : {}}>
-            <fieldset disabled={mutation.isPending} className="space-y-6">
+            <HeldFieldset held={mutation.isPending} className="space-y-6">
               {children}
-            </fieldset>
+            </HeldFieldset>
           </FormIssuesContext>
         </div>
       </UserFormPanel>

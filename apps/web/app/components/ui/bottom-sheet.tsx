@@ -75,6 +75,8 @@ export interface BottomSheetProps {
   closeLabel?: React.ReactNode | undefined
   footer?: React.ReactNode | undefined
   /** What takes focus on open; unset keeps the Base UI default (the first tabbable element). */
+  /** `alertdialog`: a question that has to be answered. */
+  role?: 'dialog' | 'alertdialog'
   initialFocus?: React.RefObject<HTMLElement | null> | undefined
   /** What takes focus back on close; unset keeps the Base UI default (the previous focus). */
   finalFocus?: React.RefObject<HTMLElement | null> | undefined
@@ -95,6 +97,7 @@ export function BottomSheet({
   dismissible = true,
   closeLabel,
   footer,
+  role = 'dialog',
   initialFocus,
   finalFocus,
   children,
@@ -231,6 +234,7 @@ export function BottomSheet({
           {/* Ends above the mobile tab bar when the shell shows one (--sheet-bottom, globals.css). */}
           <Drawer.Viewport className="fixed inset-x-0 top-0 bottom-[var(--sheet-bottom,0px)] z-50 flex items-end">
             <Drawer.Popup
+              role={role}
               initialFocus={initialFocus}
               finalFocus={finalFocus}
               data-presentation="bottom"

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -47,6 +47,8 @@ export interface UsersTouchListProps {
   onCreate: () => void
   onEdit: (user: UserProfileDto) => void
   onArchive: (user: UserProfileDto) => void
+  /** The row that is shown as chosen: the one a «Показати в списку» led to. */
+  selectedId: string | null
   /** Between the title and the toolbar (spec §2.9.1). */
   banners?: ReactNode
 }
@@ -101,7 +103,7 @@ function StateBlock({
   alert,
 }: {
   title?: string
-  body?: string
+  body?: ReactNode
   action?: ReactNode
   alert?: boolean
 }) {
@@ -111,7 +113,9 @@ function StateBlock({
       className="flex flex-col items-start gap-2 px-4 pt-4 text-left"
     >
       {title ? <h2 className="text-lg font-semibold">{title}</h2> : null}
-      {body ? <p className="max-w-sm text-sm text-muted-foreground lg:max-w-none">{body}</p> : null}
+      {body ? (
+        <div className="max-w-sm text-sm text-muted-foreground lg:max-w-none">{body}</div>
+      ) : null}
       {action ? <div className="pt-2">{action}</div> : null}
     </div>
   )
@@ -208,20 +212,36 @@ export function UsersStateBlock({
   buttonClassName,
   onRetry,
   onSearchChange,
+  onCreate,
+  takeFocus,
 }: {
   kind: UsersStateKind
   search: UsersSearch
   buttonClassName: string
   onRetry: () => void
   onSearchChange: (patch: UsersSearchPatch) => void
+  onCreate: () => void
+  /** The pressed button goes away with this block: where the focus goes instead. */
+  takeFocus: () => void
 }) {
   const { t, i18n } = useLingui()
   const query = (search.q ?? '').trim()
   const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
   // Stryker disable next-line StringLiteral: equivalent, the role-only message is drawn only when a role is chosen, so the empty stand-in never shows
   const roleName = roleLabel ?? ''
+  const change = (patch: UsersSearchPatch) => {
+    takeFocus()
+    onSearchChange(patch)
+  }
   const retry = (
-    <Button variant="secondary" className={buttonClassName} onClick={onRetry}>
+    <Button
+      variant="secondary"
+      className={buttonClassName}
+      onClick={() => {
+        takeFocus()
+        onRetry()
+      }}
+    >
       <RefreshCw aria-hidden className="h-4 w-4" />
       <Trans>Спробувати ще раз</Trans>
     </Button>
@@ -258,7 +278,7 @@ export function UsersStateBlock({
           <Button
             variant="secondary"
             className={buttonClassName}
-            onClick={() => onSearchChange({ q: undefined, role: undefined })}
+            onClick={() => change({ q: undefined, role: undefined })}
           >
             <RotateCcw aria-hidden className="h-4 w-4" />
             <Trans>Скинути фільтри</Trans>
@@ -275,14 +295,33 @@ export function UsersStateBlock({
           <Button
             variant="secondary"
             className={buttonClassName}
-            onClick={() => onSearchChange({ status: 'active' })}
+            onClick={() => change({ status: 'active' })}
           >
             <Trans>Показати активних</Trans>
           </Button>
         }
       />
     )
-  return <StateBlock title={t`Користувачів поки немає`} />
+  return (
+    <StateBlock
+      title={t`Користувачів ще немає`}
+      body={
+        <ol className="list-decimal space-y-0.5 pl-5">
+          <li>
+            <Trans>Додайте користувача.</Trans>
+          </li>
+          <li>
+            <Trans>Виберіть роль і заповніть профіль.</Trans>
+          </li>
+        </ol>
+      }
+      action={
+        <Button variant="secondary" className={buttonClassName} onClick={onCreate}>
+          <Trans>Додати користувача</Trans>
+        </Button>
+      }
+    />
+  )
 }
 
 /**
@@ -303,9 +342,13 @@ export function UsersTouchList({
   onCreate,
   onEdit,
   onArchive,
+  selectedId,
   banners,
 }: UsersTouchListProps) {
   const { t, i18n } = useLingui()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const searchBox = useRef<HTMLInputElement>(null)
+  const rolePicker = useRef<HTMLDivElement>(null)
   const online = useOnline()
   const mobile = device === 'mobile'
   const status: UsersStatus = search.status ?? 'active'
@@ -340,6 +383,7 @@ export function UsersTouchList({
   const roleChip = (
     <div
       key="role"
+      ref={rolePicker}
       data-testid="users-role-chip"
       data-active={roleLabel ? 'true' : undefined}
       className="group flex shrink-0 items-center max-[359px]:order-first"
@@ -374,7 +418,11 @@ export function UsersTouchList({
         <button
           type="button"
           aria-label={t`Скинути роль`}
-          onClick={() => onSearchChange({ role: undefined })}
+          onClick={() => {
+            // This button goes away with the filter: the focus moves to the role picker first.
+            rolePicker.current!.querySelector('button')!.focus()
+            onSearchChange({ role: undefined })
+          }}
           className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent"
         >
           <X aria-hidden className="h-4 w-4" />
@@ -393,6 +441,8 @@ export function UsersTouchList({
           buttonClassName="h-11"
           onRetry={onRetry}
           onSearchChange={onSearchChange}
+          onCreate={onCreate}
+          takeFocus={() => heading.current?.focus()}
         />
       )
     if (!users) {
@@ -405,13 +455,27 @@ export function UsersTouchList({
               <div
                 key={i}
                 data-testid="users-skeleton-row"
-                className="relative flex min-h-[74px] items-center gap-3 px-4 group-data-[device=mobile]/users:min-h-[84px] [&+div]:before:absolute [&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60"
+                className="relative flex min-h-[74px] items-center gap-3 px-4 group-data-[device=mobile]/users:min-h-[84px] [&+div]:before:absolute [&+div]:before:left-16 group-data-[device=mobile]/users:[&+div]:before:left-[68px] [&+div]:before:right-0 [&+div]:before:top-0 [&+div]:before:h-px [&+div]:before:bg-border/60"
               >
-                <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                <Skeleton className="h-9 w-9 shrink-0 rounded-full group-data-[device=mobile]/users:h-10 group-data-[device=mobile]/users:w-10" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Skeleton className="h-4 w-2/5" />
                   <Skeleton className="h-3 w-3/5" />
                 </div>
+                {mobile ? null : (
+                  // The tracks of the loaded row: contacts, then the date over the role.
+                  <>
+                    <div className="hidden w-[196px] shrink-0 flex-col gap-2 md:flex">
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-4 w-32" />
+                    </div>
+                    <div className="flex w-[104px] shrink-0 flex-col items-end gap-2">
+                      <Skeleton className="h-3 w-16" />
+                      <Skeleton className="h-5 w-20 rounded-full" />
+                    </div>
+                    <div className="w-11 shrink-0" />
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -432,6 +496,7 @@ export function UsersTouchList({
             user={user}
             meId={meId}
             query={query}
+            selected={user.id === selectedId}
             showAdded={sort.value === 'added' || sort.value === '-added'}
             onEdit={onEdit}
             onArchive={onArchive}
@@ -449,7 +514,7 @@ export function UsersTouchList({
     >
       {mobile ? (
         <div className="px-4 pt-1">
-          <h1 className="text-[28px] font-bold leading-9">
+          <h1 ref={heading} tabIndex={-1} className="text-[28px] font-bold leading-9 outline-none">
             <Trans>Користувачі</Trans>
           </h1>
           <p
@@ -460,7 +525,7 @@ export function UsersTouchList({
           </p>
         </div>
       ) : (
-        <h1 className="sr-only">
+        <h1 ref={heading} tabIndex={-1} className="sr-only">
           <Trans>Користувачі</Trans>
         </h1>
       )}
@@ -473,6 +538,7 @@ export function UsersTouchList({
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             />
             <input
+              ref={searchBox}
               type="search"
               data-testid="users-touch-search"
               enterKeyHint="search"
@@ -489,7 +555,10 @@ export function UsersTouchList({
               <button
                 type="button"
                 aria-label={t`Очистити пошук`}
-                onClick={() => onSearchChange({ q: undefined }, { replace: true })}
+                onClick={() => {
+                  searchBox.current?.focus()
+                  onSearchChange({ q: undefined }, { replace: true })
+                }}
                 className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X aria-hidden className="h-4 w-4" />

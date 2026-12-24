@@ -56,10 +56,7 @@ export function CreateResult({
     ['Email', <Email key="email" value={value.email} />],
     senior
       ? [t`Частка`, `${created.seniorSharePercent}%`]
-      : [
-          t`Місячна зарплата`,
-          salaryText(value.monthlySalary, value.salaryCurrency, created.salaryUsd),
-        ],
+      : [t`Зарплата`, salaryText(value.monthlySalary, value.salaryCurrency, created.salaryUsd)],
     ...(joined ? [[t`Команда дропа`, joined.name] satisfies [string, string]] : []),
     [t`Контракт`, t`Не додано`],
   ]
@@ -78,7 +75,7 @@ export function CreateResult({
             className="col-span-2 grid grid-cols-subgrid border-border py-3 text-sm not-first:border-t"
           >
             <dt className="pr-4 text-muted-foreground">{label}</dt>
-            <dd className="text-right">{text}</dd>
+            <dd className="text-right [overflow-wrap:anywhere]">{text}</dd>
           </div>
         ))}
       </dl>

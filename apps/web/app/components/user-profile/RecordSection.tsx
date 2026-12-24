@@ -86,7 +86,7 @@ export function RecordField({
       <dd className="min-w-0 text-base leading-[22px] [overflow-wrap:anywhere] sm:text-[15px] sm:leading-5">
         {empty ? (
           <span className="text-muted-foreground">
-            <Trans>не вказано</Trans>
+            <Trans>Не вказано</Trans>
           </span>
         ) : (
           children

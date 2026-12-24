@@ -67,13 +67,13 @@ describe('contacts', () => {
   it('without a value: the personal address has no row, the others say so', () => {
     draw(<ContactFields user={user()} />)
     expect(keys()).toEqual(['Робоча пошта', 'Телефон', 'Telegram'])
-    expect(value('Телефон')).toHaveTextContent('не вказано')
-    expect(value('Telegram')).toHaveTextContent('не вказано')
+    expect(value('Телефон')).toHaveTextContent('Не вказано')
+    expect(value('Telegram')).toHaveTextContent('Не вказано')
   })
 
   it('a country code alone is no phone, and a name that is no handle is no link', () => {
     draw(<ContactFields user={user({ phone: '+380', telegram: 'not a handle!' })} />)
-    expect(value('Телефон')).toHaveTextContent('не вказано')
+    expect(value('Телефон')).toHaveTextContent('Не вказано')
     expect(value('Telegram')).toHaveTextContent('not a handle!')
     expect(within(value('Telegram')).queryByRole('link')).toBeNull()
   })
@@ -112,7 +112,7 @@ describe('money', () => {
   it.each([
     [{ monthlySalary: '1200', salaryCurrency: 'EUR' }, '1 200,00 EUR'],
     [{ monthlySalary: '1200', salaryCurrency: null }, '1 200,00 USD'],
-    [{ monthlySalary: null }, 'не вказано'],
+    [{ monthlySalary: null }, 'Не вказано'],
   ])('a salary of %o reads «%s»', (over, text) => {
     draw(
       <MoneyFields
@@ -127,7 +127,7 @@ describe('money', () => {
   it.each([
     ['USDT_ERC20', 'USDT (ERC-20)'],
     ['BANK_UAH_FOP', 'ФОП (UAH)'],
-    [null, 'не вказано'],
+    [null, 'Не вказано'],
   ])('the payout method %s reads «%s»', (paymentMethod, text) => {
     draw(
       <MoneyFields
@@ -177,7 +177,7 @@ describe('work', () => {
     )
     expect(value('Технології')).toHaveTextContent(/^React, TypeScript$/)
     rerender(<WorkFields user={user({ techStack: null })} permissions={can({})} />)
-    expect(value('Технології')).toHaveTextContent('не вказано')
+    expect(value('Технології')).toHaveTextContent('Не вказано')
   })
 })
 

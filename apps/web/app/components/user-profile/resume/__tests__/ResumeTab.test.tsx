@@ -808,12 +808,12 @@ describe('ResumeTab — deleting the resume', () => {
     expect(screen.getByTestId('resume-delete-confirm')).not.toHaveTextContent('Видаляємо')
   })
 
-  it('the confirm button says "Видаляємо…" while pending, and disables itself', () => {
+  it('the confirm button keeps its label while pending, and disables itself (CP-M-2)', () => {
     setData(FILLED)
     state.deleteIsPending = true
     render(tab())
     fireEvent.click(screen.getByTestId('resume-delete'))
-    expect(screen.getByTestId('resume-delete-confirm')).toHaveTextContent('Видаляємо…')
+    expect(screen.getByTestId('resume-delete-confirm')).toHaveTextContent(/^Видалити$/)
     expect(screen.getByTestId('resume-delete-confirm')).toBeDisabled()
   })
 })

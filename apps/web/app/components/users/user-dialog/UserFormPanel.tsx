@@ -1,8 +1,9 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { Loader2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type React from 'react'
 import { useSyncExternalStore } from 'react'
 import { useLingui } from '@lingui/react/macro'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import { useDeviceClass } from '@/hooks/use-device-class'
@@ -89,16 +90,7 @@ function ActionButton({
       )}
       onClick={() => !isBlocked(action) && action.onClick()}
     >
-      <span className="relative">
-        {/* In the button's own padding, so nothing shifts when it appears. */}
-        {action.pending ? (
-          <Loader2
-            aria-hidden
-            className="absolute inset-y-0 right-full my-auto mr-0.5 h-3 w-3 animate-spin"
-          />
-        ) : null}
-        {action.label}
-      </span>
+      <PendingLabel pending={action.pending}>{action.label}</PendingLabel>
       {children}
     </Button>
   )

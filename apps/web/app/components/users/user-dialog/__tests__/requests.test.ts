@@ -510,7 +510,7 @@ describe('moneyChanges', () => {
     ])
   })
 
-  it('bank details one by one; the bank name alone is not a question', () => {
+  it('bank details one by one', () => {
     const other = `UA${'2'.repeat(27)}`
     expect(
       changes(stored(), {
@@ -523,7 +523,44 @@ describe('moneyChanges', () => {
       ['bankUahIban', IBAN, other],
       ['bankUahRnokpp', '1234567890', '0987654321'],
     ])
-    expect(changes(stored(), { bankUahBankName: 'Банк' })).toEqual([])
+  })
+
+  it('a salary and a share say how much more or less, with a sign', () => {
+    const diffs = (user: UserProfileDto, over: Partial<UserFormValue>) => {
+      const { request, value } = edit(user, over)
+      return moneyChanges(request!, value, user).map((c) => c.diff?.replace(/\s/g, ' '))
+    }
+    expect(diffs(stored(), { monthlySalary: '1150' })).toEqual(['+150,00 USD'])
+    expect(diffs(stored(), { monthlySalary: '850,50' })).toEqual(['-149,50 USD'])
+    const drop = stored({ role: 'DROP', dropSharePercent: 5 })
+    expect(diffs(drop, { dropSharePercent: 7 })).toEqual(['+2%'])
+    expect(diffs(drop, { dropSharePercent: 3 })).toEqual(['-2%'])
+    // Nothing to compare with: no first amount, or it is stored in another currency.
+    expect(diffs(stored({ monthlySalary: null }), { monthlySalary: '1000' })).toEqual([undefined])
+    expect(diffs(stored({ salaryCurrency: 'UAH' }), { monthlySalary: '1150' })).toEqual([undefined])
+    expect(diffs(stored(), { bankUahBankName: 'Інший' })).toEqual([undefined])
+  })
+
+  // SP-M-3: the payout goes where they say.
+  it('the bank name or the label of the wallet alone asks too; the same one does not', () => {
+    const bank = stored({ bankUahBankName: 'Банк' })
+    expect(changes(bank, { bankUahBankName: 'Інший' })).toEqual([
+      ['bankUahBankName', 'Банк', 'Інший'],
+    ])
+    expect(changes(bank, { bankUahBankName: '' })).toEqual([['bankUahBankName', 'Банк', null]])
+    expect(changes(bank, { bankUahBankName: 'Банк' })).toEqual([])
+    const wallet = stored({
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: `0x${'a'.repeat(40)}`,
+      walletUsdtLabel: 'основний',
+    })
+    expect(changes(wallet, { walletUsdtLabel: 'другий' })).toEqual([
+      ['walletUsdtLabel', 'основний', 'другий'],
+    ])
+    expect(changes(wallet, { walletUsdtLabel: '' })).toEqual([
+      ['walletUsdtLabel', 'основний', null],
+    ])
+    expect(changes(wallet, { walletUsdtLabel: 'основний' })).toEqual([])
   })
 
   it('the first method and details of a user who had none', () => {

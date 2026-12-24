@@ -4,6 +4,7 @@ import { Info } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useEffect, useRef, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
+import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEmployeeContract } from '@/components/user-profile/contract/useEmployeeContract'
 import { useAuth } from '@/context/auth'
@@ -90,6 +91,8 @@ const asStored = ({ request, values }: Pick<EditSubmit, 'request' | 'values'>) =
   Object.fromEntries(
     Object.entries(values).filter(([field]) => request[field as keyof EditRequest] !== undefined),
   ) as Partial<UserProfileDto>
+
+const DOUBLE_PRESS_MS = 500
 
 type Confirm =
   { kind: 'leave' } | { kind: 'email' | 'money'; request: EditRequest; money: MoneyChange[] }
@@ -398,8 +401,15 @@ export function UserForm({
 
   // The groups are whole only with the full profile.
   useEffect(() => {
-    if (startAt && loaded) {
+    if (!loaded) return
+    if (startAt) {
       requestAnimationFrame(() => showGroup(body.current, startAt, device === 'desktop'))
+      return
+    }
+    // The fields were disabled at the opening, so the focus waited on «Закрити» (DS-M-5).
+    const at = document.activeElement
+    if (device === 'desktop' && at?.matches('body, [data-testid="dialog-close"]')) {
+      body.current?.querySelector<HTMLElement>('input:not(:disabled)')?.focus()
     }
   }, [loaded])
 
@@ -488,7 +498,10 @@ export function UserForm({
     })
   }
 
+  const contractShownAt = useRef(0)
   const endContract = (ready: boolean) => {
+    // «Зберегти чернетку» stands where «Додати контракт» was pressed: a double press is not a save.
+    if (Date.now() - contractShownAt.current < DOUBLE_PRESS_MS) return
     setChecked(false)
     contractMutation.mutate({
       body: contractChanged ? typedContract : null,
@@ -532,10 +545,10 @@ export function UserForm({
   let secondary: PanelAction | undefined
   if (unsure) {
     primary = {
-      label: write.checking ? <Trans>Перевіряємо…</Trans> : <Trans>Перевірити</Trans>,
+      label: <Trans>Перевірити</Trans>,
       onClick: () => void checkWrite(id),
       testId: 'user-dialog-check',
-      disabled: write.checking,
+      pending: write.checking,
     }
   } else if (onResult) {
     primary = { label: <Trans>Готово</Trans>, onClick: requestClose, testId: 'user-create-done' }
@@ -543,6 +556,7 @@ export function UserForm({
       secondary = {
         label: <Trans>Додати контракт</Trans>,
         onClick: () => {
+          contractShownAt.current = Date.now()
           setContractAsked(true)
           setContractShown(true)
         },
@@ -715,7 +729,7 @@ export function UserForm({
                 ) : null}
                 {isCreate && !managerViewer ? <CreateWizardStepper current={step} /> : null}
                 {/* Every step stays mounted, so what was typed and its messages survive «Назад». */}
-                <fieldset disabled={frozen} className={CONTROLS}>
+                <HeldFieldset held={busy} disabled={frozen && !busy} className={CONTROLS}>
                   <div hidden={!on(1)} className="space-y-6">
                     <IdentitySection
                       {...sections}
@@ -746,16 +760,17 @@ export function UserForm({
                           className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
                         />
                         <Trans>
-                          Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа».
-                          Якщо обрати іншу роль, вони повернуться.
+                          Для дропа не зберігаються особистий email і мова інтерфейсу з кроку
+                          «Особа». Якщо обрати іншу роль, вони повернуться.
                         </Trans>
                       </p>
                     ) : null}
-                    {isCreate ? <TeamSection {...sections} {...teamProps()} /> : null}
+                    <TeamSection {...sections} {...teamProps()} />
                     <div data-group="work">
                       <TechStackSection form={form} />
                     </div>
                   </div>
+                  {/* Last: what waits for the full profile pushes nothing down when it comes. */}
                   <div hidden={!on(3)} className="space-y-6">
                     {loaded ? (
                       <>
@@ -782,9 +797,8 @@ export function UserForm({
                         <Skeleton className="h-11 w-full" />
                       </div>
                     )}
-                    {isEdit ? <TeamSection {...sections} {...teamProps()} /> : null}
                   </div>
-                </fieldset>
+                </HeldFieldset>
               </FieldNotesContext>
             </FormIssuesContext>
           )}

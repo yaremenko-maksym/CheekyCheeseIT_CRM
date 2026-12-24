@@ -148,7 +148,7 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks())
 const realNow = Date.now
 /** So long after the last send that the server is done with it (H-1). */
-const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 75_000)
+const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 76_000)
 const STILL = 'Сервер ще може обробляти запит. Перевірте ще раз за хвилину.'
 /** Why a save or a fresh form waits, and what to do with the button beside it. */
 const HELD = 'Сервер ще може обробляти попередній запит. Спробуйте ще раз за хвилину.'
@@ -335,7 +335,9 @@ describe('the POST and its result', () => {
     await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
     expect(submit).toHaveTextContent('Створити користувача')
     expect(submit).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('user-dialog-email')).toBeDisabled()
+    // Held, not disabled: the focus stays in the form (DS-M-4).
+    expect(screen.getByTestId('user-dialog-email')).toBeEnabled()
+    expect(screen.getByTestId('form-fields')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId('user-dialog-cancel')).toHaveTextContent('Закрити')
     expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Створюємо')
     press('user-dialog-submit')
@@ -402,7 +404,7 @@ describe('the POST and its result', () => {
     await user.click(await screen.findByRole('option', { name: /Дроп/ }))
     await screen.findByTestId(`user-dialog-hr-chip-${HR}`)
     expect(screen.getByTestId('user-dialog-drop-note')).toHaveTextContent(
-      'Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа». Якщо обрати іншу роль, вони повернуться.',
+      'Для дропа не зберігаються особистий email і мова інтерфейсу з кроку «Особа». Якщо обрати іншу роль, вони повернуться.',
     )
     press('wizard-next-btn')
     type('user-dialog-legal-full-name', 'Савчук Тарас Іванович')
@@ -642,6 +644,12 @@ describe('a create that failed', () => {
   })
 })
 
+/** The half second in which a second press of the same double press is not taken. */
+function afterDoublePress() {
+  const real = Date.now
+  vi.spyOn(Date, 'now').mockImplementation(() => real.call(Date) + 500)
+}
+
 describe('the contract of the created user', () => {
   async function onContract() {
     const view = open()
@@ -649,8 +657,27 @@ describe('the contract of the created user', () => {
     await screen.findByTestId('user-create-result')
     http.post.mockClear()
     press('user-create-add-contract')
+    afterDoublePress()
     return view
   }
+
+  // DS-M-6: «Зберегти чернетку» comes under the pointer that pressed «Додати контракт».
+  it('a double press on «Додати контракт» only opens the step, with the focus on its title', async () => {
+    const { onClose } = open()
+    await createJunior()
+    await screen.findByTestId('user-create-result')
+    http.post.mockClear()
+    press('user-create-add-contract')
+    press('wizard-save-draft-btn')
+    press('wizard-mark-ready-btn')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(http.post).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: /^Контракт/ })).toHaveFocus()
+    afterDoublePress()
+    await screen.findByTestId('editor')
+    press('wizard-save-draft-btn')
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  })
 
   it('«Позначити готовим» saves a changed text first', async () => {
     const { onClose } = await onContract()
@@ -921,6 +948,12 @@ describe('edit', () => {
     openEdit({ user: senior as never })
     expect(await screen.findByTestId('user-dialog-hr-loading')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toBeEnabled())
+    // DS-M-5: what comes with the full profile stands under everything that is already there.
+    expect(
+      screen
+        .getByTestId('user-dialog-hr-loading')
+        .compareDocumentPosition(screen.getByRole('heading', { name: 'Фінанси' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(screen.queryByTestId('user-dialog-hr-add-trigger')).toBeNull()
 
     await act(async () => answers[0]?.reject(NO_ANSWER))
@@ -1002,6 +1035,7 @@ describe('edit', () => {
     openEdit()
     await ready()
     type('user-dialog-name', 'Олег Ткаченко')
+    screen.getByTestId('user-dialog-name').focus()
     press('user-dialog-submit')
     await waitFor(() =>
       expect(screen.getByTestId('user-dialog-submit')).toHaveAttribute('aria-busy', 'true'),
@@ -1009,6 +1043,15 @@ describe('edit', () => {
     expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Зберігаємо')
     expect(screen.getByTestId('user-dialog-cancel')).toHaveTextContent('Закрити')
     expect(blocker.mock.lastCall?.[0]).toMatchObject({ disabled: false })
+    expect(screen.getByTestId('user-dialog-name')).toHaveFocus()
+  })
+
+  // DS-M-5: the fields were disabled at the opening, so the focus waited on «Закрити».
+  it('the first field takes the focus when the full profile has come', async () => {
+    openEdit()
+    screen.getByTestId('dialog-close').focus()
+    await ready()
+    await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toHaveFocus())
   })
 
   // H-1: another ADMIN may have changed all of these since this form was opened.
@@ -1666,6 +1709,7 @@ describe('after the create', () => {
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     await onResult()
     press('user-create-add-contract')
+    afterDoublePress()
     fireEvent.change(await screen.findByTestId('editor'), { target: { value: 'Новий текст' } })
     press('wizard-save-draft-btn')
     await screen.findByTestId('user-contract-unknown')
@@ -2058,7 +2102,7 @@ describe('a form closed with an unsettled write', () => {
     const { fail } = await closeEdit()
     go('edit')
     expect(await screen.findByTestId('user-dialog-name')).toHaveValue('Олег Ткаченко')
-    expect(name()).toBeDisabled()
+    expect(screen.getByTestId('form-fields')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByTestId('user-dialog-submit')).toHaveAttribute('aria-busy', 'true')
     press('user-dialog-cancel')
     await closed()
@@ -2099,7 +2143,7 @@ describe('a form closed with an unsettled write', () => {
       expect(await waiting()).toHaveTextContent('Невідомо, чи зміни збережено: Олег Ткач')
 
       press('user-dialog-check')
-      expect(screen.getByTestId('user-dialog-check')).toHaveTextContent('Перевіряємо…')
+      expect(screen.getByTestId('user-dialog-check')).toHaveTextContent('Перевірити')
       expect(screen.getByTestId('user-dialog-check')).toHaveAttribute('aria-disabled', 'true')
       await waitFor(async () => expect(await waiting()).toHaveTextContent(STILL))
       expect(screen.getByTestId('user-dialog-check')).toHaveTextContent('Перевірити')
@@ -2383,7 +2427,7 @@ describe('a form closed with an unsettled write', () => {
     profileAnswer = () => new Promise((resolve) => (answer = resolve))
     press('user-dialog-check')
     const button = screen.getByTestId('user-dialog-check')
-    expect(button).toHaveTextContent('Перевіряємо…')
+    expect(button).toHaveTextContent('Перевірити')
     expect(button).toHaveAttribute('aria-disabled', 'true')
     await act(async () => answer({ data: { user: { ...OLEH_FULL, displayName: 'Олег Новий' } } }))
     expect(await screen.findByTestId('user-edit-conflict')).toBeInTheDocument()

@@ -152,6 +152,8 @@ describe('FinanceSection — SENIOR', () => {
 
   it('defaults the slider to 40 for a NEW senior (create mode) when the form value is unset', () => {
     render(<Harness isCreate />)
+    // SP-M-4: there is no senior yet to confirm anything.
+    expect(screen.getByText('Те, що сеньйор залишає собі.')).toBeInTheDocument()
     expect(screen.getByRole('spinbutton')).toHaveValue(40)
     expect(screen.getByRole('slider')).toHaveValue('40')
   })

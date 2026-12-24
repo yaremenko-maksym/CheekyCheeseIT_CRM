@@ -370,7 +370,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   ENTITLEMENT_TARGET_ARCHIVED: /* i18n */ {
     id: 'api-error.ENTITLEMENT_TARGET_ARCHIVED',
     message:
-      'Користувача заархівовано: змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву',
+      'Користувача архівовано: змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву',
   },
   FORBIDDEN_INSUFFICIENT_ROLE: /* i18n */ {
     id: 'api-error.FORBIDDEN_INSUFFICIENT_ROLE',

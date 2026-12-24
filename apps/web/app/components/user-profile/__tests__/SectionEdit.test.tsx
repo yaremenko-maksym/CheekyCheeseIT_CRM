@@ -83,7 +83,7 @@ beforeEach(async () => {
 describe('SectionEdit', () => {
   it.each([
     ['contacts', 'Змінити контакти', 'Контакти'],
-    ['work', 'Змінити роботу', 'Робота'],
+    ['work', 'Змінити дані про роботу', 'Робота'],
     ['requisites', 'Змінити реквізити', 'Реквізити для виплат'],
   ] as const)('the owner edits %s alone', async (group, name, title) => {
     show(<SectionEdit user={OLEH} group={group as 'contacts'} self />)
@@ -97,8 +97,8 @@ describe('SectionEdit', () => {
   })
 
   it.each([
-    ['work', 'Змінити роботу'],
-    ['money', 'Змінити гроші'],
+    ['work', 'Змінити дані про роботу'],
+    ['money', 'Змінити умови оплати'],
     ['requisites', 'Змінити реквізити'],
   ] as const)('an ADMIN gets the user form at %s', async (group, name) => {
     const focus = vi.spyOn(HTMLElement.prototype, 'focus')
@@ -117,7 +117,7 @@ describe('SectionEdit', () => {
 
   it('somebody else’s name is not offered by the browser', async () => {
     show(<SectionEdit user={OLEH} group="work" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Змінити роботу' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Змінити дані про роботу' }))
     expect(await screen.findByTestId('user-dialog-name')).toHaveAttribute('autocomplete', 'off')
   })
 
@@ -128,7 +128,7 @@ describe('SectionEdit', () => {
       .spyOn(window, 'requestAnimationFrame')
       .mockImplementation((run) => later.push(run))
     const view = show(<SectionEdit user={OLEH} group="money" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Змінити гроші' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Змінити умови оплати' }))
     await waitFor(() => expect(later).not.toHaveLength(0))
     await screen.findByLabelText(/^Сума/)
     view.unmount()
@@ -140,7 +140,7 @@ describe('SectionEdit', () => {
   it('on a phone the form scrolls there and opens no keyboard', async () => {
     setWidth(375)
     show(<SectionEdit user={OLEH} group="money" />)
-    await userEvent.click(screen.getByRole('button', { name: 'Змінити гроші' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Змінити умови оплати' }))
     await waitFor(() => expect(scrolled).toHaveBeenLastCalledWith('money', { block: 'start' }))
     expect(first('money')).not.toHaveFocus()
   })

@@ -12,9 +12,10 @@ import { EmailText, RecordField, RecordFields, RecordSection } from '../RecordSe
 /** The read-only groups of the overview. What is shown follows `permissions`, never the values. */
 type Props = { user: UserProfileDto; permissions: ViewPermissions }
 
+// By touch 44 px tall, without making the row taller.
 const LINK =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  'rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  'rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-[11px] pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center'
 
 export function ContactFields({ user, action }: { user: UserProfileDto; action?: ReactNode }) {
   const telegram = user.telegram ? safeTelegramHref(user.telegram) : null

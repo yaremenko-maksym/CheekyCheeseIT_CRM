@@ -31,7 +31,7 @@ import { UserAvatar } from '@/components/users/UserAvatar'
 import { useOnline } from '@/hooks/use-online'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
-import { useSearchShortcut } from '@/lib/shortcuts'
+import { useSearchShortcut, useShortcut } from '@/lib/shortcuts'
 import { safeTelegramHref } from '@/lib/tg-url'
 import { cn } from '@/lib/utils'
 import { TRACK, chipsWithinBudget, deskColumns, type DeskColumns } from '../desk-columns'
@@ -58,6 +58,8 @@ import {
 } from './UsersTouchList'
 import { AVATAR_TINT, FOCUS_RING, Highlight, MoreChips, RestoreIconButton } from './UsersTouchRow'
 
+const CREATE_LABEL = msg`Додати користувача`
+
 export interface UsersDeskTableProps {
   meId: string
   search: UsersSearch
@@ -72,6 +74,7 @@ export interface UsersDeskTableProps {
   /** The row whose edit or archive container is open: the one selection cue of the table. */
   selectedId: string | null
   onRetry: () => void
+  onCreate: () => void
   /** `opener` is the test id of the control that asked, so the route can return the focus to it. */
   onEdit: (user: UserProfileDto, opener: string) => void
   onArchive: (user: UserProfileDto, opener: string) => void
@@ -486,6 +489,7 @@ export function UsersDeskTable({
   failed,
   selectedId,
   onRetry,
+  onCreate,
   onEdit,
   onArchive,
 }: UsersDeskTableProps) {
@@ -497,6 +501,8 @@ export function UsersDeskTable({
   const card = useRef<HTMLDivElement>(null)
   const searchField = useRef<HTMLDivElement>(null)
   useSearchShortcut(searchBox)
+  // Its key is drawn on the page's «Додати користувача» button (spec §2.4).
+  useShortcut({ key: 'c', label: CREATE_LABEL, group: 'general', run: onCreate })
   const status: UsersStatus = search.status ?? 'active'
   // `searchMatchReason` and the highlight trim the query themselves.
   const query = search.q ?? ''
@@ -591,150 +597,157 @@ export function UsersDeskTable({
       <h1 className="sr-only">
         <Trans>Користувачі</Trans>
       </h1>
-      <div className="flex items-center gap-2">
-        {/* The basis is the spec width; the field gives way before the count is ever cut. The
-            count keeps its room while it is empty, so no control moves when the data arrives. */}
-        <div
-          ref={searchField}
-          data-testid="users-desk-search-field"
-          className="relative min-w-0 shrink"
-          style={{ width: cols.searchWidth }}
-        >
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            ref={searchBox}
-            type="search"
-            data-testid="users-desk-search"
-            enterKeyHint="search"
-            maxLength={SEARCH_MAX_LENGTH}
-            value={search.q ?? ''}
-            onChange={(e) => onSearchChange({ q: e.target.value || undefined }, { replace: true })}
-            placeholder={shortPlaceholder ? t`Ім’я, email` : t`Ім’я, email, Telegram`}
-            aria-label={t`Пошук користувачів`}
-            className="h-8 w-full rounded-lg border border-input-border bg-surface pl-8 pr-8 text-[13px] placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          {search.q ? (
-            <button
-              type="button"
-              aria-label={t`Очистити пошук`}
-              onClick={() => onSearchChange({ q: undefined }, { replace: true })}
-              className={cn(
-                ICON_BUTTON,
-                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                'absolute right-0 top-0',
-              )}
-            >
-              <X aria-hidden className="h-3.5 w-3.5" />
-            </button>
-          ) : (
-            <kbd
-              aria-hidden
-              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-[11px] leading-4 text-muted-foreground pointer-coarse:hidden"
-            >
-              /
-            </kbd>
-          )}
-        </div>
-        <UsersStatusRadios
-          status={status}
-          onChange={(next) => onSearchChange({ status: next })}
-          groupClassName="flex shrink-0 items-center gap-0.5 rounded-[9px] border border-border bg-surface p-0.5"
-          radioClassName="h-[26px] shrink-0 rounded-[7px] px-3 text-[13px] font-semibold text-muted-foreground pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-foreground aria-checked:text-background"
-        />
-        <div
-          ref={roleChip}
-          data-testid="users-role-chip"
-          data-active={roleLabel ? 'true' : undefined}
-          className="group flex h-8 shrink-0 items-center rounded-lg border border-dashed border-input-border text-muted-foreground pointer-coarse:h-11 data-[active=true]:border-solid data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary"
-        >
-          <OptionPicker<Role | typeof ALL_ROLES>
-            device="tablet"
-            // Stryker disable next-line StringLiteral: the title is the phone sheet's; the anchored menu does not draw it
-            title={t`Роль`}
-            listLabel={t`Фільтр за роллю`}
-            value={search.role ?? ALL_ROLES}
-            options={[
-              { value: ALL_ROLES, label: t`Усі ролі` },
-              ...ROLES.map((role) => ({ value: role, label: i18n._(ROLE_LABEL_MESSAGES[role]) })),
-            ]}
-            onPick={(next) => onSearchChange({ role: next === ALL_ROLES ? undefined : next })}
-            triggerProps={{
-              className: cn(
-                CONTROL_LAYOUT,
-                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                'h-full font-medium group-data-[active=true]:pr-1',
-                FOCUS_RING,
-              ),
-            }}
+      {/* The field gives way down to 200 px. Under 900 px the count has a line of its own, with or
+          without a role chosen, so a filter moves no control; it keeps its room while empty. */}
+      <div className="@container">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            ref={searchField}
+            data-testid="users-desk-search-field"
+            className="relative min-w-[200px] flex-[1_1_200px]"
+            style={{ maxWidth: cols.searchWidth }}
           >
-            {roleLabel ? (
-              t`Роль: ${roleLabel}`
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              ref={searchBox}
+              type="search"
+              data-testid="users-desk-search"
+              enterKeyHint="search"
+              maxLength={SEARCH_MAX_LENGTH}
+              value={search.q ?? ''}
+              onChange={(e) =>
+                onSearchChange({ q: e.target.value || undefined }, { replace: true })
+              }
+              placeholder={shortPlaceholder ? t`Ім’я, email` : t`Ім’я, email, Telegram`}
+              aria-label={t`Пошук користувачів`}
+              className="h-8 w-full rounded-lg border border-input-border bg-surface pl-8 pr-8 text-[13px] placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {search.q ? (
+              <button
+                type="button"
+                aria-label={t`Очистити пошук`}
+                onClick={() => {
+                  searchBox.current?.focus()
+                  onSearchChange({ q: undefined }, { replace: true })
+                }}
+                className={cn(
+                  ICON_BUTTON,
+                  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                  'absolute right-0 top-0',
+                )}
+              >
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </button>
             ) : (
-              <>
-                <Plus aria-hidden className="h-3.5 w-3.5" />
-                <Trans>Роль</Trans>
-              </>
+              <kbd
+                aria-hidden
+                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-[11px] leading-4 text-muted-foreground pointer-coarse:hidden"
+              >
+                /
+              </kbd>
             )}
-          </OptionPicker>
-          {roleLabel ? (
-            <button
-              type="button"
-              aria-label={t`Скинути роль`}
-              onClick={() => {
-                // This button goes away with the filter: the focus moves to the role picker first.
-                roleChip.current!.querySelector('button')!.focus()
-                onSearchChange({ role: undefined })
-              }}
-              className={cn(
-                ICON_LAYOUT,
-                // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                'h-6 w-6 text-inherit',
-                'pointer-coarse:h-11 pointer-coarse:w-11',
-                FOCUS_RING,
-              )}
-            >
-              <X aria-hidden className="h-3.5 w-3.5" />
-            </button>
-          ) : null}
-        </div>
-        {/* «Додано» is not a column at this width, so its order lives in a menu (spec §2.4, P10). */}
-        {cols.added ? null : (
-          <div data-testid="users-sort-slot" className="shrink-0">
-            <OptionPicker<UsersSort>
+          </div>
+          <UsersStatusRadios
+            status={status}
+            onChange={(next) => onSearchChange({ status: next })}
+            groupClassName="flex shrink-0 items-center gap-0.5 rounded-[9px] border border-border bg-surface p-0.5"
+            radioClassName="h-[26px] shrink-0 rounded-[7px] px-3 text-[13px] font-semibold text-muted-foreground pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-foreground aria-checked:text-background"
+          />
+          <div
+            ref={roleChip}
+            data-testid="users-role-chip"
+            data-active={roleLabel ? 'true' : undefined}
+            className="group flex h-8 shrink-0 items-center rounded-lg border border-dashed border-input-border text-muted-foreground pointer-coarse:h-11 data-[active=true]:border-solid data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary"
+          >
+            <OptionPicker<Role | typeof ALL_ROLES>
               device="tablet"
-              desk
               // Stryker disable next-line StringLiteral: the title is the phone sheet's; the anchored menu does not draw it
-              title={t`Сортування`}
-              listLabel={t`Сортування`}
-              value={sort.value}
-              options={sortOptions}
-              onPick={(next) => onSearchChange({ sort: next })}
+              title={t`Роль`}
+              listLabel={t`Фільтр за роллю`}
+              value={search.role ?? ALL_ROLES}
+              options={[
+                { value: ALL_ROLES, label: t`Усі ролі` },
+                ...ROLES.map((role) => ({ value: role, label: i18n._(ROLE_LABEL_MESSAGES[role]) })),
+              ]}
+              onPick={(next) => onSearchChange({ role: next === ALL_ROLES ? undefined : next })}
               triggerProps={{
-                'aria-label': t`Сортування: ${sortName}`,
                 className: cn(
                   CONTROL_LAYOUT,
                   // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
-                  'h-8 border border-input-border text-muted-foreground hover:text-foreground',
-                  'pointer-coarse:h-11',
+                  'h-full font-medium group-data-[active=true]:pr-1',
                   FOCUS_RING,
                 ),
               }}
             >
-              <ArrowUpDown aria-hidden className="h-3.5 w-3.5" />
-              <Trans>Сортування</Trans>
+              {roleLabel ? (
+                t`Роль: ${roleLabel}`
+              ) : (
+                <>
+                  <Plus aria-hidden className="h-3.5 w-3.5" />
+                  <Trans>Роль</Trans>
+                </>
+              )}
             </OptionPicker>
+            {roleLabel ? (
+              <button
+                type="button"
+                aria-label={t`Скинути роль`}
+                onClick={() => {
+                  // This button goes away with the filter: the focus moves to the role picker first.
+                  roleChip.current!.querySelector('button')!.focus()
+                  onSearchChange({ role: undefined })
+                }}
+                className={cn(
+                  ICON_LAYOUT,
+                  // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                  'h-6 w-6 text-inherit',
+                  'pointer-coarse:h-11 pointer-coarse:w-11',
+                  FOCUS_RING,
+                )}
+              >
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
-        )}
-        <p
-          data-testid="users-count"
-          role="status"
-          className="ml-auto min-w-[120px] shrink-0 whitespace-nowrap text-right text-[13px] text-muted-foreground tabular-nums"
-        >
-          {countLine}
-        </p>
+          {/* «Додано» is not a column at this width, so its order lives in a menu (spec §2.4, P10). */}
+          {cols.added ? null : (
+            <div data-testid="users-sort-slot" className="shrink-0">
+              <OptionPicker<UsersSort>
+                device="tablet"
+                desk
+                // Stryker disable next-line StringLiteral: the title is the phone sheet's; the anchored menu does not draw it
+                title={t`Сортування`}
+                listLabel={t`Сортування`}
+                value={sort.value}
+                options={sortOptions}
+                onPick={(next) => onSearchChange({ sort: next })}
+                triggerProps={{
+                  'aria-label': t`Сортування: ${sortName}`,
+                  className: cn(
+                    CONTROL_LAYOUT,
+                    // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
+                    'h-8 border border-input-border text-muted-foreground hover:text-foreground',
+                    'pointer-coarse:h-11',
+                    FOCUS_RING,
+                  ),
+                }}
+              >
+                <ArrowUpDown aria-hidden className="h-3.5 w-3.5" />
+                <Trans>Сортування</Trans>
+              </OptionPicker>
+            </div>
+          )}
+          <p
+            data-testid="users-count"
+            role="status"
+            className="h-5 basis-full whitespace-nowrap text-[13px] leading-5 text-muted-foreground tabular-nums @[900px]:ml-auto @[900px]:min-w-[120px] @[900px]:shrink-0 @[900px]:basis-auto @[900px]:text-right"
+          >
+            {countLine}
+          </p>
+        </div>
       </div>
       {online || !users ? null : (
         <p
@@ -872,6 +885,8 @@ export function UsersDeskTable({
             buttonClassName={STATE_BUTTON}
             onRetry={onRetry}
             onSearchChange={onSearchChange}
+            onCreate={onCreate}
+            takeFocus={() => searchBox.current?.focus()}
           />
         ) : null}
       </div>

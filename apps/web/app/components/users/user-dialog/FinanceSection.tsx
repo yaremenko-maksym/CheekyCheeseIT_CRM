@@ -97,10 +97,14 @@ export function FinanceSection({
                         two blocks in opposite orders, two dialogs
                         apart, for one feature. */}
                     <p className="text-xs text-muted-foreground">
-                      <Trans>
-                        Те, що сеньйор залишає собі. Нове значення набуде чинності після
-                        підтвердження сеньйора.
-                      </Trans>
+                      {isCreate ? (
+                        <Trans>Те, що сеньйор залишає собі.</Trans>
+                      ) : (
+                        <Trans>
+                          Те, що сеньйор залишає собі. Нове значення набуде чинності після
+                          підтвердження сеньйора.
+                        </Trans>
+                      )}
                     </p>
                     {/* task-648-fix-round-2 (UX-H-3(r2)): an ADMIN
                         who opens this dialog to "fix" the percent

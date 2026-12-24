@@ -10,7 +10,7 @@ const FOCUS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 const SIDE_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  'flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[15px] transition-colors hover:bg-accent/50'
+  'flex min-h-10 pointer-coarse:min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[15px] transition-colors hover:bg-accent/50'
 const LIST_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'flex min-h-[52px] w-full cursor-pointer items-center gap-3 px-4 text-left text-base transition-colors hover:bg-accent/50 active:bg-accent'
@@ -74,6 +74,7 @@ export function ProfileSectionNav({
               <button
                 type="button"
                 aria-current={current ? 'page' : undefined}
+                data-section={section}
                 onClick={() => onOpen(section)}
                 className={cn(
                   row,

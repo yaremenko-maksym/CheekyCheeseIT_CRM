@@ -2,7 +2,7 @@
  * Phone and tablet Users list (Task 2.1 slice 2, spec `docs/design/screens/users/users.md`
  * §2.1 to §2.3 and §3): row anatomy per role, pills, filters and the states matrix.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -105,6 +105,7 @@ function setup(
       pending={false}
       showSkeleton={false}
       failed={false}
+      selectedId={null}
       {...handlers}
       {...props}
     />,
@@ -517,9 +518,36 @@ describe('UsersTouchList: states', () => {
   })
 
   it('says there are no users yet', () => {
-    setup({ all: [] })
-    expect(screen.getByText('Користувачів поки немає')).toBeInTheDocument()
+    const { onCreate } = setup({ device: 'tablet', all: [] })
+    expect(screen.getByRole('heading', { name: 'Користувачів ще немає' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Показати активних' })).not.toBeInTheDocument()
+    // SP-L-2: two steps and a button of its own (`empty-first-run-375`).
+    expect(screen.getAllByRole('listitem').map((step) => step.textContent)).toEqual([
+      'Додайте користувача.',
+      'Виберіть роль і заповніть профіль.',
+    ])
+    // The first one is «+» in the head.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Додати користувача' })[1]!)
+    expect(onCreate).toHaveBeenCalledOnce()
+  })
+
+  // DS-M-4: these buttons go away with what they undo; the focus fell to the page body.
+  it.each([
+    ['Скинути фільтри', { search: { q: 'zzz' }, users: [] }],
+    ['Показати активних', { search: { status: 'archived' as const }, users: [] }],
+    ['Спробувати ще раз', { users: undefined, failed: true }],
+  ])('«%s» leaves the focus on the heading', (name, props) => {
+    setup({ ...props, filtered: [] })
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
+  it('a cleared search and a dropped role keep the focus beside them', () => {
+    setup({ search: { q: 'о', role: 'HR' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
+    expect(screen.getByTestId('users-touch-search')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Скинути роль' }))
+    expect(screen.getByRole('button', { name: roleLabel('HR') })).toHaveFocus()
   })
 
   it.each([
@@ -1215,7 +1243,7 @@ describe('UsersTouchList: review fixes', () => {
       within(sheet).getByRole('link', { name: 'Відкрити профіль' }),
       within(sheet).getByRole('button', { name: 'Відновити з архіву' }),
     ])
-      expect(action).toHaveClass('min-h-12', 'aria-disabled:opacity-60', ...FOCUS_RING)
+      expect(action).toHaveClass('min-h-12', ...FOCUS_RING)
   })
 
   it('keeps the focus ring and the touch size on the filter and sort controls', () => {
@@ -1487,13 +1515,118 @@ describe('UsersTouchList: review fixes', () => {
     )
   })
 
-  it('dims every part of an archived tablet row through the row state', () => {
-    setup({ device: 'tablet', all: [makeUser({ archivedAt: ARCHIVED_AT })] })
+  // DS-M-2: muted text at 60 % fell under the AA contrast; only the picture and the name are dimmed.
+  it.each(['mobile', 'tablet'] as const)('an archived row on %s dims no text', (device) => {
+    setup({ device, all: [makeUser({ archivedAt: ARCHIVED_AT, telegram: '@olena' })] })
     const row = screen.getByTestId('user-row-u-1')
     expect(row).toHaveAttribute('data-archived', 'true')
     expect(row).toHaveClass('group')
-    const dimmed = within(row).getAllByTestId('user-dim')
-    expect(dimmed).toHaveLength(4)
-    for (const part of dimmed) expect(part).toHaveClass('group-data-[archived=true]:opacity-60')
+    expect(row.outerHTML.match(/:opacity-60/g)).toHaveLength(1)
+    expect(within(row).getByText('Олена Коваль')).toHaveClass(
+      'group-data-[archived=true]:text-muted-foreground',
+    )
+  })
+
+  it('the reason why oneself cannot be archived is not dimmed', async () => {
+    const all = [makeUser({ id: ME, role: 'ADMIN' })]
+    cleanup()
+    setup({ device: 'tablet', all })
+    await userEvent.click(screen.getByRole('button', { name: 'Дії: Олена Коваль' }))
+    const item = await screen.findByRole('menuitem', { name: /^Архівувати/ })
+    expect(item).toHaveClass('data-[disabled]:opacity-100')
+    expect(within(item).getByText('Архівувати')).toHaveClass('text-muted-foreground')
+  })
+
+  // DS-H-1 (OD-7): a name and an email wrap, at every width.
+  it.each(['mobile', 'tablet'] as const)('cuts neither the name nor the email on %s', (device) => {
+    setup({ device })
+    for (const text of ['Олена Коваль', 'olena@example.com']) {
+      const shown = screen.getByText(text)
+      expect(shown).toHaveClass('[overflow-wrap:anywhere]')
+      expect(shown.className).not.toMatch(/truncate|line-clamp/)
+    }
+  })
+
+  it('a tablet row without contacts keeps no empty line for them under 768 px', () => {
+    setup({
+      device: 'tablet',
+      all: [
+        makeUser({ id: 'none' }),
+        makeUser({ id: 'handle', telegram: '@olena' }),
+        makeUser({ id: 'chips', role: 'JUNIOR', techStack: ['React'] }),
+      ],
+    })
+    const contacts = screen.getAllByTestId('user-contacts').map((one) => one.dataset['empty'])
+    expect(contacts).toEqual(['true', undefined, undefined])
+  })
+
+  // SP-L-4
+  it('the menu of a tablet row opens the profile', async () => {
+    setup({ device: 'tablet' })
+    await userEvent.click(screen.getByRole('button', { name: 'Дії: Олена Коваль' }))
+    expect(await screen.findByRole('menuitem', { name: 'Відкрити профіль' })).toHaveAttribute(
+      'href',
+      '/profile/u-1',
+    )
+  })
+
+  it('a tablet row names what matched when no chip or handle on it shows that', () => {
+    const all = [
+      makeUser({ role: 'JUNIOR', telegram: '@olena_k', techStack: ['React', 'Go', 'Kubernetes'] }),
+    ]
+    const match = (q: string) => {
+      const view = render(
+        <UsersTouchList
+          device="tablet"
+          meId={ME}
+          search={{ q }}
+          onSearchChange={vi.fn()}
+          users={all}
+          filtered={all}
+          pending={false}
+          showSkeleton={false}
+          failed={false}
+          selectedId={null}
+          onRetry={vi.fn()}
+          onCreate={vi.fn()}
+          onEdit={vi.fn()}
+          onArchive={vi.fn()}
+        />,
+        { wrapper: I18nTestProvider },
+      )
+      const text = screen.queryByTestId('user-match')?.textContent
+      view.unmount()
+      return text
+    }
+    expect(match('kube')).toBe('Технології: React, Go, Kubernetes')
+    expect(match(' KUBE ')).toBe('Технології: React, Go, Kubernetes')
+    expect(match('react')).toBeUndefined()
+    expect(match('olena_k')).toBeUndefined()
+    expect(match('')).toBeUndefined()
+  })
+
+  // SP-M-1
+  it.each(['mobile', 'tablet'] as const)('marks the one chosen row on %s', (device) => {
+    setup({
+      device,
+      all: [makeUser(), makeUser({ id: 'u-2', displayName: 'Ігор' })],
+      selectedId: 'u-2',
+    })
+    expect(screen.getByTestId('user-row-u-2')).toHaveAttribute('data-selected', 'true')
+    expect(screen.getByTestId('user-row-u-1')).not.toHaveAttribute('data-selected')
+    const current = screen.getAllByRole('link').filter((a) => a.hasAttribute('aria-current'))
+    expect(current).toHaveLength(1)
+    expect(current[0]).toHaveTextContent('Ігор')
+  })
+
+  // DS-L-2
+  it('the tablet skeleton has the tracks of a loaded row, the phone one does not', () => {
+    const row = (device: 'mobile' | 'tablet') => {
+      cleanup()
+      setup({ device, users: undefined, filtered: [], showSkeleton: true })
+      return screen.getAllByTestId('users-skeleton-row').at(-1)?.innerHTML
+    }
+    expect(row('mobile')).not.toContain('w-[104px]')
+    expect(row('tablet')).toContain('w-[104px]')
   })
 })

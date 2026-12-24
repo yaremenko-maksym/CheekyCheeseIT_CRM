@@ -11,15 +11,16 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: http }))
+const viewer = vi.hoisted(() => ({ role: 'ADMIN' }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN' } }),
+  useAuth: () => ({ user: { id: 'admin-1', role: viewer.role } }),
   isStillSignedInAs: () => Promise.resolve(true),
 }))
 vi.mock('@/context/onboarding', () => ({
@@ -128,6 +129,7 @@ beforeEach(async () => {
     .mockImplementation((url: string) =>
       url === '/users/u1' ? profile() : Promise.resolve({ data: [] }),
     )
+  viewer.role = 'ADMIN'
   await loadCatalog('uk')
 })
 
@@ -148,6 +150,17 @@ describe('a refresh of a profile that did load', () => {
     expect(screen.queryByTestId('section-edit-save')).toBeNull()
   })
 
+  // CP-M-3: only an ADMIN has the list of users to look in.
+  it.each([
+    ['ADMIN', 'Можливо, користувача архівовано. Перевірте фільтр «Архів» у списку'],
+    ['HR', 'Можливо, посилання застаріло або профіль недоступний.'],
+  ] as const)('a dead link tells the %s what he can do about it', async (role, text) => {
+    viewer.role = role
+    profile = () => Promise.reject(refusal(404))
+    await show()
+    expect(await screen.findByTestId('profile-not-found')).toHaveTextContent(text)
+  })
+
   it('a failure keeps it, says that it is older, and asks again on request', async () => {
     await show()
     await screen.findByText('Олег Ткач')
@@ -161,9 +174,15 @@ describe('a refresh of a profile that did load', () => {
     expect(screen.getByText('Олег Ткач')).toBeInTheDocument()
 
     profile = () => Promise.resolve({ data: PROFILE })
-    press('Спробувати ще раз')
+    await userEvent.click(
+      within(screen.getByTestId('profile-stale')).getByRole('button', {
+        name: 'Спробувати ще раз',
+      }),
+    )
     await waitFor(() => expect(screen.queryByTestId('profile-stale')).toBeNull())
     expect(screen.getByText('Олег Ткач')).toBeInTheDocument()
+    // DS-M-4: the button went away with the notice.
+    await waitFor(() => expect(screen.getByTestId('profile-page')).toHaveFocus())
   })
 
   it('a first load the server failed does not blame the connection', async () => {
@@ -195,7 +214,9 @@ describe('leaving a section with something typed', () => {
     await screen.findByText('contract form')
     press('type')
     act(() => void router.navigate(target as never))
-    await waitFor(() => expect(question()).toHaveTextContent('Покинути вкладку «Контракт»?'))
+    await waitFor(() =>
+      expect(question()).toHaveTextContent('Вийти без збереження?Незбережені зміни буде втрачено.'),
+    )
     press('Залишитися')
     await waitFor(() => expect(question()).toBeNull())
     expect(screen.getByText('contract form')).toBeInTheDocument()
@@ -211,7 +232,7 @@ describe('leaving a section with something typed', () => {
     await show('resume')
     fireEvent.click(await screen.findByText('type resume'))
     press('Огляд')
-    await waitFor(() => expect(question()).toHaveTextContent('Покинути вкладку «Резюме»?'))
+    await waitFor(() => expect(question()).toHaveTextContent('Вийти без збереження?'))
     fireEvent.click(screen.getByTestId('contract-dirty-guard-confirm'))
     await waitFor(() => expect(screen.queryByText('type resume')).toBeNull())
     expect(question()).toBeNull()
@@ -228,7 +249,7 @@ describe('leaving a section with something typed', () => {
       type.click()
       other.click()
     })
-    await waitFor(() => expect(question()).toHaveTextContent('Покинути вкладку'))
+    await waitFor(() => expect(question()).toHaveTextContent('Вийти без збереження?'))
     expect(screen.getByText(text)).toBeInTheDocument()
   })
 

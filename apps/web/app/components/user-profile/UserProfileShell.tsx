@@ -203,16 +203,19 @@ function LoadedProfile({
     () => dirtyNow.current[active] === true,
   )
 
-  // A section that takes the page over says so: from its top, with the focus on its title.
+  // A section that takes the page over says so: from its top, with the focus on its title. The way
+  // back leads to the row it was opened from.
   const page = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const shown = useRef(active)
   useEffect(() => {
     if (shown.current === active) return
+    const from = shown.current
     shown.current = active
     page.current!.scrollTo({ top: 0 })
     if (pushed) title.current!.focus({ preventScroll: true })
-  }, [active, pushed])
+    else if (!aside) page.current!.querySelector<HTMLElement>(`[data-section="${from}"]`)?.focus()
+  }, [active, pushed, aside])
 
   const nav = (
     <ProfileSectionNav
@@ -226,7 +229,7 @@ function LoadedProfile({
   )
 
   return (
-    <div ref={page} className={PAGE} data-testid="profile-page">
+    <div ref={page} tabIndex={-1} className={cn(PAGE, 'outline-none')} data-testid="profile-page">
       {!online ? <ProfileOffline /> : stale && <StaleNotice query={stale} />}
       {/* Hidden, not taken away: the menu keeps its open form when a rotation changes the layout. */}
       <div className={cn(pushed && 'hidden')} data-testid="profile-identity">
@@ -336,10 +339,10 @@ function LoadedProfile({
         <AlertDialogContent data-testid="contract-dirty-guard-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              <Trans>Покинути вкладку «{label}»?</Trans>
+              <Trans>Вийти без збереження?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <Trans>Є незбережені зміни. Якщо перейти, їх буде втрачено</Trans>
+              <Trans>Незбережені зміни буде втрачено.</Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

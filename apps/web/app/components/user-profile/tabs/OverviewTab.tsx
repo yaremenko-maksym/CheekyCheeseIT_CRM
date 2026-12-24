@@ -150,7 +150,7 @@ function AdminNote({ userId, note }: { userId: string; note: string | null }) {
       <p className="border-y border-border bg-card px-4 py-3 text-base leading-[22px] [overflow-wrap:anywhere] whitespace-pre-wrap sm:border-b-0 sm:bg-transparent sm:px-0 sm:text-[15px] sm:leading-5">
         {note || (
           <span className="text-muted-foreground">
-            <Trans>не вказано</Trans>
+            <Trans>Не вказано</Trans>
           </span>
         )}
       </p>

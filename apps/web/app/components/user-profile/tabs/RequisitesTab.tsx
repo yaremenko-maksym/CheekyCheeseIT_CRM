@@ -65,8 +65,15 @@ export function RequisitesTab({
 function Copied({ label, value }: { label: string; value: string | null | undefined }) {
   const { t } = useLingui()
   const [copied, setCopied] = useState(false)
+  const [refused, setRefused] = useState(false)
   const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      setRefused(true)
+      return
+    }
+    setRefused(false)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -90,6 +97,11 @@ function Copied({ label, value }: { label: string; value: string | null | undefi
             )}
           </Button>
         </span>
+      )}
+      {refused && (
+        <p role="alert" className="text-[13px] leading-5 text-destructive">
+          <Trans>Не вдалося скопіювати. Скопіюйте вручну</Trans>
+        </p>
       )}
     </RecordField>
   )

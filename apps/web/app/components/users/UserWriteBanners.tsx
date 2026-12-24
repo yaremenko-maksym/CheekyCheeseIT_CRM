@@ -1,9 +1,11 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { CircleAlert, CircleHelp, Info, Loader2 } from 'lucide-react'
 import { Fragment, useRef, useState, type ReactNode } from 'react'
+import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { UserProfileDto } from '@crm/shared'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { Button } from '@/components/ui/button'
 import { snackbar } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
@@ -31,7 +33,8 @@ export async function checkArchiveWrite(
     }
     dropWrite(id)
     void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-    snackbar({ message: archived ? msg`Архівовано: ${name}` : msg`Користувача відновлено` })
+    const done = name ? msg`Архівовано: ${name}` : msg`Користувача архівовано`
+    snackbar({ message: archived ? done : msg`Користувача відновлено` })
   }
 }
 
@@ -45,7 +48,28 @@ function Email({ children }: { children: string }) {
   ))
 }
 
+type NamedKind = Exclude<Write['kind'], 'create'>
+/** After a reload, or for a person outside the list, no name is known (CP-M-1). */
+const NAMELESS: Record<'unknown' | 'failed', Record<NamedKind, MessageDescriptor>> = {
+  unknown: {
+    edit: msg`Невідомо, чи зміни збережено`,
+    archive: msg`Невідомо, чи користувача архівовано`,
+    restore: msg`Невідомо, чи користувача відновлено`,
+    contract: msg`Невідомо, чи контракт збережено`,
+    ready: msg`Невідомо, чи контракт позначено готовим до підписання`,
+  },
+  failed: {
+    edit: msg`Не вдалося зберегти зміни`,
+    archive: msg`Не вдалося архівувати користувача`,
+    restore: msg`Не вдалося відновити користувача`,
+    contract: msg`Не вдалося зберегти контракт`,
+    ready: msg`Не вдалося позначити контракт готовим до підписання`,
+  },
+}
+
+/** `name` is empty when nobody knows it. */
 export function WriteTitle({ write, name }: { write: Write; name: string }) {
+  const { i18n } = useLingui()
   const { kind, state, reloaded } = write
   // Stryker disable next-line StringLiteral: only a create after a reload has none, and its title does not name one
   const email = write.email ?? ''
@@ -81,6 +105,7 @@ export function WriteTitle({ write, name }: { write: Write; name: string }) {
     }
     return <Trans>Не вдалося створити користувача: {name}</Trans>
   }
+  if (!name) return i18n._(NAMELESS[state === 'unknown' ? 'unknown' : 'failed'][kind])
   if (state === 'pending') {
     if (kind === 'edit') return <Trans>Зберігаємо зміни: {name}</Trans>
     if (kind === 'archive') return <Trans>Архівуємо: {name}</Trans>
@@ -181,19 +206,21 @@ export function UserWriteBanners({
 
   if (closed.length === 0) return null
   const nameOf = (write: Write) =>
-    write.name || users?.find((user) => user.id === write.userId)?.displayName || t`користувач`
+    write.name || users?.find((user) => user.id === write.userId)?.displayName || ''
 
   const hide = (id: string) => {
     setHiding(null)
     dropWrite(id)
-    // The pressed button is gone: the focus stays with the banners, then goes to the status filter.
+    keepFocus()
+  }
+  /** The pressed button is gone: the focus stays with the banners, then goes to the status filter. */
+  const keepFocus = () =>
     requestAnimationFrame(() => {
       const next =
         region.current ??
         document.querySelector<HTMLElement>('[data-testid="users-status-tabs"] [aria-checked=true]')
       next?.focus()
     })
-  }
 
   const actionOf = (write: Write): { label: ReactNode; run: () => void } | null => {
     const { id, kind, state, userId, onOpen, onRetry, onCheck } = write
@@ -213,7 +240,7 @@ export function UserWriteBanners({
           : undefined)
       if (check) {
         return {
-          label: write.checking ? <Trans>Перевіряємо…</Trans> : <Trans>Перевірити</Trans>,
+          label: <Trans>Перевірити</Trans>,
           run: () => {
             patchWrite(id, { onCheck: check })
             void checkWrite(id)
@@ -238,6 +265,7 @@ export function UserWriteBanners({
   const show = ({ id, email }: Write) => {
     dropWrite(id)
     onShowInList(email ?? '')
+    keepFocus()
   }
 
   const shown = expanded ? closed : closed.slice(0, 2)
@@ -286,10 +314,11 @@ export function UserWriteBanners({
                     variant="secondary"
                     className="min-h-11 flex-1 @[40rem]:flex-none lg:pointer-fine:min-h-9"
                     aria-disabled={write.checking || undefined}
+                    aria-busy={write.checking || undefined}
                     onClick={action.run}
                     data-testid="user-write-act"
                   >
-                    {action.label}
+                    <PendingLabel pending={write.checking}>{action.label}</PendingLabel>
                   </Button>
                 ) : null}
                 <Button

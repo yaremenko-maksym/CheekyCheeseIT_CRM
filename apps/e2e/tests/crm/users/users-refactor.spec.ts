@@ -331,7 +331,7 @@ test.describe('Users page refactor (PR 2)', () => {
       }
       // Under 640 px the confirm is a bottom sheet (users.md §2.9).
       const dialog = phone(width)
-        ? page.getByRole('dialog', { name: 'Архівувати', exact: true })
+        ? page.getByRole('alertdialog', { name: 'Архівувати', exact: true })
         : page.getByTestId('archive-confirm-dialog')
       await expect(dialog).toBeVisible()
       if (phone(width)) await expect(dialog).toHaveAttribute('data-presentation', 'bottom')

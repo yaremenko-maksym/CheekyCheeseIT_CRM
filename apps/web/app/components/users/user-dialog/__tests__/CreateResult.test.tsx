@@ -40,13 +40,7 @@ beforeEach(() => loadCatalog('uk'))
 describe('CreateResult', () => {
   it('a JUNIOR: who, his salary and that he has no contract yet', () => {
     const rows = show({})
-    expect(rows.map(([label]) => label)).toEqual([
-      'Ім’я',
-      'Роль',
-      'Email',
-      'Місячна зарплата',
-      'Контракт',
-    ])
+    expect(rows.map(([label]) => label)).toEqual(['Ім’я', 'Роль', 'Email', 'Зарплата', 'Контракт'])
     expect(rows[0]?.[1]).toBe('Дарина Ярошенко')
     expect(rows[1]?.[1]).toBe('Джуніор')
     expect(rows[2]?.[1]).toBe('daryna@example.com')

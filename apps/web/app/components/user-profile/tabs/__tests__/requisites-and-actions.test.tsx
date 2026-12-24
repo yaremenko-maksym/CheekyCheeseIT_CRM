@@ -149,6 +149,18 @@ describe('RequisitesTab', () => {
     act(() => vi.advanceTimersByTime(1500))
     expect(button).toHaveAccessibleName('Скопіювати Гаманець USDT')
   })
+
+  it('a refused clipboard says so (DS-L-3), until a copy works', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('no'))
+    open({ paymentMethod: 'USDT_ERC20', walletUsdtErc20: WALLET })
+    const button = screen.getByRole('button', { name: 'Скопіювати Гаманець USDT' })
+    await act(async () => button.click())
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося скопіювати. Скопіюйте вручну')
+    expect(button).toHaveAccessibleName('Скопіювати Гаманець USDT')
+    write.mockResolvedValue()
+    await act(async () => button.click())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
 
 describe('OverviewTab', () => {

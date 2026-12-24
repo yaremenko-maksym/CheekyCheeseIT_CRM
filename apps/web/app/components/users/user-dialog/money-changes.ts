@@ -11,6 +11,18 @@ export interface MoneyChange {
   /** `null`: nothing is stored. */
   was: string | MessageDescriptor | null
   now: string | MessageDescriptor | null
+  /** Signed, for an amount and a share; a payout destination has none. */
+  diff?: string
+}
+
+/** «+150,00 USD», «-5%»; nothing to compare with, or no difference: none. */
+function signed(
+  was: number | null | undefined,
+  now: number | null | undefined,
+  format: (value: number) => string,
+): string | undefined {
+  if (was == null || now == null || Number.isNaN(was) || was === now) return undefined
+  return `${now > was ? '+' : ''}${format(now - was)}`
 }
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, MessageDescriptor> = {
@@ -53,9 +65,12 @@ export function moneyChanges(
     label: MessageDescriptor,
     was: MoneyChange['was'],
     now: MoneyChange['now'],
+    diff?: string,
   ) => {
-    if (was !== now) rows.push({ field, label, was, now })
+    if (was !== now) rows.push({ field, label, was, now, ...(diff && { diff }) })
   }
+  const share = (was: number | null | undefined, now: number | null) =>
+    [percent(was), percent(now), signed(was, now, (value) => `${value}%`)] as const
 
   if (request.monthlySalary !== undefined) {
     add(
@@ -63,30 +78,35 @@ export function moneyChanges(
       msg`Місячна зарплата`,
       salary(user.monthlySalary, user.salaryCurrency),
       salaryText(value.monthlySalary, value.salaryCurrency, request.monthlySalary),
+      // The request is in USD; an amount stored in another currency has nothing to compare with.
+      user.salaryCurrency === 'USD'
+        ? signed(
+            parseStrictAmount(String(user.monthlySalary ?? '')),
+            request.monthlySalary,
+            (value) => formatAmount(value, 'USD'),
+          )
+        : undefined,
     )
   }
   if (request.seniorSharePercent !== undefined) {
     add(
       'seniorSharePercent',
       msg`Частка сеньйора`,
-      percent(user.seniorSharePercent),
-      percent(request.seniorSharePercent),
+      ...share(user.seniorSharePercent, request.seniorSharePercent),
     )
   }
   if (request.dropSharePercent !== undefined) {
     add(
       'dropSharePercent',
       msg`Частка дропа`,
-      percent(user.dropSharePercent),
-      percent(request.dropSharePercent),
+      ...share(user.dropSharePercent, request.dropSharePercent),
     )
   }
   if (request.managerSharePercent !== undefined) {
     add(
       'managerSharePercent',
       msg`Частка менеджера`,
-      percent(user.managerSharePercent),
-      percent(request.managerSharePercent),
+      ...share(user.managerSharePercent, request.managerSharePercent),
     )
   }
   if (request.paymentMethod) {
@@ -114,6 +134,18 @@ export function moneyChanges(
     )
     add('bankUahIban', msg`IBAN`, user.bankUahIban || null, request.bankUahIban || null)
     add('bankUahRnokpp', msg`РНОКПП`, user.bankUahRnokpp || null, request.bankUahRnokpp || null)
+  }
+  // The label and the bank can change alone: they say where the money goes too.
+  if (request.walletUsdtLabel !== undefined) {
+    add(
+      'walletUsdtLabel',
+      msg`Мітка гаманця`,
+      user.walletUsdtLabel || null,
+      request.walletUsdtLabel || null,
+    )
+  }
+  if (request.bankUahBankName !== undefined) {
+    add('bankUahBankName', msg`Банк`, user.bankUahBankName || null, request.bankUahBankName || null)
   }
   return rows
 }

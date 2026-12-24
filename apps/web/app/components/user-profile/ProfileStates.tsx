@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { CircleAlert, Lock, RefreshCw, UserX, WifiOff, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/context/auth'
 
 function Notice({
   icon: Icon,
@@ -61,6 +62,7 @@ export function ProfileNoAccess() {
 }
 
 export function ProfileNotFound() {
+  const { user: viewer } = useAuth()
   return (
     <Notice
       testId="profile-not-found"
@@ -74,14 +76,28 @@ export function ProfileNotFound() {
         </Button>
       }
     >
-      <Trans>Можливо, користувача заархівовано. Перевірте фільтр «Архів» у списку</Trans>
+      {/* Nobody else has the list of users. */}
+      {viewer?.role === 'ADMIN' ? (
+        <Trans>Можливо, користувача архівовано. Перевірте фільтр «Архів» у списку</Trans>
+      ) : (
+        <Trans>Можливо, посилання застаріло або профіль недоступний.</Trans>
+      )}
     </Notice>
   )
 }
 
-function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
+function RetryButton({
+  retrying,
+  onRetry,
+  ref,
+}: {
+  retrying: boolean
+  onRetry: () => void
+  ref?: Ref<HTMLButtonElement>
+}) {
   return (
     <Button
+      ref={ref}
       variant="secondary"
       // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className={`${ACTION} aria-disabled:cursor-default`}
@@ -161,8 +177,19 @@ export function StaleNotice({ query }: { query: { refetch: () => Promise<unknown
 
 function Retry({ query }: { query: { refetch: () => Promise<unknown> } }) {
   const [retrying, setRetrying] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  // When it helped, the pressed button goes away: the focus stays with the page.
+  useLayoutEffect(() => {
+    const own = button.current
+    return () => {
+      if (document.activeElement !== own) return
+      own?.closest<HTMLElement>('[data-testid="profile-page"]')?.focus({ preventScroll: true })
+    }
+    // Stryker disable next-line ArrayDeclaration: equivalent, a constant list runs once
+  }, [])
   return (
     <RetryButton
+      ref={button}
       retrying={retrying}
       onRetry={() => {
         setRetrying(true)
@@ -224,7 +251,7 @@ export function OverviewSkeleton() {
                 Array.from({ length: rows }, (_, row) => (
                   <div
                     key={row}
-                    className="ml-4 flex flex-col gap-2 border-t border-border py-3 pr-4 first:border-t-0 sm:ml-0 sm:h-[45px] sm:flex-row sm:items-center sm:gap-4 sm:py-0"
+                    className="ml-4 flex h-[67px] flex-col justify-center gap-2 border-t border-border pr-4 first:h-[66px] first:border-t-0 sm:ml-0 sm:h-[45px] sm:flex-row sm:items-center sm:justify-start sm:gap-4 sm:first:h-[45px]"
                   >
                     <Skeleton className="h-3 w-24 sm:mr-12" />
                     <Skeleton className="h-4 w-48" />

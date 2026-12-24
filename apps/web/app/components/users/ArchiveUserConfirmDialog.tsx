@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import {
@@ -295,7 +296,13 @@ function ArchiveDialog({
       testId="archive-unknown"
       title={<Trans>Невідомо, чи користувача архівовано</Trans>}
     >
-      {write.checkFailed ? <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans> : null}
+      {write.checkFailed ? (
+        <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
+      ) : (
+        <Trans>
+          Відповідь не надійшла. «Перевірити» оновить список і покаже, чи користувача архівовано.
+        </Trans>
+      )}
     </FormAlert>
   ) : write?.state === 'failed' ? (
     <FormAlert
@@ -406,9 +413,12 @@ function ArchiveDialog({
       // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className={phone ? 'h-11 w-full' : 'pointer-coarse:h-11'}
       aria-disabled={write.checking || undefined}
+      aria-busy={write.checking || undefined}
       onClick={() => void checkWrite(writeId)}
     >
-      {write.checking ? <Trans>Перевіряємо…</Trans> : <Trans>Перевірити</Trans>}
+      <PendingLabel pending={write.checking}>
+        <Trans>Перевірити</Trans>
+      </PendingLabel>
     </Button>
   ) : (
     <Button
@@ -449,6 +459,7 @@ function ArchiveDialog({
     return (
       <>
         <BottomSheet
+          role="alertdialog"
           open={open}
           onOpenChange={handleClose}
           closeLabel={closeLabel}
@@ -477,7 +488,11 @@ function ArchiveDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-        <CrmDialogContent maxWidth="sm:max-w-[520px]" data-testid="archive-confirm-dialog">
+        <CrmDialogContent
+          role="alertdialog"
+          maxWidth="sm:max-w-[520px]"
+          data-testid="archive-confirm-dialog"
+        >
           <CrmDialogHeader>
             <DialogTitle>
               <Trans>Архівувати користувача</Trans>

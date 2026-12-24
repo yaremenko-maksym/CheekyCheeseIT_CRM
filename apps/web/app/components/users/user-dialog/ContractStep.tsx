@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { FileText } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { ContractEditor } from '@/components/user-profile/contract/ContractEditor'
@@ -22,11 +23,14 @@ export function ContractStep({
   onBodyChange: (body: string) => void
   readOnly: boolean
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  // Stryker disable next-line OptionalChaining,ArrayDeclaration: equivalent, the heading is mounted when effects run, and a constant list runs them once
+  useEffect(() => heading.current?.focus(), [])
   return (
     <div data-testid="wizard-contract-step">
       <div className="flex items-center gap-2 pb-4">
         <FileText aria-hidden className="h-5 w-5 text-muted-foreground" />
-        <h2 className="text-lg font-semibold">
+        <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
           <Trans>Контракт</Trans>
         </h2>
       </div>

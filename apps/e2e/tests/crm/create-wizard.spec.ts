@@ -117,6 +117,8 @@ test.describe('Create user: three steps', () => {
       const end = page.getByTestId(button)
       await expect(end).toBeEnabled()
       await expect(page.getByTestId('user-dialog')).toContainText('Draft body for wizard test.')
+      // For half a second after it opens the step takes no press: it could be a double one.
+      await page.waitForTimeout(500)
       await end.click()
       await expect(page.getByTestId('user-dialog')).toBeHidden()
       // The saved contract is read once more for the profile, so only the writes are counted.
