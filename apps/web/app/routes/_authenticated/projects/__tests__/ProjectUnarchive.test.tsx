@@ -4,13 +4,15 @@
  * Playwright; the mutation gate runs the unit suite only, so this file pins the
  * CURRENT behavior (labels, request URLs, 409-cascade hand-off, modal close).
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { checkWrite, clearWrites, writeKey } from '../project-writes'
+import { UnansweredWrite } from '../components/UnansweredWrite'
+import { useProjectWriter } from '../use-project-writer'
 import { ProjectCascadeUnarchiveModal, ProjectUnarchiveHeaderButton } from '../ProjectUnarchive'
 
 vi.mock('@/lib/axios', () => ({
@@ -98,10 +100,15 @@ describe('ProjectUnarchiveHeaderButton', () => {
   })
 
   it('409 without requiresCascade does not hand off and shows the error toast', async () => {
-    vi.mocked(api.post).mockRejectedValue(axiosError(409, { requiresCascade: false }))
+    vi.mocked(api.post).mockRejectedValue({
+      response: { status: 409, data: { requiresCascade: false } },
+    })
     const onCascade = renderButton()
     await userEvent.click(screen.getByTestId('project-unarchive-button'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося відновити. Спробуйте ще раз'),
+    )
+    expect(toast.success).not.toHaveBeenCalled()
     expect(onCascade).not.toHaveBeenCalled()
   })
 
@@ -164,22 +171,51 @@ describe('ProjectCascadeUnarchiveModal', () => {
   it('lists the project name and every cascade entity with its type label', () => {
     renderModal()
     expect(screen.getByText('Відновити пов’язане')).toBeInTheDocument()
-    expect(screen.getByText('Проєкт Ікс')).toBeInTheDocument()
+    expect(screen.getByTestId('cascade-unarchive-dialog')).toHaveTextContent(
+      'Для відновлення проєкту Проєкт Ікс потрібно також відновити пару:',
+    )
     expect(screen.getByTestId('cascade-entity-user')).toHaveTextContent('Користувач (сеньйор)')
     expect(screen.getByTestId('cascade-entity-user')).toHaveTextContent('Олексій Коваленко')
-    expect(screen.getByTestId('cascade-entity-team')).toHaveTextContent('Команда')
-    expect(screen.getByTestId('cascade-entity-team')).toHaveTextContent('Команда Альфа')
+    expect(screen.getByTestId('cascade-entity-team')).toHaveTextContent(/^Команда\s*Команда Альфа$/)
     expect(screen.getByTestId('cascade-unarchive-confirm')).toHaveTextContent('Відновити все')
   })
 
   it('confirm POSTs with ?cascade=true, then closes', async () => {
     vi.mocked(api.post).mockResolvedValue({ data: {} })
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     const onClose = renderModal()
     await userEvent.click(screen.getByTestId('cascade-unarchive-confirm'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ['teams'] })
+    refresh.mockRestore()
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith(`/projects/${PROJECT_ID}/unarchive?cascade=true`)
     expect(toast.success).toHaveBeenCalledWith('Відновлено: проєкт, сеньйор, команда')
+  })
+
+  it('a restore found only by a later check refreshes the teams too', async () => {
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    function Notice() {
+      return <UnansweredWrite writer={useProjectWriter(PROJECT_ID)} />
+    }
+    wrap(
+      <>
+        <Notice />
+        <ProjectCascadeUnarchiveModal
+          projectId={PROJECT_ID}
+          projectName="Проєкт Ікс"
+          entities={ENTITIES}
+          onClose={vi.fn()}
+        />
+      </>,
+    )
+    await userEvent.click(screen.getByTestId('cascade-unarchive-confirm'))
+    vi.mocked(api.get).mockResolvedValue({ data: { archivedAt: null } })
+    fireEvent.click(await screen.findByText('Перевірити'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Зміни збережено'))
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ['teams'] })
+    refresh.mockRestore()
   })
 
   it('a refused confirm keeps the modal open, shows one toast and leaves no unhandled rejection', async () => {

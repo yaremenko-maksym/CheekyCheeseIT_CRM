@@ -30,18 +30,13 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 const OPTION_CLASS = 'pointer-coarse:min-h-11 pointer-coarse:text-base'
 
 /** One filter control: a 44 px pill on phone and tablet, a 32 px box on desktop (44 px under a finger). */
-// Stryker disable next-line BlockStatement,BooleanLiteral: classes only, see below
 function controlClass(desk: boolean, active = false): string {
   return cn(
-    // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
+    // Stryker disable next-line StringLiteral: size and colour classes; happy-dom computes no layout
     'flex w-auto shrink-0 items-center gap-1 whitespace-nowrap border font-medium shadow-none',
-    // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
     desk
-      ? // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
-        'h-8 max-w-60 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
-      : // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
-        'h-11 rounded-full border-border bg-surface px-3.5 text-[15px]',
-    // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: size and colour classes; happy-dom computes no layout, and the value is read from the label
+      ? 'h-8 max-w-60 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
+      : 'h-11 rounded-full border-border bg-surface px-3.5 text-[15px]',
     active && 'border-primary/30 bg-yellow-subtle text-foreground',
     FOCUS_RING,
   )
@@ -104,13 +99,12 @@ export function ProjectsToolbar({
   const desk = device === 'desktop'
 
   const field = (
-    <div className={cn('relative min-w-0', desk ? 'w-70' : 'flex-1')}>
+    // Stryker disable next-line StringLiteral: presentational classes; projects.spec.ts measures the page at every width
+    <div className="relative min-w-0 flex-1 lg:w-70 lg:flex-none">
       <Search
         aria-hidden
-        className={cn(
-          'pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground',
-          desk ? 'left-2.5 size-3.5' : 'left-3 size-[18px]',
-        )}
+        // Stryker disable next-line StringLiteral: presentational classes; projects.spec.ts measures the page at every width
+        className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground lg:left-2.5 lg:size-3.5"
       />
       <input
         ref={input}
@@ -122,10 +116,7 @@ export function ProjectsToolbar({
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
         className={cn(
-          'w-full border bg-surface placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none',
-          desk
-            ? 'h-8 rounded-lg border-input-border pl-8 pr-8 text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base'
-            : 'h-11 rounded-xl border-transparent pl-10 pr-11 text-base',
+          'h-11 w-full rounded-xl border border-transparent bg-surface pl-10 pr-11 text-base placeholder:text-muted-foreground lg:rounded-lg lg:border-input-border lg:pl-8 lg:pointer-fine:h-8 lg:pointer-fine:pr-8 lg:pointer-fine:text-[13px] [&::-webkit-search-cancel-button]:appearance-none',
           FOCUS_RING,
         )}
       />
@@ -139,8 +130,7 @@ export function ProjectsToolbar({
             input.current!.focus()
           }}
           className={cn(
-            'absolute right-0 top-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground',
-            desk ? 'size-8 pointer-coarse:size-11' : 'size-11',
+            'absolute right-0 top-0 flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground lg:pointer-fine:size-8',
             FOCUS_RING,
           )}
         >
@@ -156,7 +146,6 @@ export function ProjectsToolbar({
         <SelectTrigger
           data-testid="projects-status-filter"
           aria-label={i18n._(STATUS_CHIP_MESSAGES[view])}
-          // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator,BooleanLiteral: colour only; the label names the view
           className={controlClass(false, view !== 'ACTIVE')}
         >
           <SelectValue>{i18n._(STATUS_CHIP_MESSAGES[view])}</SelectValue>
@@ -187,7 +176,6 @@ export function ProjectsToolbar({
       <SelectTrigger
         data-testid="projects-senior-filter"
         aria-label={ownerLabel}
-        // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: colour only; the label names the person
         className={controlClass(desk, ownerId !== 'ALL')}
       >
         <SelectValue>{ownerLabel}</SelectValue>

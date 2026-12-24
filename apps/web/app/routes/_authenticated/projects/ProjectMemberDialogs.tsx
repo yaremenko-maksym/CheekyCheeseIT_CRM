@@ -107,8 +107,12 @@ export function ProjectMemberDialogs({
           const added = addedMemberIds.has(person.id)
           return (
             <PendingButton
-              // Stryker disable next-line StringLiteral: 'default' is also what the button falls back to
-              variant={added ? 'outline' : 'default'}
+              variant={
+                added
+                  ? 'outline'
+                  : // Stryker disable next-line StringLiteral: it is also what the button falls back to
+                    'default'
+              }
               pending={adding === person.id}
               blocked={added || writer.blocked}
               onClick={() => void add(person.id)}

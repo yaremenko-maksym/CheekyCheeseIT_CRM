@@ -224,6 +224,8 @@ describe('ProjectMemberDialogs — add picker', () => {
     setup({ addMemberOpen: true, addedMemberIds: new Set(['c1']) })
     const added = screen.getByRole('button', { name: 'Додано' })
     expect(added).toHaveAttribute('aria-disabled', 'true')
+    expect(added).toHaveClass('border')
+    expect(screen.getByRole('button', { name: 'Додати' })).not.toHaveClass('border')
     expect(added.className).not.toContain('bg-primary')
     await userEvent.click(added)
     expect(api.post).not.toHaveBeenCalled()

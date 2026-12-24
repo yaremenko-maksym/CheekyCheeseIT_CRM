@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
 import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
 import { useAuth } from '@/context/auth'
@@ -12,6 +13,9 @@ import { useProjectWriter } from './use-project-writer'
 
 /** The list of projects as the page reads it, `useQuery` in `projects/index.tsx`. */
 const ACTIVE_LIST = ['projects', { archived: 'active' }]
+
+/** How far the clock of this device may run ahead of the server's. */
+const CLOCK_MARGIN_MS = 5 * 60_000
 
 /**
  * The create form of the projects list page and its one write. The form lives above its panel, so
@@ -33,11 +37,19 @@ export function useCreateProjectForm({
 
   const writer = useProjectWriter(NEW_PROJECT)
   /** What the last press sent: text typed after it is not part of that write. */
-  const sent = useRef('')
+  const sent = useRef<string | undefined>(undefined)
 
   const close = () => {
     setShowCreate(false)
     createForm.reset()
+  }
+
+  /** The project is there: the form closes, unless something was typed after the press. */
+  const created = () => {
+    if (sent.current === JSON.stringify(createForm.state.values)) return close()
+    toast.success(
+      t`Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту.`,
+    )
   }
 
   /** The API lists drafts to the ADMIN and to the MANAGER whose project it is, not to an HR. */
@@ -49,11 +61,11 @@ export function useCreateProjectForm({
       queryClient.getQueryData<ProjectDto[]>(ACTIVE_LIST)?.map((project) => project.id),
     )
     const result = await writer.send(
-      () => api.post<ProjectDto>('/projects', data).then((r) => r.data),
+      () => api.post<ProjectDto>('/projects', data),
       // A new project has no id to ask for: it is the one with these names that was not there before.
-      () =>
+      (sentAt) =>
         api.get<ProjectDto[]>('/projects').then((r) => {
-          const found = r.data.some(
+          const matches = r.data.filter(
             (project) =>
               !known.has(project.id) &&
               project.name === data.name &&
@@ -61,11 +73,14 @@ export function useCreateProjectForm({
               // An administrator who leads the project is hidden from the others.
               (project.seniorId === null || project.seniorId === data.seniorId),
           )
-          return found || seesDrafts ? found : null
+          // Without the list of before, an older project of the same name looks just like this one.
+          if (matches.some((project) => Date.parse(project.createdAt) > sentAt - CLOCK_MARGIN_MS))
+            return true
+          return seesDrafts && matches.length === 0 ? false : null
         }),
       t`Не вдалося створити проєкт. Дані залишилися у формі, спробуйте ще раз.`,
     )
-    if (result.kind === 'saved') close()
+    if (result.kind === 'saved') created()
   }
 
   const createForm = useForm({
@@ -142,7 +157,7 @@ export function useCreateProjectForm({
     dirty,
     close,
     onSettled: (result: 'saved' | 'unchanged') => {
-      if (result === 'saved' && sent.current === JSON.stringify(createForm.state.values)) close()
+      if (result === 'saved') created()
     },
   }
 }

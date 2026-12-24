@@ -13,7 +13,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   }
 })
 
-import { ProjectNotFound } from '../ProjectNotFound'
+import { ProjectLoadError, ProjectNotFound } from '../ProjectNotFound'
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -33,4 +33,15 @@ describe('ProjectNotFound (QA-LOW-2)', () => {
     expect(link.getAttribute('href')).toBe('/projects')
     expect(link.textContent).toBe('Повернутися до списку')
   })
+})
+
+it.each([true, false])('the retry of a project that did not load, on its way: %s', (busy) => {
+  render(
+    <I18nTestProvider>
+      <ProjectLoadError online busy={busy} onRetry={vi.fn()} />
+    </I18nTestProvider>,
+  )
+  const retry = screen.getByRole('button', { name: 'Повторити' })
+  expect(retry.getAttribute('aria-busy')).toBe(busy ? 'true' : null)
+  expect(retry).toHaveClass('h-11', 'motion-safe:aria-busy:[&>svg]:animate-spin')
 })

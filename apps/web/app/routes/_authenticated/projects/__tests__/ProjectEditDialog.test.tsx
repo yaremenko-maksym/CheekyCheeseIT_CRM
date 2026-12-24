@@ -642,6 +642,8 @@ describe('ProjectEditDialog — mutation lifecycle', () => {
     const saved = { ...project, techStack: 'Go' }
     await act(async () => answer({ data: saved }))
     expect(props.onClose).not.toHaveBeenCalled()
+    // Before the refetch brings the rest: the untouched fields show the answer, none goes empty.
+    expect(shownValues()).toMatchObject({ name: 'Alpha', teamSize: '9', techStack: 'Go' })
     rerender(tree({ ...props, project: saved }))
     expect(shownValues()).toMatchObject({
       teamSize: '9',
@@ -724,6 +726,8 @@ describe('ProjectEditDialog: new money is shown before it is sent', () => {
     setField('seniorSharePercentOverride', 35)
     await userEvent.click(screen.getByTestId('project-form-submit'))
     const card = await screen.findByTestId('project-money-confirm')
+    expect(card).toHaveTextContent('Зберегти нові умови?')
+    expect(screen.getByTestId('project-money-confirm-act')).toHaveTextContent(/^Зберегти$/)
     expect(card).toHaveTextContent('Acme')
     expect(screen.getByTestId('becomes-rate')).toHaveTextContent(/^Ставка40 EUR55 EUR$/)
     expect(screen.getByTestId('becomes-senior-share')).toHaveTextContent(/^Частка сеньйора30%35%$/)
@@ -788,6 +792,16 @@ describe('ProjectEditDialog: an answer that never came', () => {
     expect(api.get).toHaveBeenCalledWith('/projects/proj-1')
     expect(toast.success).toHaveBeenCalledWith('Зміни збережено')
     expect(props.onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a form opened again after the press stays: the check is not about its text', async () => {
+    const { props, rerender } = await lose()
+    rerender(tree({ ...props, open: false }))
+    rerender(tree(props))
+    vi.mocked(api.get).mockResolvedValue({ data: makeProject({ name: 'Beta' }) })
+    await userEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+    expect(toast.success).toHaveBeenCalledWith('Зміни збережено')
+    expect(props.onClose).not.toHaveBeenCalled()
   })
 
   it('it has not, and the server may still be busy: the block stays and says why', async () => {

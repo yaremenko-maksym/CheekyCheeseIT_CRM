@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, MouseEventHandler } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -8,15 +8,16 @@ import { cn } from '@/lib/utils'
  * ignores the press; `blocked` is the same without the spinner, when another write is not over.
  */
 export function PendingButton({
-  pending = false,
-  blocked = false,
+  pending,
+  blocked,
   className,
   onClick,
   children,
   ...props
-}: Omit<ComponentProps<typeof Button>, 'asChild' | 'disabled'> & {
+}: Omit<ComponentProps<typeof Button>, 'asChild' | 'disabled' | 'onClick'> & {
   pending?: boolean
   blocked?: boolean
+  onClick: MouseEventHandler<HTMLButtonElement>
 }) {
   const stopped = pending || blocked
   return (
@@ -31,7 +32,7 @@ export function PendingButton({
       aria-busy={pending || undefined}
       aria-disabled={stopped || undefined}
       onClick={(event) => {
-        if (!stopped) onClick?.(event)
+        if (!stopped) onClick(event)
       }}
     >
       {pending ? <Loader2 aria-hidden className="absolute left-2 h-4 w-4 animate-spin" /> : null}

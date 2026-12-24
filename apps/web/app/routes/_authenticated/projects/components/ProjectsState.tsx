@@ -5,11 +5,10 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import type { ProjectStatusFilter } from '../constants'
 
-// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-export const STATE_BUTTON = 'mt-3.5 h-11 px-5 text-base font-semibold lg:pointer-fine:text-sm'
+export const STATE_BUTTON =
+  'mt-3.5 h-11 px-5 text-base font-semibold motion-safe:aria-busy:[&>svg]:animate-spin lg:pointer-fine:text-sm'
 const NOTICE_ACTION =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'min-h-11 shrink-0 rounded-sm px-2 font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-6'
@@ -39,8 +38,7 @@ export function StateBlock({
       <span className="flex size-13 items-center justify-center rounded-2xl border border-border bg-surface">
         <Icon
           aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression: colour and size only
-          className={cn('size-6', failed ? 'text-destructive' : 'text-muted-foreground')}
+          className={failed ? 'size-6 text-destructive' : 'size-6 text-muted-foreground'}
         />
       </span>
       <p className="mt-4 text-[17px] font-semibold leading-6">{title}</p>
@@ -89,11 +87,7 @@ export function ProjectsLoadFailure({
         aria-busy={busy || undefined}
         onClick={onRetry}
       >
-        <RefreshCw
-          aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
-          className={cn('mr-2 size-4 motion-reduce:animate-none', busy && 'animate-spin')}
-        />
+        <RefreshCw aria-hidden className="mr-2 size-4" />
         <Trans>Повторити</Trans>
       </Button>
     </StateBlock>

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { ProjectConfirm } from '../components/ProjectConfirm'
+import { ProjectConfirm, WasBecomes } from '../components/ProjectConfirm'
 
 let width = 1440
 const listeners = new Set<() => void>()
@@ -65,3 +65,57 @@ it.each([[[375, 1440]], [[375, 768]], [[768, 375]], [[1200, 1440]]])(
     expect(onAct).toHaveBeenCalledTimes(1)
   },
 )
+
+const ask = (over: Partial<React.ComponentProps<typeof ProjectConfirm>> = {}) =>
+  render(
+    <ProjectConfirm
+      open
+      title="Питання"
+      description="Опис"
+      act="Так"
+      testId="question"
+      onBack={vi.fn()}
+      onAct={vi.fn()}
+      {...over}
+    />,
+    { wrapper: I18nTestProvider },
+  )
+
+it('the way back is held only while the answer is on its way', () => {
+  const { unmount } = ask()
+  expect(screen.getByRole('button', { name: 'Скасувати' })).not.toHaveAttribute('aria-disabled')
+  unmount()
+  ask({ pending: true })
+  expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveAttribute('aria-disabled', 'true')
+})
+
+it('a question that is gone leaves no frame behind', () => {
+  const stop = vi.spyOn(window, 'cancelAnimationFrame')
+  const { unmount } = ask()
+  stop.mockClear()
+  unmount()
+  expect(stop).toHaveBeenCalled()
+})
+
+it('a field to focus that is not there does no harm', () => {
+  const thrown = vi.fn()
+  window.addEventListener('error', thrown)
+  ask({ focus: { current: null } })
+  window.removeEventListener('error', thrown)
+  expect(screen.getByTestId('question')).toBeInTheDocument()
+  expect(thrown).not.toHaveBeenCalled()
+})
+
+it('the numbers stand under what was and what will be', () => {
+  render(<WasBecomes rows={[{ key: 'rate', label: 'Ставка', was: '1', becomes: '2' }]} />, {
+    wrapper: I18nTestProvider,
+  })
+  expect(screen.getByRole('columnheader', { name: 'Було' })).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'Стане' })).toBeInTheDocument()
+})
+
+it.each([true, false])('only a loss has a red button: %s', (destructive) => {
+  ask({ destructive })
+  const act = screen.getByRole('button', { name: 'Так' })
+  expect(act.classList.contains('bg-red-700')).toBe(destructive)
+})

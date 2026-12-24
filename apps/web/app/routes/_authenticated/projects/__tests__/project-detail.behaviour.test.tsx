@@ -203,6 +203,9 @@ describe('/projects/$projectId: another width class', () => {
       expect(screen.getByDisplayValue('half a word'), String(to)).toBe(field)
       // The team stands beside the overview only where there is room for both.
       expect(has('effective-team-card'), String(to)).toBe(to >= 1440)
+      expect(screen.getByTestId('project-overview-columns').className, String(to)).toBe(
+        to >= 1440 ? 'grid grid-cols-2 items-start gap-3' : 'grid grid-cols-1 gap-3',
+      )
     }
     expect(requests()).toEqual(sent)
   })

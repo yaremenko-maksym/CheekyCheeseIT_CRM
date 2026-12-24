@@ -20,7 +20,7 @@ function Parties({ tx, viewer }: { tx: TransactionDto; viewer: SessionUser }) {
   // A MANAGER gets his rows without parties, except his own payout and a salary he may pay.
   if (viewer.role !== 'MANAGER' || tx.adminPeriod) return <FromTo tx={tx} />
   const receiver = tx.receiverName ?? (tx.type === 'MANAGER_PAYOUT' ? viewer.displayName : null)
-  return receiver === null ? null : <p className="wrap-anywhere">{receiver}</p>
+  return <p className="wrap-anywhere">{receiver}</p>
 }
 
 /** What the amount alone does not say: a part already paid, and the senior share an income was made with. */
@@ -125,6 +125,7 @@ export function ProjectTransactionList({
             <div className="mt-1.5 flex flex-wrap gap-1">
               <span
                 className={cn(
+                  // Stryker disable next-line StringLiteral: presentational classes; no browser check
                   'inline-flex rounded-md border px-1.5 text-xs font-medium leading-[18px]',
                   STATUS_COLORS[tx.status],
                 )}

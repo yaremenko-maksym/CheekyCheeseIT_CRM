@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   checkWrite,
   clearWrites,
+  NEW_PROJECT,
   editLanded,
   releaseWrite,
   sendWrite,
@@ -170,6 +171,14 @@ it('useProjectWrite follows the write', async () => {
   expect(result.current).toBeUndefined()
 })
 
+it('there is nothing to check where nothing was sent', async () => {
+  expect(await checkWrite(KEY)).toBe('running')
+})
+
+it('the create form has a place of its own beside the projects', () => {
+  expect(writeKey('viewer-1', NEW_PROJECT)).toBe('viewer-1 new')
+})
+
 describe('editLanded', () => {
   const proposal = (percent: number | null) => ({
     percent,
@@ -183,6 +192,11 @@ describe('editLanded', () => {
     expect(editLanded({ name: 'New', rate: 3000 }, project)).toBe(true)
     expect(editLanded({ name: 'New', rate: 2000 }, project)).toBe(false)
     expect(editLanded({ name: 'New', rate: undefined }, project)).toBe(true)
+  })
+
+  it('a plain field knows no usual value', () => {
+    const project = detail({ rate: null, seniorSharePercentDefault: 26, pendingSeniorShare: null })
+    expect(editLanded({ rate: 26 }, project)).toBe(false)
   })
 
   it('an emptied field is an absent one', () => {
@@ -206,6 +220,12 @@ describe('editLanded', () => {
     ['the project share taken away', null, { seniorSharePercentOverride: null }, true],
     ['a proposal to take it away', null, { pendingSeniorShare: proposal(null) }, true],
     ['the project share still there', null, { seniorSharePercentOverride: 30 }, false],
+    [
+      'the usual share, while another one is in force',
+      26,
+      { seniorSharePercentOverride: 30 },
+      false,
+    ],
   ] as const)('a senior share: %s', (_, wanted, project, landed) => {
     expect(
       editLanded(

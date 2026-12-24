@@ -176,12 +176,7 @@ function ProjectsScreen() {
   if (denied) return null
 
   const title = (
-    <h1
-      className={
-        // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: happy-dom computes no layout; the E2E measures it
-        device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only'
-      }
-    >
+    <h1 className={device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only'}>
       <Trans>Проєкти</Trans>
     </h1>
   )
@@ -336,10 +331,7 @@ function ProjectsScreen() {
             : t`${viewLabel(view)}. Показано проєктів: ${found}.`}
       </p>
       {desk ? (
-        <div
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
-          className={cn(DESK_PAGE, showCreate && DOCK_ROOM)}
-        >
+        <div data-testid="projects-desk" className={cn(DESK_PAGE, showCreate && DOCK_ROOM)}>
           {title}
           {notice}
           {hasStrip ? (

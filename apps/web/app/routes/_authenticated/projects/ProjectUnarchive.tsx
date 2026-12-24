@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -14,6 +13,8 @@ const ENTITY_LABEL_MESSAGES: Record<UnarchiveCascadeEntity['type'], MessageDescr
   user: msg`Користувач (сеньйор)`,
   team: msg`Команда`,
 }
+
+const ENTITY_ICON = { user: User, team: Users }
 
 function useUnarchive(projectId: string) {
   const { t } = useLingui()
@@ -76,12 +77,10 @@ export function ProjectCascadeUnarchiveModal({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
-  const queryClient = useQueryClient()
   const { writer, unarchive } = useUnarchive(projectId)
   const confirm = async () => {
     const result = await unarchive('?cascade=true')
     if (result.kind === 'saved') {
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
       writer.saved(t`Відновлено: проєкт, сеньйор, команда`)
     }
     if (result.kind === 'saved' || result.kind === 'unknown') onClose()
@@ -106,10 +105,10 @@ export function ProjectCascadeUnarchiveModal({
     >
       <ul className="divide-y divide-border rounded-xl border border-border px-3">
         {entities.map((entity) => {
-          const Icon = entity.type === 'user' ? User : Users
+          const Icon = ENTITY_ICON[entity.type]
           return (
             <li
-              key={`${entity.type}:${entity.id}`}
+              key={entity.id}
               className="flex items-center gap-3 py-2"
               data-testid={`cascade-entity-${entity.type}`}
             >

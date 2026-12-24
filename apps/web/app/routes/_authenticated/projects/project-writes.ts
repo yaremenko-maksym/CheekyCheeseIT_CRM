@@ -17,8 +17,11 @@ export interface ProjectWrite {
    * Asks the server whether it already carries this write; rejects without an answer. Null when it
    * was not found and this account would not see it.
    */
-  landed: () => Promise<boolean | null>
+  landed: (sentAt: number) => Promise<Landed>
 }
+
+/** `gone`: the server no longer has what the write was about, and nothing says why. */
+type Landed = boolean | null | 'gone'
 
 export type WriteResult<T> =
   | { kind: 'saved'; data: T }
@@ -31,8 +34,11 @@ export type WriteResult<T> =
   /** Another write of this project is not over: nothing was sent. */
   | { kind: 'blocked' }
 
-/** `unseen`: the server is done with it, but only another account can see whether it is there. */
-export type CheckResult = 'saved' | 'unchanged' | 'unseen' | 'running' | 'failed'
+/**
+ * `gone`: what the write was about is not there any more, and nothing says whose hand took it away.
+ * `unseen`: the server is done with it, but only another account can see whether it is there.
+ */
+export type CheckResult = 'saved' | 'unchanged' | 'gone' | 'unseen' | 'running' | 'failed'
 
 /** The proxy gives up after 10 s to connect and 60 s to read; then a margin. */
 export const SERVER_LIMIT_MS = 75_000
@@ -88,20 +94,20 @@ export async function checkWrite(key: string): Promise<CheckResult> {
   put(key, { ...write, state: 'checking' })
   // Asked before the read: an answer that was on its way when the limit passed proves nothing.
   const over = Date.now() - write.sentAt >= SERVER_LIMIT_MS
-  let landed: boolean | null
+  let landed: Landed
   try {
-    landed = await write.landed()
+    landed = await write.landed(write.sentAt)
   } catch {
     put(key, { ...write, state: 'unknown' })
     return 'failed'
   }
-  if (landed) {
+  if (landed === true) {
     put(key, null)
     return 'saved'
   }
-  if (over && landed === false) {
+  if (over && landed !== null) {
     put(key, null)
-    return 'unchanged'
+    return landed === 'gone' ? 'gone' : 'unchanged'
   }
   put(key, { ...write, state: 'unknown' })
   return over ? 'unseen' : 'running'

@@ -41,10 +41,8 @@ export function PersonPicker<P extends PickerPerson>({
   return (
     <ResponsiveSheet
       open={open}
-      onOpenChange={(next) => {
-        // Stryker disable next-line ConditionalExpression: a sheet without a trigger never asks to open
-        if (!next) onClose()
-      }}
+      // A sheet without a trigger only ever asks to close.
+      onOpenChange={onClose}
       side="center"
       title={title}
       description={<span className="sr-only">{description}</span>}

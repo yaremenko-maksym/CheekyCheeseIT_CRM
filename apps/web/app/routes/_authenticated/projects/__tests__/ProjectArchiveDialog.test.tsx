@@ -114,6 +114,15 @@ describe('ProjectArchiveDialog', () => {
     expect(screen.getByTestId('archive-confirm-submit')).not.toHaveAttribute('aria-disabled')
   })
 
+  it('a count that did not load without a reason says what is not known', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('Network Error'))
+    setup()
+    await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    expect(screen.getByTestId('archive-impact')).toHaveTextContent(
+      'Не вдалося порахувати, скількох джуніорів буде відв’язано.',
+    )
+  })
+
   it('a refused reload takes the confirm away, although an old count is still in the cache', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(['project', 'archive-impact', 'p-1'], {

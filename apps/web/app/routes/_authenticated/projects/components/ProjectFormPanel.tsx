@@ -26,7 +26,8 @@ const FIELDS =
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 export const DOCK_ROOM = 'min-[90rem]:pr-[max(24px,calc(504px-max(0px,(100vw-1400px)/2)))]'
 // Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
-const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'
+const APPLE_KEYS = '⌘↵'
+const SUBMIT_KEYS = IS_APPLE ? APPLE_KEYS : 'Ctrl ↵'
 
 /**
  * The container of the project form: a sheet on a phone, a side panel from 640 and, when `docked`, a

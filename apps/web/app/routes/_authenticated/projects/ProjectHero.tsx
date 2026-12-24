@@ -3,6 +3,7 @@ import { Archive, Ellipsis, Pencil } from 'lucide-react'
 import type { ProjectDetailDto, Role } from '@crm/shared'
 import { formatNumber } from '@crm/shared'
 import { type ExchangeRates, fmtUsd } from '@/routes/_authenticated/finance/constants'
+import { PROJECT_HEADING_ID } from './constants'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { useLocale } from '@/lib/i18n'
@@ -139,7 +140,13 @@ export function ProjectHero({
         avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h1 className="text-[22px] font-bold leading-7 wrap-anywhere">{project.companyName}</h1>
+        <h1
+          id={PROJECT_HEADING_ID}
+          tabIndex={-1}
+          className="text-[22px] font-bold leading-7 outline-none wrap-anywhere"
+        >
+          {project.companyName}
+        </h1>
         <p className="text-[17px] font-medium leading-6 wrap-anywhere">{project.name}</p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <ProjectStatusBadge project={project} />

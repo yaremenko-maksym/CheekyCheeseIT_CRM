@@ -84,7 +84,7 @@ export function ProjectTransactions({
         {failed ? null : !list.data ? (
           <div role="status" aria-label={t`Завантаження транзакцій`}>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="border-t border-border/60 py-3">
+              <div key={i} data-testid="tx-skeleton" className="border-t border-border/60 py-3">
                 <Skeleton className="h-8 w-full" />
               </div>
             ))}

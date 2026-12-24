@@ -1901,6 +1901,10 @@ msgstr "Fix"
 msgid "Збіг за стеком"
 msgstr "Stack match"
 
+#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
+msgid "Звідси не видно, чи створено цей проєкт. Проєкти, що очікують рішення, бачать не всі. Запитайте адміністратора й лише тоді дозвольте новий запис."
+msgstr "We can’t tell from here whether this project was created. Not everyone sees projects awaiting a decision. Ask an administrator, and only then allow a new save."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки"
 msgstr "Reset failures"
@@ -6031,6 +6035,10 @@ msgstr "File is larger than {MAX_MB} MB — choose another one"
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
 msgid "Зарезервовано <0>{reservedText}</0>"
 msgstr "Reserved <0>{reservedText}</0>"
+
+#: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
+msgid "Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту."
+msgstr "The project was created without what you typed after pressing the button. Enter it on the project page."
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsHeader.tsx
@@ -10234,7 +10242,7 @@ msgstr "Senior updated"
 msgid "Заповнює адміністратор на сторінці «Реквізити компанії»."
 msgstr "An administrator fills this in on the “Company details” page."
 
-#. placeholder {0}: formatDate(m.leftAt!, locale, 'short')
+#. placeholder {0}: formatDate(m.leftAt!, locale)
 #: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "дата виходу: {0}"
 msgstr "left on: {0}"
@@ -12482,10 +12490,6 @@ msgstr "The new Terms of Service version has been published. Users will see a no
 msgid "Остання перевірка"
 msgstr "Last verified"
 
-#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
-msgid "Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис."
-msgstr "You cannot see draft projects, so this cannot be checked from here. Ask an administrator whether the project is there, and only then allow a new save."
-
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду»."
 msgstr "No drop teams without an active senior. Create a drop or choose “Create your own team”."
@@ -12620,6 +12624,10 @@ msgstr "Default value (optional)"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Технології, місце роботи {position}"
 msgstr "Technologies, job {position}"
+
+#: apps/web/app/routes/_authenticated/projects/use-project-writer.ts
+msgid "Цієї пропозиції вже немає. Подивіться, яка частка діє зараз."
+msgstr "This proposal is no longer open. Check which share applies now."
 
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"

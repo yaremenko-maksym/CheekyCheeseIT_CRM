@@ -49,7 +49,7 @@ export function ProjectShareInfo({
   const usual = project.seniorSharePercentDefault ?? 40
   const { percent: inForce, source } = seniorShareInForce(project)
   const pending = project.pendingSeniorShare ?? null
-  const proposed = pending ? (pending.percent ?? pending.effectivePercentAfterApproval) : null
+  const proposed = pending ? (pending.percent ?? pending.effectivePercentAfterApproval) : 0
   return (
     <div data-testid={testId} className="flex min-w-0 flex-col items-start gap-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -64,7 +64,7 @@ export function ProjectShareInfo({
           <Origin>{t`за замовчуванням`}</Origin>
         )}
       </div>
-      {pending && proposed !== null ? (
+      {pending ? (
         <>
           <ProjectPill tone="warn" testId="project-senior-share-pending-badge">
             {t`Запропоновано ${proposed}%`}

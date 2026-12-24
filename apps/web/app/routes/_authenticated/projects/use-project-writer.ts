@@ -32,6 +32,7 @@ export function useProjectWriter(projectId: string) {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['projects'] })
     void queryClient.invalidateQueries({ queryKey: ['users'] })
+    void queryClient.invalidateQueries({ queryKey: ['teams'] })
     void queryClient.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
 
@@ -73,6 +74,9 @@ export function useProjectWriter(projectId: string) {
     } else if (result === 'unchanged') {
       refresh()
       toast.error(t`Зміни не збереглися. Можна спробувати ще раз.`, ...about())
+    } else if (result === 'gone') {
+      refresh()
+      toast.info(t`Цієї пропозиції вже немає. Подивіться, яка частка діє зараз.`, ...about())
     }
     return result
   }

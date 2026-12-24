@@ -39,6 +39,7 @@ describe('sortProjects', () => {
   it('keeps the given order between equals and leaves the source alone', () => {
     const same = [project('B', { rate: 5 }), project('A', { rate: 5 })]
     expect(ids(sortProjects(same, 'rate:desc'))).toEqual(['B', 'A'])
+    expect(ids(sortProjects(same, 'rate:asc'))).toEqual(['B', 'A'])
     sortProjects(list, 'companyName:asc')
     expect(ids(list)).toEqual(['Beta', 'Gamma', 'Alpha'])
   })

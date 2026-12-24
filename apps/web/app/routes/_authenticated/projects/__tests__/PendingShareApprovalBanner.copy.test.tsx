@@ -21,10 +21,12 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { checkWrite, clearWrites, writeKey } from '../project-writes'
+import { checkWrite, clearWrites, SERVER_LIMIT_MS, writeKey } from '../project-writes'
+import { useProjectWriter } from '../use-project-writer'
+import { UnansweredWrite } from '../components/UnansweredWrite'
 import { PendingShareApprovalBanner } from '../ProjectApprovalBanners'
 
 vi.mock('@/lib/axios', () => ({
@@ -33,7 +35,7 @@ vi.mock('@/lib/axios', () => ({
 
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 import { api } from '@/lib/axios'
@@ -354,6 +356,8 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // COPY-L-9: a NAMED fallback. Two buttons on this banner can fail, and
     // the house text does not say which one did.
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося відхилити'))
+    // The question stays with its reason: the person may try again.
+    expect(screen.getByTestId('pending-share-reject-reason')).toHaveValue('ні')
   })
 })
 
@@ -364,7 +368,9 @@ describe('PendingShareApprovalBanner, a decision without an answer', () => {
     vi.mocked(toast.success).mockReset()
   })
   const check = (pendingSeniorShare: unknown) => {
-    vi.mocked(api.get).mockResolvedValue({ data: { pendingSeniorShare } })
+    vi.mocked(api.get).mockResolvedValue({
+      data: { pendingSeniorShare, seniorSharePercentOverride: 55 },
+    })
     return checkWrite(writeKey('viewer-1', PROJECT_ID))
   }
 
@@ -396,7 +402,9 @@ describe('PendingShareApprovalBanner, a decision without an answer', () => {
     await user.click(screen.getByTestId('pending-share-reject-confirm'))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(toast.success).not.toHaveBeenCalled()
-    expect(await check(null)).toBe('saved')
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SERVER_LIMIT_MS)
+    expect(await check(null)).toBe('gone')
+    vi.mocked(Date.now).mockRestore()
     await user.click(screen.getByTestId('pending-share-reject-button'))
     expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('ні')
   })
@@ -405,5 +413,103 @@ describe('PendingShareApprovalBanner, a decision without an answer', () => {
     renderBanner()
     await userEvent.setup().click(screen.getByTestId('pending-share-reject-button'))
     await waitFor(() => expect(screen.getByTestId('pending-share-reject-reason')).toHaveFocus())
+  })
+})
+
+describe('PendingShareApprovalBanner, an answer that never came', () => {
+  type Now = Partial<Pick<ProjectDetailDto, 'pendingSeniorShare' | 'seniorSharePercentOverride'>>
+  const NEUTRAL = 'Цієї пропозиції вже немає. Подивіться, яка частка діє зараз.'
+  const SAVED = 'Зміни збережено'
+  const LOST = 'Зміни не збереглися. Можна спробувати ще раз.'
+
+  function Notice() {
+    return <UnansweredWrite writer={useProjectWriter(PROJECT_ID)} />
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (const call of [api.post, api.get, toast.success, toast.error, toast.info])
+      vi.mocked(call).mockReset()
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  /** Decides without an answer, then asks after the server gave up; what the toasts said. */
+  async function decideThenCheck(
+    what: 'approve' | 'reject',
+    now: Now,
+    {
+      pending = PENDING,
+      wait = SERVER_LIMIT_MS,
+    }: { pending?: Parameters<typeof renderBanner>[0]; wait?: number } = {},
+  ) {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Notice />
+        <PendingShareApprovalBanner projectId={PROJECT_ID} currentPercent={26} pending={pending} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    if (what === 'approve')
+      await userEvent.click(screen.getByTestId('pending-share-approve-button'))
+    else {
+      await userEvent.click(screen.getByTestId('pending-share-reject-button'))
+      await userEvent.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
+      await userEvent.click(screen.getByTestId('pending-share-reject-confirm'))
+    }
+    const ask = await screen.findByRole('button', { name: 'Перевірити' })
+    vi.setSystemTime(Date.now() + wait)
+    vi.mocked(api.get).mockResolvedValue({
+      data: { pendingSeniorShare: null, seniorSharePercentOverride: null, ...now },
+    })
+    await userEvent.click(ask)
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/projects/${PROJECT_ID}`))
+    return [toast.success, toast.error, toast.info].flatMap((call) =>
+      vi.mocked(call).mock.calls.map(([text]) => text),
+    )
+  }
+  const held = () => screen.queryByTestId('project-write-unanswered') !== null
+  const other = { ...PENDING, percent: 20, effectivePercentAfterApproval: 20 }
+
+  it.each<[string, Now, string]>([
+    ['approved: the share is the approved one', { seniorSharePercentOverride: 55 }, SAVED],
+    ['withdrawn: the share did not change', { seniorSharePercentOverride: 30 }, NEUTRAL],
+    [
+      'approved, and another one waits already',
+      { seniorSharePercentOverride: 55, pendingSeniorShare: other },
+      SAVED,
+    ],
+    ['replaced by another one', { pendingSeniorShare: other }, NEUTRAL],
+    ['still open', { pendingSeniorShare: PENDING }, LOST],
+  ])('an approval, %s', async (_, now, text) => {
+    expect(await decideThenCheck('approve', now)).toEqual([text])
+    expect(held()).toBe(false)
+  })
+
+  it.each<[string, Now, string]>([
+    ['gone', { seniorSharePercentOverride: null }, SAVED],
+    ['still there', { seniorSharePercentOverride: 30 }, NEUTRAL],
+  ])('an approval to drop the project share: the share is %s', async (_, now, text) => {
+    const pending = { ...PENDING, percent: null }
+    expect(await decideThenCheck('approve', now, { pending })).toEqual([text])
+  })
+
+  it.each<[string, Now, string]>([
+    ['the proposal is gone, by whose hand is not known', {}, NEUTRAL],
+    ['another one waits', { pendingSeniorShare: other }, NEUTRAL],
+    ['still open', { pendingSeniorShare: PENDING }, LOST],
+  ])('a refusal, %s', async (_, now, text) => {
+    expect(await decideThenCheck('reject', now)).toEqual([text])
+    expect(held()).toBe(false)
+  })
+
+  it('a late request could still meet the next proposal, so the hold stays until the server gave up', async () => {
+    const now = { pendingSeniorShare: other }
+    expect(await decideThenCheck('approve', now, { wait: SERVER_LIMIT_MS - 60_000 })).toEqual([])
+    expect(held()).toBe(true)
+    expect(screen.getByTestId('pending-share-approve-button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 })

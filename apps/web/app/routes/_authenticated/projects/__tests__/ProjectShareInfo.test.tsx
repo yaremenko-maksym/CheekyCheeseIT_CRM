@@ -67,6 +67,16 @@ describe('ProjectShareInfo', () => {
     )
   })
 
+  it('the usual share beside it is the one of this senior', () => {
+    renderShare({
+      seniorSharePercentOverride: 25,
+      seniorSharePercentDefault: 26,
+      effectiveSeniorSharePercent: 25,
+      effectiveSeniorShareSource: 'PROJECT',
+    })
+    expect(screen.getByTestId('project-senior-share-override-badge')).toHaveTextContent('26%')
+  })
+
   it('claims no source when the team shares failed to load, override or not', () => {
     const share = renderShare({
       seniorSharePercentOverride: 30,

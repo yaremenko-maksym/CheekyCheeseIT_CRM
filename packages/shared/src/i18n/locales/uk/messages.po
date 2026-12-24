@@ -1901,6 +1901,10 @@ msgstr "Виправити"
 msgid "Збіг за стеком"
 msgstr "Збіг за стеком"
 
+#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
+msgid "Звідси не видно, чи створено цей проєкт. Проєкти, що очікують рішення, бачать не всі. Запитайте адміністратора й лише тоді дозвольте новий запис."
+msgstr "Звідси не видно, чи створено цей проєкт. Проєкти, що очікують рішення, бачать не всі. Запитайте адміністратора й лише тоді дозвольте новий запис."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки"
 msgstr "Скинути помилки"
@@ -6031,6 +6035,10 @@ msgstr "Файл більший за {MAX_MB} МБ — виберіть інши
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
 msgid "Зарезервовано <0>{reservedText}</0>"
 msgstr "Зарезервовано <0>{reservedText}</0>"
+
+#: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
+msgid "Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту."
+msgstr "Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту."
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsHeader.tsx
@@ -10234,7 +10242,7 @@ msgstr "Сеньйора оновлено"
 msgid "Заповнює адміністратор на сторінці «Реквізити компанії»."
 msgstr "Заповнює адміністратор на сторінці «Реквізити компанії»."
 
-#. placeholder {0}: formatDate(m.leftAt!, locale, 'short')
+#. placeholder {0}: formatDate(m.leftAt!, locale)
 #: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "дата виходу: {0}"
 msgstr "дата виходу: {0}"
@@ -12482,10 +12490,6 @@ msgstr "Нову версію умов використання опубліко
 msgid "Остання перевірка"
 msgstr "Остання перевірка"
 
-#: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
-msgid "Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис."
-msgstr "Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис."
-
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду»."
 msgstr "Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду»."
@@ -12620,6 +12624,10 @@ msgstr "Значення за замовчуванням (необов’язк�
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Технології, місце роботи {position}"
 msgstr "Технології, місце роботи {position}"
+
+#: apps/web/app/routes/_authenticated/projects/use-project-writer.ts
+msgid "Цієї пропозиції вже немає. Подивіться, яка частка діє зараз."
+msgstr "Цієї пропозиції вже немає. Подивіться, яка частка діє зараз."
 
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"

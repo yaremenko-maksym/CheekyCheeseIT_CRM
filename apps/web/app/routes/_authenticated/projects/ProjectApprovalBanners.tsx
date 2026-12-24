@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
 import { api } from '@/lib/axios'
@@ -9,6 +9,7 @@ import {
 } from '@/components/projects/project-approval-caption'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { PROJECT_HEADING_ID } from './constants'
 import { PendingButton } from './components/PendingButton'
 import { ProjectConfirm } from './components/ProjectConfirm'
 import { readProject, useProjectWriter } from './use-project-writer'
@@ -47,8 +48,29 @@ export function PendingShareApprovalBanner({
   const [reason, setReason] = useState('')
   const [sending, setSending] = useState<'approve' | 'reject' | null>(null)
 
-  /** The proposal is gone once somebody has decided on it. */
-  const decided = () => readProject(projectId).then((project) => !project.pendingSeniorShare)
+  /**
+   * What became of a decision without an answer. A closed proposal alone proves nothing: it may have
+   * been withdrawn or replaced. The approved percent in force proves an approval; a refusal leaves
+   * no trace that this page can read.
+   */
+  const decided = (what: 'approve' | 'reject') => () =>
+    readProject(projectId).then((project) => {
+      const open = project.pendingSeniorShare
+      if (open && open.percent === pending.percent) return false
+      return what === 'approve' && project.seniorSharePercentOverride === pending.percent
+        ? true
+        : 'gone'
+    })
+
+  /** The answered proposal leaves the page: the focus goes to its heading, not to nowhere. */
+  const card = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const section = card.current!
+    return () => {
+      if (section.contains(document.activeElement))
+        document.getElementById(PROJECT_HEADING_ID)?.focus()
+    }
+  }, [])
 
   const approve = async () => {
     setSending('approve')
@@ -57,7 +79,7 @@ export function PendingShareApprovalBanner({
         api
           .post<ProjectDetailDto>(`/projects/${projectId}/senior-share/approve`)
           .then((r) => r.data),
-      decided,
+      decided('approve'),
       (error) => seniorShareErrorMessage(error, t`Не вдалося підтвердити`),
     )
     setSending(null)
@@ -75,7 +97,7 @@ export function PendingShareApprovalBanner({
     setSending('reject')
     const result = await writer.send(
       () => api.post(`/projects/${projectId}/senior-share/reject`, { reason }),
-      decided,
+      decided('reject'),
       (error) => seniorShareErrorMessage(error, t`Не вдалося відхилити`),
     )
     setSending(null)
@@ -90,6 +112,7 @@ export function PendingShareApprovalBanner({
 
   return (
     <section
+      ref={card}
       aria-labelledby={titleId}
       className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3"
       data-testid="pending-share-approval-banner"

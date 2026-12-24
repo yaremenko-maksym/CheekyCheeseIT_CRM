@@ -75,6 +75,15 @@ describe('moneyChanges', () => {
     ])
   })
 
+  it('a removed project share names the usual one of this senior', () => {
+    const [line] = lines(
+      { seniorSharePercentOverride: null },
+      { seniorSharePercentOverride: 30, seniorSharePercentDefault: 26 },
+    )
+    expect(line).toContain('26%')
+    expect(line).not.toContain('40%')
+  })
+
   it('a present share the server could not work out is not made up', () => {
     const unknown = { effectiveSeniorSharePercent: null, effectiveSeniorShareSource: null }
     expect(lines({ seniorSharePercentOverride: 35 }, unknown)).toEqual([

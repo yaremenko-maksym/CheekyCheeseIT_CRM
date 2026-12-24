@@ -2,6 +2,9 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ProjectPaymentType, Role } from '@crm/shared'
 
+/** The heading of the project page: the focus lands on it when what held it leaves the page. */
+export const PROJECT_HEADING_ID = 'project-heading'
+
 /**
  * task-drop-share-override-and-receiver (Surface C). Single label source for
  * the "Тип оплаты" Select in both the create and edit project forms AND the

@@ -43,6 +43,8 @@ vi.mock('@/components/projects/ProjectApprovalActions', () => ({
   ),
 }))
 
+import { InfoRow } from '../components/Section'
+import { SectionNav } from '../components/SectionNav'
 import { ProjectsDeskTable } from '../components/ProjectsDeskTable'
 import { hasApprovalNote } from '../components/ProjectMarks'
 import { ProjectsNotice, StateBlock } from '../components/ProjectsState'
@@ -296,6 +298,13 @@ describe('what stands above or in place of the rows', () => {
   it.each([
     [true, 'list', 'Не вдалося оновити список. Показано проєкти, завантажені раніше.'],
     [true, 'project', 'Не вдалося оновити проєкт. Показано дані, завантажені раніше.'],
+    [true, 'mine', 'Не вдалося оновити проєкт. Показано дані, завантажені раніше.'],
+    [true, 'decisions', 'Не вдалося оновити список. Показано рішення, завантажені раніше.'],
+    [
+      false,
+      'decisions',
+      'Немає з’єднання. Показано останній список. Рішення зараз не збережуться.',
+    ],
     [false, undefined, 'Показано останні завантажені проєкти.'],
     [false, 'list', 'Показано останні завантажені проєкти.'],
     [false, 'project', 'Показано останні завантажені дані.'],
@@ -323,8 +332,84 @@ describe('what stands above or in place of the rows', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося оновити список')
   })
 
+  it.each([
+    [true, 'text-destructive'],
+    [false, 'text-muted-foreground'],
+  ])('the sign of a failure is red, failed %s', (failed, colour) => {
+    const Sign = (({ className }: { className?: string }) => (
+      <i data-testid="sign" className={className} />
+    )) as unknown as typeof Inbox
+    render(<StateBlock icon={Sign} title="Empty" testId="block" failed={failed} />)
+    expect(screen.getByTestId('sign')).toHaveClass(`size-6 ${colour}`, { exact: true })
+  })
+
   it('an empty place is no alarm', () => {
     render(<StateBlock icon={Inbox} title="Empty" testId="block" />)
     expect(screen.getByTestId('block')).not.toHaveAttribute('role')
   })
+})
+
+describe('the pills of a row', () => {
+  it.each([
+    ['DRAFT', 'pending', 'text-amber-300'],
+    ['REJECTED', 'rejected', 'text-red-300'],
+  ] as const)('%s has its own colour', (status, name, colour) => {
+    show('desk', project('Alpha', { status }))
+    expect(screen.getByTestId(`project-row-Alpha-status-${name}`)).toHaveClass(colour)
+  })
+
+  it('a plain fact has the plain one', () => {
+    show('desk', project('Alpha', { archivedAt: '2026-02-01T00:00:00.000Z' }))
+    expect(screen.getByTestId('project-row-Alpha-status-archived')).toHaveClass('text-foreground')
+    show('touch', project('Beta', { seniorId: 'senior' }), { id: 'senior', role: 'SENIOR' })
+    expect(screen.getByTestId('project-row-Beta-senior-share')).toHaveClass('text-foreground')
+  })
+
+  it('the phone names the one in charge of each project', () => {
+    show('touch', project('Alpha'))
+    expect(screen.getByTestId('project-row-Alpha-senior')).toHaveTextContent('Anna Kit')
+  })
+})
+
+it('sections of equal width share the strip, others keep their own', () => {
+  const nav = (fill: boolean) => (
+    <SectionNav
+      label={fill ? 'equal' : 'own'}
+      testId={fill ? 'equal' : 'own'}
+      items={[{ value: 'a', label: 'One' }]}
+      value="a"
+      onChange={vi.fn()}
+      fill={fill}
+    />
+  )
+  render(
+    <>
+      {nav(true)}
+      {nav(false)}
+    </>,
+  )
+  expect(screen.getByTestId('equal')).toHaveClass('flex')
+  expect(screen.getByTestId('equal')).not.toHaveClass('inline-flex')
+  expect(screen.getByTestId('own')).toHaveClass('inline-flex', 'max-w-full')
+  const [equal, own] = screen.getAllByRole('button', { name: 'One' })
+  // 44 px under a finger, 32 px for a mouse.
+  expect(equal).toHaveClass('min-h-11', 'flex-1')
+  expect(equal).not.toHaveClass('lg:pointer-fine:min-h-8')
+  expect(own).toHaveClass('min-h-11', 'lg:pointer-fine:min-h-8')
+  expect(own).not.toHaveClass('flex-1')
+})
+
+it('a value that holds a wide button stands under its label on a phone', () => {
+  render(
+    <dl>
+      <InfoRow label="Plain">1</InfoRow>
+      <InfoRow label="Wide" stacked>
+        2
+      </InfoRow>
+    </dl>,
+  )
+  const [plain, wide] = screen.getAllByTestId('project-info-row')
+  expect(plain).toHaveClass('grid-cols-[104px_minmax(0,1fr)]')
+  expect(wide).toHaveClass('sm:grid-cols-[136px_minmax(0,1fr)]')
+  expect(wide).not.toHaveClass('grid-cols-[104px_minmax(0,1fr)]')
 })

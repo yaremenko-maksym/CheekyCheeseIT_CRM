@@ -257,3 +257,21 @@ describe('who sees the page', () => {
     expect(http.get).not.toHaveBeenCalledWith('/projects/p-1')
   })
 })
+
+it('the focus does not fall off the page when the answered proposal leaves it', async () => {
+  viewer.user = { id: 'senior', role: 'SENIOR', displayName: 'Senior' }
+  const pendingSeniorShare = {
+    percent: 40,
+    effectivePercentAfterApproval: 40,
+    approverId: 'senior',
+    approverName: 'Senior',
+  }
+  openPage({ seniorId: 'senior', pendingSeniorShare })
+  http.post.mockImplementation(() => {
+    answers.project = detail({ seniorId: 'senior', pendingSeniorShare: null })
+    return Promise.resolve({ data: { effectiveSeniorSharePercent: 40 } })
+  })
+  await press('pending-share-approve-button')
+  await gone('pending-share-approval-banner')
+  expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+})

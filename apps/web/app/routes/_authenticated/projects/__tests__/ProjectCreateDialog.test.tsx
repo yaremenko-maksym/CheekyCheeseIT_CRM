@@ -11,14 +11,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IS_APPLE } from '@/lib/shortcuts'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const { get, post, toastError, viewer } = vi.hoisted(() => ({
+const { get, post, toastError, toastSuccess, viewer } = vi.hoisted(() => ({
+  toastSuccess: vi.fn(),
   viewer: { role: 'ADMIN' },
   get: vi.fn(),
   post: vi.fn(),
   toastError: vi.fn(),
 }))
 
-vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: toastError, success: toastSuccess } }))
 
 vi.mock('@/lib/axios', () => ({ api: { get, post } }))
 vi.mock('@/context/auth', () => ({
@@ -629,6 +630,7 @@ describe('ProjectCreateDialog, the frame', () => {
       name: 'Proj',
       companyName: 'Acme',
       seniorId: SENIOR_ID,
+      createdAt: new Date().toISOString(),
       ...over,
     })
     /** Sends the filled form and gets no answer. */
@@ -723,7 +725,7 @@ describe('ProjectCreateDialog, the frame', () => {
       vi.setSystemTime(Date.now() + SERVER_LIMIT_MS)
       fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
       await screen.findByText(
-        'Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис.',
+        'Звідси не видно, чи створено цей проєкт. Проєкти, що очікують рішення, бачать не всі. Запитайте адміністратора й лише тоді дозвольте новий запис.',
       )
       expect(toastError).not.toHaveBeenCalled()
       submit()
@@ -746,6 +748,35 @@ describe('ProjectCreateDialog, the frame', () => {
       await waitFor(() => expect(dialogOpen).toBe(false))
     })
 
+    it.each(['ADMIN', 'MANAGER', 'HR'])(
+      'an older project of the same name is no proof for %s, and none of a loss either',
+      async (role) => {
+        viewer.role = role
+        mount()
+        await unanswered()
+        get.mockResolvedValue({ data: [listed('old', { createdAt: '2025-01-01T00:00:00.000Z' })] })
+        vi.setSystemTime(Date.now() + SERVER_LIMIT_MS)
+        fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+        expect(
+          await screen.findByText('Звідси не видно, чи створено цей проєкт', { exact: false }),
+        ).toBeInTheDocument()
+        expect(dialogOpen).toBe(true)
+        expect(screen.getByPlaceholderText('TechCorp AI')).toHaveValue(' Acme ')
+        expect(toastError).not.toHaveBeenCalled()
+      },
+    )
+
+    it('a MANAGER over the limit knows that a project which is not listed was not created', async () => {
+      viewer.role = 'MANAGER'
+      mount()
+      await unanswered()
+      get.mockResolvedValue({ data: [] })
+      vi.setSystemTime(Date.now() + SERVER_LIMIT_MS)
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await waitFor(() => expect(screen.queryByTestId('project-write-unanswered')).toBeNull())
+      expect(dialogOpen).toBe(true)
+    })
+
     it('works without a list to compare with', async () => {
       mount()
       await unanswered()
@@ -763,6 +794,37 @@ describe('ProjectCreateDialog, the frame', () => {
       await waitFor(() => expect(screen.queryByTestId('project-write-unanswered')).toBeNull())
       expect(dialogOpen).toBe(true)
       expect(screen.getByPlaceholderText('AI Platform v2')).toHaveValue('Next')
+    })
+  })
+
+  describe('text typed while the project was being created', () => {
+    const TOO_LATE =
+      'Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту.'
+    const title = () => screen.getByPlaceholderText('AI Platform v2')
+
+    it('stays in the form, and the person is told that it was not sent', async () => {
+      toastSuccess.mockReset()
+      let answer: (value: unknown) => void = () => {}
+      post.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      mount()
+      fillRequired()
+      fireEvent.click(screen.getByTestId('project-form-submit'))
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+      fireEvent.change(title(), { target: { value: 'Next' } })
+      await act(async () => answer({ data: { id: 'new' } }))
+      expect(dialogOpen).toBe(true)
+      expect(title()).toHaveValue('Next')
+      expect(toastSuccess.mock.calls).toEqual([[TOO_LATE]])
+    })
+
+    it('an untouched form closes without a word about it', async () => {
+      toastSuccess.mockReset()
+      post.mockResolvedValue({ data: { id: 'new' } })
+      mount()
+      fillRequired()
+      fireEvent.click(screen.getByTestId('project-form-submit'))
+      await waitFor(() => expect(dialogOpen).toBe(false))
+      expect(toastSuccess).not.toHaveBeenCalled()
     })
   })
 

@@ -56,13 +56,11 @@ export function ProjectOverviewTab({
             </InfoRow>
           )}
           <InfoRow label={<Trans>Старт</Trans>}>
-            <span className="tabular-nums">{formatDate(project.startDate, locale, 'short')}</span>
+            <span className="tabular-nums">{formatDate(project.startDate, locale)}</span>
           </InfoRow>
           {project.archivedAt ? (
             <InfoRow label={<Trans>В архіві з</Trans>}>
-              <span className="tabular-nums">
-                {formatDate(project.archivedAt, locale, 'short')}
-              </span>
+              <span className="tabular-nums">{formatDate(project.archivedAt, locale)}</span>
             </InfoRow>
           ) : null}
           <InfoRow label={<Trans>Домен</Trans>}>{project.domain}</InfoRow>

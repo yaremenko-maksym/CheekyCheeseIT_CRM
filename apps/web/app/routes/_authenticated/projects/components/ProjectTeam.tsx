@@ -58,8 +58,8 @@ function PersonRow({
       </Avatar>
       <div className="min-w-0">
         <ProfileNameLink
-          {...(userId === undefined ? {} : { userId })}
-          nonNavigable={userId === undefined}
+          userId={userId ?? ''}
+          nonNavigable={!userId}
           // Stryker disable next-line StringLiteral: only DROP and SENIOR read differently
           viewerRole={viewerRole ?? 'JUNIOR'}
           className="block text-[15px] leading-5 wrap-anywhere [a&]:rounded-sm [a&]:hover:underline [a&]:focus-visible:outline-none [a&]:focus-visible:ring-2 [a&]:focus-visible:ring-ring"
@@ -279,7 +279,7 @@ export function ProjectTeam({
                   <>
                     {i18n._(ROLE_LABEL_MESSAGES[m.role])},{' '}
                     <span className="tabular-nums">
-                      <Trans>дата виходу: {formatDate(m.leftAt!, locale, 'short')}</Trans>
+                      <Trans>дата виходу: {formatDate(m.leftAt!, locale)}</Trans>
                     </span>
                   </>
                 }

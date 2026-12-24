@@ -136,8 +136,7 @@ export function ProjectsTouchList({
   )
 }
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-const SKELETON_WIDTHS = ['w-[150px]', 'w-[120px]', 'w-[170px]', 'w-[150px]', 'w-[120px]']
+const SKELETON_WIDTHS = 'w-[150px] w-[120px] w-[170px] w-[150px] w-[120px]'.split(' ')
 
 /** Five rows in the tracks and the height of real ones, so nothing moves when they arrive. */
 export function ProjectsTouchSkeleton() {
@@ -145,11 +144,15 @@ export function ProjectsTouchSkeleton() {
     <div aria-hidden data-testid="projects-skeleton">
       {SKELETON_WIDTHS.map((width, i) => (
         <div key={i} className={ROW}>
-          {/* Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom */}
-          <Skeleton className={cn(TILE, 'row-span-3 rounded-[10px]')} />
+          <Skeleton
+            // Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom
+            className={cn(TILE, 'row-span-3 rounded-[10px]')}
+          />
           <span className="flex h-[22px] items-center">
-            {/* Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom */}
-            <Skeleton className={cn('h-3.5 max-w-full', width)} />
+            <Skeleton
+              // Stryker disable next-line StringLiteral: the size of a grey bar, no layout in happy-dom
+              className={cn('h-3.5 max-w-full', width)}
+            />
           </span>
           <span className="flex h-[22px] items-center">
             <Skeleton className="h-3 w-16" />

@@ -9,16 +9,20 @@ import type { ProjectWriter } from '../use-project-writer'
  * A write that got no answer is neither saved nor lost: this says so and asks the server. It cannot
  * be closed, because until a check settles the write no other one of this project is sent.
  */
-export function UnansweredWrite({
-  writer,
-  onSettled,
-}: {
+export function UnansweredWrite(props: UnansweredWriteProps) {
+  const { state } = props.writer
+  // The notice is mounted anew for every write: the answer of a check belongs to the write it was about.
+  return state === 'unknown' || state === 'checking' ? <Notice {...props} /> : null
+}
+
+interface UnansweredWriteProps {
   writer: Pick<ProjectWriter, 'state' | 'check' | 'release'>
   onSettled?: (result: 'saved' | 'unchanged') => void
-}) {
+}
+
+function Notice({ writer, onSettled }: UnansweredWriteProps) {
   const { t } = useLingui()
   const [last, setLast] = useState<CheckResult | null>(null)
-  if (writer.state !== 'unknown' && writer.state !== 'checking') return null
   const busy = writer.state === 'checking'
 
   const check = async () => {
@@ -39,7 +43,7 @@ export function UnansweredWrite({
           {last === 'running'
             ? t`Сервер ще може зберегти зміни. Перевірте ще раз за хвилину.`
             : last === 'unseen'
-              ? t`Ви не бачите чернеток проєктів, тому перевірити звідси не можна. Запитайте адміністратора, чи є там цей проєкт, і лише тоді дозвольте новий запис.`
+              ? t`Звідси не видно, чи створено цей проєкт. Проєкти, що очікують рішення, бачать не всі. Запитайте адміністратора й лише тоді дозвольте новий запис.`
               : last === 'failed'
                 ? t`Перевірити не вдалося. Спробуйте ще раз.`
                 : t`Перевірте, перш ніж змінювати щось ще.`}

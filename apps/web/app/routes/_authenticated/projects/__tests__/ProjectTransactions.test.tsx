@@ -89,6 +89,12 @@ describe('ProjectTransactions: the split of an income', () => {
     effectiveSeniorShareSource: 'USER_DEFAULT' as const,
   }
 
+  it('a part smaller than a cent is not drawn', async () => {
+    setup({ ...drop, effectiveSeniorSharePercent: 26.0555 })
+    expect(screen.getByTestId('project-drop-distribution').textContent).not.toMatch(/,\d{3}/)
+    await screen.findByTestId('tx-row-t-1')
+  })
+
   it('adds up on the example of 1 000 USD', async () => {
     setup(drop)
     const split = screen.getByTestId('project-drop-distribution')
@@ -309,6 +315,14 @@ describe('ProjectTransactions on a phone', () => {
     setup({}, { role, id })
     await screen.findByTestId('tx-row-t-1')
     expect(screen.queryByTestId('tx-row-senior-share-t-1') !== null).toBe(seen)
+  })
+
+  it('a sum in USDT is a sum in dollars: it is said once', async () => {
+    getTransactions.mockResolvedValue([tx('t-1', { currency: 'USDT' })])
+    setup()
+    const row = await screen.findByTestId('tx-row-t-1')
+    expect(row.textContent!.match(/100,00/g)).toHaveLength(1)
+    expect(row).not.toHaveTextContent('USDT')
   })
 
   it('a name inside the row is a link of its own', async () => {

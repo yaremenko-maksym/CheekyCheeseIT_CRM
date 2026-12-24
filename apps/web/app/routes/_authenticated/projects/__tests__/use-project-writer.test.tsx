@@ -71,6 +71,7 @@ describe('useProjectWriter', () => {
     expect(refresh.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
       ['projects'],
       ['users'],
+      ['teams'],
       PENDING_QUERY_KEY,
     ])
   })

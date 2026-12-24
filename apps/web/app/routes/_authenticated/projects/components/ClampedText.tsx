@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 /** Long text shows three lines; the button appears only when something is really cut. */
 export function ClampedText({ text, testId }: { text: string; testId?: string }) {
   const ref = useRef<HTMLParagraphElement>(null)
-  const [cut, setCut] = useState(false)
+  const [cut, setCut] = useState<boolean>()
   const [open, setOpen] = useState(false)
 
   useLayoutEffect(() => {

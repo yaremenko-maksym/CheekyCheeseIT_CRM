@@ -7,19 +7,14 @@ import { resolveProjectApprovalCaption } from '@/components/projects/project-app
 import { cn } from '@/lib/utils'
 import { listedSeniorShare, owesDecision, showsDrop, type ProjectsViewer } from '../projects-list'
 
-// Stryker disable next-line ObjectLiteral: colour only; the word of the pill carries the state
 const TONE = {
-  // Stryker disable next-line StringLiteral,ObjectLiteral: colour only; the word of the pill carries the state
   neutral: 'border-border bg-surface text-foreground',
-  // Stryker disable next-line StringLiteral,ObjectLiteral: colour only; the word of the pill carries the state
   warn: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  // Stryker disable next-line StringLiteral,ObjectLiteral: colour only; the word of the pill carries the state
   error: 'border-destructive/40 bg-destructive/15 text-red-300',
 }
 
 /** 20 px high, one word or two, never wrapped. */
 export function ProjectPill({
-  // Stryker disable next-line StringLiteral: colour only, see above
   tone = 'neutral',
   testId,
   children,
@@ -50,7 +45,6 @@ export function StatusPills({ project, viewer }: { project: ProjectDto; viewer: 
     <>
       {status === 'ACTIVE' ? null : (
         <ProjectPill
-          // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only, see above
           tone={status === 'DRAFT' ? 'warn' : status === 'REJECTED' ? 'error' : 'neutral'}
           testId={`project-row-${project.id}-status-${status === 'DRAFT' ? 'pending' : status.toLowerCase()}`}
         >

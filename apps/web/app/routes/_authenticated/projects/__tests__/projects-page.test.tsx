@@ -49,6 +49,7 @@ vi.mock('@/lib/axios', () => ({
   api: { get, post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+import { DOCK_ROOM } from '../components/ProjectFormPanel'
 import { Route } from '../index'
 import { project } from './project-fixture'
 
@@ -222,6 +223,75 @@ describe('search, filter and order', () => {
     expect(rows()).toEqual(['Beta'])
     expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 1 з 2')
     expect(screen.getByRole('combobox', { name: 'Відповідальний: Lena Lead' })).toBeInTheDocument()
+  })
+
+  it('a senior without a project here can be picked too', async () => {
+    replies.active = ok([BETA])
+    renderPage()
+    await waitFor(() => expect(rows()).toEqual(['Beta']))
+    await userEvent.click(screen.getByRole('combobox', { name: 'Відповідальний: усі' }))
+    const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
+    expect(names).toEqual(['Усі відповідальні', 'Anna Kit', 'Lena Lead (адмін)'])
+  })
+
+  it('a control that narrows the list stands out, and only that one', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const owner = () => screen.getByTestId('projects-senior-filter')
+    expect(owner()).toHaveClass('h-8', 'pointer-coarse:h-11')
+    expect(owner()).not.toHaveClass('bg-yellow-subtle')
+    await pick('projects-senior-filter', 'Anna Kit')
+    expect(owner()).toHaveClass('bg-yellow-subtle')
+    expect(screen.getByTestId('projects-sort')).not.toHaveClass('bg-yellow-subtle')
+  })
+
+  it('the same control on a phone is as high as a finger needs', async () => {
+    setWidth(375)
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await pick('projects-senior-filter', 'Anna Kit')
+    expect(screen.getByTestId('projects-senior-filter')).toHaveClass('h-11', 'bg-yellow-subtle')
+    expect(screen.getByTestId('projects-status-filter')).not.toHaveClass('bg-yellow-subtle')
+  })
+
+  it('the view chip of a phone stands out in every view but the usual one', async () => {
+    setWidth(375)
+    route.search = { status: 'ARCHIVED' }
+    renderPage()
+    expect(await screen.findByTestId('projects-status-filter')).toHaveClass('bg-yellow-subtle')
+  })
+
+  it.each([
+    [1440, 'sr-only'],
+    [375, 'px-4 pt-1 text-[28px] font-bold leading-9'],
+  ])(
+    'the title is drawn on a phone; a wide page has it for a screen reader: %i',
+    async (w, look) => {
+      setWidth(w)
+      renderPage()
+      const title = await screen.findByRole('heading', { level: 1, name: 'Проєкти' })
+      expect(title).toHaveClass(look, { exact: true })
+    },
+  )
+
+  it('the list makes room for the form that stands beside it', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const page = screen.getByTestId('projects-desk')
+    expect(page).not.toHaveClass(DOCK_ROOM)
+    await userEvent.click(screen.getByTestId('projects-create'))
+    expect(page).toHaveClass(DOCK_ROOM)
+  })
+
+  it('the search says what it looks through and is made for a finger', async () => {
+    renderPage()
+    const field = await screen.findByRole('searchbox', {
+      name: 'Пошук за компанією, проєктом, сеньйором або технологією',
+    })
+    expect(field).toHaveAttribute('placeholder', 'Компанія або проєкт')
+    expect(field).toHaveClass('h-11')
+    await userEvent.type(field, 'A')
+    expect(screen.getByRole('button', { name: 'Очистити пошук' })).toHaveClass('size-11')
   })
 
   it('the clear button empties the field and gives it the focus', async () => {

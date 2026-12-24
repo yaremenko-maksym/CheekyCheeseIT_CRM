@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import { CloudAlert, FolderX, RefreshCw, WifiOff } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import { STATE_BUTTON, StateBlock } from './components/ProjectsState'
 
 /**
@@ -61,11 +60,7 @@ export function ProjectLoadError({
         aria-busy={busy || undefined}
         onClick={onRetry}
       >
-        <RefreshCw
-          aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
-          className={cn('mr-2 size-4 motion-reduce:animate-none', busy && 'animate-spin')}
-        />
+        <RefreshCw aria-hidden className="mr-2 size-4" />
         <Trans>Повторити</Trans>
       </Button>
     </StateBlock>

@@ -43,7 +43,17 @@ describe('projectTeam', () => {
       'HR Halyna',
       'JUNIOR June',
     ])
-    expect(new Set(projectTeam(FULL, 'ADMIN').current.map((p) => p.key)).size).toBe(5)
+    const keys = (project: ProjectDetailDto) =>
+      projectTeam(project, 'ADMIN').current.map((p) => p.key)
+    expect(new Set(keys(FULL)).size).toBe(5)
+    expect(keys(FULL)).toEqual(
+      expect.arrayContaining([
+        `senior-${FULL.effectiveTeam!.senior!.id}`,
+        `drop-${FULL.effectiveTeam!.drop!.id}`,
+        'team-hr-tm-Halyna',
+      ]),
+    )
+    expect(keys({ ...FULL, effectiveTeam: undefined })).toContain('senior')
   })
 
   it('only the members of this project can be taken off it', () => {

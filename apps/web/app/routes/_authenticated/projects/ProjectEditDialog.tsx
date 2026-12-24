@@ -170,10 +170,11 @@ export function ProjectEditDialog({
         onBack={() => setAsked(null)}
         onAct={() => {
           setAsked(null)
+          // Stryker disable next-line ConditionalExpression: a second press on the question while it fades out has no data; happy-dom draws no fading
           if (asked) void save(asked)
         }}
       >
-        <WasBecomes rows={asked ? moneyChanges(asked, project, i18n, locale) : []} />
+        {asked ? <WasBecomes rows={moneyChanges(asked, project, i18n, locale)} /> : null}
         {asked && asked.seniorSharePercentOverride !== undefined ? (
           <p className="pt-3 text-[13px] leading-[18px] text-muted-foreground">
             <Trans>

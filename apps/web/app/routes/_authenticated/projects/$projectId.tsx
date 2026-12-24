@@ -278,8 +278,10 @@ function ProjectDetailScreen() {
           </div>
         ) : (
           // One place for the overview at every width: a move would lose what is typed in it.
-          // Stryker disable next-line StringLiteral,LogicalOperator,ConditionalExpression: happy-dom computes no layout; the E2E measures it
-          <div className={cn('grid grid-cols-1 gap-3', twoColumns && 'grid-cols-2 items-start')}>
+          <div
+            data-testid="project-overview-columns"
+            className={twoColumns ? 'grid grid-cols-2 items-start gap-3' : 'grid grid-cols-1 gap-3'}
+          >
             <div className={COLUMN}>{overview}</div>
             {twoColumns ? <div className={COLUMN}>{team}</div> : null}
           </div>

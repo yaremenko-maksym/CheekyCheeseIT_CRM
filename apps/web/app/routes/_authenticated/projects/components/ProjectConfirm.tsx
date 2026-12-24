@@ -45,7 +45,7 @@ export function ProjectConfirm({
   children,
   back,
   act,
-  destructive = false,
+  destructive,
   pending = false,
   disabled = false,
   focus,
@@ -123,7 +123,6 @@ export function ProjectConfirm({
                 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                 'order-1 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 sm:order-2',
                 // The red of the theme leaves white text at 3.6:1.
-                // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
                 destructive && 'bg-red-700 text-white hover:bg-red-700/90',
               )}
               aria-busy={pending || undefined}

@@ -17,6 +17,9 @@ vi.mock('@/hooks/use-leave-guard', () => ({
   },
 }))
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { api } from '@/lib/axios'
+import { ImageUploadField } from '@/components/ui/image-upload-field'
 import { ProjectFormPanel } from '../components/ProjectFormPanel'
 import { UnansweredWrite } from '../components/UnansweredWrite'
 
@@ -258,12 +261,35 @@ describe('a write that got no answer', () => {
   it.each([
     ['running', 'Сервер ще може зберегти зміни. Перевірте ще раз за хвилину.'],
     ['failed', 'Перевірити не вдалося. Спробуйте ще раз.'],
-    ['unseen', 'Ви не бачите чернеток проєктів, тому перевірити звідси не можна.'],
+    ['unseen', 'Звідси не видно, чи створено цей проєкт'],
   ] as const)('a check that ends as %s settles nothing and says why', async (result, words) => {
     const settled = vi.fn()
     unanswered({ check: () => Promise.resolve(result) }, settled)
     await userEvent.click(check())
     expect(await screen.findByText(words, { exact: false })).toBeInTheDocument()
+    expect(settled).not.toHaveBeenCalled()
+  })
+
+  it('the next unanswered write starts without the answer of the last check', async () => {
+    const page = (state: Writer['state']) => (
+      <UnansweredWrite
+        writer={writerOf({ state, check: () => Promise.resolve('unseen' as const) })}
+      />
+    )
+    const allow = () => screen.queryByRole('button', { name: 'Дозволити новий запис' })
+    const view = render(page('unknown'), { wrapper: I18nTestProvider })
+    await userEvent.click(check())
+    await waitFor(() => expect(allow()).toBeInTheDocument())
+    view.rerender(page(undefined))
+    view.rerender(page('unknown'))
+    expect(allow()).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('Перевірте, перш ніж змінювати щось ще.')
+  })
+
+  it('a check that finds the write replaced settles nothing', async () => {
+    const settled = vi.fn()
+    unanswered({ check: () => Promise.resolve('gone' as const) }, settled)
+    await userEvent.click(check())
     expect(settled).not.toHaveBeenCalled()
   })
 
@@ -275,5 +301,53 @@ describe('a write that got no answer', () => {
     await new Promise((done) => setTimeout(done))
     process.off('unhandledRejection', rejected)
     expect(rejected).not.toHaveBeenCalled()
+  })
+})
+
+describe('the panel changes its kind while a logo is on its way', () => {
+  it('the uploaded logo still reaches the form', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const post = vi
+      .spyOn(api, 'post')
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)) as never)
+    const chosen = vi.fn()
+    const client = new QueryClient()
+    const page = () => (
+      <QueryClientProvider client={client}>
+        <ProjectFormPanel
+          open
+          docked
+          title="Форма"
+          description="Опис"
+          dirty={false}
+          writer={writerOf()}
+          submitLabel="Зберегти"
+          onSubmit={onSubmit}
+          onClose={onClose}
+          onSettled={vi.fn()}
+        >
+          <ImageUploadField
+            value={{ documentId: null, externalUrl: null }}
+            onChange={chosen}
+            category="LOGO"
+            testId="logo"
+          />
+        </ProjectFormPanel>
+      </QueryClientProvider>
+    )
+    const view = render(page(), { wrapper: I18nTestProvider })
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', 'docked')
+    await userEvent.upload(
+      screen.getByTestId('image-upload-field-file-input'),
+      new File(['x'], 'logo.png', { type: 'image/png' }),
+    )
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    width = 900
+    view.rerender(page())
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('data-presentation', 'docked')
+    answer({ data: { id: 'doc-1' } })
+    await waitFor(() =>
+      expect(chosen.mock.calls).toEqual([[{ documentId: 'doc-1', externalUrl: null }]]),
+    )
   })
 })
