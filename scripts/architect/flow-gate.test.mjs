@@ -13,6 +13,7 @@ import {
   evaluate,
   STEPS,
   parseMarker,
+  looksLikeSecurityMarker,
   bodyLine,
   lastWorkCommit,
   isCritical,
@@ -654,6 +655,41 @@ test('the `Verdict: APPROVE` of a security review is not the code review (PR #18
   assert.equal(review(rv('Verdict: APPROVE\n\nSecurity Review: BLOCK', at(12))), 'missing')
   // a code review may quote the security verdict
   assert.equal(review(rv('Verdict: APPROVE\n\n> Security Review: APPROVE', at(12))), 'satisfied')
+})
+
+test('stricter marker parsing: a security marker that does not parse still marks a security review', () => {
+  const at = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
+  const spec = rv('Spec Review: PASS')
+  const review = (...reviews) => status(ev(good({ reviews: [spec, ...reviews] })), 'Review')
+  for (const line of [
+    'Security Review: APPROVED',
+    'security review: APPROVE',
+    'SECURITY REVIEW: approve',
+    'Security Review: LGTM',
+    'Security Review: **APPROVE**',
+    '[Security Review]: APPROVE',
+    'Security-Review: APPROVE',
+    'Security Review \u2014 APPROVE',
+    'Security Review = APPROVE',
+    '## **Security review** | APPROVE',
+  ]) {
+    const body = `${line}\n\nVerdict: APPROVE`
+    assert.equal(looksLikeSecurityMarker(body), true, line)
+    assert.equal(review(rv(body, at(12))), 'missing', line)
+    assert.equal(review(rv('Verdict: BLOCK', at(11)), rv(body, at(12))), 'rejected', line)
+  }
+  // prose that names a security review is not a marker: the code review still counts
+  for (const line of [
+    '## Security review',
+    'Security review not needed: no auth paths.',
+    'The security reviewer: see below.',
+    '> Security Review: APPROVED',
+    '```\nSecurity Review: APPROVED\n```',
+  ]) {
+    const body = `Verdict: APPROVE\n\n${line}`
+    assert.equal(looksLikeSecurityMarker(body), false, line)
+    assert.equal(review(rv(body, at(12))), 'satisfied', line)
+  }
 })
 
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {

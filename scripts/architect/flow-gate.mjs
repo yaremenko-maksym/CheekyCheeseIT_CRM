@@ -545,6 +545,13 @@ export function parseMarker(body, kind) {
   return null
 }
 
+// A statement line that starts as a security marker, parsed or not (`Security Review: APPROVED`,
+// another case, extra markup): the key, then a separator. Stricter marker parsing for the
+// `Verdict: APPROVE` exclusion in `standingVerdict`; a line with no separator is prose.
+const SECURITY_MARKER_LIKE = /^[^a-z0-9]*security[\s_-]*review[^a-z0-9]*[:=|\u2013\u2014-]/i
+export const looksLikeSecurityMarker = (body) =>
+  proseLines(body).some((line) => SECURITY_MARKER_LIKE.test(line))
+
 const ts = (s) => {
   const t = Date.parse(s)
   return Number.isNaN(t) ? 0 : t
@@ -563,7 +570,8 @@ const ts = (s) => {
  * only the latest would turn that into a false BLOCK on a required check.
  *
  * A security review also carries `Verdict: APPROVE`; for kind `review` that positive does not count,
- * or it would lift a code-reviewer's BLOCK (PR #1820). Its `Verdict: BLOCK` still counts.
+ * or it would lift a code-reviewer's BLOCK (PR #1820). Its `Verdict: BLOCK` still counts. A body
+ * is a security review when any line starts as its marker, even one that does not parse.
  * @returns {{state:'pos'|'neg'|null, item:object|null, positives:Array<{state:string,item:object}>}}
  */
 export function standingVerdict(items, kind) {
@@ -573,7 +581,7 @@ export function standingVerdict(items, kind) {
     if (it.state === 'PENDING' || !trusted(it)) continue
     const v = parseMarker(it.body, kind)
     if (!v || (v === 'pos' && it.state === 'DISMISSED')) continue
-    if (kind === 'review' && v === 'pos' && parseMarker(it.body, 'security')) continue
+    if (kind === 'review' && v === 'pos' && looksLikeSecurityMarker(it.body)) continue
     counting.push({ state: v, item: it })
     if (!latest || ts(it.at) >= ts(latest.item.at)) latest = { state: v, item: it }
   }
