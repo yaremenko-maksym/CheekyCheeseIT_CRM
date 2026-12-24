@@ -1,19 +1,12 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import type { ObjectWriter } from '@/hooks/use-object-writer'
 import { IS_APPLE } from '@/lib/shortcuts'
 import { ConfirmCard } from './ConfirmCard'
 import { PendingButton } from './PendingButton'
+import { SidePanel } from './SidePanel'
 import { UnansweredWrite } from './UnansweredWrite'
 
 /** The fields of the frames: 48 px, in one place for the shared inputs and selects. */
@@ -21,8 +14,6 @@ import { UnansweredWrite } from './UnansweredWrite'
 const FIELDS =
   'space-y-5 pb-2 [&_:is(input,[role=combobox])]:h-12 [&_:is(input,textarea,[role=combobox])]:rounded-[10px] [&_:is(input,textarea,[role=combobox])]:text-base max-lg:[&_button]:min-h-11'
 
-/** From here a docked form stands beside the list instead of over it. */
-export const DOCK_QUERY = '(min-width: 1440px)'
 // Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
 const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'
 
@@ -53,8 +44,7 @@ export function DiscardQuestion({
 }
 
 /**
- * The container of a form: a sheet on a phone, a side panel from 640 and, when `docked`, a panel
- * beside the page from 1440, where the page keeps working. It asks before unsaved text is lost, on
+ * A form in a `SidePanel` with its two buttons in the footer. It asks before unsaved text is lost, on
  * its own close and on any way off the page, and nothing when there is none.
  *
  * The caller keeps the form state above this component: another device class remounts the inside.
@@ -91,7 +81,6 @@ export function FormPanel({
   children: ReactNode
 }) {
   const { t } = useLingui()
-  const roomToDock = useMediaQuery(DOCK_QUERY)
   const keyboard = useMediaQuery(FINE_POINTER_QUERY)
   const [asking, setAsking] = useState(false)
   const leave = useLeaveGuard(open && dirty)
@@ -168,43 +157,20 @@ export function FormPanel({
     />
   )
 
-  if (docked && roomToDock) {
-    return (
-      <>
-        <Sheet open={open} onOpenChange={(next) => !next && requestClose()} modal={false}>
-          <SheetContent
-            side="right"
-            data-presentation="docked"
-            className="flex w-[480px] flex-col sm:max-w-[480px]"
-            // The list beside the form is there to be used; pressing it is no way out of the form.
-            onInteractOutside={(event) => event.preventDefault()}
-          >
-            <SheetHeader className="pr-8">
-              <SheetTitle>{title}</SheetTitle>
-              <SheetDescription className="sr-only">{description}</SheetDescription>
-            </SheetHeader>
-            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">{body}</div>
-            <div className="flex shrink-0 border-t border-border pt-4">{footer}</div>
-          </SheetContent>
-        </Sheet>
-        {discard}
-      </>
-    )
-  }
-
   return (
     <>
-      <ResponsiveSheet
+      <SidePanel
         open={open}
-        onOpenChange={(next) => !next && requestClose()}
         title={title}
-        description={<span className="sr-only">{description}</span>}
-        detents={['full']}
+        description={description}
+        docked={docked}
         dismissible={!pending}
+        detents={['full']}
+        onClose={requestClose}
         footer={footer}
       >
         {body}
-      </ResponsiveSheet>
+      </SidePanel>
       {discard}
     </>
   )

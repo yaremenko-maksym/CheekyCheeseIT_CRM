@@ -516,7 +516,7 @@ export function computeVacancySubmitErrors(
 }
 
 // ---------------------------------------------------------------------------
-// §3.4 — domain badge text (latin) + dot color (fixed hue, not theme-derived)
+// §3.4 — domain names (latin)
 // ---------------------------------------------------------------------------
 
 /**
@@ -564,26 +564,6 @@ export const DOMAIN_OPTIONS: readonly VacancyDomain[] = [
   ),
   'OTHER',
 ]
-
-/**
- * Only the three domains the brand actually has a hue for (`--tag-ai` /
- * `--tag-edtech` / `--tag-ecommerce`, landing-redesign.md §3.3). Everything
- * else — including the 13 domains added by task-domains-expansion — renders
- * dotless, exactly as `OTHER` always has (spec §3.4: falls back to
- * muted-foreground text only). Inventing 13 more badge hues is a design
- * decision, not a side effect of widening an enum; deliberately left to the
- * designer.
- */
-const DOMAIN_DOT_COLORS: Partial<Record<VacancyDomain, string>> = {
-  AI: 'var(--tag-ai)',
-  EDTECH: 'var(--tag-edtech)',
-  ECOMMERCE: 'var(--tag-ecommerce)',
-}
-
-/** `null` when the domain has no brand hue — the caller renders no dot. */
-export function domainDotColor(domain: VacancyDomain): string | null {
-  return DOMAIN_DOT_COLORS[domain] ?? null
-}
 
 // ---------------------------------------------------------------------------
 // §3.6 — seniority stays latin (public job-title convention, not an internal
@@ -654,7 +634,7 @@ export function formatVacancySalary(
 }
 
 // ---------------------------------------------------------------------------
-// §3.5 — vacancy status: label + badge variant + optional className override
+// §3.5 — vacancy status labels
 // task-i18n-stage3c-pr2 (COPY-M-proj-7) — gender agrees with «вакансія»
 // (feminine): «Опублікована», «Закрита» — not the neuter participle a
 // literal port of the old Russian text would give.
@@ -666,22 +646,12 @@ export const VACANCY_STATUS_LABEL_MESSAGES = {
   CLOSED: msg`Закрита`, // en: Closed
 } satisfies Record<VacancyStatus, MessageDescriptor>
 
-export const VACANCY_STATUS_BADGE: Record<
-  VacancyStatus,
-  { variant: 'secondary' | 'status-active'; className?: string }
-> = {
-  DRAFT: { variant: 'secondary' },
-  PUBLISHED: { variant: 'status-active' },
-  CLOSED: { variant: 'secondary', className: 'border-red-500/30 bg-red-500/15 text-red-400' },
-}
-
 // ---------------------------------------------------------------------------
 // task-vacancy-delete-closed — delete gate, mirrors `VacanciesService.remove`
 // (apps/api/src/vacancies/vacancies.service.ts). DRAFT or CLOSED with zero
 // applications may be deleted; PUBLISHED must be closed first; anything with
 // applications never can (R2 resume files + history, cleaned only by the
-// retention cron). Shared by `VacancyCard` (list) and `$vacancyId` (Опасная
-// зона) instead of duplicating the same two-branch logic in both files.
+// retention cron). Shared by the menu and by the read view.
 // ---------------------------------------------------------------------------
 
 export interface VacancyDeleteGate {
@@ -706,17 +676,14 @@ const DELETE_GATE_CLOSE_FIRST_TOOLTIP = msg`Опубліковану вакан�
 const DELETE_GATE_HAS_APPLICATIONS_TOOLTIP = msg`Неможливо видалити вакансію з відгуками`
 
 // ---------------------------------------------------------------------------
-// §3.5 — application status: label + SegmentedToggle option order
-// task-i18n-stage3c-pr2 (COPY-M-proj-7) — gender agrees with «відгук»
-// (masculine): «Переглянутий», «Відхилений» — not the neuter participle a
-// literal port of the old Russian text would give; avoids the abbreviated
-// «Откл.»/«Просм.» forms flagged by COPY-M-proj-11 too (canon table).
+// Application status: the short words of the redesign spec (vacancies.md §11), one set for every
+// width, so the segments and the pills never need a second, shorter label.
 // ---------------------------------------------------------------------------
 
 export const APPLICATION_STATUS_LABEL_MESSAGES = {
   NEW: msg`Новий`, // en: New
-  VIEWED: msg`Переглянутий`, // en: Viewed
-  REJECTED: msg`Відхилений`, // en: Rejected
+  VIEWED: msg`Переглянуто`, // en: Viewed
+  REJECTED: msg`Відмова`, // en: Rejected
 } satisfies Record<VacancyApplicationStatus, MessageDescriptor>
 
 // ---------------------------------------------------------------------------
@@ -757,6 +724,15 @@ export function slugifyTitle(title: string): string {
 // `href`. This is defense-in-depth on the READ side only; the shared Zod
 // schemas are intentionally NOT touched here (per review scope).
 // ---------------------------------------------------------------------------
+
+// The site is a separate app on its own domain. Dot access: Vite folds `import.meta.env.VITE_*`
+// only in this form, bracket access is `undefined` in a production bundle.
+const LANDING_URL = import.meta.env.VITE_LANDING_URL ?? 'https://cheekycheese.tech'
+
+/** The page of a vacancy on the site; a draft has none. */
+export function vacancySiteUrl(vacancy: Pick<Vacancy, 'status' | 'slug'>): string | null {
+  return vacancy.status === 'DRAFT' ? null : `${LANDING_URL}/careers/${vacancy.slug}`
+}
 
 /**
  * Returns `url` unchanged when it starts with `http://` or `https://`,

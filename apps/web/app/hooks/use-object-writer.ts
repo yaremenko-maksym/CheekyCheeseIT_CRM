@@ -32,6 +32,16 @@ export interface ObjectWriter {
   check: () => Promise<CheckResult>
 }
 
+/** Whether the account that opened this screen still holds the session. */
+export function useSameViewer(): () => boolean {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  return () => {
+    const now = queryClient.getQueryData<SessionUser | null>(['auth', 'me'])
+    return now === undefined || now?.id === user?.id
+  }
+}
+
 /**
  * Sends the writes of the objects of one `scope` ("vacancy") and says how each one ended. A caller
  * acts on the returned result only while its form is still open; `refresh` runs either way, unless
@@ -40,15 +50,9 @@ export interface ObjectWriter {
 export function useObjectWriter(scope: string, refresh: () => void) {
   const { t } = useLingui()
   const { user } = useAuth()
-  const queryClient = useQueryClient()
-  const viewer = user?.id
-  const prefix = `${viewer} ${scope} `
+  const sameViewer = useSameViewer()
+  const prefix = `${user?.id} ${scope} `
   const open = useOpenWrites().filter((write) => write.key.startsWith(prefix))
-
-  const sameViewer = () => {
-    const now = queryClient.getQueryData<SessionUser | null>(['auth', 'me'])
-    return now === undefined || now?.id === viewer
-  }
 
   const send = async <T>(request: WriteRequest<T>): Promise<WriteResult<T>> => {
     // An undo can be pressed after the session changed under the open page.

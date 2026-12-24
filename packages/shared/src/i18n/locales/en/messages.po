@@ -146,9 +146,8 @@ msgstr "Enter a note (up to 500 characters)."
 msgid "Оновиться {resetAt}."
 msgstr "Resets {resetAt}."
 
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyMarks.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 msgid "Видалити вакансію"
 msgstr "Delete vacancy"
 
@@ -243,13 +242,13 @@ msgstr "Receipt replaced"
 msgid "Менеджер"
 msgstr "Manager"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+msgid "Переглянуті"
+msgstr "Viewed"
+
 #: apps/web/app/hooks/use-credentials.ts
 msgid "Пароль видалено"
 msgstr "Password deleted"
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Кандидати з’являться тут, щойно надішлють відгук через розділ «Вакансії» на сайті."
-msgstr "Candidates will appear here as soon as they submit an application through the “Vacancies” section on the site."
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Не пройшов"
@@ -477,10 +476,6 @@ msgstr "{amount} / year"
 msgid "Записів ще немає."
 msgstr "No entries yet."
 
-#: apps/web/app/hooks/use-vacancies.ts
-msgid "Не вдалося змінити статус відгуку. Спробуйте ще раз"
-msgstr "Could not change the application status. Try again"
-
 #: apps/web/app/components/ui/share-slider.tsx
 msgid "дропа"
 msgstr "drop"
@@ -514,6 +509,11 @@ msgstr "By start date"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Без змін адаптера чи конфігурації з нашого боку"
 msgstr "No adapter or config change on our side"
+
+#. placeholder {0}: application.fullName
+#: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
+msgid "Резюме: {0}"
+msgstr "Resume: {0}"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Зміна реквізитів"
@@ -685,6 +685,7 @@ msgstr "This key is reserved by the system"
 msgid "Транзакцію не можна редагувати (це виплата або транзакція прив’язана до заявки на виплату)"
 msgstr "The transaction cannot be edited (it is a payout, or a transaction linked to a payout request)"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Відгуків"
 msgstr "Applications"
@@ -743,9 +744,6 @@ msgid "Очікує рішення"
 msgstr "Awaiting decision"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
 msgid "Перегляд"
 msgstr "View"
 
@@ -850,11 +848,6 @@ msgstr "No project you can record income on. Only your active USDT projects and 
 msgid "Не вдалося завантажити резюме сеньйора."
 msgstr "Couldn't load the senior's resume."
 
-#. placeholder {0}: vacancy.applicationsCount
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Відгуки · {0}"
-msgstr "Applications · {0}"
-
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Лист скопійовано"
 msgstr "Letter copied"
@@ -914,12 +907,6 @@ msgstr "Copy media token"
 msgid "Дохід сеньйора"
 msgstr "Senior income"
 
-#. placeholder {0}: vacancy.applicationsCount
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-msgid "{0, plural, one {# відгук} few {# відгуки} many {# відгуків} other {# відгука}}"
-msgstr "{0, plural, one {# application} other {# applications}}"
-
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Продовжити"
 msgstr "Continue"
@@ -939,9 +926,6 @@ msgstr "You have no active team"
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyMarks.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Опублікувати"
@@ -1190,10 +1174,6 @@ msgstr "MY INCOME"
 msgid "Змініть пошук або фільтри."
 msgstr "Change the search or filters."
 
-#: apps/web/app/hooks/use-vacancies.ts
-msgid "Не вдалося видалити вакансію. Спробуйте ще раз"
-msgstr "Could not delete the vacancy. Try again"
-
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Використовуватиметься український банківський рахунок ФОП."
 msgstr "A Ukrainian sole-proprietor bank account will be used."
@@ -1265,10 +1245,6 @@ msgstr "Add a language"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Попередній баланс"
 msgstr "Earlier balance"
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Загальна інформація"
-msgstr "General information"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Записи"
@@ -1570,6 +1546,7 @@ msgid "Подій ще немає."
 msgstr "No events yet."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 msgid "Рівень"
 msgstr "Level"
 
@@ -1635,10 +1612,6 @@ msgstr "New senior"
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Налаштування з’явиться після оновлення застосунку"
 msgstr "The setting will appear after the app is updated"
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Небезпечна зона"
-msgstr "Danger zone"
 
 #: apps/web/app/components/invoices/invoice-card.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
@@ -1716,6 +1689,10 @@ msgstr "Administrator actions"
 msgid "Опублікувати нову версію умов (v{0})?"
 msgstr "Publish new Terms version (v{0})?"
 
+#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+msgid "Завантаження вакансії"
+msgstr "Loading the vacancy"
+
 #: apps/web/app/lib/nav-model.ts
 msgid "Дашборд"
 msgstr "Dashboard"
@@ -1777,7 +1754,6 @@ msgid "Закріплену ідентичність рекордера буде
 msgstr "This clears the recorder the connection is pinned to. You'll need to set a new signing secret before connecting a new source."
 
 #. placeholder {0}: vacancy.applicationsCount
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 msgid "Відгуків: {0}"
 msgstr "Applications: {0}"
@@ -1786,7 +1762,6 @@ msgstr "Applications: {0}"
 msgid "авто"
 msgstr "auto"
 
-#: apps/web/app/hooks/use-vacancies.ts
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Вакансію оновлено"
 msgstr "Vacancy updated"
@@ -2151,6 +2126,7 @@ msgid "Поточний місяць"
 msgstr "Current month"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Зайнятість"
 msgstr "Employment"
@@ -2215,13 +2191,10 @@ msgstr "Attach"
 msgid "Оформлення оновлено"
 msgstr "Layout updated"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Видалити вакансію?"
 msgstr "Delete vacancy?"
 
-#: apps/web/app/hooks/use-vacancies.ts
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Вакансію видалено"
 msgstr "Vacancy deleted"
@@ -2370,10 +2343,6 @@ msgstr "There is a similar vacancy in the queue"
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Напрямок сортування: за спаданням"
 msgstr "Sort direction: descending"
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Всі вакансії"
-msgstr "All vacancies"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Мова {n}"
@@ -4831,10 +4800,6 @@ msgstr "A vacancy with slug {slug} already exists"
 msgid "api-error.WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL"
 msgstr "The work email must be different from the personal email"
 
-#: apps/web/app/hooks/use-vacancies.ts
-msgid "Вакансію створено"
-msgstr "Vacancy created"
-
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
@@ -5088,7 +5053,9 @@ msgstr "Updated:"
 msgid "нерівні відступи"
 msgstr "uneven spacing"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyHead.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyHead.tsx
 msgid "На сайті"
 msgstr "On the site"
 
@@ -5381,6 +5348,10 @@ msgstr "all shortcuts"
 msgid "Не вдалося завантажити, що чекає на рішення"
 msgstr "Couldn’t load your pending decisions"
 
+#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+msgid "Її видалили, або посилання неправильне."
+msgstr "It was deleted, or the link is wrong."
+
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Латиниця, цифри, дефіс."
 msgstr "Latin letters, digits, hyphens."
@@ -5491,10 +5462,6 @@ msgstr "Check the hash and try again, or use manual confirmation."
 msgid "Оновлено: {0}"
 msgstr "Updated: {0}"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Зберегти зміни"
-msgstr "Save changes"
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Редагувати команду"
 msgstr "Edit team"
@@ -5582,6 +5549,10 @@ msgstr "Add an entry"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Останні 3 міс."
 msgstr "Last 3 months"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Статус відгуку вже змінили."
+msgstr "The application status has already been changed."
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "PDF"
@@ -5885,6 +5856,10 @@ msgstr "Total: {0}"
 msgid "Усі категорії"
 msgstr "All categories"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
+msgid "Локація"
+msgstr "Location"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} on other sources"
@@ -6082,6 +6057,7 @@ msgstr "The PDF could not be created. Try again."
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 msgid "Готово"
 msgstr "Done"
 
@@ -6192,10 +6168,6 @@ msgstr "Start typing: React, Node.js…"
 msgid "Показати ще"
 msgstr "Show more"
 
-#: apps/web/app/routes/_authenticated/vacancies/constants.ts
-msgid "Переглянутий"
-msgstr "Viewed"
-
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Заповнити вручну"
@@ -6236,10 +6208,6 @@ msgstr "Company or stage"
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 msgid "резюме"
 msgstr "resume"
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Новий ({newCount})"
-msgstr "New ({newCount})"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Перетягніть зображення і скористайтеся повзунком для масштабування — кадр зберігається колом 512×512"
@@ -6511,6 +6479,10 @@ msgstr "USDT payout (confirmed manually)"
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Use an https:// link without a login or password."
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+msgid "Відгуки з’являються тут, коли кандидат надсилає форму на сайті."
+msgstr "Applications appear here when a candidate sends the form on the website."
+
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Читання, плавання…"
@@ -6529,6 +6501,12 @@ msgstr "New password"
 #: apps/web/app/components/users/UserRow.tsx
 msgid "Відновити з архіву"
 msgstr "Restore from archive"
+
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Отримано"
+msgstr "Received"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "ID транзакції"
@@ -7181,7 +7159,6 @@ msgid "Файл резюме"
 msgstr "Resume file"
 
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
-#: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Відхилений"
 msgstr "Rejected"
 
@@ -7219,6 +7196,11 @@ msgstr "Paste the vacancy text to fill in the fields below"
 msgid "Немає доступних команд дропа."
 msgstr "No drop teams available."
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Кандидат"
+msgstr "Candidate"
+
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Опубліковані"
 msgstr "Published"
@@ -7255,6 +7237,10 @@ msgstr "Queue"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць. Згодом: ручні винятки (пауза / відпустка) і автоматичні нагадування."
 msgstr "An income entry counts once it is “Validated” or “Paid” for the current month. Coming later: manual exceptions (pause / leave) and automatic reminders."
+
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+msgid "Переглянути"
+msgstr "View"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати освіту"
@@ -7420,6 +7406,10 @@ msgstr "Fix transaction"
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "Дата реєстрації: {0}"
 msgstr "Registered: {0}"
+
+#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+msgid "Розділи вакансії"
+msgstr "Vacancy sections"
 
 #: apps/web/app/hooks/use-notification-preferences.ts
 msgid "Спробуйте ще раз"
@@ -7603,10 +7593,7 @@ msgstr "Proposed <0>{pendingPercent}%</0>. Awaiting {approverName}. A new value 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Видалити"
 msgstr "Delete"
@@ -7763,10 +7750,6 @@ msgstr "Creating the PDF…"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Скасувати"
 msgstr "Cancel"
 
@@ -7800,6 +7783,10 @@ msgstr "Removed: {0}"
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Немає вакансій із таким статусом"
 msgstr "No vacancies with this status"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Відгук буде видалено назавжди. Цю дію не можна скасувати."
+msgstr "The application will be deleted for good. This cannot be undone."
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Не вдалося завантажити"
@@ -7850,7 +7837,8 @@ msgstr "Share proposal approved"
 msgid "Причина"
 msgstr "Reason"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
 msgid "Видалити відгук"
 msgstr "Delete application"
 
@@ -7865,10 +7853,6 @@ msgstr "Select a senior"
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Банківський рахунок в Україні (ФОП)"
 msgstr "Bank account in Ukraine (sole proprietor)"
-
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-msgid "Завантажити резюме"
-msgstr "Download resume"
 
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 msgid "Збережені значення діють для контрактів, які ще не надіслано на підпис."
@@ -7892,8 +7876,7 @@ msgid "Контракт готується"
 msgstr "The contract is being prepared"
 
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 msgid "Відгуки"
 msgstr "Applications"
@@ -7901,11 +7884,6 @@ msgstr "Applications"
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "За компанією"
 msgstr "By company"
-
-#. placeholder {0}: application.fullName
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-msgid "Відгук кандидата {0} буде видалено. Завантажений файл резюме також буде видалено з сервера. Цю дію не можна скасувати."
-msgstr "The application from {0} will be deleted. The uploaded resume file will also be deleted from the server. This action cannot be undone."
 
 #: apps/web/app/lib/axios-utils.ts
 msgid "Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз."
@@ -7942,6 +7920,8 @@ msgstr "Cancelling the proposal…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Видалено"
 msgstr "Deleted"
 
@@ -8127,9 +8107,6 @@ msgstr "Confirm detaching the drop from the project"
 msgid "Створено {0}"
 msgstr "Created {0}"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyMarks.tsx
 msgid "Закрити вакансію"
 msgstr "Close vacancy"
@@ -8213,6 +8190,7 @@ msgstr "Add salary part"
 msgid "Створити чернетку"
 msgstr "Create draft"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Показати всі"
 msgstr "Show all"
@@ -8418,7 +8396,7 @@ msgstr "Ivan Ivanenko"
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyHead.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyMarks.tsx
 msgid "Редагувати"
 msgstr "Edit"
@@ -9020,10 +8998,6 @@ msgstr "Day"
 msgid "Користувачів не знайдено"
 msgstr "No users found"
 
-#: apps/web/app/hooks/use-vacancies.ts
-msgid "Не вдалося оновити вакансію. Спробуйте ще раз"
-msgstr "Could not update the vacancy. Try again"
-
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Фінальний вигляд документа «Умови використання» — як PDF."
 msgstr "Final look of the “Terms of Service” document — as a PDF."
@@ -9598,6 +9572,11 @@ msgstr "Net profit for the last month"
 msgid "Навички (по одній у рядку)"
 msgstr "Skills (one per line)"
 
+#. placeholder {0}: shown.length
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+msgid "{filterLabel}. Показано відгуків: {0}."
+msgstr "{filterLabel}. Applications shown: {0}."
+
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
 msgid "{label}: {used} / {total, plural, one {# запит} few {# запити} many {# запитів} other {# запиту}}"
 msgstr "{label}: {used} / {total, plural, one {# request} other {# requests}}"
@@ -9655,6 +9634,7 @@ msgstr "In hand"
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 msgid "Дії"
 msgstr "Actions"
@@ -9715,6 +9695,7 @@ msgid "Внутрішня помилка. Спробуйте ще раз."
 msgstr "Internal error. Try again."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Напрям"
 msgstr "Domain"
@@ -9800,6 +9781,10 @@ msgstr "Regenerate"
 msgid "Коротка історія для клієнтської компанії…"
 msgstr "A short story for the client company…"
 
+#: apps/web/app/components/recruiting/ReadView.tsx
+msgid "Читати повністю"
+msgstr "Read in full"
+
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Натисніть, щоб вибрати файл"
 msgstr "Click to choose a file"
@@ -9811,6 +9796,10 @@ msgstr "It looks like the file has no text layer (a scan or an image). Paste the
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
 msgstr "Profile avatar"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Не вдалося змінити статус відгуку. Спробуйте ще раз."
+msgstr "Could not change the application status. Try again."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "не перекладено"
@@ -9879,11 +9868,6 @@ msgstr "Period"
 msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 msgstr "An unexpected error occurred. We've been notified — try reloading the page."
 
-#. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Створено: {0}"
-msgstr "Created: {0}"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Чернетку створено"
 msgstr "Draft created"
@@ -9921,6 +9905,11 @@ msgstr "(default)"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Дроп (опційно)"
 msgstr "Drop (optional)"
+
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
+msgid "Статус відгуку"
+msgstr "Application status"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає проєктів без активного джуніора"
@@ -9977,7 +9966,7 @@ msgstr "Closed"
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-row.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Завантажити"
 msgstr "Download"
@@ -10101,6 +10090,10 @@ msgstr "Project senior"
 msgid "Записуємо…"
 msgstr "Saving…"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-resume-download.ts
+msgid "Немає з’єднання. Файл не завантажено."
+msgstr "No connection. The file was not downloaded."
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Перевіряємо резюме…"
 msgstr "Checking the resume…"
@@ -10113,7 +10106,7 @@ msgstr "Avatar updated"
 msgid "Підписів немає"
 msgstr "No signatures"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 msgid "Поки немає відгуків"
 msgstr "No applications yet"
 
@@ -10365,6 +10358,10 @@ msgstr "Wallet label (optional)"
 msgid "Збої"
 msgstr "Failing"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
+msgid "Попередній перегляд недоступний для цього формату файлу. Завантажте його, щоб відкрити."
+msgstr "This file format has no preview. Download the file to open it."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -10418,6 +10415,7 @@ msgstr "My balance"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Опис"
 msgstr "Description"
@@ -10496,10 +10494,6 @@ msgstr "Awaiting {drop}"
 msgid "Дата підпису"
 msgstr "Signature date"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-msgid "Ще дії"
-msgstr "More actions"
-
 #: apps/web/app/lib/nav-model.ts
 msgid "Люди"
 msgstr "People"
@@ -10533,11 +10527,6 @@ msgstr "Blocked"
 msgid "Запис мікрофона"
 msgstr "Microphone recording"
 
-#. placeholder {0}: application.fullName
-#: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
-msgid "Резюме — {0}"
-msgstr "Resume — {0}"
-
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Починається з 0x, усього 42 символи"
 msgstr "Starts with 0x, 42 characters total"
@@ -10555,6 +10544,7 @@ msgstr "Fill from text"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/lib/invoice-labels.ts
 #: apps/web/app/routes/_authenticated/finance/constants.ts
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
@@ -10780,6 +10770,10 @@ msgctxt "job source readiness"
 msgid "Заблоковано"
 msgstr "Blocked"
 
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
+msgid "Переглянуто"
+msgstr "Viewed"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Трудовий договір</0>"
 msgstr "Contract type: <0>Employment contract</0>"
@@ -10788,10 +10782,6 @@ msgstr "Contract type: <0>Employment contract</0>"
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0> разом з усіма проєктами ({0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
 msgstr "The profile of <0>{entityName}</0> will be archived together with all their projects ({0, plural, one {# project} other {# projects}}{namesSuffix}). This account will no longer be able to sign in to the CRM."
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Перевірте поля форми — є помилки"
-msgstr "Check the form fields — there are errors"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Акт виконаних робіт (дохід сеньйора)"
@@ -10874,6 +10864,10 @@ msgstr "Couldn't load Meeting Recorder connections."
 msgid "Чек із Фінансів"
 msgstr "Receipt from Finance"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+msgid "Файл видалено: минув термін зберігання 180 днів."
+msgstr "File removed: the 180-day retention period has passed."
+
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "За ставкою"
 msgstr "By rate"
@@ -10907,6 +10901,10 @@ msgstr "did not pass an automated check"
 msgid "Створення нової вакансії"
 msgstr "Creating a new vacancy"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
+msgid "Переклади"
+msgstr "Translations"
+
 #: apps/web/app/routes/login.tsx
 msgid "Увійти через Google"
 msgstr "Sign in with Google"
@@ -10914,10 +10912,6 @@ msgstr "Sign in with Google"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Поля заповнено з відкритої сторінки. Перевірте їх, перш ніж записувати подачу."
 msgstr "The fields were filled from the open page. Check them before you record the submission."
-
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Форма містить помилки"
-msgstr "The form contains errors"
 
 #: apps/web/app/components/recruiting/ScreenStates.tsx
 msgid "Немає з’єднання"
@@ -11442,10 +11436,6 @@ msgstr "Drop income from a project"
 msgid "Заблоковано"
 msgstr "Locked"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-msgid "Резюме видалено (минув термін зберігання)"
-msgstr "Resume deleted (retention period expired)"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Потрібно щонайменше 5 навичок разом із технологіями з досвіду"
 msgstr "Add at least 5 skills, counting the technologies from the jobs"
@@ -11498,7 +11488,7 @@ msgstr "Available in the dev build only. Choose “success” or “failure” t
 msgid "Резюме в черзі на розпізнавання"
 msgstr "Resume is queued for recognition"
 
-#: apps/web/app/hooks/use-vacancies.ts
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Відгук видалено"
 msgstr "Application deleted"
 
@@ -11517,6 +11507,7 @@ msgstr "Decisions"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 msgid "Основне"
 msgstr "Basics"
 
@@ -11644,7 +11635,7 @@ msgstr "Upload progress"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
 msgid "Супровідний лист"
 msgstr "Cover letter"
 
@@ -11752,12 +11743,6 @@ msgstr "Language, row {position}"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Чек прикріплено"
 msgstr "Receipt attached"
-
-#. placeholder {0}: applications.length
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Усі ({0})"
-msgstr "All ({0})"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Керувати в розділі «Проєкти» →"
@@ -11977,12 +11962,6 @@ msgstr "Breadcrumb"
 msgid "Вт"
 msgstr "Tue"
 
-#. placeholder {0}: application.fullName
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
-msgid "Статус відгуку кандидата {0}"
-msgstr "Application status for {0}"
-
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Поточний аватар"
 msgstr "Current avatar"
@@ -12121,10 +12100,6 @@ msgstr "Regenerate"
 msgid "Наприклад: немає бюджету на Q3"
 msgstr "For example: no budget for Q3"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-msgid "Видалити вакансію (недоступно)"
-msgstr "Delete vacancy (unavailable)"
-
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Розділ доступний лише для ролі «{roleLabel}»"
 msgstr "This section is available only to the “{roleLabel}” role"
@@ -12184,6 +12159,10 @@ msgstr "Matched on:"
 msgid "символи випали з PDF"
 msgstr "characters missing in the PDF"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+msgid "Завантаження відгуків"
+msgstr "Loading applications"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "підставити"
 msgstr "use this value"
@@ -12233,6 +12212,10 @@ msgstr "Could not confirm. Try again"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Причина обов’язкова і буде видна адміністратору."
 msgstr "The reason is required and will be visible to the admin."
+
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+msgid "Відгук"
+msgstr "Application"
 
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Текст прийнято, розпізнаємо резюме"
@@ -12518,6 +12501,7 @@ msgid "Запит до Etherscan, займе кілька секунд"
 msgstr "Request to Etherscan, will take a few seconds"
 
 #: apps/web/app/components/job-queue/JobQueueStatusTabs.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 msgid "Нові"
 msgstr "New"
 
@@ -12564,10 +12548,6 @@ msgstr "What the senior keeps for themselves. The new value takes effect once th
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть місяць завершення або позначте «Працюю тут зараз»"
 msgstr "Enter the end month or tick “I work here now”"
-
-#: apps/web/app/hooks/use-vacancies.ts
-msgid "Не вдалося видалити відгук. Спробуйте ще раз"
-msgstr "Could not delete the application. Try again"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -12982,7 +12962,7 @@ msgstr "Uploading"
 #: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
@@ -13121,6 +13101,10 @@ msgstr "Only USDT ERC-20 payouts are available for the “{roleLabel}” role."
 msgid "Скан"
 msgstr "Scan"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
+msgid "Дії: {fullName}"
+msgstr "Actions: {fullName}"
+
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Створіть сеньйора та сформуйте команду."
 msgstr "Create a senior and form a team."
@@ -13204,7 +13188,7 @@ msgstr "Telegram"
 msgid "Дата підписання"
 msgstr "Signing date"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 msgid "Немає відгуків із таким статусом"
 msgstr "No applications with this status"
 
@@ -13342,6 +13326,10 @@ msgstr "Signatures"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Замінити секрет"
 msgstr "Replace secret"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Не вдалося видалити відгук. Спробуйте ще раз."
+msgstr "Could not delete the application. Try again."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
@@ -13595,11 +13583,6 @@ msgstr "Could not add the entry. Try again"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "{range} за день"
 msgstr "{range} per day"
-
-#. placeholder {0}: vacancy.publishedAt ? formatDate(vacancy.publishedAt, locale, 'long') : '—'
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Опубліковано: {0}"
-msgstr "Published: {0}"
 
 #. placeholder {0}: run.adapterVersion
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
@@ -13970,13 +13953,13 @@ msgstr "Resetting…"
 msgid "Транскрипт ще обробляється."
 msgstr "The transcript is still being processed."
 
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+msgid "Не вдалося завантажити відгуки"
+msgstr "Could not load applications"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Виконується"
 msgstr "Running"
-
-#: apps/web/app/hooks/use-vacancies.ts
-msgid "Не вдалося створити вакансію. Спробуйте ще раз"
-msgstr "Could not create the vacancy. Try again"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 msgid "Легенда не заповнена"
@@ -14059,6 +14042,10 @@ msgstr "Return to your profile"
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Перегляд архівної версії v{0}"
 msgstr "Viewing archived version v{0}"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Статус відгуку змінено"
+msgstr "Application status changed"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Не вдалося прив’язати запис"
@@ -14151,6 +14138,7 @@ msgstr "Rejection reason:"
 msgid "Нотатки, місце роботи {position}"
 msgstr "Notes, job {position}"
 
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyRows.tsx
 msgid "Опубліковано"
 msgstr "Published"
@@ -14221,6 +14209,7 @@ msgstr "Could not load teams."
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Усі"
 msgstr "All"
@@ -14258,6 +14247,10 @@ msgstr "All parties' signatures are present."
 msgctxt "who confirms"
 msgid "сеньйор"
 msgstr "senior"
+
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
+msgid "Створено"
+msgstr "Created"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "У черзі немає нових вакансій"
@@ -14549,6 +14542,10 @@ msgstr "Adding…"
 msgid "більше 2 сторінок"
 msgstr "more than 2 pages"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Відгук і файл резюме буде видалено назавжди. Цю дію не можна скасувати."
+msgstr "The application and the resume file will be deleted for good. This cannot be undone."
+
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Розділи адміністратора"
 msgstr "Admin sections"
@@ -14564,9 +14561,6 @@ msgstr "The base resume is not verified yet."
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamUnarchiveHeaderButton.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyMarks.tsx
 msgid "Відновити"
 msgstr "Restore"
@@ -14581,7 +14575,6 @@ msgid "За замовчуванням — {defaultDropSharePercent}%. Те са
 msgstr "The default is {defaultDropSharePercent}%. Setting the same value clears the project-level drop share override."
 
 #: apps/web/app/lib/nav-model.ts
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Статистика"
 msgstr "Statistics"
 
@@ -14955,6 +14948,10 @@ msgstr "No projects available"
 msgid "Виберіть…"
 msgstr "Select…"
 
+#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+msgid "Немає з’єднання. Показуємо збережені дані."
+msgstr "No connection. Showing saved data."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Знайти"
 msgstr "Find"
@@ -14995,6 +14992,10 @@ msgstr "Payout"
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
 msgstr "Latin letters, digits and “_”, starts with a letter, max 50 characters"
+
+#: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
+msgid "Немає перекладу"
+msgstr "No translation"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "обов’язково"
@@ -15110,7 +15111,7 @@ msgstr "Active transactions"
 msgid "Немає доходів за обраними фільтрами"
 msgstr "No income matches the selected filters"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Видалити відгук?"
 msgstr "Delete application?"
 
@@ -15129,6 +15130,9 @@ msgstr "Choose a senior with no active team. The drop and other team members sta
 
 #: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationPanel.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationRows.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Резюме"
 msgstr "Resume"
 
@@ -15174,10 +15178,6 @@ msgstr "text not found in the PDF"
 msgid "Палітра команд"
 msgstr "Command palette"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Переглянути на сайті"
-msgstr "View on the site"
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Компанія, місце роботи {position}"
 msgstr "Company, job {position}"
@@ -15206,8 +15206,8 @@ msgstr "done"
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 #: apps/web/app/routes/_authenticated/projects/constants.ts
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
+#: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Відмова"
 msgstr "Rejected"
 
@@ -15564,8 +15564,7 @@ msgstr "Save the draft"
 msgid "Не вдалося видалити пароль. Спробуйте ще раз"
 msgstr "Could not delete the password. Try again"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
+#: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 msgid "Фільтр відгуків за статусом"
 msgstr "Application status filter"
 
@@ -15592,6 +15591,7 @@ msgid "Призначити {0} дропом"
 msgstr "Assign {0} as the drop"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
+#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Не вдалося завантажити вакансію"
 msgstr "Could not load the vacancy"
 
@@ -15730,6 +15730,11 @@ msgstr "Could not change the vacancy status. Try again."
 msgid "Податок на дивіденди"
 msgstr "Dividend tax"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-resume-download.ts
+#: apps/web/app/routes/_authenticated/vacancies/use-resume-download.ts
+msgid "Не вдалося завантажити резюме. Спробуйте ще раз."
+msgstr "Could not download the resume. Try again."
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Прив’язування…"
 msgstr "Linking…"
@@ -15775,12 +15780,6 @@ msgstr "Signatory"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Відправник"
 msgstr "Sender"
-
-#. placeholder {0}: vacancy.title
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-msgid "Вакансія «{0}» буде видалена назавжди. Цю дію не можна скасувати."
-msgstr "The vacancy “{0}” will be deleted permanently. This action cannot be undone."
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"
@@ -15868,10 +15867,6 @@ msgstr "The current template version for the <0>{roleLabel}</0> role will be dea
 msgid "Не пройшло перевірку"
 msgstr "Failed the check"
 
-#: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
-msgid "Нові ({newCount})"
-msgstr "New ({newCount})"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Разом до сплати"
@@ -15953,10 +15948,6 @@ msgstr "Edit transaction"
 msgid "Умови використання прийнято"
 msgstr "Terms of Service accepted"
 
-#: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
-msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
-msgstr "Preview is unavailable for this file format — download it to open."
-
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Переказ"
 msgstr "Transfer"
@@ -16020,10 +16011,6 @@ msgstr "Loading the Terms of Service…"
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Найкращий місяць"
 msgstr "Best month"
-
-#: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
-msgid "Редагувати вакансію"
-msgstr "Edit vacancy"
 
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Вакансію буде видалено назавжди. Цю дію не можна скасувати."
@@ -16711,6 +16698,7 @@ msgid "Про себе"
 msgstr "About"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
+#: apps/web/app/components/recruiting/ReadView.tsx
 msgid "Згорнути"
 msgstr "Collapse"
 

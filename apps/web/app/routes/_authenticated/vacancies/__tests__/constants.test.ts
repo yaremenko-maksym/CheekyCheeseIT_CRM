@@ -44,10 +44,10 @@ describe('label maps resolve through the catalog (task-i18n-stage3c-pr2 AC1)', (
     }
   })
 
-  it('APPLICATION_STATUS_LABEL_MESSAGES — masculine agreement with «відгук», no raw enum', () => {
+  it('APPLICATION_STATUS_LABEL_MESSAGES — the short words of the spec, no raw enum', () => {
     expect(i18n._(APPLICATION_STATUS_LABEL_MESSAGES.NEW)).toBe('Новий')
-    expect(i18n._(APPLICATION_STATUS_LABEL_MESSAGES.VIEWED)).toBe('Переглянутий')
-    expect(i18n._(APPLICATION_STATUS_LABEL_MESSAGES.REJECTED)).toBe('Відхилений')
+    expect(i18n._(APPLICATION_STATUS_LABEL_MESSAGES.VIEWED)).toBe('Переглянуто')
+    expect(i18n._(APPLICATION_STATUS_LABEL_MESSAGES.REJECTED)).toBe('Відмова')
     for (const key of ['NEW', 'VIEWED', 'REJECTED'] as const) {
       expect(i18n._(APPLICATION_STATUS_LABEL_MESSAGES[key])).not.toMatch(RAW_ENUM)
     }

@@ -3,7 +3,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { render } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { vi } from 'vitest'
-import type { SessionUser, Vacancy } from '@crm/shared'
+import type { SessionUser, Vacancy, VacancyApplication } from '@crm/shared'
 import { I18nTestProvider } from '@/test/i18n'
 
 /** An invented vacancy, with everything a publish asks for. */
@@ -38,8 +38,30 @@ export function makeVacancy(overrides: Partial<Vacancy> = {}): Vacancy {
   }
 }
 
+/** An invented application with every contact and a resume file. */
+export function makeApplication(overrides: Partial<VacancyApplication> = {}): VacancyApplication {
+  return {
+    id: 'app-1',
+    vacancyId: 'vac-1',
+    fullName: 'Олена Вигадана',
+    email: 'olena@example.com',
+    telegram: '@olena_example',
+    linkedinUrl: 'https://www.linkedin.com/in/olena-example/',
+    githubUrl: 'https://github.com/olena-example',
+    coverLetter: 'Invented cover letter.',
+    resumeSizeBytes: 12345,
+    status: 'NEW',
+    createdAt: '2026-02-03T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
 /** What the server holds; a test changes it to play the other user. */
-export const server: { vacancies: Vacancy[] } = { vacancies: [] }
+export const server: { vacancies: Vacancy[]; applications: VacancyApplication[] } = {
+  vacancies: [],
+  applications: [],
+}
+export const RESUME_URL = 'https://files.example/resume.pdf'
 
 const amounts = (dto: Record<string, unknown>) =>
   Object.fromEntries(
@@ -52,11 +74,19 @@ const amounts = (dto: Record<string, unknown>) =>
 
 /** The routes of the vacancies as the real API answers them. */
 const answers = {
-  get: async (_url: string): Promise<{ data: unknown }> => ({
-    data: structuredClone(server.vacancies),
+  get: async (url: string): Promise<{ data: unknown }> => ({
+    data: url.endsWith('/resume-url')
+      ? { url: RESUME_URL, expiresAt: '2026-01-01T00:10:00.000Z' }
+      : structuredClone(url.endsWith('/applications') ? server.applications : server.vacancies),
   }),
   patch: async (url: string, dto: Record<string, unknown>): Promise<{ data: unknown }> => {
-    const id = url.split('/')[2]
+    const [, , id, , applicationId] = url.split('/')
+    if (applicationId) {
+      server.applications = server.applications.map((a) =>
+        a.id === applicationId ? ({ ...a, ...dto } as VacancyApplication) : a,
+      )
+      return { data: server.applications.find((a) => a.id === applicationId) }
+    }
     server.vacancies = server.vacancies.map((v) =>
       v.id === id
         ? ({ ...v, ...amounts(dto), updatedAt: '2026-01-02T00:00:00.000Z' } as Vacancy)
@@ -70,7 +100,10 @@ const answers = {
     return { data: created }
   },
   delete: async (url: string): Promise<{ data: unknown }> => {
-    server.vacancies = server.vacancies.filter((v) => v.id !== url.split('/')[2])
+    const [, , id, , applicationId] = url.split('/')
+    if (applicationId)
+      server.applications = server.applications.filter((a) => a.id !== applicationId)
+    else server.vacancies = server.vacancies.filter((v) => v.id !== id)
     return { data: undefined }
   },
 }
@@ -82,8 +115,12 @@ export const api = {
   delete: vi.fn(answers.delete),
 }
 
-export function resetServer(vacancies: Vacancy[] = []): void {
+export function resetServer(
+  vacancies: Vacancy[] = [],
+  applications: VacancyApplication[] = [],
+): void {
   server.vacancies = vacancies
+  server.applications = applications
   api.get.mockReset().mockImplementation(answers.get)
   api.patch.mockReset().mockImplementation(answers.patch)
   api.post.mockReset().mockImplementation(answers.post)
@@ -95,6 +132,8 @@ export const refusal = (status: number) =>
     status,
     data: {},
   } as AxiosResponse)
+/** A refusal without a text of its own: the screen says its own words. */
+export const silentRefusal = () => ({ isAxiosError: true, response: { status: 400, data: {} } })
 export const noAnswer = () => new AxiosError('Network Error', 'ERR_NETWORK')
 
 /** A call that waits until the test lets it go. */

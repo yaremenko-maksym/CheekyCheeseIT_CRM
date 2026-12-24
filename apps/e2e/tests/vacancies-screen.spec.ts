@@ -4,10 +4,16 @@
  * of the server itself are in `vacancies.spec.ts`, on the real stack.
  */
 import type { Page } from '@playwright/test'
-import { vacancySchema, type Vacancy } from '../../../packages/shared/src/schemas/vacancies'
+import {
+  vacancyApplicationSchema,
+  vacancySchema,
+  type Vacancy,
+  type VacancyApplication,
+} from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
 import { onEveryWidth } from './fixtures/screen-check'
+import { settled } from '../fixtures/settled'
 
 const vacancy = (n: number, overrides: Partial<Vacancy> = {}): Vacancy => ({
   id: `00000000-0000-4000-8000-00000000000${n}`,
@@ -188,4 +194,170 @@ test('offline: a write is refused at the press and never sent later', async ({ a
   await expect(page.getByTestId('offline-notice')).toHaveCount(0)
   await expect(page.getByTestId(`vacancy-status-badge-${PUBLISHED.id}`)).toHaveText('Опублікована')
   expect(writes(server.sent)).toEqual([])
+})
+
+// ── The page of one vacancy ─────────────────────────────────────────────────
+
+const application = (n: number, overrides: Partial<VacancyApplication> = {}) =>
+  ({
+    id: `00000000-0000-4000-9000-00000000000${n}`,
+    vacancyId: PUBLISHED.id,
+    fullName: `Вигаданий Кандидат ${n}`,
+    email: `invented-candidate-with-a-long-address-${n}@example.com`,
+    telegram: '@invented_name',
+    linkedinUrl: 'https://www.linkedin.com/in/invented-name-that-is-long-enough-to-wrap',
+    githubUrl: 'https://github.com/invented-name',
+    coverLetter: 'An invented letter about work. '.repeat(40),
+    resumeSizeBytes: 12_345,
+    status: 'NEW',
+    createdAt: '2026-02-04T10:00:00.000Z',
+    ...overrides,
+  }) satisfies VacancyApplication
+
+const FIRST = application(1)
+const PURGED = application(2, { resumeSizeBytes: null, status: 'VIEWED' })
+
+/** Adds the applications of PUBLISHED to `serve`; `sent` lists their calls in order. */
+async function serveApplications(page: Page, start: VacancyApplication[] = [FIRST, PURGED]) {
+  const state = { list: start, sent: [] as string[] }
+  const url = `**/api/vacancies/${PUBLISHED.id}/applications`
+  await page.route(url, (route) => {
+    state.sent.push('GET')
+    return jsonValid(route, vacancyApplicationSchema.array(), state.list)
+  })
+  await page.route(`${url}/*`, (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)
+    const body = route.request().postData()
+    state.sent.push(`${route.request().method()} ${body}`)
+    const saved = {
+      ...state.list.find((a) => a.id === id)!,
+      ...(JSON.parse(body ?? '{}') as Partial<VacancyApplication>),
+    }
+    state.list = state.list.map((a) => (a.id === id ? saved : a))
+    return jsonValid(route, vacancyApplicationSchema, saved)
+  })
+  return state
+}
+
+const DETAIL = `/vacancies/${PUBLISHED.id}`
+
+test('the details fit every width; a long text opens in place', async ({ asAdmin: page }) => {
+  const server = await serve(page, [
+    { ...PUBLISHED, descriptionMd: 'A long invented line of the description. '.repeat(60) },
+  ])
+  const own = await serveApplications(page)
+  await page.goto(DETAIL)
+  await expect(page.getByTestId('vacancy-read-view')).toBeVisible()
+  await onEveryWidth(page, 'vacancy-details', page.getByTestId('vacancy-page'), async (width) => {
+    const least = width < 1024 ? 44 : 32
+    for (const id of [
+      'vacancy-detail-edit',
+      `vacancy-more-${PUBLISHED.id}`,
+      'vacancy-tab-details',
+    ]) {
+      const box = await page.getByTestId(id).boundingBox()
+      expect(box!.height, `${id} at ${width}`).toBeGreaterThanOrEqual(least)
+    }
+  })
+  const text = page.getByTestId('vacancy-description')
+  await page.getByRole('button', { name: 'Читати повністю' }).click()
+  await expect(page.getByRole('button', { name: 'Згорнути' })).toBeVisible()
+  await expect(text).toBeVisible()
+  expect(reads(server.sent)).toBe(1)
+  expect(own.sent).toEqual(['GET'])
+})
+
+test('the tabs live in the address and the title block stays where it is', async ({
+  asAdmin: page,
+}) => {
+  await serve(page)
+  const own = await serveApplications(page)
+  await page.goto(DETAIL)
+  const title = page.getByRole('heading', { level: 1 })
+  const before = await title.boundingBox()
+  await page.getByTestId('vacancy-tab-applications').click()
+  await expect(page).toHaveURL(/tab=applications/)
+  await expect(page.getByTestId('applications-list')).toBeVisible()
+  expect(await title.boundingBox()).toEqual(before)
+  await page.reload()
+  await expect(page.getByTestId('applications-list')).toBeVisible()
+  await page.getByTestId('vacancy-tab-details').click()
+  await expect(page).toHaveURL(new RegExp(`${PUBLISHED.id}$`))
+  expect(own.sent).toEqual(['GET', 'GET'])
+})
+
+test('the applications and the open one fit every width without another request', async ({
+  asAdmin: page,
+}) => {
+  await serve(page)
+  const own = await serveApplications(page)
+  await page.goto(`${DETAIL}?tab=applications`)
+  await expect(page.getByTestId('applications-list')).toBeVisible()
+  await onEveryWidth(page, 'vacancy-applications', page.getByTestId('vacancy-page'), async (w) => {
+    const box = await page.getByTestId(`candidate-more-${FIRST.id}`).boundingBox()
+    expect(box!.height, `menu at ${w}`).toBeGreaterThanOrEqual(w < 1024 ? 44 : 32)
+  })
+  await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+  const panel = page.getByTestId('application-panel')
+  await expect(panel).toBeVisible()
+  await onEveryWidth(page, 'vacancy-application', panel, async (width) => {
+    await settled(page)
+    const [preview, download] = await Promise.all(
+      ['preview', 'download'].map((action) =>
+        page.getByTestId(`candidate-${action}-${FIRST.id}`).boundingBox(),
+      ),
+    )
+    expect(preview!.width, `equal halves at ${width}`).toBeCloseTo(download!.width, 0)
+    expect(preview!.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+  })
+  expect(own.sent).toEqual(['GET'])
+})
+
+test('at 1440 the panel stands beside the table and another row takes its place', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page)
+  await serveApplications(page)
+  await page.goto(`${DETAIL}?tab=applications`)
+  await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+  await settled(page)
+  const table = await page.getByTestId('applications-scroller').boundingBox()
+  const panel = await page.getByRole('dialog').boundingBox()
+  expect(table!.x + table!.width).toBeLessThanOrEqual(panel!.x)
+  await page.getByTestId(`candidate-open-${PURGED.id}`).click()
+  await expect(page.getByTestId(`candidate-resume-purged-${PURGED.id}`)).toBeVisible()
+  await expect(page.getByTestId(`candidate-card-${PURGED.id}`)).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+})
+
+test('a status is one request, and its undo another', async ({ asAdmin: page }) => {
+  await serve(page)
+  const own = await serveApplications(page)
+  await page.goto(`${DETAIL}?tab=applications`)
+  await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+  const pill = page.getByTestId(`candidate-status-badge-${FIRST.id}`)
+  await page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`).dblclick()
+  await expect(pill).toHaveText('Переглянуто')
+  await page.getByRole('button', { name: 'Скасувати' }).click()
+  await expect(pill).toHaveText('Новий')
+  expect(writes(own.sent)).toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
+})
+
+test('a typed edit asks before another page takes its place', async ({ asAdmin: page }) => {
+  await serve(page)
+  await serveApplications(page)
+  await page.goto('/vacancies')
+  await page.getByTestId(`vacancy-title-link-${PUBLISHED.id}`).click()
+  await page.getByTestId('vacancy-detail-edit').click()
+  const title = page.getByTestId('vacancy-form-title')
+  await title.fill('Typed on the page')
+  await page.goBack()
+  await page.getByTestId('form-discard-back').click()
+  await expect(title).toHaveValue('Typed on the page')
+  await page.goBack()
+  await page.getByTestId('form-discard-act').click()
+  await expect(page.getByTestId('vacancies-list')).toBeVisible()
 })

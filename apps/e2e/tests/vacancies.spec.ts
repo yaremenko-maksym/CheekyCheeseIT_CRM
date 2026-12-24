@@ -32,8 +32,8 @@
  * The VACANCY row from the main flow ends the flow CLOSED with 0
  * applications (its one application is deleted in step 4). task-vacancy-
  * delete-closed softened `remove()`'s guard from "DRAFT only" to "DRAFT or
- * CLOSED, and applicationsCount === 0", so step 5 deletes it itself (via the
- * detail page's «Опасная зона» / full-variant button) instead of leaving it
+ * CLOSED, and applicationsCount === 0", so step 5 deletes it itself (from the
+ * detail page) instead of leaving it
  * behind as permanent residue. The dedicated DRAFT-only vacancy created in
  * the "удалить DRAFT-вакансию" test below (icon-variant, list page) covers
  * the other delete surface — together the two leave zero residue across
@@ -192,37 +192,38 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     applicationId = application!.id
 
     await page.goto(`/vacancies/${vacancyId}?tab=applications`)
-    const candidateCard = page.getByTestId(`candidate-card-${applicationId}`)
-    await expect(candidateCard).toBeVisible()
-    await expect(candidateCard.getByTestId(`candidate-new-badge-${applicationId}`)).toBeVisible()
-    await expect(candidateCard.getByTestId(`candidate-download-${applicationId}`)).toBeVisible()
+    const candidateRow = page.getByTestId(`candidate-card-${applicationId}`)
+    const statusPill = candidateRow.getByTestId(`candidate-status-badge-${applicationId}`)
+    await expect(statusPill).toHaveText(assertInCatalog(uk, 'Новий'))
 
-    const statusToggle = candidateCard.getByTestId(`candidate-status-${applicationId}`)
+    await candidateRow.getByTestId(`candidate-open-${applicationId}`).click()
+    const panel = page.getByTestId('application-panel')
+    await expect(panel.getByTestId(`candidate-download-${applicationId}`)).toBeVisible()
+
+    const statusToggle = panel.getByTestId(`candidate-status-${applicationId}`)
     await expect(
       statusToggle.getByRole('radio', { name: assertInCatalog(uk, 'Новий') }),
     ).toBeChecked()
 
-    // Новий → Переглянутий
-    await statusToggle.getByRole('radio', { name: assertInCatalog(uk, 'Переглянутий') }).click()
-    await expect(
-      statusToggle.getByRole('radio', { name: assertInCatalog(uk, 'Переглянутий') }),
-    ).toBeChecked()
-    await expect(
-      candidateCard.getByTestId(`candidate-new-badge-${applicationId}`),
-    ).not.toBeAttached()
+    // Each status waits for the answer of the one before: a second write is not sent meanwhile.
+    for (const label of ['Переглянуто', 'Відмова']) {
+      const saved = page.waitForResponse(
+        (r) => r.request().method() === 'PATCH' && r.url().endsWith(`/${applicationId}`),
+      )
+      await statusToggle.getByRole('radio', { name: assertInCatalog(uk, label) }).click()
+      expect((await saved).status()).toBe(200)
+      await expect(statusPill).toHaveText(assertInCatalog(uk, label))
+      await expect(page.getByTestId(`candidate-delete-${applicationId}`)).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
+    }
 
-    // Переглянутий → Відхилений
-    await statusToggle.getByRole('radio', { name: assertInCatalog(uk, 'Відхилений') }).click()
-    await expect(
-      statusToggle.getByRole('radio', { name: assertInCatalog(uk, 'Відхилений') }),
-    ).toBeChecked()
-
-    // Delete — confirm dialog must warn about the resume file (task AC).
-    await candidateCard.getByTestId(`candidate-delete-${applicationId}`).click()
+    // The question must say that the resume file goes too (task AC).
+    await page.getByTestId(`candidate-delete-${applicationId}`).click()
     const confirmDialog = page.getByRole('alertdialog', {
       name: assertInCatalog(uk, 'Видалити відгук?'),
     })
-    await expect(confirmDialog).toBeVisible()
     await expect(confirmDialog).toContainText('файл резюме')
     await confirmDialog.getByTestId(`candidate-delete-confirm-${applicationId}`).click()
 
@@ -239,43 +240,29 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
       assertInCatalog(uk, 'Опублікована'),
     )
 
-    // delete-guard while PUBLISHED: disabled + "закройте сначала" tooltip
-    // (Опасная зона card, full variant — the only place this exercises the
-    // real browser DOM; the DRAFT/CLOSED branches are covered by
-    // VacancyCard.test.tsx, which shares the same getVacancyDeleteGate()).
-    const publishedDeleteBtn = page.getByTestId(`vacancy-delete-disabled-${vacancyId}`)
-    await expect(publishedDeleteBtn).toBeVisible()
-    await expect(publishedDeleteBtn).toBeDisabled()
-    // Radix wraps a disabled TooltipTrigger in a `<span>` (disabled buttons
-    // don't reliably fire pointer events) — that span visually sits ON TOP
-    // of the button and fails Playwright's own actionability "receives
-    // pointer events" pre-check on the button itself. `force: true` skips
-    // that pre-check and dispatches the hover at the button's coordinates —
-    // the browser's real elementFromPoint then correctly routes it to the
-    // intercepting span, which is what the Tooltip is actually listening on
-    // (verified: without `force`, the hover times out — confirmed live).
-    await publishedDeleteBtn.hover({ force: true })
-    await expect(
-      page.getByText(assertInCatalog(uk, 'Опубліковану вакансію потрібно спочатку закрити')),
-    ).toBeVisible()
-
-    // close
-    await page.getByTestId('vacancy-detail-close').click()
-    await expect(page.getByTestId('vacancy-detail-status-badge')).toHaveText(
-      assertInCatalog(uk, 'Закрита'),
+    // delete-guard while PUBLISHED: the button says itself why it cannot be used.
+    const deleteBtn = page.getByTestId('vacancy-detail-delete')
+    await expect(deleteBtn).toHaveAttribute('aria-disabled', 'true')
+    await expect(deleteBtn).toHaveAccessibleDescription(
+      assertInCatalog(uk, 'Опубліковану вакансію потрібно спочатку закрити'),
     )
 
-    // re-open
-    await page.getByTestId('vacancy-detail-reopen').click()
-    await expect(page.getByTestId('vacancy-detail-status-badge')).toHaveText(
-      assertInCatalog(uk, 'Опублікована'),
-    )
-
-    // close again — end state for this vacancy
-    await page.getByTestId('vacancy-detail-close').click()
-    await expect(page.getByTestId('vacancy-detail-status-badge')).toHaveText(
-      assertInCatalog(uk, 'Закрита'),
-    )
+    // close, re-open, close again: the end state of this vacancy
+    for (const [item, status] of [
+      ['close', 'Закрита'],
+      ['reopen', 'Опублікована'],
+      ['close', 'Закрита'],
+    ] as const) {
+      await page.getByTestId(`vacancy-more-${vacancyId}`).click()
+      await page.getByTestId(`vacancy-${item}-${vacancyId}`).click()
+      await expect(page.getByTestId('vacancy-detail-status-badge')).toHaveText(
+        assertInCatalog(uk, status),
+      )
+      await expect(page.getByTestId(`vacancy-more-${vacancyId}`)).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      )
+    }
 
     // Regression guard for the deleted application (step 4) — no residue in
     // the vacancy's own applications list. Checked BEFORE the delete below:
@@ -287,10 +274,9 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
 
     // delete-guard now CLOSED + 0 applications → ENABLED. This is AC1's
     // exact scenario (owner report: couldn't delete a test CLOSED vacancy
-    // with 0 responses) — happy-path delete via the detail page's full
-    // variant, closing the loop so this vacancy leaves zero residue too.
-    const deleteBtn = page.getByTestId(`vacancy-delete-${vacancyId}`)
-    await expect(deleteBtn).toBeEnabled()
+    // with 0 responses) — happy-path delete via the detail page,
+    // closing the loop so this vacancy leaves zero residue too.
+    await expect(deleteBtn).not.toHaveAttribute('aria-disabled', 'true')
     await deleteBtn.click()
     const confirmDialog = page.getByRole('alertdialog', {
       name: assertInCatalog(uk, 'Видалити вакансію?'),
@@ -298,10 +284,9 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     await expect(confirmDialog).toBeVisible()
     await confirmDialog.getByTestId(`vacancy-delete-confirm-${vacancyId}`).click()
 
-    // `useVacancy()` derives from the list query — once the delete
-    // invalidates it and the refetch no longer contains this id, the detail
-    // page falls back to its not-found state.
-    await expect(page.getByTestId('vacancy-not-found')).toBeVisible()
+    // Its page is gone with it, so the user lands on the list.
+    await expect(page).toHaveURL(/\/vacancies$/)
+    await expect(page.getByTestId('vacancies-page')).toBeVisible()
 
     const afterRes = await page.request.get(`${REAL_API_BASE}/api/vacancies`)
     const afterList = (await afterRes.json()) as Array<{ id: string }>
@@ -483,13 +468,19 @@ test.describe.serial('Резюме кандидата — превью, моби
     await request.delete(`${REAL_API_BASE}/api/vacancies/${vacancyId}`).catch(() => undefined)
   })
 
+  const openCandidate = async (page: Page) => {
+    await page.getByTestId(`candidate-open-${applicationId}`).click()
+    const panel = page.getByTestId('application-panel')
+    await expect(panel).toBeVisible()
+    return panel
+  }
+
   test('AC4 — валидный telegram-хендл рендерится кликабельной https://t.me/ ссылкой', async ({
     page,
   }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.goto(`/vacancies/${vacancyId}?tab=applications`)
-    const card = page.getByTestId(`candidate-card-${applicationId}`)
-    await expect(card).toBeVisible()
+    const card = await openCandidate(page)
 
     const telegramLink = card.getByTestId('candidate-telegram-link')
     await expect(telegramLink).toBeVisible()
@@ -502,8 +493,7 @@ test.describe.serial('Резюме кандидата — превью, моби
   }) => {
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.goto(`/vacancies/${vacancyId}?tab=applications`)
-    const card = page.getByTestId(`candidate-card-${applicationId}`)
-    await expect(card).toBeVisible()
+    const card = await openCandidate(page)
 
     await card.getByTestId(`candidate-preview-${applicationId}`).click()
     await expect(page.getByTestId('resume-preview-dialog')).toBeVisible()
@@ -532,10 +522,8 @@ test.describe.serial('Резюме кандидата — превью, моби
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/vacancies/${vacancyId}?tab=applications`)
-      const card = page.getByTestId(`candidate-card-${applicationId}`)
-      await expect(card).toBeVisible()
-      // The card has no entrance motion; this lets the page's last re-render
-      // reach the screen before the measurement and the screenshot.
+      const card = await openCandidate(page)
+      // The panel slides in: measure where it stands, not on its way.
       await settled(page)
 
       const overflow = await page.evaluate(
@@ -597,8 +585,7 @@ test.describe.serial('Резюме кандидата — превью, моби
     await loginViaApi(page, SEED_ADMIN_EMAIL)
     await page.setViewportSize({ width: 375, height: 812 })
     await page.goto(`/vacancies/${vacancyId}?tab=applications`)
-    const card = page.getByTestId(`candidate-card-${applicationId}`)
-    await expect(card).toBeVisible()
+    const card = await openCandidate(page)
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
