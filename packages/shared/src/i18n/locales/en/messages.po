@@ -8142,7 +8142,7 @@ msgstr "No access to this profile — if you need it for work, contact an admin"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Оберіть сеньйора, знайдіть потрібну співбесіду та підтвердьте прив’язування запису «{recordingTitle}»."
-msgstr "Choose a senior, find the interview, then confirm to link “{recordingTitle}” to it."
+msgstr "Choose a senior and an interview, then confirm the link for “{recordingTitle}”."
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Створіть свою команду або приєднайтеся до команди дропа, щоб повернути доступ до проєктів і співбесід"
