@@ -6,9 +6,9 @@
  *
  * Mocked at the boundaries only (axios, toast); react-query is real.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({
@@ -51,28 +51,42 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+const session = vi.hoisted(() => ({ me: 's1', cookie: 's1' }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: session.me } }),
+  isStillSignedInAs: (_: unknown, id: string) => Promise.resolve(id === session.cookie),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { sendRequest } from '@/lib/user-writes'
+import { feedback } from '@/test/feedback'
 import { RejoinTeamDialog } from '../RejoinTeamDialog'
 
 function renderDialog() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  const onClose = vi.fn()
+  const ui = (open: boolean) => (
     <QueryClientProvider client={qc}>
-      <RejoinTeamDialog open onClose={() => {}} />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+      <RejoinTeamDialog open={open} onClose={onClose} />
+    </QueryClientProvider>
   )
+  const view = render(ui(true), { wrapper: I18nTestProvider })
+  return { qc, onClose, reopen: (open: boolean) => view.rerender(ui(open)) }
 }
 
 describe('RejoinTeamDialog — CREATE_NEW submit', () => {
   beforeEach(async () => {
     await loadCatalog('uk')
-    vi.mocked(api.post).mockClear()
+    vi.mocked(api.post).mockReset().mockResolvedValue({ data: {} })
+    session.me = session.cookie = 's1'
+    clearSnackbars()
+    // An answered request of the same person: nothing of the last test may still run.
+    await sendRequest('rejoin-team s1', async () => {})
     vi.mocked(toast.error).mockClear()
   })
 
@@ -91,5 +105,88 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       }),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  // SR-M-1 (PR #1857): a paused request went out later, under whoever was signed in by then.
+  describe('what is not sent', () => {
+    afterEach(() => onlineManager.setOnline(true))
+    const press = async () => {
+      await screen.findByText('Olena HR')
+      fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    }
+    const FAILED = 'Не вдалося приєднатися до команди. Спробуйте ще раз'
+
+    it('offline: refused at once, and nothing goes after the connection is back', async () => {
+      const { qc, onClose } = renderDialog()
+      await screen.findByText('Olena HR')
+      act(() => onlineManager.setOnline(false))
+      await press()
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+          'Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться.',
+        ),
+      )
+      await act(async () => {
+        onlineManager.setOnline(true)
+        await qc.resumePausedMutations()
+      })
+      expect(api.post).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('another account in the cookie by now', async () => {
+      renderDialog()
+      session.cookie = 's2'
+      await press()
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+      expect(api.post).not.toHaveBeenCalled()
+    })
+
+    it('another account, and the page knows it: the dialog is of who opened it', async () => {
+      const { reopen } = renderDialog()
+      await screen.findByText('Olena HR')
+      session.me = session.cookie = 's2'
+      reopen(true)
+      await press()
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+      expect(api.post).not.toHaveBeenCalled()
+      // Opened anew it is theirs.
+      reopen(false)
+      reopen(true)
+      await press()
+      await waitFor(() => expect(api.post).toHaveBeenCalledOnce())
+    })
+
+    it('a second one while the first may still run', async () => {
+      vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+      renderDialog()
+      await press()
+      const UNKNOWN = [
+        'Невідомо, чи зміни збережено',
+        { description: 'Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.' },
+      ]
+      await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN]))
+      await press()
+      await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN, UNKNOWN]))
+      expect(api.post).toHaveBeenCalledOnce()
+    })
+  })
+
+  it('done: every list with teams in it is asked again, and the dialog closes', async () => {
+    const { qc, onClose } = renderDialog()
+    const asked = vi.spyOn(qc, 'invalidateQueries')
+    await screen.findByText('Olena HR')
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(asked.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
+      ['teams'],
+      ['team'],
+      ['projects'],
+      ['interviews'],
+      ['users'],
+      ['users-admin'],
+      ['auth', 'me'],
+    ])
+    expect(feedback().map(({ message }) => message.message)).toEqual(['Команду оновлено'])
   })
 })

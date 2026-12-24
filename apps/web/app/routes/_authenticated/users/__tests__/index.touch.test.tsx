@@ -33,7 +33,7 @@ const { address, navigateMock, apiGet, apiDelete, dialog, viewer } = vi.hoisted(
   })
   return {
     address,
-    viewer: { role: 'ADMIN' },
+    viewer: { id: 'viewer-1', role: 'ADMIN' },
     navigateMock,
     apiGet: vi.fn(),
     apiDelete: vi.fn(),
@@ -53,7 +53,7 @@ const { address, navigateMock, apiGet, apiDelete, dialog, viewer } = vi.hoisted(
 vi.mock('@/context/auth', () => ({
   isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({
-    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    user: { id: viewer.id, role: viewer.role, displayName: 'Viewer' },
     isLoading: false,
   }),
 }))
@@ -228,6 +228,7 @@ beforeEach(async () => {
   apiGet.mockResolvedValue({ data: [USER] })
   navigateMock.mockClear()
   address.search = {}
+  viewer.id = 'viewer-1'
   viewer.role = 'ADMIN'
   dialog.realArchive = false
   dialog.realEdit = false
@@ -239,6 +240,20 @@ beforeEach(async () => {
 afterEach(() => {
   window.matchMedia = realMatchMedia
   onlineManager.setOnline(true)
+})
+
+// SR-L-1 (PR #1857): the open form of one ADMIN could go out as the first save of the next one.
+it('another ADMIN signs in under the open page: the form of the first one is gone', async () => {
+  renderRoute(375)
+  await screen.findByTestId('user-row-u-1')
+  await userEvent.click(screen.getByRole('button', { name: 'Додати користувача' }))
+  expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
+  act(() => address.set({ q: 'о' }))
+  expect(screen.getByRole('dialog', { name: 'create-stub' })).toBeInTheDocument()
+  viewer.id = 'viewer-2'
+  act(() => address.set({}))
+  expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'create-stub' })).toBeNull()
 })
 
 describe('/users on a phone', () => {

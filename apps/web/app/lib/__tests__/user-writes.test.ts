@@ -301,23 +301,31 @@ describe('an edit nobody knows the outcome of', () => {
     expect(store.mayStillRun('u-1')).toBe(false)
   })
 
-  it('belongs to who sent it: another account does not see it, the first one finds it again', async () => {
+  // SR-L-2 (PR #1857): the ids of one account stayed in the tab of the next one.
+  it('belongs to who sent it: for another account it is gone, from the storage too', async () => {
     store.restoreWrites('admin-1')
     let fail!: (error: unknown) => void
     const late = store.sendRequest('u-1', () => new Promise((_, reject) => (fail = reject)))
     clearSnackbars()
     store.restoreWrites('admin-2')
     expect(store.mayStillRun('u-1')).toBe(false)
-    await send(NO_ANSWER, 'u-2')
-    store.restoreWrites('admin-1')
-    expect(store.mayStillRun('u-1')).toBe(true)
-    expect(store.mayStillRun('u-2')).toBe(false)
-    // Its answer ends its own, whoever is signed in by then.
-    store.restoreWrites('admin-2')
+    expect(sessionStorage.getItem('users-running')).toBeNull()
+    await send(NO_ANSWER, 'u-1')
+    // The late answer of the first account ends nothing of the second one.
     fail(refusal(403))
     await late.catch(() => {})
+    expect(store.mayStillRun('u-1')).toBe(true)
+    expect(Object.keys(JSON.parse(sessionStorage.getItem('users-running') ?? '{}'))).toEqual([
+      'admin-2 u-1',
+    ])
+  })
+
+  it('a reload under another account drops what the last page left', async () => {
     store.restoreWrites('admin-1')
-    expect(store.mayStillRun('u-1')).toBe(false)
+    await send(NO_ANSWER)
+    await load()
+    store.restoreWrites('admin-10')
+    expect(sessionStorage.getItem('users-running')).toBeNull()
   })
 
   it('leaves ids and times behind, nothing typed, and no old ones', async () => {

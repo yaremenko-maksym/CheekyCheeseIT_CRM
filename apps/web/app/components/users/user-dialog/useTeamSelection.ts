@@ -51,12 +51,15 @@ export function useTeamSelection({
 
   // Server snapshot of the seeded team; null until an edit has seeded (teams loading, create).
   const seededTeamRef = useRef<SeededTeamSnapshot | null>(null)
+  /** The person changed the list since it was seeded: a later answer must not run over it. */
+  const picked = useRef(false)
 
   /**
    * Senior's team is the team a SENIOR edit writes to (`seniorEditTeam`, active SENIOR member).
    * Existing HR in that team (with leftAt=NULL) seed selections.
    */
   useEffect(() => {
+    if (picked.current) return
     if (isEdit && editingUser && editingUser.role === 'SENIOR' && allTeams) {
       const seniorsTeam = seniorEditTeam(allTeams, editingUser.id)
       const activeHrIds = seniorsTeam
@@ -76,5 +79,17 @@ export function useTeamSelection({
     }
   }, [allTeams, editingUser?.id, hrUsers.length, isEdit, isCreate, open])
 
-  return { selectedHrIds, setSelectedHrIds, seededTeamRef }
+  return {
+    selectedHrIds,
+    pickHrIds: (hrIds: string[]) => {
+      picked.current = true
+      setSelectedHrIds(hrIds)
+    },
+    /** The server has this list now: the next change is judged against it, the next answer seeds. */
+    hrIdsSaved: (hrIds: string[]) => {
+      picked.current = false
+      if (seededTeamRef.current) seededTeamRef.current = { hrIds }
+    },
+    seededTeamRef,
+  }
 }

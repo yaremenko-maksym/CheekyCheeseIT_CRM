@@ -907,6 +907,55 @@ describe('edit', () => {
     expect(screen.queryByTestId('user-edit-load-failed')).toBeNull()
   })
 
+  // CR-M-1 (PR #1857): a pick made before the teams came was dropped, and the form said «saved».
+  it('the HR of a senior waits for his team; a pick then goes with the save', async () => {
+    const senior = { ...OLEH_FULL, role: 'SENIOR', technicalRoles: ['FRONTEND_ENGINEER'] }
+    profileAnswer = async () => ({ data: { user: senior, permissions: {}, data: {} } })
+    const answers: { resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = []
+    const others = http.get.getMockImplementation() as (url: string) => Promise<unknown>
+    http.get.mockImplementation((url: string) =>
+      url === '/teams?archived=all'
+        ? new Promise((resolve, reject) => answers.push({ resolve, reject }))
+        : others(url),
+    )
+    openEdit({ user: senior as never })
+    expect(await screen.findByTestId('user-dialog-hr-loading')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toBeEnabled())
+    expect(screen.queryByTestId('user-dialog-hr-add-trigger')).toBeNull()
+
+    await act(async () => answers[0]?.reject(NO_ANSWER))
+    const failed = await screen.findByTestId('user-dialog-hr-failed')
+    expect(within(failed).getByRole('alert')).toHaveTextContent('Не вдалося завантажити команди')
+    expect(screen.queryByTestId('user-dialog-hr-loading')).toBeNull()
+    expect(screen.queryByTestId('user-dialog-hr-add-trigger')).toBeNull()
+    const retry = screen.getByTestId('user-dialog-hr-retry')
+    expect(retry).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-disabled', 'true'))
+    fireEvent.click(retry)
+    expect(answers).toHaveLength(2)
+
+    await act(async () => answers[1]?.resolve({ data: [] }))
+    fireEvent.click(await screen.findByTestId('user-dialog-hr-add-trigger'))
+    expect(screen.queryByTestId('user-dialog-hr-failed')).toBeNull()
+    fireEvent.click(await screen.findByTestId(`user-dialog-hr-option-${HR}`))
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+    expect(http.patch.mock.calls[0]?.[1]).toEqual({ hrIds: [HR] })
+  })
+
+  // CR-L-1 (PR #1857)
+  it('an emptied legal name is refused at its field, not passed over as saved', async () => {
+    openEdit()
+    await ready()
+    type('user-dialog-legal-full-name', '')
+    press('user-dialog-submit')
+    const field = screen.getByTestId('user-dialog-legal-full-name')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
   it('one page under its own name, with no message before «Зберегти»', async () => {
     openEdit()
     await ready()

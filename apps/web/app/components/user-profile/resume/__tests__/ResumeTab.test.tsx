@@ -211,7 +211,7 @@ describe('ResumeTab — empty state', () => {
     fireEvent.change(screen.getByLabelText('Цільова посада'), { target: { value: 'Typed' } })
     fireEvent.click(screen.getByTestId('resume-manual-back'))
     const dialog = screen.getByRole('alertdialog')
-    expect(dialog).toHaveTextContent('Є незбережені зміни — якщо перейти, їх буде втрачено')
+    expect(dialog).toHaveTextContent('Є незбережені зміни. Якщо перейти, їх буде втрачено')
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Залишитися' }))
     expect(screen.getByLabelText('Цільова посада')).toHaveValue('Typed')

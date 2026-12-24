@@ -210,6 +210,7 @@ export function UserForm({
       // A touched field keeps its value when the defaults of the form change with the next render.
       form.setFieldValue('managerSharePercent', managerSharePercent)
       markSaved({ user, values: stored, hrIds })
+      team.hrIdsSaved(hrIds)
       if (unanswered) {
         setMaybeSaved([{ user: { ...user, managerSharePercent }, values, hrIds }])
       }
@@ -842,9 +843,10 @@ export function UserForm({
       selectedHrIds: team.selectedHrIds,
       handleHrChange: (ids: string[]) => {
         setHrTouched(true)
-        team.setSelectedHrIds(ids)
+        team.pickHrIds(ids)
       },
       hrError: issues.hrIds,
+      teamsWait: data.teamsWait,
       vacantDropTeams: data.vacantDropTeams,
       availableJuniorProjects: data.availableJuniorProjects,
       juniorActiveProjects: data.juniorActiveProjects,

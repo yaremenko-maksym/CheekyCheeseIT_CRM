@@ -147,7 +147,9 @@ describe('SeniorAvailabilitySection', () => {
 
   it('a refused save keeps the stored value and toasts an error', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
-    vi.mocked(api.put).mockRejectedValue(new Error('403'))
+    vi.mocked(api.put).mockRejectedValue(
+      Object.assign(new Error('refused'), { response: { status: 403, data: {} } }),
+    )
     renderSection()
     await userEvent.click(await screen.findByTestId('senior-availability-save'))
     await waitFor(() =>
@@ -156,6 +158,24 @@ describe('SeniorAvailabilitySection', () => {
       ),
     )
     expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
+  })
+
+  // CR-L-2 (PR #1857): a lost answer was called a failure, and the next save could race it.
+  it('a save without an answer: nobody knows, the value is asked again, and the next one waits', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    vi.mocked(api.put).mockRejectedValue(new Error('Network Error'))
+    renderSection(i18n, ['lost-1'])
+    const save = await screen.findByTestId('senior-availability-save')
+    await userEvent.click(save)
+    const UNKNOWN = [
+      'Невідомо, чи зміни збережено',
+      { description: 'Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.' },
+    ]
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN]))
+    await waitFor(() => expect(vi.mocked(api.get)).toHaveBeenCalledTimes(2))
+    await userEvent.click(save)
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN, UNKNOWN]))
+    expect(vi.mocked(api.put)).toHaveBeenCalledOnce()
   })
 
   it('a stored FREE day already past reads as free now: plain «Вільно», no stale day', async () => {

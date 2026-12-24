@@ -84,6 +84,8 @@ function UsersPage() {
 
   return (
     <UsersPageContent
+      // Another account under the open page: a form the last one opened is not theirs to send.
+      key={me.id}
       meId={me.id}
       search={search}
       onSearchChange={(patch, opts) => {

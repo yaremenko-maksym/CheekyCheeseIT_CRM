@@ -195,6 +195,13 @@ export function editRequest(
       technicalRoles: user.technicalRoles ?? [],
     }),
     monthlySalary: salaryError ?? unsendable?.issue,
+    // The API cannot clear it, so the payload leaves an empty one out: that must not pass for a save.
+    legalFullName:
+      value.role !== 'ADMIN' &&
+      value.role !== 'MANAGER' &&
+      Boolean(user.legalFullName) &&
+      !value.legalFullName.trim() &&
+      translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT'),
     managerSharePercent:
       !paidByShare &&
       user.role === 'MANAGER' &&

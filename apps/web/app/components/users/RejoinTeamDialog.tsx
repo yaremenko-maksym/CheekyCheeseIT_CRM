@@ -1,12 +1,17 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
 import { Sparkles, Users } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import { mayStillRun } from '@/lib/user-writes'
+import { isUnknownOutcome } from './user-dialog/useUserDialogMutations'
+import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
+import { isStillSignedInAs, useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
 import {
   CrmDialogBody,
@@ -43,6 +48,14 @@ import { cn } from '@/lib/utils'
 export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
+  const section = useSectionSave()
+  const { user: me } = useAuth()
+  /** Whoever opened it: the choice in it is theirs, not of an account signed in since. */
+  const openedBy = useRef<string>(undefined)
+  useEffect(() => {
+    if (open) openedBy.current = me?.id
+  }, [open])
+  const target = `rejoin-team ${me?.id}`
 
   const { data: allUsers } = useQuery({
     queryKey: ['users-admin'],
@@ -80,23 +93,33 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
 
   const mutation = useOneAtATime(
     useMutation({
+      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      networkMode: 'always',
       mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
-        api.post('/users/me/rejoin-team', data),
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: ['teams'] })
-        void queryClient.invalidateQueries({ queryKey: ['team'] })
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-        void queryClient.invalidateQueries({ queryKey: ['interviews'] })
-        void queryClient.invalidateQueries({ queryKey: ['users'] })
-        void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-        void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
-        toast.success(t`Команду оновлено`)
-        handleClose()
-      },
+        section.save({
+          target,
+          // `me` is whoever the cookie names: another tab may have signed in someone else.
+          mayGo: () => isStillSignedInAs(queryClient, openedBy.current),
+          send: () => api.post('/users/me/rejoin-team', data),
+          saved: msg`Команду оновлено`,
+          refresh: [
+            ['teams'],
+            ['team'],
+            ['projects'],
+            ['interviews'],
+            ['users'],
+            ['users-admin'],
+            ['auth', 'me'],
+          ],
+        }),
+      onSuccess: () => handleClose(),
       onError: (err: unknown) => {
-        toast.error(
-          getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`),
-        )
+        if (isUnknownOutcome(err)) section.sayUnknown()
+        else {
+          toast.error(
+            getApiErrorMessage(err, t`Не вдалося приєднатися до команди. Спробуйте ще раз`),
+          )
+        }
       },
     }),
   )
@@ -135,7 +158,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
         toast.error(translateZodIssue(result.error.issues[0]))
         return
       }
-      mutation.mutate(payload)
+      if (mayStillRun(target)) section.sayUnknown()
+      else mutation.mutate(payload)
     },
   })
 
@@ -190,7 +214,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Trans>Створити свою команду</Trans>
                       </div>
                       <p className="text-muted-foreground mt-0.5">
-                        <Trans>Нова команда — оберіть HR нижче.</Trans>
+                        <Trans>Нова команда: оберіть HR нижче.</Trans>
                       </p>
                     </div>
                   </label>
@@ -250,7 +274,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                           onValueChange={(v) => field.handleChange(v)}
                         >
                           <SelectTrigger data-testid="rejoin-drop-team-trigger">
-                            <SelectValue placeholder={t`— оберіть команду —`} />
+                            <SelectValue placeholder={t`Оберіть команду`} />
                           </SelectTrigger>
                           <SelectContent>
                             {vacantDropTeams.map((dropTeam) => {
@@ -285,7 +309,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     // COPY-M-10: this dialog is SENIOR-facing — only ADMIN
                     // can create users, so the empty state must not tell
                     // the SENIOR reader to add one themselves.
-                    emptyStateText={<Trans>HR ще немає — зверніться до адміністратора</Trans>}
+                    emptyStateText={<Trans>HR ще немає. Зверніться до адміністратора</Trans>}
                   />
                 </>
               )
@@ -301,7 +325,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
             disabled={mutation.isPending}
             data-testid="rejoin-team-submit"
           >
-            {mutation.isPending ? <Trans>Зберігаємо…</Trans> : <Trans>Зберегти</Trans>}
+            <Trans>Зберегти</Trans>
           </Button>
         </CrmDialogFooter>
       </CrmDialogContent>

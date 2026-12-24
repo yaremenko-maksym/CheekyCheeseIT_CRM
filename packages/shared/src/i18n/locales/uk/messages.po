@@ -1159,6 +1159,10 @@ msgstr "Опубл. ({0})"
 msgid "Додано вручну"
 msgstr "Додано вручну"
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "HR ще немає. Зверніться до адміністратора"
+msgstr "HR ще немає. Зверніться до адміністратора"
+
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgctxt "who confirms"
 msgid "дроп"
@@ -1857,7 +1861,6 @@ msgstr "Підтверджено"
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Зберігаємо…"
@@ -2515,7 +2518,6 @@ msgid "Секрет має починатися з whsec_ і містити 24�
 msgstr "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
-#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Є незбережені зміни — якщо перейти, їх буде втрачено"
 msgstr "Є незбережені зміни — якщо перейти, їх буде втрачено"
 
@@ -5405,6 +5407,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
@@ -6369,10 +6372,6 @@ msgstr "Немає прихованих вакансій"
 msgid "Для підтвердження введіть ім’я:"
 msgstr "Для підтвердження введіть ім’я:"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "HR ще немає — зверніться до адміністратора"
-msgstr "HR ще немає — зверніться до адміністратора"
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
@@ -7213,6 +7212,11 @@ msgstr "Заповніть дані нового проєкту та добер�
 msgid "Заповнити реквізити"
 msgstr "Заповнити реквізити"
 
+#. placeholder {0}: resume.sourceFileName
+#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
+msgid "Буде видалено заповнені розділи та завантажений вихідний файл («{0}»). Відновити їх не можна: резюме доведеться завантажити або заповнити заново."
+msgstr "Буде видалено заповнені розділи та завантажений вихідний файл («{0}»). Відновити їх не можна: резюме доведеться завантажити або заповнити заново."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Довільні нотатки…"
 msgstr "Довільні нотатки…"
@@ -7447,6 +7451,10 @@ msgstr "Команда — активність"
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Можливо, у вас немає доступу до цього проєкту"
 msgstr "Можливо, у вас немає доступу до цього проєкту"
+
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
+msgid "Не вдалося завантажити команди"
+msgstr "Не вдалося завантажити команди"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
@@ -9724,6 +9732,10 @@ msgstr "Не вдалося відновити документ. Спробуй�
 msgid "Не вдалося створити дропа"
 msgstr "Не вдалося створити дропа"
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Оберіть команду"
+msgstr "Оберіть команду"
+
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
 msgstr "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
@@ -10415,6 +10427,7 @@ msgstr "Підписів немає"
 msgid "Поки немає відгуків"
 msgstr "Поки немає відгуків"
 
+#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Є незбережені зміни. Якщо перейти, їх буде втрачено"
 msgstr "Є незбережені зміни. Якщо перейти, їх буде втрачено"
@@ -10782,10 +10795,6 @@ msgstr "HR ще немає. Спершу додайте HR"
 msgid "Список змінився"
 msgstr "Список змінився"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "— оберіть команду —"
-msgstr "— оберіть команду —"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Хеш транзакції <0>(необов’язково)</0>"
 msgstr "Хеш транзакції <0>(необов’язково)</0>"
@@ -10884,10 +10893,6 @@ msgstr "Спочатку збережіть, щоб оновити перегл�
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Застосовано: {summary}"
 msgstr "Застосовано: {summary}"
-
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "Не вдалося приєднатися до команди — спробуйте ще раз"
-msgstr "Не вдалося приєднатися до команди — спробуйте ще раз"
 
 #. placeholder {0}: value.length
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
@@ -12021,6 +12026,7 @@ msgid "Не заповнено"
 msgstr "Не заповнено"
 
 #: apps/web/app/components/user-profile/SectionEditPanel.tsx
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Невідомо, чи зміни збережено"
 msgstr "Невідомо, чи зміни збережено"
@@ -12695,6 +12701,10 @@ msgstr "Чому збіг"
 msgid "Документи"
 msgstr "Документи"
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Не вдалося приєднатися до команди. Спробуйте ще раз"
+msgstr "Не вдалося приєднатися до команди. Спробуйте ще раз"
+
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -13138,6 +13148,7 @@ msgstr "Немає учасників"
 msgid "Нічого не чекає на ваше рішення"
 msgstr "Нічого не чекає на ваше рішення"
 
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
 #: apps/web/app/components/user-profile/SectionEditPanel.tsx
 msgid "Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз."
 msgstr "Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз."
@@ -15272,6 +15283,10 @@ msgstr "{count, plural, one {Враховано # запис, внесений �
 msgid "{0} в архіві"
 msgstr "{0} в архіві"
 
+#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
+msgid "Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна: резюме доведеться завантажити або заповнити заново."
+msgstr "Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна: резюме доведеться завантажити або заповнити заново."
+
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 msgid "Вибір дропа для проєкту"
 msgstr "Вибір дропа для проєкту"
@@ -15581,6 +15596,10 @@ msgstr "Перетягніть «До CRM» на панель закладок, 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Історія версій"
 msgstr "Історія версій"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Нова команда: оберіть HR нижче."
+msgstr "Нова команда: оберіть HR нижче."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "CheekyCheeseIT винна вам {amount}"
@@ -16176,10 +16195,6 @@ msgstr "Додати ({0})"
 msgid "Згенеровано"
 msgstr "Згенеровано"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "Нова команда — оберіть HR нижче."
-msgstr "Нова команда — оберіть HR нижче."
-
 #. placeholder {0}: tx.id.slice(0, 6)
 #. placeholder {1}: formatTxOrCreated(tx.txDate, tx.createdAt, locale)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
@@ -16679,10 +16694,6 @@ msgstr "Справний"
 msgid "HR-скринінг"
 msgstr "HR-скринінг"
 
-#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
-msgid "Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна — резюме доведеться завантажити або заповнити заново."
-msgstr "Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна — резюме доведеться завантажити або заповнити заново."
-
 #: apps/web/app/components/stats/FinanceChart.tsx
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Витрати"
@@ -16707,11 +16718,6 @@ msgstr "Готуємо PDF за шаблоном"
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 msgid "Поточний проєкт"
 msgstr "Поточний проєкт"
-
-#. placeholder {0}: resume.sourceFileName
-#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
-msgid "Буде видалено заповнені розділи та завантажений вихідний файл («{0}»). Відновити їх не можна — резюме доведеться завантажити або заповнити заново."
-msgstr "Буде видалено заповнені розділи та завантажений вихідний файл («{0}»). Відновити їх не можна — резюме доведеться завантажити або заповнити заново."
 
 #: apps/web/app/components/users/UserWriteBanners.tsx
 #: apps/web/app/hooks/use-archive.ts

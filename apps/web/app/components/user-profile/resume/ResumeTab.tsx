@@ -219,13 +219,13 @@ export function ResumeTab({
             {resume?.sourceFileName ? (
               <Trans>
                 Буде видалено заповнені розділи та завантажений вихідний файл («
-                {resume.sourceFileName}»). Відновити їх не можна — резюме доведеться завантажити або
+                {resume.sourceFileName}»). Відновити їх не можна: резюме доведеться завантажити або
                 заповнити заново.
               </Trans>
             ) : (
               <Trans>
-                Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна
-                — резюме доведеться завантажити або заповнити заново.
+                Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не
+                можна: резюме доведеться завантажити або заповнити заново.
               </Trans>
             )}
           </AlertDialogDescription>
@@ -306,7 +306,7 @@ export function ResumeTab({
                   <Trans>Незбережені зміни</Trans>
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  <Trans>Є незбережені зміни — якщо перейти, їх буде втрачено</Trans>
+                  <Trans>Є незбережені зміни. Якщо перейти, їх буде втрачено</Trans>
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

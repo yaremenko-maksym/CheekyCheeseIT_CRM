@@ -118,7 +118,11 @@ const isRecent = (sentAt: number) => {
 
 function setRunning(key: string, sentAt: number | null): void {
   const others = Object.entries(running).filter(([one, at]) => one !== key && isRecent(at))
-  running = Object.fromEntries(sentAt === null ? others : [...others, [key, sentAt]])
+  keepRunning(sentAt === null ? others : [...others, [key, sentAt]])
+}
+
+function keepRunning(entries: [key: string, sentAt: number][]): void {
+  running = Object.fromEntries(entries)
   try {
     if (Object.keys(running).length > 0) {
       sessionStorage.setItem(RUNNING_KEY, JSON.stringify(running))
@@ -195,6 +199,8 @@ interface Stored {
 export function restoreWrites(viewerId: string): void {
   if (viewer === viewerId) return
   viewer = viewerId
+  // What another account sent names it and whom it changed: not for this one (SR-L-2).
+  keepRunning(Object.entries(running).filter(([key]) => key.startsWith(runningKey(''))))
   let stored: Stored | null = null
   try {
     stored = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') as Stored | null

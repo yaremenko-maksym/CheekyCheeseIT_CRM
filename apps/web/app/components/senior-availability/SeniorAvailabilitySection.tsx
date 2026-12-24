@@ -16,7 +16,8 @@ import { RecordSection } from '@/components/user-profile/RecordSection'
 import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
-import { OfflineError } from '@/lib/axios-utils'
+import { hasNoAnswer, OfflineError } from '@/lib/axios-utils'
+import { mayStillRun } from '@/lib/user-writes'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
 
 type Status = SeniorAvailabilityDto['status']
@@ -78,6 +79,7 @@ function AvailabilityForm({
   const { t } = useLingui()
   const qc = useQueryClient()
   const section = useSectionSave()
+  const target = `availability ${userId}`
   const put = async (body: SeniorAvailabilityDto) => {
     const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
     qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
@@ -88,7 +90,7 @@ function AvailabilityForm({
       networkMode: 'always',
       mutationFn: (body: SeniorAvailabilityDto) =>
         section.save({
-          target: `availability ${userId}`,
+          target,
           send: () => put(body),
           // The API has no way back to «never set».
           undo:
@@ -97,12 +99,19 @@ function AvailabilityForm({
           // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
           refresh: [],
         }),
-      onError: (error) =>
+      onError: (error) => {
+        if (hasNoAnswer(error)) {
+          section.sayUnknown()
+          // It may have been saved: show what the server has.
+          void qc.invalidateQueries({ queryKey: availabilityKey(userId) })
+          return
+        }
         toast.error(
           error instanceof OfflineError
             ? error.message
             : t`Не вдалося зберегти доступність. Спробуйте ще раз.`,
-        ),
+        )
+      },
     }),
   )
   const form = useForm({
@@ -112,7 +121,9 @@ function AvailabilityForm({
     },
     onSubmit: ({ value }) => {
       const body = toBody(value.status, value.day)
-      if (body !== null && !save.isPending) save.mutate(body)
+      if (body === null || save.isPending) return
+      if (mayStillRun(target)) section.sayUnknown()
+      else save.mutate(body)
     },
   })
 

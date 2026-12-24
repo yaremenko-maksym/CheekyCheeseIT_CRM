@@ -92,7 +92,7 @@ export function HrChipsField({
       error={error}
     >
       <div className="space-y-2" data-testid="user-dialog-hr-multiselect">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex min-h-7 flex-wrap items-center gap-1.5">
           {selected.length === 0 ? (
             <p className="text-xs text-muted-foreground italic">
               <Trans>Нікого не обрано</Trans>

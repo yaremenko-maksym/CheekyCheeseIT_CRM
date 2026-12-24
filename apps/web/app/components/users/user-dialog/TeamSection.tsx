@@ -3,6 +3,7 @@ import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDto, TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -11,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
+import { Skeleton } from '@/components/ui/skeleton'
 import { translateZodCode } from '@/lib/axios-utils'
 import { HrChipsField } from '../HrChipsField'
 import { Field, Section } from '../section'
@@ -29,9 +31,44 @@ interface TeamSectionProps {
   selectedHrIds: string[]
   handleHrChange: (next: string[]) => void
   hrError: string | undefined
+  /** The team of the edited senior is not there yet: his HR cannot be changed. */
+  teamsWait?: { failed: boolean; pending: boolean; retry: () => void } | null
   vacantDropTeams: TeamDto[]
   availableJuniorProjects: ProjectDto[]
   juniorActiveProjects: ProjectDto[]
+}
+
+/** In the place of the HR list, as high as a list of one row. */
+function HrWait({ failed, pending, retry }: NonNullable<TeamSectionProps['teamsWait']>) {
+  return (
+    <Field label="HR">
+      {failed ? (
+        <div
+          className="min-h-20 space-y-2 lg:pointer-fine:min-h-16"
+          data-testid="user-dialog-hr-failed"
+        >
+          <p role="alert" className="text-xs text-destructive">
+            <Trans>Не вдалося завантажити команди</Trans>
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 aria-disabled:opacity-45 lg:pointer-fine:h-9"
+            aria-disabled={pending || undefined}
+            onClick={() => !pending && retry()}
+            data-testid="user-dialog-hr-retry"
+          >
+            <Trans>Спробувати ще раз</Trans>
+          </Button>
+        </div>
+      ) : (
+        <Skeleton
+          className="h-20 w-full lg:pointer-fine:h-16"
+          data-testid="user-dialog-hr-loading"
+        />
+      )}
+    </Field>
+  )
 }
 
 /**
@@ -50,6 +87,7 @@ export function TeamSection({
   selectedHrIds,
   handleHrChange,
   hrError,
+  teamsWait,
   vacantDropTeams,
   availableJuniorProjects,
   juniorActiveProjects,
@@ -137,6 +175,7 @@ export function TeamSection({
                   // the original SENIOR edit form unchanged (renders
                   // the legacy CREATE_NEW pickers so admin can swap
                   // HR for the existing team).
+                  if (teamsWait) return <HrWait {...teamsWait} />
                   if (isEdit || teamMode === 'CREATE_NEW')
                     return (
                       <>

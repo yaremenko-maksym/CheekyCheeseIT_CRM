@@ -16,7 +16,10 @@ const HR = '11111111-1111-4111-8111-111111111111'
 const http = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-vi.mock('@/context/auth', () => ({ isStillSignedInAs: () => Promise.resolve(true) }))
+vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
+  useAuth: () => ({ user: { id: 's1' } }),
+}))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 
 const wrapper = ({ children }: { children: ReactNode }) => (

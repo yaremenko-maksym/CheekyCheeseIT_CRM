@@ -160,6 +160,24 @@ const MONEY_KEYS = [
   'email',
 ] as const
 
+// CR-L-1 (PR #1857): the server cannot clear it, so an emptied one was left out and «saved».
+describe('an emptied legal name', () => {
+  it.each(['', '   '])('%j over a stored one is refused', (legalFullName) => {
+    expect(edit(stored(), { legalFullName })).toMatchObject({
+      issues: { legalFullName: translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT') },
+      request: null,
+    })
+  })
+
+  it('blocks nothing where none is stored, or where the field is not on the screen', () => {
+    expect(edit(stored({ legalFullName: null })).issues).toEqual({})
+    for (const role of ['ADMIN', 'MANAGER'] as const) {
+      const user = stored({ role, managerSharePercent: 10 })
+      expect(edit(user, { legalFullName: '' }).issues).toEqual({})
+    }
+  })
+})
+
 // H-2: 48 000 UAH was saved as 48 000 USD while the rates were missing.
 describe('a salary that needs a rate, without one', () => {
   const LOADING = 'Курс валют ще завантажується. Зачекайте або вкажіть суму в USD.'

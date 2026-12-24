@@ -101,7 +101,7 @@ it('the availability of a senior', async () => {
 })
 
 it('the availability of a senior, Enter while the save is on its way', async () => {
-  show(<SeniorAvailabilitySection userId="u1" canEdit />)
+  show(<SeniorAvailabilitySection userId="u2" canEdit />)
   fireEvent.click(await screen.findByTestId('senior-availability-status-busy'))
   const save = screen.getByTestId('senior-availability-save')
   fireEvent.click(save)

@@ -41,6 +41,11 @@ export interface SectionSave {
 export function useSectionSave() {
   const qc = useQueryClient()
   const { t } = useLingui()
+  /** The last request may have been saved, and may still be: a new one must wait. */
+  const sayUnknown = () =>
+    void toast.error(t`Невідомо, чи зміни збережено`, {
+      description: t`Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.`,
+    })
   const onError = (error: unknown) =>
     void toast.error(getApiErrorMessage(error, t`Не вдалося зберегти зміни`))
 
@@ -75,7 +80,7 @@ export function useSectionSave() {
       })
     } else snackbar({ message })
   }
-  return { save, onError }
+  return { save, onError, sayUnknown }
 }
 
 /**

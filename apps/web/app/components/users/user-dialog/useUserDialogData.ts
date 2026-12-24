@@ -50,11 +50,13 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
 
   // Fetch live AND archived teams to find current HR for a SENIOR being edited: the API's
   // `seniorEditTeamId` writes to an archived regular team before a live drop team (CR-M-1, #1571).
-  const { data: allTeams } = useQuery({
+  const asksTeams = isEdit && !!editingUser && editingUser.role === 'SENIOR'
+  const teams = useQuery({
     queryKey: ['teams', { archived: 'all' }],
     queryFn: () => api.get<TeamDto[]>('/teams?archived=all').then((r) => r.data),
-    enabled: isEdit && !!editingUser && editingUser.role === 'SENIOR',
+    enabled: asksTeams,
   })
+  const allTeams = teams.data
 
   // Drop role - phase 1 (AC3): senior creation supports two team modes —
   // CREATE_NEW (default; existing behavior) or JOIN_DROP_TEAM (pick a
@@ -118,6 +120,16 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
     ratesRetried: rates.errorUpdateCount > 0,
     retryRates: () => void rates.refetch(),
     allTeams,
+    /** Until the teams are there, a changed HR list has nothing to be judged against (CR-M-1). */
+    teamsWait:
+      asksTeams && !allTeams
+        ? {
+            // Offline a query is parked, which nobody can wait out.
+            failed: teams.fetchStatus !== 'fetching' || teams.errorUpdateCount > 0,
+            pending: teams.fetchStatus === 'fetching',
+            retry: () => void teams.refetch(),
+          }
+        : null,
     dropTeamsForJoin,
     hrUsers,
     vacantDropTeams,
