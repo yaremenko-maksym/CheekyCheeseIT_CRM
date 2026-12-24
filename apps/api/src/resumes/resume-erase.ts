@@ -88,7 +88,8 @@ export class ResumeErasure {
       const row = await this.findRow(targetUserId)
       if (!row) {
         if (attempt === 0) throw noResume()
-        break // a racing writer removed it first — the end state is the same
+        // Another erase removed the row after it erased the files the row named, so this one is done.
+        return
       }
       // CD-4: a run owning the row would upload a staged PDF no row points at any more.
       if (isVerificationBusy(row)) throw apiError('RESUME_VERIFICATION_BUSY', HttpStatus.CONFLICT)
