@@ -148,7 +148,7 @@ function SkeletonRow() {
           <Skeleton className="h-2.5 w-16" />
         </div>
         <Skeleton className="h-[22px] w-20 rounded-full max-sm:col-start-1" />
-        <div className="flex h-[78px] flex-col justify-around max-sm:col-start-1 sm:max-lg:col-start-2">
+        <div className="flex h-24 min-[360px]:h-[78px] flex-col justify-around max-sm:col-start-1 sm:max-lg:col-start-2">
           <Skeleton className="h-2.5 w-20" />
           <Skeleton className="h-2.5 w-44 max-w-full" />
           <Skeleton className="h-2.5 w-52 max-w-full" />

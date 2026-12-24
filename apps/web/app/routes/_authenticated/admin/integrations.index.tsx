@@ -254,7 +254,9 @@ function MeetingRecorderIntegrationsPage() {
 
 /** The row of the webhook address: about 108 characters, on fewer lines where there is more room. */
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const ADDRESS = 'h-[196px] min-[360px]:h-[176px] sm:h-[132px] lg:h-[112px]'
+const ADDRESS = 'h-[197px] min-[360px]:h-[177px] sm:h-[131px] lg:h-[111px]'
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+const SECRET = 'h-[101px] min-[360px]:h-[81px] sm:h-[63px]'
 
 /** Cards of the size of the loaded ones: a name, a status and five rows. */
 function ListLoading() {
@@ -265,7 +267,7 @@ function ListLoading() {
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 mb-2 h-[22px] w-24 rounded-full" />
           <div className="divide-y divide-border border-t border-border">
-            {[ADDRESS, 'h-[62px]', 'h-16', 'h-11', 'h-[62px]'].map((height, row) => (
+            {[ADDRESS, SECRET, 'h-[65px]', 'h-[45px]', 'h-20 sm:h-[62px]'].map((height, row) => (
               <div
                 key={row}
                 className={cn(

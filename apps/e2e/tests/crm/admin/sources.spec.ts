@@ -184,7 +184,10 @@ test('nothing jumps when the list arrives', async ({ asAdmin: page }) => {
   const held = new Promise<void>((done) => (answer = done))
   await page.route(HEALTH_URL, async (route) => {
     await held
-    await jsonValid(route, jobSourceOperationalListSchema, { items: [PLAIN], sourcingNotice: null })
+    await jsonValid(route, jobSourceOperationalListSchema, {
+      items: [PLAIN, ITEMS[1]!],
+      sourcingNotice: null,
+    })
   })
   await page.goto('/admin/sources')
   const skeleton = page.getByTestId('job-source-skeleton-row')
@@ -193,8 +196,8 @@ test('nothing jumps when the list arrives', async ({ asAdmin: page }) => {
   const before = await heightsOnEveryWidth(page, skeleton.first())
   answer()
   const row = page.getByTestId('job-source-health-row')
-  await expect(row).toHaveCount(1)
-  expect(await heightsOnEveryWidth(page, row)).toEqual(before)
+  await expect(row).toHaveCount(2)
+  expect(await heightsOnEveryWidth(page, row.first())).toEqual(before)
 })
 
 test('nothing jumps when the facts of a source arrive', async ({ asAdmin: page }) => {

@@ -266,7 +266,7 @@ function DetailSkeleton() {
         <Skeleton className="h-[22px] w-20 rounded-full" />
         <div className="divide-y divide-border">
           {/* A long name takes two or three lines of its track. */}
-          {['h-11', 'h-16', 'h-[84px]', 'h-16'].map((height, i) => (
+          {['h-[45px]', 'h-[65px]', 'h-[85px]', 'h-16'].map((height, i) => (
             <div
               key={i}
               data-testid="job-source-skeleton-row"

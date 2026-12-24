@@ -75,7 +75,7 @@ function FormDialog({
   answered: number
   action: string
   status?: ReactNode
-  onCloseAutoFocus?: (event: Event) => void
+  onCloseAutoFocus?: ((event: Event) => void) | undefined
   onRun: () => void
   children: ReactNode
 }) {
