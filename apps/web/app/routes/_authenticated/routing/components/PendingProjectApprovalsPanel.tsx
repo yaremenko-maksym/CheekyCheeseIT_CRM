@@ -11,6 +11,14 @@ import { cn } from '@/lib/utils'
 import { hasFailed, RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HOME_BOX, HomeSection } from './HomeSection'
 
+/** The card stands on the tracks of the tiles beside it; `wide` is a cell that takes all but the last. */
+const TRACKS = {
+  // Stryker disable next-line StringLiteral,ObjectLiteral: layout only, no test can tell these classes from none.
+  3: { card: 'sm:grid-cols-3', wide: 'sm:max-lg:col-span-2', actions: '' },
+  // Stryker disable next-line StringLiteral,ObjectLiteral: layout only, no test can tell these classes from none.
+  4: { card: 'sm:grid-cols-2 lg:grid-cols-4', wide: '', actions: 'lg:col-span-2' },
+}
+
 function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="flex gap-3 text-[13px] leading-[18px]">
@@ -87,7 +95,7 @@ export function PendingProjectApprovalsPanel({
 
   if (visible.length === 0) return null
 
-  const three = columns === 3
+  const tracks = TRACKS[columns]
   return (
     <HomeSection
       title={<Trans>Очікують вашого рішення</Trans>}
@@ -103,15 +111,17 @@ export function PendingProjectApprovalsPanel({
               key={item.approvalId}
               className={cn(
                 HOME_BOX,
+                // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                 'grid gap-x-3 gap-y-2 border-orange-500/30 py-4 *:px-4',
-                three ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4',
+                tracks.card,
               )}
               data-testid={`pending-project-approval-${item.subjectId}`}
             >
               <h3
                 className={cn(
+                  // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                   'text-[15px] leading-5 font-semibold [overflow-wrap:anywhere] sm:self-end',
-                  three && 'sm:max-lg:col-span-2',
+                  tracks.wide,
                 )}
               >
                 <Trans>Проєкт «{item.titleParams.projectName}»</Trans>
@@ -135,8 +145,9 @@ export function PendingProjectApprovalsPanel({
               </div>
               <dl
                 className={cn(
+                  // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                   'space-y-1 sm:col-start-1 sm:row-start-2',
-                  three && 'sm:max-lg:col-span-2',
+                  tracks.wide,
                 )}
               >
                 {proposer && <Fact label={<Trans>Пропонує</Trans>}>{proposer}</Fact>}
@@ -151,8 +162,9 @@ export function PendingProjectApprovalsPanel({
                   openForm.current = open ? item : null
                 }}
                 className={cn(
+                  // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                   'max-lg:mt-1 sm:max-lg:col-span-full lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-center',
-                  !three && 'lg:col-span-2',
+                  tracks.actions,
                 )}
               />
             </li>

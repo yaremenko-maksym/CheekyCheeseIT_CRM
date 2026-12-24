@@ -251,9 +251,12 @@ describe('PendingProjectApprovalsPanel: focus after the card has left', () => {
 
   it('goes to the content of the page, not to the top of the document', async () => {
     const answer = await act1()
+    const focus = vi.spyOn(screen.getByTestId('content'), 'focus')
     answer()
     expect(screen.queryByTestId('pending-project-approval-p1')).not.toBeInTheDocument()
     expect(screen.getByTestId('content')).toHaveFocus()
+    // The page must not jump to its top.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   })
 
   it('stays where the viewer has moved it meanwhile', async () => {
@@ -314,11 +317,24 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     expect(toast.warning).not.toHaveBeenCalled()
   })
 
+  it('a proposal withdrawn without a new one: the form goes with its card, nothing claims a new one', async () => {
+    const rerender = show([first])
+    await openForm()
+    show([], rerender)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('a page just opened keeps its focus where it was', () => {
+    show([first])
+    expect(document.body).toHaveFocus()
+  })
+
   it('a change of another project leaves the form and the typed reason alone', async () => {
     const other = pendingItem({ subjectId: 'p2' })
-    const rerender = show([first, other])
+    const rerender = show([other, first])
     await openForm()
-    show([first, pendingItem({ subjectId: 'p2', approvalId: 'newer' })], rerender)
+    show([pendingItem({ subjectId: 'p2', approvalId: 'newer' }), first], rerender)
     expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('Дорого')
     expect(toast.warning).not.toHaveBeenCalled()
   })

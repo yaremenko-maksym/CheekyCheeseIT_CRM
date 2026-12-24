@@ -66,7 +66,8 @@ describe('confirm', () => {
       'Відхилити',
       'Підтвердити',
     ])
-    expect(approve()).not.toHaveAttribute('aria-disabled')
+    for (const button of [approve(), reject()]) expect(button).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByTestId('project-approval-actions-p1')).toContainElement(approve())
     expect(screen.queryByTestId('project-approval-approve-p1-spinner')).not.toBeInTheDocument()
   })
 

@@ -269,6 +269,7 @@ export function ProjectApprovalActions({
       {wide ? (
         <div
           data-testid={`project-approval-actions-${projectId}`}
+          // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
           className={cn('flex justify-end gap-3 sm:max-lg:*:flex-1', className)}
         >
           <Button
@@ -434,7 +435,8 @@ export function ProjectApprovalActions({
         <p
           className={
             wide
-              ? 'col-span-full text-right text-[13px] leading-[18px] text-red-400'
+              ? // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+                'col-span-full text-right text-[13px] leading-[18px] text-red-400'
               : 'relative z-[2] mt-1 text-right text-[10px] text-destructive'
           }
         >

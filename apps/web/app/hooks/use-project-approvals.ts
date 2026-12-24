@@ -53,6 +53,7 @@ function assertOnline(): void {
 export function useApproveProjectDraft() {
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, TanStack compares it with 'online' before the one attempt and reads 'always' only for a retry, which a mutation does not have.
     networkMode: 'always',
     mutationFn: async (projectId: string) => {
       assertOnline()
@@ -75,6 +76,7 @@ export function useApproveProjectDraft() {
 export function useRejectProjectDraft() {
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, TanStack compares it with 'online' before the one attempt and reads 'always' only for a retry, which a mutation does not have.
     networkMode: 'always',
     mutationFn: async ({ projectId, reason }: { projectId: string; reason: string }) => {
       assertOnline()
