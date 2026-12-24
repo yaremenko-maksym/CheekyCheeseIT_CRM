@@ -19,9 +19,17 @@
  *  - soft-deleted docs invisible to getDownloadUrl
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { DocumentsService } from './documents.service'
-import { documentAccessLog, projectMembers, teamMembers, visibleProjects } from '../database/schema'
+import {
+  documentAccessLog,
+  projectMembers,
+  teamMembers,
+  transactions,
+  visibleProjects,
+} from '../database/schema'
 import type { HrAccessService } from '../common/hr-access.service'
 
 // -----------------------------------------------------------------------------
@@ -124,6 +132,8 @@ interface HarnessOptions {
    *  (mirrors the "WHERE id=? AND deletedAt IS NULL" path). Used to test
    *  the soft-delete invisibility for getDownloadUrl. */
   honorSoftDeleteFilter?: boolean
+  /** The transaction that points at the document, for the delete guard. */
+  owningTransaction?: { deletedAt: Date | null }
 }
 
 // task-project-draft-status: captures the LAST `select({...})` columns
@@ -162,8 +172,22 @@ function makeHarness(opts: HarnessOptions = {}) {
   // documentAccessLog (logAccess) so tests can assert on them directly.
   const accessLogRows: Record<string, unknown>[] = []
 
+  // What a delete did, in order, and through which handle: 'tx: ...' or 'pool: ...'.
+  const steps: string[] = []
+  let handle = 'pool'
+  const viaTx =
+    <A extends unknown[], R>(op: (...args: A) => R) =>
+    (...args: A): R => {
+      handle = 'tx'
+      const result = op(...args)
+      handle = 'pool'
+      return result
+    }
+
   const db = {
     db: {
+      transaction: (run: (tx: unknown) => unknown): unknown =>
+        run({ ...db.db, select: viaTx(db.db.select), delete: viaTx(db.db.delete) }),
       query: {
         documents: {
           findFirst: async (_args: unknown) => {
@@ -184,7 +208,8 @@ function makeHarness(opts: HarnessOptions = {}) {
         },
       },
 
-      select: (arg?: unknown) => {
+      select: (arg?: unknown): { from: (table: unknown) => unknown } => {
+        const via = handle
         return {
           from: (_table: unknown) => {
             // task-file-storage-hardening HIGH-1 fix: routed by TABLE IDENTITY
@@ -225,10 +250,25 @@ function makeHarness(opts: HarnessOptions = {}) {
                 }),
               }
             }
-            // Fallback (documents, etc.) — the list()-style builder. makeHarness's
-            // callers don't exercise `select().from(documents)` (list() tests use
-            // makeExtendedHarness instead), kept only as a safe default.
+            if (_table === transactions) {
+              return {
+                where: (pred: SQL) => ({
+                  limit: async (_n: number) => {
+                    steps.push(`${via}: link check`)
+                    const owner = opts.owningTransaction
+                    const liveOnly = new PgDialect().sqlToQuery(pred).sql.includes('deleted_at')
+                    return owner && !(liveOnly && owner.deletedAt) ? [{ id: 't1' }] : []
+                  },
+                }),
+              }
+            }
+            // Fallback (documents, etc.): the list()-style builder, plus the row
+            // lock softDelete/hardDelete read the document with.
             const builder = {
+              for: async (_strength: string) => {
+                steps.push(`${via}: lock`)
+                return opts.pretendDocMissing ? [] : docsRows.slice(0, 1)
+              },
               where: (_pred: unknown) => builder,
               innerJoin: (_t: unknown, _on: unknown) => builder,
               orderBy: async (_o: unknown) => docsRows.map((r) => ({ ...r })),
@@ -304,11 +344,15 @@ function makeHarness(opts: HarnessOptions = {}) {
         }),
       }),
 
-      delete: (_table: unknown) => ({
-        where: async (_pred: unknown) => {
-          docsRows.length = 0
-        },
-      }),
+      delete: (_table: unknown) => {
+        const via = handle
+        return {
+          where: async (_pred: unknown) => {
+            steps.push(`${via}: row delete`)
+            docsRows.length = 0
+          },
+        }
+      },
     },
   }
 
@@ -319,6 +363,9 @@ function makeHarness(opts: HarnessOptions = {}) {
       expiresAt: new Date(Date.now() + 86_400 * 1000).toISOString(),
     }),
     delete: vi.fn().mockResolvedValue(undefined),
+    deleteOrThrow: vi.fn(async (_key: string, _opts?: unknown) => {
+      steps.push('storage')
+    }),
   }
 
   const compression = {
@@ -348,6 +395,8 @@ function makeHarness(opts: HarnessOptions = {}) {
     db,
     docsRows,
     accessLogRows,
+    steps,
+    removedKeys: () => s3.deleteOrThrow.mock.calls.map(([key]) => key),
     getFindFirstCount: () => findFirstCallCount,
     getCapturedSelectArg: () => capturedSelectArg,
   }
@@ -668,8 +717,8 @@ describe('DocumentsService.hardDelete', () => {
       ],
     })
     await h.service.hardDelete(ADMIN, 'd1')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RESUME/x/d1-f.pdf')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RESUME/x/d1-f-thumb.jpg')
+    expect(h.removedKeys()).toContain('documents/RESUME/x/d1-f.pdf')
+    expect(h.removedKeys()).toContain('documents/RESUME/x/d1-f-thumb.jpg')
     expect(h.docsRows.length).toBe(0)
   })
 
@@ -687,8 +736,8 @@ describe('DocumentsService.hardDelete', () => {
       ],
     })
     await h.service.hardDelete(ADMIN, 'd1')
-    expect(h.s3.delete).toHaveBeenCalledTimes(1)
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RESUME/x/d1-f.pdf')
+    expect(h.s3.deleteOrThrow).toHaveBeenCalledTimes(1)
+    expect(h.removedKeys()).toContain('documents/RESUME/x/d1-f.pdf')
   })
 
   it('ADMIN + missing doc → 404', async () => {
@@ -697,6 +746,39 @@ describe('DocumentsService.hardDelete', () => {
       response: expect.objectContaining({ code: 'DOCUMENT_NOT_FOUND', statusCode: 404 }),
     })
   })
+
+  it.each([
+    ['live', null],
+    ['deleted', new Date('2026-01-02')],
+  ])('a document of a %s transaction → 409, file and row stay', async (_name, deletedAt) => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', category: 'RECEIPT', deletedAt: new Date('2026-01-01') }],
+      owningTransaction: { deletedAt },
+    })
+    await expect(h.service.hardDelete(ADMIN, 'd1')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DOCUMENT_OWNED_BY_TRANSACTION', statusCode: 409 }),
+    })
+    expect(h.s3.deleteOrThrow).not.toHaveBeenCalled()
+    expect(h.docsRows).toHaveLength(1)
+  })
+
+  it('lock, link check, storage, row delete: in this order and in one transaction', async () => {
+    const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
+    await h.service.hardDelete(ADMIN, 'd1')
+    expect(h.steps).toEqual(['tx: lock', 'tx: link check', 'storage', 'tx: row delete'])
+  })
+
+  it('storage fails → 503, the row stays', async () => {
+    const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
+    h.s3.deleteOrThrow.mockRejectedValue(new Error('refused'))
+    await expect(h.service.hardDelete(ADMIN, 'd1')).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'DOCUMENT_DELETE_STORAGE_FAILED',
+        statusCode: 503,
+      }),
+    })
+    expect(h.docsRows).toHaveLength(1)
+  })
 })
 
 // =============================================================================
@@ -704,6 +786,20 @@ describe('DocumentsService.hardDelete', () => {
 // =============================================================================
 
 describe('DocumentsService.softDelete', () => {
+  it('locks and checks the link in one transaction', async () => {
+    const h = makeHarness({ docs: [{ id: 'd1', ownerId: SENIOR.id }] })
+    await h.service.softDelete(SENIOR, 'd1')
+    expect(h.steps).toEqual(['tx: lock', 'tx: link check'])
+  })
+
+  it('an archived document of a live transaction: nothing to do, no refusal', async () => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RECEIPT', deletedAt: new Date() }],
+      owningTransaction: { deletedAt: null },
+    })
+    await expect(h.service.softDelete(SENIOR, 'd1')).resolves.toBeUndefined()
+  })
+
   it('owner can soft-delete own doc', async () => {
     const h = makeHarness({ docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RESUME' }] })
     await h.service.softDelete(SENIOR, 'd1')
@@ -734,6 +830,40 @@ describe('DocumentsService.softDelete', () => {
       ],
     })
     await expect(h.service.softDelete(SENIOR, 'd1')).resolves.toBeUndefined()
+    expect(h.docsRows[0]).toMatchObject({ deletedAt: new Date('2026-01-01'), deletedBy: null })
+  })
+
+  it.each([
+    ['the owner', SENIOR],
+    ['an ADMIN', ADMIN],
+  ])('a document of a live transaction → 409 for %s', async (_who, actor) => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'INVOICE' }],
+      owningTransaction: { deletedAt: null },
+    })
+    await expect(h.service.softDelete(actor, 'd1')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DOCUMENT_OWNED_BY_TRANSACTION', statusCode: 409 }),
+    })
+    expect(h.docsRows[0]?.deletedAt).toBeNull()
+  })
+
+  it('a document of a live transaction → still 403 for a stranger, the link is not revealed', async () => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'INVOICE' }],
+      owningTransaction: { deletedAt: null },
+    })
+    await expect(h.service.softDelete(JUNIOR, 'd1')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DOCUMENT_DELETE_OWNER_OR_ADMIN_ONLY' }),
+    })
+  })
+
+  it('a document of a deleted transaction can be soft-deleted', async () => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RECEIPT' }],
+      owningTransaction: { deletedAt: new Date('2026-01-02') },
+    })
+    await h.service.softDelete(SENIOR, 'd1')
+    expect(h.docsRows[0]?.deletedBy).toBe(SENIOR.id)
   })
 
   it('throws DOCUMENT_NOT_FOUND when the doc row does not exist', async () => {
@@ -1863,7 +1993,7 @@ describe('DocumentsService.hardDeleteInternal', () => {
     })
     await h.service.hardDeleteInternal('d1')
     // S3 delete called with the row's s3Key
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RECEIPT/senior-1/d1-receipt.pdf')
+    expect(h.removedKeys()).toContain('documents/RECEIPT/senior-1/d1-receipt.pdf')
     // DB row removed
     expect(h.docsRows).toHaveLength(0)
   })
@@ -1881,8 +2011,8 @@ describe('DocumentsService.hardDeleteInternal', () => {
       ],
     })
     await h.service.hardDeleteInternal('d2')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RECEIPT/senior-1/d2-receipt.pdf')
-    expect(h.s3.delete).toHaveBeenCalledWith('documents/RECEIPT/senior-1/d2-receipt_thumb.jpg')
+    expect(h.removedKeys()).toContain('documents/RECEIPT/senior-1/d2-receipt.pdf')
+    expect(h.removedKeys()).toContain('documents/RECEIPT/senior-1/d2-receipt_thumb.jpg')
     expect(h.docsRows).toHaveLength(0)
   })
 
@@ -1917,11 +2047,9 @@ describe('DocumentsService.hardDeleteInternal', () => {
 // =============================================================================
 
 describe('DocumentsService — RECEIPT soft-delete rule (Task 3)', () => {
-  // The RECEIPT user-soft-delete rule: an owner CAN soft-delete their receipt
-  // via the regular softDelete() path — the 1:1 invariant is maintained by the
-  // replace-with-delete path in TransactionsService, not by blocking softDelete.
-  // This test documents current behaviour and ensures it stays unchanged.
-  it('owner can soft-delete a RECEIPT document (softDelete is NOT blocked for RECEIPT)', async () => {
+  // An owner CAN soft-delete a receipt that no transaction holds: the delete guard
+  // looks at the link, not at the category.
+  it('owner can soft-delete a RECEIPT document that no transaction holds', async () => {
     const h = makeHarness({
       docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RECEIPT' }],
     })

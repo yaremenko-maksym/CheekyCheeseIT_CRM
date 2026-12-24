@@ -2855,6 +2855,11 @@ msgstr "Видалити документ може лише власник аб�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.DOCUMENT_DELETE_STORAGE_FAILED"
+msgstr "Сховище файлів не відповідає, тому документ не видалено. Спробуйте ще раз за хвилину."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_FILE_FIELD_MISSING"
 msgstr "Файл не передано — виберіть файл і спробуйте ще раз"
 
@@ -2882,6 +2887,11 @@ msgstr "Файл не передано — виберіть файл і спро
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_NOT_FOUND"
 msgstr "Документ не знайдено"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.DOCUMENT_OWNED_BY_TRANSACTION"
+msgstr "Цей документ належить до транзакції, тому видалити його не можна"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
