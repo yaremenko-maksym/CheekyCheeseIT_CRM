@@ -40,6 +40,7 @@ vi.mock('sonner', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { toast } from 'sonner'
 import { ArchiveConfirmDialog } from '../ArchiveConfirmDialog'
 
 beforeEach(async () => {
@@ -223,11 +224,11 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain('дропа')
     expect(text).toContain('В архів підуть')
     expect(text).toContain(
-      'Активних сеньйорів буде від’єднано від команди без архівації: Ihor Senior.',
+      'Активного сеньйора буде від’єднано від команди без архівації: Ihor Senior.',
     )
     // `{' '}` boundaries: "дроп" -> dropName, block1 -> block2.
     expect(text).toContain('дроп Dmytro Drop')
-    expect(text).toContain('стосується. Активних сеньйорів')
+    expect(text).toContain('стосується. Активного сеньйора')
     // MUT-1 (fix-round 2): the `</Trans>{' '}<Trans>` boundary itself,
     // right after block1's closing ").").
     expect(text).toContain(
@@ -278,7 +279,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     const dialog = await screen.findByRole('dialog')
     await screen.findByText(/і її дроп/)
     const text = dialog.textContent ?? ''
-    expect(text).toContain('Активних сеньйорів буде від’єднано від команди без архівації: —.')
+    expect(text).toContain('Активного сеньйора буде від’єднано від команди без архівації: —.')
   })
 
   it('DROP team: dropName absent falls back to "—" (dropName?.trim() || "—")', async () => {
@@ -531,4 +532,57 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
     expect(api.delete).toHaveBeenCalledWith('/users/u-42')
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  // An uncaught rejection fails the Vitest run by itself, with no assertion here.
+  it('a refused archive shows the reason once and keeps the dialog open', async () => {
+    mockGet({ type: 'project', activeMembersCount: 0 })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
+      response: {
+        data: { statusCode: 400, code: 'PROJECT_ALREADY_ARCHIVED', message: 'English fallback' },
+      },
+    })
+    const user = userEvent.setup()
+    const { onClose } = renderDialog({
+      entityType: 'project',
+      entityId: 'p-1',
+      entityName: 'Apollo',
+    })
+
+    await user.type(await screen.findByTestId('archive-confirm-input'), 'Apollo')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    await user.click(submit)
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Проєкт уже заархівовано'))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(submit).toBeEnabled()
+  })
+
+  it.each([
+    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа заархівовано'],
+    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора заархівовано'],
+  ])(
+    'a %s team: the success text names who was archived with it',
+    async (teamType, extra, name, expected) => {
+      mockGet({
+        type: 'team',
+        isPaired: true,
+        teamName: 'Gamma Team',
+        seniorName: 'Ihor Senior',
+        teamType,
+        projectsCount: 0,
+        membersAffected: 0,
+        seniorWillBeDetached: false,
+        ...extra,
+      })
+      ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+      const user = userEvent.setup()
+      renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma Team' })
+
+      await user.type(await screen.findByPlaceholderText(name), name)
+      await user.click(screen.getByTestId('archive-confirm-submit'))
+
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+    },
+  )
 })

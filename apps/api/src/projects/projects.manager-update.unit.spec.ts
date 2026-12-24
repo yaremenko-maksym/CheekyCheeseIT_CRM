@@ -230,7 +230,9 @@ describe('ProjectsService.update — the share a cleared override leaves', () =>
       { seniorSharePercentOverride: null, ...patch },
       who('admin-1', 'ADMIN'),
     )
-    return h.shareChange.proposeSeniorShareChange.mock.calls[0]?.[5]
+    const cutWith = h.shareChange.proposeSeniorShareChange.mock.calls[0]?.[5] as
+      ((override: number | null) => unknown) | undefined
+    return cutWith?.(null)
   }
   const DEFAULT = { value: 33, source: 'USER_DEFAULT' }
 
