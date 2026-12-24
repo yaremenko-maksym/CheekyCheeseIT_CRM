@@ -28,7 +28,7 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
   // Stryker disable next-line ArrayDeclaration: only the id of a document is ever looked up here
   const [runningIds, setRunningIds] = useState<readonly string[]>([])
   // The state reaches the next click only after a render.
-  // Stryker disable next-line ArrayDeclaration: as above
+  // Stryker disable next-line ArrayDeclaration: only the id of a document is ever looked up here
   const running = useRef<readonly string[]>([])
   const setRunning = (ids: readonly string[]) => {
     running.current = ids

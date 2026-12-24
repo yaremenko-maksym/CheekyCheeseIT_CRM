@@ -93,6 +93,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no network in tests')))
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:contract')
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined)
+  vi.spyOn(globalThis, 'setTimeout')
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
     this: HTMLAnchorElement,
   ) {
@@ -100,6 +101,8 @@ beforeEach(async () => {
   })
 })
 afterEach(() => {
+  // A saved file lets its URL go a second later: not into the next test.
+  for (const timer of vi.mocked(setTimeout).mock.results) clearTimeout(timer.value)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
