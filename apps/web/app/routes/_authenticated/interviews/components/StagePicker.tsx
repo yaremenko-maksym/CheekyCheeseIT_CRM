@@ -83,10 +83,10 @@ export function StagePicker({
           )
         })}
       </ul>
-      {/* A short phone cuts the list between two rows: the fade says that it goes on. */}
+      {/* A short phone cuts the list between two rows: the fade says that it goes on. -bottom-4 covers the sheet's pb-4. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none sticky bottom-0 h-6 bg-gradient-to-t from-card to-transparent sm:hidden"
+        className="pointer-events-none sticky -bottom-4 h-6 bg-gradient-to-t from-card to-transparent sm:hidden"
       />
     </ResponsiveSheet>
   )
