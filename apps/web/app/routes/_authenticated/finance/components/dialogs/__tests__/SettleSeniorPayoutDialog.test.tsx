@@ -720,11 +720,11 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
   // CR-M-1 (PR #1159) / backlog 338 item (e): an unparseable createdAt must not
   // throw a RangeError from the creation-date label. The label falls back to
   // `—`, the picker has no bound, and the empty date is what gets sent.
-  it('an unparseable createdAt renders a dash label and sends an empty date', async () => {
+  it('an unparseable createdAt is said to be unknown and sends an empty date', async () => {
     renderDialog({ ...(TX as object), txDate: null, createdAt: 'not-a-date' } as never)
     await pickPayer()
     // The label row has no testid; its parent holds the label and the value.
-    expect(screen.getByText('Дата').parentElement?.textContent).toBe('Дата—')
+    expect(screen.getByText('Дата').parentElement?.textContent).toBe('ДатаНевідомо')
     await fillReceipt(`https://etherscan.io/tx/0x${'74'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
