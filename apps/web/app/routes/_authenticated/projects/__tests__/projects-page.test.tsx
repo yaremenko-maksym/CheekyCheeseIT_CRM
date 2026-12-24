@@ -1,0 +1,379 @@
+/**
+ * The states of `/projects` through the REAL page: phone, tablet and desktop controls, a failed or
+ * offline read, empty views, a change of width or of account. Mocked: auth, router, axios.
+ */
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { Role } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const { viewer, route, team, get } = vi.hoisted(() => ({
+  viewer: { role: 'ADMIN' as string, id: 'viewer-1' },
+  route: {
+    search: {} as Record<string, unknown>,
+    navigate: vi.fn(),
+    listeners: new Set<() => void>(),
+  },
+  team: { isTeamless: false, isLoading: false },
+  get: vi.fn(),
+}))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: viewer.id, role: viewer.role, displayName: 'Viewer' },
+    isLoading: false,
+  }),
+}))
+vi.mock('@/hooks/use-active-team', () => ({ useActiveTeam: () => team }))
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  const { useSyncExternalStore } = await import('react')
+  const subscribe = (listener: () => void) => {
+    route.listeners.add(listener)
+    return () => route.listeners.delete(listener)
+  }
+  return {
+    ...real,
+    useNavigate: () => route.navigate,
+    Link: ({ children }: { children?: React.ReactNode }) => <a href="#x">{children}</a>,
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => useSyncExternalStore(subscribe, () => route.search),
+    }),
+  }
+})
+vi.mock('@/lib/axios', () => ({
+  api: { get, post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}))
+
+import { Route } from '../index'
+import { project } from './project-fixture'
+
+type Reply = () => Promise<{ data: unknown }>
+const ok =
+  (data: unknown): Reply =>
+  () =>
+    Promise.resolve({ data })
+const down: Reply = () => Promise.reject(new Error('500'))
+const never: Reply = () => new Promise(() => {})
+let replies: { active: Reply; archived: Reply; users: Reply }
+
+const ANNA = 'senior-anna'
+const LEAD = 'admin-lead'
+const ALPHA = project('Alpha', { rate: 1000 })
+const BETA = project('Beta', { rate: 3000, seniorId: LEAD, seniorName: 'Lena Lead' })
+const PEOPLE = [
+  { id: 'admin-idle', role: 'ADMIN', displayName: 'Ivan Idle' },
+  { id: LEAD, role: 'ADMIN', displayName: 'Lena Lead' },
+  { id: ANNA, role: 'SENIOR', displayName: 'Anna Kit' },
+  { id: 'drop', role: 'DROP', displayName: 'Dmytro' },
+]
+
+const setWidth = (width: number) =>
+  act(() => {
+    ;(
+      window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+    ).happyDOM.setViewport({ width })
+  })
+const setOnline = (online: boolean) =>
+  act(() => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'))
+  })
+
+function renderPage(role: Role = 'ADMIN') {
+  viewer.role = role
+  const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>
+  )
+  const view = render(tree(), { wrapper: I18nTestProvider })
+  return { client, again: () => view.rerender(tree()) }
+}
+const rows = () =>
+  screen.queryAllByTestId(/^project-row-[A-Za-z]+$/).map((r) => r.dataset.projectId)
+const listReads = () => get.mock.calls.filter(([url]) => String(url).startsWith('/projects')).length
+async function pick(testId: string, option: string) {
+  await userEvent.click(screen.getByTestId(testId))
+  await userEvent.click(await screen.findByRole('option', { name: option }))
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  viewer.id = 'viewer-1'
+  route.search = {}
+  route.navigate.mockClear()
+  team.isTeamless = false
+  replies = { active: ok([BETA, ALPHA]), archived: ok([]), users: ok(PEOPLE) }
+  get.mockReset()
+  get.mockImplementation((url: string) =>
+    url === '/projects'
+      ? replies.active()
+      : url === '/projects?archived=true'
+        ? replies.archived()
+        : url === '/users'
+          ? replies.users()
+          : Promise.resolve({ data: [] }),
+  )
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  setWidth(1024)
+})
+
+describe('controls by width', () => {
+  it('desktop: a strip of views, a table and the count beside the controls', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toEqual(['Alpha', 'Beta']))
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Активні' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'Архів' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 2 з 2')
+    expect(screen.queryByTestId('projects-status-filter')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Новий проєкт' })).toHaveTextContent('Новий проєкт')
+  })
+
+  it.each([
+    ['tablet', 768, 'Новий проєкт'],
+    ['mobile', 375, ''],
+  ])('%s: a list, the views behind a chip, one way to create', async (_name, width, text) => {
+    setWidth(width)
+    renderPage()
+    await waitFor(() => expect(rows()).toEqual(['Alpha', 'Beta']))
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByTestId('projects-status-tabs')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Новий проєкт' })).toHaveTextContent(text)
+    expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 2 з 2')
+    expect(screen.getByTestId('projects-status-filter')).toHaveTextContent('Статус: активні')
+    await pick('projects-status-filter', 'Архів')
+    expect(route.navigate).toHaveBeenCalledWith({
+      to: '/projects',
+      search: { status: 'ARCHIVED' },
+    })
+  })
+
+  it.each([
+    ['PENDING', 'Статус: очікують рішення'],
+    ['REJECTED', 'Статус: відхилені'],
+    ['ARCHIVED', 'Статус: архів'],
+  ])('the chip names the view %s', async (status, label) => {
+    setWidth(375)
+    route.search = { status }
+    renderPage()
+    expect(await screen.findByRole('combobox', { name: label })).toHaveTextContent(label)
+  })
+
+  it('a role with one view gets no chip', async () => {
+    setWidth(375)
+    renderPage('HR')
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(screen.queryByTestId('projects-status-filter')).toBeNull()
+  })
+
+  it('crossing a breakpoint keeps the search and the order, and asks nothing', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await pick('projects-sort', 'За ставкою, від більшої')
+    await userEvent.type(screen.getByTestId('projects-search-input'), 'a')
+    const reads = get.mock.calls.length
+    for (const width of [768, 375, 1440]) {
+      setWidth(width)
+      expect(screen.getByTestId('projects-search-input')).toHaveValue('a')
+      expect(rows()).toEqual(['Beta', 'Alpha'])
+    }
+    expect(get.mock.calls).toHaveLength(reads)
+  })
+})
+
+describe('search, filter and order', () => {
+  it('the sort control names its order and applies it', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toEqual(['Alpha', 'Beta']))
+    expect(screen.getByRole('combobox', { name: 'Сортування: За компанією' })).toBeInTheDocument()
+    await pick('projects-sort', 'За компанією, від Я до А')
+    expect(rows()).toEqual(['Beta', 'Alpha'])
+    expect(screen.getByTestId('projects-sort')).toHaveTextContent('За компанією, від Я до А')
+  })
+
+  it('offers the seniors by name, and an admin only when they lead a project here', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await userEvent.click(screen.getByRole('combobox', { name: 'Відповідальний: усі' }))
+    const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
+    expect(names).toEqual(['Усі відповідальні', 'Anna Kit', 'Lena Lead (адмін)'])
+    await userEvent.click(screen.getByRole('option', { name: 'Lena Lead (адмін)' }))
+    expect(rows()).toEqual(['Beta'])
+    expect(screen.getByTestId('projects-count')).toHaveTextContent('Показано 1 з 2')
+    expect(screen.getByRole('combobox', { name: 'Відповідальний: Lena Lead' })).toBeInTheDocument()
+  })
+
+  it('the clear button empties the field and gives it the focus', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const field = screen.getByTestId('projects-search-input')
+    expect(screen.queryByRole('button', { name: 'Очистити пошук' })).toBeNull()
+    await userEvent.type(field, 'Alpha')
+    await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
+    expect(field).toHaveValue('')
+    expect(field).toHaveFocus()
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('nothing found names what was asked, and the reset brings the list back', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await pick('projects-senior-filter', 'Anna Kit')
+    await userEvent.type(screen.getByTestId('projects-search-input'), 'zzz ')
+    const block = screen.getByTestId('projects-no-match')
+    expect(block).toHaveTextContent('Пошук «zzz» серед активних')
+    expect(block).toHaveTextContent('Відповідальний: Anna Kit')
+    expect(screen.queryByTestId('projects-count')).toBeNull()
+    await userEvent.click(within(block).getByRole('button', { name: 'Скинути фільтри' }))
+    expect(rows()).toEqual(['Alpha', 'Beta'])
+    expect(screen.getByTestId('projects-search-input')).toHaveValue('')
+  })
+
+  it('people who did not load leave the list alone and can be asked for again', async () => {
+    replies.users = down
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    const again = await screen.findByTestId('projects-owners-retry')
+    replies.users = ok(PEOPLE)
+    await userEvent.click(again)
+    expect(await screen.findByTestId('projects-senior-filter')).toBeInTheDocument()
+    expect(listReads()).toBe(1)
+  })
+})
+
+describe('nothing in the view', () => {
+  it.each([
+    ['ADMIN', undefined, 'Проєктів поки немає', 'Створіть перший проєкт'],
+    ['JUNIOR', undefined, 'Проєктів поки немає', 'до яких вас додасть адміністратор'],
+    ['ADMIN', 'PENDING', 'Немає проєктів на підтвердженні', ''],
+    ['SENIOR', 'PENDING', 'Немає проєктів, що очікують вашого рішення', ''],
+    ['ADMIN', 'REJECTED', 'Відхилених проєктів немає', ''],
+    ['ADMIN', 'ARCHIVED', 'Архів порожній', ''],
+  ] as const)('%s, %s: «%s»', async (role, status, title, text) => {
+    replies.active = ok([])
+    route.search = status ? { status } : {}
+    renderPage(role)
+    const block = await screen.findByTestId('projects-empty')
+    expect(block).toHaveTextContent(title)
+    // Without a second line there is nothing but the title.
+    expect(block).toHaveTextContent(text || new RegExp(`^${title}$`))
+  })
+
+  it.each([
+    ['PENDING', { status: 'DRAFT' }, 'Пошук «zzz» серед тих, що очікують рішення'],
+    ['REJECTED', { status: 'REJECTED' }, 'Пошук «zzz» серед відхилених'],
+    ['ARCHIVED', { archivedAt: '2026-04-01' }, 'Пошук «zzz» в архіві'],
+  ] as const)('a search in %s says where it looked', async (status, over, text) => {
+    replies.active = replies.archived = ok([project('Alpha', over)])
+    route.search = { status }
+    renderPage()
+    await waitFor(() => expect(rows()).toEqual(['Alpha']))
+    await userEvent.type(screen.getByTestId('projects-search-input'), 'zzz')
+    expect(screen.getByTestId('projects-no-match')).toHaveTextContent(text)
+    expect(screen.getByTestId('projects-no-match')).not.toHaveTextContent('Відповідальний')
+  })
+})
+
+describe('a read that failed', () => {
+  it('first load: the reason, and one press asks once more', async () => {
+    replies.active = down
+    renderPage()
+    const block = await screen.findByRole('alert')
+    expect(block).toHaveTextContent('Не вдалося завантажити проєкти')
+    expect(screen.getByRole('status')).toHaveTextContent('')
+
+    replies.active = never
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    expect(retry).not.toHaveAttribute('aria-busy')
+    await userEvent.click(retry)
+    // The failure and its button stay while the answer is on its way.
+    expect(screen.getByRole('button', { name: 'Повторити' })).toBe(retry)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toHaveFocus()
+    expect(listReads()).toBe(2)
+  })
+
+  it('a refresh: the old rows stay under a warning until a retry succeeds', async () => {
+    const { client } = renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(screen.queryByTestId('projects-stale')).toBeNull()
+    replies.active = down
+    await act(() => client.invalidateQueries({ queryKey: ['projects'] }))
+    const notice = await screen.findByTestId('projects-stale')
+    expect(notice).toHaveAttribute('role', 'alert')
+    expect(rows()).toHaveLength(2)
+    replies.active = ok([ALPHA])
+    await userEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(rows()).toEqual(['Alpha']))
+    expect(screen.queryByTestId('projects-stale')).toBeNull()
+  })
+
+  it('offline with rows: they stay, and the page says why they may be old', async () => {
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    setOnline(false)
+    expect(screen.getByTestId('projects-offline')).toHaveAttribute('role', 'status')
+    expect(rows()).toHaveLength(2)
+    setOnline(true)
+    expect(screen.queryByTestId('projects-offline')).toBeNull()
+  })
+
+  it('offline without rows: no error and no button that cannot help', async () => {
+    replies.active = down
+    setOnline(false)
+    renderPage()
+    expect(await screen.findByTestId('projects-offline-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('projects-fetch-error')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Повторити' })).toBeNull()
+  })
+})
+
+describe('views and accounts', () => {
+  it('the archive never shows the rows of the view before while it loads', async () => {
+    replies.archived = never
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    screen.getByTestId('projects-scroller').scrollTop = 300
+    await userEvent.click(screen.getByTestId('toggle-archived-projects'))
+    expect(screen.getByTestId('projects-scroller').scrollTop).toBe(0)
+    act(() => {
+      route.search = { status: 'ARCHIVED' }
+      for (const listener of route.listeners) listener()
+    })
+    expect(rows()).toEqual([])
+    expect(await screen.findByTestId('projects-skeleton')).toBeInTheDocument()
+  })
+
+  it('another account starts with its own empty search', async () => {
+    const { again } = renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await userEvent.type(screen.getByTestId('projects-search-input'), 'Alpha')
+    viewer.id = 'viewer-2'
+    again()
+    expect(screen.getByTestId('projects-search-input')).toHaveValue('')
+  })
+
+  it.each([1024, 375])('a senior without a team is shown the way back into one, at %s', (width) => {
+    setWidth(width)
+    team.isTeamless = true
+    renderPage('SENIOR')
+    expect(screen.getByTestId('projects-teamless-empty-state')).toBeInTheDocument()
+    expect(screen.queryByTestId('projects-search-input')).toBeNull()
+  })
+
+  it('only a senior can be without a team', async () => {
+    team.isTeamless = true
+    renderPage('HR')
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(screen.queryByTestId('projects-teamless-empty-state')).toBeNull()
+  })
+})

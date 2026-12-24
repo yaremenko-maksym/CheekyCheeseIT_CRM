@@ -1,5 +1,8 @@
-import { test, expect, PROJECTS, USERS, mockAuthAs, API_GLOB } from './fixtures'
+import type { Page, Route } from '@playwright/test'
+import { test, expect, PROJECTS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { onEveryWidth } from './fixtures/screen-check'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -19,7 +22,7 @@ test.describe('Projects page', () => {
       // Round 5: EdTech Portal is now an archived fixture — hidden from the
       // default view. Archive-tab visibility is covered by the Filters suite.
       // Rate rendered via toLocaleString() — match formatted number pattern
-      await expect(page.getByText(/5[,.\u00a0 ]?000[ ]*USDT/)).toBeVisible()
+      await expect(page.getByText(/5[,.\s]?000\s*USDT/)).toBeVisible()
       await expect(page.getByText('EdTech Portal')).not.toBeVisible()
     })
 
@@ -64,7 +67,7 @@ test.describe('Projects page', () => {
     // (ADMIN-only) — that part of the old comment stays true.
     test('"Активные" tab shows only non-archived projects', async ({ asAdmin: page }) => {
       await page.goto('/projects')
-      await page.getByRole('tab', { name: 'Активні' }).click()
+      await page.getByRole('button', { name: 'Активні' }).click()
       await expect(page.getByText('AI Platform v2')).toBeVisible()
       // Archived fixture project is excluded by the API (?archived=false).
       await expect(page.getByText('EdTech Portal')).not.toBeVisible()
@@ -77,7 +80,7 @@ test.describe('Projects page', () => {
       // hidden during the AnimatePresence exit/enter animation, but the card
       // (with data-archived='true') becomes visible as soon as the query
       // resolves.
-      await expect(page.getByTestId(`project-card-${PROJECTS[1]!.id}`)).toBeVisible()
+      await expect(page.getByTestId(`project-row-${PROJECTS[1]!.id}`)).toBeVisible()
       await expect(page.getByText('AI Platform v2')).not.toBeVisible()
     })
   })
@@ -493,5 +496,149 @@ test.describe('Projects page', () => {
       await expect(page).toHaveURL('/project', { timeout: 8000 })
       await expect(page).not.toHaveURL('/projects')
     })
+  })
+})
+
+// The v2 list (docs/design/screens/projects/projects.md §3): requests, widths and every state.
+const listRow = (n: number, over: Record<string, unknown> = {}) => ({
+  ...PROJECTS[0]!,
+  id: `d1000000-0000-4000-8000-00000000010${n}`,
+  ...over,
+})
+const DROP_ID = 'd1000000-0000-4000-8000-0000000000d1'
+const LIST = [
+  listRow(1, {
+    companyName: 'Northwind Labs',
+    name: 'Платформа аналітики',
+    rate: 3200,
+    currency: 'USD',
+  }),
+  listRow(2, {
+    companyName: 'Blue Harbor International Shipping and Logistics',
+    name: 'Особистий кабінет перевізника',
+    rate: 128000,
+    currency: 'UAH',
+    dropId: DROP_ID,
+    dropName: 'Marta Drop',
+  }),
+]
+const PENDING = [
+  listRow(3, { companyName: 'Fernwood', name: 'Каталог', status: 'DRAFT', dropId: DROP_ID }),
+]
+const REFUSED = [
+  listRow(4, {
+    companyName: 'Cedar Point',
+    name: 'Мобільний застосунок',
+    status: 'REJECTED',
+    rejectionReason: 'Клієнт просить почати не раніше березня, а команда зайнята до кінця літа',
+  }),
+]
+
+test.describe('Projects list v2', () => {
+  const content = (page: Page) => page.getByTestId('app-content')
+  const serve = (page: Page, reply: (route: Route) => unknown) =>
+    page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) =>
+      r.request().method() === 'GET' ? reply(r) : r.fallback(),
+    )
+
+  for (const width of [375, 1440]) {
+    test(`${width}px: the load repeats no request, and one press creates one project`, async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const log = recordNetwork(page)
+      await page.goto('/projects')
+      await expect(page.getByTestId('projects-list')).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      expectNoDuplicates(await log.stop())
+
+      const posts: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && /\/api\/projects$/.test(r.url())) posts.push(r.url())
+      })
+      await page.getByTestId('projects-create').click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByPlaceholder('AI Platform v2').fill('Каталог')
+      await dialog.getByPlaceholder('TechCorp AI').fill('Northwind Labs')
+      await dialog.locator('select').first().selectOption('EdTech')
+      await dialog.locator('select').nth(1).selectOption({ label: 'Senior Dev' })
+      await dialog.getByPlaceholder('5000').fill('4000')
+      await dialog.getByRole('button', { name: 'Створити' }).dblclick()
+      await expect(dialog).toHaveCount(0)
+      expect(posts).toHaveLength(1)
+    })
+
+    test(`${width}px: the rows arrive where the skeleton stood`, async ({ asAdmin: page }) => {
+      let release = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await serve(page, async (r) => {
+        await gate
+        await r.fulfill({ json: LIST })
+      })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/projects')
+      const place = async (testId: string) => {
+        await expect(page.getByTestId(testId)).toBeVisible()
+        const box = (await page.getByTestId(testId).boundingBox())!
+        return { x: box.x, y: box.y, width: box.width }
+      }
+      const before = await place('projects-skeleton')
+      release()
+      expect(await place('projects-list')).toEqual(before)
+    })
+  }
+
+  test('crossing the breakpoints asks nothing and keeps the search', async ({ asAdmin: page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/projects')
+    await page.getByTestId('projects-search-input').fill('tech')
+    await expect(page.getByTestId('projects-list')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const log = recordNetwork(page)
+    for (const width of [768, 375, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(page.getByTestId('projects-search-input')).toHaveValue('tech')
+    }
+    await page.waitForTimeout(500) // let any refetch a remount would trigger go out
+    expect((await log.stop()).requests).toBe(0)
+  })
+
+  const STATES: [name: string, query: string, testId: string, reply: (r: Route) => unknown][] = [
+    ['list-active', '', 'projects-list', (r) => r.fulfill({ json: LIST })],
+    ['list-loading', '', 'projects-skeleton', () => new Promise(() => {})],
+    ['list-empty', '', 'projects-empty', (r) => r.fulfill({ json: [] })],
+    ['list-error', '', 'projects-fetch-error', (r) => r.fulfill({ status: 500, json: {} })],
+    ['list-pending', '?status=PENDING', 'projects-list', (r) => r.fulfill({ json: PENDING })],
+    ['list-rejected', '?status=REJECTED', 'projects-list', (r) => r.fulfill({ json: REFUSED })],
+    ['list-archive-empty', '?status=ARCHIVED', 'projects-empty', (r) => r.fulfill({ json: [] })],
+  ]
+  for (const [name, query, testId, reply] of STATES) {
+    test(`${name}: fits every width`, async ({ asAdmin: page }) => {
+      await serve(page, reply)
+      await page.goto(`/projects${query}`)
+      await expect(page.getByTestId(testId)).toBeVisible({ timeout: 20_000 })
+      await onEveryWidth(page, name, content(page))
+    })
+  }
+
+  test('list-no-match and list-offline: fit every width', async ({ asAdmin: page, context }) => {
+    await serve(page, (r) => r.fulfill({ json: LIST }))
+    await page.goto('/projects')
+    await page.getByTestId('projects-search-input').fill('zzz')
+    await expect(page.getByTestId('projects-no-match')).toBeVisible()
+    await onEveryWidth(page, 'list-no-match', content(page))
+    await page.getByRole('button', { name: 'Скинути фільтри' }).click()
+    await context.setOffline(true)
+    await expect(page.getByTestId('projects-offline')).toBeVisible()
+    await onEveryWidth(page, 'list-offline', content(page))
+  })
+
+  test('list-senior: the share and both answers fit every width', async ({ asSenior: page }) => {
+    await serve(page, (r) => r.fulfill({ json: PENDING }))
+    await page.goto('/projects?status=PENDING')
+    await expect(page.getByTestId('projects-list')).toBeVisible()
+    await onEveryWidth(page, 'list-senior', content(page))
   })
 })

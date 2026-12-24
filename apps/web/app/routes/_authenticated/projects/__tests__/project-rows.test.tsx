@@ -1,0 +1,243 @@
+/**
+ * One project in the list, as the table row and as the touch row: what each viewer reads in it and
+ * what a press does. Approval actions and the logo have their own tests and are stubbed.
+ */
+import { createPortal } from 'react-dom'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ProjectDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }))
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  Link: ({
+    to,
+    params,
+    children,
+    ...rest
+  }: {
+    to: string
+    params: Record<string, string>
+    children?: React.ReactNode
+  }) => (
+    <a href={to.replace(/\$(\w+)/, (_, key: string) => params[key]!)} {...rest}>
+      {children}
+    </a>
+  ),
+}))
+vi.mock('@/components/projects/ProjectLogo', () => ({
+  ProjectLogo: (props: {
+    documentId: string | null
+    externalUrl: string | null
+    fallback: string
+  }) => <i data-testid="logo">{[props.documentId, props.externalUrl, props.fallback].join('|')}</i>,
+}))
+vi.mock('@/components/projects/ProjectApprovalActions', () => ({
+  ProjectApprovalActions: (props: { projectId: string; companyName: string }) => (
+    <div data-testid="actions">
+      <button type="button">{`${props.projectId}/${props.companyName}`}</button>
+      {createPortal(<p>dialog of the row</p>, document.body)}
+    </div>
+  ),
+}))
+
+import { ProjectsDeskTable } from '../components/ProjectsDeskTable'
+import { ProjectsTouchList } from '../components/ProjectsTouchList'
+import type { ProjectsViewer } from '../projects-list'
+import { member, project } from './project-fixture'
+
+const ADMIN: ProjectsViewer = { id: 'admin', role: 'ADMIN' }
+
+function show(
+  layout: 'desk' | 'touch',
+  p: ProjectDto,
+  viewer: ProjectsViewer = ADMIN,
+  reasonPending = false,
+) {
+  render(
+    layout === 'desk' ? (
+      <ProjectsDeskTable
+        projects={[p]}
+        loading={false}
+        viewer={viewer}
+        reasonPending={reasonPending}
+      />
+    ) : (
+      <ProjectsTouchList projects={[p]} viewer={viewer} reasonPending={reasonPending} />
+    ),
+    { wrapper: I18nTestProvider },
+  )
+  return screen.getByTestId(`project-row-${p.id}`)
+}
+const part = (p: ProjectDto, name: string) => screen.queryByTestId(`project-row-${p.id}-${name}`)
+
+beforeEach(async () => {
+  navigate.mockClear()
+  await loadCatalog('uk')
+})
+
+describe.each(['desk', 'touch'] as const)('%s row', (layout) => {
+  it('names the company, the project, the senior and the rate', () => {
+    const p = project('Alpha', { logoDocumentId: 'doc', logoExternalUrl: 'https://x.io/l.png' })
+    const row = show(layout, p)
+    const link = within(row).getByRole('link', { name: 'Alpha' })
+    expect(link).toHaveAttribute('href', '/projects/Alpha')
+    expect(row).toHaveTextContent('Alpha app')
+    expect(row).toHaveTextContent('Anna Kit')
+    expect(part(p, 'rate')?.textContent).toBe('1\u00a0000\u00a0USD')
+    expect(within(row).getByTestId('logo')).toHaveTextContent('doc|https://x.io/l.png|A')
+    expect(row).toHaveAttribute('data-project-status', 'ACTIVE')
+    expect(row).not.toHaveAttribute('data-archived')
+    // An active project says nothing about its status.
+    expect(row).not.toHaveTextContent(/Активний|Чернетка/)
+    expect(part(p, 'approval')).toBeNull()
+  })
+
+  it('leaves masked fields empty', () => {
+    const p = project('Alpha', { seniorId: null, seniorName: null, rate: null, currency: null })
+    const row = show(layout, p, { id: 'j', role: 'JUNIOR' })
+    expect(part(p, 'rate')?.textContent).toBe('')
+    expect(within(row).getAllByRole('link')).toHaveLength(1)
+    expect(part(p, 'senior')).toBeNull()
+    expect(row).not.toHaveTextContent(/null|undefined|NaN/)
+  })
+
+  it('counts the juniors who are still there', () => {
+    const p = project('Alpha', {
+      members: [member('Oleh'), member('Iryna'), member('Left', { leftAt: '2026-02-01' })],
+    })
+    show(layout, p)
+    expect(part(p, 'juniors')).toHaveTextContent('2')
+    expect(part(p, 'juniors')).not.toHaveTextContent('Left')
+  })
+
+  it.each([
+    ['pending', { status: 'DRAFT' }],
+    ['rejected', { status: 'REJECTED' }],
+    ['archived', { status: 'DRAFT', archivedAt: '2026-04-01' }],
+  ] as const)('marks a project that is %s', (mark, over) => {
+    const p = project('Alpha', over)
+    const row = show(layout, p)
+    expect(part(p, `status-${mark}`)).not.toBeNull()
+    expect(within(row).getAllByTestId(/-status-(pending|rejected|archived)$/)).toHaveLength(1)
+    expect(row.hasAttribute('data-archived')).toBe(mark === 'archived')
+  })
+
+  it('shows the senior their own share, and nobody else', () => {
+    const p = project('Alpha', { effectiveSeniorSharePercent: 33 })
+    show(layout, p, { id: 'senior-anna', role: 'SENIOR' })
+    expect(part(p, 'senior-share')).toHaveTextContent('Частка 33%')
+  })
+
+  it('shows an ADMIN that a drop stands behind it, and no share', () => {
+    const p = project('Alpha', { dropId: 'd', effectiveSeniorSharePercent: 33 })
+    show(layout, p)
+    expect(part(p, 'drop')).toHaveTextContent('З дропом')
+    expect(part(p, 'senior-share')).toBeNull()
+  })
+
+  it('says nothing about a drop to a MANAGER', () => {
+    const p = project('Alpha', { dropId: 'd' })
+    show(layout, p, { id: 'm', role: 'MANAGER' })
+    expect(part(p, 'drop')).toBeNull()
+  })
+})
+
+describe('approval in a row', () => {
+  const draft = project('Alpha', { status: 'DRAFT', dropId: 'drop-1', dropName: 'Dmytro' })
+
+  it('the one who owes the answer gets the names and both buttons', () => {
+    show('desk', draft, { id: 'senior-anna', role: 'SENIOR' })
+    expect(part(draft, 'status-caption')).toHaveTextContent('Підтверджують: Dmytro, Anna Kit')
+    expect(screen.getByTestId('actions')).toHaveTextContent('Alpha/Alpha')
+  })
+
+  it('anyone else gets the names alone', () => {
+    show('desk', draft)
+    expect(part(draft, 'status-caption')).not.toBeNull()
+    expect(screen.queryByTestId('actions')).toBeNull()
+  })
+
+  it('a senior who has answered reads whom the project waits for', () => {
+    const p = { ...draft, seniorApprovalPending: false }
+    show('desk', p, { id: 'senior-anna', role: 'SENIOR' })
+    expect(part(p, 'status-caption')).toHaveTextContent('Ви підтвердили. Чекаємо дропа')
+    expect(screen.queryByTestId('actions')).toBeNull()
+  })
+
+  it('an archived draft waits for nobody', () => {
+    show('desk', { ...draft, archivedAt: '2026-04-01' }, { id: 'senior-anna', role: 'SENIOR' })
+    expect(part(draft, 'approval')).toBeNull()
+  })
+
+  it('a rejected project gives its whole reason', () => {
+    const p = project('Alpha', { status: 'REJECTED', rejectionReason: 'no budget' })
+    show('desk', p, ADMIN, true)
+    expect(part(p, 'status-caption')).toHaveTextContent('«no budget»')
+    expect(part(p, 'status-reason-loading')).toBeNull()
+  })
+
+  it.each([
+    ['an ADMIN while the list is being read', 'ADMIN', true, true],
+    ['an ADMIN when nothing is on its way', 'ADMIN', false, false],
+    ['a SENIOR, who never receives a reason', 'SENIOR', true, false],
+  ] as const)('a missing reason: %s', (_who, role, pending, waits) => {
+    const p = project('Alpha', { status: 'REJECTED' })
+    show('desk', p, { id: 'x', role }, pending)
+    expect(part(p, 'status-reason-loading') !== null).toBe(waits)
+    expect(part(p, 'approval') !== null).toBe(waits)
+  })
+
+  it('no reason is awaited for a draft that has nobody left to confirm', () => {
+    const p = project('Alpha', { status: 'DRAFT', seniorApprovalPending: false })
+    show('desk', p, ADMIN, true)
+    expect(part(p, 'approval')).toBeNull()
+  })
+})
+
+describe('the desktop table', () => {
+  it('opens the project from any place in the row', () => {
+    const p = project('Alpha')
+    show('desk', p)
+    fireEvent.click(screen.getByText('Alpha app'))
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({
+      to: '/projects/$projectId',
+      params: { projectId: 'Alpha' },
+    })
+  })
+
+  it('leaves links, buttons and the dialog of the row to themselves', () => {
+    const p = project('Alpha', { status: 'DRAFT' })
+    show('desk', p, { id: 'senior-anna', role: 'SENIOR' })
+    fireEvent.click(screen.getByRole('link', { name: 'Alpha' }))
+    fireEvent.click(within(screen.getByTestId('actions')).getByRole('button'))
+    fireEvent.click(screen.getByText('dialog of the row'))
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('links the senior to the profile, names the juniors and dates the start', () => {
+    const p = project('Alpha', { members: [member('Oleh'), member('Iryna')] })
+    const row = show('desk', p)
+    expect(part(p, 'senior-link')).toHaveAttribute('href', '/profile/senior-anna')
+    expect(part(p, 'juniors')).toHaveAttribute('title', 'Oleh, Iryna')
+    expect(part(p, 'juniors')).toHaveTextContent('2: Oleh, Iryna')
+    expect(row).toHaveTextContent('01.01.2026')
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Проєкт',
+      'Сеньйор',
+      'Джуніори',
+      'Ставка',
+      'Старт',
+      'Статус',
+    ])
+    expect(screen.getByRole('table', { name: 'Проєкти' })).toBe(screen.getByTestId('projects-list'))
+  })
+
+  it('without juniors shows 0 and no tooltip', () => {
+    const p = project('Alpha')
+    show('desk', p)
+    expect(part(p, 'juniors')?.textContent).toBe('0')
+    expect(part(p, 'juniors')).not.toHaveAttribute('title')
+  })
+})

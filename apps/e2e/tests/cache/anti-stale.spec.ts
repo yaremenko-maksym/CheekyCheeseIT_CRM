@@ -363,12 +363,12 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
 
     // KEY ASSERTION: new project row appears without page reload.
     // projects list uses data-testid="projects-list" and each row has
-    // data-testid="project-card-{id}".
+    // data-testid="project-row-{id}".
     // One locator, one assertion — see the note on the same pattern above.
     // Fallback (no id captured): the project name appears somewhere in the list.
     await expect(
       createdProjectId
-        ? page.locator(`[data-testid="project-card-${createdProjectId}"]`)
+        ? page.locator(`[data-testid="project-row-${createdProjectId}"]`)
         : page.locator('[data-testid="projects-list"]').getByText(projectName),
     ).toBeVisible({ timeout: 15_000 })
 

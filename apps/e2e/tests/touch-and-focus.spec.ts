@@ -9,7 +9,6 @@ import { jsonValid } from './fixtures/route-helpers'
 const TABS = [
   ['/users', 'users-status-tabs'],
   ['/team', 'team-status-tabs'],
-  ['/projects', 'projects-status-tabs'],
   ['/documents', 'documents-status-tabs'],
   ['/vacancies', 'vacancies-status-filter'],
 ] as const

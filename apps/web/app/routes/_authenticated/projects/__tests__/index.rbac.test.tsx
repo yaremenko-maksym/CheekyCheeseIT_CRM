@@ -114,8 +114,8 @@ function renderPage(role: SessionUser['role'] | null, users: unknown[] = SENIORS
   )
 }
 
-const cardA = `project-card-${PROJECT_A.id}`
-const cardB = `project-card-${PROJECT_B.id}`
+const rowA = `project-row-${PROJECT_A.id}`
+const rowB = `project-row-${PROJECT_B.id}`
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -124,8 +124,8 @@ beforeEach(async () => {
 describe('/projects — owner filter', () => {
   it('ADMIN sees every project and the owner filter', async () => {
     renderPage('ADMIN')
-    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
-    expect(screen.getByTestId(cardB)).toBeInTheDocument()
+    expect(await screen.findByTestId(rowA)).toBeInTheDocument()
+    expect(screen.getByTestId(rowB)).toBeInTheDocument()
     expect(await screen.findByTestId('projects-senior-filter')).toBeInTheDocument()
   })
 
@@ -135,13 +135,13 @@ describe('/projects — owner filter', () => {
     await user.click(await screen.findByTestId('projects-senior-filter'))
     const listbox = await screen.findByRole('listbox')
     await user.click(within(listbox).getByRole('option', { name: 'Anna' }))
-    await waitFor(() => expect(screen.queryByTestId(cardB)).not.toBeInTheDocument())
-    expect(screen.getByTestId(cardA)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId(rowB)).not.toBeInTheDocument())
+    expect(screen.getByTestId(rowA)).toBeInTheDocument()
   })
 
   it('ADMIN with no owner to pick gets no filter', async () => {
     renderPage('ADMIN', [])
-    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(await screen.findByTestId(rowA)).toBeInTheDocument()
     // The filter holds its place until the users answer.
     await waitFor(() =>
       expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument(),
@@ -150,7 +150,7 @@ describe('/projects — owner filter', () => {
 
   it('HR (who also loads the user list) gets no owner filter', async () => {
     renderPage('HR')
-    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(await screen.findByTestId(rowA)).toBeInTheDocument()
     expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
   })
 })
@@ -158,7 +158,7 @@ describe('/projects — owner filter', () => {
 describe('/projects — «Тип оплати» in the create form', () => {
   async function openCreate() {
     const user = userEvent.setup()
-    await screen.findByTestId(cardA)
+    await screen.findByTestId(rowA)
     await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
     return screen.findByTestId('project-payment-type-trigger')
   }
@@ -187,7 +187,7 @@ describe('/projects — senior share of a drop-project in the create form', () =
 
   async function openCreateWithDrop() {
     const user = userEvent.setup()
-    await screen.findByTestId(cardA)
+    await screen.findByTestId(rowA)
     await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
     await user.selectOptions(await screen.findByTestId('create-project-drop-select'), DROP.id)
     return screen.findByTestId('create-project-senior-share-section')
@@ -222,7 +222,7 @@ describe('/projects — seniors offered in the create form', () => {
 
   async function offered() {
     const user = userEvent.setup()
-    await screen.findByTestId(cardA)
+    await screen.findByTestId(rowA)
     await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
     const select = await screen.findByLabelText('Сеньйор')
     await within(select).findByRole('option', { name: 'Anna' })
@@ -253,7 +253,7 @@ describe('/projects — seniors offered in the create form', () => {
     data.boardSeniors = []
     const user = userEvent.setup()
     renderPage('HR')
-    await screen.findByTestId(cardA)
+    await screen.findByTestId(rowA)
     await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
     expect(await screen.findByText('Немає сеньйорів')).toBeInTheDocument()
   })
@@ -283,15 +283,13 @@ describe('/projects — no session yet', () => {
 describe('/projects — status tab bar', () => {
   it.each(['HR', 'JUNIOR'] as const)('%s (a single tab) gets no tab bar', async (role) => {
     renderPage(role)
-    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(await screen.findByTestId(rowA)).toBeInTheDocument()
     expect(screen.queryByTestId('projects-status-tabs')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('projects-status-tabs-mobile')).not.toBeInTheDocument()
   })
 
   it.each(['ADMIN', 'MANAGER'] as const)('%s (several tabs) gets the tab bar', async (role) => {
     renderPage(role)
-    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(await screen.findByTestId(rowA)).toBeInTheDocument()
     expect(screen.getByTestId('projects-status-tabs')).toBeInTheDocument()
-    expect(screen.getByTestId('projects-status-tabs-mobile')).toBeInTheDocument()
   })
 })
