@@ -48,6 +48,7 @@ function AttachReceiptForm({
   const { receipt } = form
   const isPicked =
     receipt !== null &&
+    // Stryker disable next-line ConditionalExpression,StringLiteral: this form never removes a receipt.
     receipt !== 'removed' &&
     !!(receipt.uploadId || receipt.documentId || receipt.externalUrl)
   const common = useCommonErrors(base, form)
@@ -78,7 +79,7 @@ function AttachReceiptForm({
           label: isReplace ? <Trans>Замінити</Trans> : <Trans>Прикріпити</Trans>,
           testId: 'attach-receipt-sheet-submit',
         }}
-        failure={write?.phase === 'failed' ? failureText(write.error) : null}
+        failure={write ? failureText(write.error) : null}
         errors={errors}
         onSubmit={() => {
           const request = receiptPatch(base, receipt)
@@ -115,7 +116,7 @@ function AttachReceiptForm({
         onSafe={() => setConfirming(null)}
         onAct={() => {
           setConfirming(null)
-          if (confirming) save(confirming)
+          save(confirming!)
         }}
         testId="attach-receipt-confirm"
       >

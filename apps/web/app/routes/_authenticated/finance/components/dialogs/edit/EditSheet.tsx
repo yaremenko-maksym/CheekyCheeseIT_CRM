@@ -136,6 +136,7 @@ export function EditSheet({
         description={<span className="text-[13px] tabular-nums">{description}</span>}
         // On touch the title, so that no keyboard opens.
         initialFocus={() =>
+          // Stryker disable next-line OptionalChaining: the body is mounted with the sheet.
           (isDesktop && !isLocked && bodyRef.current?.querySelector<HTMLElement>(FIRST_FIELD)) ||
           titleRef.current
         }
@@ -190,8 +191,8 @@ export function EditSheet({
         act={<Trans>Вийти</Trans>}
         destructive
         onSafe={() => {
-          setLeaving(null)
           blocker.reset?.()
+          setLeaving(null)
         }}
         onAct={() => {
           state.discard()

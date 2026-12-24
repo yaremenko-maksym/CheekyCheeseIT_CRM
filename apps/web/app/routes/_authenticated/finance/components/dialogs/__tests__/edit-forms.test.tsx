@@ -3,14 +3,24 @@
  * confirms, each outcome of the save, the way out. The fields and requests per kind are in
  * `edit-requests.test.tsx`; the plan of a paid amount in `cascade-impact-panel.test.tsx`.
  */
-import type { ReactNode } from 'react'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createRef, type ReactNode } from 'react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { i18n } from '@/lib/i18n'
 
 const send = vi.hoisted(() => ({
   adminUpdateTransaction: vi.fn(),
@@ -26,7 +36,7 @@ const guard = vi.hoisted(() => ({
   on: vi.fn((_isOn: boolean) => {}),
 }))
 const feedback = vi.hoisted(() => ({ snackbar: vi.fn(), undoToast: vi.fn() }))
-const media = vi.hoisted(() => ({ fine: true }))
+const media = vi.hoisted(() => ({ fine: true, device: 'desktop' }))
 const upload = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-leave-guard', () => ({
   useLeaveGuard: (isOn: boolean) => {
@@ -37,6 +47,7 @@ vi.mock('@/hooks/use-leave-guard', () => ({
 vi.mock('@/hooks/use-device-class', async (original) => ({
   ...(await original<typeof import('@/hooks/use-device-class')>()),
   useMediaQuery: () => media.fine,
+  useDeviceClass: () => media.device,
 }))
 vi.mock('@/lib/undo-toast', () => feedback)
 vi.mock('@/components/ui/date-picker', () => ({
@@ -57,6 +68,27 @@ vi.mock('@/components/ui/date-picker', () => ({
     />
   ),
 }))
+vi.mock('@/components/ui/month-picker', () => ({
+  MonthPickerField: (p: {
+    value: string
+    onChange: (v: string) => void
+    disabled?: boolean
+    'aria-describedby'?: string
+    'data-testid'?: string
+  }) => (
+    <input
+      data-testid={p['data-testid']}
+      aria-describedby={p['aria-describedby']}
+      value={p.value}
+      disabled={p.disabled}
+      onChange={(e) => p.onChange(e.target.value)}
+    />
+  ),
+}))
+vi.mock('../create-transaction/receipt-upload', async (original) => {
+  const actual = await original<typeof import('../create-transaction/receipt-upload')>()
+  return { ...actual, dropReceiptUpload: vi.fn(actual.dropReceiptUpload) }
+})
 vi.mock('@/context/auth', () => ({ useAuth: () => auth }))
 vi.mock('@/hooks/use-documents', async (original) => ({
   ...(await original<typeof import('@/hooks/use-documents')>()),
@@ -67,9 +99,12 @@ vi.mock('../../../api', () => ({ financeApi: send }))
 
 import { setSessionCheck } from '@/lib/session-check'
 import { getEdit, resetEdits } from '../../../edit-writes'
-import { getRowWrite, resetRowWrites } from '../../../row-writes'
+import { clearSavedRow, useSavedRowRequest } from '../../../open-saved-row'
+import { getRowWrite, resetRowWrites, RowWriteHeldError } from '../../../row-writes'
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 import { AttachReceiptSheet } from '../AttachReceiptSheet'
+import type { LeaveSheet } from '../CreateTransactionDialog'
+import { dropReceiptUpload } from '../create-transaction/receipt-upload'
 import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
 
 const DOC = '11111111-1111-4111-8111-111111111111'
@@ -182,6 +217,8 @@ beforeEach(async () => {
   auth.user = { id: 'u1', role: 'ADMIN' }
   guard.status = 'idle'
   media.fine = true
+  media.device = 'desktop'
+  upload.mockReset()
   setSessionCheck({ confirmUserId: () => Promise.resolve('u1'), knownUserId: () => 'u1' })
   for (const kind of ALL) kind.call.mockResolvedValue({ ...kind.tx, updatedAt: 't2' })
   send.getTransaction.mockResolvedValue(row())
@@ -944,5 +981,367 @@ describe('the keyboard', () => {
     expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
     fireEvent.keyDown(amount(), { key: 'Enter', isComposing: true, ctrlKey: true })
     expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('a form that is held or refused', () => {
+  const file = new File(['x'], 'чек.png', { type: 'image/png' })
+  const pick = () => {
+    fireEvent.change(screen.getByTestId('receipt-input-file'), { target: { files: [file] } })
+    // The field itself lets go of what it held before.
+    vi.mocked(dropReceiptUpload).mockClear()
+  }
+  const dropped = () => vi.mocked(dropReceiptUpload)
+
+  it('the alert is shown for an outcome only, and is scrolled to', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const answer = pending()
+    send.adminUpdateTransaction.mockReturnValueOnce(answer.promise)
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    expect(screen.queryByTestId('edit-outcome')).toBeNull()
+    const wordless = { isAxiosError: true, response: { status: 400, data: {} } }
+    await act(async () => answer.reject(wordless))
+    expect(await screen.findByTestId('edit-outcome')).toHaveTextContent(
+      'Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.',
+    )
+    expect(screen.queryByTestId('edit-entered')).toBeNull()
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
+  it('another write holds the row: the text of that refusal is said as it is', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(new RowWriteHeldError('pending'))
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    expect(await screen.findByTestId('edit-outcome')).toHaveTextContent(
+      new RowWriteHeldError('pending').message,
+    )
+  })
+
+  it('no answer: the fields are closed, and a press on the save asks nothing', async () => {
+    send.getTransaction.mockRejectedValue(lost())
+    send.updateSeniorIncome.mockRejectedValueOnce(lost())
+    const { show, onClose } = open(SENIOR, income())
+    fill(amount(), '10')
+    press(SENIOR.submit)
+    press('edit-confirm-money-save')
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    show(null)
+    show(income())
+    expect(notes()).toBeDisabled()
+    expect(screen.getByText('Виправити дохід')).toHaveFocus()
+    press(SENIOR.submit)
+    expect(screen.queryByTestId('edit-confirm-money')).toBeNull()
+  })
+
+  it('a failed edit of one kind is not the start of another kind', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    const { show } = open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await screen.findByTestId('edit-outcome')
+    show(null)
+    open(RECEIPT, row())
+    expect(within(screen.getByTestId(RECEIPT.sheet)).queryByTestId('edit-outcome')).toBeNull()
+  })
+
+  it('a failed edit whose values are put back closes without a question and is gone', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    const { onClose } = open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await screen.findByTestId('edit-outcome')
+    fill(notes(), 'Старий опис')
+    press('admin-edit-cancel')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(getEdit('tx-1')).toBeUndefined()
+  })
+
+  it('a file goes with its form, unless a save on its way holds it', async () => {
+    upload.mockResolvedValue({ id: DOC })
+    send.adminUpdateTransaction.mockReturnValue(new Promise(() => {}))
+    open(ADMIN, row())
+    pick()
+    await tick()
+    press('admin-edit-save')
+    press('admin-edit-cancel')
+    cleanup()
+    expect(dropped()).not.toHaveBeenCalled()
+
+    resetEdits()
+    resetRowWrites()
+    open(ADMIN, row())
+    pick()
+    press('admin-edit-cancel')
+    expect(dropped()).not.toHaveBeenCalled()
+    press('edit-dirty-close-act')
+    expect(dropped()).toHaveBeenCalledTimes(1)
+  })
+
+  it('the page is left: a file no save holds is not sent any further', () => {
+    upload.mockReturnValue(new Promise(() => {}))
+    open(ADMIN, row())
+    pick()
+    cleanup()
+    expect(dropped()).toHaveBeenCalledTimes(1)
+  })
+
+  it('a removed receipt has no upload to stop', () => {
+    open(ADMIN, row({ receiptExternalUrl: LINK }))
+    press('current-receipt-remove')
+    press('current-receipt-keep')
+    press('current-receipt-remove')
+    press('admin-edit-cancel')
+    press('edit-dirty-close-act')
+    expect(dropped()).not.toHaveBeenCalled()
+  })
+})
+
+describe('the fields', () => {
+  it('a stored amount no form would take does not stop another change', async () => {
+    open(ADMIN, row({ amount: '0.000000' }))
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1))
+  })
+
+  it('an error leaves with any change of its field, also to another wrong value', () => {
+    open(ADMIN, row())
+    const category = screen.getByTestId('admin-edit-expense-category-input')
+    fill(category, ' ')
+    press('admin-edit-save')
+    expect(category).toHaveAttribute('aria-invalid', 'true')
+    fill(category, '  ')
+    expect(category).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('a reason of spaces is no reason', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime('2026-11-11T12:00:00.000Z')
+    open(ADMIN, row())
+    fill(screen.getByTestId('admin-edit-tx-date'), '2026-09-01')
+    fill(screen.getByTestId('admin-edit-tx-date-reason-input'), '   ')
+    press('admin-edit-save')
+    expect(screen.getByTestId('admin-edit-tx-date-reason-error')).toHaveTextContent(
+      'Вкажіть причину зміни дати',
+    )
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('the month of a salary is changed; a paid one says why it cannot be', async () => {
+    const salary = row({ type: 'SALARY', receiverLabel: null, salaryMonth: '2026-10' })
+    open(ADMIN, salary)
+    expect(screen.getByTestId('admin-edit-salary-month')).not.toHaveAccessibleDescription()
+    fill(screen.getByTestId('admin-edit-salary-month'), '2026-09')
+    press('admin-edit-save')
+    await waitFor(() =>
+      expect(send.adminUpdateTransaction).toHaveBeenCalledWith('tx-1', { salaryMonth: '2026-09' }),
+    )
+    cleanup()
+    resetEdits()
+    open(ADMIN, { ...salary, status: 'PAID' })
+    expect(screen.getByTestId('admin-edit-salary-month')).toHaveAccessibleDescription(
+      /Місяць зарплати в оплаченому рядку не можна змінити/,
+    )
+  })
+
+  it('an income takes another currency', async () => {
+    const user = userEvent.setup()
+    open(SENIOR, income())
+    await user.click(screen.getByRole('combobox'))
+    await user.click(await screen.findByRole('option', { name: 'EUR' }))
+    press(SENIOR.submit)
+    press('edit-confirm-money-save')
+    await waitFor(() =>
+      expect(send.updateSeniorIncome).toHaveBeenCalledWith(
+        'tx-1',
+        expect.objectContaining({ currency: 'EUR' }),
+      ),
+    )
+  })
+
+  it('the reason of a refusal stands apart from its label; the description has a hint', () => {
+    open(SENIOR, income({ rejectionReason: 'Немає чека' }))
+    expect(screen.getByTestId('edit-senior-income-rejection-panel').textContent).toContain(
+      'Причина відмови: Немає чека',
+    )
+    expect(notes()).toHaveAttribute('placeholder', 'Додаткова інформація')
+  })
+})
+
+describe('the current receipt', () => {
+  const stored = { receiptExternalUrl: LINK }
+
+  it('opening the form leaves the focus on its first field', () => {
+    open(ADMIN, row(stored))
+    expect(amount()).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Видалити чек' })).toBeInTheDocument()
+  })
+
+  it('says that it will be replaced once there is something to replace it with', () => {
+    open(ADMIN, row(stored))
+    press('current-receipt-replace')
+    expect(screen.getByTestId('receipt-pick')).toHaveFocus()
+    expect(screen.getByTestId('current-receipt')).not.toHaveTextContent('буде')
+    typeLink(OTHER_LINK)
+    expect(screen.getByTestId('current-receipt')).toHaveTextContent('буде замінено')
+    // The step has given the focus once; typing elsewhere keeps it there.
+    notes().focus()
+    change(ADMIN)
+    expect(notes()).toHaveFocus()
+    vi.mocked(dropReceiptUpload).mockClear()
+    press('current-receipt-keep')
+    expect(vi.mocked(dropReceiptUpload)).toHaveBeenCalledTimes(1)
+  })
+
+  it('the stored link typed again is no mistake, though a new one like it would be', () => {
+    open(ADMIN, row({ receiptExternalUrl: BAD_LINK }))
+    press('current-receipt-replace')
+    typeLink(BAD_LINK)
+    press('admin-edit-save')
+    expect(link()).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('attach: an emptied link is nothing chosen; a file on its way is waited for', () => {
+    upload.mockReturnValue(new Promise(() => {}))
+    const missing = 'Прикріпіть чек або вкажіть посилання на підтвердження'
+    open(RECEIPT, row())
+    typeLink(LINK)
+    fill(link(), '')
+    press(RECEIPT.submit)
+    expect(screen.getByText(missing)).toBeInTheDocument()
+    press('receipt-input-mode-file')
+    fireEvent.change(screen.getByTestId('receipt-input-file'), {
+      target: { files: [new File(['x'], 'чек.png', { type: 'image/png' })] },
+    })
+    press(RECEIPT.submit)
+    expect(screen.getByText('Чек ще завантажується')).toBeInTheDocument()
+    expect(screen.queryByText(missing)).toBeNull()
+  })
+
+  it('replacing can be called off at the question', () => {
+    open(RECEIPT, row(stored))
+    typeLink(OTHER_LINK)
+    press(RECEIPT.submit)
+    press('attach-receipt-confirm-safe')
+    expect(screen.queryByTestId('attach-receipt-confirm')).toBeNull()
+    expect(send.attachReceipt).not.toHaveBeenCalled()
+  })
+})
+
+describe('what is said about a save', () => {
+  const said = (from: Mock) => i18n._(from.mock.lastCall![0].message).replace(/\s/g, ' ')
+
+  it('an income: a text with the row, a way to it and no undo, also for its description', async () => {
+    open(SENIOR, income())
+    change(SENIOR)
+    press(SENIOR.submit)
+    await waitFor(() => expect(feedback.snackbar).toHaveBeenCalledTimes(1))
+    expect(feedback.undoToast).not.toHaveBeenCalled()
+    expect(said(feedback.snackbar)).toBe('Зміни збережено. Дохід сеньйора +1 200,00 USD')
+    const { result } = renderHook(() => useSavedRowRequest())
+    act(() => feedback.snackbar.mock.lastCall![0].action.run())
+    expect(result.current).toBe('tx-1')
+    act(() => clearSavedRow())
+  })
+
+  it('details with an undo, and a first receipt', async () => {
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    expect(said(feedback.undoToast)).toBe('Зміни збережено. Витрата −1 200,00 USD')
+    cleanup()
+    open(RECEIPT, row())
+    change(RECEIPT)
+    press(RECEIPT.submit)
+    await waitFor(() => expect(feedback.snackbar).toHaveBeenCalledTimes(1))
+    expect(said(feedback.snackbar)).toBe('Чек прикріплено. Витрата −1 200,00 USD')
+  })
+
+  it('a failed undo brings back its own field and leaves what the row holds now', async () => {
+    open(ADMIN, row())
+    send.adminUpdateTransaction.mockResolvedValueOnce(
+      row({ notes: 'Новий опис', receiverLabel: 'Офіс', updatedAt: 't2' }),
+    )
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    await act(() => feedback.undoToast.mock.lastCall![0].undo())
+    expect(getEdit('tx-1')!.form).toMatchObject({ notes: 'Старий опис', category: 'Офіс' })
+  })
+
+  it('only the lists of transactions take the saved row; a row that is gone changes none', async () => {
+    const { client } = open(ADMIN, row())
+    client.setQueryData(['transactions', 'all'], [row()])
+    client.setQueryData(['projects'], [{ id: 'tx-1' }])
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    expect(client.getQueryData(['projects'])).toEqual([{ id: 'tx-1' }])
+
+    cleanup()
+    const second = open(ADMIN, row())
+    second.client.setQueryData(['transactions', 'all'], [row()])
+    send.adminUpdateTransaction.mockRejectedValueOnce(lost())
+    send.getTransaction.mockRejectedValue(refused(undefined, 404))
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(second.onClose).toHaveBeenCalledTimes(1))
+    await tick()
+    expect(getEdit('tx-1')).toBeUndefined()
+    expect(second.client.getQueryState(['transaction', 'tx-1'])?.data).toBeUndefined()
+  })
+})
+
+describe('the sheet by device', () => {
+  it('a mouse at hand: key hints, the first field; without it: neither', () => {
+    open(ADMIN, row())
+    expect(screen.getByTestId('admin-edit-cancel')).toHaveTextContent('Esc')
+    expect(screen.getByTestId('admin-edit-save')).toHaveTextContent('⌘↵')
+    expect(amount()).toHaveFocus()
+    cleanup()
+    media.fine = false
+    media.device = 'tablet'
+    open(ADMIN, row())
+    expect(screen.getByTestId('admin-edit-cancel')).toHaveTextContent(/^Скасувати$/)
+    expect(screen.getByTestId('admin-edit-save')).toHaveTextContent(/^Зберегти зміни$/)
+    const title = screen.getByText('Редагування')
+    expect(title).toHaveFocus()
+    expect(title).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('stands beside the list only where the page can ask it to leave', () => {
+    const leaveRef = createRef<LeaveSheet>()
+    open(ADMIN, row())
+    expect(screen.getByTestId('admin-edit')).not.toHaveAttribute('data-docked')
+    cleanup()
+    open({ Form: (p) => <AdminEditTransactionDialog {...p} leaveRef={leaveRef} /> }, row())
+    expect(screen.getByTestId('admin-edit')).toHaveAttribute('data-docked')
+  })
+
+  it('Enter in the description is a new line; the keys of a question are its own', () => {
+    open(ADMIN, row())
+    change(ADMIN)
+    expect(fireEvent.keyDown(notes(), { key: 'Enter' })).toBe(true)
+    press('admin-edit-cancel')
+    fireEvent.keyDown(screen.getByTestId('edit-dirty-close-safe'), { key: 'Enter', metaKey: true })
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+  })
+
+  it('«Залишитися» works also where there is no navigation to call off', () => {
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-cancel')
+    const { reset } = guard
+    Object.assign(guard, { reset: undefined })
+    press('edit-dirty-close-safe')
+    Object.assign(guard, { reset })
+    expect(screen.queryByTestId('edit-dirty-close')).toBeNull()
   })
 })

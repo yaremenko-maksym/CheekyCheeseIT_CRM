@@ -1,5 +1,5 @@
 /** /finance and the edits (Task 1.3, slice 3): what the page itself wires up. */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +7,7 @@ import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { env, apiGet } = vi.hoisted(() => ({
-  env: { device: 'desktop', wide: false, rows: [] as object[] },
+  env: { role: 'ADMIN', device: 'desktop', wide: false, rows: [] as object[] },
   apiGet: vi.fn(),
 }))
 vi.mock('@/hooks/use-device-class', async (orig) => ({
@@ -17,7 +17,7 @@ vi.mock('@/hooks/use-device-class', async (orig) => ({
 }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
-    user: { id: 'adm', role: 'ADMIN', displayName: 'Віктор' },
+    user: { id: 'adm', role: env.role, displayName: 'Віктор' },
     isLoading: false,
   }),
 }))
@@ -50,7 +50,7 @@ beforeEach(() => {
   resetCreateDrafts()
   resetEdits()
   resetRowWrites()
-  Object.assign(env, { device: 'desktop', wide: false, rows: [ROW, OTHER] })
+  Object.assign(env, { role: 'ADMIN', device: 'desktop', wide: false, rows: [ROW, OTHER] })
   apiGet.mockReset().mockImplementation((url: string) =>
     Promise.resolve({
       data:
@@ -74,7 +74,7 @@ async function page() {
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
-  await screen.findByTestId('tx-row-one')
+  await screen.findByTestId(env.device === 'desktop' ? 'tx-row-one' : 'finance-list-row')
 }
 
 /** An edit that was refused after its form closed. */
@@ -151,5 +151,52 @@ describe('beside the docked form', () => {
     await editRow('two')
     fireEvent.click(await screen.findByTestId('edit-dirty-close-act'))
     await waitFor(() => expect(notes()).toHaveValue('Друга'))
+  })
+})
+
+describe('from the detail of a row', () => {
+  const attach = async () => fireEvent.click(await screen.findByTestId('detail-attach-receipt'))
+  const receipt = () => screen.findByTestId('attach-receipt-sheet-submit')
+
+  it('«Прикріпити чек»: the form replaces the detail that lay over the list', async () => {
+    await page()
+    fireEvent.click(screen.getByTestId('tx-row-one'))
+    expect(await screen.findByTestId('finance-detail-overlay')).toBeInTheDocument()
+    await attach()
+    expect(await receipt()).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() =>
+      expect(screen.queryByTestId('attach-receipt-sheet-submit')).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByTestId('finance-detail-overlay')).not.toBeInTheDocument()
+  })
+
+  it('the detail beside the list is back once the form closes', async () => {
+    env.wide = true
+    await page()
+    fireEvent.click(screen.getByTestId('tx-row-one'))
+    expect(await screen.findByTestId('finance-detail-docked')).toBeInTheDocument()
+    await attach()
+    expect(await receipt()).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(await screen.findByTestId('finance-detail-docked')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['tablet', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
+    ['mobile', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
+    ['tablet', 'row-action-fix', 'edit-senior-income-resubmit'],
+    ['tablet', 'row-action-edit', 'admin-edit-save'],
+  ])('%s: %s opens %s', async (device, action, form) => {
+    const isFix = action === 'row-action-fix'
+    env.device = device
+    env.role = isFix ? 'SENIOR' : 'ADMIN'
+    env.rows = [
+      isFix ? { ...ROW, type: 'SENIOR_INCOME', status: 'REJECTED', receiverId: 'adm' } : ROW,
+    ]
+    await page()
+    fireEvent.click(within(screen.getByTestId('finance-list-row')).getAllByRole('button')[0]!)
+    fireEvent.click(await screen.findByTestId(action))
+    expect(await screen.findByTestId(form)).toBeInTheDocument()
   })
 })

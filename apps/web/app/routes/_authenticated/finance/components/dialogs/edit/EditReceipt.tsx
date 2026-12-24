@@ -53,6 +53,7 @@ export function EditReceipt({
     if (!isFocusDue.current) return
     isFocusDue.current = false
     const next = isPicked ? '[data-receipt-focus]' : 'button'
+    // Stryker disable next-line OptionalChaining: every step has its control.
     rootRef.current?.querySelector<HTMLElement>(next)?.focus()
   })
   const step = (next: EditForm['receipt']) => {
@@ -68,11 +69,12 @@ export function EditReceipt({
         data-testid="current-receipt"
       >
         <span
-          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          // Stryker disable all: layout and colour only; happy-dom computes no layout.
           className={cn(
             'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted/40',
             receipt !== null && 'text-muted-foreground',
           )}
+          // Stryker restore all
         >
           <FileText className="h-5 w-5" aria-hidden />
         </span>

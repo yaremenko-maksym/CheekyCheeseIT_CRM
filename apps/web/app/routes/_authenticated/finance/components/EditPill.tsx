@@ -20,6 +20,24 @@ export function useEditedRowName({ tx, request }: EditWrite): string {
   return `${i18n._(typeLabelMessage(tx.type))} ${money}`
 }
 
+const ICON = {
+  saving: Loader2,
+  failed: AlertCircle,
+  unchanged: AlertCircle,
+  unknown: HelpCircle,
+  check: HelpCircle,
+}
+
+// Stryker disable all: colour only; happy-dom computes no layout.
+const ICON_COLOR = {
+  saving: 'animate-spin text-muted-foreground motion-reduce:animate-none',
+  failed: 'text-destructive',
+  unchanged: 'text-destructive',
+  unknown: 'text-primary',
+  check: 'text-primary',
+}
+// Stryker restore all
+
 /** What each state of an edit is called, in the pill and on the row. */
 export function useEditStateText(): (write: EditWrite) => string {
   const { t } = useLingui()
@@ -50,15 +68,14 @@ export function EditPill({
   const title = useEditStateText()(write)
   const { phase } = write
   const time = clock(write.sentAt, locale)
-  const isFailed = phase === 'failed' || phase === 'unchanged'
-  const Icon = phase === 'saving' ? Loader2 : isFailed ? AlertCircle : HelpCircle
+  const Icon = ICON[phase]
   return (
     <div
       // Stryker disable all: layout and colour only; happy-dom computes no layout.
       className={cn(
         'w-full rounded-[26px] border border-border bg-card shadow-lg sm:w-80',
         isWide && 'max-sm:w-[calc(100vw-24px)]',
-        isFailed && 'border-destructive/60',
+        Icon === AlertCircle && 'border-destructive/60',
       )}
       // Stryker restore all
     >
@@ -74,18 +91,7 @@ export function EditPill({
         onClick={() => onOpen(() => openEdit(write.tx.id))}
         className="flex min-h-14 w-full items-center gap-3 rounded-[26px] px-4 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px]"
       >
-        <Icon
-          aria-hidden
-          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-          className={cn(
-            'h-6 w-6 shrink-0',
-            phase === 'saving'
-              ? 'animate-spin text-muted-foreground motion-reduce:animate-none'
-              : isFailed
-                ? 'text-destructive'
-                : 'text-primary',
-          )}
-        />
+        <Icon aria-hidden className={cn('h-6 w-6 shrink-0', ICON_COLOR[phase])} />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium leading-5">{title}</span>
           <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground tabular-nums">

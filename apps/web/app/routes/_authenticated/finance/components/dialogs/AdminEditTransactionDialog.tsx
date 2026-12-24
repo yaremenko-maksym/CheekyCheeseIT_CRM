@@ -34,6 +34,7 @@ import { useCascadePreviewState } from './use-cascade-preview-state'
 
 const EDITABLE_TYPES = ['ADMIN_INCOME', 'SENIOR_INCOME', 'EXPENSE', 'SALARY', 'ADMIN_TRANSFER']
 const RECEIPT_TYPES = ['ADMIN_INCOME', 'SENIOR_INCOME', 'EXPENSE']
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const NOTE = 'text-[13px] leading-[18px] text-muted-foreground'
 
 interface AdminEditTransactionDialogProps {
@@ -82,9 +83,7 @@ function AdminEditForm({
   const errors = useEditErrors(form, {
     ...useCommonErrors(base, form),
     category:
-      base.type === 'EXPENSE' &&
-      form.category !== (base.receiverLabel ?? '') &&
-      !form.category.trim()
+      form.category !== (base.receiverLabel ?? '') && !form.category.trim()
         ? t`Вкажіть категорію витрати`
         : null,
     dateReason: isReasonRequired && !form.dateReason.trim() ? t`Вкажіть причину зміни дати` : null,
@@ -92,7 +91,7 @@ function AdminEditForm({
   // The server's clock decides: it may ask for a reason this device did not.
   const reasonError =
     errors.of('dateReason') ??
-    (isReasonRefused && write?.form.dateReason === form.dateReason
+    (isReasonRefused && write!.form.dateReason === form.dateReason
       ? t`Вкажіть причину зміни дати`
       : undefined)
 
@@ -124,6 +123,7 @@ function AdminEditForm({
         errors={errors}
         onSubmit={() => {
           // The token of the plan on screen, and only when that plan is for the amount being sent.
+          // Stryker disable next-line OptionalChaining: an amount without its plan is held above.
           const version = (cascade.previewAmountIsCurrent && preview?.version) || undefined
           const request = adminEditRequest(base, form, version)
           if (isMoneyEdit(request)) setConfirming(request)
@@ -256,7 +256,7 @@ function AdminEditForm({
         onBack={() => setConfirming(null)}
         onSave={() => {
           setConfirming(null)
-          if (confirming) save(confirming)
+          save(confirming!)
         }}
       />
     </>

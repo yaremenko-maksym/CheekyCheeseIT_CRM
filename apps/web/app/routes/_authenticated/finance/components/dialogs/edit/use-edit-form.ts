@@ -15,7 +15,7 @@ import { dropEdit, isBusyEdit, sendEdit, useEdit, useShownEdit } from '../../../
 import { dropReceiptUpload, withUploadedDocument } from '../create-transaction/receipt-upload'
 import { refreshEdited, tellSaved } from './edit-saved'
 
-const uploadOf = ({ receipt }: EditForm) => (receipt && receipt !== 'removed' ? receipt : null)
+const uploadOf = ({ receipt }: EditForm) => (receipt === 'removed' ? null : receipt)
 
 /**
  * The state of one opened edit. It starts from the row it was opened with, or from the values of the
@@ -60,6 +60,7 @@ export function useEditForm({
   const isLocked = isSaving || write?.phase === 'unknown'
 
   // A late answer closes the form that sent it, never one opened after it.
+  // Stryker disable next-line BooleanLiteral: the effect below sets it before anything is sent.
   const isOnScreen = useRef(false)
   useEffect(() => {
     isOnScreen.current = open
@@ -75,6 +76,7 @@ export function useEditForm({
       if (upload && !write) dropReceiptUpload(upload)
     }
   })
+  // Stryker disable next-line ArrayDeclaration: any constant list runs it once.
   useEffect(() => () => endUnclosed.current(), [])
 
   async function send(request: EditRequest, run: () => Promise<TransactionDto>): Promise<void> {

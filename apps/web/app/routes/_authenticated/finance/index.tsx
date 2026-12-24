@@ -250,6 +250,7 @@ function FinancePage() {
   const instead =
     <T,>(run: (arg: T) => void) =>
     (arg: T) => {
+      // Stryker disable next-line ConditionalExpression: a form that is not open lets everything through at once.
       if (!isBesideForm) return run(arg)
       if (!editing) {
         // Stryker disable next-line OptionalChaining: the dialog is mounted wherever the form can open.

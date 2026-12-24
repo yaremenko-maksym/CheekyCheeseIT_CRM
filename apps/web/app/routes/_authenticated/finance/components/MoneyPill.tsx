@@ -19,9 +19,8 @@ const NEED_CHECKING = msg`{n, plural, one {# потребує перевірки
 
 const FINANCE = '/finance'
 // Needs the person most first. An edit takes the rank of the draft state it matches.
-const RANK = { unknown: 0, failed: 1, saving: 2, saved: 3 }
-const rankOf = ({ phase }: EditWrite): number =>
-  phase === 'saving' ? RANK.saving : phase === 'unknown' || phase === 'check' ? 0 : RANK.failed
+const RANK = { unknown: 0, check: 0, failed: 1, unchanged: 1, saving: 2, saved: 3 }
+const rankOf = ({ phase }: EditWrite): number => RANK[phase]
 
 /**
  * The state of the creates whose sheet is closed, at the base of the floating corner on every

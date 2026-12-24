@@ -238,6 +238,7 @@ function DerivativeRow({ derivative: d }: { derivative: CascadeDerivativePlan })
     <li className={ROW} data-testid={`cascade-derivative-${d.id}`}>
       <div>
         <p className="text-[15px] font-semibold leading-5">{i18n._(TYPE_LABEL_MESSAGES[d.type])}</p>
+        {/* Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout. */}
         {receiver && <p className={cn(MUTED, '[overflow-wrap:anywhere]')}>{receiver}</p>}
       </div>
       {d.newAmount === null ? (
@@ -248,17 +249,24 @@ function DerivativeRow({ derivative: d }: { derivative: CascadeDerivativePlan })
         <Change from={old} to={fmtAmount(d.newAmount, d.currency)} />
       )}
       {d.settledAmount > 0 && (
-        <p className={cn(MUTED, 'tabular-nums')}>
+        <p
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          className={cn(MUTED, 'tabular-nums')}
+        >
           <Trans>Виплачено {fmtAmount(d.settledAmount, d.settledCurrency ?? d.currency)}</Trans>
         </p>
       )}
       {!!d.remainingToPay && (
-        <p className={cn(MUTED, 'tabular-nums')}>
+        <p
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          className={cn(MUTED, 'tabular-nums')}
+        >
           <Trans>До доплати {fmtAmount(d.remainingToPay, d.currency)}</Trans>
         </p>
       )}
       {d.needsReconfirm && (
         <p
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
           className={cn(NOTE, 'text-amber-300')}
           data-testid={`cascade-derivative-reconfirm-${d.id}`}
         >
@@ -288,6 +296,7 @@ function WarningLine({
   const Icon = isBlocking ? AlertCircle : AlertTriangle
   return (
     <p
+      // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
       className={cn(NOTE, isBlocking ? 'text-destructive' : 'text-amber-300')}
       data-testid={testId}
     >
@@ -321,7 +330,11 @@ function SalaryPaymentFact({
           </Trans>
         </p>
       ) : (
-        <p className={cn(NOTE, 'text-amber-300')} data-testid="cascade-salary-rate-missing">
+        <p
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          className={cn(NOTE, 'text-amber-300')}
+          data-testid="cascade-salary-rate-missing"
+        >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <span>
             <Trans>
@@ -331,7 +344,11 @@ function SalaryPaymentFact({
           </span>
         </p>
       )}
-      <p className={cn(NOTE, 'text-amber-300')} data-testid="cascade-salary-invoice-reissue">
+      <p
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+        className={cn(NOTE, 'text-amber-300')}
+        data-testid="cascade-salary-invoice-reissue"
+      >
         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         <span>
           <Trans>

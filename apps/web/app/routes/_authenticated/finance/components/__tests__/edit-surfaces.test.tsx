@@ -232,3 +232,134 @@ it('the notice of an edit checks that edit and cannot be put away', async () => 
   expect(onRefresh).not.toHaveBeenCalled()
   expect(screen.queryByTestId('row-write-unknown-banner')).not.toBeInTheDocument()
 })
+
+describe('which edit or create takes the one pill', () => {
+  /** What becomes of an edit or a create sent at 12:MM; its amount names it in the pill. */
+  const ends = {
+    saving: () => Promise.resolve(),
+    refused: (fail: (e: unknown) => Promise<void>) => fail(http(400)),
+    unknown: (fail: (e: unknown) => Promise<void>) => fail(lostAnswer),
+    check: async (fail: (e: unknown) => Promise<void>, minute: number) => {
+      getTransaction.mockResolvedValueOnce(
+        tx({ type: 'EXPENSE', notes: 'Чуже', updatedAt: '2026-12-20T12:30:00.000Z' }),
+      )
+      vi.setSystemTime(NOON + minute * 60_000 + SERVER_LIMIT_MS + 1)
+      await fail(lostAnswer)
+    },
+  }
+  type End = keyof typeof ends
+  const put = async (id: string, minute: number, end: End) => {
+    const { fail } = edit(minute, { id, amount: `${minute}.00` })
+    await ends[end](fail, minute)
+  }
+
+  it.each<[End, number, End, number]>([
+    ['unknown', 1, 'refused', 2],
+    ['unknown', 2, 'refused', 1],
+    ['check', 1, 'refused', 2],
+    ['check', 2, 'refused', 1],
+    ['refused', 1, 'saving', 2],
+    ['refused', 2, 'saving', 1],
+    ['refused', 2, 'refused', 1],
+  ])('an edit %s at 12:0%i goes before one %s at 12:0%i', async (a, at, b, bAt) => {
+    getTransaction.mockRejectedValue(lostAnswer)
+    showPill()
+    await put('b', bAt, b)
+    await put('a', at, a)
+    expect(plain(pill())).toContain(`−${at},00 USD`)
+    resetEdits()
+    resetRowWrites()
+    await put('a', at, a)
+    await put('b', bAt, b)
+    expect(plain(pill())).toContain(`−${at},00 USD`)
+  })
+
+  it.each<['edit' | 'create', End, number, 'refused' | 'unknown', number]>([
+    ['edit', 'unknown', 1, 'refused', 9],
+    ['edit', 'refused', 9, 'refused', 1],
+    ['create', 'refused', 5, 'refused', 5],
+    ['create', 'refused', 1, 'refused', 9],
+    ['create', 'saving', 9, 'refused', 1],
+    ['create', 'refused', 9, 'unknown', 1],
+  ])('%s: an edit %s at 12:0%i, a create %s at 12:0%i', async (first, end, at, created, cAt) => {
+    getTransaction.mockRejectedValue(lostAnswer)
+    showPill()
+    await put('one', at, end)
+    const create = answers()
+    vi.setSystemTime(NOON + cAt * 60_000)
+    act(() => void sendCreate('adm', content({ send: create.send })))
+    await create.fail(created === 'refused' ? http(400) : noAnswer())
+    expect(screen.queryByTestId('edit-pill') !== null).toBe(first === 'edit')
+    expect(screen.queryByTestId('money-pill') !== null).toBe(first === 'create')
+  })
+
+  it.each<[End, string, string]>([
+    ['saving', 'Зберігаємо зміни', 'loader'],
+    ['refused', 'Зміни не збережено', 'alert'],
+    ['check', 'Перевірте транзакцію', 'question|help'],
+  ])('%s: says so, with its own picture', async (end, text, icon) => {
+    showPill()
+    await put('one', 1, end)
+    expect(pill()).toHaveTextContent(text)
+    expect(pill().innerHTML).toMatch(new RegExp(`lucide-(circle-)?(${icon})`))
+  })
+
+  it('an answer that never came is told apart from a check that failed', async () => {
+    const reading = answers()
+    getTransaction.mockImplementation(() => reading.send(''))
+    showPill()
+    await put('one', 1, 'unknown')
+    expect(pill()).toHaveTextContent('Невідомо, чи збережено зміни')
+    expect(pill().innerHTML).toMatch(/lucide-(circle-)?(question|help)/)
+    await reading.fail(lostAnswer)
+    expect(pill()).toHaveTextContent('Не вдалося перевірити')
+  })
+
+  it('a check that found the row as it was: the changes are not saved', async () => {
+    showPill()
+    const { fail, row } = edit(1)
+    getTransaction.mockResolvedValue(row)
+    vi.setSystemTime(NOON + 60_000 + SERVER_LIMIT_MS + 1)
+    await fail(lostAnswer)
+    expect(pill()).toHaveAttribute('data-phase', 'unchanged')
+    expect(pill()).toHaveTextContent('Зміни не збережено')
+    expect(pill().innerHTML).toMatch(/lucide-(circle-)?alert/)
+  })
+})
+
+describe('the mark of the row while its edit is not settled', () => {
+  const mark = (row: TransactionDto) =>
+    render(<RowStatusPill tx={row} />, { wrapper: I18nTestProvider })
+
+  it('a repeated save that first asks who is signed in is already on its way', async () => {
+    const { fail, row } = edit(1)
+    await fail(http(400))
+    mark(row)
+    setSessionCheck({ confirmUserId: () => new Promise(() => {}), knownUserId: () => 'adm' })
+    edit(2)
+    expect(screen.getByTestId('tx-row-write-pending-tx-1')).toHaveTextContent('Зберігається')
+  })
+
+  it('no answer: being checked, then the person is asked to look', async () => {
+    const reading = answers()
+    getTransaction.mockImplementation(() => reading.send(''))
+    const { fail, row } = edit(1)
+    mark(row)
+    await fail(lostAnswer)
+    const unknown = () => screen.getByTestId('tx-row-write-unknown-tx-1')
+    expect(unknown()).toHaveTextContent('Результат невідомийПеревіряємо')
+    await reading.fail(lostAnswer)
+    expect(unknown()).toHaveTextContent(/^Перевірте транзакцію$/)
+  })
+
+  it('after a reload the edit itself is not known any more: only the row can tell', async () => {
+    getTransaction.mockRejectedValue(lostAnswer)
+    const { fail, row } = edit(1)
+    await fail(lostAnswer)
+    resetEdits()
+    mark(row)
+    expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toHaveTextContent(
+      /^Перевірте транзакцію$/,
+    )
+  })
+})

@@ -23,9 +23,10 @@ function Opening({ tx, children }: EditSessionProps) {
   const [opening, setOpening] = useState<{ n: number; tx: TransactionDto; open: boolean }>()
   const wanted = tx?.id
   if (wanted !== (opening?.open ? opening.tx.id : undefined)) {
+    // Stryker disable next-line ArithmeticOperator: any new number is a new key.
     if (tx) setOpening({ n: (opening?.n ?? 0) + 1, tx, open: true })
     // The closed form stays mounted for its exit animation.
-    else if (opening) setOpening({ ...opening, open: false })
+    else setOpening({ ...opening!, open: false })
   }
   if (!opening) return null
   return <Keyed key={opening.n}>{children(opening.tx, opening.open)}</Keyed>

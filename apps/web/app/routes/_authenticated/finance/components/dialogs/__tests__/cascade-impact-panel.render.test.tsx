@@ -2,7 +2,7 @@
  * What `CascadeImpactPanel` says for each answer of the preview. When it is asked for, and what it
  * does to the save, is in `cascade-impact-panel.test.tsx`.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CascadeDerivativePlan, CascadeEditPreviewResponse, TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -182,6 +182,15 @@ describe('the plan', () => {
 })
 
 describe('no plan to show', () => {
+  it('neither loading nor a failure repeats the last refusal', () => {
+    renderPanel({ isLoading: true, preview: refusal('PAYOUT_FAMILY') })
+    expect(screen.queryByTestId('cascade-blocked-banner')).toBeNull()
+    cleanup()
+    renderPanel({ errorMessage: 'Збій', preview: refusal('PAYOUT_FAMILY') })
+    expect(screen.getByTestId('cascade-preview-error')).toHaveTextContent('Збій')
+    expect(screen.queryByTestId('cascade-blocked-banner')).toBeNull()
+  })
+
   it('loading wins over the last answer', () => {
     renderPanel({ isLoading: true, preview: refusal('PAYOUT_FAMILY'), errorMessage: 'Збій' })
     expect(screen.getByTestId('cascade-preview-loading')).toBeInTheDocument()
@@ -240,4 +249,21 @@ it('a plan that was overtaken stays readable and offers a fresh one', () => {
   expect(row()).toBeInTheDocument()
   fireEvent.click(screen.getByTestId('cascade-refresh-preview'))
   expect(onRetry).toHaveBeenCalledTimes(1)
+})
+
+it('only a plan that was overtaken is dimmed', () => {
+  renderPanel()
+  expect(screen.getByTestId('cascade-plan-body')).not.toHaveClass('opacity-60')
+  cleanup()
+  renderPanel({ staleMessage: 'Дані змінилися' })
+  expect(screen.getByTestId('cascade-plan-body')).toHaveClass('opacity-60')
+})
+
+it('the title of a refusal and the receiver of a row are lines of their own', () => {
+  renderPanel()
+  expect(screen.getByText('Сеньйор: Олег').tagName).toBe('P')
+  cleanup()
+  renderPanel({ preview: refusal('PAYOUT_FAMILY') })
+  const banner = screen.getByTestId('cascade-blocked-banner')
+  expect(within(banner).getByText('Зберегти не можна').tagName).toBe('P')
 })

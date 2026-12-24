@@ -140,7 +140,7 @@ function SeniorEditForm({
         onBack={() => setConfirming(null)}
         onSave={() => {
           setConfirming(null)
-          if (confirming) save(confirming)
+          save(confirming!)
         }}
       />
     </>

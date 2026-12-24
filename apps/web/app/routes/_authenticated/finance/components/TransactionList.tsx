@@ -142,7 +142,7 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
   if (draftIdOfRow(tx.id))
     return <span className="text-xs leading-5 text-muted-foreground">{t`Зберігаємо`}</span>
   // §9.2 «Optimism: None»: the status slot carries the write's life, the row data stays as it was.
-  if (write?.phase === 'pending')
+  if (write?.phase === 'pending' || edit?.phase === 'saving')
     return (
       <span
         role="status"
@@ -153,7 +153,7 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
         {t`Зберігається`}
       </span>
     )
-  if (edit && edit.phase !== 'saving' && edit.phase !== 'unknown')
+  if (edit && edit.phase !== 'unknown')
     return (
       <span
         role="alert"

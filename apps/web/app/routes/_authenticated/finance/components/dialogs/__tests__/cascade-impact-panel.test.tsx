@@ -643,6 +643,20 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     expect(screen.queryByText(NO_SNAPSHOT_TEXT)).toBeNull()
   })
 
+  it.each([
+    [409, 'FINANCE_CASCADE_PREVIEW_STALE', true],
+    [409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', false],
+    [400, undefined, false],
+  ])('a refusal %i %s means a stale plan: %s', async (status, code, isStale) => {
+    adminUpdateTransactionMock.mockRejectedValue(axiosError(status, 'raw server text', code))
+    renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    save()
+    await screen.findByTestId(isStale ? 'cascade-stale-banner' : 'edit-outcome')
+    expect(screen.queryByTestId('cascade-stale-banner') !== null).toBe(isStale)
+  })
+
   it('CP-20. a 400 on save is shown as itself, not as a stale preview', async () => {
     adminUpdateTransactionMock.mockRejectedValue(noSnapshotError())
     renderDialog()

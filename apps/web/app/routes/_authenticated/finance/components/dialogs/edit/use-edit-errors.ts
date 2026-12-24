@@ -24,15 +24,15 @@ export function useEditErrors(form: EditForm, errors: EditErrors) {
 export function useCommonErrors(tx: TransactionDto, form: EditForm): EditErrors {
   const { t } = useLingui()
   const { receipt } = form
-  const isPicked = receipt !== null && receipt !== 'removed'
   return {
     amount: form.amount === editFormOf(tx).amount ? null : transactionAmountTextError(form.amount),
-    receipt: !isPicked
-      ? null
-      : receipt.uploadId && !receipt.documentId
-        ? t`Чек ще завантажується`
-        : receipt.externalUrl === tx.receiptExternalUrl
-          ? null
-          : txLinkError(receipt.externalUrl),
+    receipt:
+      !receipt || receipt === 'removed'
+        ? null
+        : receipt.uploadId && !receipt.documentId
+          ? t`Чек ще завантажується`
+          : receipt.externalUrl === tx.receiptExternalUrl
+            ? null
+            : txLinkError(receipt.externalUrl),
   }
 }
