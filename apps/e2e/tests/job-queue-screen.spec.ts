@@ -1,0 +1,220 @@
+/**
+ * The job queue screen against mocked answers: layout on every device class, no request twice, no
+ * request on a breakpoint change, and a hide that is asked, sent once and taken back. The rules of
+ * the server itself are in `job-queue.spec.ts`, on the real stack.
+ */
+import type { Page } from '@playwright/test'
+import {
+  jobQueueDismissRequestSchema,
+  jobQueueDismissalResponseSchema,
+  jobQueueListResponseSchema,
+  jobQueueUndoRequestSchema,
+} from '../../../packages/shared/src/schemas/job-sourcing'
+import { MOCK_IDS, card, listItem, listResponse, mockJobQueue } from '../fixtures/job-queue'
+import { settled } from '../fixtures/settled'
+import { test, expect } from './fixtures'
+import { API_RE, jsonValid } from './fixtures/route-helpers'
+import { onEveryWidth } from './fixtures/screen-check'
+
+const OPP = MOCK_IDS.opportunity
+const OTHER = MOCK_IDS.opportunity2
+const ROW = `job-queue-row-${OPP}`
+
+const FULL = listItem({
+  title: 'Invented role with a name so long that it needs a second line on a phone',
+  seniority: 'SENIOR',
+  salary: { min: 4000, max: 5500, currency: 'EUR', period: 'MONTH' },
+  alsoSeenOnCount: 2,
+})
+const PLAIN = listItem({ opportunityId: OTHER, title: 'Invented role 2' })
+
+/** The queue of two rows whose first one can be hidden and brought back; `sent` is every call. */
+async function serve(page: Page) {
+  const state = { hidden: false, sent: [] as string[] }
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/api/job-queue'))
+      state.sent.push(`${request.method()} ${pathname.slice('/api'.length)}`)
+  })
+  await mockJobQueue(page, { card: [card({ title: FULL.title })] })
+  await page.route(new RegExp(`${API_RE}/job-queue(\\?|$)`), (route) =>
+    jsonValid(
+      route,
+      jobQueueListResponseSchema,
+      listResponse(state.hidden ? [PLAIN] : [FULL, PLAIN]),
+    ),
+  )
+  const answer = (hidden: boolean, scope: 'TEAM' | 'STUDIO', version: number) => ({
+    opportunityId: OPP,
+    scope,
+    reason: 'SPAM' as const,
+    hidden,
+    version,
+  })
+  await page.route(new RegExp(`${API_RE}/job-queue/${OPP}/dismiss$`), (route) => {
+    const dto = jobQueueDismissRequestSchema.parse(route.request().postDataJSON())
+    expect(dto.reason).toBe('SPAM')
+    state.hidden = true
+    return jsonValid(route, jobQueueDismissalResponseSchema, answer(true, dto.scope, 1))
+  })
+  await page.route(new RegExp(`${API_RE}/job-queue/${OPP}/undo$`), (route) => {
+    const dto = jobQueueUndoRequestSchema.parse(route.request().postDataJSON())
+    expect(dto.expectedVersion).toBe(1)
+    state.hidden = false
+    return jsonValid(route, jobQueueDismissalResponseSchema, answer(false, dto.scope, 2))
+  })
+  return state
+}
+
+const calls = (sent: string[], call: string) => sent.filter((one) => one === call).length
+
+/** Answers the open question with «Спам» and waits for the row to go. */
+async function confirmHide(page: Page) {
+  const question = page.getByRole('alertdialog', { name: 'Чому приховати?' })
+  await expect(question).toBeVisible()
+  await question.getByRole('radio', { name: 'Спам' }).click()
+  await page.getByTestId('job-queue-hide-act').click()
+  await expect(question).toBeHidden()
+  await expect(page.getByTestId(ROW)).toHaveCount(0)
+}
+
+test('the list, the card, the filters and the question hold on every width', async ({
+  asHr: page,
+}) => {
+  await serve(page)
+  await page.goto('/job-queue')
+  await expect(page.getByTestId(ROW)).toBeVisible()
+  await onEveryWidth(page, 'job-queue', page.getByTestId('job-queue-page'))
+
+  await page.getByTestId(`job-queue-more-${OPP}`).click()
+  await page.getByTestId(`job-queue-hide-${OPP}`).click()
+  await onEveryWidth(page, 'job-queue-hide', page.getByRole('alertdialog'))
+  await page.getByTestId('job-queue-hide-back').click()
+
+  await page.getByTestId('job-queue-filters-button').click()
+  await expect(page.getByTestId('job-queue-filters-panel')).toBeVisible()
+  await onEveryWidth(page, 'job-queue-filters', page.getByRole('dialog'))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('job-queue-filters-panel')).toBeHidden()
+
+  await page.getByTestId(ROW).click()
+  await expect(page.getByTestId('job-queue-card')).toBeVisible()
+  await onEveryWidth(page, 'job-queue-card', page.getByRole('dialog'))
+})
+
+test('no request is sent twice on load, and a breakpoint change sends none', async ({
+  asHr: page,
+}) => {
+  const state = await serve(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/job-queue')
+  await page.getByTestId(ROW).click()
+  await expect(page.getByTestId('job-queue-card')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect([...state.sent].sort()).toEqual([...new Set(state.sent)].sort())
+
+  const before = state.sent.length
+  for (const width of [768, 375, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByTestId('job-queue-card')).toBeVisible()
+    await settled(page)
+  }
+  await page.waitForLoadState('networkidle')
+  expect(state.sent.slice(before)).toEqual([])
+  await expect(page).toHaveURL(new RegExp(`card=${OPP}`))
+})
+
+test('a docked card leaves the list in use: another row replaces it, Escape closes it', async ({
+  asHr: page,
+}) => {
+  await serve(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/job-queue')
+  await page.getByTestId(ROW).click()
+  const panel = page.getByTestId('job-queue-card')
+  await expect(panel).toHaveAttribute('data-presentation', 'docked')
+  await settled(page)
+  // the row ends where the card begins
+  const row = (await page.getByTestId(ROW).boundingBox())!
+  expect(row.x + row.width).toBeLessThanOrEqual((await panel.boundingBox())!.x)
+
+  await page.getByTestId(`job-queue-row-${OTHER}`).click()
+  await expect(page).toHaveURL(new RegExp(`card=${OTHER}`))
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(page).not.toHaveURL(/card=/)
+})
+
+test('a row is hidden with a reason, once, and the undo brings it back', async ({ asHr: page }) => {
+  const state = await serve(page)
+  await page.goto('/job-queue')
+  await page.getByTestId(`job-queue-more-${OPP}`).click()
+  await page.getByTestId(`job-queue-hide-${OPP}`).click()
+  await confirmHide(page)
+  await expect(page.getByTestId(`job-queue-row-${OTHER}`)).toBeVisible()
+  expect(calls(state.sent, `POST /job-queue/${OPP}/dismiss`)).toBe(1)
+
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Вакансію приховано' })
+  await toast.getByRole('button', { name: 'Скасувати' }).click()
+  await expect(page.getByTestId(ROW)).toBeVisible()
+  expect(calls(state.sent, `POST /job-queue/${OPP}/undo`)).toBe(1)
+})
+
+test('a filter is a draft until it is applied, then it is in the URL', async ({ asHr: page }) => {
+  const state = await serve(page)
+  await page.goto('/job-queue')
+  await expect(page.getByTestId(ROW)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const lists = () => calls(state.sent, 'GET /job-queue')
+  const before = lists()
+  const button = page.getByTestId('job-queue-filters-button')
+
+  await button.click()
+  await page.getByRole('checkbox', { name: 'DOU' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('job-queue-filters-panel')).toBeHidden()
+  expect(lists()).toBe(before)
+  await expect(button).toHaveText('Фільтри')
+
+  await button.click()
+  await page.getByRole('checkbox', { name: 'DOU' }).click()
+  await page.getByTestId('job-queue-filters-apply').click()
+  await expect(button).toHaveText('Фільтри: 1')
+  await expect(page).toHaveURL(/source=/)
+  await expect(page.getByTestId('job-queue-applied')).toContainText('DOU')
+  await expect.poll(lists).toBe(before + 1)
+})
+
+test.describe('by touch', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+
+  test('a row moved aside offers «Приховати»; a tap on it puts it back', async ({ asHr: page }) => {
+    await serve(page)
+    await page.goto('/job-queue')
+    const row = page.getByTestId(ROW)
+    await expect(row).toBeVisible()
+    const swipe = async () => {
+      const box = (await row.boundingBox())!
+      const y = box.y + box.height / 2
+      const at = (x: number) => ({ touchPoints: [{ x, y }] })
+      const touch = await page.context().newCDPSession(page)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(300) })
+      for (const x of [270, 230, 190])
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(x) })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await touch.detach()
+      await settled(page)
+    }
+    const hide = page.getByTestId('job-queue-swipe-hide').first()
+
+    await swipe()
+    await expect(hide).not.toHaveAttribute('inert', /.*/)
+    await page.touchscreen.tap(60, (await row.boundingBox())!.y + 20)
+    await expect(hide).toHaveAttribute('inert', /.*/)
+    await expect(page).not.toHaveURL(/card=/)
+
+    await swipe()
+    await hide.tap()
+    await confirmHide(page)
+  })
+})
