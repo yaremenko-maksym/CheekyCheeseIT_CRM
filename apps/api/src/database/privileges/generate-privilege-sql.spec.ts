@@ -18,14 +18,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { splitSqlStatements } from '../manual-sql-statements'
-import {
-  CHECK_FILE,
-  GRANTS_FILE,
-  ROLES_FILE,
-  buildCheckSql,
-  buildGrantsSql,
-  stagedGrantSql,
-} from './generate-privilege-sql'
+import { CHECK_FILE, buildCheckSql } from './generate-privilege-check-sql'
+import { GRANTS_FILE, ROLES_FILE, buildGrantsSql, stagedGrantSql } from './generate-privilege-sql'
 import {
   CLASS_PRIVILEGES,
   PRIVILEGE_CLASSES,
