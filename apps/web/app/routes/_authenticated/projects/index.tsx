@@ -27,6 +27,7 @@ import {
   type ProjectStatusFilter,
 } from './constants'
 import { ProjectCreateDialog } from './components/ProjectCreateDialog'
+import { DOCK_ROOM } from './components/ProjectFormPanel'
 import { ProjectsDeskTable } from './components/ProjectsDeskTable'
 import {
   ProjectsEmpty,
@@ -78,9 +79,6 @@ const DESK_PAGE =
 const DESK_CARD =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   '@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
-/** The docked create form takes 480 px at the window's edge; a wide window has part of it free already. */
-// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
 
 /** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
 function ProjectsPage() {
@@ -339,7 +337,7 @@ function ProjectsScreen() {
       {desk ? (
         <div
           // Stryker disable next-line ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
-          className={cn(DESK_PAGE, showCreate && DESK_ROOM)}
+          className={cn(DESK_PAGE, showCreate && DOCK_ROOM)}
         >
           {title}
           {notice}

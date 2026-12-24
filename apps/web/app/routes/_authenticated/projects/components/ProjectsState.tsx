@@ -197,7 +197,7 @@ export function ProjectsNotice({
   busy,
   onRetry,
 }: {
-  of?: 'list' | 'project'
+  of?: 'list' | 'project' | 'mine'
   online: boolean
   failed: boolean
   busy: boolean
@@ -235,9 +235,13 @@ export function ProjectsNotice({
             <Trans>
               Немає з’єднання. Показано останні завантажені проєкти. Зміни зараз не збережуться.
             </Trans>
-          ) : (
+          ) : of === 'project' ? (
             <Trans>
               Немає з’єднання. Показано останні завантажені дані. Зміни зараз не збережуться.
+            </Trans>
+          ) : (
+            <Trans>
+              Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні.
             </Trans>
           )}
         </>
