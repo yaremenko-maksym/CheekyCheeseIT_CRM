@@ -212,6 +212,34 @@ inside the cascade transaction that already reopens a paid share.
 - J6. The `Verdict: APPROVE` line of a security review does not satisfy the Flow Gate `Review` step and does
   not lift a code-reviewer's `Verdict: BLOCK` (seen on PR #1820); its `Verdict: BLOCK` still counts.
 
+### J7. Guard follow-ups
+
+Follow-ups left by the merged audit PRs. Each item was first reproduced on `main`.
+
+1. `test-check-runner-variable.sh` has the seven cases of issue #1842, each proven by removing the
+   reader rule it pins.
+2. `deploy-alert.yml` alerts on a `Deploy` run whose job hit its own `timeout-minutes` and names that
+   job `(timed out)`; a run superseded on its concurrency group stays silent; any other cancel alerts.
+   The decision is `scripts/devops/deploy-alert-decide.py` with red and green cases, and no step it
+   touches discards stderr.
+3. Flow Gate: stricter marker parsing. A body with any security-marker line, parsed or not, is not
+   the code review, and its `Verdict: APPROVE` does not count as one. The review bodies of the last
+   15 or more merged PRs give the same result as before.
+4. The `security-reviewer` and `code-reviewer` prompts show the review posted as `COMMENT`.
+5. `check-scheduled-workflows.py` outside GitHub Actions, without `ALERT_REPO`, or with `--dry-run`
+   prints the verdicts and reads or writes no issue; the scheduled run is unchanged. Both have tests.
+6. Every issue label of `check-scheduled-workflows.py` and every default label of
+   `post-merge-alert.sh` is declared in `.github/labels.yml`, checked by the existing label test.
+7. The restore-drill guard also covers workflow-level `defaults:` / `env:`, steps writing
+   `$GITHUB_ENV` / `$GITHUB_PATH`, flow-style YAML, and the `set +e` that opens `finish()`; each has a
+   red case.
+8. A failed mutation sweep's text names what is unknown and never opens like a clean night.
+9. The comments on the cancelled post-merge alert point to J5, not J1.
+10. `version-pins.md` records the exact `fast-check` pin with its reason.
+11. `docs/runbooks/human-only.md` has the `CI_RUNNER` / `CI_RUNNER_TRUSTED` entry.
+12. The extraction rehearsal prints listening ports with their process and the container state when
+    it fails; no env, no logs.
+
 ## M. Runner selection
 
 ### M1. Every job picks its runner through a repository variable
@@ -369,3 +397,13 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (M1): the Flow Gate jobs (`flow-gate.yml` `gate` and `owner_verdict`, `flow-gate-relay.yml` `relay`) use `CI_RUNNER_TRUSTED` although they hold no secret and no write scope, because they decide whether a PR can merge. The guard allows `CI_RUNNER_TRUSTED` for any job and does not enforce this choice.
 - A1 (M1): a guard-test pin counts for the allow-list when the pin file has the job's literal `runs-on:` line; the guard checks the line, not which test case reads it.
 - A1 (M1): the guard reads workflows line by line (no YAML parser, like the neighbouring guards). A `permissions:` value it cannot read counts as write, a line under `jobs:` that is not a job fails, any reusable-workflow call fails, and so do a YAML anchor or alias and a quoted or spaced `runs-on`, `permissions`, `uses` or `secrets` key; block scalar text (`run: |`) is not checked for those.
+- A1 (J7): a cancelled `Deploy` run alerts unless a job annotation shows it was superseded on its own concurrency group (`deploy-production`); a manual or unknown cancel alerts too. A job counts as timed out on a `timed_out` conclusion or the annotation "has exceeded the maximum execution time", the shape of run 51371263528 and of public runs. Of the last 200 `Deploy` runs, 58 were cancelled and all 58 classify as superseded, so the rule adds no alert to them. `deploy-alert.yml` gains `checks: read` to read the annotations.
+- A1 (J7): when the job list or an annotation cannot be read, the deploy alert fires with the generic leg `deploy` and the `gh` error in the log.
+- A1 (J7): any line that starts as a security marker, parsed or not, makes its body a security review for the Flow Gate; that body's `Verdict: APPROVE` is not the code review, even when the marker says the security review is not needed.
+- A1 (J7): the reviewer-prompt examples also change the posted body's first line from `Code Review: APPROVE` to `Verdict: APPROVE`, the line the Flow Gate reads; `autotest.md` has the same example and is outside this item.
+- A1 (J7): inside GitHub Actions with no `ALERT_REPO`, `check-scheduled-workflows.py` prints the verdicts, reads and writes no issue, and exits 2, so the misconfigured scheduled run is red.
+- A1 (J7): the existing label test also reads `post-merge-alert.sh`'s default labels; four were undeclared (`backup-stale`, `resume-perf-broken`, `mutants-surviving`, `signal-plus-deploy-broken`) and are declared, because all four kinds alert through the fallback channel.
+- A1 (J7): `scripts/devops/tests/lib/job-wiring.py` gains `--top-forbid`, and a top-level key after the `jobs:` block now counts as top level (it was read as part of the last job).
+- A1 (J7): the `set +e` in `finish()` is checked by the order of the function's first lines, because every cleanup command carries its own `||` and no run fails without it.
+- A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them.
+- A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
