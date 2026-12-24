@@ -2498,7 +2498,6 @@ msgstr "Saving"
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
 msgstr "The secret must start with whsec_ and contain 24–64 bytes of Base64"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Є незбережені зміни — якщо перейти, їх буде втрачено"
@@ -7438,10 +7437,6 @@ msgstr "Auto (100 − sharePercent)"
 msgid "Невідомо, чи нотатку додано. Перевірте історію подій, перш ніж надсилати ще раз"
 msgstr "It is not known whether the note was added. Check the event history before you send it again"
 
-#: apps/web/app/components/admin/CompanyDetailsForm.tsx
-msgid "Не заповнено — контракт із цією змінною не можна буде позначити готовим"
-msgstr "Not filled in. A contract that uses this variable cannot be marked ready"
-
 #. placeholder {0}: versions.configVersion
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Почалося зі зміни конфігурації на версію {0}"
@@ -10262,6 +10257,10 @@ msgstr "No signatures"
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Поки немає відгуків"
 msgstr "No applications yet"
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Є незбережені зміни. Якщо перейти, їх буде втрачено"
+msgstr "You have unsaved changes. Leaving now will lose them"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Не вдалося скопіювати Webhook URL"
@@ -15653,6 +15652,10 @@ msgstr "Hidden"
 #: apps/web/app/components/ui/image-upload-field.tsx
 msgid "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
 msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure storage."
+
+#: apps/web/app/components/admin/CompanyDetailsForm.tsx
+msgid "Не заповнено. Контракт із цією змінною не можна буде позначити готовим"
+msgstr "Not filled in. A contract that uses this variable cannot be marked ready"
 
 #: apps/web/app/routes/_authenticated/admin/components/publish/ConflictNotice.tsx
 msgid "Поки ви редагували, опубліковано версію {version}. Ваш текст лишився тут."

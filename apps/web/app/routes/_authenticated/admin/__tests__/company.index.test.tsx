@@ -48,7 +48,7 @@ const STALE_ERROR = {
   },
 }
 
-const OPTIONAL_HINT = 'Не заповнено — контракт із цією змінною не можна буде позначити готовим'
+const OPTIONAL_HINT = 'Не заповнено. Контракт із цією змінною не можна буде позначити готовим'
 
 async function renderPage() {
   const client = new QueryClient({
@@ -438,6 +438,7 @@ describe('company details page — leaving inside the app', () => {
     act(() => router.history.push('/other'))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Покинути сторінку «Реквізити компанії»?')
+    expect(dialog).toHaveTextContent('Є незбережені зміни. Якщо перейти, їх буде втрачено')
     await stay(user)
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())

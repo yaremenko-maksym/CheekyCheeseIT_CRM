@@ -279,7 +279,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
             </p>
           ) : showHint ? (
             <p id={noteId} className="text-[13px] leading-[18px] text-muted-foreground">
-              <Trans>Не заповнено — контракт із цією змінною не можна буде позначити готовим</Trans>
+              <Trans>Не заповнено. Контракт із цією змінною не можна буде позначити готовим</Trans>
             </p>
           ) : null}
         </div>
@@ -386,7 +386,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
               <Trans>Покинути сторінку «Реквізити компанії»?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <Trans>Є незбережені зміни — якщо перейти, їх буде втрачено</Trans>
+              <Trans>Є незбережені зміни. Якщо перейти, їх буде втрачено</Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:grid sm:grid-cols-2 sm:space-x-0">
