@@ -269,10 +269,6 @@ msgstr "Про баланс"
 msgid "Дрібний"
 msgstr "Дрібний"
 
-#: apps/web/app/routes/login.tsx
-msgid "Відкриваємо Google"
-msgstr "Відкриваємо Google"
-
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Один клік на сторінці вакансії — і CRM відкриє форму зовнішньої подачі з полями, які вдалося заповнити."
 msgstr "Один клік на сторінці вакансії — і CRM відкриє форму зовнішньої подачі з полями, які вдалося заповнити."
@@ -662,10 +658,6 @@ msgstr "Вкажіть категорію витрати"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося зберегти профіль. Спробуйте ще раз"
 msgstr "Не вдалося зберегти профіль. Спробуйте ще раз"
-
-#: apps/web/app/components/route-error.tsx
-msgid "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте ще раз."
-msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте ще раз."
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Ключ зарезервовано системою"
@@ -1146,6 +1138,10 @@ msgstr "Опубл. ({0})"
 msgid "Додано вручну"
 msgstr "Додано вручну"
 
+#: apps/web/app/routes/login.tsx
+msgid "Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче."
+msgstr "Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче."
+
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgctxt "who confirms"
 msgid "дроп"
@@ -1463,10 +1459,6 @@ msgstr "Документ перенесено в архів"
 msgid "Аналіз недоступний"
 msgstr "Аналіз недоступний"
 
-#: apps/web/app/routes/login.tsx
-msgid "Запрошення вже використано, і особисту адресу підтверджено. Увійдіть через Google кнопкою нижче."
-msgstr "Запрошення вже використано, і особисту адресу підтверджено. Увійдіть через Google кнопкою нижче."
-
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповніть на сторінці «<0>Реквізити компанії</0>»."
 msgstr "Заповніть на сторінці «<0>Реквізити компанії</0>»."
@@ -1474,6 +1466,10 @@ msgstr "Заповніть на сторінці «<0>Реквізити ком�
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Великий"
 msgstr "Великий"
+
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка. Спробуйте оновити сторінку."
+msgstr "Сталася непередбачена помилка. Спробуйте оновити сторінку."
 
 #: apps/web/app/components/not-found.tsx
 msgid "Можливо, посилання застаріло або сторінку перемістили."
@@ -5267,7 +5263,6 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
-#: apps/web/app/components/route-error.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -5451,6 +5446,7 @@ msgstr "Немає нових вакансій"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/route-error.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -7076,6 +7072,10 @@ msgstr "Рахунок"
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Сучасний"
 msgstr "Сучасний"
+
+#: apps/web/app/routes/login.tsx
+msgid "Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору."
+msgstr "Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключень Meeting Recorder поки немає"
@@ -12819,6 +12819,10 @@ msgstr "Разом"
 msgid "Усе отримано"
 msgstr "Усе отримано"
 
+#: apps/web/app/routes/login.tsx
+msgid "Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу."
+msgstr "Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу."
+
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Лист"
 msgstr "Лист"
@@ -13457,10 +13461,6 @@ msgstr "Транскрипт не передано"
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Зарплату вказано"
 msgstr "Зарплату вказано"
-
-#: apps/web/app/routes/login.tsx
-msgid "Цей обліковий запис Google не підходить для запрошення. Виберіть інший або напишіть адміністратору."
-msgstr "Цей обліковий запис Google не підходить для запрошення. Виберіть інший або напишіть адміністратору."
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
@@ -14267,6 +14267,10 @@ msgstr "Кінець не може бути в майбутньому. Якщо 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Перетягніть файл сюди або натисніть, щоб обрати"
 msgstr "Перетягніть файл сюди або натисніть, щоб обрати"
+
+#: apps/web/app/components/route-error.tsx
+msgid "Сталася непередбачена помилка. Спробуйте ще раз трохи пізніше."
+msgstr "Сталася непередбачена помилка. Спробуйте ще раз трохи пізніше."
 
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Редагувати кавер-сторі"
@@ -15596,10 +15600,6 @@ msgstr "Заявка на виплату"
 msgid "Клавіатурні скорочення"
 msgstr "Клавіатурні скорочення"
 
-#: apps/web/app/routes/login.tsx
-msgid "Особисту адресу підтверджено. Увійдіть через Google і виберіть цю адресу."
-msgstr "Особисту адресу підтверджено. Увійдіть через Google і виберіть цю адресу."
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySeoFields.tsx
 msgid "Google for Jobs (необов’язково)"
 msgstr "Google for Jobs (необов’язково)"
@@ -16079,10 +16079,6 @@ msgstr "Не вдалося створити команду — спробуйт
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "Ставку не призначено"
-
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте оновити сторінку."
-msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте оновити сторінку."
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Оновіть сторінку, щоб побачити подробиці."

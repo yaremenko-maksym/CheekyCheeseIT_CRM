@@ -29,11 +29,11 @@ test.describe('login page', () => {
     invite_expired:
       'Термін дії запрошення закінчився. Попросіть адміністратора надіслати його ще раз.',
     invite_used:
-      'Запрошення вже використано, і особисту адресу підтверджено. Увійдіть через Google кнопкою нижче.',
+      'Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче.',
     invite_invalid:
       'Посилання не працює. Відкрийте посилання з останнього листа. Якщо листа немає, попросіть адміністратора надіслати запрошення ще раз.',
     invite_account_taken:
-      'Цей обліковий запис Google не підходить для запрошення. Виберіть інший або напишіть адміністратору.',
+      'Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору.',
     account_mismatch:
       'Цей обліковий запис Google не підходить для входу. Виберіть інший або напишіть адміністратору.',
   }
@@ -59,7 +59,7 @@ test.describe('login page', () => {
     await expect(page.getByTestId('login-invite-accepted-message')).toHaveText(
       assertInCatalog(
         uk,
-        'Особисту адресу підтверджено. Увійдіть через Google і виберіть цю адресу.',
+        'Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу.',
       ),
     )
   })
@@ -83,7 +83,9 @@ test.describe('login page', () => {
 
     await link.click()
     await expect(link).toHaveAttribute('aria-disabled', 'true')
-    await expect(link).toHaveText(assertInCatalog(uk, 'Відкриваємо Google'))
+    await expect(link).toHaveAttribute('aria-busy', 'true')
+    await expect(link).toHaveText(assertInCatalog(uk, 'Увійти через Google'))
+    await expect(link).toBeFocused()
     expect(await size()).toEqual(before)
     await expect.poll(() => asked).toBe(1)
     // `click()` waits for an enabled target, and this one says it is disabled.
@@ -139,8 +141,9 @@ test.describe('system states', () => {
     await asAdmin.goto('/vacancies')
     await expect(h1(asAdmin)).toHaveText(assertInCatalog(uk, FAILED))
     broken = false
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Спробувати ще раз') }).click()
+    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
     await expect(asAdmin.getByTestId('app-content')).not.toBeEmpty()
     await expect(asAdmin.getByText(assertInCatalog(uk, FAILED))).toHaveCount(0)
+    await expect(asAdmin.getByTestId('app-content')).toBeFocused()
   })
 })

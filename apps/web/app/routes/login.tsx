@@ -73,7 +73,7 @@ export const ERROR_MESSAGES = {
   // (UsersService.acceptPersonalEmailInvite) — "already used" always means
   // "already works as a login method", so the next action is the ordinary
   // Google button below, not a dead end.
-  invite_used: msg`Запрошення вже використано, і особисту адресу підтверджено. Увійдіть через Google кнопкою нижче.`,
+  invite_used: msg`Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче.`,
   // COPY-M-3: the most common real path to this code is a resend, which
   // OVERWRITES the old token hash (issuePersonalEmailInviteTx) — the old
   // link the person may still have open genuinely stops matching anything,
@@ -81,7 +81,7 @@ export const ERROR_MESSAGES = {
   invite_invalid: msg`Посилання не працює. Відкрийте посилання з останнього листа. Якщо листа немає, попросіть адміністратора надіслати запрошення ще раз.`,
   // This Google account already signs in another address. The text does not say so: it would
   // confirm that account to whoever holds the link.
-  invite_account_taken: msg`Цей обліковий запис Google не підходить для запрошення. Виберіть інший або напишіть адміністратору.`,
+  invite_account_taken: msg`Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору.`,
   // COPY-M-8: both codes below are emitted by the ORDINARY (non-invite)
   // login path (`AuthController.googleCallback`) and previously had no
   // text at all — an unrecognised `error` value crashed `validateSearch`
@@ -300,22 +300,18 @@ function GoogleLink() {
         href={`${API_URL}/auth/google`}
         data-testid="login-google-button"
         aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
         onClick={onClick}
       >
         {busy ? (
-          <>
-            <span
-              className="size-5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            <Trans>Відкриваємо Google</Trans>
-          </>
+          <span
+            className="size-5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+            aria-hidden="true"
+          />
         ) : (
-          <>
-            <GoogleIcon />
-            <Trans>Увійти через Google</Trans>
-          </>
+          <GoogleIcon />
         )}
+        <Trans>Увійти через Google</Trans>
       </a>
     </Button>
   )
@@ -400,7 +396,7 @@ function LoginPage() {
           iconClassName="text-primary"
           data-testid="login-invite-accepted-message"
         >
-          <Trans>Особисту адресу підтверджено. Увійдіть через Google і виберіть цю адресу.</Trans>
+          <Trans>Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу.</Trans>
         </Note>
       )}
 

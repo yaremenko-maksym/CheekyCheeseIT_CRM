@@ -60,11 +60,7 @@ export class TelemetryErrorBoundary extends Component<
         icon={TriangleAlert}
         isError
         title={<Trans>Щось пішло не так</Trans>}
-        text={
-          <Trans>
-            Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте оновити сторінку.
-          </Trans>
-        }
+        text={<Trans>Сталася непередбачена помилка. Спробуйте оновити сторінку.</Trans>}
         actions={
           <Button onClick={this.handleReload} className={STATE_ACTION_CLASS}>
             <RotateCw aria-hidden="true" />

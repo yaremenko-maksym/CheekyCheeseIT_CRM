@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { I18nProvider } from '@lingui/react'
 import { Trans } from '@lingui/react/macro'
@@ -15,7 +16,7 @@ import { queryClient } from '@/lib/query-client'
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter()
 
-  const retry = () => {
+  const retry = (event: MouseEvent<HTMLButtonElement>) => {
     if (isChunkLoadFailure(error)) {
       // The browser keeps a failed module for the life of the page: only a new load asks again.
       window.location.reload()
@@ -24,6 +25,8 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     // The answer that broke the page is still cached, and the page would break on it again. Queries
     // of the shell have observers and stay; the failed page's have none.
     queryClient.removeQueries({ type: 'inactive' })
+    // The button goes away with this state, and the focus would fall to the body.
+    event.currentTarget.closest('main')?.focus()
     reset()
     void router.invalidate()
   }
@@ -35,14 +38,12 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
         icon={CloudAlert}
         isError
         title={<Trans>Не вдалося відкрити сторінку</Trans>}
-        text={
-          <Trans>Сталася непередбачена помилка. Ми вже знаємо про неї. Спробуйте ще раз.</Trans>
-        }
+        text={<Trans>Сталася непередбачена помилка. Спробуйте ще раз трохи пізніше.</Trans>}
         actions={
           <>
             <Button onClick={retry} className={STATE_ACTION_CLASS}>
               <RotateCw aria-hidden="true" />
-              <Trans>Спробувати ще раз</Trans>
+              <Trans>Повторити</Trans>
             </Button>
             <Button asChild variant="secondary" className={STATE_ACTION_CLASS}>
               <Link to="/">

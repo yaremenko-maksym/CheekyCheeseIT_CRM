@@ -59,9 +59,11 @@ async function open(path: string) {
         <nav>
           <Link to={'/other' as string}>other</Link>
         </nav>
-        <InShellContext.Provider value={true}>
-          <Outlet />
-        </InShellContext.Provider>
+        <main tabIndex={-1}>
+          <InShellContext.Provider value={true}>
+            <Outlet />
+          </InShellContext.Provider>
+        </main>
       </div>
     ),
   })
@@ -146,16 +148,28 @@ describe('a failed page', () => {
     expect(screen.queryByRole('link', { name: 'other' })).toBeNull()
   })
 
-  it('«Спробувати ще раз» shows the page again', async () => {
+  it('«Повторити» shows the page again', async () => {
     pageError = new Error(SECRET)
     await open('/page')
     await failed()
     pageError = undefined
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByText('working page')).toBeInTheDocument()
   })
 
-  it('«Спробувати ще раз» drops the answer that broke the page, not what the shell shows', async () => {
+  it('«Повторити» leaves the focus in the page, not on the removed button', async () => {
+    pageError = new Error(SECRET)
+    await open('/page')
+    await failed()
+    pageError = undefined
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(await screen.findByText('working page')).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
+
+  it('«Повторити» drops the answer that broke the page, not what the shell shows', async () => {
     const shellQuery = new QueryObserver(queryClient, { queryKey: ['shell'], staleTime: Infinity })
     queryClient.setQueryData(['shell'], 'kept')
     queryClient.setQueryData(['page'], 'broken answer')
@@ -164,19 +178,19 @@ describe('a failed page', () => {
     await open('/page')
     await failed()
     expect(queryClient.getQueryData(['page'])).toBe('broken answer')
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(queryClient.getQueryData(['page'])).toBeUndefined()
     expect(queryClient.getQueryData(['shell'])).toBe('kept')
     leave()
     queryClient.clear()
   })
 
-  it('«Спробувати ще раз» asks the session check again', async () => {
+  it('«Повторити» asks the session check again', async () => {
     beforeLoadError = new Error(SECRET)
     await open('/page')
     await failed()
     beforeLoadError = undefined
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByText('working page')).toBeInTheDocument()
   })
 
@@ -184,7 +198,7 @@ describe('a failed page', () => {
     pageError = new Error(SECRET)
     await open('/page')
     await failed()
-    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     retry.focus()
     fireEvent.click(retry)
     await waitFor(() => expect(title()).toHaveFocus())
@@ -197,7 +211,7 @@ describe('a failed page', () => {
     await open('/page')
     await failed()
     expect(reload).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(reload).toHaveBeenCalledOnce()
   })
 
@@ -206,7 +220,7 @@ describe('a failed page', () => {
     pageError = new Error(SECRET)
     await open('/page')
     await failed()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(reload).not.toHaveBeenCalled()
   })
 
