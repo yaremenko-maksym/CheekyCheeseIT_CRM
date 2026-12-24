@@ -733,12 +733,13 @@ msgstr "Запуски"
 msgid "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 msgstr "Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться"
 
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
 msgstr "Сервер не відповів. Нічого не змінено. Спробуйте ще раз."
 
 #. placeholder {0}: filtered.length
-#. placeholder {1}: users?.length ?? 0
+#. placeholder {1}: (users ?? []).length
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "{0} із {1}"
 msgstr "{0} із {1}"
@@ -5498,6 +5499,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
@@ -16890,6 +16892,10 @@ msgstr "Webhook URL скопійовано"
 #: apps/web/app/components/user-profile/resume/ResumeReadOnlyView.tsx
 msgid "Про себе"
 msgstr "Про себе"
+
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Не вдалося завантажити дані"
+msgstr "Не вдалося завантажити дані"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 msgid "Згорнути"

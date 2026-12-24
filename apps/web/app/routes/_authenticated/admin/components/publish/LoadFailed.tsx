@@ -26,7 +26,17 @@ export function StaleNotice({ onRetry }: { onRetry: () => void }) {
 }
 
 /** A new try of a page without data is a first load again, so this gives way to the loading state. */
-export function LoadFailed({ title, onRetry }: { title: ReactNode; onRetry: () => void }) {
+export function LoadFailed({
+  title,
+  text = <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>,
+  retry = <Trans>Спробувати ще</Trans>,
+  onRetry,
+}: {
+  title: ReactNode
+  text?: ReactNode
+  retry?: ReactNode
+  onRetry: () => void
+}) {
   return (
     <div
       role="alert"
@@ -35,11 +45,9 @@ export function LoadFailed({ title, onRetry }: { title: ReactNode; onRetry: () =
     >
       <AlertTriangle aria-hidden className="h-8 w-8 text-destructive" />
       <p className="font-semibold">{title}</p>
-      <p className="text-sm text-muted-foreground">
-        <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
-      </p>
+      <p className="text-sm text-muted-foreground">{text}</p>
       <Button variant="secondary" className="h-11 lg:pointer-fine:h-9" onClick={onRetry}>
-        <Trans>Спробувати ще</Trans>
+        {retry}
       </Button>
     </div>
   )

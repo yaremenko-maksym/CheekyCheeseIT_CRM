@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { LoadFailed } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/login-as')({
   component: LoginAsPage,
@@ -90,7 +91,11 @@ function LoginAsPageContent({ meId }: { meId: string }) {
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   const { t, i18n } = useLingui()
 
-  const { data: users, isLoading } = useQuery({
+  const {
+    data: users,
+    isLoading,
+    refetch,
+  } = useQuery({
     queryKey: ['login-as-users'],
     queryFn: fetchNonAdminUsers,
     placeholderData: keepPreviousData,
@@ -125,6 +130,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
   const impersonateMutation = useOneAtATime(impersonating)
 
   const { pending, showSkeleton } = useRoutePending(isLoading)
+  const failed = !users && !pending
   const filtered = (users ?? []).filter((u) => {
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
@@ -156,10 +162,10 @@ function LoginAsPageContent({ meId }: { meId: string }) {
         </div>
         <div className="my-3 flex h-5 items-center text-[13px] text-muted-foreground">
           {showSkeleton ? <Skeleton className="h-3 w-14" /> : null}
-          {pending ? null : (
+          {pending || failed ? null : (
             <p role="status" className="tabular-nums">
               <Trans>
-                {filtered.length} із {users?.length ?? 0}
+                {filtered.length} із {(users ?? []).length}
               </Trans>
             </p>
           )}
@@ -174,6 +180,13 @@ function LoginAsPageContent({ meId }: { meId: string }) {
                 ))}
               </div>
             ) : null
+          ) : failed ? (
+            <LoadFailed
+              title={<Trans>Не вдалося завантажити дані</Trans>}
+              text={<Trans>Сервер не відповів. Нічого не змінено. Спробуйте ще раз.</Trans>}
+              retry={<Trans>Повторити</Trans>}
+              onRetry={() => void refetch()}
+            />
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 pt-12 pb-6">
               <span className="flex h-[52px] w-[52px] items-center justify-center rounded-xl border border-border bg-muted/40">

@@ -32,8 +32,7 @@ import { expectRoutePendingPhases } from '@/test/route-pending'
  *   L4. Search filter narrows by email
  *   L5. Search filter narrows by telegram
  *   L6. "N із M" count — LogicalOperator (`??`) on `users?.length ?? 0`
- *   L7. "N із M" count stays safe (no crash) when the query has settled
- *       with no data yet — OptionalChaining (`?.`) on the same expression
+ *   L7. a list that cannot be loaded shows the failure, not an empty list
  *   L8. "Увійти як" button opens confirm dialog, dialog title interpolates
  *       the target user's name — OptionalChaining on `confirm?.user...`
  *   L9. Cancel button closes dialog without mutation
@@ -194,18 +193,35 @@ describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => 
     expect(screen.getByText('2 із 2')).toBeInTheDocument()
   })
 
-  it('L7. the "N із M" count stays safe (no render crash) once the query has settled with no users yet', async () => {
-    // A real, settled (`isLoading: false`) query with `data: undefined` —
-    // reachable via a rejected fetch with retries disabled. This is the
-    // ONLY state that makes `users?.length ?? 0`'s optional chaining
-    // observable: `users` is always a defined array once `!isLoading` is
-    // reached via a successful fetch, so a mutant dropping `?.` (→
-    // `users.length ?? 0`) is silently equivalent there and only throws
-    // (a real TypeError, on `undefined.length`) in this error path.
-    vi.mocked(api.get).mockRejectedValue(new Error('network down'))
+  it('L7. a list that cannot be loaded says so, and only it is asked again', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('network down'))
     renderPage()
 
-    expect(await screen.findByText('0 із 0')).toBeInTheDocument()
+    const failure = await screen.findByRole('alert')
+    expect(failure).toHaveTextContent(
+      'Не вдалося завантажити даніСервер не відповів. Нічого не змінено. Спробуйте ще раз.Повторити',
+    )
+    expect(screen.queryByText('Користувачів не знайдено')).toBeNull()
+    expect(screen.queryByText(/ із /)).toBeNull()
+
+    vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
+    fireEvent.click(within(failure).getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByText('1 із 1')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(vi.mocked(api.get).mock.calls).toEqual([['/users'], ['/users']])
+  })
+
+  it('a refresh that fails leaves the list that was read before', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
+    const qc = newClient()
+    renderPage(qc)
+    await screen.findByTestId(`login-as-row-${SENIOR_USER.id}`)
+    vi.mocked(api.get).mockRejectedValue(new Error('network down'))
+    await act(() => qc.refetchQueries({ queryKey: ['login-as-users'] }))
+    expect(qc.getQueryState(['login-as-users'])?.status).toBe('error')
+    expect(screen.getByTestId(`login-as-row-${SENIOR_USER.id}`)).toBeInTheDocument()
+    expect(screen.getByText('1 із 1')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('L3. search filter narrows by displayName (case-insensitive)', async () => {
