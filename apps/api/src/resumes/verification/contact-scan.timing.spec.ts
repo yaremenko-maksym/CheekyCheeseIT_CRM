@@ -333,17 +333,19 @@ describe('wall-clock and stopwatch assertions (moved from contact-scan.spec.ts)'
       const stored: ContactContext = { fullName: name.join(ZWSP), emails: [] }
       // a joiner the run gap takes, a run of them, and one it does not take (every start near-hits)
       for (const joiner of [' / ', ' -- ;; ', ' : ']) {
-        const arm = (length: number) => {
+        // Both arms get a window of `MIN_ARM_MS`: five single scans of the long text take about 10 ms,
+        // so one GC or JIT burst (the CPU time counts every thread) covered three and moved the median.
+        const perScan = (length: number): number => {
           const text = ofText(length, joiner)
-          return (repeats: number): number =>
+          const arm = (repeats: number): number =>
             medianCpuMs(() => {
               for (let i = 0; i < repeats; i++) scanContacts(text, stored)
             })
+          const repeats = armRepeats(arm)
+          return arm(repeats) / repeats
         }
-        // one short scan is a few ms: too little to divide by
-        const repeats = armRepeats(arm(2_000))
-        const short = arm(2_000)(repeats) / repeats
-        const long = arm(16_000)(1)
+        const short = perScan(2_000)
+        const long = perScan(16_000)
         expect(long / short).toBeLessThan(24)
         expect(long).toBeLessThan(BUDGET_MS * 10)
       }
