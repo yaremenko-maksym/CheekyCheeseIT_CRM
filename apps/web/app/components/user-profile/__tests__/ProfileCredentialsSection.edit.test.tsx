@@ -124,6 +124,9 @@ it('the form names the login it edits and leaves codes alone', async () => {
   const form = screen.getByRole('dialog', { name: /Редагувати пароль проєкту «GitHub»/ })
   expect(form).toHaveTextContent('Пароль проєкту')
   expect(screen.getByLabelText('URL')).toHaveValue('https://github.com')
+  expect(screen.getByLabelText(/^Новий пароль/)).toHaveAccessibleDescription(
+    'Залиште порожнім, щоб не змінювати пароль',
+  )
   for (const label of [/^Логін/, /^Новий пароль/, /^URL/])
     expect(screen.getByLabelText(label)).toHaveAttribute('spellcheck', 'false')
 })

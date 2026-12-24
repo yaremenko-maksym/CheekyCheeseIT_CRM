@@ -102,7 +102,7 @@ afterEach(() => {
 describe('contacts', () => {
   it('is named by its section', () => {
     open('contacts')
-    expect(screen.getByRole('dialog')).toHaveTextContent('Контакти')
+    expect(screen.getByText('Контакти', { selector: '[aria-hidden]' })).toBeInTheDocument()
   })
 
   it('sends only the changed phone, says so and closes', async () => {
@@ -270,7 +270,8 @@ describe('contacts', () => {
     expect(await screen.findByTestId('section-edit-error')).toHaveTextContent(
       'Дані залишилися у формі, спробуйте ще раз.',
     )
-    expect(screen.getAllByRole('button', { name: 'Закрити' })).not.toHaveLength(0)
+    // The cross and the footer button, which said «Скасувати» before.
+    expect(screen.getAllByRole('button', { name: 'Закрити' })).toHaveLength(2)
     let fail: (error: unknown) => void = () => {}
     http.patch.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
     await save()
@@ -617,7 +618,9 @@ describe('requisites', () => {
 
   it('spaces around the stored values are no change', async () => {
     const view = open('requisites', { walletUsdtLabel: 'основний' })
-    expect(screen.getByRole('dialog')).toHaveTextContent('Реквізити для виплат')
+    expect(
+      screen.getByText('Реквізити для виплат', { selector: '[aria-hidden]' }),
+    ).toBeInTheDocument()
     type(/^Гаманець USDT/, ` ${WALLET} `)
     type(/^Мітка гаманця/, ' основний ')
     await save()

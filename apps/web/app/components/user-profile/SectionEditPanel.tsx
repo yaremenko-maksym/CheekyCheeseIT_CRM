@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -111,21 +111,16 @@ export function SectionEditPanel({
   const [asksToLeave, setAsksToLeave] = useState(false)
   /** Presses while the last request may still run: a second one must not race it. */
   const [held, setHeld] = useState(0)
+  /** Empty once the form is closed: an answer after that has nothing to close. */
   const body = useRef<HTMLDivElement>(null)
-  const mounted = useRef<boolean>(undefined)
-  useEffect(() => {
-    mounted.current = true
-    return () => void (mounted.current = false)
-    // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
-  }, [])
 
   const mutation = useMutation({
     mutationFn: save,
     onSuccess: () => {
-      if (mounted.current) onClose()
+      if (body.current) onClose()
     },
     onError: (error) => {
-      if (!mounted.current) onError(error)
+      if (!body.current) onError(error)
     },
   })
   const leaving = useLeaveGuard(dirty && !mutation.isSuccess)
