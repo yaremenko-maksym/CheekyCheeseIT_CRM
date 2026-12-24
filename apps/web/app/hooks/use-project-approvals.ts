@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 import type { ProjectDto } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, hasNoAnswer } from '@/lib/axios-utils'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
 /**
@@ -119,7 +118,7 @@ export function isAlreadyRespondedError(err: unknown): boolean {
   return getApiErrorCode(err) === 'APPROVAL_ALREADY_DECIDED'
 }
 
-/** The request got no HTTP answer (network, timeout): the decision may or may not be saved. */
+/** No answer, or a server that failed after it may have written: the decision may or may not be saved. */
 export function isUnansweredError(err: unknown): boolean {
-  return isAxiosError(err) && err.response === undefined
+  return !(err instanceof OfflineDecisionError) && hasNoAnswer(err)
 }
