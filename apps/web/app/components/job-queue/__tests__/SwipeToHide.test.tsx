@@ -1,6 +1,6 @@
 /** The left swipe of a queue row on a touch screen (spec §3.3). */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { SwipeToHide } from '../SwipeToHide'
 
@@ -35,13 +35,21 @@ const down = (x: number, over: object = {}) =>
   fireEvent.pointerDown(screen.getByText('row'), finger({ clientX: x, clientY: 50, ...over }))
 const move = (x: number, y = 50) => fireEvent.pointerMove(row(), finger({ clientX: x, clientY: y }))
 const up = () => fireEvent.pointerUp(row(), finger({}))
-/** A whole gesture from x = 300; the browser sends a click after it. */
-const swipe = (dx: number) => {
+/** A whole gesture from x = 300, or a tap. */
+const gesture = (dx: number) => {
   down(300)
-  move(300 + dx)
+  if (dx) move(300 + dx)
   up()
+}
+/** The same with the click that a browser may send after it. */
+const swipe = (dx: number) => {
+  gesture(dx)
   fireEvent.click(screen.getByText('row'))
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 beforeEach(async () => {
   for (const spy of [onHide, onOpen, capture]) spy.mockReset()
@@ -66,6 +74,40 @@ describe('SwipeToHide', () => {
     expect(onOpen).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('row'))
     expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a swipe that was too short', () => gesture(-20)],
+    ['a tap that put the row back', () => (swipe(-100), gesture(0))],
+  ])(
+    '%s, and no click after it: Enter or a screen reader opens the row, the hidden action is out of reach',
+    (_, go) => {
+      vi.useFakeTimers()
+      go()
+      expect(offset()).toBe('translateX(0px)')
+      expect(action()).toHaveAttribute('inert')
+      // a click this soon is still the finger's
+      vi.advanceTimersByTime(499)
+      fireEvent.click(screen.getByText('row'), { detail: 1 })
+      expect(onOpen).not.toHaveBeenCalled()
+      go()
+      vi.advanceTimersByTime(500)
+      fireEvent.click(screen.getByText('row'))
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(onHide).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a second swipe soon after the first one still opens nothing with its click', () => {
+    vi.useFakeTimers()
+    gesture(-20)
+    vi.advanceTimersByTime(400)
+    down(300)
+    move(280)
+    vi.advanceTimersByTime(200)
+    up()
+    fireEvent.click(screen.getByText('row'), { detail: 1 })
+    expect(onOpen).not.toHaveBeenCalled()
   })
 
   it('a row on the move stays under its finger, whatever another finger or a slant does', () => {

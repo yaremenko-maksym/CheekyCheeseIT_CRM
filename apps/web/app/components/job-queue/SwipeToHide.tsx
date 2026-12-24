@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils'
 const REVEAL_PX = 96
 /** A finger that moved less than this is still a tap or a scroll. */
 const START_PX = 10
+/** A click later than this after a finger is not the finger's: the keyboard or a screen reader. */
+const CLICK_MS = 500
 
 /**
  * A left swipe of a finger slides the row away from a red «Приховати»; a swipe over half of the row
@@ -21,6 +23,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
   })
   /** The click that ends a swipe, or the tap that puts the row back, opens nothing. */
   const swiped = useRef(false)
+  const forget = useRef<number>(undefined)
   const [offset, setOffset] = useState(0)
   const [dragging, setDragging] = useState(false)
   const open = offset === -REVEAL_PX && !dragging
@@ -57,6 +60,9 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
   const onPointerUp = () => {
     const tapped = finger.current.phase === 'down'
     end()
+    forget.current = window.setTimeout(() => {
+      swiped.current = false
+    }, CLICK_MS)
     // A tap puts a row that is aside back here and not on its click: a browser may keep to itself
     // the click of a tap that soon follows a swipe.
     if (tapped && open) {
@@ -86,6 +92,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
       <div
         data-testid="job-queue-swipe-row"
         onPointerDown={(event) => {
+          window.clearTimeout(forget.current)
           swiped.current = false
           // the row's menu is a portal, but its events come up through React
           if (event.pointerType !== 'touch' || !event.currentTarget.contains(event.target as Node))
