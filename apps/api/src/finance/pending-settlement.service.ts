@@ -696,6 +696,7 @@ export class PendingSettlementService {
       originalCurrency,
       exchangeRate,
       txDateToWrite,
+      sourceTxDate,
       managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
       managerReceipt,
     }

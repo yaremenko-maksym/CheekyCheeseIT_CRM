@@ -236,3 +236,32 @@ describe('pdfUpToDate of the response', () => {
     ])
   })
 })
+
+describe('what the response adds to the stored row', () => {
+  async function responseFor(columns: Record<string, unknown>, editor: unknown[][] = []) {
+    const { service } = build((statement) => {
+      if (statement.includes('from "senior_resumes"')) {
+        return [rowOf(schema.seniorResumes, { ...ROW, ...columns })]
+      }
+      if (statement.includes('"role"')) {
+        return [rowOf(schema.users, { id: 'user-1', role: 'SENIOR' })]
+      }
+      return statement.includes("'hr-1'") ? editor : [['Jane Doe', 'jane@example.com', null, null]]
+    })
+    const viewer = { id: 'user-1', email: 'jane@example.com', role: 'SENIOR' } as SessionUser
+    return (await service.getForUser(viewer, 'user-1')).resume
+  }
+
+  it.each([
+    ['the name of the editor', 'hr-1', [['Helen']], 'Helen'],
+    ['null for an editor whose account is gone', 'hr-1', [], null],
+    ['null when nobody edited the resume', null, [['Helen']], null],
+  ])('updatedByName is %s', async (_, updatedByUserId, editor, expected) => {
+    expect((await responseFor({ updatedByUserId }, editor))?.updatedByName).toBe(expected)
+  })
+
+  it('pdfUpToDate is false without a PDF: a refused render stores its fingerprint too', async () => {
+    const resume = await responseFor({ pdfS3Key: null, pdfFingerprint: FINGERPRINT })
+    expect(resume?.pdfUpToDate).toBe(false)
+  })
+})

@@ -15,6 +15,7 @@ import {
   normalizeOnChainTxHash,
   settlementConsumesTransfer,
 } from './onchain-tx'
+import { assertReceiptDocumentLive } from './receipt.util'
 import { assertTransactionVisible } from './transaction-visibility.util'
 
 /** The settlement a restored row is again; null for a type that never claims under its own id. */
@@ -202,11 +203,15 @@ export class TransactionTrashService {
           status: transactions.status,
           txHash: transactions.txHash,
           receiptExternalUrl: transactions.receiptExternalUrl,
+          receiptDocumentId: transactions.receiptDocumentId,
         })
       const restored = updated[0]
       if (!restored) {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
       }
+      // The receipt can be archived while its transaction is in the trash. Locked after the row,
+      // the order of every receipt write.
+      await assertReceiptDocumentLive(dbtx, restored.receiptDocumentId)
       const settlement = restoredSettlement(restored)
       // Legacy rows carry the hash only in the receipt link (#1688).
       const recordedHash = normalizeOnChainTxHash(restored.txHash)
