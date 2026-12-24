@@ -20,17 +20,16 @@ export function isAddMemberCandidate(candidateRole: string, viewerRole: Role | u
 }
 
 /**
- * Who sees the rotate-senior action: a live DROP team, viewed by ADMIN, an HR member of it, or a
- * MANAGER (#1615 group 4). `GET /teams/:id` serves a MANAGER only a live team he manages, so his
+ * Who sees the rotate-senior action: a live DROP team, viewed by ADMIN or a MANAGER (#1615 group 4;
+ * owner decision 2026-12-23). `GET /teams/:id` serves a MANAGER only a live team he manages, so his
  * scope needs no `managerId` here; the API re-checks it and the senior's exclusivity.
  */
 export function canRotateSeniorOn(
   viewer: { id: string; role: Role } | null | undefined,
-  team: (Pick<TeamDto, 'type' | 'archivedAt'> & { members: { userId: string }[] }) | undefined,
+  team: Pick<TeamDto, 'type' | 'archivedAt'> | undefined,
 ): boolean {
   if (!viewer || !team || team.type !== 'DROP' || team.archivedAt) return false
-  if (viewer.role === 'ADMIN' || viewer.role === 'MANAGER') return true
-  return viewer.role === 'HR' && team.members.some((m) => m.userId === viewer.id)
+  return viewer.role === 'ADMIN' || viewer.role === 'MANAGER'
 }
 
 /** The `/users` list feeds both pickers: add member (`canManage`) and rotate senior (`canRotateSenior`). */

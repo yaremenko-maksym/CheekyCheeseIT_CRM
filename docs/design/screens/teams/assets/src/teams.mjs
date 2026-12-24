@@ -275,7 +275,8 @@ const ALL_LIST = ['alfa', 'beta', 'delta', 'gamma']
 
 // ---------- The viewer matrix (from team-access / teams.service findAll + mapTeam and the web route). ----------
 // list: which teams the list shows. tabs: ADMIN only. manage: add member + edit (ADMIN, HR of the team).
-// archive: ADMIN only. rotate: drop team + manage. hideJuniors: SENIOR viewer (mapTeam drops junior rows).
+// archive: ADMIN only. rotate: change / assign senior on a drop team (ADMIN; MANAGER is not drawn), not HR.
+// hideJuniors: SENIOR viewer (mapTeam drops junior rows).
 // links: member names open the profile (a DROP viewer has no profile access, names are plain text).
 // back: the detail has a way back to the list (SENIOR and DROP land on their one team, no list behind it).
 export const VARIANTS = {
@@ -285,6 +286,7 @@ export const VARIANTS = {
     tabs: true,
     manage: true,
     archive: true,
+    rotate: true,
     links: true,
     back: true,
   },
@@ -313,7 +315,8 @@ export function forbidden(v, team = 'alfa') {
   const out = []
   if (!V.tabs) out.push('tabActive', 'tabAll', 'tabArchived')
   if (!V.create) out.push('createSenior')
-  if (!V.manage) out.push('addMember', 'edit', 'removeMember', 'rotateSenior', 'assignSenior')
+  if (!V.manage) out.push('addMember', 'edit', 'removeMember')
+  if (!V.rotate) out.push('rotateSenior', 'assignSenior')
   if (!V.archive) out.push('archive', 'unarchive')
   if (V.hideJuniors) out.push('roleJunior')
   if (V.manage) out.push('readOnly')
@@ -477,7 +480,7 @@ function identity(id, w) {
   return `<div data-identity style="display:grid;grid-template-columns:${size}px minmax(0,1fr);column-gap:16px;align-items:center">${avatar(teamIni(t), size, true, !!t.archived)}<div class="col" style="gap:2px;min-width:0"><h1 class="t-title" style="margin:0;overflow-wrap:anywhere">${d(t.name)}</h1><div class="t-foot muted">${c(t.type === 'DROP' ? 'typeDrop' : 'typeSenior')}</div></div></div>`
 }
 // The header «Інші дії» holds what has no section slot: change / assign senior (drop team), archive or restore.
-const hasMenu = (id, V) => V.archive || (V.manage && T[id].type === 'DROP' && !T[id].archived)
+const hasMenu = (id, V) => V.archive || (V.rotate && T[id].type === 'DROP' && !T[id].archived)
 
 // ---------- Lists ----------
 function seg(on, w) {
@@ -924,7 +927,7 @@ export function frames() {
     D('flow-confirm-share', 'admin', { id: 'alfa', overlay: (w2) => confirmShare(w2) })
     D('flow-saved', 'admin', { id: 'alfa', overlay: (w2) => snackbar(w2, 'savedTeam') })
     D('flow-add-member', 'hr', { id: 'alfa', overlay: (w2) => addSheet(w2) })
-    D('flow-rotate', 'hr', { id: 'beta', overlay: (w2) => rotateSheet(w2) })
+    D('flow-rotate', 'admin', { id: 'beta', overlay: (w2) => rotateSheet(w2) })
     D('flow-archive', 'admin', { id: 'alfa', overlay: (w2) => archiveSheet(w2) })
     D('flow-removed', 'admin', { id: 'beta', overlay: (w2) => snackbar(w2, 'removed') })
     L('flow-create-senior', 'hr', { overlay: (w2) => createSheet(w2) })
