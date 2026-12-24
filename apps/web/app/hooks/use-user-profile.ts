@@ -266,7 +266,7 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
 }
 
 // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
-const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
+export const shareAnswerKey = (scope: PendingShareScope, id: string) => ['senior-share-answer', scope, id]
 
 /** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
 export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
