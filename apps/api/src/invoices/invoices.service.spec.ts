@@ -25,6 +25,8 @@
  */
 import { Logger } from '@nestjs/common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { FastifyRequest } from 'fastify'
 import type { SessionUser } from '@crm/shared'
 import { InvoicesService } from './invoices.service'
@@ -190,8 +192,12 @@ function buildHarness(state: HarnessState) {
   function buildSelectBuilder(fields: unknown) {
     return {
       from: (t: unknown) => {
+        let condition: SQL | undefined
         const chain = {
-          where: (_p: unknown) => chain,
+          where: (p: SQL | undefined) => {
+            condition = p
+            return chain
+          },
           leftJoin: (_t2: unknown, _on: unknown) => chain,
           innerJoin: (_t2: unknown, _on: unknown) => chain,
           // security-review round 6 (PR #600, MED-H mutation-gate closure):
@@ -203,7 +209,7 @@ function buildHarness(state: HarnessState) {
           orderBy: (_o: unknown) => {
             // Make orderBy return a chainable: limit() OR awaited-list.
             const ordered = {
-              limit: async (lim: number) => resolveLimit(lim, fields, t),
+              limit: async (lim: number) => resolveLimit(lim, fields, t, condition),
               then: (resolve: (v: unknown) => void) => {
                 // security-review round 4 (PR #600, HIGH-3 mutation-gate
                 // closure): route by `fields` — a bare `.select()` (no
@@ -224,7 +230,7 @@ function buildHarness(state: HarnessState) {
             }
             return ordered
           },
-          limit: async (lim: number) => resolveLimit(lim, fields, t),
+          limit: async (lim: number) => resolveLimit(lim, fields, t, condition),
           then: (resolve: (v: unknown) => void) => {
             resolve(resolveSelectArray(t))
           },
@@ -234,7 +240,7 @@ function buildHarness(state: HarnessState) {
     }
   }
 
-  function resolveLimit(lim: number, fields: unknown, table?: unknown): unknown[] {
+  function resolveLimit(lim: number, fields: unknown, table?: unknown, condition?: SQL): unknown[] {
     // security-review PR #456 round 2: single-tx-by-id fetch via the
     // `nonDeletedTransactions` VIEW — `.select().from(nonDeletedTransactions)
     // .where(eq(id, X)).limit(1)` (autoCreateForSeniorPayout/
@@ -300,7 +306,10 @@ function buildHarness(state: HarnessState) {
     // Signature lookup: select() + where(transactionId AND role) + limit(1)
     const role = ctrl.sigQueueRoles.shift() ?? null
     const txId = ctrl.findTxId
+    // The role comes from the query itself: a lookup for no role finds nothing.
+    const asked = condition ? new PgDialect().sqlToQuery(condition).params : []
     return state.sigs
+      .filter((s) => asked.includes(s.signerRole))
       .filter((s) => (!role || s.signerRole === role) && (!txId || s.transactionId === txId))
       .slice(0, lim)
   }
