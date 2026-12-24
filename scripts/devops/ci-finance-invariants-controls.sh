@@ -274,7 +274,7 @@ expect "one minor unit over each bound is clean" ok "ok: ${N} invariants clean"
 # An empty payout_requests table is a legitimate state: transactions alone prove finance data.
 fresh_db "DELETE FROM payout_requests;"
 run_check "$SQL" "$DB" "$DB"
-expect "no payout request rows is ok" ok "ok: ${N} invariants clean"
+expect "no payout request rows is ok, with the empty-table note" ok "ok: ${N} invariants clean; payout_requests is empty, its invariants judged nothing"
 # No transaction rows: HAS_ROWS is false, never ok.
 fresh_db "DELETE FROM transactions;"
 run_check "$SQL" "$DB" "$DB"

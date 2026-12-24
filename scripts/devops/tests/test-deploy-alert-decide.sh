@@ -124,6 +124,11 @@ ann 1 '["Canceling since a higher priority waiting request for deploy-production
 assert_green "an annotation that is not a JSON object -> failure, read as unreadable" \
   --contains "result=failure" --contains "failed_legs=deploy" --contains "::warning::" \
   --not-contains "Traceback" -- decide cancelled
+new_case msg-not-string "$ALL_CANCELLED"
+ann 1 '[{"message": ["Canceling since a higher priority waiting request for deploy-production exists"]}]'
+assert_green "an annotation message that is not a string -> failure, read as unreadable" \
+  --contains "result=failure" --contains "failed_legs=deploy" --contains "not a string" \
+  --not-contains "Traceback" -- decide cancelled
 new_case crlf-name "[$(job 4 'Deploy\r\nStack' failure)]"
 assert_green "CR and LF in a job name do not split the output line" \
   --contains "failed_legs=Deploy  Stack" -- decide failure
@@ -139,14 +144,17 @@ assert_red "a missing env value is an error" --contains "missing RUN_ID" -- \
 
 # ── deploy-alert.yml wiring ───────────────────────────────────────────────────
 cat >"$WS/wiring.py" <<'PY'
-import re, sys
+import json, re, sys
 alert, deploy = (open(p, encoding="utf-8").read() for p in sys.argv[1:3])
 group = re.search(r"(?m)^concurrency:\n(?:  .*\n)*?  group: (\S+)", deploy)
+allow = re.search(r"contains\(fromJSON\('(\[[^']*\])'\), github\.event\.workflow_run\.event\) &&", alert)
+on = re.search(r"(?m)^on:\n((?:  .*\n|[ \t]*\n)*)", deploy)
+events = set(re.findall(r"(?m)^  ([a-z_]+):", on.group(1))) if on else set()
 checks = {
     "job if admits cancelled": "github.event.workflow_run.conclusion == 'cancelled'" in alert,
     "job if admits timed_out": "github.event.workflow_run.conclusion == 'timed_out'" in alert,
     "job if requires this repository's run": "github.event.workflow_run.head_repository.full_name == github.repository &&" in alert,
-    "job if refuses pull_request runs": "github.event.workflow_run.event != 'pull_request' &&" in alert,
+    "job if allows exactly deploy.yml's own events": bool(allow) and bool(events) and set(json.loads(allow.group(1))) == events,
     "checks: read": re.search(r"(?m)^      checks: read\b", alert) is not None,
     "decide step runs the script": "run: python3 scripts/devops/deploy-alert-decide.py" in alert,
     "GROUP is deploy.yml's concurrency group": bool(group) and f"GROUP: {group.group(1)}\n" in alert,
@@ -173,7 +181,9 @@ for m in \
   "nocancelled|s/github.event.workflow_run.conclusion == 'cancelled' || //" \
   "notimedout|s/ || github.event.workflow_run.conclusion == 'timed_out'//" \
   "norepo|/github.event.workflow_run.head_repository.full_name == github.repository/d" \
-  "noevent|/github.event.workflow_run.event != 'pull_request'/d" \
+  "noevent|/github.event.workflow_run.event) &&/d" \
+  "eventmore|s/\"workflow_dispatch\"\]/\"workflow_dispatch\",\"pull_request\"]/" \
+  "eventless|s/,\"schedule\"//" \
   "nochecks|/^      checks: read/d" \
   "norun|/run: python3 scripts\/devops\/deploy-alert-decide.py/d" \
   "group|s/GROUP: deploy-production/GROUP: other/" \
@@ -185,5 +195,10 @@ for m in \
   assert_red "wiring mutation ${m%%|*} -> red" --contains "FAIL:" \
     -- python3 "$WS/wiring.py" "$(mutate "${m%%|*}" "${m#*|}")" "$DEPLOY_YML"
 done
+
+# deploy.yml gaining an event the allowlist does not name is red too: the two must change together.
+sed 's/^  workflow_dispatch:/  workflow_call:\n  workflow_dispatch:/' "$DEPLOY_YML" >"$WS/deploy-more.yml"
+assert_red "wiring: deploy.yml with an event the allowlist lacks -> red" --contains "own events" \
+  -- python3 "$WS/wiring.py" "$ALERT_YML" "$WS/deploy-more.yml"
 
 guard_test_summary "test-deploy-alert-decide.sh"

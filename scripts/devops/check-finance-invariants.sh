@@ -34,6 +34,8 @@
 #   - exactly one distinct READ_ONLY= value, `on`;
 #   - exactly one distinct ROLE= value, `pg_read_all_data`;
 #   - exactly one distinct HAS_ROWS= value, `true`;
+#   - exactly one distinct PAYOUT_ROWS= value, `true` or `false` (`false` keeps `ok`
+#     and says in its text that payout_requests is empty and its invariants judged nothing);
 #   - a line END;
 #   - every INV line is exactly INV|<name>|<digits>, and the names equal the
 #     `-- invariant:` markers of the .sql file, one distinct value each.
@@ -139,11 +141,12 @@ sum"
   proofs="SELECT 'DB=' || current_database();
 SELECT 'READ_ONLY=' || current_setting('transaction_read_only');
 SELECT 'ROLE=' || current_user;
-SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions))::text;"
+SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions))::text;
+SELECT 'PAYOUT_ROWS=' || (EXISTS (SELECT 1 FROM payout_requests))::text;"
   while IFS= read -r p; do
     [ "$(grep -cxF -- "$p" <<<"$code" || true)" = 1 ] || { echo "a proof line missing or not computed: ${p%% ||*}"; return 1; }
   done <<<"$proofs"
-  if [ -n "$(grep -E '(DB|READ_ONLY|ROLE|HAS_ROWS)=' <<<"$code" | sed 's/^[[:space:]]*//' | grep -vxF "$proofs" | grep -vx '\\echo DB=wrong' || true)" ]; then
+  if [ -n "$(grep -E '(DB|READ_ONLY|ROLE|HAS_ROWS|PAYOUT_ROWS)=' <<<"$code" | sed 's/^[[:space:]]*//' | grep -vxF "$proofs" | grep -vx '\\echo DB=wrong' || true)" ]; then
     echo "a proof line written another way"
     return 1
   fi
@@ -177,18 +180,19 @@ interpret() {
   local raw="$1" rc="$2" kept uniq keys dup expected seen bad viol line name count
   case "$rc" in '' | *[!0-9]*) verdict not_run "not_run: producer exit code unknown" ;; esac
   [ "$rc" = 0 ] || verdict not_run "not_run: producer exit ${rc}"
-  kept="$(printf '%s\n' "$raw" | tr -d '\r' | grep -E '^(DB=|READ_ONLY=|ROLE=|HAS_ROWS=|INV\||END$)' || true)"
+  kept="$(printf '%s\n' "$raw" | tr -d '\r' | grep -E '^(DB=|READ_ONLY=|ROLE=|HAS_ROWS=|PAYOUT_ROWS=|INV\||END$)' || true)"
   [ -n "$kept" ] || verdict not_run "not_run: no output"
   uniq="$(printf '%s\n' "$kept" | sort -u)"
   [ -z "$(grep '^INV|' <<<"$uniq" | grep -Evx 'INV\|[a-z_][a-z0-9_]*\|[0-9]{1,12}' || true)" ] ||
     verdict not_run "not_run: an INV line not of the form INV|<name>|<digits>"
-  keys="$(printf '%s\n' "$uniq" | sed -E 's/^(DB|READ_ONLY|ROLE|HAS_ROWS)=.*/\1/; s/^(INV\|[^|]*)\|.*/\1/')"
+  keys="$(printf '%s\n' "$uniq" | sed -E 's/^(DB|READ_ONLY|ROLE|HAS_ROWS|PAYOUT_ROWS)=.*/\1/; s/^(INV\|[^|]*)\|.*/\1/')"
   dup="$(printf '%s\n' "$keys" | sort | uniq -d)"
   [ -z "$dup" ] || verdict not_run "not_run: differing repeats for ${dup%%$'\n'*}"
   grep -qx "DB=${EXPECTED_DB}" <<<"$uniq" || verdict not_run "not_run: wrong or missing database"
   grep -qx 'READ_ONLY=on' <<<"$uniq" || verdict not_run "not_run: session not read-only"
   grep -qx 'ROLE=pg_read_all_data' <<<"$uniq" || verdict not_run "not_run: session role is not pg_read_all_data"
   grep -qx 'HAS_ROWS=true' <<<"$uniq" || verdict not_run "not_run: no proof of finance data"
+  grep -qxE 'PAYOUT_ROWS=(true|false)' <<<"$uniq" || verdict not_run "not_run: no PAYOUT_ROWS=true|false line"
   grep -qx 'END' <<<"$uniq" || verdict not_run "not_run: output incomplete (no END)"
   expected="$(list_invariants)"
   [ -n "$expected" ] || verdict not_run "not_run: no invariant markers in the sql file"
@@ -206,7 +210,9 @@ interpret() {
 $uniq
 EOF
   [ -z "$viol" ] || verdict violations "violations: ${viol}"
-  verdict ok "ok: $(printf '%s\n' "$expected" | grep -c .) invariants clean"
+  local note=""
+  if grep -qx 'PAYOUT_ROWS=false' <<<"$uniq"; then note="; payout_requests is empty, its invariants judged nothing"; fi
+  verdict ok "ok: $(printf '%s\n' "$expected" | grep -c .) invariants clean${note}"
 }
 
 case "${1:-}" in

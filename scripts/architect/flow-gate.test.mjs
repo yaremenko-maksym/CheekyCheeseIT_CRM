@@ -682,6 +682,11 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     'Security review: not approved',
     'Security review - no, BLOCK',
     '| Security review | pass |',
+    'Security review: no findings',
+    'Security review: none',
+    'Security review: see the security-reviewer report',
+    'Security reviewer: no findings',
+    'Security review of the payout export change: APPROVE',
   ]) {
     const body = `${line}\n\nVerdict: APPROVE`
     assert.equal(looksLikeSecurityMarker(body), true, line)
@@ -693,9 +698,15 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     'Security review not needed: no auth paths.',
     'Security review - not needed',
     'Security review: n/a',
-    'Security review: none',
     'Security review (round 2): pending',
-    'Security review: see the security-reviewer report',
+    'Security review: not required',
+    'Security review: not applicable',
+    'Security review: not requested',
+    'Security review: needed',
+    'Security review: required',
+    'Security review: dispatched',
+    'Security review: delegated to the security-reviewer',
+    'Security review of the payout export change and its docs: not required',
     'Security review: covered by the security-reviewer',
     'Security review: skipped, docs only',
     '| Security review | not needed |',
@@ -707,6 +718,34 @@ test('stricter marker parsing: a line that starts as the security marker marks a
     assert.equal(looksLikeSecurityMarker(body), false, line)
     assert.equal(review(rv(body, at(12))), 'satisfied', line)
   }
+})
+
+test('a Review step that drops an APPROVE for a security-review line says so and quotes the line', () => {
+  const at = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
+  const spec = rv('Spec Review: PASS')
+  const step = (...reviews) =>
+    ev(good({ reviews: [spec, ...reviews] })).steps.find((s) => s.key === 'Review')
+  const missing = step(rv('Security review: no findings\n\nVerdict: APPROVE', at(12)))
+  assert.equal(missing.status, 'missing')
+  assert.match(
+    missing.detail,
+    /was not counted: its body has the security-review line "Security review: no findings"/,
+  )
+  const rejected = step(
+    rv('Verdict: BLOCK', at(11)),
+    rv('Security review: no findings\n\nVerdict: APPROVE', at(12)),
+  )
+  assert.equal(rejected.status, 'rejected')
+  assert.match(rejected.detail, /was not counted/)
+  const long = `Security review: ${'x'.repeat(150)}`
+  const cut = step(rv(`${long}\n\nVerdict: APPROVE`, at(12))).detail
+  assert.ok(cut.includes(`"${long.slice(0, 100)}…"`), cut)
+  assert.ok(!cut.includes(long.slice(0, 101)), cut)
+  // nothing dropped: no note; prose that is not a marker: no note, and the step is satisfied
+  assert.doesNotMatch(step().detail, /was not counted/)
+  const prose = step(rv('Verdict: APPROVE\n\nSecurity review: not required', at(12)))
+  assert.equal(prose.status, 'satisfied')
+  assert.doesNotMatch(prose.detail, /was not counted/)
 })
 
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {

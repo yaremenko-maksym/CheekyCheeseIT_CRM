@@ -9,6 +9,8 @@
 --   ROLE=pg_read_all_data              the session runs as the built-in read role
 --   HAS_ROWS=true                      transactions holds rows (an empty
 --                                      payout_requests table is a legitimate state)
+--   PAYOUT_ROWS=true|false             payout_requests holds rows; `false` keeps `ok`
+--                                      and names the table whose invariants judged nothing
 --   INV|<name>|<violation count>     one line per `-- invariant: <name>` marker
 --   END
 -- The interpreter reads the invariant names from the markers in THIS file, so
@@ -49,6 +51,7 @@ SELECT 'DB=' || current_database();
 SELECT 'READ_ONLY=' || current_setting('transaction_read_only');
 SELECT 'ROLE=' || current_user;
 SELECT 'HAS_ROWS=' || (EXISTS (SELECT 1 FROM transactions))::text;
+SELECT 'PAYOUT_ROWS=' || (EXISTS (SELECT 1 FROM payout_requests))::text;
 
 -- invariant: share_percent_out_of_range
 -- Every share percent (config and per-row snapshot) lies in 0..100. Every API

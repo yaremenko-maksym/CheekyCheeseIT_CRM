@@ -54,7 +54,10 @@ def read_jobs(repo, run_id):
             msgs = []
             if j.get("conclusion") in UNHAPPY:
                 msgs = [a.get("message") or "" for a in gh_api(f"repos/{repo}/check-runs/{j['id']}/annotations?per_page=100")]
-            out.append((j.get("name") or "?", j.get("conclusion"), msgs))
+            name = j.get("name") or "?"
+            if not all(isinstance(x, str) for x in [name, *msgs]):
+                raise TypeError("a job name or annotation message is not a string")
+            out.append((name, j.get("conclusion"), msgs))
         return out
     except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:  # AttributeError: an item is not an object
         return str(e)

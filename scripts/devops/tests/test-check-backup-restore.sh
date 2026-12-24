@@ -819,8 +819,11 @@ DRILL_ARGS=(--job drill \
     --step-require "name: Fail the run unless the drill verdict is ok::$FINAL_STEP_RX" \
     --forbid '\|\|\s*true\b' \
     --forbid '^\s*set \+e' \
+    --forbid '\bset\s+\+o\s+errexit\b' \
     --forbid '^\s+shell:' \
     --forbid '\bexit 0\b' \
+    --forbid '^\s*\?(\s|$)' \
+    --top-forbid '^\s*\?(\s|$)' \
     --top-forbid "^[\"']?(defaults|env)[\"']?\\s*:" \
     --forbid 'GITHUB_ENV|GITHUB_PATH' \
     --forbid "^\\s+(-\\s+)?([\"'][\\w-]+[\"']\\s*|[\\w-]+\\s+):(\\s|\$)" \
@@ -972,6 +975,12 @@ assert_red "wiring: a flow-style sequence value is red" --contains "$FLOW_MSG" \
   -- add_drill "timeout-minutes: 70" 0 '    needs: [ prep ]'
 assert_red "wiring: a flow value on its own line is red" --contains "$FLOW_MSG" \
   -- add_drill "- name: Interpret the drill result" 0 $'        with:\n          { if: false }'
+assert_red "wiring: a YAML complex key on a step is red" --contains 'must not contain /^\s*\?(\s|$)/' \
+  -- add_drill "- name: Interpret the drill result" 0 $'        ? continue-on-error\n        : true'
+assert_red "wiring: a YAML complex key at the top level is red" \
+  --contains 'top level must not contain /^\s*\?(\s|$)/' -- top_drill before '? env\n:\n  VERDICT: ok'
+assert_red "wiring: set +o errexit in a drill step is red" --contains 'must not contain /\bset\s+\+o\s+errexit\b/' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +o errexit'
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"
