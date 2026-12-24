@@ -271,6 +271,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
+          openedByUserId: adminUser.id,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({
@@ -298,6 +299,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: adminUser.id,
+          openedByUserId: seniorUser.id,
         }),
         // task-i18n-stage2-task5: apiError() returns a plain HttpException
         // (status carried as a constructor argument, not a subclass) — not
@@ -331,6 +333,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: adminUser.id,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({
         status: 403,
@@ -357,6 +360,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'CONTRACT_NOT_READY', statusCode: 409 }),
@@ -382,6 +386,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
@@ -407,6 +412,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'LEGAL_NAME_REQUIRED', statusCode: 400 }),
@@ -442,6 +448,7 @@ describe('SignedContractsService', () => {
             ip: '127.0.0.1',
             userAgent: 'vt',
             impersonatorId: null,
+            openedByUserId: seniorUser.id,
           })
           .catch((e: unknown) => e)
 
@@ -471,6 +478,7 @@ describe('SignedContractsService', () => {
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'LEGAL_NAME_REQUIRED', statusCode: 400 }),
@@ -495,6 +503,7 @@ describe('SignedContractsService', () => {
         ip: '10.0.0.5',
         userAgent: 'curl/8.0',
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       // T4: contract number must match CHK-XXXXXX (6 uppercase hex chars)
@@ -527,6 +536,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       // The tx.insert().values() call must have received the interpolated custom body
@@ -567,6 +577,7 @@ describe('SignedContractsService', () => {
           ip: null,
           userAgent: null,
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({ status: 409, response: { code: 'CONTRACT_TEXT_CHANGED' } })
       expect(mockDb.lastInsertValues()).toBeUndefined()
@@ -588,26 +599,27 @@ describe('SignedContractsService', () => {
           ip: null,
           userAgent: null,
           impersonatorId: null,
+          openedByUserId: undefined,
           ...extra,
         })
 
-      it('409 CONTRACT_SIGN_ACCOUNT_CHANGED before any read or write', async () => {
-        const mockDb = makeDb()
-        await expect(sign(mockDb, { openedByUserId: 'senior-2' })).rejects.toMatchObject({
-          status: 409,
-          response: { code: 'CONTRACT_SIGN_ACCOUNT_CHANGED' },
-        })
-        expect(mockDb.db.transaction).not.toHaveBeenCalled()
-      })
-
-      it.each(['SENIOR-1', undefined])(
-        'opened by %s: goes on to the check of the text',
+      it.each(['senior-2', undefined])(
+        'opened by %s: 409 CONTRACT_SIGN_ACCOUNT_CHANGED before any read or write',
         async (openedByUserId) => {
-          await expect(sign(makeDb(), { openedByUserId })).rejects.toMatchObject({
-            response: { code: 'CONTRACT_TEXT_CHANGED' },
+          const mockDb = makeDb()
+          await expect(sign(mockDb, { openedByUserId })).rejects.toMatchObject({
+            status: 409,
+            response: { code: 'CONTRACT_SIGN_ACCOUNT_CHANGED' },
           })
+          expect(mockDb.db.transaction).not.toHaveBeenCalled()
         },
       )
+
+      it('the id of the signer in upper case goes on to the check of the text', async () => {
+        await expect(sign(makeDb(), { openedByUserId: 'SENIOR-1' })).rejects.toMatchObject({
+          response: { code: 'CONTRACT_TEXT_CHANGED' },
+        })
+      })
 
       it('impersonation is refused first', async () => {
         await expect(
@@ -645,6 +657,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       const stored = mockDb.lastInsertValues()
@@ -680,6 +693,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       // Must be called with (userId, tx) — second arg is the Drizzle tx handle.
@@ -734,6 +748,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       // MED#3: snapshot read must happen AFTER the transaction opens
@@ -761,6 +776,7 @@ describe('SignedContractsService', () => {
           ip: null,
           userAgent: null,
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'CONTRACT_NOT_READY', statusCode: 409 }),
@@ -794,6 +810,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       // generateContractPdf must have been called once (eager path).
@@ -837,6 +854,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
 
       const row = mockDb.lastInsertValues()
@@ -869,6 +887,7 @@ describe('SignedContractsService', () => {
         ip: null,
         userAgent: null,
         impersonatorId: null,
+        openedByUserId: seniorUser.id,
       })
       mockDb.db.query.signedContracts.findFirst.mockResolvedValue(inserted)
 
@@ -900,6 +919,7 @@ describe('SignedContractsService', () => {
           ip: null,
           userAgent: null,
           impersonatorId: null,
+          openedByUserId: seniorUser.id,
         }),
       ).resolves.toBeDefined()
     })

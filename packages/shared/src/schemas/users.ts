@@ -552,6 +552,8 @@ export const createDropSchema = z
      * validator on the field). Persisted when provided so it is not lost.
      */
     registrationAddress: z.string().max(500).nullable().optional(),
+    /** Interface language chosen in the create wizard; the DB default is `uk`. */
+    locale: createUserSchema.shape.locale,
     // Team section — identical shape to senior-team creation.
     hrIds: z.array(z.string().uuid()).min(1, 'zod.HR_REQUIRED_MIN').max(MAX_HR_IDS),
     accountantId: z.string().uuid().nullable().optional(),
@@ -589,6 +591,7 @@ export const managerCreateDropSchema = z
     dropSharePercent: createDropSchema.shape.dropSharePercent,
     legalFullName: createDropSchema.shape.legalFullName,
     registrationAddress: createDropSchema.shape.registrationAddress,
+    locale: createDropSchema.shape.locale,
     hrIds: createDropSchema.shape.hrIds,
   })
   .superRefine((data, ctx) => {

@@ -211,7 +211,8 @@ describe.skipIf(!hasDatabaseUrl())('documents / contracts / invoices — MANAGER
   })
 
   it('onboarding contract and ToS: answer about his own (already signed) state only', async () => {
-    for (const url of ['/api/onboarding/contract', '/api/onboarding/contract/pdf']) {
+    const ownPdf = `/api/onboarding/contract/pdf?userId=${app.manager.id}`
+    for (const url of ['/api/onboarding/contract', ownPdf]) {
       const res = await app.call(app.manager, 'GET', url)
       expect(res.status).toBe(409)
       expect(JSON.stringify(res.body)).not.toContain('senior contract')

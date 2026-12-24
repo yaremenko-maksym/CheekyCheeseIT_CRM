@@ -267,6 +267,13 @@ describe('createDropSchema — legalFullName/registrationAddress persistence', (
     expect(result.success).toBe(true)
   })
 
+  it('keeps the interface language, leaves it out when it is not sent, refuses an unknown one', () => {
+    const drop = { ...dropNoContract, legalFullName: 'Дропенко Дроп Дропович' }
+    expect(createDropSchema.parse({ ...drop, locale: 'en' }).locale).toBe('en')
+    expect(createDropSchema.parse(drop)).not.toHaveProperty('locale')
+    expect(createDropSchema.safeParse({ ...drop, locale: 'ru' }).success).toBe(false)
+  })
+
   it('accepts an optional registrationAddress alongside legalFullName', () => {
     const result = createDropSchema.safeParse({
       ...dropNoContract,

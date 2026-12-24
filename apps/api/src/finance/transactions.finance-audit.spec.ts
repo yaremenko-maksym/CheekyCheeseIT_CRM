@@ -24,6 +24,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { pendingObligations, salaryMonthInitializations, transactions } from '../database/schema'
 
 // Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
@@ -70,6 +71,7 @@ describe('adminUpdateTransaction — #6: settled company-funded edit guard', () 
         // so `updateSpy` still observes the write.
         transaction: (cb: (dbtx: unknown) => Promise<unknown>) =>
           cb({
+            select: liveReceiptSelect,
             update: () => ({ set: () => ({ where: updateSpy }) }),
             insert: () => ({ values: () => Promise.resolve() }),
           }),
@@ -666,6 +668,7 @@ describe('BIZ-18-fix — adminUpdateTransaction: change-based guard (not presenc
         // MED-F (round 4): see the note on the sibling stub above.
         transaction: (cb: (dbtx: unknown) => Promise<unknown>) =>
           cb({
+            select: liveReceiptSelect,
             update: () => ({ set: () => ({ where: updateSpy }) }),
             insert: () => ({ values: () => Promise.resolve() }),
           }),

@@ -1,10 +1,11 @@
 import { HttpStatus } from '@nestjs/common'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { apiError } from '../common/api-error'
 import { uniqueViolationConstraint } from '../database/pg-errors'
 import * as schema from '../database/schema'
 import { documents } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 
 type Db = NodePgDatabase<typeof schema>
 
@@ -39,6 +40,26 @@ export async function assertReceiptDocumentBindable(
   if (doc.ownerId !== expectedOwner) {
     throw apiError('FINANCE_RECEIPT_DOCUMENT_NOT_OWNED', HttpStatus.FORBIDDEN)
   }
+}
+
+/**
+ * A deleted document cannot be the receipt of a transaction (404, the write rolls back). Call it
+ * inside the write transaction, right AFTER the write that sets the link: the foreign key has
+ * locked the document row there already, so this lock adds no new lock order. `FOR SHARE` waits
+ * for a delete that is still open and then sees its result; a delete that comes later waits for
+ * this transaction and sees the link.
+ */
+export async function assertReceiptDocumentLive(
+  dbtx: Pick<DrizzleTx, 'select'>,
+  docId: string | null | undefined,
+): Promise<void> {
+  if (!docId) return
+  const [doc] = await dbtx
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(eq(documents.id, docId), isNull(documents.deletedAt)))
+    .for('share')
+  if (!doc) throw apiError('FINANCE_RECEIPT_DOCUMENT_NOT_FOUND', HttpStatus.NOT_FOUND)
 }
 
 /**
