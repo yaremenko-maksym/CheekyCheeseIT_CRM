@@ -710,6 +710,15 @@ describe('list (batch GET)', () => {
       }),
       code: 'ECONNRESET',
     },
+    ...[
+      ['the shortest code', 'E1'],
+      ['the longest code', 'E'.repeat(64)],
+      ['a code with an underscore', 'ERR_SOCKET_CLOSED'],
+    ].map(([name, code]) => ({
+      name,
+      error: Object.assign(new Error('secret'), { code }),
+      code,
+    })),
     { name: 'an error without a code', error: new Error('secret'), code: undefined },
     ...[
       ['that is a sentence', 'ROW secret ROW'],
