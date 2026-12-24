@@ -23,6 +23,8 @@ const { recorderApi, connections, query } = vi.hoisted(() => {
     signingSecretUpdatedAt: null as string | null,
     lastVerifiedAt: null as string | null,
     lastEventAt: null as string | null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
     webhookPath: `/webhook/${id}`,
   })
   const connections = [connection('c-1', 'Alpha'), connection('c-2', 'Beta')]
