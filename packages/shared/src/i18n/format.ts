@@ -177,6 +177,7 @@ export function formatMoney(
 /** How many decimals two different amounts need to read differently: two, or up to the six stored. */
 export function decimalsToTellApart(a: number, b: number): number {
   let decimals = 2
+  // Stryker disable next-line StringLiteral: both texts are of one locale, any locale will do.
   const text = (n: number) => formatNumber(n, 'en', { maximumFractionDigits: decimals })
   while (decimals < 6 && a !== b && text(a) === text(b)) decimals++
   return decimals

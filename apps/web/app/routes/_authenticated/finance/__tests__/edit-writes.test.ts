@@ -34,7 +34,13 @@ import {
   type EditContent,
 } from '../edit-writes'
 import { listenersOf } from './draft-fixtures'
-import { SERVER_LIMIT_MS, SessionUncheckedError, getRowWrite, resetRowWrites } from '../row-writes'
+import {
+  RowChangedError,
+  SERVER_LIMIT_MS,
+  SessionUncheckedError,
+  getRowWrite,
+  resetRowWrites,
+} from '../row-writes'
 
 const T0 = new Date('2026-11-11T12:00:00.000Z').getTime()
 const row = (over: Partial<TransactionDto> = {}) =>
@@ -497,5 +503,37 @@ describe('what the screen reads', () => {
     expect(result.current?.tx.id).toBe('a')
     act(() => openEdit(null))
     expect(result.current).toBeUndefined()
+  })
+})
+
+describe('a save the row was not right for', () => {
+  const moved = () => content({ run: () => Promise.reject(new RowChangedError()) })
+
+  it('the row is as it was: only the refusal is left, the form is not started again', async () => {
+    const sent = moved()
+    await sendEdit('u1', sent)
+    await settle()
+    expect(getEdit('a')).toMatchObject({
+      phase: 'failed',
+      isChecking: false,
+      isCheckFailed: false,
+      now: null,
+    })
+    expect(sent.refresh).not.toHaveBeenCalled()
+  })
+
+  it('the row was changed: its values are kept beside the typed ones and shown on the page', async () => {
+    const theirs = row({ notes: 'theirs', updatedAt: 't3' })
+    getTransaction.mockResolvedValue(theirs)
+    const sent = moved()
+    await sendEdit('u1', sent)
+    await settle()
+    expect(getEdit('a')).toMatchObject({
+      phase: 'check',
+      isChecking: false,
+      isCheckFailed: false,
+      now: theirs,
+    })
+    expect(sent.refresh).toHaveBeenCalledExactlyOnceWith(theirs)
   })
 })

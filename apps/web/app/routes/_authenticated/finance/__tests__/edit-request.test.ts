@@ -9,6 +9,7 @@ import {
   isDateReasonRequired,
   isEdited,
   isMoneyEdit,
+  isOvertaken,
   receiptPatch,
   seniorEditRequest,
   storedFields,
@@ -270,5 +271,22 @@ describe('what became of an edit without an answer', () => {
     expect(storedFields({ amount: 5, cascadeVersion: 'v', backdateReason: 'r' })).toEqual([
       ['amount', 5],
     ])
+  })
+})
+
+describe('isOvertaken', () => {
+  const saved = row({ notes: 'a', receiverLabel: 'b', txDate: '2026-11-09T00:00:00.000Z' })
+
+  it('one overtaken field of two is enough', () => {
+    const request = { notes: 'x', category: 'y' }
+    expect(isOvertaken(request, saved, { ...saved, notes: 'c' })).toBe(true)
+    expect(isOvertaken(request, saved, { ...saved, receiverLabel: 'c' })).toBe(true)
+    expect(isOvertaken(request, saved, { ...saved, currency: 'EUR' })).toBe(false)
+  })
+
+  it('a date is compared as a day', () => {
+    const request = { txDate: '2026-11-08' }
+    expect(isOvertaken(request, saved, { ...saved, txDate: '2026-11-10T00:00:00.000Z' })).toBe(true)
+    expect(isOvertaken(request, saved, { ...saved, notes: 'c' })).toBe(false)
   })
 })

@@ -136,8 +136,7 @@ export function undoRequest(
   for (const field of fields) {
     if (field === 'notes') undo.notes = before.notes
     else if (field === 'category' && before.receiverLabel) undo.category = before.receiverLabel
-    // Stryker disable next-line StringLiteral: the fallback only has to be no month.
-    else if (field === 'salaryMonth' && /^\d{4}-(0[1-9]|1[0-2])$/.test(before.salaryMonth ?? ''))
+    else if (field === 'salaryMonth' && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(before.salaryMonth)))
       undo.salaryMonth = before.salaryMonth!
     else if (field === 'txDate' && daysAgo(storedTxDate(before)) <= BACKDATE_LIMIT_DAYS)
       undo.txDate = storedTxDate(before)

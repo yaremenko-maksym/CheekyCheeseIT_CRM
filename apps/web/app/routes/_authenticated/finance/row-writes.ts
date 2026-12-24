@@ -53,7 +53,6 @@ export class SessionUncheckedError extends Error {}
 export class RowChangedError extends Error {
   constructor() {
     super(i18n._(msg`Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.`))
-    this.name = 'RowChangedError'
   }
 }
 
