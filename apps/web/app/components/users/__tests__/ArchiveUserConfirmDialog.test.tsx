@@ -20,10 +20,10 @@
  * `UserArchiveImpact` with the right props.
  */
 
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -83,9 +83,15 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
-function renderDialog(user: UserProfileDto | null, onClose = vi.fn()) {
+afterEach(() => onlineManager.setOnline(true))
+
+function renderDialog(
+  user: UserProfileDto | null,
+  onClose = vi.fn(),
+  mutations: { retry: number; retryDelay?: number } = { retry: 0 },
+) {
   const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false }, mutations },
   })
   const utils = render(
     <I18nTestProvider>
@@ -714,6 +720,56 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.delete).toHaveBeenCalledTimes(1)
+  })
+
+  it('two Enter presses before the next render send one DELETE', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN' },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const user = userEvent.setup()
+    const { onClose } = renderDialog(makeUser({ role: 'ADMIN' }))
+
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    await user.type(input, 'Oleksiy Kovalenko')
+    await vi.waitFor(() => expect(screen.getByTestId('archive-confirm-submit')).toBeEnabled())
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.delete).toHaveBeenCalledTimes(1)
+  })
+
+  // One retry, so that a mode which waits for the network between the tries fails here too.
+  it('offline: the error shows at once and nothing is sent after the reconnect', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN' },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    const user = userEvent.setup()
+    renderDialog(makeUser({ role: 'ADMIN' }), undefined, { retry: 1, retryDelay: 0 })
+
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    expect(screen.getByRole('dialog').innerHTML).toContain('text-sm break-words')
+    await user.type(input, 'Oleksiy Kovalenko')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    await vi.waitFor(() => expect(submit).toBeEnabled())
+    onlineManager.setOnline(false)
+    await user.click(submit)
+
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося архівувати користувача — спробуйте ще раз',
+      ),
+    )
+    expect(api.delete).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      onlineManager.setOnline(true)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(api.delete).toHaveBeenCalledTimes(2)
   })
 
   it('a refused archive keeps the focus on the button and can be sent again', async () => {
