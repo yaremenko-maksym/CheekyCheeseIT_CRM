@@ -44,6 +44,8 @@ const impersonated: SessionUser = {
   impersonatorId: 'admin-1',
 }
 
+const OPENED_BY = '11111111-1111-4111-8111-111111111111'
+
 describe('SignedContractsController.sign — impersonatorId propagation (SR-H-1)', () => {
   it('passes SessionUser.impersonatorId through to the service under impersonation', () => {
     const service = { sign: vi.fn().mockReturnValue('signed') }
@@ -66,20 +68,23 @@ describe('SignedContractsController.sign — impersonatorId propagation (SR-H-1)
     )
   })
 
-  it('a malformed body of the signer is refused before the service', async () => {
-    const service = { sign: vi.fn() }
+  it.each([[{ userId: 'someone' }], [{}], [undefined]])(
+    'body %j of the signer is refused before the service',
+    async (body) => {
+      const service = { sign: vi.fn() }
 
-    await expect(
-      makeController(service).sign({ userId: 'someone' }, junior, mkReq()),
-    ).rejects.toBeInstanceOf(ZodError)
-    expect(service.sign).not.toHaveBeenCalled()
-  })
+      await expect(makeController(service).sign(body, junior, mkReq())).rejects.toBeInstanceOf(
+        ZodError,
+      )
+      expect(service.sign).not.toHaveBeenCalled()
+    },
+  )
 
   it('passes null when the session is not impersonated', () => {
     const service = { sign: vi.fn().mockReturnValue('signed') }
     const controller = makeController(service)
 
-    controller.sign({ textHash: 'read' }, junior, mkReq())
+    controller.sign({ textHash: 'read', userId: OPENED_BY }, junior, mkReq())
 
     expect(service.sign).toHaveBeenCalledWith(
       expect.objectContaining({ impersonatorId: null, textHash: 'read' }),
@@ -114,7 +119,7 @@ describe('SignedContractsController — company values in responses', () => {
       findById: vi.fn().mockResolvedValue(row),
     })
 
-    expect(await controller.sign({}, junior, mkReq())).toEqual(shown)
+    expect(await controller.sign({ userId: OPENED_BY }, junior, mkReq())).toEqual(shown)
     expect(await controller.findMine(junior)).toEqual([shown])
     expect(await controller.findOne(row.id, junior)).toEqual(shown)
   })

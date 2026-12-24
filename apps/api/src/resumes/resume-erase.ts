@@ -28,7 +28,7 @@ const DELETE_RACE_ATTEMPTS = 3
  * on the senior's tailored rows, so a hung storage call must not hold them. A timeout rolls the
  * transaction back and leaves the row, like any other storage failure.
  */
-export const BASE_ERASE_TIMEOUT_MS = 5_000
+const BASE_ERASE_TIMEOUT_MS = 5_000
 
 /**
  * The row still holds the source key the caller read. NULL-safe: `= NULL` is never true, so a
@@ -88,7 +88,8 @@ export class ResumeErasure {
       const row = await this.findRow(targetUserId)
       if (!row) {
         if (attempt === 0) throw noResume()
-        break // a racing writer removed it first — the end state is the same
+        // Another erase removed the row after it erased the files the row named, so this one is done.
+        return
       }
       // CD-4: a run owning the row would upload a staged PDF no row points at any more.
       if (isVerificationBusy(row)) throw apiError('RESUME_VERIFICATION_BUSY', HttpStatus.CONFLICT)
@@ -111,10 +112,6 @@ export class ResumeErasure {
       const stagedKey = row.stagedPdfS3Key
 
       // Senior roles PR 4: deleting drops the resume skills; the dirty row commits with it.
-      // Hoisted so the directive below is a leading comment of a statement: on a chained
-      // `.returning(...)` line Stryker does not attach it (see meeting-recorder-retention.cron.ts).
-      // Stryker disable next-line ObjectLiteral: only gone.length is consumed; the RETURNING columns cannot change which row the guarded delete matched, and the query shape is observable only against real Postgres (resume-dirty.integration.spec.ts)
-      const returningProjection = { id: seniorResumes.id }
       const { removed, tailoredKeys } = await this.db.db.transaction(async (tx) => {
         // The base FK cascades into the tailored rows, and publish locks a tailored row before
         // the base: take the tailored rows first, in the same order, so the two cannot deadlock.
@@ -150,13 +147,11 @@ export class ResumeErasure {
               // The render key moves independently of the source key (a layout
               // change rewrites one and not the other), so the guard has to cover
               // it too — otherwise a render landing mid-delete orphans its PDF.
-              // Stryker disable next-line StringLiteral: a raw SQL fragment is only observable against Postgres — resume-dirty.integration.spec.ts covers the guarded delete
               sql`${seniorResumes.pdfS3Key} IS NOT DISTINCT FROM ${pdfKey}`,
-              // Stryker disable next-line StringLiteral: a raw SQL fragment is only observable against Postgres — resume-dirty.integration.spec.ts covers the guarded delete
               sql`${seniorResumes.stagedPdfS3Key} IS NOT DISTINCT FROM ${stagedKey}`,
             ),
           )
-          .returning(returningProjection)
+          .returning({ id: seniorResumes.id })
         // The row is gone, so the matcher reads no skills for it at all.
         if (gone.length > 0) await markSeniorResumeDirty(tx, row.userId, { before: row, after: {} })
         const tailoredKeys = locked.flatMap((t) =>

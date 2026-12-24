@@ -2,10 +2,16 @@ import type { APIResponse, Page } from '@playwright/test'
 import { REAL_API_BASE, SEED_ADMIN_EMAIL, uniqueExplorerTxUrl, withThrottleRetry } from './common'
 import { loginViaApi } from './auth'
 
-/** The hash of the text in the signer's preview: `POST /contracts/sign` refuses to sign without it. */
-async function readContractHash(page: Page): Promise<string | undefined> {
+/**
+ * What `POST /contracts/sign` wants from the signer's preview: the hash of its text, and the account
+ * it was opened for.
+ */
+async function readContractToSign(page: Page) {
+  const me = await page.request.get(`${REAL_API_BASE}/api/auth/me`)
+  if (!me.ok()) throw new Error(`GET /auth/me failed: HTTP ${me.status()} — ${await me.text()}`)
+  const { id: userId } = (await me.json()) as { id: string }
   const res = await withThrottleRetry(
-    () => page.request.get(`${REAL_API_BASE}/api/onboarding/contract/pdf`),
+    () => page.request.get(`${REAL_API_BASE}/api/onboarding/contract/pdf`, { params: { userId } }),
     'GET /onboarding/contract/pdf',
   )
   if (res.status() !== 200) {
@@ -13,7 +19,7 @@ async function readContractHash(page: Page): Promise<string | undefined> {
       `GET /onboarding/contract/pdf failed: HTTP ${res.status()} — ${await res.text()}`,
     )
   }
-  return res.headers()['x-contract-text-hash']
+  return { userId, textHash: res.headers()['x-contract-text-hash'] }
 }
 
 /** Accepts the ToS for the signed-in user: `POST /tos/accept` wants the id of the account it is for. */
@@ -34,7 +40,7 @@ export async function acceptTosViaAPI(page: Page): Promise<APIResponse> {
  * Steps:
  *   1. ADMIN PATCH /api/users/:id {legalFullName} — required for contract signature
  *   2. ADMIN POST /api/users/:id/contract/ready — WITHOUT Content-Type:json (Fastify quirk)
- *   3. DROP POST /api/contracts/sign {typedName, textHash} — bypass-listed in OnboardingGuard
+ *   3. DROP POST /api/contracts/sign {typedName, userId, textHash} — bypass-listed in OnboardingGuard
  *   4. DROP POST /api/tos/accept — bypass-listed in OnboardingGuard
  *
  * Restores ADMIN session on exit.
@@ -87,11 +93,11 @@ export async function onboardDropViaAPI(
   // Step 3 & 4: Switch to DROP session, sign contract and accept ToS
   await loginViaApi(page, opts.dropEmail)
 
-  const textHash = await readContractHash(page)
+  const toSign = await readContractToSign(page)
   const signRes = await withThrottleRetry(
     () =>
       page.request.post(`${REAL_API_BASE}/api/contracts/sign`, {
-        data: { typedName: 'Test Drop Onboarded Testovych', textHash },
+        data: { typedName: 'Test Drop Onboarded Testovych', ...toSign },
       }),
     'POST /contracts/sign',
   )
@@ -142,11 +148,11 @@ export async function onboardDropViaAPI(
 export async function signContractAndAcceptTosViaAPI(page: Page, email: string): Promise<void> {
   await loginViaApi(page, email)
 
-  const textHash = await readContractHash(page)
+  const toSign = await readContractToSign(page)
   const signRes = await withThrottleRetry(
     () =>
       page.request.post(`${REAL_API_BASE}/api/contracts/sign`, {
-        data: { typedName: 'E2E Contract Sign', textHash },
+        data: { typedName: 'E2E Contract Sign', ...toSign },
       }),
     `signContractAndAcceptTosViaAPI(${email}): sign`,
   )

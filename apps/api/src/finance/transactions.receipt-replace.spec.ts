@@ -20,6 +20,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import type { DocumentsService } from '../documents/documents.service'
 
 // ---------------------------------------------------------------------------
@@ -158,6 +159,7 @@ function makeHarness(opts: HarnessOpts = {}) {
             },
           }),
           delete: dbtxDelete,
+          select: liveReceiptSelect,
         }
         await cb(dbtx)
       }),
@@ -391,6 +393,7 @@ function makeIdorHarnessV2(opts: {
             }),
           }),
           delete: dbtxDelete,
+          select: liveReceiptSelect,
         }
         await cb(dbtx)
       }),
