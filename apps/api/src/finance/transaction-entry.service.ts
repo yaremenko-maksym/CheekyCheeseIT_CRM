@@ -15,7 +15,11 @@ import {
 import type { DrizzleTx } from '../database/types'
 import { resolveExpenseAttribution } from './expense-attribution.util'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
-import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  receiptAlreadyBound,
+} from './receipt.util'
 import {
   assertSalaryCreationIntent,
   assertSalaryReplayTargetLive,
@@ -191,6 +195,7 @@ export class TransactionEntryService {
           ...attribution,
         }
         const [tx] = await dbtx.insert(transactions).values(expenseRow).returning()
+        await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return { txId: tx!.id, row: expenseRow }
       })
     } catch (err) {
@@ -565,26 +570,30 @@ export class TransactionEntryService {
 
     let tx: typeof transactions.$inferSelect | undefined
     try {
-      ;[tx] = await this.db.db
-        .insert(transactions)
-        .values(
-          withPeriodMonth({
-            type: 'ADMIN_TRANSFER',
-            idempotencyKey: data.idempotencyKey,
-            // PR 7b, AC 8: a MANAGER handover moves nothing until the receiving ADMIN confirms it.
-            status: currentUser.role === 'MANAGER' ? 'PENDING' : 'PAID',
-            amount: String(data.amount),
-            currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-            senderId: effectiveSenderId,
-            receiverId: data.receiverId,
-            receiptDocumentId: data.receiptDocumentId ?? null,
-            receiptExternalUrl: data.receiptExternalUrl ?? null,
-            notes: data.notes ?? null,
-            txDate,
-            createdBy: currentUser.id,
-          }),
-        )
-        .returning()
+      ;[tx] = await this.db.db.transaction(async (dbtx) => {
+        const rows = await dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_TRANSFER',
+              idempotencyKey: data.idempotencyKey,
+              // PR 7b, AC 8: a MANAGER handover moves nothing until the receiving ADMIN confirms it.
+              status: currentUser.role === 'MANAGER' ? 'PENDING' : 'PAID',
+              amount: String(data.amount),
+              currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+              senderId: effectiveSenderId,
+              receiverId: data.receiverId,
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              notes: data.notes ?? null,
+              txDate,
+              createdBy: currentUser.id,
+            }),
+          )
+          .returning()
+        await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
+        return rows
+      })
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
@@ -689,6 +698,7 @@ export class TransactionEntryService {
             }),
           )
           .returning()
+        await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return row!
       })
     } catch (err) {

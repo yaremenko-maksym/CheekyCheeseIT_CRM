@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { salaryMonthInitializations } from '../database/schema'
 import { TransactionEntryService } from './transaction-entry.service'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
 const txDateMock = vi.hoisted(() => vi.fn())
@@ -74,7 +75,6 @@ const SALARY_ATTRIBUTION = {
 
 interface Harness {
   svc: TransactionEntryService
-  inserted: Array<Record<string, unknown>>
   txInserted: Array<Record<string, unknown>>
   markerClaims: Array<Record<string, unknown>>
   readonly markerConflictArgs: Record<string, unknown> | undefined
@@ -96,7 +96,6 @@ function make(
     markerClaimed?: boolean
   } = {},
 ): Harness {
-  const inserted: Array<Record<string, unknown>> = []
   const txInserted: Array<Record<string, unknown>> = []
   const markerClaims: Array<Record<string, unknown>> = []
   let markerConflictArgs: Record<string, unknown> | undefined
@@ -105,6 +104,7 @@ function make(
   const lookupQueue = [...(opts.txLookups ?? [])]
   const dbtx = {
     query: { transactions: { findFirst: vi.fn() } },
+    select: liveReceiptSelect,
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
         // SR-795-M-1: the manual salary write claims the receiver/month cron
@@ -140,16 +140,6 @@ function make(
   const txFindFirst = vi.fn(async () => lookupQueue.shift())
   const dbInner = {
     transaction,
-    insert: () => ({
-      values: (row: Record<string, unknown>) => ({
-        returning: async () => {
-          if (opts.insertError) throw opts.insertError
-          const withId = { id: 'new-tx-id', ...row }
-          inserted.push(withId)
-          return [withId]
-        },
-      }),
-    }),
     query: {
       users: { findFirst: usersFindFirst },
       transactions: { findFirst: txFindFirst },
@@ -160,7 +150,6 @@ function make(
   const svc = new TransactionEntryService(db as never, lifecycle as never)
   return {
     svc,
-    inserted,
     txInserted,
     markerClaims,
     get markerConflictArgs() {
@@ -201,7 +190,7 @@ describe('TransactionEntryService.createExpense', () => {
     for (const user of [JUNIOR, SENIOR, UNBRANCHED]) {
       const h = make()
       await expect(h.svc.createExpense(base, user)).rejects.toBeInstanceOf(ForbiddenException)
-      expect(h.inserted).toHaveLength(0)
+      expect(h.txInserted).toHaveLength(0)
       expect(h.transaction).not.toHaveBeenCalled()
       expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     }
@@ -215,7 +204,7 @@ describe('TransactionEntryService.createExpense', () => {
         ADMIN,
       ),
     ).rejects.toMatchObject({ response: { code: 'RECEIPT_REQUIRED' } })
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('books a legacy expense: caller is sender, supplied currency, PAID, no funding source', async () => {
@@ -248,7 +237,6 @@ describe('TransactionEntryService.createExpense', () => {
       expenseCategory: 'OTHER',
       ...GENERAL_ATTRIBUTION,
     }
-    expect(h.inserted).toEqual([])
     expect(h.txInserted).toEqual([{ id: 'new-tx-id', ...expected }])
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith('new-tx-id', expected, ADMIN)
   })
@@ -385,7 +373,7 @@ describe('TransactionEntryService.createSalary', () => {
       BadRequestException,
     )
     expect(h.txFindFirst).not.toHaveBeenCalled()
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('replays a prior SALARY with the same key: returns its id, writes nothing', async () => {
@@ -395,7 +383,7 @@ describe('TransactionEntryService.createSalary', () => {
     const [args] = h.txFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
     expect(paramsOf(args.where)).toEqual(['SALARY', KEY])
     expect(h.usersFindFirst).not.toHaveBeenCalled()
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
   })
 
@@ -415,7 +403,7 @@ describe('TransactionEntryService.createSalary', () => {
       response: { code: 'FINANCE_ADMIN_NO_SALARY' },
       status: 400,
     })
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('refuses a role outside the salary allow-list', async () => {
@@ -434,7 +422,7 @@ describe('TransactionEntryService.createSalary', () => {
       response: { code: 'FINANCE_SALARY_ROLE_NOT_ELIGIBLE' },
       status: 400,
     })
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('refuses an archived receiver', async () => {
@@ -443,7 +431,7 @@ describe('TransactionEntryService.createSalary', () => {
       response: { code: 'FINANCE_SALARY_RECEIVER_ARCHIVED' },
       status: 400,
     })
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it.each(['JUNIOR', 'HR', 'SENIOR', 'DROP'])('accepts a %s receiver', async (role) => {
@@ -556,9 +544,9 @@ describe('TransactionEntryService.createSalary', () => {
       expect(h.txInserted).toHaveLength(1)
       // CR-M-3: "one transaction was opened and both writes happened" does not
       // say they happened in the SAME one — moving the row insert back onto the
-      // pool would satisfy every assertion above. The harness logs pool-level
-      // inserts separately, so an empty pool log is what actually pins it.
-      expect(h.inserted).toHaveLength(0)
+      // pool would satisfy a looser double. This one has no pool-level `insert`,
+      // so such a write throws here.
+      expect(h.db.db).not.toHaveProperty('insert')
     })
 
     it('attributes the marker to the impersonator, not the impersonated admin', async () => {
@@ -651,7 +639,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
     expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
     const [args] = h.usersFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
     expect(paramsOf(args.where)).toEqual(['partner-1'])
-    expect(h.inserted[0]).toMatchObject({ senderId: ADMIN.id })
+    expect(h.txInserted[0]).toMatchObject({ senderId: ADMIN.id })
   })
 
   it('404s on a missing receiver', async () => {
@@ -675,7 +663,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
     await expect(
       h.svc.createAdminTransfer({ ...base, receiverId: ADMIN.id }, ADMIN),
     ).rejects.toBeInstanceOf(BadRequestException)
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('refuses an archived receiver', async () => {
@@ -684,7 +672,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
       response: { code: 'FINANCE_TRANSFER_RECEIVER_ARCHIVED' },
       status: 400,
     })
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('requires a receipt', async () => {
@@ -695,7 +683,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
         ADMIN,
       ),
     ).rejects.toMatchObject({ response: { code: 'RECEIPT_REQUIRED' } })
-    expect(h.inserted).toHaveLength(0)
+    expect(h.txInserted).toHaveLength(0)
   })
 
   it('defaults to USDT, so a file receipt is refused', async () => {
@@ -726,7 +714,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
       ADMIN,
     )
     expect(assertBindableMock).toHaveBeenCalledWith(h.db.db, 'doc-1', ADMIN)
-    expect(h.inserted[0]).toMatchObject({ currency: 'EUR', receiptDocumentId: 'doc-1' })
+    expect(h.txInserted[0]).toMatchObject({ currency: 'EUR', receiptDocumentId: 'doc-1' })
   })
 
   it('does not run the document-binding check for a link receipt', async () => {
@@ -760,13 +748,13 @@ describe('TransactionEntryService.createAdminTransfer', () => {
       periodMonth: '2026-10',
       createdBy: ADMIN.id,
     }
-    expect(h.inserted).toEqual([expected])
+    expect(h.txInserted).toEqual([expected])
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith('new-tx-id', expected, ADMIN)
   })
 
   it('defaults absent notes to null', async () => {
     const h = make({ users: [partner] })
     await h.svc.createAdminTransfer(base, ADMIN)
-    expect(h.inserted[0]).toMatchObject({ notes: null })
+    expect(h.txInserted[0]).toMatchObject({ notes: null })
   })
 })

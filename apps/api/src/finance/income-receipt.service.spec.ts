@@ -97,6 +97,8 @@ interface HarnessOpts {
     claimHash: string | null
     staleClaim: boolean
   }
+  /** The new receipt document was deleted before the write transaction. */
+  receiptDeleted?: boolean
 }
 
 function makeHarness(opts: HarnessOpts = {}): Harness {
@@ -125,6 +127,16 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   })
 
   const dbtx = {
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: async () => {
+            events.push('tx:receipt-lock')
+            return opts.receiptDeleted ? [] : [{ id: 'doc' }]
+          },
+        }),
+      }),
+    }),
     update: (table: unknown) => {
       updateTables.push(table)
       return {
@@ -653,6 +665,7 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
         'read:doc:doc-old',
         'tx:begin',
         'tx:update',
+        'tx:receipt-lock',
         'tx:delete',
         'tx:commit',
         's3:delete',
@@ -709,6 +722,30 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       })
       await call(h, { receiptExternalUrl: 'https://x.example/r' })
       expect(h.deleteS3Keys).toHaveBeenCalledWith('s3/doc-old', null)
+    })
+
+    it('a new document that was deleted before the write: 404, the old document stays', async () => {
+      const h = makeHarness({
+        tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),
+        docs: {
+          'doc-new': receiptDoc('doc-new', owner.id),
+          'doc-old': receiptDoc('doc-old', owner.id),
+        },
+        receiptDeleted: true,
+      })
+      const err = await rejection(call(h, { receiptDocumentId: 'doc-new' }))
+      expect(apiCode(err)).toEqual({ code: 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND', status: 404 })
+      expect(h.events).not.toContain('tx:delete')
+      expect(h.deleteS3Keys).not.toHaveBeenCalled()
+    })
+
+    it('a document that stays the same is not checked again', async () => {
+      const h = makeHarness({
+        tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),
+        receiptDeleted: true,
+      })
+      await call(h, { amount: 3 })
+      expect(h.events).not.toContain('tx:receipt-lock')
     })
 
     it('old document row already gone: DB delete still runs, S3 cleanup skipped', async () => {
@@ -1101,6 +1138,7 @@ describe('attachOrReplaceReceipt', () => {
         'read:doc:doc-old',
         'tx:begin',
         'tx:update',
+        'tx:receipt-lock',
         'tx:delete',
         'tx:audit-insert',
         'tx:commit',
