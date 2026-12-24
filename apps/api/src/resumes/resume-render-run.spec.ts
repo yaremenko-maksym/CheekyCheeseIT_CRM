@@ -222,17 +222,35 @@ describe('pdfUpToDate of the response', () => {
     ['the fingerprint of the current input', FINGERPRINT, true],
     ['another fingerprint', 'fingerprint-of-yesterday', false],
   ])('a PDF with %s: %s -> %s', async (_, pdfFingerprint, expected) => {
-    const { service } = build((statement) => {
+    // Nothing of the input is a default: another row, or a part left out, gives another call.
+    const input = {
+      content: { ...EMPTY_RESUME_CONTENT, summary: 'Live.' },
+      layout: { ...DEFAULT_RESUME_LAYOUT, density: 'compact' },
+      templateName: 'modern',
+      templateSource: '= custom',
+    }
+    const { service, typst } = build((statement) => {
       if (statement.includes('from "senior_resumes"')) {
-        return [rowOf(schema.seniorResumes, { ...ROW, pdfS3Key: KEY, pdfFingerprint })]
+        return [rowOf(schema.seniorResumes, { ...ROW, ...input, pdfS3Key: KEY, pdfFingerprint })]
       }
       return statement.includes('"role"') // the access check reads the whole user
         ? [rowOf(schema.users, { id: 'user-1', role: 'SENIOR' })]
-        : [['Jane Doe', 'jane@example.com', null, null]]
+        : [['Jane Doe', 'jane@example.com', '+380 44', 'jane']]
     })
     const viewer = { id: 'user-1', email: 'jane@example.com', role: 'SENIOR' } as SessionUser
 
     const { resume } = await service.getForUser(viewer, 'user-1')
     expect(resume?.pdfUpToDate).toBe(expected)
+    expect(typst.fingerprint.mock.calls).toEqual([
+      [
+        {
+          displayName: 'Jane Doe',
+          email: 'jane@example.com',
+          phone: '+380 44',
+          telegram: '@jane',
+          ...input,
+        },
+      ],
+    ])
   })
 })
