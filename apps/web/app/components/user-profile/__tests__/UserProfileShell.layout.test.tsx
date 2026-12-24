@@ -121,6 +121,8 @@ describe('at desktop', () => {
     expect(screen.getByTestId('overview')).toHaveAttribute('data-mode', 'view')
     expect(screen.getByTestId('profile-identity')).not.toHaveClass('hidden')
     expect(screen.getByRole('button', { name: 'Огляд' })).toHaveAttribute('aria-current', 'page')
+    for (const one of within(list).getAllByRole('button'))
+      expect(one).toHaveClass('pointer-coarse:min-h-11', 'focus-visible:ring-2')
     expect(screen.getByTestId('overview')).not.toContainElement(list)
 
     fireEvent.click(screen.getByRole('button', { name: 'Фінанси' }))

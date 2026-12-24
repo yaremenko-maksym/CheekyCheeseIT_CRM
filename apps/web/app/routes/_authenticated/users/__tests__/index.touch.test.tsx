@@ -74,11 +74,12 @@ vi.mock('@tanstack/react-router', async (orig) => {
   }
 })
 
+const unarchive = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }))
 vi.mock('@/lib/axios', () => ({ api: { get: apiGet, delete: apiDelete } }))
 
 vi.mock('@/hooks/use-user-profile', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-user-profile')>()),
-  useGuardedUnarchive: () => ({ mutate: vi.fn(), isPending: false }),
+  useGuardedUnarchive: () => unarchive,
 }))
 
 vi.mock('@/components/users/ArchiveUserConfirmDialog', async (orig) => {
@@ -1094,7 +1095,13 @@ describe('/users on a wide tablet', () => {
   it('edits and archives from the pane', async () => {
     renderRoute(960)
     await pick('h-1')
-    await userEvent.click(within(pane()).getByRole('button', { name: 'Редагувати' }))
+    // Beside the pane the create button is an icon, and the filters wrap instead of scrolling.
+    expect(screen.getByRole('button', { name: 'Додати користувача' })).toHaveClass('h-11', 'w-11')
+    expect(screen.getByTestId('users-filter-row')).toHaveClass('flex-wrap')
+    expect(within(pane()).getByTestId('user-pane-avatar')).not.toHaveClass('opacity-60')
+    const edit = within(pane()).getByRole('button', { name: 'Редагувати' })
+    expect(edit).toHaveClass('h-11')
+    await userEvent.click(edit)
     expect(screen.getByRole('dialog', { name: 'edit-stub' })).toHaveTextContent('Ганна Кадри')
     await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
     await userEvent.click(within(pane()).getByRole('button', { name: 'Дії: Ганна Кадри' }))
@@ -1122,7 +1129,17 @@ describe('/users on a wide tablet', () => {
         'Відновити з архіву',
       )
       expect(within(pane()).getByText(/^Архівовано /)).toBeInTheDocument()
+      expect(within(pane()).getByTestId('user-pane-avatar')).toHaveClass('opacity-60')
+      expect(within(pane()).getByTestId('user-pane-restore-icon')).not.toHaveClass('invisible')
+      // Waiting, the icon keeps its place and the button takes no second press.
+      unarchive.isPending = true
+      await pick('ad-1')
+      await pick('a-1')
+      expect(within(pane()).getByTestId('user-pane-restore-icon')).toHaveClass('invisible')
+      await userEvent.click(within(pane()).getByTestId('user-pane-restore'))
+      expect(unarchive.mutate).not.toHaveBeenCalled()
     } finally {
+      unarchive.isPending = false
       rows.length = 2
     }
   })

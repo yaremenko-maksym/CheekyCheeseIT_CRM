@@ -586,6 +586,7 @@ export function UsersTouchList({
         <div
           data-testid="users-filter-row"
           className={cn(
+            // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
             'flex items-center gap-2 px-4',
             // In the pane it wraps, so the last pill and the chosen role stay in sight.
             onPick ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]',

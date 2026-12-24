@@ -6,11 +6,10 @@ import { cn } from '@/lib/utils'
 import { PROFILE_SECTIONS, sectionLabel, type ProfileSection } from './profile-sections'
 
 const FOCUS =
-  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 const SIDE_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  'flex min-h-10 pointer-coarse:min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[15px] transition-colors hover:bg-accent/50'
+  'flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-[15px] transition-colors hover:bg-accent/50'
 const LIST_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'flex min-h-[52px] w-full cursor-pointer items-center gap-3 px-4 text-left text-base transition-colors hover:bg-accent/50 active:bg-accent'
@@ -39,7 +38,7 @@ export function ProfileSectionNav({
   const { t, i18n } = useLingui()
   const rows = aside ? sections : sections.filter((one) => one !== 'overview')
   if (rows.length === 0 && !boardOf) return null
-  const row = cn(aside ? SIDE_ROW : LIST_ROW, FOCUS)
+  const row = cn(aside ? cn(SIDE_ROW, 'pointer-coarse:min-h-11') : LIST_ROW, FOCUS)
   const chevron = aside ? null : (
     <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
   )

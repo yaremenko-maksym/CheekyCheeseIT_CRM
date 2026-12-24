@@ -56,6 +56,10 @@ describe('contacts', () => {
         })}
       />,
     )
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveClass('pointer-coarse:inline-flex', 'pointer-coarse:min-h-11')
+      expect(link).toHaveClass('focus-visible:ring-2')
+    }
     const link = (name: string) => screen.getByRole('link', { name })
     expect(link('oleh.tkach@example.com')).toHaveAttribute('href', 'mailto:oleh.tkach@example.com')
     expect(link('oleh@example.org')).toHaveAttribute('href', 'mailto:oleh@example.org')

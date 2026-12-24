@@ -304,6 +304,7 @@ describe('desktop table: columns and row anatomy', () => {
     const chip = row().getByTestId('user-chip')
     expect(chip).toHaveTextContent(/^WWWWWWWWMMMM$/)
     expect(chip).toHaveClass('h-auto', 'max-w-full', '[overflow-wrap:anywhere]')
+    expect(row().getByTestId('user-chips')).toHaveClass('min-h-6', 'flex-wrap')
     expect(chip).not.toHaveClass('invisible')
     expect(chip).not.toHaveClass('whitespace-nowrap')
     expect(row().getByRole('button', { name: 'Ще 2: Go, Rust' })).toHaveTextContent(/^\+2$/)
@@ -320,6 +321,8 @@ describe('desktop table: columns and row anatomy', () => {
     measureChips({ Go: 30 })
     setup({ all: [makeUser({ techStack: ['Go'] })] })
     expect(row().getByTestId('user-chip')).toHaveClass('whitespace-nowrap')
+    expect(row().getByTestId('user-chips')).toHaveClass('h-6')
+    expect(row().getByTestId('user-chips')).not.toHaveClass('flex-wrap')
   })
 
   it('shows as many whole chips as the cell holds, not two at most', () => {

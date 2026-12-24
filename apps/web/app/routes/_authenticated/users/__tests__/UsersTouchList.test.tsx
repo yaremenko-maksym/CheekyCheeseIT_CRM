@@ -1172,8 +1172,9 @@ describe('UsersTouchList: review fixes', () => {
   })
 
   it.each([
-    [['Kubernetes operators', 'Go'], [], 'Ще 2: Kubernetes operators, Go'],
-    [['Kubernetes operators'], [], 'Ще 1: Kubernetes operators'],
+    [['Kubernetes operators', 'Go'], ['Kubernetes operators'], 'Ще 1: Go'],
+    [['Kubernetes operators'], ['Kubernetes operators'], null],
+    [[], [], null],
     [['Sixteen chars ok'], ['Sixteen chars ok'], null],
     [['Go', 'Kubernetes operators'], ['Go'], 'Ще 1: Kubernetes operators'],
     [['TypeScript', 'Erlang'], ['TypeScript', 'Erlang'], null],
@@ -1184,7 +1185,7 @@ describe('UsersTouchList: review fixes', () => {
     const row = within(screen.getByTestId('user-row-u-1'))
     const chips = row.queryAllByTestId('user-chip')
     expect(chips.map((chip) => chip.textContent)).toEqual([...shown])
-    // A chip is never cut: what does not fit whole is behind «+N».
+    // A chip is never cut: a first name that does not fit wraps, the others go behind «+N».
     for (const chip of chips) expect(chip).not.toHaveClass('truncate')
     expect(row.queryByRole('button', { name: /^Ще / })?.getAttribute('aria-label') ?? null).toBe(
       more,
@@ -1221,14 +1222,20 @@ describe('UsersTouchList: review fixes', () => {
       ],
     })
     const senior = within(screen.getByTestId('user-row-sen'))
-    // A role label is longer than the track, so both are behind «+2» and none is cut.
-    expect(senior.queryAllByTestId('user-chip')).toEqual([])
-    expect(
-      senior.getByRole('button', { name: `Ще 2: ${label(first!)}, ${label(second!)}` }),
-    ).toHaveTextContent('+2')
+    // OD-7: a role label over the budget wraps, and «+1» follows it: never a number without a name.
+    const chip = senior.getByTestId('user-chip')
+    expect(chip).toHaveTextContent(label(first!))
+    expect(chip).toHaveClass('h-auto', 'max-w-full', '[overflow-wrap:anywhere]')
+    expect(chip).not.toHaveClass('whitespace-nowrap')
+    const more = senior.getByRole('button', { name: `Ще 1: ${label(second!)}` })
+    expect(more).toHaveTextContent('+1')
+    expect(more).toHaveClass('justify-start')
+    expect(senior.getByTestId('user-chips')).toHaveClass('min-h-5', 'flex-wrap')
     expect(senior.queryByText('Cobol')).not.toBeInTheDocument()
     const junior = within(screen.getByTestId('user-row-jun'))
-    expect(junior.getByText('Fortran')).toBeInTheDocument()
+    expect(junior.getByText('Fortran')).toHaveClass('whitespace-nowrap')
+    expect(junior.getByTestId('user-chips')).toHaveClass('h-5')
+    expect(junior.getByTestId('user-chips')).not.toHaveClass('flex-wrap')
     expect(junior.queryByText(label(first!))).not.toBeInTheDocument()
   })
 
@@ -1527,6 +1534,17 @@ describe('UsersTouchList: review fixes', () => {
     )
   })
 
+  it('a held row selects no text and opens no menu of the system; its ring is inside', () => {
+    setup()
+    expect(link()).toHaveClass('select-none', '[-webkit-touch-callout:none]')
+    expect(link()).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-inset')
+  })
+
+  it('an archived person has a dimmed picture', () => {
+    setup({ all: [makeUser({ archivedAt: ARCHIVED_AT })] })
+    expect(screen.getByTestId('user-avatar')).toHaveClass('group-data-[archived=true]:opacity-60')
+  })
+
   it('the reason why oneself cannot be archived is not dimmed', async () => {
     const all = [makeUser({ id: ME, role: 'ADMIN' })]
     cleanup()
@@ -1647,6 +1665,25 @@ describe('UsersTouchList: swipe on a phone row', () => {
     fireEvent.pointerUp(content(), at(to, y))
   }
   const isOpen = () => /data-swipe="open"/.test(screen.getByTestId('user-row-u-1').innerHTML)
+
+  it('up and down stay with the browser, and the row slides only when let go', () => {
+    setup()
+    expect(content()).toHaveClass('touch-pan-y', 'transition-transform')
+    expect(content()).toHaveClass('motion-reduce:transition-none')
+    fireEvent.pointerDown(content(), at(200))
+    fireEvent.pointerMove(content(), at(150))
+    expect(content()).not.toHaveClass('transition-transform')
+  })
+
+  it('each action is as wide as its share of the opening and answers a press', () => {
+    setup()
+    expect(within(layer()).getByText('Змінити')).toHaveClass('w-[88px]', 'active:brightness-125')
+    expect(within(layer()).getByText('Архівувати')).toHaveClass(
+      'w-[88px]',
+      'text-white',
+      'active:brightness-110',
+    )
+  })
 
   it('to the left past a third opens «Змінити» and «Архівувати»', () => {
     const handlers = setup()

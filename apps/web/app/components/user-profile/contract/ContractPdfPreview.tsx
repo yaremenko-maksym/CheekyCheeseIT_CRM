@@ -182,7 +182,7 @@ export function ContractPdfPreview({ userId, isDirty, className }: ContractPdfPr
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-b-lg bg-muted/30 z-10">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              <Trans>Завантаження PDF…</Trans>
+              <Trans>Завантаження PDF</Trans>
             </p>
           </div>
         )}

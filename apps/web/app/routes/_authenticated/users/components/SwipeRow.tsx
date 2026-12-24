@@ -122,6 +122,7 @@ export function SwipeRow({
           data-testid="user-swipe-actions"
           // Out of the way at rest: only the row itself takes a touch.
           className={cn(
+            // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
             'absolute inset-y-0 right-0 flex transition-[visibility] duration-200',
             shift === 0 && 'invisible',
           )}
@@ -137,7 +138,10 @@ export function SwipeRow({
                   run()
                 }}
                 className={cn(
-                  'flex w-[88px] flex-col items-center justify-center gap-1 px-1 text-[13px] font-medium',
+                  // As wide as ACTION_PX, by which the row opens.
+                  'w-[88px]',
+                  // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+                  'flex flex-col items-center justify-center gap-1 px-1 text-[13px] font-medium',
                   FILL[tone],
                 )}
               >

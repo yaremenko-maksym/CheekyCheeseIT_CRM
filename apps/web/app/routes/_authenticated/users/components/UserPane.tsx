@@ -131,7 +131,12 @@ export function UserPane({
           >
             <ArchiveRestore
               aria-hidden
-              className={cn('size-5', restore.isPending && 'invisible')}
+              data-testid="user-pane-restore-icon"
+              className={cn(
+                // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+                'size-5',
+                restore.isPending && 'invisible',
+              )}
             />
             <PendingLabel pending={restore.isPending}>
               <Trans>Відновити з архіву</Trans>
@@ -156,7 +161,13 @@ export function UserPane({
             avatarDocumentId={user.avatarDocumentId}
             avatarUrl={user.avatarUrl}
             displayName={name}
-            className={cn('size-14 shrink-0', AVATAR_TINT, archived && 'opacity-60')}
+            data-testid="user-pane-avatar"
+            className={cn(
+              // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+              'size-14 shrink-0',
+              AVATAR_TINT,
+              archived && 'opacity-60',
+            )}
           />
           <div className="min-w-0">
             <h2 className="text-xl font-semibold leading-7 [overflow-wrap:anywhere]">{name}</h2>

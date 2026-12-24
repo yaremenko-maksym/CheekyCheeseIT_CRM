@@ -68,10 +68,10 @@ const LONG_PRESS_MS = 500
 const MOVE_TOLERANCE_PX = 10
 /** Chips that fit the 196 px track of the tablet row; the rest fold into «+N». */
 const TABLET_CHIPS = 2
-// shortcut: a character budget stands in for measuring the 196 px track (two chips, «+N» and gaps); measure the rendered chips if labels in a wider script or font are ever cut
+// shortcut: a character budget stands in for measuring the 196 px track (two chips, «+N» and gaps); measure the rendered chips if labels in a wider script or font ever leave the track
 const TABLET_CHIP_CHARS = 16
 
-/** How many leading chips show whole: none when even the first is over the budget, two at most. */
+/** How many leading chips show whole: 0 when even the first is over the budget (it wraps then), two at most. */
 function chipsThatFit(labels: readonly string[]): number {
   let used = 0
   let fit = 0
@@ -367,11 +367,13 @@ export function UsersTouchRow({
           ? (user.techStack as string[])
           : []
     const fit = chipsThatFit(stack)
-    const folded = stack.slice(fit)
+    const wraps = fit === 0 && stack.length > 0
+    const shown = stack.slice(0, Math.max(fit, 1))
+    const folded = stack.slice(shown.length)
     // The handle and the whole chips are on the row; anything else that matched is named (M13).
     const hidden =
       reason?.kind === 'tech' &&
-      !stack.slice(0, fit).some((chip) => chip.toLowerCase().includes(query.trim().toLowerCase()))
+      !shown.some((chip) => chip.toLowerCase().includes(query.trim().toLowerCase()))
     return (
       <li
         {...rowProps}
@@ -419,20 +421,34 @@ export function UsersTouchRow({
           <div className="min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
             {user.telegram}
           </div>
-          <div className="flex h-5 items-center gap-1">
-            {stack.slice(0, fit).map((tech) => (
+          <div
+            data-testid="user-chips"
+            className={cn(
+              // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+              'flex items-center gap-1',
+              wraps ? 'min-h-5 flex-wrap' : 'h-5',
+            )}
+          >
+            {shown.map((tech) => (
               <Badge
                 key={tech}
                 data-testid="user-chip"
                 variant="outline"
                 size="compact"
-                className="shrink-0 whitespace-nowrap"
+                className={
+                  wraps
+                    ? 'h-auto max-w-full [overflow-wrap:anywhere]'
+                    : 'shrink-0 whitespace-nowrap'
+                }
               >
                 {tech}
               </Badge>
             ))}
             {folded.length > 0 ? (
-              <MoreChips folded={folded} className={cn(MORE_LAYOUT, 'min-h-11 min-w-11')} />
+              <MoreChips
+                folded={folded}
+                className={cn(MORE_LAYOUT, 'min-h-11 min-w-11', wraps && 'justify-start')}
+              />
             ) : null}
           </div>
         </div>
@@ -501,8 +517,13 @@ export function UsersTouchRow({
         avatarDocumentId={user.avatarDocumentId}
         avatarUrl={user.avatarUrl}
         displayName={name}
-        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-        className={cn('h-10 w-10 shrink-0 group-data-[archived=true]:opacity-60', AVATAR_TINT)}
+        data-testid="user-avatar"
+        className={cn(
+          // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+          'h-10 w-10 shrink-0',
+          'group-data-[archived=true]:opacity-60',
+          AVATAR_TINT,
+        )}
       />
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block font-medium [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground">
@@ -537,6 +558,7 @@ export function UsersTouchRow({
             aria-label={rowName}
             aria-current={selected || undefined}
             onClick={() => onPick(user)}
+            // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
             className={cn(PHONE_ROW, 'text-left')}
           >
             {summary}

@@ -7244,7 +7244,6 @@ msgstr "<0>{{{key}}}</0> — використовується, але не за�
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/documents/pdf-preview.tsx
-#: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Завантаження PDF…"
 msgstr "Завантаження PDF…"
 
@@ -8349,6 +8348,10 @@ msgstr "Рахунок розійшовся із сумою — потрібна
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Дохід від {0}"
 msgstr "Дохід від {0}"
+
+#: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
+msgid "Завантаження PDF"
+msgstr "Завантаження PDF"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Вказати посилання"

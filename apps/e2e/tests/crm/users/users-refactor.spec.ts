@@ -1114,6 +1114,43 @@ test.describe('Users desktop table geometry', () => {
     })
   }
 
+  test('768: the first technology name wraps and «+N» follows it', async ({ asAdmin: page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await serveTechRows(page, TECH_ROWS)
+    await page.goto('/users')
+    await expect(page.getByTestId('users-list')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    const rows = await page.locator('[data-testid^="user-row-a0"]').all()
+    expect(rows).toHaveLength(TECH_ROWS.length)
+    const broken: string[] = []
+    for (const [at, row] of rows.entries()) {
+      const contacts = await box(row.getByTestId('user-contacts'))
+      const bounds = await box(row)
+      const chips = await row.getByTestId('user-chip').all()
+      if (chips.length === 0 && at < rows.length - 1) broken.push(`row ${at}: no name`)
+      for (const chip of chips) {
+        const own = await box(chip)
+        const whole = await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)
+        const lines = Math.round((own.height - 2) / 16)
+        const allowed = TECH_ROWS[at]!.role === 'SENIOR' ? 2 : 3
+        if (!whole || lines > allowed || own.x + own.width > contacts.x + contacts.width + 0.5)
+          broken.push(`row ${at}: ${await chip.innerText()}, ${lines} lines`)
+      }
+      for (const more of await row.getByRole('button', { name: /^Ще \d+/ }).all()) {
+        const target = await box(more)
+        if (
+          target.width < 44 ||
+          target.height < 44 ||
+          target.y < bounds.y ||
+          target.y + target.height > bounds.y + bounds.height
+        )
+          broken.push(`row ${at}: ${await more.innerText()}`)
+      }
+    }
+    expect(broken).toEqual([])
+    await shootTable(page, 'list-tech-768')
+  })
+
   test('at 1024 the technologies stay out of the table, so the email keeps its width', async ({
     asAdmin: page,
   }) => {

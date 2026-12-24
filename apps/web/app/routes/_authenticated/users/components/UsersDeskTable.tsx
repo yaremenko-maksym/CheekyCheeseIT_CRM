@@ -147,9 +147,11 @@ function TechChips({ labels }: { labels: readonly string[] }) {
   return (
     <div
       ref={box}
+      data-testid="user-chips"
       className={cn(
+        // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
         'relative flex w-full items-center gap-1.5',
-        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, so the E2E case «every row with technologies names at least one, inside its cell» (users-refactor.spec.ts) checks them in the browser
+        // A name that does not fit wraps and the row grows with it.
         fit === 0 ? 'min-h-6 flex-wrap py-1' : 'h-6',
       )}
     >

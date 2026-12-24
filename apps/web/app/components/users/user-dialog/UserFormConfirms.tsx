@@ -98,7 +98,13 @@ function WasNow({
       <dt>
         <Trans>Було</Trans>
       </dt>
-      <dd className={cn('text-muted-foreground', was !== null && 'line-through')}>
+      <dd
+        className={cn(
+          // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+          'text-muted-foreground',
+          was !== null && 'line-through',
+        )}
+      >
         {was ?? <Trans>Не вказано</Trans>}
       </dd>
       <dt>

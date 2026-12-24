@@ -7244,7 +7244,6 @@ msgstr "<0>{{{key}}}</0> — used, but not registered"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/documents/pdf-preview.tsx
-#: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Завантаження PDF…"
 msgstr "Loading PDF…"
 
@@ -8349,6 +8348,10 @@ msgstr "The invoice is out of step with the amount — it needs a manual check"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Дохід від {0}"
 msgstr "Income from {0}"
+
+#: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
+msgid "Завантаження PDF"
+msgstr "Loading PDF"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Вказати посилання"
