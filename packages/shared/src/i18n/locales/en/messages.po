@@ -888,6 +888,7 @@ msgstr "Yes, log it anyway"
 msgid "Попередній баланс (половина різниці)"
 msgstr "Earlier balance (half the difference)"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -2403,6 +2404,10 @@ msgstr "Go to Finance"
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Не вдалося скопіювати скрипт. Спробуйте ще раз або додайте закладку на комп’ютері."
 msgstr "Could not copy the script. Try again, or add the bookmark on a computer."
+
+#: apps/web/app/hooks/use-legend.ts
+msgid "Не вдалося звірити легенду з сервером. Нічого не надіслано."
+msgstr "The legend could not be compared with the server. Nothing was sent."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середній дохід / міс."
@@ -5630,6 +5635,7 @@ msgstr "Technologies"
 msgid "Ключ змінної (латиниця, camelCase)"
 msgstr "Variable key (Latin letters, camelCase)"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -8145,6 +8151,10 @@ msgstr "The invoice is out of step with the amount — it needs a manual check"
 msgid "Дохід від {0}"
 msgstr "Income from {0}"
 
+#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
+msgid "Немає з’єднання. Паролі зараз недоступні."
+msgstr "No connection. Passwords are unavailable now."
+
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело заблоковано політикою"
 msgstr "the source is blocked by policy"
@@ -8177,6 +8187,10 @@ msgstr "Search roles…"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Створено {0}"
 msgstr "Created {0}"
+
+#: apps/web/app/components/projects/LegendClash.tsx
+msgid "Поки ви писали, ці поля змінив хтось інший. Нічого не надіслано. Збережіть ще раз, щоб замінити їх вашим текстом."
+msgstr "Somebody else changed these fields while you were writing. Nothing was sent. Save again to replace them with your text."
 
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
@@ -8231,6 +8245,7 @@ msgstr "Press “Next” to continue without a contract."
 msgid "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
 msgstr "The amount differs from the rate-based calculation by {0}% ({1}). Check that everything is correct — the salary will be closed in full for the entered amount."
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -8689,6 +8704,7 @@ msgstr "{name}'s balance is unknown — the earlier balance could not be calcula
 msgid "Вийти"
 msgstr "Log out"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -9511,6 +9527,7 @@ msgstr "Edit bullet {bulletN}, job {position}"
 msgid "Максимум"
 msgstr "Maximum"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -12488,6 +12505,7 @@ msgstr "Submitted by {who} · {when}"
 msgid "є проєкт"
 msgstr "has a project"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "ПІБ"
@@ -13672,6 +13690,7 @@ msgstr "Add a job"
 msgid "Дропа та команду відновлено"
 msgstr "Drop and team restored"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -14992,6 +15011,7 @@ msgstr "The check stopped"
 msgid "Транзакції проєкту"
 msgstr "Project transactions"
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -15565,6 +15585,7 @@ msgstr "How much of the net profit the manager receives"
 msgid "Запустіть закладку «До CRM». CRM відкриється в новій вкладці; якщо браузер блокує спливні вікна, дозвольте їх для сайту вакансії."
 msgstr "Run the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
+#: apps/web/app/components/projects/LegendClash.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/routes/_authenticated/projects/components/Section.tsx
 #: apps/web/app/routes/_authenticated/projects/project-money-changes.ts

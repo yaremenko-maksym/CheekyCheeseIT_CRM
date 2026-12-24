@@ -26,7 +26,7 @@ import { useAddLegendEntry, useUpsertLegend } from '../use-legend'
 type Mutation = { mutate: (variables: never) => void }
 const update = { id: 'c-1', data: { label: 'Mail' } }
 const WRITES: [string, () => Mutation, unknown, unknown[]][] = [
-  ['legend', () => useUpsertLegend('p-1'), { fullName: 'Test Person' }, ['legend', 'p-1']],
+  ['legend', () => useUpsertLegend('p-1'), { values: { fullName: 'Test Person' }, from: null }, ['legend', 'p-1']],
   ['legend entry', () => useAddLegendEntry('p-1'), { text: 'Call' }, ['legend', 'p-1']],
   [
     'new credential',
@@ -53,7 +53,7 @@ afterEach(() => {
   onlineManager.setOnline(true)
 })
 
-describe.each(WRITES)('%s', (_what, hook, variables, list) => {
+describe.each(WRITES)('%s', (what, hook, variables, list) => {
   function fire() {
     const client = new QueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
@@ -79,6 +79,9 @@ describe.each(WRITES)('%s', (_what, hook, variables, list) => {
   })
 
   it('without an answer it claims neither and reads the list again', async () => {
+    // The legend is read first; the write after it is the one without an answer.
+    const reads = what === 'legend' ? 1 : 0
+    if (reads) request.mockResolvedValueOnce({ data: null })
     request.mockRejectedValue(new AxiosError('Network Error'))
     const invalidate = fire()
     await waitFor(() =>
@@ -86,7 +89,7 @@ describe.each(WRITES)('%s', (_what, hook, variables, list) => {
         'Сервер не підтвердив запис. Перевірте, чи він зберігся, перш ніж надсилати ще раз.',
       ),
     )
-    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledTimes(reads + 1)
     expect(toast.success).not.toHaveBeenCalled()
     expect(invalidate).toHaveBeenCalledWith({ queryKey: list })
   })

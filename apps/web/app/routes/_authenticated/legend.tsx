@@ -158,7 +158,7 @@ function LegendPersonaBlock({ projectId, legend }: LegendBlockProps) {
         backstory: value.backstory || null,
         notes: value.notes || null,
       })
-      await upsert.mutateAsync(dto)
+      await upsert.mutateAsync({ values: dto, from: legend ?? null })
       setEditing(false)
     },
   })
@@ -387,7 +387,7 @@ function LegendCoverBlock({ projectId, legend }: LegendBlockProps) {
         backstory: value.backstory || null,
         notes: value.notes || null,
       })
-      await upsert.mutateAsync(dto)
+      await upsert.mutateAsync({ values: dto, from: legend ?? null })
       setEditing(false)
     },
   })

@@ -61,6 +61,7 @@ import {
   useUpdateCredential,
 } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
+import { OfflineWriteError } from '@/lib/write-errors'
 import { cn } from '@/lib/utils'
 import { stripProtocol } from '@/lib/strip-protocol'
 import { BlockFailure } from './BlockFailure'
@@ -310,6 +311,8 @@ function CredentialRow({
         const at = Date.now()
         setNow(at)
         setCooldownUntil(at + 60_000)
+      } else if (err instanceof OfflineWriteError) {
+        setError(t`Немає з’єднання. Паролі зараз недоступні.`)
       } else {
         setError(t`Не вдалося отримати пароль. Спробуйте ще раз.`)
       }

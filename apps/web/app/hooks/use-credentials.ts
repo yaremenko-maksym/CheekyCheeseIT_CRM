@@ -13,6 +13,7 @@ import {
 import { z } from 'zod'
 import { api } from '@/lib/axios'
 import { getAxiosStatus } from '@/lib/axios-utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, writeErrorMessage } from '@/lib/write-errors'
 
 const credentialListSchema = z.array(projectCredentialSchema)
@@ -55,7 +56,7 @@ export function useCredentials(projectId: string | undefined, enabled = true) {
 export function useCreateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  return useOneAtATime(useMutation({
     networkMode: 'always',
     mutationFn: async (data: CreateCredentialDto) => {
       const dto = createCredentialSchema.parse(data)
@@ -73,13 +74,13 @@ export function useCreateCredential(projectId: string) {
       void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
       toast.error(writeErrorMessage(e, t`Не вдалося додати пароль. Спробуйте ще раз`))
     },
-  })
+  }))
 }
 
 export function useUpdateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  return useOneAtATime(useMutation({
     networkMode: 'always',
     mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
@@ -97,13 +98,13 @@ export function useUpdateCredential(projectId: string) {
       void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
       toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
     },
-  })
+  }))
 }
 
 export function useDeleteCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  return useOneAtATime(useMutation({
     networkMode: 'always',
     mutationFn: async (id: string) => {
       assertOnline()
@@ -118,7 +119,7 @@ export function useDeleteCredential(projectId: string) {
       void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
       toast.error(writeErrorMessage(e, t`Не вдалося видалити пароль. Спробуйте ще раз`))
     },
-  })
+  }))
 }
 
 /**
@@ -131,12 +132,15 @@ export function useDeleteCredential(projectId: string) {
  * — no toast here so the component owns the messaging.
  */
 export function useRevealCredential(projectId: string) {
-  return useMutation<string, unknown, string>({
-    mutationFn: (credentialId: string) =>
-      api
+  return useOneAtATime(useMutation<string, unknown, string>({
+    networkMode: 'always',
+    mutationFn: async (credentialId: string) => {
+      assertOnline()
+      return api
         .get<unknown>(`/projects/${projectId}/credentials/${credentialId}/reveal`)
-        .then((r) => revealResponseSchema.parse(r.data).password),
-  })
+        .then((r) => revealResponseSchema.parse(r.data).password)
+    },
+  }))
 }
 
 // ── User-scoped surface (task-junior-ut-round2 §6) ──────────────────────────
@@ -172,7 +176,7 @@ export function useUserCredentials(userId: string | undefined, enabled = true) {
 export function useUpdateUserCredential(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  return useOneAtATime(useMutation({
     networkMode: 'always',
     mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
       const dto = updateCredentialSchema.parse(data)
@@ -190,14 +194,17 @@ export function useUpdateUserCredential(userId: string) {
       void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
       toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
     },
-  })
+  }))
 }
 
 export function useRevealUserCredential(userId: string) {
-  return useMutation<string, unknown, string>({
-    mutationFn: (credentialId: string) =>
-      api
+  return useOneAtATime(useMutation<string, unknown, string>({
+    networkMode: 'always',
+    mutationFn: async (credentialId: string) => {
+      assertOnline()
+      return api
         .get<unknown>(`/users/${userId}/credentials/${credentialId}/reveal`)
-        .then((r) => revealResponseSchema.parse(r.data).password),
-  })
+        .then((r) => revealResponseSchema.parse(r.data).password)
+    },
+  }))
 }

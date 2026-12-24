@@ -14,16 +14,24 @@ import { useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { BookOpen, Loader2, Pencil, Plus, Save, X } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
-import { upsertLegendSchema, formatDate } from '@crm/shared'
+import { upsertLegendSchema, formatDate, type Legend } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { useAddLegendEntry, useLegend, useUpsertLegend } from '@/hooks/use-legend'
+import {
+  LEGEND_FIELDS,
+  LegendChangedError,
+  legendFormValues,
+  useAddLegendEntry,
+  useLegend,
+  useUpsertLegend,
+} from '@/hooks/use-legend'
 import { useLocale } from '@/lib/i18n'
 import { BlockFailure } from './BlockFailure'
+import { LegendClash } from './LegendClash'
 import { resolveLegendAuthor } from './legend-author'
 
 interface ProjectLegendSectionProps {
@@ -40,20 +48,14 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
   const upsert = useUpsertLegend(projectId)
   const addEntry = useAddLegendEntry(projectId)
   const [editing, setEditing] = useState(false)
+  /** The legend the open form was filled from. */
+  const [from, setFrom] = useState<Legend | null>(null)
+  const [clash, setClash] = useState<LegendChangedError | null>(null)
   const [entryText, setEntryText] = useState('')
   const [showEntryForm, setShowEntryForm] = useState(false)
 
   const form = useForm({
-    defaultValues: {
-      fullName: legend?.fullName ?? '',
-      dateOfBirth: legend?.dateOfBirth ?? '',
-      address: legend?.address ?? '',
-      presentedRole: legend?.presentedRole ?? '',
-      presentedStack: legend?.presentedStack ?? '',
-      backstory: legend?.backstory ?? '',
-      hobbies: legend?.hobbies ?? '',
-      notes: legend?.notes ?? '',
-    },
+    defaultValues: legendFormValues(legend ?? null),
     onSubmit: async ({ value }) => {
       const dto = upsertLegendSchema.parse({
         fullName: value.fullName,
@@ -65,8 +67,19 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
         hobbies: value.hobbies || null,
         notes: value.notes || null,
       })
-      await upsert.mutateAsync(dto)
-      setEditing(false)
+      try {
+        await upsert.mutateAsync({ values: dto, from })
+        setEditing(false)
+      } catch (error) {
+        // Any other failure is told by the hook; the form stays with the text.
+        if (!(error instanceof LegendChangedError)) return
+        const now = legendFormValues(error.now)
+        const before = legendFormValues(from)
+        for (const field of LEGEND_FIELDS)
+          if (value[field] === before[field]) form.setFieldValue(field, now[field])
+        setFrom(error.now)
+        setClash(error)
+      }
     },
   })
 
@@ -117,16 +130,9 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
   ) : null
 
   const handleEdit = () => {
-    form.reset({
-      fullName: legend?.fullName ?? '',
-      dateOfBirth: legend?.dateOfBirth ?? '',
-      address: legend?.address ?? '',
-      presentedRole: legend?.presentedRole ?? '',
-      presentedStack: legend?.presentedStack ?? '',
-      backstory: legend?.backstory ?? '',
-      hobbies: legend?.hobbies ?? '',
-      notes: legend?.notes ?? '',
-    })
+    form.reset(legendFormValues(legend))
+    setFrom(legend)
+    setClash(null)
     setEditing(true)
   }
 
@@ -338,6 +344,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
           className="space-y-4 max-lg:[&_:is(button,input)]:min-h-11"
           data-testid="legend-form"
         >
+          {clash ? <LegendClash clash={clash} /> : null}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <form.Field name="fullName">
               {(field) => (
