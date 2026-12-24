@@ -87,7 +87,7 @@ const DETAIL: JobSourceDetailDto = {
 
 const HEALTH_URL = `${API_GLOB}/job-sourcing/admin/sources/health`
 const DETAIL_URL = `${API_GLOB}/job-sourcing/admin/sources/${ID}`
-const serverDown = { statusCode: 500, code: 'INTERNAL_ERROR', message: 'Down' }
+const serverDown = { statusCode: 500, code: 'GENERIC', message: 'Down' }
 
 const serveList = (page: Page) =>
   page.route(HEALTH_URL, (route) =>
@@ -151,8 +151,9 @@ test('one source fits every width and keeps its keys in one column', async ({ as
     expect(boxes).toHaveLength(5)
     expect(new Set(boxes.map(({ x }) => x)).size).toBe(1)
     await expect(page.getByTestId('back-button')).toHaveCount(width < 640 ? 0 : 1)
-    const save = await box(page.getByRole('button', { name: 'Зберегти нотатку' }))
-    expect(save.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+    // Polled: a button changes its height over 150 ms when the width crosses a breakpoint.
+    const save = page.getByRole('button', { name: 'Зберегти нотатку' })
+    await expect.poll(async () => (await box(save)).height).toBe(width < 1024 ? 44 : 36)
   }
 })
 

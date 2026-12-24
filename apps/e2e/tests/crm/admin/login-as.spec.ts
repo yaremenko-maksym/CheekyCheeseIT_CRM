@@ -46,6 +46,8 @@ for (const width of [375, 1440]) {
     asAdmin: page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
+    // A dialog that is still growing has no size to compare with.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const sent: unknown[] = []
     let refuse = () => {}
     const held = new Promise<void>((done) => (refuse = done))
