@@ -9679,3 +9679,15 @@ interface too. «Дії» → «Перемістити» moves the card without 
 language of the interface, and holds no UUID.
 
 Source: manual QA finding QA-LOW-1 on PR #1840 (pre-existing).
+
+## 554. A SENIOR without a team sees no HR to choose in the rejoin dialog (2026-12-24)
+
+**Open (medium, Coder + security-reviewer).** `RejoinTeamDialog` fills its HR choice from `GET /api/users`, and
+`UsersController.findAll` answers 403 to every role except ADMIN, HR and MANAGER. The dialog is for a SENIOR, so its
+`hrUsers` is always empty there: nobody can be chosen, the only HR is not preselected, and the browser logs the 403. Give
+the dialog a read that a SENIOR may call and that returns only the id and name of the active HR users. Do not open the
+global user list to SENIOR.
+**Verify:** on a scratch database, a SENIOR without a team opens the dialog: the active HR users are listed, a single one
+is preselected, no request answers 403, and `GET /api/users` still answers 403 to a SENIOR.
+
+Source: manual QA finding QA-LOW-1 of the second pass on PR #1840 (pre-existing).

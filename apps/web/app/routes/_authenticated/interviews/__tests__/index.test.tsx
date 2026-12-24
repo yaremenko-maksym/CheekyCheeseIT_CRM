@@ -433,9 +433,11 @@ describe('/interviews — the toolbar per role', () => {
   )
 
   it('«Профіль» shows on one senior’s board only, never on «усі» nor for a SENIOR', async () => {
-    serve([], [ANNA])
+    // the board has a card: an empty one hides the link by itself
+    serve([card('i-1')], [ANNA])
     const first = renderPage()
-    expect(await screen.findByRole('combobox')).toHaveValue('all')
+    await screen.findByTestId('open-i-1')
+    expect(screen.getByRole('combobox')).toHaveValue('all')
     expect(screen.queryByText('Профіль')).not.toBeInTheDocument()
     first.unmount()
 
@@ -446,7 +448,7 @@ describe('/interviews — the toolbar per role', () => {
 
     asRole('SENIOR')
     renderPage()
-    await screen.findByTestId('interviews-page')
+    await screen.findByTestId('open-i-1')
     expect(screen.queryByText('Профіль')).not.toBeInTheDocument()
   })
 
