@@ -106,7 +106,7 @@ function ArchiveDialog({
     setWasOpen(open)
     if (open) setTyping(false)
   }
-  // No `isSenior`: the undo exists only when no team went along, so its text names the person alone.
+  // No `role`: the undo exists only when no team went along, so its text names the person alone.
   const restore = useGuardedUnarchive(user.id, { name: user.displayName })
 
   const writeId = archiveWriteId(user.id)

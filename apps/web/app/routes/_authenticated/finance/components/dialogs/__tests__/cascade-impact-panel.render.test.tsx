@@ -62,6 +62,7 @@ function derivative(over: Partial<CascadeDerivativePlan> = {}): CascadeDerivativ
     settledCurrency: null,
     remainingToPay: 10000,
     needsReconfirm: false,
+    closesObligation: false,
     warnings: [],
     ...over,
   }

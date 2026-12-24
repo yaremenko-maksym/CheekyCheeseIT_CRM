@@ -155,6 +155,14 @@ export const cascadeDerivativePlanSchema = z.object({
    * subtraction.
    */
   needsReconfirm: z.boolean(),
+  /**
+   * Audit H (F3): `true` when this save closes a share an earlier edit
+   * reopened — it is still `PENDING`, something was paid on it in the same
+   * currency as the share, and the recomputed share is no more than that.
+   * The apply step closes exactly the rows this flag marks, so the preview
+   * shows what the save does.
+   */
+  closesObligation: z.boolean(),
   warnings: z.array(cascadeWarningSchema),
 })
 export type CascadeDerivativePlan = z.infer<typeof cascadeDerivativePlanSchema>

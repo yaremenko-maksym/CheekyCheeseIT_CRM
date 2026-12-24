@@ -152,6 +152,13 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
   })
 
+  it('team of a drop', async () => {
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
+    renderProbe(() => useUnarchiveEntity('team', 'e-1', true), {})
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду та дропа відновлено'))
+  })
+
   it('team', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
     renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})

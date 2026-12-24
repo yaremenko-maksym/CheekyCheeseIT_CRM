@@ -430,6 +430,12 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     expect(screen.getByTestId('archive-confirm-name-input')).toHaveValue('Oleksiy Kovalenko')
     expect(closeButton()).toBeInTheDocument()
     expect(findWrite(WRITE)?.open).toBe(true)
+
+    // It can be sent again.
+    const submit = screen.getByTestId('archive-confirm-submit')
+    expect(submit).not.toHaveAttribute('aria-disabled')
+    await user.click(submit)
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledTimes(2))
   })
 
   it('Скасувати closes without calling DELETE', async () => {

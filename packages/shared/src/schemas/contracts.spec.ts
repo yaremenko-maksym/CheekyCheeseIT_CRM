@@ -320,6 +320,12 @@ describe('signContractSchema.textHash', () => {
     expect(contractPreviewQuerySchema.parse({ userId })).toEqual({ userId })
     expect(contractPreviewQuerySchema.parse({})).toEqual({})
     expect(contractPreviewQuerySchema.safeParse({ userId: [userId, userId] }).success).toBe(false)
+    expect(contractPreviewQuerySchema.safeParse({ userId: 'someone' }).success).toBe(false)
+  })
+
+  it.each(['userid', 'userId[]'])('the preview refuses the id under the name %s', (name) => {
+    const query = { [name]: '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f' }
+    expect(contractPreviewQuerySchema.safeParse(query).success).toBe(false)
   })
 
   it('names a valid lower-case HTTP header', () => {

@@ -176,7 +176,7 @@ validates the superset) never reaches the verdict: the job's `if:` is
 `!cancelled()`, not `always()`. With `always()` it did run, and the aggregators
 `quality` / `e2e_summary` / `mutation_summary` (kept on `always()` as required
 contexts) had already failed on their `cancelled` legs, so every superseded run
-opened a false alert (audit J1). A leg cut by its own `timeout-minutes` leaves
+opened a false alert (audit J5). A leg cut by its own `timeout-minutes` leaves
 `cancelled()` false in dependent jobs (measured in run 51371263528; the run
 itself then concludes `cancelled`), so the alert job still runs: a timed-out leg
 behind `quality` / `integration` / `e2e_summary` / `mutation_summary` alerts

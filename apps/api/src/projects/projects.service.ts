@@ -604,21 +604,23 @@ export class ProjectsService {
     // every other entitlement column (no proposal spam on a routine resubmit
     // of an unchanged form).
     if (isSeniorOverrideChange(overrideEffective, before.seniorSharePercentOverride)) {
-      // S5 H1 (item 193): the share that applies after approval, with its source.
+      // S5 H1 (item 193): the shares that apply before and after approval, with their source.
       const teamOverridesBySeniorId = await this.read.loadTeamOverridesBySenior([project])
+      const { senior, seniorId } = project
       // A failed overrides load (null, backlog 187) sends no percent rather than a wrong one.
-      const effectiveAfterApproval =
-        teamOverridesBySeniorId && project.senior
-          ? resolveSeniorCut(
-              {
-                seniorId: project.seniorId,
-                // The manager as this PATCH leaves it.
-                managerId: managerId !== undefined ? managerId : before.managerId,
-                seniorSharePercentOverride: overrideEffective,
-              },
-              project.senior,
-              teamOverridesBySeniorId.get(project.senior.id),
-            )
+      const cutWith =
+        teamOverridesBySeniorId && senior
+          ? (seniorSharePercentOverride: number | null) =>
+              resolveSeniorCut(
+                {
+                  seniorId,
+                  // The manager as this PATCH leaves it.
+                  managerId: managerId !== undefined ? managerId : before.managerId,
+                  seniorSharePercentOverride,
+                },
+                senior,
+                teamOverridesBySeniorId.get(senior.id),
+              )
           : undefined
       await this.shareChange.proposeSeniorShareChange(
         id,
@@ -629,7 +631,7 @@ export class ProjectsService {
         // projectName (см. NotifyPendingShareInput/proposeSeniorShareChange).
         // The name as this PATCH leaves it.
         written.companyName ?? before.companyName,
-        effectiveAfterApproval,
+        cutWith,
       )
     }
     // task-648-fix-round-2 (SR-H-2): there is deliberately NO `else` branch

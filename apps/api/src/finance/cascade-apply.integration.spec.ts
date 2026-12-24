@@ -29,6 +29,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { outcomeOf, waitUntilBlockedBy } from './__test-helpers__/real-locks'
 
 /**
  * task-cascade-apply (task 3 of the paid-transaction-edit-cascade
@@ -1508,20 +1509,20 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const preview = await svc.getEditCascadePreview(source.id, 1000, ADMIN)
     expect(preview.plan!.sourceAmountChanged).toBe(false)
 
-    // The row must be closable again. Without `max` the remainder would be
-    // negative; with the old "zero is an error" rule it would be refused —
-    // either way the obligation would stay open forever, claiming a debt.
-    const before = await balance()
-    await expect(settleSvc.settleByAdmin(back.obligation.id, ADMIN)).resolves.toBeDefined()
+    // Audit H (F3, owner decision 2026-12-23): the save that left nothing to
+    // pay closed the obligation itself, so it is never left open claiming a
+    // debt. It used to stay PENDING here until someone ran a zero settle.
+    expect(back.obligation.status).toBe('PAID')
+    expect(back.row.status).toBe('PAID')
+    expect(back.row.type).toBe('SENIOR_INCOME')
+    expect(back.obligation.closingTransactionId).toBe(back.row.id)
 
+    // A settle now finds nothing to close and writes nothing.
+    await expect(settleSvc.settleByAdmin(back.obligation.id, ADMIN)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'FINANCE_OBLIGATION_ALREADY_CLOSED' }),
+    })
     const closed = await derivativeFor(SENIOR.id)
-    expect(closed.obligation.status).toBe('PAID')
-    expect(closed.row.status).toBe('PAID')
     expect(parseFloat(closed.row.settledAmount!)).toBeCloseTo(settledFigure, 6)
-    // Closing on a zero remainder is ledger-neutral: the row leaves term 9
-    // carrying `settled_amount` and enters term 7 carrying `amount`, and those
-    // two are equal.
-    expect(await balance()).toBeCloseTo(before, 6)
   })
 
   it('risk 21: editing BELOW what was paid on a reverted row floors the amount at the accumulator', async () => {
@@ -1537,6 +1538,9 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     const after = await derivativeFor(SENIOR.id)
     expect(parseFloat(after.row.amount)).toBeCloseTo(settledFigure, 6)
     expect(parseFloat(after.obligation.amount)).toBeCloseTo(settledFigure, 6)
+    // Audit H (F3): nothing is left to pay, so the save closed it again.
+    expect(after.obligation.status).toBe('PAID')
+    expect(after.row.status).toBe('PAID')
     // The overpayment is still a fact a human has to see.
     const entries = await journalFor(after.row.id, 'CASCADE_OVERPAYMENT')
     expect(entries.length).toBeGreaterThan(0)
@@ -1590,5 +1594,178 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
       response: expect.objectContaining({ code: 'FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW' }),
     })
     expect((await sourceIncome(PROJECT_SENIOR)).amount).toBe(source.amount)
+  })
+
+  // ── audit H (F3) — a reopened share with nothing left to pay closes again ──
+
+  describe('audit H: an edit that leaves nothing to pay closes the reopened share again', () => {
+    const withoutUpdatedAt = (row: object) =>
+      Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'updatedAt'))
+    const codeOf = (outcome: unknown) =>
+      outcome === null
+        ? null
+        : ((outcome as { response?: { code?: string } }).response?.code ?? 'UNKNOWN')
+
+    async function settleThenReopen(projectId: string, creditors: readonly string[]) {
+      await declare(projectId, 1000)
+      for (const creditor of creditors) {
+        await settleSvc.settleByAdmin((await derivativeFor(creditor)).obligation.id, ADMIN)
+      }
+      const settled = await Promise.all(creditors.map((creditor) => derivativeFor(creditor)))
+      const source = await sourceIncome(projectId)
+      await editWithPreview(source.id, 2000)
+      return { source, settled }
+    }
+
+    it('edit up, then back: both shares return to exactly the state the settle left', async () => {
+      const { source, settled } = await settleThenReopen(PROJECT_BOTH, [SENIOR.id, DROP.id])
+      const balanceAfterSettle = await balance()
+      expect((await derivativeFor(SENIOR.id)).obligation.status).toBe('PENDING')
+      expect((await derivativeFor(DROP.id)).obligation.status).toBe('PENDING')
+
+      const preview = await editWithPreview(source.id, 1000)
+      expect(preview.plan!.derivatives.map((plan) => plan.closesObligation)).toEqual([true, true])
+      expect(preview.plan!.derivatives.map((plan) => plan.remainingToPay)).toEqual([0, 0])
+
+      // The oracle is the row as the settle wrote it: every column, status and
+      // type included, except the update timestamp.
+      const after = await Promise.all([derivativeFor(SENIOR.id), derivativeFor(DROP.id)])
+      expect(after.map((pair) => withoutUpdatedAt(pair.row))).toEqual(
+        settled.map((pair) => withoutUpdatedAt(pair.row)),
+      )
+      expect(after.map((pair) => withoutUpdatedAt(pair.obligation))).toEqual(
+        settled.map((pair) => withoutUpdatedAt(pair.obligation)),
+      )
+      expect(await balance()).toBeCloseTo(balanceAfterSettle, 6)
+    })
+
+    it('the close is journalled as CASCADE_CLOSE with the acting user and creates no row', async () => {
+      const { source } = await settleThenReopen(PROJECT_SENIOR, [SENIOR.id])
+      const { obligation, row } = await derivativeFor(SENIOR.id)
+      const rowCount = (await dbSvc.db.select({ id: transactions.id }).from(transactions)).length
+
+      await editWithPreview(source.id, 1000)
+
+      const entries = await journalFor(row.id, 'CASCADE_CLOSE')
+      expect(entries).toHaveLength(1)
+      expect(entries[0]!.actorId).toBe(ADMIN.id)
+      expect(entries[0]!.metadata).toMatchObject({
+        obligationId: obligation.id,
+        causedBy: source.id,
+        after: { type: 'SENIOR_INCOME', status: 'PAID' },
+      })
+      expect((await dbSvc.db.select({ id: transactions.id }).from(transactions)).length).toBe(
+        rowCount,
+      )
+    })
+
+    it('a partial step back still owes the rest: the share stays PENDING', async () => {
+      const { source } = await settleThenReopen(PROJECT_SENIOR, [SENIOR.id])
+
+      const preview = await editWithPreview(source.id, 1500)
+      const plan = preview.plan!.derivatives[0]!
+      expect(plan.closesObligation).toBe(false)
+      expect(plan.remainingToPay).toBeCloseTo(
+        roundShareAmount(1500, SENIOR_SHARE) - roundShareAmount(1000, SENIOR_SHARE),
+        6,
+      )
+
+      const after = await derivativeFor(SENIOR.id)
+      expect(after.obligation.status).toBe('PENDING')
+      expect(after.row.status).toBe('PENDING_PAYMENT')
+      expect(after.row.type).toBe('SENIOR_PENDING_PAYOUT')
+      expect(parseFloat(after.row.amount)).toBeCloseTo(roundShareAmount(1500, SENIOR_SHARE), 6)
+      expect(await journalFor(after.row.id, 'CASCADE_CLOSE')).toHaveLength(0)
+    })
+
+    it('a paid amount stored in another currency never closes anything', async () => {
+      const { source } = await settleThenReopen(PROJECT_SENIOR, [SENIOR.id])
+      const { row } = await derivativeFor(SENIOR.id)
+      // No API path writes this pair onto a reopened share today; it is set by
+      // hand to pin the rule, not reproduced.
+      await dbSvc.db
+        .update(transactions)
+        .set({ settledCurrency: 'USD' })
+        .where(eq(transactions.id, row.id))
+
+      const preview = await svc.getEditCascadePreview(source.id, 1000, ADMIN)
+      expect(preview.plan!.derivatives[0]!.closesObligation).toBe(false)
+      await svc
+        .adminUpdateTransaction(
+          source.id,
+          { amount: 1000, cascadeVersion: preview.version! },
+          ADMIN,
+        )
+        .catch(() => undefined)
+
+      const after = await derivativeFor(SENIOR.id)
+      expect(after.obligation.status).toBe('PENDING')
+      expect(after.row.status).toBe('PENDING_PAYMENT')
+      expect(after.row.settledCurrency).toBe('USD')
+      expect(await journalFor(row.id, 'CASCADE_CLOSE')).toHaveLength(0)
+    })
+
+    it('a settle landing between the preview and the save of the closing edit turns the save into a 409', async () => {
+      const { source } = await settleThenReopen(PROJECT_SENIOR, [SENIOR.id])
+      const stale = await svc.getEditCascadePreview(source.id, 1000, ADMIN)
+      expect(stale.plan!.derivatives[0]!.closesObligation).toBe(true)
+
+      await settleSvc.settleByAdmin((await derivativeFor(SENIOR.id)).obligation.id, ADMIN)
+      const settled = await derivativeFor(SENIOR.id)
+
+      await expect(
+        svc.adminUpdateTransaction(
+          source.id,
+          { amount: 1000, cascadeVersion: stale.version! },
+          ADMIN,
+        ),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'FINANCE_CASCADE_PREVIEW_STALE' }),
+      })
+      const after = await derivativeFor(SENIOR.id)
+      expect(withoutUpdatedAt(after.row)).toEqual(withoutUpdatedAt(settled.row))
+      expect(await journalFor(after.row.id, 'CASCADE_CLOSE')).toHaveLength(0)
+    })
+
+    it('the closing edit and a settle of the rest, at once: exactly one wins and the row stays whole', async () => {
+      const { source } = await settleThenReopen(PROJECT_SENIOR, [SENIOR.id])
+      const { obligation } = await derivativeFor(SENIOR.id)
+      const preview = await svc.getEditCascadePreview(source.id, 1000, ADMIN)
+
+      const rival = await _pool!.connect()
+      let outcomes: unknown[]
+      try {
+        await rival.query('BEGIN')
+        await rival.query('SELECT id FROM pending_obligations WHERE id = $1 FOR UPDATE', [
+          obligation.id,
+        ])
+        const edit = outcomeOf(
+          svc.adminUpdateTransaction(
+            source.id,
+            { amount: 1000, cascadeVersion: preview.version! },
+            ADMIN,
+          ),
+        )
+        const settle = outcomeOf(settleSvc.settleByAdmin(obligation.id, ADMIN))
+        // Both contenders queued behind the rival's row lock, so they really race for it.
+        await waitUntilBlockedBy(_pool!, rival, 2)
+        await rival.query('ROLLBACK')
+        outcomes = await Promise.all([edit, settle])
+      } finally {
+        rival.release(true)
+      }
+
+      // Either the edit closed it and the settle found it closed, or the settle
+      // paid the rest and the edit's preview went stale. Never both, never neither.
+      expect([
+        [null, 'FINANCE_OBLIGATION_ALREADY_CLOSED'],
+        ['FINANCE_CASCADE_PREVIEW_STALE', null],
+      ]).toContainEqual(outcomes.map(codeOf))
+      const after = await derivativeFor(SENIOR.id)
+      expect(after.obligation.status).toBe('PAID')
+      expect(after.row.status).toBe('PAID')
+      expect(after.row.amount).toBe(after.row.settledAmount)
+      expect(after.obligation.amount).toBe(after.row.amount)
+    })
   })
 })

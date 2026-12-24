@@ -147,6 +147,7 @@ function resolveDerivative(
       settledCurrency,
       remainingToPay: null,
       needsReconfirm: false,
+      closesObligation: false,
       warnings: [
         {
           code: 'NO_SHARE_SNAPSHOT',
@@ -254,6 +255,16 @@ function resolveDerivative(
   // input — but it says what it means when written against the share.)
   const overpaid = !currencyMismatch && settledAmount > 0 && recomputedShare < settledAmount
   const needsReconfirm = currencyMismatch ? isSettled : isSettled && recomputedShare > settledAmount
+  // Audit H (F3, owner decision 2026-12-23): a share an earlier edit reopened
+  // closes again when this save leaves nothing to pay. Never on a currency
+  // mismatch (`remainingToPay` is null there), never on a row nothing was paid
+  // on, never when the obligation column is in another currency.
+  const closesObligation =
+    derivative.obligation?.status === 'PENDING' &&
+    (derivative.type === 'SENIOR_PENDING_PAYOUT' || derivative.type === 'DROP_PENDING_PAYOUT') &&
+    !obligationCurrencyMismatch &&
+    settledAmount > 0 &&
+    remainingToPay === 0
 
   const warnings: CascadeWarning[] = []
   if (overpaid) {
@@ -274,9 +285,9 @@ function resolveDerivative(
       // false for the second. «Строка остаётся оплаченной» is right for a PAID
       // obligation that stays PAID (the write-nothing branch of
       // `applyEditCascade`). It is simply untrue for a row that was reverted to
-      // PENDING_PAYMENT earlier and is still open now: that row is PENDING when
-      // this is shown and PENDING after saving — what happens to it is that its
-      // amount is held at the accumulator and nothing more is owed.
+      // PENDING_PAYMENT earlier and is still open now: what happens to it is
+      // that its amount is held at the accumulator and nothing more is owed,
+      // so the save closes it again (audit H, `closesObligation`).
       // `overpaid` implies `!currencyMismatch`, so the paid sum and the share are
       // in the SOURCE's own currency — the one `currency` the client formats both with.
       params: {
@@ -323,6 +334,7 @@ function resolveDerivative(
     settledCurrency,
     remainingToPay,
     needsReconfirm,
+    closesObligation,
     warnings,
   }
 }

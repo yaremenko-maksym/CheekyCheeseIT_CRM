@@ -21,6 +21,7 @@ import {
 } from './manager-cash-write.policy'
 import { bookAdminObligations } from './admin-obligations.util'
 import { resolveDropShare } from './drop-share-resolver'
+import { assertShareSumWithin100 } from './drop-distribution.util'
 import { assertReceiptDocumentBindable, receiptAlreadyBound } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
@@ -646,6 +647,15 @@ export class AdminIncomeService {
           eq(transactions.idempotencyKey, data.idempotencyKey),
         ),
       })
+    // Audit H (F2): the same share rule as the drop payout path, before any write. A replay of a
+    // row that already committed under this key still answers with that row.
+    try {
+      assertShareSumWithin100(seniorCut?.value ?? 0, dropSnapshot?.value ?? 0)
+    } catch (err) {
+      const committed = await committedForKey()
+      if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
+      throw err
+    }
     try {
       await this.assertIncomeTxHashUnspent(onChainTxHash, currentUser)
     } catch (err) {

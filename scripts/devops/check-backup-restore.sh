@@ -173,7 +173,10 @@ if [ "${1:-}" = "--interpret" ]; then
   SSH_STDOUT="${SSH_STDOUT:-}"
   # `|| true`: grep finding nothing must not end the script under pipefail
   # before a verdict is written (the interpret-backup-freshness.sh incident).
-  status="$(printf '%s\n' "$SSH_STDOUT" | grep -m1 '^STATUS=' | cut -d= -f2- || true)"
+  # The SSH action returns the drill's output twice, so equal STATUS lines count
+  # as one. No STATUS line, or lines that differ, is not_run.
+  statuses="$(printf '%s\n' "$SSH_STDOUT" | grep '^STATUS=' | LC_ALL=C sort -u || true)"
+  status="${statuses#STATUS=}"
   detail=""
   for key in STATUS REASON AGE_HOURS DECLARED_TABLES RESTORED_TABLES MISSING_TABLES \
     MISSING_NAMES CORE_EMPTY SQLSTATE DISK_FREE_MB DISK_NEED_MB MEM_AVAILABLE_MB IO_PRIORITY; do
@@ -196,8 +199,13 @@ if [ "${1:-}" = "--interpret" ]; then
     verdict=bad
   else
     verdict=not_run
-    [ -n "$status" ] && [ "$status" != "not_run" ] && detail="unexpected STATUS ${detail}"
+    if [ "$status" = "ok" ]; then
+      detail="ssh step ${SSH_OUTCOME:-unknown} after STATUS=ok ${detail}"
+    elif [ -n "$status" ] && [ "$status" != "not_run" ]; then
+      detail="unexpected STATUS ${detail}"
+    fi
     [ -z "$status" ] && detail="no STATUS line (ssh step ${SSH_OUTCOME:-unknown})"
+    [[ "$statuses" == *$'\n'* ]] && detail="STATUS lines differ (ssh step ${SSH_OUTCOME:-unknown})"
   fi
   out="${GITHUB_OUTPUT:-/dev/stdout}"
   {
@@ -258,16 +266,24 @@ emit() {
     "$DISK_FREE_MB" "$DISK_NEED_MB" "$MEM_AVAILABLE_MB" "$IO_PRIORITY"
 }
 
+# Each removal is bounded to 35 s (30 s, then KILL after 5 more), so both docker
+# calls end well inside the outer timeout's 120 s grace before its SIGKILL.
+# The watchdog is stopped only when every removal that ran succeeded; otherwise
+# it stays and repeats them later.
 cleanup() {
-  if [ "$CONTAINER_MADE" = 1 ]; then docker rm -f -v "$NAME" >/dev/null 2>&1 || true; fi
-  if [ "$VOLUME_MADE" = 1 ]; then docker volume rm "$NAME" >/dev/null 2>&1 || true; fi
-  if [ -n "$WORK" ] && [ -d "$WORK" ]; then rm -rf "$WORK"; fi
-  if [ -n "$WATCHDOG_PID" ]; then kill "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
+  local removed=1
+  if [ "$CONTAINER_MADE" = 1 ]; then timeout -k 5 30 docker rm -f -v "$NAME" >/dev/null 2>&1 || removed=0; fi
+  if [ "$VOLUME_MADE" = 1 ]; then timeout -k 5 30 docker volume rm "$NAME" >/dev/null 2>&1 || removed=0; fi
+  if [ -n "$WORK" ] && [ -d "$WORK" ]; then rm -rf "$WORK" || removed=0; fi
+  if [ -n "$WATCHDOG_PID" ] && [ "$removed" = 1 ]; then kill "$WATCHDOG_PID" >/dev/null 2>&1 || true; fi
 }
 
 finish() {
   local rc=$?
-  trap - EXIT
+  # First: no failed command and no further signal can skip the cleanup or the
+  # verdict line below.
+  set +e
+  trap '' TERM INT HUP
   cleanup
   if [ -z "$STATUS" ]; then
     STATUS=not_run
@@ -327,7 +343,8 @@ unset S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY S3_REGION S3_ENDPOINT
 ENV_BAD=0
 set +e
 ENV_OUT="$(
-  exec 2>/dev/null </dev/null
+  # fd 9 (the drill lock) is closed here: nothing the file starts can hold it.
+  exec 2>/dev/null </dev/null 9>&-
   trap 'exit 3' ERR
   set +eu
   # shellcheck disable=SC1090
@@ -336,17 +353,23 @@ ENV_OUT="$(
     "${S3_REGION:-}" "${S3_ENDPOINT:-}" end
 )"
 [ $? = 0 ] || ENV_BAD=1
+# Plain reads, not mapfile (bash 4 only). Six lines, the last one `end`;
+# more lines that still end in `end` mean a value holds a newline.
+{ IFS= read -r S3_BUCKET; IFS= read -r AWS_ACCESS_KEY_ID; IFS= read -r AWS_SECRET_ACCESS_KEY
+  IFS= read -r S3_REGION; IFS= read -r S3_ENDPOINT; IFS= read -r ENV_END
+  IFS= read -r -d '' ENV_REST; } <<<"$ENV_OUT"
+if [ "$ENV_END" != end ] || [ -n "$ENV_REST" ]; then
+  if [ "$ENV_BAD" = 0 ] && [ "${ENV_OUT##*$'\n'}" = end ]; then ENV_BAD=2; else ENV_BAD=1; fi
+  S3_BUCKET="" AWS_ACCESS_KEY_ID="" AWS_SECRET_ACCESS_KEY="" S3_REGION="" S3_ENDPOINT=""
+fi
 set -e
-mapfile -t ENV_VALS <<<"$ENV_OUT"
-if [ "${#ENV_VALS[@]}" != 6 ] || [ "${ENV_VALS[5]:-}" != end ]; then ENV_BAD=1; ENV_VALS=(); fi
-S3_BUCKET="${ENV_VALS[0]:-}"
-AWS_ACCESS_KEY_ID="${ENV_VALS[1]:-}"
-AWS_SECRET_ACCESS_KEY="${ENV_VALS[2]:-}"
-S3_REGION="${ENV_VALS[3]:-}"
-S3_ENDPOINT="${ENV_VALS[4]:-}"
-unset ENV_OUT ENV_VALS
-# aws reads the key pair from the environment; the rest go in as arguments.
-export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+unset ENV_OUT ENV_END ENV_REST
+# The key pair stays unexported: only the two aws calls below are given it, as
+# a prefix on `budget`, so the `date` and `timeout` inside budget see it too.
+if [ "$ENV_BAD" = 2 ]; then
+  echo "check-backup-restore: a value in ${CRM_BACKUP_ENV_FILE} spans more than one line" >&2
+  result not_run not_configured
+fi
 if [ "$ENV_BAD" = 1 ]; then
   echo "check-backup-restore: ${CRM_BACKUP_ENV_FILE} has a line that does not parse" >&2
   result not_run not_configured
@@ -383,18 +406,19 @@ find "$DRILL_TMP_ROOT" -maxdepth 1 -type d -name 'crm-restore-drill.*' -user "$(
 LEFT_RE='^crm-restore-drill-([0-9]+)-[0-9]+$'
 for n in $(docker ps -a --filter 'name=^crm-restore-drill-' --format '{{.Names}}' 2>/dev/null || true); do
   if [[ "$n" =~ $LEFT_RE ]] && [ $((START - 10#${BASH_REMATCH[1]})) -gt "$WATCHDOG_AFTER" ]; then
-    docker rm -f -v "$n" >/dev/null 2>&1 || true
+    timeout -k 5 30 docker rm -f -v "$n" >/dev/null 2>&1 || true
   fi
 done
 for n in $(docker volume ls -q --filter 'name=^crm-restore-drill-' 2>/dev/null || true); do
   if [[ "$n" =~ $LEFT_RE ]] && [ $((START - 10#${BASH_REMATCH[1]})) -gt "$WATCHDOG_AFTER" ]; then
-    docker volume rm "$n" >/dev/null 2>&1 || true
+    timeout -k 5 30 docker volume rm "$n" >/dev/null 2>&1 || true
   fi
 done
 
 # 3. the newest backup: key, size, age. The key is never printed.
 set +e
-LISTING=$(budget aws s3api list-objects-v2 \
+LISTING=$(AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
+  budget aws s3api list-objects-v2 \
   --bucket "$S3_BUCKET" --prefix "$BACKUP_PREFIX" --region "$S3_REGION" \
   "${AWS_EXTRA_ARGS[@]+"${AWS_EXTRA_ARGS[@]}"}" \
   --query 'sort_by(Contents, &LastModified)[-1].[Key,Size,LastModified]' \
@@ -445,12 +469,13 @@ chmod 700 "$WORK"
 # fd 9 (the drill lock) is closed for it, so its sleep never holds the lock.
 # setsid puts it in its own session, out of reach of the outer timeout's kill.
 # shellcheck disable=SC2016
-WATCHDOG_BODY='sleep "$1"; docker rm -f -v "$2"; docker volume rm "$2"; rm -rf -- "$3"'
+WATCHDOG_BODY='sleep "$1"; timeout -k 5 30 docker rm -f -v "$2"; timeout -k 5 30 docker volume rm "$2"; rm -rf -- "$3"'
 setsid env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c "$WATCHDOG_BODY" sh "$WATCHDOG_AFTER" "$NAME" "$WORK" 9>&- >/dev/null 2>&1 </dev/null &
 WATCHDOG_PID=$!
 DUMP="$WORK/dump.sql.gz"
 set +e
-budget aws s3 cp "s3://${S3_BUCKET}/${KEY}" "$DUMP" --region "$S3_REGION" \
+AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
+  budget aws s3 cp "s3://${S3_BUCKET}/${KEY}" "$DUMP" --region "$S3_REGION" \
   "${AWS_EXTRA_ARGS[@]+"${AWS_EXTRA_ARGS[@]}"}" --only-show-errors \
   >/dev/null 2>"$WORK/aws.err"
 rc=$?

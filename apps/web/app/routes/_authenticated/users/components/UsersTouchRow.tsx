@@ -258,7 +258,7 @@ export function UsersTouchRow({
   const locale = useLocale()
   const restore = useGuardedUnarchive(user.id, {
     name: user.displayName,
-    isSenior: user.role === 'SENIOR',
+    role: user.role,
   })
   const [sheetOpen, setSheetOpen] = useState(false)
   const longPress = useLongPress(() => setSheetOpen(true))

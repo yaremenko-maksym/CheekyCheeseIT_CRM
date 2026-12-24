@@ -529,15 +529,15 @@ describe('desktop table: row actions', () => {
     expect(row().getByRole('button')).toHaveAttribute('data-testid', 'user-row-unarchive-u-1')
     await userEvent.click(row().getByRole('button', { name: 'Відновити з архіву Олена Коваль' }))
     expect(restore.mutate).toHaveBeenCalledTimes(1)
-    expect(restoreArgs.at(-1)).toEqual(['u-1', { name: 'Олена Коваль', isSenior: true }])
+    expect(restoreArgs.at(-1)).toEqual(['u-1', { name: 'Олена Коваль', role: 'SENIOR' }])
     expect(h.onEdit).not.toHaveBeenCalled()
     expect(h.onArchive).not.toHaveBeenCalled()
     expect(row().queryByText('Відновлення')).not.toBeInTheDocument()
   })
 
-  it('tells the restore hook when the user is not a senior', () => {
-    setup({ all: [makeUser({ archivedAt: new Date('2026-03-05T10:00:00.000Z') })] })
-    expect(restoreArgs.at(-1)).toEqual(['u-1', { name: 'Олена Коваль', isSenior: false }])
+  it.each(['DROP', 'HR'] as const)('tells the restore hook that the user is a %s', (role) => {
+    setup({ all: [makeUser({ role, archivedAt: new Date('2026-03-05T10:00:00.000Z') })] })
+    expect(restoreArgs.at(-1)).toEqual(['u-1', { name: 'Олена Коваль', role }])
   })
 
   it('keeps the restore label while pending and sends nothing twice', async () => {

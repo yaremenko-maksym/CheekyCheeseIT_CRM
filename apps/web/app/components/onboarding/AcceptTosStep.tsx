@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -30,6 +30,8 @@ export function AcceptTosStep() {
   const [openedByUserId] = useState(user?.id)
   const [accepted, setAccepted] = useState(false)
   const queryClient = useQueryClient()
+  /** Clicks faster than a render would each send the form; only a refusal opens it again. */
+  const sent = useRef(false)
   /** Бэклог 212 — под «войти как» принятие ToS должен сделать сам сотрудник. */
   const impersonating = Boolean(user?.impersonating)
 
@@ -50,6 +52,7 @@ export function AcceptTosStep() {
       await confirmOnboardingStep(queryClient, openedByUserId, { requiresTos: false })
     },
     onError: (err: unknown) => {
+      sent.current = false
       toast.error(getApiErrorMessage(err, t`Не вдалося прийняти Умови використання`))
       // The page still names the old account: ask who is signed in now.
       if (getApiErrorCode(err) === 'TOS_ACCEPT_ACCOUNT_CHANGED') invalidate()
@@ -132,7 +135,11 @@ export function AcceptTosStep() {
         disabled={!accepted || impersonating || acceptMutation.isPending}
         aria-disabled={!accepted || impersonating || acceptMutation.isPending}
         aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
-        onClick={() => acceptMutation.mutate()}
+        onClick={() => {
+          if (sent.current) return
+          sent.current = true
+          acceptMutation.mutate()
+        }}
         className="w-full"
       >
         {acceptMutation.isPending ? (

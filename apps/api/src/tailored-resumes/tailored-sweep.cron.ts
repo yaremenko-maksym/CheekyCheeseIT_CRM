@@ -6,8 +6,8 @@
  *   - an HR edit re-render RUNNING past its 2 min deadline gets `pdf_status` FAILED; `pdf_s3_key`
  *     still points at the last good PDF;
  *   - daily, a PDF under `tailored-resumes/` that no row references and that is older than 1 h is
- *     deleted. Only `pdf_s3_key` can reference one: a run's or a render's own upload is published
- *     or dropped within its deadline, far inside the grace.
+ *     deleted. Only `pdf_s3_key` can reference one, and an upload is published within the deadline of
+ *     its run or render or never, far inside the grace. A failed publish leaves it to this sweep.
  *
  * Not gated by TAILORED_RESUME_ENABLED: with the feature off the table has no active rows and no
  * objects, so both sweeps find nothing. Neither handler ever throws, so the scheduler keeps running.

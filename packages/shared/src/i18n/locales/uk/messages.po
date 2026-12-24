@@ -1825,6 +1825,7 @@ msgstr "авто"
 msgid "Вакансію оновлено"
 msgstr "Вакансію оновлено"
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Не вдалося порахувати наслідки архівації"
@@ -5158,6 +5159,11 @@ msgstr "Дія"
 msgid "Оновити картку"
 msgstr "Оновити картку"
 
+#. placeholder {0}: names.split(', ').length
+#: apps/web/app/components/archive/DetachedSeniors.tsx
+msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+msgstr "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
+
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Скинути помилки джерела: {name}"
 msgstr "Скинути помилки джерела: {name}"
@@ -6386,10 +6392,6 @@ msgstr "Трудовий договір {contractNumber}"
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
 msgstr "Трудовий договір (очікує підпису)"
-
-#: apps/web/app/components/archive/UserArchiveImpact.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
-msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {detachedSeniorName}."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -10213,6 +10215,7 @@ msgid "Додайте будь-яку сторінку в закладки (Cmd+
 msgstr "Додайте будь-яку сторінку в закладки (Cmd+D), потім відкрийте «Закладки» → «Редагувати закладки», знайдіть її там, клацніть правою кнопкою й змініть адресу."
 
 #: apps/web/app/hooks/use-archive.ts
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
 msgstr "Не вдалося заархівувати. Спробуйте ще раз"
 
@@ -11125,6 +11128,10 @@ msgstr "Нічого не створено. {email} уже використов�
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа заархівовано"
+msgstr "Команду та дропа заархівовано"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
 msgstr "Наприклад: запис видалено помилково"
@@ -11686,6 +11693,10 @@ msgstr "Збережіть — і вхід за поточною адресою 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Вручну"
 msgstr "Вручну"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду заархівовано"
+msgstr "Команду заархівовано"
 
 #. placeholder {0}: selected.length
 #: apps/web/app/components/users/HrChipsField.tsx
@@ -12568,6 +12579,10 @@ msgstr "Дата транзакції"
 msgid "Активні ({0})"
 msgstr "Активні ({0})"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа відновлено"
+msgstr "Команду та дропа відновлено"
+
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "За релевантністю"
 msgstr "За релевантністю"
@@ -12881,11 +12896,6 @@ msgstr "Нотатка рекордера"
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося позначити готовим"
 msgstr "Не вдалося позначити готовим"
-
-#. placeholder {0}: impact.seniorName || '—'
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
-msgstr "Активних сеньйорів буде від’єднано від команди без архівації: {0}."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
@@ -13988,6 +13998,10 @@ msgstr "Списки"
 msgid "Додати місце роботи"
 msgstr "Додати місце роботи"
 
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Дропа та команду відновлено"
+msgstr "Дропа та команду відновлено"
+
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -14932,6 +14946,10 @@ msgstr "Розділи адміністратора"
 msgid "Базове резюме ще не перевірене."
 msgstr "Базове резюме ще не перевірене."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "назву команди"
+msgstr "назву команди"
+
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Сторінку перезавантажено: невідомо, чи створено користувача. Перевірте список."
 msgstr "Сторінку перезавантажено: невідомо, чи створено користувача. Перевірте список."
@@ -15378,6 +15396,11 @@ msgstr "Попередній перегляд умов"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Виплата"
+
+#. placeholder {0}: impact.teamName
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
+msgstr "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"

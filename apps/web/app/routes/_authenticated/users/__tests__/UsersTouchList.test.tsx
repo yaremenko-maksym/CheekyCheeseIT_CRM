@@ -744,12 +744,9 @@ describe('UsersTouchList: exact contracts', () => {
     ).not.toHaveAttribute('aria-disabled')
   })
 
-  it.each([
-    ['SENIOR', true],
-    ['JUNIOR', false],
-  ] as const)('restores a %s with the senior flag %s', (role, isSenior) => {
+  it.each(['SENIOR', 'DROP', 'JUNIOR'] as const)('restores a %s with the role', (role) => {
     setup({ all: [makeUser({ role })] })
-    expect(restoreArgs).toStrictEqual([['u-1', { name: 'Олена Коваль', isSenior }]])
+    expect(restoreArgs).toStrictEqual([['u-1', { name: 'Олена Коваль', role }]])
   })
 
   it('flags only the own row as self', () => {

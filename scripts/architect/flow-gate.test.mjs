@@ -13,6 +13,7 @@ import {
   evaluate,
   STEPS,
   parseMarker,
+  looksLikeSecurityMarker,
   bodyLine,
   lastWorkCommit,
   isCritical,
@@ -654,6 +655,103 @@ test('the `Verdict: APPROVE` of a security review is not the code review (PR #18
   assert.equal(review(rv('Verdict: APPROVE\n\nSecurity Review: BLOCK', at(12))), 'missing')
   // a code review may quote the security verdict
   assert.equal(review(rv('Verdict: APPROVE\n\n> Security Review: APPROVE', at(12))), 'satisfied')
+})
+
+test('stricter marker parsing: a line that starts as the security marker marks a security review, except status-word prose', () => {
+  const at = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
+  const spec = rv('Spec Review: PASS')
+  const review = (...reviews) => status(ev(good({ reviews: [spec, ...reviews] })), 'Review')
+  for (const line of [
+    'Security Review: APPROVED',
+    'security review: APPROVE',
+    'SECURITY REVIEW: approve',
+    'Security Review: LGTM',
+    'Security Review: **APPROVE**',
+    '[Security Review]: APPROVE',
+    'Security-Review: APPROVE',
+    'Security Review \u2014 APPROVE',
+    'Security Review = APPROVE',
+    '## **Security review** | APPROVE',
+    '1. Security review: APPROVE',
+    '2) **Security review**: LGTM',
+    'Security review (round 2): APPROVE',
+    'Security review result: APPROVE',
+    'Security review APPROVE',
+    'Security reviewer: APPROVE',
+    '## Security review',
+    'Security review: not approved',
+    'Security review - no, BLOCK',
+    '| Security review | pass |',
+    'Security review: no findings',
+    'Security review: none',
+    'Security review: see the security-reviewer report',
+    'Security reviewer: no findings',
+    'Security review of the payout export change: APPROVE',
+    'Security review covered: auth, RBAC',
+    'Security review (required): clean',
+    'Security review required checks: all clean',
+    'Security review pending: none found',
+  ]) {
+    const body = `${line}\n\nVerdict: APPROVE`
+    assert.equal(looksLikeSecurityMarker(body), true, line)
+    assert.equal(review(rv(body, at(12))), 'missing', line)
+    assert.equal(review(rv('Verdict: BLOCK', at(11)), rv(body, at(12))), 'rejected', line)
+  }
+  // prose that names a security review is not a marker: the code review still counts
+  for (const line of [
+    'Security review not needed: no auth paths.',
+    'Security review - not needed',
+    'Security review: n/a',
+    'Security review (round 2): pending',
+    'Security review: not required',
+    'Security review: not applicable',
+    'Security review: not requested',
+    'Security review: needed',
+    'Security review: required',
+    'Security review: dispatched',
+    'Security review: delegated to the security-reviewer',
+    'Security review of the payout export change and its docs: not required',
+    'Security review: covered by the security-reviewer',
+    'Security review: skipped, docs only',
+    'Security review covered by the security-reviewer',
+    'Security review n/a: docs only',
+    '| Security review | not needed |',
+    'The security reviewer: see below.',
+    '> Security Review: APPROVED',
+    '```\nSecurity Review: APPROVED\n```',
+  ]) {
+    const body = `Verdict: APPROVE\n\n${line}`
+    assert.equal(looksLikeSecurityMarker(body), false, line)
+    assert.equal(review(rv(body, at(12))), 'satisfied', line)
+  }
+})
+
+test('a Review step that drops an APPROVE for a security-review line says so and quotes the line', () => {
+  const at = (h) => ({ at: `2026-10-21T${h}:00:00Z` })
+  const spec = rv('Spec Review: PASS')
+  const step = (...reviews) =>
+    ev(good({ reviews: [spec, ...reviews] })).steps.find((s) => s.key === 'Review')
+  const missing = step(rv('Security review: no findings\n\nVerdict: APPROVE', at(12)))
+  assert.equal(missing.status, 'missing')
+  assert.match(
+    missing.detail,
+    /was not counted: its body has the security-review line "Security review: no findings"/,
+  )
+  const rejected = step(
+    rv('Verdict: BLOCK', at(11)),
+    rv('Security review: no findings\n\nVerdict: APPROVE', at(12)),
+  )
+  assert.equal(rejected.status, 'rejected')
+  assert.match(rejected.detail, /was not counted/)
+  const long = `Security review: ${'x'.repeat(150)}`
+  const cut = step(rv(`${long}\n\nVerdict: APPROVE`, at(12))).detail
+  assert.ok(cut.includes(`"${long.slice(0, 100)}…"`), cut)
+  assert.ok(!cut.includes(long.slice(0, 101)), cut)
+  // nothing dropped: no note; prose that is not a marker: no note, and the step is satisfied
+  assert.doesNotMatch(step().detail, /was not counted/)
+  const prose = step(rv('Verdict: APPROVE\n\nSecurity review: not required', at(12)))
+  assert.equal(prose.status, 'satisfied')
+  assert.doesNotMatch(prose.detail, /was not counted/)
 })
 
 test('a security BLOCK on a diff outside every zone fails the gate until a later APPROVE', () => {

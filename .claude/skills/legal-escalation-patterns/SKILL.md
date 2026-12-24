@@ -104,7 +104,7 @@ Net assessment: <viable / not viable + reason>
 
 **Implementation:**
 
-- Read `.claude/knowledge/legal/consultations/<date>-<topic>.md` (if it exists).
+- Read the prior consultation file Master names (the owner keeps them outside the repository). None named: use `.claude/knowledge/legal/domain-lessons.md` and ask Master for the file.
 - Reference: "As a base — your consultation 2026-05-31 about the top-pattern".
 - Delta-focused answer (§4).
 

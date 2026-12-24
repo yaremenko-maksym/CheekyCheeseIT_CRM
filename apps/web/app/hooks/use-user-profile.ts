@@ -3,9 +3,15 @@ import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import type { ProjectDetailDto, UserWithPermissionsResponse } from '@crm/shared'
+import type { ProjectDetailDto, UserProfileDto, UserWithPermissionsResponse } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { assertOnline, getApiErrorMessage, getAxiosStatus, hasNoAnswer } from '@/lib/axios-utils'
+import {
+  assertOnline,
+  extractBackendMessage,
+  getApiErrorMessage,
+  getAxiosStatus,
+  hasNoAnswer,
+} from '@/lib/axios-utils'
 import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
 import { dropWrite, putWrite } from '@/lib/user-writes'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
@@ -113,6 +119,9 @@ export function useArchiveUser(userId: string) {
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['users-admin'] })
       toast.success(t`Користувача заархівовано`)
+    },
+    onError: (err: unknown) => {
+      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
   })
 }
@@ -380,8 +389,11 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
 // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
 const unarchiveUserKey = (userId: string) => ['user-unarchive', userId]
 
-/** The restore write and its side effects, shared by the profile menu and the Users list. */
-function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
+/**
+ * The restore write and its side effects, shared by the profile menu and the Users list.
+ * `role`: a SENIOR and a DROP come back together with their team.
+ */
+function useUnarchiveOptions(userId: string, role: UserProfileDto['role'] | undefined) {
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
@@ -396,12 +408,15 @@ function useUnarchiveOptions(userId: string, opts?: { isSenior?: boolean }) {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       const listRefetch = qc.invalidateQueries({ queryKey: ['users-admin'] })
-      if (opts?.isSenior) {
+      if (role === 'SENIOR' || role === 'DROP') {
         qc.invalidateQueries({ queryKey: ['teams'] })
       }
-      const toastMessage = opts?.isSenior
-        ? t`Сеньйора та команду відновлено`
-        : t`Користувача відновлено`
+      const toastMessage =
+        role === 'SENIOR'
+          ? t`Сеньйора та команду відновлено`
+          : role === 'DROP'
+            ? t`Дропа та команду відновлено`
+            : t`Користувача відновлено`
       toast.success(toastMessage)
       return listRefetch
     },
@@ -438,8 +453,8 @@ function useOneRestore(
 }
 
 /** The profile menu's restore: pending for the write alone, as before the Users list was rebuilt. */
-export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) {
-  const { onSuccess, ...options } = useUnarchiveOptions(userId, opts)
+export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
+  const { onSuccess, ...options } = useUnarchiveOptions(userId, role)
   return useOneRestore(userId, {
     ...options,
     onSuccess: () => {
@@ -460,9 +475,12 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
  * A failure stays above the list until it is settled (`lib/user-writes.ts`), not in a toast: the
  * control may be gone with its row.
  */
-export function useGuardedUnarchive(userId: string, opts: { name: string; isSenior?: boolean }) {
+export function useGuardedUnarchive(
+  userId: string,
+  opts: { name: string; role?: UserProfileDto['role'] },
+) {
   const qc = useQueryClient()
-  const { mutationFn, onMutate, onSuccess } = useUnarchiveOptions(userId, opts)
+  const { mutationFn, onMutate, onSuccess } = useUnarchiveOptions(userId, opts.role)
   const writeId = `restore-${userId}`
   const restore = useOneRestore(userId, {
     mutationFn,

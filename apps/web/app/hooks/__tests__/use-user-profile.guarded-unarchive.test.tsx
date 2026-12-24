@@ -91,7 +91,7 @@ beforeEach(async () => {
 })
 
 function ProfileControl({ userId }: { userId: string }) {
-  const restore = useUnarchiveUser(userId)
+  const restore = useUnarchiveUser(userId, 'HR')
   return (
     <button data-testid="profile" aria-busy={restore.isPending} onClick={() => restore.mutate()}>
       restore

@@ -215,7 +215,7 @@ function DeskRow({
   const reasonId = useId()
   const restore = useGuardedUnarchive(user.id, {
     name: user.displayName,
-    isSenior: user.role === 'SENIOR',
+    role: user.role,
   })
   const actions = getUserRowActions(user, meId)
   const archiveRefused = actions.archive === 'disabled'
