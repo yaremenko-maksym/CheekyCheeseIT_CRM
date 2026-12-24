@@ -89,10 +89,7 @@ describe('ProjectOverviewTab: the facts', () => {
     expect(screen.getByTestId('project-notes')).toHaveTextContent('Не вказано')
   })
 
-  it.each([
-    [{ rate: null }, 'rate'],
-    [{ currency: null }, 'currency'],
-  ])('a hidden %j leaves no row for it', (over) => {
+  it.each([{ rate: null }, { currency: null }])('a hidden %j leaves no row for it', (over) => {
     setup(over)
     expect(rows('project-details').map(([label]) => label)).not.toContain('Ставка')
   })
