@@ -14,7 +14,7 @@ import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { IS_APPLE } from '@/lib/shortcuts'
 import type { ProjectWriter } from '../use-project-writer'
-import { ProjectConfirm } from './ProjectConfirm'
+import { DOCK_QUERY, ProjectConfirm } from './ProjectConfirm'
 import { UnansweredWrite } from './UnansweredWrite'
 
 /** The fields of the frames: 48 px, in one place for the shared inputs, selects and native ones. */
@@ -22,8 +22,6 @@ const FIELDS =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'space-y-5 pb-2 [&_:is(input:not([type=range]),select,[role=combobox])]:h-12 [&_:is(input:not([type=range]),select,textarea,[role=combobox])]:rounded-[10px] [&_:is(input:not([type=range]),select,textarea,[role=combobox])]:text-base max-lg:[&_button]:min-h-11'
 
-/** From here the create form stands beside the list instead of over it (spec §3.3). */
-export const DOCK_QUERY = '(min-width: 1440px)'
 /** The docked form takes 480 px at the window's edge, and 24 px stay free before it; a wide window has part of it free already. */
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 export const DOCK_ROOM = 'min-[90rem]:pr-[max(24px,calc(504px-max(0px,(100vw-1400px)/2)))]'

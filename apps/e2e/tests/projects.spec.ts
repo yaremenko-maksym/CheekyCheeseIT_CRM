@@ -728,7 +728,8 @@ test.describe('Projects list v2', () => {
     const notice = dialog.getByTestId('project-write-unanswered')
     await expect(notice).toBeVisible()
     await onEveryWidth(page, 'create-unanswered', dialog)
-    await dialog.getByTestId('project-form-submit').click()
+    // A real press waits for the button to be free: the event goes past that wait.
+    await dialog.getByTestId('project-form-submit').dispatchEvent('click')
     expect(posts).toHaveLength(1)
     made = true
     await notice.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }).click()
@@ -983,7 +984,8 @@ test.describe('Project detail v2', () => {
     const name = question.getByTestId('archive-confirm-input')
     await expect(name).toBeFocused()
     await onEveryWidth(page, 'archive-confirm', question)
-    await question.getByTestId('archive-confirm-submit').click()
+    // A real press waits for the button to be free: the event goes past that wait.
+    await question.getByTestId('archive-confirm-submit').dispatchEvent('click')
     expect(deletes).toBe(0)
     await name.fill(DETAIL.name)
     await question.getByTestId('archive-confirm-submit').click()

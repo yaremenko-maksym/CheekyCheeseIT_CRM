@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { Loader2 } from 'lucide-react'
 import {
@@ -9,11 +9,30 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
 import { cn } from '@/lib/utils'
+
+/** From here the create form stands beside the list instead of over it (spec §3.3). */
+export const DOCK_QUERY = '(min-width: 1440px)'
 
 const BUTTON =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'relative mt-0 h-auto min-h-11 w-full whitespace-normal px-7 sm:mt-0 lg:pointer-fine:min-h-9'
+
+/**
+ * A sheet becomes another component when the width changes its kind, so it mounts anew, over a
+ * question that was open before it, and takes its presses. The question follows it
+ * one frame later: a bottom sheet hides the rest of the page from readers in an effect of its own.
+ */
+function useSheetKind(): string {
+  const kind = `${useDeviceClass()} ${useMediaQuery(DOCK_QUERY)}`
+  const [settled, setSettled] = useState(kind)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(kind))
+    return () => cancelAnimationFrame(frame)
+  }, [kind])
+  return settled
+}
 
 /**
  * A question of the project screens: a card at the bottom edge of a phone with the action on top, a
@@ -56,9 +75,11 @@ export function ProjectConfirm({
 }) {
   const { t } = useLingui()
   const stopped = pending || disabled
+  const sheetKind = useSheetKind()
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
       <AlertDialogContent
+        key={sheetKind}
         className={
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-xl bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]'

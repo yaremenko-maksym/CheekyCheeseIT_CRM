@@ -598,6 +598,8 @@ test.describe('ADMIN project detail — credentials section', () => {
       updatedAt: new Date().toISOString(),
     }
 
+    // The page asks for the credentials of the project it was given, so that one must be ours.
+    await setupAdminProjectDetail(page, [])
     // POST → 201 + subsequent GET возвращает обновлённый список
     let callCount = 0
     await page.route(new RegExp(`${API_RE}/projects/${ADMIN_PROJECT_ID}/credentials$`), (r) => {
@@ -650,6 +652,8 @@ test.describe('ADMIN project detail — credentials section', () => {
   test('delete: confirm-диалог открывается, после подтверждения запись исчезает', async ({
     asAdmin: page,
   }) => {
+    // The page asks for the credentials of the project it was given, so that one must be ours.
+    await setupAdminProjectDetail(page, [])
     let callCount = 0
     // GET: сначала оба credential, после удаления — только второй
     await page.route(new RegExp(`${API_RE}/projects/${ADMIN_PROJECT_ID}/credentials$`), (r) => {

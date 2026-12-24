@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
+import { cn } from '@/lib/utils'
 
 /** One block of the project page (spec §3): a quiet heading, an optional action, the content. */
 export function Section({
@@ -30,11 +31,25 @@ export function Section({
 }
 
 /** One label and its value; every key of a page sits on the same track. Lives inside a `dl`. */
-export function InfoRow({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function InfoRow({
+  label,
+  stacked = false,
+  children,
+}: {
+  label: ReactNode
+  /** On the narrowest phones the value stands under its label: it holds a button or a pill. */
+  stacked?: boolean
+  children: ReactNode
+}) {
   return (
     <div
       data-testid="project-info-row"
-      className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 border-t border-border/60 py-2.5 text-[15px] leading-5 min-[375px]:grid-cols-[136px_minmax(0,1fr)]"
+      className={cn(
+        // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+        'grid gap-x-4 gap-y-1 border-t border-border/60 py-2.5 text-[15px] leading-5 min-[375px]:grid-cols-[136px_minmax(0,1fr)]',
+        // Stryker disable next-line ConditionalExpression,BooleanLiteral,StringLiteral: as above
+        !stacked && 'grid-cols-[104px_minmax(0,1fr)]',
+      )}
     >
       <dt className="text-muted-foreground wrap-anywhere">{label}</dt>
       <dd className="min-w-0 wrap-anywhere">{children}</dd>

@@ -618,9 +618,10 @@ test.describe('per-project SENIOR share override', () => {
       await page.getByRole('button', { name: 'Зберегти' }).click()
       await page.getByTestId('project-money-confirm-act').click()
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
-      // Фронт отправляет 26 (то что в слайдере) — backend сам решает что это null.
+      // The slider on the usual percent means "no share of its own", so null is sent. The API stores
+      // null for a value equal to the usual one all the same.
       expect('seniorSharePercentOverride' in body).toBe(true)
-      expect(body['seniorSharePercentOverride']).toBe(26)
+      expect(body['seniorSharePercentOverride']).toBeNull()
 
       // task-pending-share AC2: the ACTIVE override (30%) is still what
       // resolves — read-view keeps showing it, badge stays visible, because
@@ -838,7 +839,9 @@ test.describe('per-project SENIOR share override', () => {
       const financeRow = page.getByTestId('project-transactions-senior-share')
       await expect(financeRow).toBeVisible()
       await expect(financeRow).toContainText('33%')
-      await expect(financeRow).toContainText('Частка сеньйора')
+      await expect(page.getByTestId('project-transactions-share-row')).toContainText(
+        /Частка сеньйора\s*33%/,
+      )
       await expect(
         page.getByTestId('project-transactions-senior-share-override-badge'),
       ).toBeVisible()

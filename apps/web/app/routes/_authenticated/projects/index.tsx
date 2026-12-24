@@ -370,7 +370,8 @@ function ProjectsScreen() {
         >
           <div className="max-w-[680px] pb-22 sm:pb-4">
             {title}
-            {notice ? <div className="px-3 pt-2">{notice}</div> : null}
+            {/* Mostly there is nothing to say: then no room is taken either. */}
+            {notice ? <div className="px-3 pt-2 empty:hidden">{notice}</div> : null}
             {toolbar}
             {body}
           </div>

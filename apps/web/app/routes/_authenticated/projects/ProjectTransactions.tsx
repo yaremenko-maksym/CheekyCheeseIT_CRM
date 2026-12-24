@@ -55,7 +55,10 @@ export function ProjectTransactions({
       {seesSplit ? <ProjectIncomeSplit project={project} busy={busy} onRetry={onRetry} /> : null}
       <Section testId="project-transactions" title={<Trans>Транзакції проєкту</Trans>}>
         <dl data-testid="project-transactions-share-row">
-          <InfoRow label={<Trans>Частка сеньйора</Trans>}>
+          <InfoRow
+            label={<Trans>Частка сеньйора</Trans>}
+            stacked={Boolean(project.pendingSeniorShare)}
+          >
             <ProjectShareInfo
               project={project}
               testId="project-transactions-senior-share"

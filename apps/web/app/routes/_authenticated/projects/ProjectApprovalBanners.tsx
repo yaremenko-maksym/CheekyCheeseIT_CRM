@@ -130,7 +130,7 @@ export function PendingShareApprovalBanner({
       <p className="py-2 text-[13px] leading-[18px] text-muted-foreground">
         <Trans>Діє попередня частка, поки ви не підтвердите нову.</Trans>
       </p>
-      <div className="flex gap-2 pb-1 lg:max-w-90">
+      <div className="flex flex-wrap gap-2 pb-1 lg:max-w-90">
         <PendingButton
           className="flex-1"
           onClick={() => void approve()}

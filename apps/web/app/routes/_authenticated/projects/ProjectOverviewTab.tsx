@@ -79,7 +79,10 @@ export function ProjectOverviewTab({
       {canSeeProjectFinance ? (
         <Section testId="project-shares" title={<Trans>Частки</Trans>}>
           <dl>
-            <InfoRow label={<Trans>Частка сеньйора</Trans>}>
+            <InfoRow
+              label={<Trans>Частка сеньйора</Trans>}
+              stacked={Boolean(project.pendingSeniorShare)}
+            >
               <ProjectShareInfo
                 project={project}
                 canCancelPendingShare={canEditOverride}

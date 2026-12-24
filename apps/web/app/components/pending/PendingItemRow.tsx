@@ -138,7 +138,7 @@ function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boo
 
 // Stryker disable next-line StringLiteral: layout classes only, happy-dom computes no layout
 const DECISION =
-  'justify-start max-[374px]:gap-2 max-[374px]:*:px-3 sm:max-lg:*:flex-none lg:justify-end'
+  'flex-wrap justify-start max-[374px]:gap-2 max-[374px]:*:px-3 sm:max-lg:*:flex-none lg:justify-end'
 
 function Actions({ item, zone, onActed, onRejectOpenChange }: PendingItemRowProps) {
   const has = (a: PendingItemOrUnknown['actions'][number]) => item.actions.includes(a)

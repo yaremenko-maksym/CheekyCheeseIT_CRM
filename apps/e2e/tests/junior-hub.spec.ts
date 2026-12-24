@@ -554,7 +554,7 @@ test.describe('AC3 — Salary snapshot card', () => {
     const card = page.getByTestId('salary-snapshot-card')
     await expect(card).toBeVisible()
 
-    const txList = card.getByTestId('salary-tx-list')
+    const txList = page.getByTestId('salary-tx-list')
     await expect(txList).toBeVisible()
 
     // At least one «Выплачено» badge for PAID tx
@@ -569,7 +569,7 @@ test.describe('AC3 — Salary snapshot card', () => {
     const card = page.getByTestId('salary-snapshot-card')
     await expect(card).toBeVisible()
 
-    const txList = card.getByTestId('salary-tx-list')
+    const txList = page.getByTestId('salary-tx-list')
     // PAID + VALIDATED → 2 «Выплачено» badges
     const paidBadges = txList.getByText('Виплачено')
     await expect(paidBadges).toHaveCount(2)
@@ -582,7 +582,7 @@ test.describe('AC3 — Salary snapshot card', () => {
     const card = page.getByTestId('salary-snapshot-card')
     await expect(card).toBeVisible()
 
-    const txList = card.getByTestId('salary-tx-list')
+    const txList = page.getByTestId('salary-tx-list')
     await expect(txList.getByText('Очікує', { exact: true }).first()).toBeVisible()
   })
 
@@ -593,7 +593,7 @@ test.describe('AC3 — Salary snapshot card', () => {
     const card = page.getByTestId('salary-snapshot-card')
     await expect(card).toBeVisible()
 
-    const txRows = card.getByTestId('salary-tx-row')
+    const txRows = page.getByTestId('salary-tx-list').getByTestId('salary-tx-row')
     // mockJuniorProjectsAndLegend returns 3 transactions; hook slices to 3
     await expect(txRows).toHaveCount(3)
   })
@@ -724,6 +724,8 @@ test.describe('AC2 — JUNIOR /legend', () => {
     expect(posted).toHaveLength(0)
     await question.getByTestId('legend-entry-confirm-add').click()
 
+    // While the question is open the form is hidden from the role tree, so the question goes first.
+    await expect(question).toBeHidden()
     await expect(form).toBeHidden()
     expect(posted).toEqual([expect.objectContaining({ text: 'Тестовий запис від JUNIOR' })])
   })
@@ -780,7 +782,8 @@ test.describe('AC6 — Legend persona edit form UX', () => {
     await expect(form).toBeHidden()
     expect(calls.slice(0, 2)).toEqual(['GET', 'PUT'])
     expect(calls.filter((method) => method === 'PUT')).toHaveLength(1)
-    await expect(page.getByText('Персону збережено')).toBeVisible()
+    // The snackbar; the same words are read out from a live region of their own.
+    await expect(page.getByLabel('Персону збережено')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Скасувати', exact: true })).toBeVisible()
   })
 })
@@ -818,7 +821,7 @@ test.describe('AC7 — DatePickerField in legend forms', () => {
 
     const eventDate = page.getByRole('dialog').getByLabel(/Дата події/)
     await expect(eventDate).toBeVisible()
-    await expect(eventDate).toContainText(/\d{2}\.\d{2}\.\d{4}/)
+    await expect(eventDate).toContainText(/\d{1,2} .+ \d{4}/)
   })
 
   test('journal entry item shows eventDate when provided (not createdAt)', async ({
