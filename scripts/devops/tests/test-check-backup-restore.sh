@@ -818,7 +818,7 @@ DRILL_ARGS=(--job drill \
     --step-require 'id: drill_ssh::^        continue-on-error: true\s*$' \
     --step-require "name: Fail the run unless the drill verdict is ok::$FINAL_STEP_RX" \
     --forbid '\|\|\s*true\b' \
-    --forbid '\bset(?:[ \t]+(?:[-+][a-zA-Z]*o[ \t]+\w+|[-+][a-zA-Z]+))*[ \t]+\+(?:[a-zA-Z]*e|[a-zA-Z]*o[ \t]+errexit\b)' \
+    --forbid '\bset[ \t](?:[^\n;&|]*[ \t])?\+[a-zA-Z]*[eo]' \
     --forbid '^\s+shell:' \
     --forbid '\bexit 0\b' \
     --forbid '^\s*\?(\s|$)' \
@@ -925,7 +925,7 @@ assert_red "wiring: environment: added to the drill job is red" \
   -- add_drill "timeout-minutes: 70" 0 "    environment: production"
 assert_red "wiring: shell: added to the interpret step is red" --contains 'must not contain /^\s+shell:/' \
   -- add_drill "- name: Interpret the drill result" 0 "        shell: bash {0}"
-assert_red "wiring: set +e added to the interpret step is red" --contains 'must not contain /\bset(?:[ \t]+(?:[-+][a-zA-Z]*o[ \t]+\w+|[-+][a-zA-Z]+))*[ \t]+\+(?:[a-zA-Z]*e|[a-zA-Z]*o[ \t]+errexit\b)/' \
+assert_red "wiring: set +e added to the interpret step is red" --contains 'must not contain /\bset[ \t](?:[^\n;&|]*[ \t])?\+[a-zA-Z]*[eo]/' \
   -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          set +e\n          bash scripts/devops/check-backup-restore.sh --interpret'
 assert_red "wiring: exit 0 added to the interpret step is red" --contains 'must not contain /\bexit 0\b/' \
   -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          bash scripts/devops/check-backup-restore.sh --interpret\n          exit 0'
@@ -978,35 +978,45 @@ assert_red "wiring: a YAML complex key on a step is red" --contains 'must not co
   -- add_drill "- name: Interpret the drill result" 0 $'        ? continue-on-error\n        : true'
 assert_red "wiring: a YAML complex key at the top level is red" \
   --contains 'top level must not contain /^\s*\?(\s|$)/' -- top_drill before '? env\n:\n  VERDICT: ok'
-assert_red "wiring: set +o errexit in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +o errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +o errexit'
-assert_red "wiring: set +xe in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +xe in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +xe'
-assert_red "wiring: set +u +e in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +u +e in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +u +e'
-assert_red "wiring: set -o pipefail +e in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set -o pipefail +e in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -o pipefail +e'
-assert_red "wiring: set -u +o errexit in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set -u +o errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -u +o errexit'
-assert_red "wiring: set +o errexit +x in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +o errexit +x in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +o errexit +x'
-assert_red "wiring: set -euo pipefail +e in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set -euo pipefail +e in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -euo pipefail +e'
-assert_red "wiring: set -euo pipefail +o errexit in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set -euo pipefail +o errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -euo pipefail +o errexit'
-assert_red "wiring: set +xo errexit in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +xo errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +xo errexit'
-assert_red "wiring: set +uo errexit in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +uo errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +uo errexit'
-assert_red "wiring: set -x +uo errexit in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set -x +uo errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -x +uo errexit'
-assert_red "wiring: the rule is not anchored: set +e in a trailing comment in a drill step is red" --contains 'must not contain /\bset(' \
+assert_red "wiring: set +ox errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +ox errexit'
+assert_red "wiring: set +ou errexit in a drill step is red" --contains 'must not contain /\bset[ \t]' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +ou errexit'
+assert_red "wiring: set -ou nounset +e in a drill step is red" --contains 'must not contain /\bset[ \t]' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -ou nounset +e'
+assert_red "wiring: set -ox pipefail +e in a drill step is red" --contains 'must not contain /\bset[ \t]' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -ox pipefail +e'
+assert_green "wiring: set +u in a drill step stays green" \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +u'
+assert_red "wiring: the rule is not anchored: set +e in a trailing comment in a drill step is red" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          true # no set +e here'
 assert_green "wiring: set +x in a drill step stays green" \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +x'
-assert_green "wiring: set +o nounset in a drill step stays green" \
+assert_red "wiring: set +o nounset in a drill step is red (the rule is coarse on purpose)" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +o nounset'
-assert_green "wiring: set +xo nounset in a drill step stays green" \
+assert_red "wiring: set +xo nounset in a drill step is red (the rule is coarse on purpose)" --contains 'must not contain /\bset[ \t]' \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set +xo nounset'
 assert_green "wiring: set -o errexit in a drill step stays green" \
   -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          set -o errexit'

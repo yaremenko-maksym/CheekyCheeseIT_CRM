@@ -298,22 +298,24 @@ Follow-ups of #1844 (issue #1850). Each item was first reproduced on `main`.
 
 1. `flow-gate.test.mjs` fails when any of these parts of the security-marker rule breaks: the
    verdict-word veto, the reviewer suffix of the marker word, the dropped-APPROVE note on a stale
-   Review step, and its choice of the newest dropped body, whatever its place in the review list. The
-   marker rule itself is unchanged.
+   Review step, and its choice of the newest dropped body in either list order. The marker rule
+   itself is unchanged.
 2. The `not_run` bullet of the finance check in `docs/runbooks/deployment.md` names its subject: "A
    `not_run` verdict is red".
 3. Workflow-command data printed by `flow-gate.mjs` is escaped as the Actions toolkit escapes it
    (`%`, CR and LF in data; also `:` and `,` in properties), and a commit subject ends at CR, LF or
    CRLF. No PR text splits a line of the gate's log or summary. In review and PR bodies, line ends
    CR, LF and CRLF are treated alike (markers, quoted lines, fenced blocks, `Skip-` lines). The
-   could-not-evaluate and could-not-plan lines are escaped the same way.
-4. The post-deploy smoke and restore-drill guards refuse `set +e` and `set +o errexit` in any flag
-   grouping or order, a flag group ending in `o` taking the next word as its option name (`set +xe`,
-   `set +u +e`, `set -o pipefail +e`, `set -u +o errexit`, `set +o errexit +x`,
-   `set -euo pipefail +e`, `set -euo pipefail +o errexit`, `set +xo errexit`, `set +uo errexit`,
-   `set -x +uo errexit`), with a red case for each form in both test scripts; `set -euo pipefail`,
-   `set -o errexit`, `set +x`, `set +o nounset`, `set +xo nounset` and the current workflows stay
-   green.
+   could-not-evaluate and could-not-plan lines are escaped the same way; the could-not-plan line
+   goes to stderr, because the workflow sends stdout to the plan file.
+4. The post-deploy smoke and restore-drill guards refuse every `set` command that has a `+` group
+   holding `e` or `o`: errexit can be switched off by one `set` command only through such a group.
+   Red cases in both test scripts: `set +e`, `set +o errexit`, `set +xe`, `set +u +e`,
+   `set -o pipefail +e`, `set -u +o errexit`, `set +o errexit +x`, `set -euo pipefail +e`,
+   `set -euo pipefail +o errexit`, `set +xo errexit`, `set +uo errexit`, `set -x +uo errexit`,
+   `set +ox errexit`, `set +ou errexit`, `set -ou nounset +e`, `set -ox pipefail +e`, and the
+   harmless `set +o nounset` and `set +xo nounset`. Green: `set -euo pipefail`, `set -u`, `set +x`,
+   `set +u`, `set -o errexit` and the current workflows.
 5. A changed-file name, current or previous, that holds a C0 control character, DEL, U+2028 or
    U+2029 is refused as malformed input (exit 2). The refusal quotes the name as JSON with every
    such character escaped, so no line of the log or the summary starts with text from the name.
@@ -323,14 +325,25 @@ Review set 1 on #1855 (head `8e6d29fb`), one result per finding:
 - CR-H-1 / SR-M-1: criterion 5. CLI tests with a critical file name holding LF, CR, CRLF or U+2028,
   as `filename` and as `previous_filename`: exit 2, and no line of stdout, stderr or the summary
   starts with text from the name.
-- CR-H-2 / SPEC-M-1 / SR-M-2: criterion 4. A flag group ending in `o` takes the next word as its
-  option name on both sides of `+`; five new red forms and three new green forms in each script.
+- CR-H-2 / SPEC-M-1 / SR-M-2: criterion 4; five new red forms in each script. The rule was
+  replaced in review set 2 (CR-M-3).
 - CR-M-1: criterion 3. A `%` in the commit subject is `%25` in the `::error` line; one
   malformed-input CLI case each for the could-not-evaluate and could-not-plan lines.
-- CR-M-2: criterion 1. The newest-body test lists the newer review first.
+- CR-M-2: criterion 1. The newest-body test lists the newer review first (both orders since
+  review set 2).
 - SPEC-L-1: the `set` A1 line says the rule is not anchored; one case per script (an `echo` in the
   smoke job, a trailing comment in a drill step).
 - SPEC-L-2: an A1 line on the patch split.
+
+Review set 2 on #1855 (head `f2c5bb7c`), one result per finding:
+
+- CR-M-3 / SO-1: criterion 4. One coarse rule replaces the flag-grammar rule in both scripts;
+  four new red forms, the two `nounset` forms move from green to red, and `set -u` / `set +u` are
+  green. Real bash in WSL ran 5,029,623 generated `set` lines after `set -e`: 2,211,851 switch
+  errexit off, and the rule refuses all of them.
+- SPEC-M-2 / SO-2: criterion 1. The newest-body case runs for both list orders.
+- SO-3: criterion 3. The could-not-plan line goes to stderr; the test asserts stdout is empty.
+- SO-4: the comment on the line-end rule names the three splits it covers.
 
 ## L. Who may rotate the senior of a team
 
@@ -584,7 +597,7 @@ trusted jobs that check out a pull request are reviewed one by one.
 - A1 (J7): the rehearsal diagnostics are a separate step that runs only on failure; a green run does not execute them. They print only the rehearsal's own nginx ports (80, 443) and the containers of its compose projects `crm` and `crm-extraction`.
 - A1 (J7): the `fast-check` reason comes from PR #1829 (a fixed seed and run count make a CI failure replay locally); no size or registry test reads `version-pins.md`.
 - A1 (J8): the gate splits text on one line-end rule (CR, LF or CRLF) in `firstLine`, `stripNonProse` and `proseLines`; the Task, Plan and Skip texts it quotes come from line regexes that also stop at a CR; one CLI test feeds a CR into each of these texts and into the commit subject and asserts that none reaches the log or the summary.
-- A1 (J8): one rule reads one `set` command on one line: flag groups in any order, where a group ending in `o` takes the next word as its option name, before a `+` group that holds `e` or ends in `o` followed by `errexit`; it replaces the separate `set +o errexit` rule. Quoted words and line continuation stay out of scope. The rule is not anchored: it also refuses the same text inside a trailing comment or an `echo`; the wiring check drops whole-line comments before it reads any rule.
+- A1 (J8): the guards refuse every `set` command on a line that has a `+` group holding `e` or `o`, the only way one `set` command can switch errexit off; they do not parse bash's option grammar. On purpose this also refuses harmless commands such as `set +o nounset` and `set +xo nounset`, which these jobs do not need: a finer rule misses forms (a group takes the option name for an `o` anywhere in it). Checked against real bash: of 5,029,623 generated `set` lines, none that switches errexit off passes. Quoted words and line continuation stay out of scope. The rule is not anchored: it also refuses the same text inside a trailing comment or an `echo`; the wiring check drops whole-line comments before it reads any rule.
 - A1 (J8): the file-name check also covers the paths of the drift measurement (`compares` `paths` and `ownedAt`), because those names reach the same log and summary lines.
 - A1 (J8): the patch of a changed file is still split on LF only, because a diff's line prefix (`+`, `-` or a space) follows LF only.
 - A1 (J8): issue #1850 names three mutations; the stale-step note and the choice of the newest dropped body are proven by two separate mutations, so four are shown.

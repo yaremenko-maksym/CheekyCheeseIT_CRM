@@ -758,27 +758,29 @@ test('a Review step that drops an APPROVE for a security-review line says so and
   const prose = step(rv('Verdict: APPROVE\n\nSecurity review: not required', at(12)))
   assert.equal(prose.status, 'satisfied')
   assert.doesNotMatch(prose.detail, /was not counted/)
-  // a stale step says so too, and of two dropped bodies it quotes the newer one, not the one
-  // listed last
+  // a stale step says so too, and of two dropped bodies it quotes the newer one, in either list
+  // order
   const old = '1'.repeat(40)
-  const stale = ev(
-    good({
-      reviews: [
-        spec,
-        rv('Verdict: APPROVE', { commit_id: old, ...at(10) }),
-        rv('Security review: second pass\n\nVerdict: APPROVE', at(12)),
-        rv('Security review: first pass\n\nVerdict: APPROVE', at(11)),
-      ],
-      commits: [
-        commit('wip: first cut', { sha: old }),
-        commit('feat(api): follow-up\n\nac_verified: 1,2'),
-      ],
-      compares: [{ base: old, paths: [API], ownedAt: [API, API_SPEC], truncated: false }],
-    }),
-  ).steps.find((s) => s.key === 'Review')
-  assert.equal(stale.status, 'stale')
-  assert.match(stale.detail, /security-review line "Security review: second pass"/)
-  assert.doesNotMatch(stale.detail, /first pass/)
+  const newer = rv('Security review: second pass\n\nVerdict: APPROVE', at(12))
+  const older = rv('Security review: first pass\n\nVerdict: APPROVE', at(11))
+  for (const dropped of [
+    [newer, older],
+    [older, newer],
+  ]) {
+    const stale = ev(
+      good({
+        reviews: [spec, rv('Verdict: APPROVE', { commit_id: old, ...at(10) }), ...dropped],
+        commits: [
+          commit('wip: first cut', { sha: old }),
+          commit('feat(api): follow-up\n\nac_verified: 1,2'),
+        ],
+        compares: [{ base: old, paths: [API], ownedAt: [API, API_SPEC], truncated: false }],
+      }),
+    ).steps.find((s) => s.key === 'Review')
+    assert.equal(stale.status, 'stale')
+    assert.match(stale.detail, /security-review line "Security review: second pass"/)
+    assert.doesNotMatch(stale.detail, /first pass/)
+  }
 })
 
 // Line ends CR, LF and CRLF are treated alike: each case is judged the same for all three.
@@ -1290,8 +1292,10 @@ test('CLI: the could-not-evaluate and could-not-plan lines escape workflow-comma
     encoding: 'utf8',
   })
   assert.equal(p.status, 2, p.stdout + p.stderr)
+  // stdout is the plan file in the workflow, so the line goes to stderr
+  assert.equal(p.stdout, '')
   assert.match(
-    p.stdout,
+    p.stderr,
     /^::error title=Flow Gate::could not plan the drift measurements — malformed input: files\[0\]\.filename holds .*"docs\/100%25\\u0001\.md"$/m,
   )
 })

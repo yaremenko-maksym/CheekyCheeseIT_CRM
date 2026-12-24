@@ -450,7 +450,7 @@ export function completenessProblem(pr, entries) {
 // is not a statement either.
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
-// Line ends CR, LF and CRLF are treated alike wherever the gate reads text line by line.
+// The line splits (`firstLine`, `stripNonProse`, `proseLines`) treat CR, LF and CRLF alike.
 const LINE_END = /\r\n|\r|\n/
 
 export function stripNonProse(text) {
@@ -1324,7 +1324,8 @@ function main(argv) {
       const shas = comparePlan(JSON.parse(readFileSync(input, 'utf8')))
       if (shas.length) process.stdout.write(shas.join('\n') + '\n')
     } catch (e) {
-      console.log(
+      // stderr: the workflow sends stdout to the plan file, and the runner reads commands from both.
+      console.error(
         command('error', 'Flow Gate', `could not plan the drift measurements — ${e.message}`),
       )
       return 2
