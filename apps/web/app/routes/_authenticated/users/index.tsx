@@ -328,43 +328,50 @@ function UsersPageContent({
   )
 
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  const deskBanners = banners('px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-3')
+  const deskBanners = banners('px-[clamp(4px,calc((1152px-100cqw)*24),24px)] pb-3')
   // Desktop table (Task 2.1 slice 3). The add button stays in the page: a route cannot fill the
   // shell top bar's action slot.
   const desktop = (
-    <>
-      <PageHeader className="px-[clamp(4px,calc((1152px-100%)*24),24px)]">
-        <div className="flex justify-end">
-          <Button ref={createTriggerRef} onClick={openCreate} data-testid="users-create-button">
-            <Plus className="mr-2 h-4 w-4" />
-            <Trans>Додати користувача</Trans>
-            <kbd
-              aria-hidden
-              className="ml-2 hidden rounded bg-primary-foreground/10 px-1.5 text-[11px] leading-4 pointer-fine:inline"
-            >
-              C
-            </kbd>
-          </Button>
-        </div>
-      </PageHeader>
-      {deskBanners}
-      <UsersDeskTable
-        {...listProps}
-        onCreate={openCreate}
-        selectedId={editUser?.id ?? archiveUser?.id ?? shownId}
-      />
-    </>
+    // The side padding follows the page (`cqw`), not what is left beside the form: nothing moves.
+    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+    <div className="@container flex min-h-0 flex-1 flex-col">
+      <div
+        // The docked form is 480 px wide at the right edge of the window. The list gives up only what
+        // the form covers: beside the page is free half of the window less 1415 px (the page of 1152,
+        // the sidebar of 248, the gutter of 15), so on a wide screen it hardly narrows (DS-L-4).
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        className="flex min-h-0 flex-1 flex-col group-data-form-open/users:min-[90rem]:pr-[clamp(0px,calc(480px-(100vw-1415px)/2),480px)]"
+      >
+        <PageHeader className="px-[clamp(4px,calc((1152px-100cqw)*24),24px)]">
+          <div className="flex justify-end">
+            <Button ref={createTriggerRef} onClick={openCreate} data-testid="users-create-button">
+              <Plus className="mr-2 h-4 w-4" />
+              <Trans>Додати користувача</Trans>
+              <kbd
+                aria-hidden
+                className="ml-2 hidden rounded bg-primary-foreground/10 px-1.5 text-[11px] leading-4 pointer-fine:inline"
+              >
+                C
+              </kbd>
+            </Button>
+          </div>
+        </PageHeader>
+        {deskBanners}
+        <UsersDeskTable
+          {...listProps}
+          onCreate={openCreate}
+          selectedId={editUser?.id ?? archiveUser?.id ?? shownId}
+        />
+      </div>
+    </div>
   )
 
   return (
     <div
-      // The docked form is 480 px wide at the right edge of the window. The list gives up only what
-      // the form covers: beside the page is free half of the window less 1415 px (the page of 1152,
-      // the sidebar of 248, the gutter of 15), so on a wide screen it hardly moves (DS-L-4).
       data-testid="users-page"
       data-form-open={createOpen || editUser ? true : undefined}
       // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-      className="flex h-full flex-col data-form-open:min-[90rem]:pr-[clamp(0px,calc(480px-(100vw-1415px)/2),480px)]"
+      className="group/users flex h-full flex-col"
     >
       <ByDevice
         mobile={touchList('mobile')}

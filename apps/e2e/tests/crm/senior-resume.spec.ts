@@ -350,7 +350,7 @@ test.describe('Резюме — факты', () => {
 
     const guard = page.getByTestId('contract-dirty-guard-dialog')
     await expect(guard).toBeVisible()
-    await expect(guard).toContainText('Резюме')
+    await expect(guard).toContainText(assertInCatalog(uk, 'Вийти без збереження?'))
     // Staying keeps the draft.
     await page.getByRole('button', { name: assertInCatalog(uk, 'Залишитися') }).click()
     await expect(headline).toHaveValue('Draft that is easy to lose')

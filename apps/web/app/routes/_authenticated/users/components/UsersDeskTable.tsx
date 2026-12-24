@@ -592,7 +592,7 @@ export function UsersDeskTable({
     // cap already leaves a margin, and the table needs the width for the Telegram column).
     <div
       data-testid="users-desktop"
-      className="flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-1"
+      className="flex min-h-0 w-full max-w-[1240px] flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100cqw)*24),24px)] pb-6 pt-1"
     >
       <h1 className="sr-only">
         <Trans>Користувачі</Trans>

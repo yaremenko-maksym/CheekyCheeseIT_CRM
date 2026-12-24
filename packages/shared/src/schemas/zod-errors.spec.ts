@@ -110,7 +110,8 @@ describe('numbers baked into ZOD_ERROR_MESSAGES/ZOD_ERROR_FALLBACK_EN pin the li
 
   it('SALARY_AMOUNT_TOO_SMALL pins MIN_SALARY_AMOUNT', () => {
     const digits = MIN_SALARY_AMOUNT.toFixed(SALARY_AMOUNT_DECIMAL_PLACES)
-    expect(ZOD_ERROR_MESSAGES.SALARY_AMOUNT_TOO_SMALL.message).toContain(digits)
+    // uk writes the decimals with a comma (CP-L-3).
+    expect(ZOD_ERROR_MESSAGES.SALARY_AMOUNT_TOO_SMALL.message).toContain(digits.replace('.', ','))
     expect(ZOD_ERROR_FALLBACK_EN.SALARY_AMOUNT_TOO_SMALL).toContain(digits)
   })
 

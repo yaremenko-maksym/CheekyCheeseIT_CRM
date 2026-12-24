@@ -3017,7 +3017,7 @@ msgstr "Активний трудовий контракт для цього к�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ENTITLEMENT_TARGET_ARCHIVED"
-msgstr "Користувача заархівовано: змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву"
+msgstr "Користувача архівовано: змінити роль і умови оплати не можна. Зароблені виплати закриваються як зазвичай; щоб змінити умови, спершу відновіть користувача з архіву"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -16863,7 +16863,7 @@ msgstr "Сума має бути більшою за нуль"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.AMOUNT_NOT_A_NUMBER"
-msgstr "Введіть суму числом, наприклад 1000.50"
+msgstr "Введіть суму числом, наприклад 1000,50"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17163,12 +17163,12 @@ msgstr "РНОКПП обов’язковий"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS"
-msgstr "Не більше 2 знаків після крапки, інакше суму буде округлено"
+msgstr "Не більше 2 знаків після коми, інакше суму буде округлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SALARY_AMOUNT_TOO_SMALL"
-msgstr "Сума занадто мала. Мінімум 0.01"
+msgstr "Сума занадто мала. Мінімум 0,01"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
