@@ -300,6 +300,9 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
       await page.setViewportSize({ width, height: 900 })
       await expect(dialog).toBeVisible()
       await expect(amountField.getByTestId('amount-currency-amount-input')).toBeVisible()
+      // For less than a frame after the resize the desktop top bar is still there, and its breadcrumb is
+      // wider than 320 px. Nobody sees that state: measure the first drawn one.
+      await settled(page)
       const hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       )
