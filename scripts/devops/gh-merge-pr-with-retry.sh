@@ -62,7 +62,7 @@
 # CALL_TIMEOUT_SECONDS default is 60 — reasoning is about ONE call's
 # reasonable latency, not the job's lifetime: `gh pr merge` is a single
 # synchronous GraphQL mutation, and this repo's own
-# check-required-checks-complete.sh already treats 60s as a reasonable cap
+# wait-required-checks.sh already treats 60s as a reasonable cap
 # for a comparable single `gh` API round-trip (see CALL_TIMEOUT_SECONDS
 # there) — reusing the same number keeps one convention instead of two
 # guesses about what "too slow" means for this API.
@@ -97,8 +97,8 @@
 #   MATCH_HEAD     optional 40-hex sha. When set, the merge is pinned to it
 #                  (`--match-head-commit`): GitHub refuses the merge if the PR
 #                  head moved after the caller verified it, and that refusal is
-#                  an unrecognized error, so it fails fast. Unset = the call is
-#                  exactly as before (auto-merge-on-label.yml).
+#                  an unrecognized error, so it fails fast. Both merge workflows
+#                  set it (task-audit-hardening §M2). Unset = no pin.
 #   PRE_ATTEMPT    optional path of a script run (bash) before EVERY attempt,
 #                  the first included. A non-zero exit stops the loop with exit
 #                  1 and no merge call (owner-verdict-merge.yml passes
@@ -174,7 +174,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   fi
 
   # Bash-3.2 compatible lower-casing (no `${var,,}`, that's bash 4+) — same
-  # constraint tests/lib/harness.sh and check-required-checks-complete.sh
+  # constraint tests/lib/harness.sh and lib/run-with-timeout.sh
   # already document for this repo's guard scripts.
   last_out_lc="$(printf '%s' "$last_out" | tr '[:upper:]' '[:lower:]')"
 
@@ -195,7 +195,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
       # (Matched case-insensitively above — see the CASE-INSENSITIVE header
       # note for why this branch, specifically, must not be the one that
       # silently degrades into a retry if GitHub ever re-cases this string.)
-      echo "::error::gh pr merge was refused by branch protection policy (not a transient error) — not retrying. This usually means a required check is not actually green/complete yet; see backlog #40 / scripts/devops/check-required-checks-complete.sh. Error:"
+      echo "::error::gh pr merge was refused by branch protection policy (not a transient error) — not retrying. This usually means a required check is not actually green/complete yet; see backlog #40 / scripts/devops/wait-required-checks.sh. Error:"
       printf '%s\n' "$last_out"
       exit 1
       ;;

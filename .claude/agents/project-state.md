@@ -346,9 +346,10 @@ Test users: `SEED_USERS` in `apps/api/src/database/seed/users.data.ts`, every ro
 | `flow-gate.yml`           | `pull_request_target`                | `Flow Gate`: every flow step satisfied by evidence or skipped by a `Skip-<Step>: <reason>` PR-body line; docs-only (`*.md`) exempt — `contracts.md` §4.1 |
 | `architect-scripts.yml`   | `pull_request` (scripts/architect)   | node:test for `scripts/architect/*.test.mjs`, asserts a non-zero pass count |
 
-**Flow Gate — owner follow-up.** The check only blocks once it is a required context on `main`.
-Until the owner adds it (command in `contracts.md` §4.1, bound to the GitHub Actions app), a red
-`Flow Gate` is advisory. Verify: `gh api repos/yaremenko-maksym/CheekyCheeseIT_CRM/branches/main/protection --jq '.required_status_checks.contexts'` lists `Flow Gate`.
+**Flow Gate is required.** It is in `.github/required-checks.json`, so both merge workflows stop on
+a red `Flow Gate`; while branch protection answers, it must list it too (command in `contracts.md`
+§4.1, bound to the GitHub Actions app). Verify: `gh api repos/yaremenko-maksym/CheekyCheeseIT_CRM/branches/main/protection --jq '.required_status_checks.contexts'` lists `Flow Gate`.
+The merge automation reads the required checks from `.github/required-checks.json`, which must equal branch protection as a set (a difference stops every automatic merge); change order: `contracts.md` §4.1 ("Changing the required checks").
 The default is visible to every harness through `.github/pull_request_template.md` (`## Flow`) and
 the committed root `AGENTS.md` (turbo appends its managed block to it; that block stays committed).
 

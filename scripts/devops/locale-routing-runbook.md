@@ -427,7 +427,7 @@ confirm domain ownership before accepting submissions. Deliberately NOT
 hardcoded in the repo (see the Dockerfile comment for the rotation-cost
 rationale) — set as a GitHub Actions secret (`INDEXNOW_KEY`), same channel as
 `VITE_TURNSTILE_SITE_KEY` / `GOOGLE_INDEXING_SA_EMAIL` (Settings → Secrets
-and variables → Actions → Secrets, environment `production`).
+and variables → Actions → Secrets, repository level).
 
 **Owner action to generate a key**: any sufficiently random string works (the
 IndexNow spec recommends a UUID/hex string, 8-128 chars). Generate one with
@@ -480,8 +480,8 @@ actual verification (creating the properties, confirming ownership) is an
    or secret needed at all, skip straight to done.
 3. **If Bing asks for the "XML file" verification method instead**: it gives
    you a verification ID (a GUID) to embed in `BingSiteAuth.xml`. Set that ID
-   as the `BING_SITE_VERIFICATION_ID` GitHub Actions secret (environment
-   `production`) — must match `[A-Za-z0-9._-]+` (enforced at build time, see
+   as the `BING_SITE_VERIFICATION_ID` GitHub Actions secret (repository
+   level) — must match `[A-Za-z0-9._-]+` (enforced at build time, see
    §11; a real Bing GUID already only uses those characters, so this should
    never be a practical obstacle) — the Dockerfile wraps it in the required
    XML envelope and writes it as a static file, served at

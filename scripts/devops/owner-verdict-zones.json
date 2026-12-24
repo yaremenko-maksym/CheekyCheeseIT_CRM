@@ -116,6 +116,7 @@
     { "zone": "captured-fixtures", "glob": "apps/web/app/bookmarklet/__fixtures__/**" },
     { "zone": "pipeline", "glob": ".github/workflows/**" },
     { "zone": "pipeline", "glob": ".github/CODEOWNERS" },
+    { "zone": "pipeline", "glob": ".github/required-checks.json" },
     { "zone": "pipeline", "glob": ".claude/hooks/**" },
     { "zone": "pipeline", "glob": ".claude/settings*.json" },
     { "zone": "pipeline", "glob": "scripts/architect/flow-gate*" },

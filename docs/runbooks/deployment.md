@@ -370,8 +370,8 @@ the firewall lockdown is insufficient (for example, a dynamic set of outbound IP
    `app.cheekycheese.tech`) → **Settings → Users and permissions** → at the bottom of the page the link
    **Add an owner** (not the ordinary "Add user" — an ordinary user gets `403`, you need exactly an
    **Owner**) → paste the service account's `client_email` from step 5 → confirm.
-7. Set up in **GitHub → Settings → Secrets and variables → Actions → Secrets** (Environment
-   "production", through the same channel as `TURNSTILE_SECRET_KEY` — see the §3 table below):
+7. Set up in **GitHub → Settings → Secrets and variables → Actions → Secrets** (repository level,
+   through the same channel as `TURNSTILE_SECRET_KEY` — see the §3 table below):
 
    | Secret                       | Value                                                                                                                                                                                                              |
    | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -479,7 +479,7 @@ docker compose version   # should show Compose plugin v2.x
 ## 3. GitHub Secrets — the full list
 
 Add to **GitHub → Settings → Secrets and variables → Actions → Secrets** (Repository level).
-Additionally create an **Environment "production"** and add them there too for extra protection.
+Secrets and variables are repository-level only: no job uses a GitHub Environment (task-audit-hardening §M2), so none is created for them.
 
 | Secret                       | Value / how to get it                                                                                                                                                                   |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
