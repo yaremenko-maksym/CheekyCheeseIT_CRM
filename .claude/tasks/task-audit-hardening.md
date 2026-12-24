@@ -548,7 +548,7 @@ Acceptance criteria:
    (`GET /api/users/:id`, or `GET /api/users/me` for the caller), cut to the `userProfileSchema` keys by
    one helper, `toProfileResponse`. The MANAGER archive keeps its `{ id, archivedAt }` answer. Since an
    ADMIN's edit now answers the open senior-share proposal, the web shows the proposal toast only when
-   that edit opened the proposal or changed its percent, and the usual "saved" toast otherwise.
+   that save sent the senior share, and the usual "saved" toast otherwise.
 2. Over HTTP on a real database, for every role allowed to call each user-returning write: the answer's keys
    are a subset of the `userProfileSchema` keys, contain every required key, and equal the caller's read.
    An inventory test fails when a write handler of `UsersController` is listed neither in
