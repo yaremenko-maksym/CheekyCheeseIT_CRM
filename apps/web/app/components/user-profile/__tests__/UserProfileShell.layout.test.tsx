@@ -308,7 +308,10 @@ it('a slow load is announced once and drawn in the shape of the page', async () 
     screen.getByTestId('profile-skeleton'),
   )
   // Once drawn it does not blink away.
-  await act(async () => answer({ data: OLEH }))
+  await act(async () => {
+    answer({ data: OLEH })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+  })
   expect(screen.getByTestId('profile-skeleton')).toBeInTheDocument()
   expect(await screen.findByTestId('overview')).toBeInTheDocument()
 })

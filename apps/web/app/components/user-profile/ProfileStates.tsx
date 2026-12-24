@@ -169,13 +169,15 @@ export function SectionRowsSkeleton() {
   return (
     <div role="status" aria-label={t`Завантаження`} className="pt-11">
       <div className="divide-y divide-border border-y border-border bg-card sm:rounded-xl sm:border-x">
-        {/* Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape */}
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="flex h-[58px] items-center gap-3 px-4">
-            <Skeleton className="size-10 rounded-full" />
-            <Skeleton className="h-4 w-40" />
-          </div>
-        ))}
+        {
+          // Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape
+          [0, 1, 2].map((row) => (
+            <div key={row} className="flex h-[58px] items-center gap-3 px-4">
+              <Skeleton className="size-10 rounded-full" />
+              <Skeleton className="h-4 w-40" />
+            </div>
+          ))
+        }
       </div>
     </div>
   )
@@ -185,26 +187,30 @@ export function SectionRowsSkeleton() {
 export function OverviewSkeleton() {
   return (
     <div className="space-y-4" aria-hidden data-testid="profile-skeleton">
-      {/* Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape */}
-      {[4, 2, 1].map((rows) => (
-        <div key={rows}>
-          <div className="flex h-11 items-center">
-            <Skeleton className="h-3 w-20" />
+      {
+        // Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape
+        [4, 2, 1].map((rows) => (
+          <div key={rows}>
+            <div className="flex h-11 items-center">
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <div className="border-y border-border bg-card sm:border-b-0 sm:bg-transparent">
+              {
+                // Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape
+                Array.from({ length: rows }, (_, row) => (
+                  <div
+                    key={row}
+                    className="ml-4 flex flex-col gap-2 border-t border-border py-3 pr-4 first:border-t-0 sm:ml-0 sm:h-[45px] sm:flex-row sm:items-center sm:gap-4 sm:py-0"
+                  >
+                    <Skeleton className="h-3 w-24 sm:mr-12" />
+                    <Skeleton className="h-4 w-48" />
+                  </div>
+                ))
+              }
+            </div>
           </div>
-          <div className="border-y border-border bg-card sm:border-b-0 sm:bg-transparent">
-            {/* Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape */}
-            {Array.from({ length: rows }, (_, row) => (
-              <div
-                key={row}
-                className="ml-4 flex flex-col gap-2 border-t border-border py-3 pr-4 first:border-t-0 sm:ml-0 sm:h-[45px] sm:flex-row sm:items-center sm:gap-4 sm:py-0"
-              >
-                <Skeleton className="h-3 w-24 sm:mr-12" />
-                <Skeleton className="h-4 w-48" />
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+        ))
+      }
     </div>
   )
 }

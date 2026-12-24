@@ -135,13 +135,15 @@ function ProfileLoading({ shown, self }: { shown: boolean; self: boolean }) {
       <ProfileIdentitySkeleton />
       <div className={COLUMNS}>
         <div aria-hidden className="hidden space-y-0.5 lg:block">
-          {/* Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape */}
-          {Array.from({ length: self ? 3 : 6 }, (_, row) => (
-            <div key={row} className="flex h-10 items-center gap-3 px-3">
-              <Skeleton className="size-[18px]" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          ))}
+          {
+            // Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape
+            Array.from({ length: self ? 3 : 6 }, (_, row) => (
+              <div key={row} className="flex h-10 items-center gap-3 px-3">
+                <Skeleton className="size-[18px]" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))
+          }
         </div>
         <OverviewSkeleton />
       </div>
@@ -249,8 +251,10 @@ function LoadedProfile({
         </div>
       )}
 
-      {/* Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout */}
-      <div className={cn(COLUMNS, pushed && 'mt-4')}>
+      <div
+        // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout
+        className={cn(COLUMNS, pushed && 'mt-4')}
+      >
         {aside && nav}
         {/* One place in the tree at every width, so a rotation neither remounts it nor asks again. */}
         <section aria-label={label} className="min-w-0">
@@ -330,7 +334,7 @@ function LoadedProfile({
             </AlertDialogCancel>
             <AlertDialogAction
               className="h-11 lg:pointer-fine:h-9"
-              onClick={() => leaving !== null && onTabChange(leaving)}
+              onClick={() => onTabChange(leaving!)}
               data-testid="contract-dirty-guard-confirm"
             >
               <Trans>Покинути</Trans>
