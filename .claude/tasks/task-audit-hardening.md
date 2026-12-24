@@ -247,7 +247,8 @@ Files:
   `apps/web/app/routes/_authenticated/team/$teamId.tsx`, and the tests `constants.test.ts`,
   `TeamDetailHeader.test.tsx` in `team-detail/__tests__/`
 - `apps/e2e/tests/drop-rotate-senior.spec.ts`
-- `docs/business/modules/team.md`, `.claude/agents/project-state.md`
+- `docs/business/modules/team.md`, `.claude/agents/project-state.md`,
+  `docs/design/screens/teams/teams.md`
 
 Assumptions (§L only):
 
@@ -262,7 +263,12 @@ Assumptions (§L only):
 - The concurrency scenarios that used an HR actor (archive of the actor mid-rotate, a rotation naming
   another rotation's actor) now use a MANAGER who is a member of the team; the archive path treats both
   roles alike.
-- `docs/design/screens/teams/teams.md` (redesign v2 screen spec, tied to drawn frames) is left as is.
+- `docs/design/screens/teams/teams.md` (redesign v2 screen spec) states the same matrix: the HR role
+  row no longer lists rotate, the change-senior action and the header action name ADMIN and the
+  team's MANAGER, and `flow-rotate` has its own frame row for ADMIN / MANAGER. The drawn frame and
+  its source `assets/src/teams.mjs` (which renders `flow-rotate` with the HR viewer) are not redrawn;
+  the frame row says the content holds and the viewer is ADMIN or MANAGER. MANAGER has no role row
+  in that spec (it is listed under Open questions), so none is added.
 - No visible string changed, so the Lingui catalogs are untouched.
 
 ## M. Runner selection

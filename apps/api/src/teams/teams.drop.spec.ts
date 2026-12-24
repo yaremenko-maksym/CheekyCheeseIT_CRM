@@ -586,8 +586,8 @@ describe('TeamsService.rotateSenior', () => {
    * read of `users` gets `lockedSenior` (default: the unlocked answer); `limit` (the
    * `isExclusivelyMine` user read) gets the next of `limitReads`, then `limitRows`; a `team_members`
    * read after the unlocked senior read and before any lock gets `preLockMembers` (default `[]`);
-   * any other `team_members` read gets the next of `memberReads`, if any; any other read gets
-   * `rest[table]`, where `rest.users` defaults to one active SENIOR and every other table to `[]`.
+   * any other read gets `rest[table]`, where `rest.users` defaults to one active SENIOR and every
+   * other table to `[]`.
    */
   function harness(
     lockedTeam: Record<string, unknown> | undefined,
@@ -600,11 +600,8 @@ describe('TeamsService.rotateSenior', () => {
       preLockMembers?: unknown[]
       rest?: Record<string, unknown[]>
       lockedSenior?: unknown[]
-      /** Answers to successive `team_members` reads, before `rest.team_members` takes over. */
-      memberReads?: unknown[][]
     } = {},
   ) {
-    const memberReads = [...(opts.memberReads ?? [])]
     const limitReads = [...(opts.limitReads ?? [])]
     const rest: Record<string, unknown[]> = { users: ACTIVE_SENIOR, ...opts.rest }
     const unlockedTeam = 'unlockedTeam' in opts ? opts.unlockedTeam : lockedTeam
@@ -634,9 +631,6 @@ describe('TeamsService.rotateSenior', () => {
           if (s.table === 'teams') return Promise.resolve(fn(unlockedTeam ? [unlockedTeam] : []))
           if (s.table === 'team_members' && preLock()) {
             return Promise.resolve(fn(opts.preLockMembers ?? []))
-          }
-          if (s.table === 'team_members' && memberReads.length > 0) {
-            return Promise.resolve(fn(memberReads.shift()!))
           }
           return Promise.resolve(fn(rest[s.table] ?? []))
         },
@@ -773,9 +767,7 @@ describe('TeamsService.rotateSenior', () => {
   // Role matrix aligned with the owner decision of 2026-12-23: only ADMIN and MANAGER rotate. The
   // service refuses an HR on its own (the guard bypassed), even an active member of the team.
   it('rejects an HR member of the team with 403, before the senior read and any lock', async () => {
-    const { svc, selects } = harness(liveDrop, {
-      memberReads: [[{ id: 'tm-hr' }], [{ id: 'tm-hr' }]],
-    })
+    const { svc, selects } = harness(liveDrop)
     await expect(svc.rotateSenior('team-1', 'sn-2', hr)).rejects.toBeInstanceOf(ForbiddenException)
     expect(selects).toEqual([TEAM_READ])
   })
