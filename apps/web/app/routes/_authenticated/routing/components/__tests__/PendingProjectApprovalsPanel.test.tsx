@@ -44,8 +44,6 @@ let mockState: {
   isError: boolean
   isFetching?: boolean
   data?: unknown
-  /** The answer; `undefined` while there is none. */
-  data?: unknown
 } = { mine: [], data: {}, isLoading: false, isError: false }
 
 const mockApprove = vi.fn()
