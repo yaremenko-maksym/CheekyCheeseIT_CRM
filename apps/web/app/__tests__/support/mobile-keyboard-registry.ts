@@ -507,7 +507,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Free-text description, shared by the admin edit and the senior-income edit forms.',
   'app/routes/_authenticated/finance/components/dialogs/create-transaction/DetailsCard.tsx#id:create-transaction-notes':
     'Free-text description of a new transaction (the details card of the add-transaction sheet).',
-  'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#1':
+  'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#id:validate-reason':
     'Free-text rejection reason typed by ADMIN when rejecting a transaction.',
 
   // ---- interviews — free-text company/notes fields ----
