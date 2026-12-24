@@ -47,7 +47,8 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
     useMutation: ({ onSuccess }: { onSuccess?: (data: unknown, sent: unknown) => void }) => {
       onSuccessCallback = () => onSuccess?.(undefined, CURRENT)
-      return { mutate: mutateMock, isPending: false, error: null, reset: resetMutation }
+      const mutateAsync = (sent: unknown) => Promise.resolve(mutateMock(sent))
+      return { mutateAsync, isPending: false, error: null, reset: resetMutation }
     },
   }
 })

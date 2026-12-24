@@ -3,7 +3,7 @@
  *
  * The company account is removed from the manual-confirm UI: methods are CASH and
  * ADMIN_USDT only, default ADMIN_USDT (owner decision: payouts go to the single
- * ADMIN's personal USDT wallet). `useMutation` is mocked so `mutate()` runs the
+ * ADMIN's personal USDT wallet). `useMutation` is mocked so a submit runs the
  * real mutationFn and the full `manualConfirmPayout` body can be pinned.
  */
 import { act, renderHook } from '@testing-library/react'
@@ -29,9 +29,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       mutationFn: (sent: unknown) => Promise<unknown>
       onSuccess?: () => void
     }) => ({
-      mutate: (sent: unknown) => {
-        void mutationFn(sent)
-      },
+      mutateAsync: mutationFn,
       onSuccess,
       isPending: false,
       error: null,

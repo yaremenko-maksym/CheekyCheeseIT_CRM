@@ -30,7 +30,9 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useOpening } from '../../hooks/useOpening'
 import {
   ROW_WRITE_NETWORK_MODE,
   getRowWrite,
@@ -60,12 +62,11 @@ import {
  * - «Відхилити» (з причиною) рухає чергу без попапа.
  * - Інвалідує ['transactions'], ['finance-summary'].
  */
-export function ValidateDialog({
-  tx,
-  queue,
-  onClose,
-  onAdvance,
-}: {
+export function ValidateDialog(props: ValidateDialogProps) {
+  return <ValidateForm key={useOpening(!!props.tx)} {...props} />
+}
+
+interface ValidateDialogProps {
   /** Поточна транзакція для відображення. null = модалка закрита. */
   tx: TransactionDto | null
   /** Всі validatable pending-транзакції (SENIOR_INCOME/DROP_INCOME PENDING). */
@@ -77,7 +78,9 @@ export function ValidateDialog({
    * Викликається після успішної валідації/відхилення, якщо є наступна.
    */
   onAdvance: (nextTx: TransactionDto) => void
-}) {
+}
+
+function ValidateForm({ tx, queue, onClose, onAdvance }: ValidateDialogProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
@@ -124,21 +127,23 @@ export function ValidateDialog({
     }
   }
 
-  const mutation = useMutation({
-    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: (sent: Attempt) =>
-      trackRowWrite(sent.tx, () => financeApi.validateTransaction(sent.tx.id, sent.payload)),
-    // §9.2 unknown outcome: close without a toast; the row carries the marker.
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err) && sent.isCurrent()) handleDialogClose()
-    },
-    onSuccess: (_data, sent) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (sent.isCurrent()) handleActionSuccess()
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: Attempt) =>
+        trackRowWrite(sent.tx, () => financeApi.validateTransaction(sent.tx.id, sent.payload)),
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      onError: (err, sent) => {
+        if (isUnknownOutcome(err) && sent.isCurrent()) handleDialogClose()
+      },
+      onSuccess: (_data, sent) => {
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleActionSuccess()
+      },
+    }),
+  )
   const startWrite = useFormSession(tx?.id, mutation.reset)
   type Attempt = {
     tx: TransactionDto

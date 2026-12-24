@@ -34,7 +34,9 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
@@ -47,13 +49,16 @@ import {
 import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
-export function PaySalaryDialog({
-  tx,
-  onClose,
-}: {
+export function PaySalaryDialog(props: PaySalaryDialogProps) {
+  return <PaySalaryForm key={useOpening(props.tx?.id)} {...props} />
+}
+
+interface PaySalaryDialogProps {
   tx: TransactionDto | null
   onClose: () => void
-}) {
+}
+
+function PaySalaryForm({ tx, onClose }: PaySalaryDialogProps) {
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
@@ -171,21 +176,23 @@ export function PaySalaryDialog({
     setPayoutDate(kyivToday())
   }
 
-  const mutation = useMutation({
-    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: (sent: Attempt) =>
-      trackRowWrite(sent.tx, () => financeApi.paySalary(sent.tx.id, sent.payload)),
-    // §9.2 unknown outcome: close without a toast; the row carries the marker.
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-    },
-    onSuccess: (_data, sent) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (sent.isCurrent()) handleClose()
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: Attempt) =>
+        trackRowWrite(sent.tx, () => financeApi.paySalary(sent.tx.id, sent.payload)),
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      onError: (err, sent) => {
+        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+      },
+      onSuccess: (_data, sent) => {
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleClose()
+      },
+    }),
+  )
   // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
   const startWrite = useFormSession(tx?.id, mutation.reset)
 

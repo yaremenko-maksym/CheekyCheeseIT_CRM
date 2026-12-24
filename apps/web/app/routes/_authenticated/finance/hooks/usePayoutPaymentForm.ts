@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../row-writes'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from './useFormSession'
 
 /**
@@ -125,7 +126,7 @@ export function usePayoutPaymentForm(
     void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
 
-  const payMutation = useMutation({
+  const payMutation = useOneAtATime(useMutation({
     networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: (sent: Attempt<Parameters<typeof financeApi.payPayoutRequest>[1]>) =>
       trackRowWrite(sent.rows, () => financeApi.payPayoutRequest(sent.id, sent.payload)),
@@ -157,9 +158,9 @@ export function usePayoutPaymentForm(
         description: getApiErrorMessage(err),
       })
     },
-  })
+  }))
 
-  const manualMutation = useMutation({
+  const manualMutation = useOneAtATime(useMutation({
     networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: (sent: Attempt<Parameters<typeof financeApi.manualConfirmPayout>[1]>) =>
       trackRowWrite(sent.rows, () => financeApi.manualConfirmPayout(sent.id, sent.payload)),
@@ -179,7 +180,7 @@ export function usePayoutPaymentForm(
         description: getApiErrorMessage(err),
       })
     },
-  })
+  }))
 
   // The refusal of one payout must not greet the person in the dialog of the next one.
   // Nor may the timer of a confirmed payment close the payout that is shown now.

@@ -43,7 +43,9 @@ import {
   sumPayable,
   type ProjectIncomeGroup,
 } from '../../utils/company-share'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useOpening } from '../../hooks/useOpening'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
@@ -190,12 +192,11 @@ function ProjectRow({
  * `InProgressPanel`'s toolbar/row buttons (SENIOR *and* DROP, see design spec
  * §9) — swaps in with a rename only.
  */
-export function CompanySharePayoutModal({
-  open,
-  onClose,
-  validatedTxs,
-  preselectedTxIds,
-}: {
+export function CompanySharePayoutModal(props: CompanySharePayoutModalProps) {
+  return <CompanySharePayoutForm key={useOpening(props.open)} {...props} />
+}
+
+interface CompanySharePayoutModalProps {
   open: boolean
   onClose: () => void
   validatedTxs: TransactionDto[]
@@ -208,7 +209,14 @@ export function CompanySharePayoutModal({
    * amount X", so opening to an empty list would contradict its own claim.
    */
   preselectedTxIds?: string[]
-}) {
+}
+
+function CompanySharePayoutForm({
+  open,
+  onClose,
+  validatedTxs,
+  preselectedTxIds,
+}: CompanySharePayoutModalProps) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const { user } = useAuth()
@@ -265,35 +273,37 @@ export function CompanySharePayoutModal({
     onAutoClose: handleClose,
   })
 
-  const createMutation = useMutation({
-    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    // §9.2: one request over every selected income; they share its pending / unknown life.
-    mutationFn: (sent: { txs: TransactionDto[]; txDate: string; isCurrent: () => boolean }) =>
-      trackRowWrite(sent.txs, () =>
-        financeApi.createPayoutRequest({
-          // SOL5-M-3: send exactly the guarded rows; a selected id a refetch dropped is not sent.
-          transactionIds: sent.txs.map((tx) => tx.id),
-          txDate: sent.txDate,
-        }),
-      ),
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-    },
-    onSuccess: (payout, sent) => {
-      // Seed the cache with the mutation response so step 2 renders
-      // instantly (no skeleton flash) while staying independently
-      // refetch-able (design spec §7.1).
-      qc.setQueryData(['payout-request', payout.id], payout)
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      toast.success(t`Заявку на виплату створено`)
-      if (!sent.isCurrent()) return
-      setPayoutId(payout.id)
-      setStep('pay') // NOT onClose() — the modal stays open (owner's requirement).
-    },
-  })
+  const createMutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      // §9.2: one request over every selected income; they share its pending / unknown life.
+      mutationFn: (sent: { txs: TransactionDto[]; txDate: string; isCurrent: () => boolean }) =>
+        trackRowWrite(sent.txs, () =>
+          financeApi.createPayoutRequest({
+            // SOL5-M-3: send exactly the guarded rows; a selected id a refetch dropped is not sent.
+            transactionIds: sent.txs.map((tx) => tx.id),
+            txDate: sent.txDate,
+          }),
+        ),
+      onError: (err, sent) => {
+        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+      },
+      onSuccess: (payout, sent) => {
+        // Seed the cache with the mutation response so step 2 renders
+        // instantly (no skeleton flash) while staying independently
+        // refetch-able (design spec §7.1).
+        qc.setQueryData(['payout-request', payout.id], payout)
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['payout-requests'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        toast.success(t`Заявку на виплату створено`)
+        if (!sent.isCurrent()) return
+        setPayoutId(payout.id)
+        setStep('pay') // NOT onClose() — the modal stays open (owner's requirement).
+      },
+    }),
+  )
   const startWrite = useFormSession(open, createMutation.reset)
 
   const projects = useMemo(() => groupByProject(validatedTxs), [validatedTxs])

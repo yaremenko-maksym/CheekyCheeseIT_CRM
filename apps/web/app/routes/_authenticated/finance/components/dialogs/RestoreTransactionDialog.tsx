@@ -14,7 +14,9 @@ import {
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
@@ -24,13 +26,16 @@ import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
  * only ever sets `tx` for ADMIN); reason mandatory for the same audit-trail
  * reason as delete.
  */
-export function RestoreTransactionDialog({
-  tx,
-  onClose,
-}: {
+export function RestoreTransactionDialog(props: RestoreTransactionDialogProps) {
+  return <RestoreTransactionForm key={useOpening(props.tx?.id)} {...props} />
+}
+
+interface RestoreTransactionDialogProps {
   tx: TransactionDto | null
   onClose: () => void
-}) {
+}
+
+function RestoreTransactionForm({ tx, onClose }: RestoreTransactionDialogProps) {
   const { t, i18n } = useLingui()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()
@@ -38,21 +43,23 @@ export function RestoreTransactionDialog({
     onClose()
     setReason('')
   }
-  const restoreMutation = useMutation({
-    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
-      trackRowWrite(sent.tx, () => financeApi.restoreTransaction(sent.tx.id, sent.reason)),
-    // Unknown outcome: close without a toast; the row carries «Результат невідомий».
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-    },
-    onSuccess: (_data, sent) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (sent.isCurrent()) handleClose()
-    },
-  })
+  const restoreMutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
+        trackRowWrite(sent.tx, () => financeApi.restoreTransaction(sent.tx.id, sent.reason)),
+      // Unknown outcome: close without a toast; the row carries «Результат невідомий».
+      onError: (err, sent) => {
+        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+      },
+      onSuccess: (_data, sent) => {
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleClose()
+      },
+    }),
+  )
   const startWrite = useFormSession(tx?.id, restoreMutation.reset)
 
   return (

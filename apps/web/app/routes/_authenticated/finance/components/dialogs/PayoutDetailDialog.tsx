@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
+import { useOpening } from '../../hooks/useOpening'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
 
@@ -38,15 +39,17 @@ import { PayoutPaymentForm } from './PayoutPaymentForm'
  * that owns the `<Dialog>` + header + footer for the standalone entry point
  * («Оплатить» on an already-created payout). Behaviour is unchanged.
  */
-export function PayoutDetailDialog({
-  open,
-  onClose,
-  payoutId,
-}: {
+export function PayoutDetailDialog(props: PayoutDetailDialogProps) {
+  return <PayoutDetailForm key={useOpening(props.open && props.payoutId)} {...props} />
+}
+
+interface PayoutDetailDialogProps {
   open: boolean
   onClose: () => void
   payoutId: string | null
-}) {
+}
+
+function PayoutDetailForm({ open, onClose, payoutId }: PayoutDetailDialogProps) {
   const { t } = useLingui()
   const { user } = useAuth()
   const canManualConfirm = user?.role === 'ADMIN'

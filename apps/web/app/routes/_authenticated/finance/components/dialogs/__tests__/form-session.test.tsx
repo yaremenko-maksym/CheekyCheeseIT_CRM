@@ -119,7 +119,8 @@ type Case = {
   field: () => Promise<HTMLElement>
   value: string
   submitId: string
-  send?: () => void | Promise<void>
+  /** What the form needs besides the field, before its button is pressed. */
+  prepare?: () => void | Promise<void>
 }
 
 const RECEIPT_FIELD = () => screen.findByTestId('receipt-input-url-field')
@@ -148,9 +149,8 @@ const CASES: Case[] = [
     field: RECEIPT_FIELD,
     value: LINK,
     submitId: 'pay-salary-submit',
-    send: async () => {
+    prepare: async () => {
       fireEvent.click(await screen.findByTestId('pay-salary-account-admin-adm'))
-      click('pay-salary-submit')
     },
   },
   {
@@ -160,9 +160,8 @@ const CASES: Case[] = [
     field: RECEIPT_FIELD,
     value: LINK,
     submitId: 'settle-senior-submit',
-    send: async () => {
+    prepare: async () => {
       fireEvent.click(await screen.findByTestId('settle-senior-account-admin-adm'))
-      click('settle-senior-submit')
     },
   },
   {
@@ -191,12 +190,11 @@ const CASES: Case[] = [
     field: () => screen.findByTestId('confirm-payout-tx-hash'),
     value: `0x${'ab'.repeat(32)}`,
     submitId: 'confirm-payout-submit',
-    send: async () => {
+    prepare: async () => {
       const select = screen.getByTestId('confirm-payout-admin-select')
       await waitFor(() => expect(select).not.toBeDisabled())
       fireEvent.click(select)
       fireEvent.click(await screen.findByTestId('confirm-payout-admin-option-adm'))
-      click('confirm-payout-submit')
     },
   },
   {
@@ -218,9 +216,8 @@ const CASES: Case[] = [
     field: () => screen.findByTestId('payout-detail-tx-hash-input'),
     value: `0x${'ab'.repeat(32)}`,
     submitId: 'payout-detail-submit',
-    send: () => {
+    prepare: () => {
       click('payout-detail-dev-simulate-success')
-      click('payout-detail-submit')
     },
   },
 ]
@@ -277,8 +274,8 @@ async function sendA(c: Case) {
   mount(c)
   open(row('a', c.over))
   type(await c.field(), c.value)
-  if (c.send) await c.send()
-  else click(c.submitId)
+  await c.prepare?.()
+  click(c.submitId)
   await waitFor(() => expect(answers).toHaveLength(1))
 }
 
@@ -310,17 +307,74 @@ describe.each(CASES)('$name: a late answer of an earlier session', (c) => {
     expect(await c.field()).toHaveValue(c.value)
   })
 
+  it('two presses in one tick send one request; the button waits and no error shows', async () => {
+    mount(c)
+    open(row('a', c.over))
+    type(await c.field(), c.value)
+    await c.prepare?.()
+    const button = screen.getByTestId(c.submitId)
+    // One `act` for both: nothing is drawn between them.
+    await settle(() => {
+      button.click()
+      button.click()
+    })
+    expect(sent).toHaveLength(1)
+    expect(screen.getByTestId(c.submitId)).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('Зберігається')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('a refused A can be sent again', async () => {
+    await sendA(c)
+    await settle(() => answers[0]!.reject(httpError(403)))
+    await waitFor(() =>
+      expect(screen.getByTestId(c.submitId)).toHaveAttribute('aria-busy', 'false'),
+    )
+    click(c.submitId)
+    await waitFor(() => expect(answers).toHaveLength(2))
+  })
+
   it('B can be sent while A is still pending, and B closes on its own answer', async () => {
     await sendA(c)
     open(null)
     open(row('b', c.over))
     type(await c.field(), c.value)
-    if (c.send) await c.send()
-    else click(c.submitId)
+    await c.prepare?.()
+    click(c.submitId)
     await waitFor(() => expect(answers).toHaveLength(2))
     expect(sent.map((args) => args[0])).toEqual(['a', 'b'])
     await settle(() => answers[1]!.reject(httpError(504)))
     await waitFor(() => expect(screen.queryByTestId(c.submitId)).toBeNull())
+  })
+})
+
+// The payouts of this file have no linked rows, so nothing holds a second opening of one.
+describe.each(CASES.filter((c) => !c.name.startsWith('PayoutDetailDialog')))(
+  '$name: the same row again',
+  (c) => {
+    it('A reopened while its write runs says so when it is pressed again', async () => {
+      await sendA(c)
+      open(null)
+      open(row('a', c.over))
+      type(await c.field(), c.value)
+      await c.prepare?.()
+      click(c.submitId)
+      expect(await screen.findByText('Зберігається')).toBeInTheDocument()
+      expect(sent).toHaveLength(1)
+    })
+  },
+)
+
+// The queue of ValidateDialog takes the next row only after an answer.
+describe.each(CASES.filter((c) => c.name !== 'ValidateDialog'))('$name: the row changes', (c) => {
+  it('B can be sent when it takes the place of a pending A at once', async () => {
+    await sendA(c)
+    open(row('b', c.over))
+    type(await c.field(), c.value)
+    await c.prepare?.()
+    click(c.submitId)
+    await waitFor(() => expect(sent.map((args) => args[0])).toEqual(['a', 'b']))
   })
 })
 
@@ -336,6 +390,55 @@ describe.each(
     expect(refreshed).toContain('["transactions"]')
     // A receipt moves no money, so it leaves the summary alone.
     expect(refreshed.includes('["finance-summary"]')).toBe(true)
+  })
+})
+
+describe('CompanySharePayoutModal: the payout request', () => {
+  const modal: Case = {
+    name: 'CompanySharePayoutModal',
+    over: {},
+    dialog: (tx, close) => (
+      <CompanySharePayoutModal
+        open={!!tx}
+        onClose={close}
+        validatedTxs={['a', 'b'].map((id) =>
+          row(id, { type: 'SENIOR_INCOME', status: 'VALIDATED' }),
+        )}
+        preselectedTxIds={tx ? [tx.id] : []}
+      />
+    ),
+    field: () => screen.findByTestId('company-share-create-payout'),
+    value: '',
+    submitId: 'company-share-create-payout',
+  }
+
+  it('two presses in one tick create one request', async () => {
+    mount(modal)
+    open(row('a'))
+    const button = await modal.field()
+    await settle(() => {
+      button.click()
+      button.click()
+    })
+    expect(sent).toHaveLength(1)
+    expect(screen.getByTestId(modal.submitId)).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Зберігається')).toBeNull()
+  })
+
+  it('opened again for another income while the first request runs, it can be sent', async () => {
+    mount(modal)
+    open(row('a'))
+    fireEvent.click(await modal.field())
+    await waitFor(() => expect(sent).toHaveLength(1))
+    open(null)
+    open(row('b'))
+    fireEvent.click(await modal.field())
+    await waitFor(() =>
+      expect(sent.map(([body]) => (body as { transactionIds: string[] }).transactionIds)).toEqual([
+        ['a'],
+        ['b'],
+      ]),
+    )
   })
 })
 

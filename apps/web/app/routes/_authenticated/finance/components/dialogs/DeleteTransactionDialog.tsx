@@ -14,7 +14,9 @@ import {
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
@@ -25,13 +27,16 @@ import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
  * lands in the audit journal). Reason is kept in local state so the dialog can
  * disable the submit button until it is long enough.
  */
-export function DeleteTransactionDialog({
-  tx,
-  onClose,
-}: {
+export function DeleteTransactionDialog(props: DeleteTransactionDialogProps) {
+  return <DeleteTransactionForm key={useOpening(props.tx?.id)} {...props} />
+}
+
+interface DeleteTransactionDialogProps {
   tx: TransactionDto | null
   onClose: () => void
-}) {
+}
+
+function DeleteTransactionForm({ tx, onClose }: DeleteTransactionDialogProps) {
   const { t, i18n } = useLingui()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()
@@ -39,21 +44,23 @@ export function DeleteTransactionDialog({
     onClose()
     setReason('')
   }
-  const deleteMutation = useMutation({
-    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
-      trackRowWrite(sent.tx, () => financeApi.deleteTransaction(sent.tx.id, sent.reason)),
-    // Unknown outcome: close without a toast; the row carries «Результат невідомий».
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-    },
-    onSuccess: (_data, sent) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (sent.isCurrent()) handleClose()
-    },
-  })
+  const deleteMutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
+        trackRowWrite(sent.tx, () => financeApi.deleteTransaction(sent.tx.id, sent.reason)),
+      // Unknown outcome: close without a toast; the row carries «Результат невідомий».
+      onError: (err, sent) => {
+        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+      },
+      onSuccess: (_data, sent) => {
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleClose()
+      },
+    }),
+  )
   const startWrite = useFormSession(tx?.id, deleteMutation.reset)
 
   return (

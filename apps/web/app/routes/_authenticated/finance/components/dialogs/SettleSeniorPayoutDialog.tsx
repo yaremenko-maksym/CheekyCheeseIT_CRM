@@ -22,7 +22,9 @@ import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
@@ -86,13 +88,16 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
  * is identical for both row types.
  *
  */
-export function SettleSeniorPayoutDialog({
-  tx,
-  onClose,
-}: {
+export function SettleSeniorPayoutDialog(props: SettleSeniorPayoutDialogProps) {
+  return <SettleSeniorPayoutForm key={useOpening(props.tx?.id)} {...props} />
+}
+
+interface SettleSeniorPayoutDialogProps {
   tx: TransactionDto | null
   onClose: () => void
-}) {
+}
+
+function SettleSeniorPayoutForm({ tx, onClose }: SettleSeniorPayoutDialogProps) {
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
@@ -298,45 +303,47 @@ export function SettleSeniorPayoutDialog({
     setAccountError(null)
   }
 
-  const mutation = useMutation({
-    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: (sent: Attempt) =>
-      trackRowWrite(sent.tx, () =>
-        financeApi.settleSeniorPayoutFromTransaction(sent.tx.id, sent.payload),
-      ),
-    onSuccess: (data, sent) => {
-      // security-review PR #521 round 3 (LOW-2): DROP-only — show the ACTUAL
-      // recorded amount, not just a generic "done". The amount field being
-      // disabled means this toast is the operator's only post-submit
-      // confirmation of what was actually paid (the preview above can never
-      // fully guarantee it matched, e.g. a graceful rate fallback resolved
-      // between preview and submit). A SENIOR settle's amount is never
-      // server-computed (the row is untouched — see settleByAdmin) and was
-      // already visible in the static "Сумма" card the whole time, so its
-      // toast stays the plain, pre-existing message.
-      const paid = sent.isDropPayout ? data.created?.[0] : undefined
-      toast.success(
-        paid
-          ? `${sent.successMessage}: ${fmtAmount(paid.amount, paid.currency)}`
-          : sent.successMessage,
-      )
-      // Invalidate everything the settlement touches: the transactions list (the
-      // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
-      // and the auto-generated invoice list.
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['profile-transactions'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      void qc.invalidateQueries({ queryKey: ['invoices'] })
-      if (sent.isCurrent()) handleClose()
-    },
-    // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
-    // shows inline (`settle-senior-error`), not as a toast too.
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: Attempt) =>
+        trackRowWrite(sent.tx, () =>
+          financeApi.settleSeniorPayoutFromTransaction(sent.tx.id, sent.payload),
+        ),
+      onSuccess: (data, sent) => {
+        // security-review PR #521 round 3 (LOW-2): DROP-only — show the ACTUAL
+        // recorded amount, not just a generic "done". The amount field being
+        // disabled means this toast is the operator's only post-submit
+        // confirmation of what was actually paid (the preview above can never
+        // fully guarantee it matched, e.g. a graceful rate fallback resolved
+        // between preview and submit). A SENIOR settle's amount is never
+        // server-computed (the row is untouched — see settleByAdmin) and was
+        // already visible in the static "Сумма" card the whole time, so its
+        // toast stays the plain, pre-existing message.
+        const paid = sent.isDropPayout ? data.created?.[0] : undefined
+        toast.success(
+          paid
+            ? `${sent.successMessage}: ${fmtAmount(paid.amount, paid.currency)}`
+            : sent.successMessage,
+        )
+        // Invalidate everything the settlement touches: the transactions list (the
+        // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
+        // and the auto-generated invoice list.
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['profile-transactions'] })
+        void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        void qc.invalidateQueries({ queryKey: ['invoices'] })
+        if (sent.isCurrent()) handleClose()
+      },
+      // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
+      // shows inline (`settle-senior-error`), not as a toast too.
+      onError: (err, sent) => {
+        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
+      },
+    }),
+  )
 
   // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
   // from before a close. A close sets no row and a switch another, so this one reset covers both
