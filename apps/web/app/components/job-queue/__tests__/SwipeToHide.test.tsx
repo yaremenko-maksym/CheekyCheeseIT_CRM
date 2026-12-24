@@ -144,6 +144,16 @@ describe('SwipeToHide', () => {
     swipe(-100)
     down(300)
     up()
+    // back before the click, which some browsers never send
+    expect(offset()).toBe('translateX(0px)')
+    expect(action()).toHaveAttribute('inert')
+    fireEvent.click(screen.getByText('row'))
+    expect(offset()).toBe('translateX(0px)')
+    expect(onOpen).not.toHaveBeenCalled()
+    // a mouse has no swipe: its click alone puts the row back
+    swipe(-100)
+    down(300, { pointerType: 'mouse' })
+    up()
     fireEvent.click(screen.getByText('row'))
     expect(offset()).toBe('translateX(0px)')
     expect(onOpen).not.toHaveBeenCalled()

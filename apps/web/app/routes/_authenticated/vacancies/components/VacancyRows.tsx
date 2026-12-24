@@ -40,10 +40,13 @@ function RowMenu({
   )
 }
 
-/** Tile, text, count, menu: tracks of a fixed width, so a title wraps at the same edge in every row. */
+/**
+ * Tile, text, count, menu: tracks of a fixed width, so a title wraps at the same edge in every row.
+ * At 320 beside a classic scrollbar (15px of gutter) the title still has 141px.
+ */
 const TOUCH_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-  'relative grid min-h-24 grid-cols-[52px_minmax(0,1fr)_56px_44px] content-start items-start gap-y-0.5 py-3 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
+  'relative grid min-h-24 grid-cols-[52px_minmax(0,1fr)_48px_44px] content-start items-start gap-y-0.5 py-3 pl-4 pr-1 after:absolute after:bottom-0 after:left-[68px] after:right-0 after:h-px after:bg-border/70'
 const TILE =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'row-span-3 flex size-10 items-center justify-center rounded-[10px] border border-border bg-surface'
