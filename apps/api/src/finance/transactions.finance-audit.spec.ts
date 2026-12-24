@@ -911,8 +911,8 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
     )
   })
 
-  it('does not bind the old note when the payment request explicitly replaces notes', async () => {
-    const { svc, whereArgs } = makeSvc([{ id: 'sal-1' }], {
+  it('binds the old note when the payment brings its own, and writes both', async () => {
+    const { svc, whereArgs, setSpy } = makeSvc([{ id: 'sal-1' }], {
       id: 'sal-1',
       type: 'SALARY',
       status: 'PENDING',
@@ -927,8 +927,9 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
     const { sql, params } = compileWhere(whereArgs[0])
     expect(sql).toContain('"amount" =')
     expect(sql).toContain('"currency" =')
-    expect(sql).not.toContain('"notes" IS NOT DISTINCT FROM')
-    expect(params).not.toContain('old note')
+    expect(sql).toContain('"notes" IS NOT DISTINCT FROM')
+    expect(params).toContain('old note')
+    expect(setSpy.mock.calls[0]?.[0]).toMatchObject({ notes: 'old note / new note' })
   })
 
   it('stores a custom salary payout date on the PAID transaction', async () => {

@@ -109,7 +109,31 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
       status: transactions.status,
       txHash: transactions.txHash,
       receiptExternalUrl: transactions.receiptExternalUrl,
+      receiptDocumentId: transactions.receiptDocumentId,
     })
+  })
+
+  it.each([
+    ['is refused, no journal entry, when its receipt document is deleted', []],
+    ['comes back when its receipt document is live', [{}]],
+  ])('%s', async (_name, liveDocument) => {
+    const m = makeDb({
+      txRow: DELETED_ROW,
+      updatedRows: [{ id: TX_ID, receiptDocumentId: 'receipt-1' }],
+    })
+    const locked = vi.fn(async () => liveDocument)
+    Object.assign(m.dbtx, { select: () => ({ from: () => ({ where: () => ({ for: locked }) }) }) })
+
+    const outcome = await new TransactionTrashService(m.db)
+      .restoreTransactionRow(TX_ID, 'reason', ADMIN)
+      .then(
+        () => 'restored',
+        (e: { response: { code: string } }) => e.response.code,
+      )
+
+    const live = liveDocument.length > 0
+    expect(outcome).toBe(live ? 'restored' : 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND')
+    expect(m.values).toHaveBeenCalledTimes(live ? 1 : 0)
   })
 
   it('rejects when a concurrent restore already took the row (0 rows updated)', async () => {

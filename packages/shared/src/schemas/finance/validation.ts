@@ -199,7 +199,8 @@ export function transactionAmountError(value: number): string | null {
  * skipped, see `receipt-panel.tsx`).
  */
 export const receiptFields = {
-  receiptDocumentId: z.string().uuid().optional().nullable(),
+  // Lower case as stored: the services compare it with the id already on the row.
+  receiptDocumentId: z.string().uuid().toLowerCase().optional().nullable(),
   receiptExternalUrl: z
     .string()
     .url('zod.LINK_FORMAT')

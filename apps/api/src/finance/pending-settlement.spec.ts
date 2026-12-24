@@ -341,8 +341,9 @@ function makeService(initial: Partial<MockState> = {}) {
           // so a concurrent top-up between the read and the write yields zero
           // rows here exactly as it would in the database.
           const compiled = compilePredicate(predicate)
-          if (/is not distinct from/i.test(compiled.sql)) {
-            const expected = compiled.params[compiled.params.length - 1] ?? null
+          const settledBind = /"settled_amount" is not distinct from \$(\d+)/i.exec(compiled.sql)
+          if (settledBind) {
+            const expected = compiled.params[Number(settledBind[1]) - 1] ?? null
             const actual = (existing as Record<string, unknown>)['settledAmount'] ?? null
             const same =
               expected === null || actual === null
