@@ -42,6 +42,7 @@ export const server = {
   status: (() => null) as Read,
   terms: (() => null) as Read,
   pdf: (() => null) as Read,
+  pdfBytes: '%PDF-1.4',
   write: (() => null) as Read,
 }
 
@@ -58,6 +59,7 @@ export function resetServer() {
   server.status = () => status()
   server.terms = () => terms(3)
   server.pdf = () => 'hash-1'
+  server.pdfBytes = '%PDF-1.4'
   server.write = () => ({ contractNumber: 'CHK-1-2026' })
   api.get.mockReset().mockImplementation(async (url: string) => {
     if (url === '/auth/me') {
@@ -68,7 +70,7 @@ export function resetServer() {
     if (url === '/tos/current') return { status: 200, data: await server.terms() }
     if (url === '/onboarding/contract/pdf') {
       const hash = await server.pdf()
-      return { data: new Blob(['%PDF-1.4']), headers: { [CONTRACT_TEXT_HASH_HEADER]: hash } }
+      return { data: new Blob([server.pdfBytes]), headers: { [CONTRACT_TEXT_HASH_HEADER]: hash } }
     }
     throw new Error(`unexpected GET ${url}`)
   })

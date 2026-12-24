@@ -45,7 +45,7 @@ export function renderStep(step: (user: SessionUser) => ReactElement, user = per
 
 /** Opens the contract, sees it load, and closes it again: that opens the consent. */
 export async function readContract() {
-  await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+  await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
   click('open-contract-button')
   fireEvent.load(screen.getByTitle(/персонального контракту|personal contract/))
   fireEvent.keyDown(byId('contract-preview-dialog'), { key: 'Escape' })

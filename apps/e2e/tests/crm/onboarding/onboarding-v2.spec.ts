@@ -4,10 +4,9 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB } from '../../fixtures'
-import { readContract } from '../../fixtures/read-contract'
+import { contractPdf, readContract } from '../../fixtures/read-contract'
 import { jsonOk, jsonValid } from '../../fixtures/route-helpers'
 import {
-  CONTRACT_TEXT_HASH_HEADER,
   signContractSchema,
   signedContractSchema,
 } from '../../../../../packages/shared/src/schemas/contracts'
@@ -61,12 +60,7 @@ async function mockOnboarding(page: Page, patch: Partial<Record<string, unknown>
         }),
   )
   await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/pdf',
-      headers: { [CONTRACT_TEXT_HASH_HEADER]: api.textHash },
-      body: Buffer.from('%PDF-1.4 mock'),
-    }),
+    route.fulfill(contractPdf(api.textHash)),
   )
   await page.route(`${API_GLOB}/tos/current`, (route) =>
     jsonValid(route, tosVersionSchema, api.terms),

@@ -19,16 +19,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api } from '@/lib/axios'
-import { Consent, RetryButton, Step, StepAlert, StepButton } from './step-parts'
-import { AUTH_ME, useStepWrite } from './use-step-write'
+import { Consent, Step, StepAlert, StepButton } from './step-parts'
+import { AUTH_ME, ONBOARDING_STATUS, useStepWrite } from './use-step-write'
 
 /** The wizard moves on by the status, see `confirmOnboardingStep`. */
 export function SignContractStep({ user }: { user: SessionUser }) {
   const { t, i18n } = useLingui()
   const client = useQueryClient()
   const [confirmed, setConfirmed] = useState(false)
-  const [pdf, setPdf] = useState<{ url: string; textHash: string | undefined } | null>(null)
+  const [pdf, setPdf] = useState<{ url: string; textHash: string } | null>(null)
   const [pdfFailed, setPdfFailed] = useState(false)
+  const [pdfLoading, setPdfLoading] = useState(true)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [seenPdf, setSeenPdf] = useState<typeof pdf>(null)
   // A new object each time: its identity alone restarts the PDF effect.
@@ -39,7 +40,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
     let url: string | null = null
     let cancelled = false
     setPdf(null)
-    setPdfFailed(false)
+    setPdfLoading(true)
     // The new PDF may hold another text: consent given to the old one does not count.
     setConfirmed(false)
     void api
@@ -47,15 +48,23 @@ export function SignContractStep({ user }: { user: SessionUser }) {
       .get('/onboarding/contract/pdf', { params: { userId: user.id }, responseType: 'blob' })
       .then((res) => {
         if (cancelled) return
-        url = URL.createObjectURL(res.data as Blob)
+        const blob = res.data as Blob
         // The hash names the text on screen: the server refuses to sign any other one.
-        setPdf({ url, textHash: res.headers[CONTRACT_TEXT_HASH_HEADER] as string | undefined })
+        const textHash = res.headers[CONTRACT_TEXT_HASH_HEADER] as string | undefined
+        if (blob.size === 0 || !textHash) throw new Error('not a contract that can be signed')
+        url = URL.createObjectURL(blob)
+        setPdf({ url, textHash })
+        setPdfFailed(false)
+        setPdfLoading(false)
       })
       .catch(() => {
         // Stryker disable next-line ConditionalExpression: state of a page that is gone or loads again
         if (cancelled) return
         setPdfFailed(true)
+        setPdfLoading(false)
+        // Another account can be signed in by now, or the contract is a draft again.
         void client.invalidateQueries({ queryKey: AUTH_ME })
+        void client.invalidateQueries({ queryKey: ONBOARDING_STATUS })
       })
     return () => {
       cancelled = true
@@ -175,28 +184,34 @@ export function SignContractStep({ user }: { user: SessionUser }) {
           <p
             id="sign-contract-document"
             role={pdfFailed ? 'alert' : undefined}
+            data-testid={pdfFailed ? 'pdf-error' : undefined}
             className="min-h-6 leading-6 font-medium [overflow-wrap:anywhere]"
           >
             {pdfFailed ? <Trans>Не вдалося завантажити контракт</Trans> : file}
           </p>
-          {pdfFailed ? (
-            <span data-testid="pdf-error" className="mt-auto">
-              <RetryButton onClick={() => setPdfRequest({})} />
-            </span>
-          ) : (
-            <Button
-              type="button"
-              variant="secondary"
-              className="mt-auto h-11 lg:pointer-fine:h-9"
-              disabled={pdf === null}
-              aria-busy={pdf === null || undefined}
-              onClick={() => setPreviewOpen(true)}
-              data-testid="open-contract-button"
-            >
-              <Eye aria-hidden className="mr-2 h-4 w-4" />
-              <Trans>Попередній перегляд</Trans>
-            </Button>
-          )}
+          {/* One button for both, busy instead of disabled: the focus on it stays. */}
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-auto h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9"
+            aria-disabled={pdfLoading}
+            aria-busy={pdfLoading || undefined}
+            onClick={() => {
+              if (pdfLoading) return
+              if (pdfFailed) setPdfRequest({})
+              else setPreviewOpen(true)
+            }}
+            data-testid="open-contract-button"
+          >
+            {pdfFailed ? (
+              <Trans>Спробувати ще</Trans>
+            ) : (
+              <>
+                <Eye aria-hidden className="mr-2 h-4 w-4" />
+                <Trans>Попередній перегляд</Trans>
+              </>
+            )}
+          </Button>
         </div>
       </section>
 

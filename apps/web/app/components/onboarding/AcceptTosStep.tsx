@@ -58,7 +58,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     onDone: () => toast.success(t`Умови використання прийнято`),
   })
 
-  const changed = tos != null && tickedId !== null && tickedId !== tos.id
+  const changed = !write.unknown && tos != null && tickedId !== null && tickedId !== tos.id
   const notice = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (changed) notice.current!.focus()

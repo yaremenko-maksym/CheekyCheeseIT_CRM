@@ -10584,6 +10584,7 @@ msgstr "Внутрішні нотатки…"
 msgid "Підтверджує {drop}"
 msgstr "Підтверджує {drop}"
 
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/onboarding/step-parts.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 msgid "Спробувати ще"

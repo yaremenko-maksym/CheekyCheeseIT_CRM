@@ -33,7 +33,11 @@ export interface PdfPreviewProps {
   className?: string
   /** data-testid для Playwright E2E. */
   testId?: string
-  /** The document was on the screen, or its link was used where the browser cannot show it. */
+  /**
+   * For a caller that has to know: the document was on the screen, or was opened by its link. The
+   * frame is not trusted then in a browser without a PDF viewer (it loads a placeholder), and the
+   * download is the caller's, so that there is one.
+   */
   onSeen?: () => void
 }
 
@@ -50,6 +54,7 @@ export function PdfPreview({
   const { t } = useLingui()
   // iOS WebKit fires iframe onLoad for blob PDFs but paints nothing → skip the iframe.
   const [isIos] = useState(detectIos)
+  const noViewer = onSeen !== undefined && navigator.pdfViewerEnabled === false
   const [iframeReady, setIframeReady] = useState(false)
   const [iframeFallback, setIframeFallback] = useState(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -87,10 +92,11 @@ export function PdfPreview({
   }, [timeoutRefStable])
 
   const showLoader =
-    isLoading || (blobUrl !== null && !iframeReady && !iframeFallback && !hasError && !isIos)
-  const showIframe = blobUrl !== null && !hasError && !iframeFallback && !isIos
+    isLoading ||
+    (blobUrl !== null && !iframeReady && !iframeFallback && !hasError && !isIos && !noViewer)
+  const showIframe = blobUrl !== null && !hasError && !iframeFallback && !isIos && !noViewer
   // Stryker disable next-line ConditionalExpression: equivalent mutant, the JSX below re-checks `blobUrl` (also narrows the type for href)
-  const showFallback = blobUrl !== null && !hasError && (iframeFallback || isIos)
+  const showFallback = blobUrl !== null && !hasError && (iframeFallback || isIos || noViewer)
 
   return (
     <div
@@ -155,23 +161,19 @@ export function PdfPreview({
               </a>
             </Button>
           )}
-          <Button
-            size={isIos ? 'lg' : 'sm'}
-            variant="outline"
-            className={isIos ? 'min-h-11 w-full sm:w-auto' : undefined}
-            asChild
-          >
-            <a
-              href={blobUrl}
-              download={filename}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onSeen}
+          {onSeen ? null : (
+            <Button
+              size={isIos ? 'lg' : 'sm'}
+              variant="outline"
+              className={isIos ? 'min-h-11 w-full sm:w-auto' : undefined}
+              asChild
             >
-              <Download className="mr-1.5 h-4 w-4" />
-              <Trans>Завантажити PDF</Trans>
-            </a>
-          </Button>
+              <a href={blobUrl} download={filename} target="_blank" rel="noopener noreferrer">
+                <Download className="mr-1.5 h-4 w-4" />
+                <Trans>Завантажити PDF</Trans>
+              </a>
+            </Button>
+          )}
         </div>
       )}
 

@@ -273,12 +273,36 @@ describe('an acceptance without an answer', () => {
   ])('%s: the status says it is accepted', async (_name, error) => {
     server.write = () => Promise.reject(error)
     server.status = () => status({ requiresTos: false })
+    const failures: string[] = []
+    new MutationObserver(() => {
+      if (screen.queryByTestId('accept-tos-error')) failures.push('shown')
+    }).observe(document.body, { childList: true, subtree: true })
     open()
     await accept()
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledExactlyOnceWith('Умови використання прийнято'),
     )
+    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
+    // the step stays for the time it fades out: no word of a failure in it, not for one frame
+    expect(failures).toEqual([])
+    click('accept-tos-button')
+    expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy')
     expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('a new version that arrives in doubt waits until the doubt is gone', async () => {
+    server.write = () => Promise.reject(NO_ANSWER)
+    server.status = () => Promise.reject(NO_ANSWER)
+    const { client } = open()
+    await accept()
+    await screen.findByTestId('step-unknown')
+    server.terms = () => terms(4)
+    await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
+    expect(byId('step-unknown')).toBeInTheDocument()
+    expect(screen.queryByTestId('tos-changed-alert')).not.toBeInTheDocument()
+    server.status = () => status()
+    click('check-step-button')
+    expect(await screen.findByTestId('tos-changed-alert')).toHaveFocus()
   })
 
   it('the status does not answer: only a check goes on', async () => {

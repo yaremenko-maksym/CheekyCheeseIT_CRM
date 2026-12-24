@@ -27,7 +27,7 @@
 
 import { test as base, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
-import { readContract } from './fixtures/read-contract'
+import { contractPdf, readContract } from './fixtures/read-contract'
 
 // ---------------------------------------------------------------------------
 // Fixture constants (mirrors PR #110 changes)
@@ -177,11 +177,7 @@ async function mockContractPdf(
     if (!opts.succeed) {
       return r.fulfill({ status: 500, body: 'Internal Server Error' })
     }
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/pdf',
-      body: Buffer.from('%PDF-1.4 mock'),
-    })
+    return r.fulfill(contractPdf())
   })
   return { callCount: () => calls }
 }
@@ -289,13 +285,7 @@ async function mockFullOnboardingApi(
   )
 
   // A3-4: PDF endpoint for personal contract (replaces old preview-rendered)
-  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'application/pdf',
-      body: Buffer.from('%PDF-1.4 mock'),
-    }),
-  )
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => r.fulfill(contractPdf()))
 
   await page.route(`${API_GLOB}/contracts/sign`, (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
@@ -685,13 +675,7 @@ test.describe('Sign flow — happy path (regression guard for full wizard)', () 
     await mockUnboardedStatus(page)
     await mockContractTemplate(page)
     // A3-4: mock the PDF endpoint (replaces old preview-rendered)
-    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/pdf',
-        body: Buffer.from('%PDF-1.4 mock'),
-      }),
-    )
+    await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => r.fulfill(contractPdf()))
     await mockSignContract(page)
     await mockTosEndpoints(page)
 

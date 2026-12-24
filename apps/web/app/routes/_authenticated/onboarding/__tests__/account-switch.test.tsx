@@ -14,7 +14,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { API_ERROR_MESSAGES } from '@crm/shared'
+import { API_ERROR_MESSAGES, CONTRACT_TEXT_HASH_HEADER } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
@@ -64,7 +64,10 @@ beforeEach(async () => {
     if (url === '/onboarding/status') return { data: { ...owes[cookie], contractReady: true } }
     if (url === '/tos/current') return { data: { id: 't', bodyMarkdown: 'Terms' } }
     if (config?.params?.userId !== cookie) return refused('CONTRACT_SIGN_ACCOUNT_CHANGED')
-    return { data: new Blob(['%PDF'], { type: cookie }), headers: {} }
+    return {
+      data: new Blob(['%PDF'], { type: cookie }),
+      headers: { [CONTRACT_TEXT_HASH_HEADER]: `hash-${cookie}` },
+    }
   })
   apiPost.mockImplementation(async (url: string, body: { userId?: string }) => {
     if (body.userId !== cookie)
@@ -141,7 +144,9 @@ const press = async (checkbox: string, button: string, clicks = 1) => {
   const box = await screen.findByTestId(checkbox)
   if (checkbox === 'confirm-checkbox') {
     // the consent waits until the contract has been opened (owner, 2026-12-24)
-    await waitFor(() => expect(screen.getByTestId('open-contract-button')).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.getByTestId('open-contract-button')).not.toHaveAttribute('aria-busy'),
+    )
     if (!screen.queryByTitle(PREVIEW)) fireEvent.click(screen.getByTestId('open-contract-button'))
     fireEvent.load(screen.getByTitle(PREVIEW))
   }

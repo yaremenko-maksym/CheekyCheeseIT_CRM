@@ -15,7 +15,7 @@ const ACCOUNT_CHANGED: ApiErrorCode[] = [
   'TOS_ACCEPT_ACCOUNT_CHANGED',
 ]
 
-const ONBOARDING_STATUS = ['onboarding-status']
+export const ONBOARDING_STATUS = ['onboarding-status']
 export const AUTH_ME = ['auth', 'me']
 
 /**
@@ -96,7 +96,13 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
         networkMode: 'always',
       })
       setUnknown(false)
-      if (!status[step]) onDone(null)
+      if (status[step]) {
+        sent.current = false
+      } else {
+        // The lost answer is no failure any more; the step stays on the page while it fades out.
+        writing.reset()
+        onDone(null)
+      }
     } catch {
       setUnknown(true)
     } finally {
@@ -112,16 +118,18 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
       await writing.mutateAsync(agreed)
       return null
     } catch (error) {
-      if (error instanceof NotSent) return null
       const code = getApiErrorCode(error)
+      if (!(error instanceof NotSent) && (hasNoAnswer(error) || code === 'CONTRACT_NOT_READY')) {
+        await check()
+        return code
+      }
+      sent.current = false
       if (code && ACCOUNT_CHANGED.includes(code)) {
         // A toast outlives this page, which goes away once the new account is known.
         toast.error(getApiErrorMessage(error))
         void client.invalidateQueries({ queryKey: AUTH_ME })
-      } else if (hasNoAnswer(error) || code === 'CONTRACT_NOT_READY') await check()
+      }
       return code
-    } finally {
-      sent.current = false
     }
   }
 

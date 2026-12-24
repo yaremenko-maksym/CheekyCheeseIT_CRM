@@ -172,14 +172,13 @@ describe('PdfPreview on iOS', () => {
     expect(screen.getByTestId('custom-open')).toHaveAttribute('href', 'blob:x')
   })
 
-  it('either link says that the document was seen', () => {
+  it('the link that opens the document says that it was seen; the caller has the download', () => {
     const onSeen = vi.fn()
     renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
     expect(onSeen).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('link', { name: UK.open }))
     expect(onSeen).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('link', { name: UK.download }))
-    expect(onSeen).toHaveBeenCalledTimes(2)
+    expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
   it('both buttons are >= 44px touch targets (lg, min-h-11, full width on mobile)', () => {
@@ -241,22 +240,52 @@ describe('PdfPreview on desktop (state matrix)', () => {
     expect(screen.queryByText(UK.blocked)).toBeNull()
   })
 
-  it('says once shown that the document was seen: not while it loads, not when it fails', () => {
+  const SEEN = { blobUrl: 'blob:x', isLoading: false, hasError: false }
+
+  it('says once shown that the document was seen: not while it loads', () => {
     const onSeen = vi.fn()
-    renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
+    renderPreview({ ...SEEN, onSeen })
     expect(onSeen).not.toHaveBeenCalled()
     fireEvent.load(screen.getByTitle(UK.iframeTitle))
     expect(onSeen).toHaveBeenCalledTimes(1)
   })
 
-  it('in the fallback only the download says so', () => {
+  it('a document that failed was not seen', () => {
     const onSeen = vi.fn()
-    renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
+    renderPreview({ ...SEEN, hasError: true, onSeen })
+    expect(screen.getByText(UK.error)).toBeInTheDocument()
+    expect(onSeen).not.toHaveBeenCalled()
+  })
+
+  it('one that was not shown in time was not seen; the caller has the download', () => {
+    const onSeen = vi.fn()
+    renderPreview({ ...SEEN, onSeen })
     act(() => vi.advanceTimersByTime(3000))
     expect(screen.getByText(UK.blocked)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
     expect(onSeen).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('link', { name: 'Завантажити PDF' }))
-    expect(onSeen).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [false, true],
+    [true, false],
+    [undefined, false],
+  ])('pdfViewerEnabled %s: links at once for a caller that has to know: %s', (enabled, links) => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      userAgent: 'x',
+      platform: 'x',
+      maxTouchPoints: 0,
+      pdfViewerEnabled: enabled,
+    })
+    const { unmount } = renderPreview({ ...SEEN, onSeen: vi.fn() })
+    expect(screen.queryByText(UK.blocked) !== null).toBe(links)
+    expect(screen.queryByTitle(UK.iframeTitle) === null).toBe(links)
+    expect(screen.queryByText(UK.loading) === null).toBe(links)
+    unmount()
+    // everybody else keeps the frame
+    renderPreview(SEEN)
+    expect(screen.getByTitle(UK.iframeTitle)).toBeInTheDocument()
   })
 
   it('F-12: uses custom label prop for iframe title and aria-label when provided', () => {

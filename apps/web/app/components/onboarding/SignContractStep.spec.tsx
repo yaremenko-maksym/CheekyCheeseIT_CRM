@@ -45,13 +45,14 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
 describe('what is shown', () => {
   it('the contract of this user, the signer and the consent, without dashes or enum names', async () => {
     const { container } = open()
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expect(api.get).toHaveBeenCalledExactlyOnceWith('/onboarding/contract/pdf', {
       // the API refuses when another account is signed in by now
       params: { userId: 'u1' },
@@ -75,7 +76,7 @@ describe('what is shown', () => {
   it('speaks English with the approved consent text', async () => {
     await loadCatalog('en')
     const { container } = open()
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expect(byId('confirm-checkbox-label')).toHaveTextContent(
       /^I have read and accept the terms of my contract$/,
     )
@@ -87,7 +88,7 @@ describe('what is shown', () => {
 
   it('opens the contract over the page, with its download', async () => {
     open()
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument()
     click('open-contract-button')
     const dialog = within(byId('contract-preview-dialog'))
@@ -121,7 +122,7 @@ describe('what is shown', () => {
 })
 
 describe('what holds the signature back', () => {
-  const refused = (reason: string) => {
+  const expectRefused = (reason: string) => {
     const button = byId('sign-button')
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).toHaveAttribute('aria-describedby', reason)
@@ -135,21 +136,22 @@ describe('what holds the signature back', () => {
   it('the box is not ticked, or ticked off again', async () => {
     open()
     await readContract()
-    refused('sign-contract-consent')
+    expectRefused('sign-contract-consent')
     click('confirm-checkbox')
     expect(byId('sign-button')).toHaveAttribute('aria-disabled', 'false')
     expect(byId('sign-button')).not.toHaveAttribute('aria-describedby')
     click('confirm-checkbox')
-    refused('sign-contract-consent')
+    expectRefused('sign-contract-consent')
   })
 
   it('the contract is still on its way', () => {
     server.pdf = () => later().promise
     open()
     click('confirm-checkbox')
-    expect(byId('open-contract-button')).toBeDisabled()
+    click('open-contract-button')
+    expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument()
     expect(byId('open-contract-button')).toHaveAttribute('aria-busy', 'true')
-    refused('sign-contract-document')
+    expectRefused('sign-contract-document')
   })
 
   it('the contract did not load; the retry brings it and asks for the consent again', async () => {
@@ -158,19 +160,48 @@ describe('what holds the signature back', () => {
     click('confirm-checkbox')
     await screen.findByTestId('pdf-error')
     expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити контракт')
-    refused('sign-contract-document')
-    server.pdf = () => 'hash-2'
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    expectRefused('sign-contract-document')
+    const answer = later<string>()
+    server.pdf = () => answer.promise
+    const retry = screen.getByRole('button', { name: 'Спробувати ще' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toHaveAccessibleName('Спробувати ще')
+    fireEvent.click(retry)
+    expect(asked('/onboarding/contract/pdf')).toBe(2)
+    await act(async () => answer.resolve('hash-2'))
+    // the same button, so the focus is still on it
+    expect(byId('open-contract-button')).toHaveFocus()
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expect(screen.queryByTestId('pdf-error')).not.toBeInTheDocument()
     expect(byId('confirm-checkbox')).not.toBeChecked()
   })
 
+  it.each([
+    ['an empty file', () => 'hash-1', ''],
+    ['a text without its hash', () => undefined, '%PDF-1.4'],
+  ])('%s is a contract that did not load', async (_name, hash, bytes) => {
+    server.pdf = hash
+    server.pdfBytes = bytes
+    open()
+    await screen.findByTestId('pdf-error')
+    expectRefused('sign-contract-document')
+  })
+
+  it('a contract taken back to draft: the account and the status are read again', async () => {
+    server.pdf = () => Promise.reject(refusal(409, 'CONTRACT_NOT_READY'))
+    const { client } = open()
+    await screen.findByTestId('pdf-error')
+    expect(client.getQueryState(['onboarding-status'])?.isInvalidated).toBe(true)
+    await waitFor(() => expect(asked('/auth/me')).toBe(1))
+  })
+
   it.each([null, '  '])('there is no legal name in the profile: %j', async (legalFullName) => {
     open(person({ legalFullName }))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     click('confirm-checkbox')
-    refused('sign-contract-no-name')
+    expectRefused('sign-contract-no-name')
     expect(byId('legal-name-missing-alert')).toHaveTextContent(
       'Юридичне ПІБ ще не заповнено. Напишіть адміністратору, і підписання відкриється одразу після цього.',
     )
@@ -179,9 +210,9 @@ describe('what holds the signature back', () => {
 
   it('the admin looks at the page as this user', async () => {
     open(person({ impersonating: true, legalFullName: null }))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     click('confirm-checkbox')
-    refused('sign-contract-explain-impersonating')
+    expectRefused('sign-contract-explain-impersonating')
     expect(byId('sign-contract-impersonating-banner')).toHaveTextContent(
       'Ви увійшли як інший співробітник. Підписати його контракт може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
     )
@@ -192,7 +223,7 @@ describe('what holds the signature back', () => {
     await ready()
     await show(person({ legalFullName: 'Петренко Іван Іванович' }))
     expect(byId('confirm-checkbox')).not.toBeChecked()
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expect(asked('/onboarding/contract/pdf')).toBe(2)
     expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:1')
     unmount()
@@ -205,7 +236,7 @@ describe('what holds the signature back', () => {
     const { show } = open()
     server.pdf = () => 'hash-new'
     await show(person({ legalFullName: 'Петренко Іван Іванович' }))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     await act(async () => old.resolve('hash-old'))
     await sign()
     await waitFor(() =>
@@ -239,7 +270,7 @@ describe('the consent waits until the contract has been opened (owner, 2026-12-2
     expect(box).toBeChecked()
   }
   const openPreview = async () => {
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     click('open-contract-button')
   }
   const frame = () => screen.getByTitle('Попередній перегляд персонального контракту')
@@ -247,7 +278,7 @@ describe('the consent waits until the contract has been opened (owner, 2026-12-2
   it('is locked at the start, can take the focus and says why', async () => {
     open()
     expectLocked()
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expectLocked()
     byId('confirm-checkbox').focus()
     expect(byId('confirm-checkbox')).toHaveFocus()
@@ -275,6 +306,24 @@ describe('the consent waits until the contract has been opened (owner, 2026-12-2
     expectUnlocked()
   })
 
+  it('a browser without a PDF viewer opens nothing until the link is used', async () => {
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      userAgent: 'x',
+      platform: 'x',
+      maxTouchPoints: 0,
+      pdfViewerEnabled: false,
+    })
+    open()
+    await openPreview()
+    expect(screen.queryByTitle('Попередній перегляд персонального контракту')).toBeNull()
+    expectLocked()
+    // one way to save it, not two
+    expect(screen.getAllByRole('link')).toEqual([byId('contract-download')])
+    click('contract-download')
+    expectUnlocked()
+  })
+
   it('a contract that did not load opens nothing', async () => {
     server.pdf = () => Promise.reject(NO_ANSWER)
     open()
@@ -287,7 +336,7 @@ describe('the consent waits until the contract has been opened (owner, 2026-12-2
     open()
     await sign()
     await waitFor(() => expect(asked('/onboarding/contract/pdf')).toBe(2))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expectLocked()
     await readContract()
     expectUnlocked()
@@ -297,7 +346,7 @@ describe('the consent waits until the contract has been opened (owner, 2026-12-2
     const { show } = open()
     await ready()
     await show(person({ id: 'u2' }))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expectLocked()
   })
 })
@@ -328,6 +377,11 @@ describe('signing', () => {
       userId: 'u1',
     })
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Контракт підписано, номер CHK-1-2026')
+    // the step fades out and can still be clicked
+    await settled()
+    click('sign-button')
+    await settled()
+    expect(api.post).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId('sign-contract-error')).not.toBeInTheDocument()
   })
 
@@ -399,7 +453,7 @@ describe('signing', () => {
     click('open-contract-button')
     expect(byId('contract-preview-dialog')).toBeInTheDocument()
     await act(async () => answer.reject(refusal(409, 'CONTRACT_TEXT_CHANGED')))
-    await waitFor(() => expect(byId('open-contract-button')).toBeEnabled())
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     await waitFor(() => expect(asked('/onboarding/contract/pdf')).toBe(2))
     expect(screen.queryByTestId('contract-preview-dialog')).not.toBeInTheDocument()
   })
@@ -458,9 +512,16 @@ describe('a signature without an answer', () => {
   ])('%s: the status says it is signed', async (_name, error) => {
     server.write = () => Promise.reject(error)
     server.status = () => status({ requiresContract: false })
+    const failures: string[] = []
+    new MutationObserver(() => {
+      if (screen.queryByTestId('sign-contract-error')) failures.push('shown')
+    }).observe(document.body, { childList: true, subtree: true })
     const { client } = open()
     await sign()
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Контракт підписано'))
+    await settled()
+    // the step stays for the time it fades out: no word of a failure in it, not for one frame
+    expect(failures).toEqual([])
     expect(client.getQueryData(['onboarding-status'])).toEqual(status({ requiresContract: false }))
     expect(api.post).toHaveBeenCalledTimes(1)
   })

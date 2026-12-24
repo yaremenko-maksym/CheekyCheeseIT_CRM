@@ -14,7 +14,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB } from './fixtures'
-import { readContract } from './fixtures/read-contract'
+import { contractPdf, readContract } from './fixtures/read-contract'
 
 // ---------------------------------------------------------------------------
 // API base (mirrors fixtures.ts)
@@ -148,13 +148,7 @@ async function mockOnboardingApi(
   // GET /onboarding/contract/pdf — A3-4: personal contract PDF blob.
   // Return a minimal PDF so the iframe loads without error and the
   // isLoadingPdf state clears (enabling the sign button once checkbox checked).
-  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) =>
-    r.fulfill({
-      status: 200,
-      contentType: 'application/pdf',
-      body: Buffer.from('%PDF-1.4 mock'),
-    }),
-  )
+  await page.route(`${API_GLOB}/onboarding/contract/pdf*`, (r) => r.fulfill(contractPdf()))
 
   // POST /contracts/sign
   await page.route(`${API_GLOB}/contracts/sign`, (r) => {

@@ -270,6 +270,20 @@ describe('before the status is known', () => {
 })
 
 describe('while the contract is prepared', () => {
+  it('a contract taken back to draft while the page is open leads to the wait screen', async () => {
+    server.pdf = () => {
+      server.status = () => waiting
+      return Promise.reject({
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'CONTRACT_NOT_READY', message: 'x' },
+        },
+      })
+    }
+    await openWizard(() => both)
+    expect(await screen.findByTestId('contract-wait-screen')).toBeInTheDocument()
+  })
+
   it('says so, asks every 15 seconds and opens the contract by itself', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { container } = await openWizard(() => waiting)
