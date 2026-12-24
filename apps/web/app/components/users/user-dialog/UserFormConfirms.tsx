@@ -129,6 +129,7 @@ export function EmailConfirm({
   name,
   was,
   now,
+  tooSoon,
   onCancel,
   onConfirm,
 }: {
@@ -136,6 +137,7 @@ export function EmailConfirm({
   name: string
   was: string
   now: string
+  tooSoon?: () => boolean
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -152,6 +154,7 @@ export function EmailConfirm({
       safe={<Trans>Повернутися до форми</Trans>}
       act={<Trans>Підтвердити зміну</Trans>}
       onSafe={onCancel}
+      tooSoon={tooSoon}
       onAct={onConfirm}
       testId="email-change-warning"
     >

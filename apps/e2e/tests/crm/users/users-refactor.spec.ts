@@ -1120,7 +1120,7 @@ test.describe('Users desktop table geometry', () => {
       await page.setViewportSize({ width, height: 1024 })
       await serveTechRows(
         page,
-        TECH_ROWS.map((row) => ({ ...row, techStack: ['React'] })),
+        TECH_ROWS.map((row) => ({ ...row, role: 'JUNIOR', techStack: ['React'] })),
       )
       const release = await holdUsersList(page)
       await page.goto('/users')

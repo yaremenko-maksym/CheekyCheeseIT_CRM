@@ -1521,6 +1521,19 @@ describe('edit', () => {
     expect(screen.getByTestId('user-dialog-email')).toHaveValue('oleh@example.com')
   })
 
+  it('Escape is no double tap: it takes the email back at once', async () => {
+    pace.ms = 500
+    openEdit()
+    await ready()
+    type('user-dialog-email', 'tkach@example.com')
+    press('user-dialog-submit')
+    await screen.findByTestId('email-change-warning')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
+    expect(screen.getByTestId('user-dialog-email')).toHaveValue('oleh@example.com')
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['the money question', 'user-dialog-money-confirm-safe', () => press('user-dialog-submit')],
     ['the question about leaving', 'user-dialog-leave-safe', () => press('user-dialog-cancel')],

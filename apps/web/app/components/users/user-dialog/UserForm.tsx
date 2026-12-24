@@ -833,9 +833,9 @@ export function UserForm({
         name={stored.displayName}
         was={stored.email}
         now={value.email}
+        // The rest of a double tap on «Зберегти» would take the typed email back unread.
+        tooSoon={questions.tooSoon}
         onCancel={() => {
-          // The rest of a double tap on «Зберегти» would take the typed email back unread.
-          if (questions.tooSoon()) return
           // Not confirmed: it must not wait in the form for a later save.
           form.setFieldValue('email', saved.values.email)
           setConfirm(null)

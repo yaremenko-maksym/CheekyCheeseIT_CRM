@@ -30,6 +30,7 @@ export function ConfirmCard({
   destructive,
   wide,
   onSafe,
+  tooSoon,
   onAct,
   testId,
 }: {
@@ -42,6 +43,8 @@ export function ConfirmCard({
   destructive?: boolean
   wide?: boolean
   onSafe: () => void
+  /** For a way back that loses something: true while a press on it may be the rest of a double one. */
+  tooSoon?: (() => boolean) | undefined
   onAct: () => void
   /** Of the card; its buttons are `{testId}-safe` and `{testId}-act`. */
   testId: string
@@ -85,6 +88,7 @@ export function ConfirmCard({
           <AlertDialogCancel
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             className={cn(BUTTON, 'order-2 sm:order-1 sm:mt-0')}
+            onClick={(e) => tooSoon?.() && e.preventDefault()}
             data-testid={`${testId}-safe`}
           >
             {safe}
