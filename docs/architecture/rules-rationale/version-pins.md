@@ -22,7 +22,7 @@ the `package.json` "aligns" them, and gets:
 - silently broken route types — specifically route `from` paths.
 
 **Do not go back to 1.170.15 (2026-12-23).** There, a second navigation during a pending one could throw
-`undefined` or `reading '_nonReactive'` and show the error screen: 16 of 144 normal walks on a
+`undefined`, which empties the whole app, or `reading '_nonReactive'`: 16 of 144 normal walks on a
 production build, against 0 of 288 on 1.170.46. Upstream: TanStack/router #7753 and #7759, closed by
 #7805 (react-router 1.170.19); thrown empty values are contained since router-core 1.171.28 (#8209).
 
