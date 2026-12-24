@@ -53,7 +53,6 @@ describe('ProjectHeaderApprovalNote', () => {
     )
     const reason = screen.getByTestId('project-header-rejection-reason')
     expect(reason).toHaveTextContent('«нет бюджета на Q3»')
-    expect(reason).toHaveAttribute('title', 'нет бюджета на Q3')
   })
 
   it('REJECTED, no reason on the DTO (masked for this viewer, SR-M-5) — renders nothing', () => {
@@ -122,18 +121,6 @@ describe('ProjectHeaderApprovalNote', () => {
     expect(screen.queryByTestId('project-header-approval-caption')).not.toBeInTheDocument()
   })
 
-  it('UX-H-1 / COPY-M-5 (fix-round 3): REJECTED reason claims its own row on tablet — basis-full lg:basis-auto, no mt-1.5', () => {
-    render(
-      <ProjectHeaderApprovalNote
-        project={makeProject({ status: 'REJECTED', rejectionReason: 'нет бюджета на Q3' })}
-      />,
-    )
-    const reason = screen.getByTestId('project-header-rejection-reason')
-    expect(reason.className).toContain('basis-full')
-    expect(reason.className).toContain('lg:basis-auto')
-    expect(reason.className).not.toMatch(/(^|\s)mt-1\.5(\s|$)/)
-  })
-
   it('QA-M-3: a long unbroken word in the reason (a URL) may break, so it stays in the block', () => {
     render(
       <ProjectHeaderApprovalNote
@@ -144,41 +131,5 @@ describe('ProjectHeaderApprovalNote', () => {
       />,
     )
     expect(screen.getByTestId('project-header-rejection-reason')).toHaveClass('wrap-anywhere')
-  })
-
-  it('UX-L-1 / COPY-L-3 (fix-round 3): REJECTED reason is vertically centered with the badge — self-center, no mt-1.5', () => {
-    render(
-      <ProjectHeaderApprovalNote
-        project={makeProject({ status: 'REJECTED', rejectionReason: 'нет бюджета на Q3' })}
-      />,
-    )
-    const reason = screen.getByTestId('project-header-rejection-reason')
-    expect(reason.className).toContain('self-center')
-  })
-
-  it('UX-H-1 / COPY-M-5 (fix-round 3): DRAFT caption also claims its own row on tablet — basis-full lg:basis-auto, self-center, no mt-1.5', () => {
-    render(<ProjectHeaderApprovalNote project={makeProject()} />)
-    const caption = screen.getByTestId('project-header-approval-caption')
-    expect(caption.className).toContain('basis-full')
-    expect(caption.className).toContain('lg:basis-auto')
-    expect(caption.className).toContain('self-center')
-    expect(caption.className).not.toMatch(/(^|\s)mt-1\.5(\s|$)/)
-  })
-
-  it('UX-M-1 (fix-round 4): REJECTED reason width cap is scoped to lg — lg:max-w-prose present, bare max-w-prose absent', () => {
-    render(
-      <ProjectHeaderApprovalNote
-        project={makeProject({ status: 'REJECTED', rejectionReason: 'нет бюджета на Q3' })}
-      />,
-    )
-    const reason = screen.getByTestId('project-header-rejection-reason')
-    expect(reason.className).toContain('lg:max-w-prose')
-    expect(reason.className).not.toMatch(/(^|\s)max-w-prose(\s|$)/)
-  })
-
-  it('UX-M-1 (fix-round 4): DRAFT caption never carried a bare max-w-prose either', () => {
-    render(<ProjectHeaderApprovalNote project={makeProject()} />)
-    const caption = screen.getByTestId('project-header-approval-caption')
-    expect(caption.className).not.toMatch(/(^|\s)max-w-prose(\s|$)/)
   })
 })

@@ -255,6 +255,7 @@ test.describe('MANAGER role (PR 3): his projects', () => {
   }) => {
     await mockAuthAs(page, MANAGER)
     await page.goto(`/projects/${MINE.id}`)
+    await page.getByTestId('tab-members').click()
     const addMember = page
       .getByRole('button', { name: /додати до складу/i })
       .and(page.locator(':not([data-testid="credentials-add-btn"])'))

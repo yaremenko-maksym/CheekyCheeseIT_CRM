@@ -205,10 +205,6 @@ msgstr "The requested data wasn't found."
 msgid "Нова версія умов"
 msgstr "New Terms version"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "(частка команди)"
-msgstr "(team share)"
-
 #. placeholder {0}: totals.completeReceivers
 #. placeholder {0}: totals.laggingReceivers
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
@@ -391,12 +387,16 @@ msgstr "Owes the company"
 msgid "Увімкнути"
 msgstr "Enable"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Було"
+msgstr "Was"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Вкажіть деталі ручного підтвердження"
 msgstr "Provide the manual-confirmation details"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Немає доступних дропів"
 msgstr "No drops available"
 
@@ -447,10 +447,6 @@ msgstr "From the partner’s personal account"
 msgid "Кроки створення користувача"
 msgstr "User creation steps"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
-msgid "Не призначено"
-msgstr "Not assigned"
-
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з профілів користувачів."
 msgstr "Managed from user profiles."
@@ -490,8 +486,7 @@ msgstr "All matching seniors stop-listed this company"
 msgid "Ліміт джерела на місяць вичерпано"
 msgstr "This month's source limit is used up"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "Джуніор не призначений"
 msgstr "No junior assigned"
 
@@ -623,6 +618,10 @@ msgstr "No HR yet — add one first"
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Покинути вкладку «{0}»?"
 msgstr "Leave the “{0}” tab?"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectIncomeSplit.tsx
+msgid "Дропу, {dropPercent}%"
+msgstr "To the drop, {dropPercent}%"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
@@ -983,6 +982,10 @@ msgstr "{0, plural, one {# active project} other {# active projects}}"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося оновити реквізити. Спробуйте ще раз"
 msgstr "Could not update the payout details. Try again"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
+msgid "Не вдалося завантажити людей, яких можна додати."
+msgstr "Could not load the people who can be added."
 
 #. placeholder {0}: resume.version
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
@@ -1647,6 +1650,11 @@ msgstr "Signed by everyone"
 msgid "особистий email"
 msgstr "personal email"
 
+#. placeholder {0}: pending.approverName
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+msgid "Підтверджує {0}. Поки діє {inForce}%."
+msgstr "{0} has to confirm it. Until then {inForce}% applies."
+
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "ПЛАТЕЖІ НА КОМПАНІЮ"
 msgstr "PAYMENTS TO THE COMPANY"
@@ -1663,6 +1671,10 @@ msgstr "Unsaved changes"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Кінець не може бути раніше за початок"
 msgstr "The end cannot be before the start"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectIncomeSplit.tsx
+msgid "Двом партнерам, порівну"
+msgstr "To the two partners, equally"
 
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
@@ -2099,6 +2111,10 @@ msgstr "Breakdown by currency:"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Пошук запису, за яким закріплено хеш транзакції, і звільнення цього хешу."
 msgstr "Find the record that holds a transaction hash and release the hash."
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
+msgid "Не вдалося оновити транзакції. Показано завантажені раніше."
+msgstr "Could not refresh the transactions. Showing the ones loaded earlier."
 
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Скопіювати {label}"
@@ -4825,6 +4841,7 @@ msgstr "Vacancy created"
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Архівувати"
 msgstr "Archive"
@@ -4901,6 +4918,7 @@ msgstr "This senior’s interview board"
 msgid "Показати ще ({next})"
 msgstr "Show {next} more"
 
+#: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -4992,8 +5010,13 @@ msgid "Частка дропа (%)"
 msgstr "Drop's share (%)"
 
 #: apps/web/app/routes/_authenticated/pending/index.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Частки"
 msgstr "Shares"
+
+#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
+msgid "Не вдалося завантажити паролі проєкту."
+msgstr "Could not load the passwords of the project."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Цей хеш вільний"
@@ -5192,6 +5215,7 @@ msgstr "Admin"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Компанія"
 msgstr "Company"
@@ -5254,7 +5278,6 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Спробувати ще раз"
@@ -5431,6 +5454,7 @@ msgstr "No new vacancies"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/projects/BlockFailure.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -5448,6 +5472,7 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Повторити"
@@ -5476,6 +5501,10 @@ msgstr "Edit team"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Mark all read"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+msgid "Немає з’єднання. Показано останні завантажені дані. Зміни зараз не збережуться."
+msgstr "No connection. Showing the data loaded last. Changes cannot be saved now."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
@@ -5613,6 +5642,10 @@ msgstr "Hour"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Податок"
 msgstr "Tax"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+msgid "Не вдалося оновити проєкт. Показано дані, завантажені раніше."
+msgstr "Could not refresh the project. Showing the data loaded earlier."
 
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Кастомні змінні"
@@ -5963,7 +5996,7 @@ msgstr "Could not load the preview PDF"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsDeskTable.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Ставка"
 msgstr "Rate"
 
@@ -6083,6 +6116,10 @@ msgstr "Your personal contract is not ready to sign yet — an admin will fill i
 msgid "{n, plural, one {Мінімум # символ} few {Мінімум # символи} many {Мінімум # символів} other {Мінімум # символа}}"
 msgstr "{n, plural, one {Minimum # character} other {Minimum # characters}}"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Діє попередня частка, поки ви не підтвердите нову."
+msgstr "The previous share applies until you confirm the new one."
+
 #: apps/web/app/hooks/use-legend.ts
 msgid "Легенду збережено"
 msgstr "Legend saved"
@@ -6116,6 +6153,10 @@ msgstr "Add an entry to the journal"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Чернетка"
 msgstr "Draft"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectIncomeSplit.tsx
+msgid "Сеньйору, {seniorPercent}%"
+msgstr "To the senior, {seniorPercent}%"
 
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "До співбесід"
@@ -6372,8 +6413,8 @@ msgstr "Team type"
 msgid "Закрити без розрахунку"
 msgstr "Close without settling"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Прив’язати дропа"
 msgstr "Attach a drop"
 
@@ -7016,6 +7057,10 @@ msgstr "Free-form notes…"
 msgid "Додати закладку «До CRM»"
 msgstr "Add the “To CRM” bookmark"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Проєкт з’явиться, щойно з’єднання повернеться."
+msgstr "The project will appear as soon as the connection is back."
+
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "<0>{{{key}}}</0> — використовується, але не зареєстрована"
 msgstr "<0>{{{key}}}</0> — used, but not registered"
@@ -7043,6 +7088,10 @@ msgstr "Additional variables (fill in below):"
 msgctxt "resume"
 msgid "Назва"
 msgstr "Name"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+msgid "частка команди"
+msgstr "team share"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Не вдалося скопіювати лист. Скопіюйте його вручну."
@@ -7091,11 +7140,6 @@ msgstr "Sort: {sortLabel}"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "HR не призначений"
 msgstr "No HR assigned"
-
-#. placeholder {0}: fmt(exampleIncome)
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Розподіл доходу (приклад {0})"
-msgstr "Income distribution (example {0})"
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Резюме ще не заповнено"
@@ -7310,6 +7354,10 @@ msgstr "User filter"
 msgid "Авто (100 − sharePercent)"
 msgstr "Auto (100 − sharePercent)"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
+msgid "HR показано з поточної команди сеньйора."
+msgstr "The HR shown are from the current team of the senior."
+
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 msgid "Не заповнено — контракт із цією змінною не можна буде позначити готовим"
 msgstr "Not filled in. A contract that uses this variable cannot be marked ready"
@@ -7349,7 +7397,7 @@ msgstr "Release to refresh"
 msgid "виконати"
 msgstr "run"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "Сеньйор не призначений"
 msgstr "No senior assigned"
 
@@ -7478,7 +7526,7 @@ msgstr "Enter the position"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/$projectId.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "Склад"
 msgstr "Members"
 
@@ -7588,10 +7636,6 @@ msgstr "No seniors without an active team"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Рік завершення, освіта {position}"
 msgstr "End year, education {position}"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "Діє попередній відсоток, поки новий не підтверджено."
-msgstr "The previous percentage applies until the new one is confirmed."
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Відповідність {percent}%"
@@ -8012,6 +8056,10 @@ msgstr "The employee's interface language — they can change it in their own pr
 msgid "Транзакцію не перевірено"
 msgstr "The transaction was not verified"
 
+#: apps/web/app/components/projects/ProjectLegendSection.tsx
+msgid "Не вдалося завантажити легенду."
+msgstr "Could not load the legend."
+
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
@@ -8023,10 +8071,6 @@ msgstr "Company logo"
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Ваша частка: {0}%"
 msgstr "Your share: {0}%"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Партнерам (50 / 50)"
-msgstr "To partners (50 / 50)"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
@@ -8056,6 +8100,10 @@ msgstr "Income from {0}"
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело заблоковано політикою"
 msgstr "the source is blocked by policy"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Сервер не надіслав проєкт. Спробуйте ще раз."
+msgstr "The server did not send the project. Try again."
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Натисніть {managerKeys} — відкриється менеджер закладок. Натисніть «⋮» угорі праворуч → «Додати нову закладку»."
@@ -8111,6 +8159,10 @@ msgstr "List"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsToolbar.tsx
 msgid "Усі відповідальні"
 msgstr "All owners"
+
+#: apps/web/app/routes/_authenticated/projects/$projectId.tsx
+msgid "Завантаження проєкту"
+msgstr "Loading the project"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Стадія"
@@ -8363,6 +8415,7 @@ msgstr "Ivan Ivanenko"
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 msgid "Редагувати"
@@ -8471,11 +8524,6 @@ msgstr "For a hryvnia transfer to a Ukrainian sole proprietor"
 msgid "Видалити назавжди?"
 msgstr "Delete permanently?"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "Override"
-msgstr "Individual"
-
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Зберегти чернетку"
 msgstr "Save draft"
@@ -8507,10 +8555,6 @@ msgstr "Fill these in to mark the contract ready to sign"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Що ви зробили і з яким результатом"
 msgstr "What you did and what came of it"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Ефективний склад<0>(HR — з поточної команди сеньйора)</0>"
-msgstr "Effective team<0>(HR — from the senior’s current team)</0>"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
@@ -8901,6 +8945,10 @@ msgstr "first seen {firstSeenAgo}"
 msgid "Не вдалося завантажити стан джерел."
 msgstr "Could not load source health."
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTransactionList.tsx
+msgid "Відкрити транзакцію: {type}"
+msgstr "Open the transaction: {type}"
+
 #: apps/web/app/components/layout/notifications-bell.tsx
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Видалити сповіщення"
@@ -9086,7 +9134,9 @@ msgstr "Couldn’t load the queue"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 msgid "Частка сеньйора"
 msgstr "Senior’s share"
 
@@ -9301,11 +9351,6 @@ msgstr "Click “Create senior” to form the first team"
 msgid "Редагувати користувача"
 msgstr "Edit the user"
 
-#. placeholder {0}: pending.percent
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
-msgid "Вашу частку по проєкту пропонують змінити: зараз <0>{currentPercent}%</0>, нова — <1>{0}%</1>. "
-msgstr "A change to your project share is proposed: currently <0>{currentPercent}%</0>, new — <1>{0}%</1>. "
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Переприв’язати"
 msgstr "Relink"
@@ -9321,7 +9366,6 @@ msgstr "Impact, USD"
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Підтвердження…"
 msgstr "Confirming…"
 
@@ -9473,11 +9517,6 @@ msgstr "Create or edit a user"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписати"
 msgstr "Sign"
-
-#. placeholder {0}: pending.approverName
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "Підтверджує {0} — поки діє <0>{effective}%</0>"
-msgstr "{0} has to confirm it — until then <0>{effective}%</0> applies"
 
 #: apps/web/app/components/ui/share-slider.tsx
 msgid "Частка сеньйора у відсотках"
@@ -9659,7 +9698,7 @@ msgstr "Transfer the amount to the admin's wallet and confirm the payment."
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Домен"
 msgstr "Domain"
@@ -9719,6 +9758,10 @@ msgstr "Regenerate"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Коротка історія для клієнтської компанії…"
 msgstr "A short story for the client company…"
+
+#: apps/web/app/routes/_authenticated/projects/components/ClampedText.tsx
+msgid "Читати повністю"
+msgstr "Read in full"
 
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Натисніть, щоб вибрати файл"
@@ -9815,11 +9858,6 @@ msgstr "Notification type"
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "не підтверджено"
 msgstr "not confirmed"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "(за замовчуванням)"
-msgstr "(default)"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Дроп (опційно)"
@@ -9981,10 +10019,6 @@ msgstr "{label}: {used} / {total}"
 msgid "Зайнято"
 msgstr "Busy"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "Встановлено для цього проєкту; частка дропа за замовчуванням: {fallback}%"
-msgstr "Set for this project; the drop’s default share: {fallback}%"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Спершу заповніть поля зі списку"
 msgstr "Fill in the fields in the list first"
@@ -10035,8 +10069,8 @@ msgstr "Senior updated"
 msgid "Заповнює адміністратор на сторінці «Реквізити компанії»."
 msgstr "An administrator fills this in on the “Company details” page."
 
-#. placeholder {0}: formatDate(member.leftAt, locale, 'short')
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+#. placeholder {0}: formatDate(m.leftAt!, locale, 'short')
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "дата виходу: {0}"
 msgstr "left on: {0}"
 
@@ -10106,12 +10140,7 @@ msgstr "Senior created, team formed"
 msgid "Контроль доходів"
 msgstr "Income tracking"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Частка сеньйора ({seniorPct}%)"
-msgstr "Senior’s share ({seniorPct}%)"
-
 #: apps/web/app/hooks/use-user-profile.ts
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину"
 msgstr "Proposal rejected — the previous share stays. The admin will see the reason"
 
@@ -10273,7 +10302,7 @@ msgstr "Failing"
 msgid "проєкт"
 msgstr "project"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "В архіві з"
 msgstr "Archived since"
 
@@ -10621,6 +10650,11 @@ msgstr "All-time total of payouts"
 msgid "Вимкнено адміністратором"
 msgstr "Disabled by an administrator"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+msgid "для цього проєкту, за замовчуванням {usual}%"
+msgstr "for this project, default {usual}%"
+
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Стандартно"
 msgstr "Standard"
@@ -10805,6 +10839,7 @@ msgid "Форма містить помилки"
 msgstr "The form contains errors"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Немає з’єднання"
 msgstr "No connection"
 
@@ -11210,10 +11245,6 @@ msgstr "I work here now"
 msgid "Збір запускається за розкладом і кнопкою"
 msgstr "Collection runs on a schedule and when started by hand"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
-msgid "Проєкт з дропом"
-msgstr "Project with a drop"
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Webhook URL"
 msgstr "Webhook URL"
@@ -11517,10 +11548,6 @@ msgstr "Cover letter"
 msgid "Вакансія лишається в черзі, але жоден сеньйор не збігається за стеком."
 msgstr "The vacancy stays in the queue, but no senior matches its stack."
 
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
-msgid "Поки ви не підтвердите, діє <0>{currentPercent}%</0>."
-msgstr "Until you confirm, <0>{currentPercent}%</0> applies."
-
 #: apps/web/app/components/stats/FinanceChart.tsx
 msgid "Динаміка за місяцями"
 msgstr "Monthly trend"
@@ -11566,6 +11593,10 @@ msgstr "Hired"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 msgstr "The queue will appear once an administrator makes you a team manager."
+
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Стане"
+msgstr "Becomes"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectMarks.tsx
 msgid "Частка {share}%"
@@ -11953,11 +11984,16 @@ msgstr "Reading the file…"
 msgid "Зобов’язання адміністратора ({0})"
 msgstr "Admin obligations ({0})"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectIncomeSplit.tsx
+msgid "Дохід проєкту"
+msgstr "Project income"
+
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
 msgstr "Your contract"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectMarks.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
 msgid "З дропом"
 msgstr "With a drop"
 
@@ -12182,10 +12218,6 @@ msgstr "CheekyCheeseIT’s share due"
 msgid "Договір"
 msgstr "Contract"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%"
-msgstr "Set for this project; the senior’s default share: {fallback}%"
-
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Чому збіг"
 msgstr "Why it matches"
@@ -12237,7 +12269,6 @@ msgid "Ви маєте сплатити компанії"
 msgstr "You owe the company"
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Відхиляємо…"
 msgstr "Rejecting…"
 
@@ -12339,8 +12370,8 @@ msgstr "Technologies, job {position}"
 msgid "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"
 msgstr "{archivedRole, select, SENIOR {Senior and team archived} DROP {Drop and team archived} other {User archived}}"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Додати до складу"
 msgstr "Add to the project"
 
@@ -12425,6 +12456,8 @@ msgstr "Could not delete the application. Try again"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
 msgid "за замовчуванням"
 msgstr "default"
 
@@ -12552,6 +12585,10 @@ msgstr "No contract yet"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Змінити"
 msgstr "Change"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
+msgid "Завантаження транзакцій"
+msgstr "Loading transactions"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsTouchList.tsx
 msgid "{juniors, plural, one {# джуніор} few {# джуніори} many {# джуніорів} other {# джуніора}}"
@@ -12700,6 +12737,7 @@ msgstr "Data conflict. Refresh the page and try again."
 msgid "Адреса посилання, рядок {position}"
 msgstr "Link URL, row {position}"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 msgid "Прибрати"
 msgstr "Remove"
@@ -12931,11 +12969,6 @@ msgstr "Could not revert to draft"
 msgid "Виплата (оплачена)"
 msgstr "Payout (paid)"
 
-#. placeholder {0}: pending.effectivePercentAfterApproval
-#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
-msgid "По проєкту пропонують зняти індивідуальну частку: зараз <0>{currentPercent}%</0>, стане <1>{0}%</1>. "
-msgstr "It is proposed to clear the project-level share: currently <0>{currentPercent}%</0>, will become <1>{0}%</1>. "
-
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Наступна"
 msgstr "Next"
@@ -13124,6 +13157,7 @@ msgstr "Media token"
 msgid "Підтвердити"
 msgstr "Confirm"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 msgid "Відв’язати"
 msgstr "Detach"
@@ -13292,10 +13326,6 @@ msgstr "Sign in with Google"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Немає перевіреного базового резюме"
 msgstr "No verified base resume"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
-msgid "Частка сеньйора:"
-msgstr "Senior’s share:"
 
 #. placeholder {0}: viewLabel(view)
 #: apps/web/app/routes/_authenticated/projects/index.tsx
@@ -13925,6 +13955,10 @@ msgstr "Return to your profile"
 msgid "Перегляд архівної версії v{0}"
 msgstr "Viewing archived version v{0}"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+msgid "Запропоновано {proposed}%"
+msgstr "Proposed {proposed}%"
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Не вдалося прив’язати запис"
 msgstr "Couldn't link the recording"
@@ -13940,6 +13974,10 @@ msgstr "Phone number"
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "Додайте будь-яку сторінку в закладки кнопкою поширення (квадрат зі стрілкою вгору). Потім відкрийте закладки, увімкніть редагування й виберіть її."
 msgstr "Bookmark any page with the share button (a square with an arrow pointing up). Then open your bookmarks, turn on editing and pick it."
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectIncomeSplit.tsx
+msgid "Розподіл доходу на прикладі"
+msgstr "Income split, an example"
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 msgid "Назва банку (необов’язково)"
@@ -14134,11 +14172,16 @@ msgstr "Awaiting payout"
 msgid "Активна версія: v{0} · оновлена {1}"
 msgstr "Active version: v{0} · updated {1}"
 
+#. placeholder {0}: p.displayName
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
+msgid "Прибрати зі складу: {0}"
+msgstr "Remove from the team: {0}"
+
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Скасувати подачу…"
 msgstr "Cancel submission…"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "Залишили проєкт"
 msgstr "Left the project"
 
@@ -14172,10 +14215,8 @@ msgstr "Insert {token}"
 msgid "Прев’ю чека"
 msgstr "Receipt preview"
 
-#. placeholder {0}: pending.percent === null ? pending.effectivePercentAfterApproval : pending.percent
 #. placeholder {0}: user.pendingSeniorShare.percent === null ? user.pendingSeniorShare.effectivePercentAfterApproval : user.pendingSeniorShare.percent
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Запропоновано {0}%"
 msgstr "Proposed {0}%"
 
@@ -14223,6 +14264,10 @@ msgstr "Drag a file here or click to choose one"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Редагувати кавер-сторі"
 msgstr "Edit the cover story"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину."
+msgstr "The proposal is rejected. The previous share stays, and the administrator will see the reason."
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
@@ -14485,6 +14530,10 @@ msgstr "Variable {{{key}}} deleted"
 msgid "PDF не читається як текст"
 msgstr "the PDF cannot be read as text"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
+msgid "Не вдалося завантажити транзакції проєкту."
+msgstr "Could not load the transactions of the project."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення перейменовано"
 msgstr "Connection renamed"
@@ -14595,8 +14644,8 @@ msgstr "Save"
 msgid "усі"
 msgstr "all"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Немає кого додати"
 msgstr "No one to add"
 
@@ -14798,6 +14847,10 @@ msgstr "No projects available"
 msgid "Виберіть…"
 msgstr "Select…"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Адміністратор пропонує нову частку"
+msgstr "The administrator proposes a new share"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Знайти"
 msgstr "Find"
@@ -14809,6 +14862,10 @@ msgstr "The current Terms version will be deactivated (kept in history). All use
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка зупинилася"
 msgstr "The check stopped"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
+msgid "Транзакції проєкту"
+msgstr "Project transactions"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -14846,6 +14903,10 @@ msgstr "required"
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 msgid "Не вдалося опублікувати шаблон"
 msgstr "Could not publish the template"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
+msgid "Адміністратор пропонує зняти частку цього проєкту"
+msgstr "The administrator proposes to remove the share of this project"
 
 #. placeholder {0}: res.status
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
@@ -15229,10 +15290,6 @@ msgstr "Media token for Meeting Recorder"
 msgid "Поточний token розширення буде відкликано одразу. Активні або повторні запити на завантаження медіа з ним перестануть проходити, доки новий token не буде збережено в розширенні."
 msgstr "The current extension token will be revoked immediately. Active or retried media upload requests using it will fail until the new token is saved in the extension."
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Частка дропа ({dropPct}%)"
-msgstr "Drop’s share ({dropPct}%)"
-
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Розмір"
 msgstr "Size"
@@ -15282,10 +15339,6 @@ msgstr "Before → After"
 #: apps/web/app/components/user-profile/contract/MissingFieldsBanner.tsx
 msgid "Заповнити в профілі →"
 msgstr "Fill in on the profile →"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
-msgid "Фінанси по проєкту"
-msgstr "Project finances"
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "Рахуємо, що зміниться…"
@@ -15379,6 +15432,7 @@ msgid "Запустіть закладку «До CRM». CRM відкриєть�
 msgstr "Run the “To CRM” bookmark. The CRM opens in a new tab; if the browser blocks pop-ups, allow them for the vacancy site."
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
+#: apps/web/app/routes/_authenticated/projects/components/Section.tsx
 msgid "Не вказано"
 msgstr "Not set"
 
@@ -15891,7 +15945,7 @@ msgstr "Senior"
 msgid "РНОКПП (10 цифр)"
 msgstr "Tax ID (RNOKPP, 10 digits)"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "Відв’язати дропа від проєкту"
 msgstr "Detach the drop from the project"
 
@@ -15905,7 +15959,7 @@ msgstr "Drop the image"
 
 #: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsDeskTable.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
 msgid "Старт"
 msgstr "Start"
 
@@ -16008,6 +16062,10 @@ msgstr "Could not create the team — try again"
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "No rate assigned"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
+msgid "Дії з проєктом"
+msgstr "Project actions"
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "Оновіть сторінку, щоб побачити подробиці."
@@ -16553,6 +16611,7 @@ msgid "Про себе"
 msgstr "About"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ClampedText.tsx
 msgid "Згорнути"
 msgstr "Collapse"
 

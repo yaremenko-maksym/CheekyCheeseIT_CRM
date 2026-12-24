@@ -284,7 +284,7 @@ test.describe('per-project SENIOR share override', () => {
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
       await expect(page.getByTestId('project-senior-share')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toContainText('26%')
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
 
       // Round-3 UI: слайдер виден всегда без toggle. Открываем edit и
       // вбиваем 30 в число-поле слайдера.
@@ -311,7 +311,7 @@ test.describe('per-project SENIOR share override', () => {
       // task-pending-share AC2: the active value does NOT move — no reload
       // needed to see this, it's the same response that never changed it.
       await expect(page.getByTestId('project-senior-share')).toContainText('26%')
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
       // The PENDING indicator appears instead, naming the proposed value.
       // task-648-fix-round-1 (COPY-M-10): the approver's name is NOT in the
@@ -463,7 +463,7 @@ test.describe('per-project SENIOR share override', () => {
 
       // 0 is a legitimate PROPOSED value, distinct from "nothing proposed" —
       // the pending badge must render it, and the active value must not move.
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
       const pendingBadge = page.getByTestId('project-senior-share-pending-badge')
       await expect(pendingBadge).toBeVisible()
@@ -487,7 +487,7 @@ test.describe('per-project SENIOR share override', () => {
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
 
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
       const pendingBadge = page.getByTestId('project-senior-share-pending-badge')
       await expect(pendingBadge).toBeVisible()
@@ -642,7 +642,7 @@ test.describe('per-project SENIOR share override', () => {
       await mockProjectDetail(page, { seniorSharePercentOverride: null })
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toBeHidden()
       await expect(page.getByTestId('project-senior-share-pending-badge')).toHaveCount(0)
 
@@ -658,7 +658,7 @@ test.describe('per-project SENIOR share override', () => {
       await expect(page.getByTestId('project-senior-share-pending-badge')).toBeVisible()
       await expect(page.getByTestId('project-senior-share-pending-badge')).toContainText('42%')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
     })
   })
 
@@ -826,7 +826,7 @@ test.describe('per-project SENIOR share override', () => {
       await expect(page.getByTestId('project-senior-share')).toContainText('33%')
 
       // The Финансы по проекту block lives under the «Финансы» tab.
-      await page.getByRole('tab', { name: 'Фінанси' }).click()
+      await page.getByTestId('tab-finance').click()
 
       // Финансы по проекту header has the same widget with a distinct testId.
       const financeRow = page.getByTestId('project-transactions-senior-share')
@@ -845,12 +845,12 @@ test.describe('per-project SENIOR share override', () => {
       )
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await page.getByRole('tab', { name: 'Фінанси' }).click()
+      await page.getByTestId('tab-finance').click()
 
       const financeRow = page.getByTestId('project-transactions-senior-share')
       await expect(financeRow).toBeVisible()
       await expect(financeRow).toContainText('26%')
-      await expect(financeRow).toContainText('(за замовчуванням)')
+      await expect(financeRow).toContainText('за замовчуванням')
       await expect(
         page.getByTestId('project-transactions-senior-share-override-badge'),
       ).toHaveCount(0)
@@ -867,10 +867,10 @@ test.describe('per-project SENIOR share override', () => {
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
       // Табы «Обзор» и «Состав» доступны.
-      await expect(page.getByRole('tab', { name: 'Огляд' })).toBeVisible()
-      await expect(page.getByRole('tab', { name: 'Склад' })).toBeVisible()
+      await expect(page.getByTestId('tab-overview')).toBeVisible()
+      await expect(page.getByTestId('tab-members')).toBeVisible()
       // А «Финансы» — НЕ должно быть.
-      await expect(page.getByRole('tab', { name: 'Фінанси' })).toHaveCount(0)
+      await expect(page.getByTestId('tab-finance')).toHaveCount(0)
     })
   })
 
@@ -880,7 +880,7 @@ test.describe('per-project SENIOR share override', () => {
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
       // Sanity — мы на «Обзоре».
-      await expect(page.getByRole('tab', { name: 'Огляд' })).toBeVisible()
+      await expect(page.getByTestId('tab-overview')).toBeVisible()
       // Виджет project-senior-share полностью отсутствует в DOM для HR.
       await expect(page.getByTestId('project-senior-share')).toHaveCount(0)
       // Бейдж тоже отсутствует.
@@ -893,7 +893,7 @@ test.describe('per-project SENIOR share override', () => {
       await mockProjectDetail(page, { seniorSharePercentOverride: 30 })
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await expect(page.getByRole('tab', { name: 'Фінанси' })).toBeVisible()
+      await expect(page.getByTestId('tab-finance')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toContainText('30%')
     })
@@ -902,7 +902,7 @@ test.describe('per-project SENIOR share override', () => {
       await mockProjectDetail(page, { seniorSharePercentOverride: 30 })
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await expect(page.getByRole('tab', { name: 'Фінанси' })).toBeVisible()
+      await expect(page.getByTestId('tab-finance')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toContainText('30%')
     })
@@ -1497,11 +1497,11 @@ test.describe('W - no horizontal overflow with a live proposal', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Z - every InfoRow of the details card fits, not just the share row', () => {
-  // The fixture renders seven of them (the eighth, «Доля дропа», needs a
+  // Ten rows of the details and the share of the senior (the share of the drop needs a
   // drop-project, which this one is not). Pinned as a count so that a
   // renamed/removed test-id fails loudly instead of quietly turning the
   // loops below into a pass over zero elements.
-  const EXPECTED_ROWS = 7
+  const EXPECTED_ROWS = 11
 
   // Fonts ready first (the face swaps from the fallback to Inter after first
   // paint), then read until two consecutive reads agree AND every row carries
@@ -1641,8 +1641,9 @@ test.describe('X - the pending share addresses the reader, not the route', () =>
 
     await gotoSettled(page, `/projects/${PROJECT_ID}`)
     await expect(page.getByTestId('pending-share-approval-banner')).toBeVisible()
-    const rendered = await pageText(page, 'Вашу частку по проєкту')
-    expect(rendered).toContain('Вашу частку по проєкту')
+    await expect(page.getByTestId('pending-share-was')).toHaveText('30%')
+    await expect(page.getByTestId('pending-share-becomes')).toHaveText(`${PENDING_PERCENT}%`)
+    const rendered = await pageText(page, 'Адміністратор пропонує нову частку')
     // The third-person line an ADMIN reads («Підтверджує <name>», asserted
     // positively in Scenario A) must not be shown to the approver about
     // themselves. This used to negate the Russian «Подтверждает …», which the

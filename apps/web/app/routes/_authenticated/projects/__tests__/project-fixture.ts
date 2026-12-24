@@ -1,4 +1,4 @@
-import type { ProjectDto, ProjectMemberDto } from '@crm/shared'
+import type { ProjectDetailDto, ProjectDto, ProjectMemberDto } from '@crm/shared'
 
 /** One project of the list as the API sends it to an ADMIN; the id doubles as the company name. */
 export function project(id: string, over: Partial<ProjectDto> = {}): ProjectDto {
@@ -47,6 +47,41 @@ export function member(name: string, over: Partial<ProjectMemberDto> = {}): Proj
     role: 'JUNIOR',
     joinedAt: '2026-01-01T00:00:00.000Z',
     leftAt: null,
+    ...over,
+  }
+}
+
+/** The same project as its own page gets it: with the team the API worked out. */
+export function detail(over: Partial<ProjectDetailDto> = {}): ProjectDetailDto {
+  const base = project('p-1', over)
+  return {
+    ...base,
+    effectiveTeam: {
+      senior: base.seniorName
+        ? {
+            id: base.seniorId ?? 'senior-hidden',
+            displayName: base.seniorName,
+            email: 'anna@x.io',
+            avatarUrl: null,
+            avatarDocumentId: null,
+            role: 'SENIOR',
+            profileNavigable: true,
+          }
+        : null,
+      drop: base.dropId
+        ? {
+            id: base.dropId,
+            displayName: base.dropName ?? 'Drop',
+            email: 'drop@x.io',
+            avatarUrl: null,
+            avatarDocumentId: null,
+            role: 'DROP',
+            dropSharePercent: 10,
+          }
+        : null,
+      hrs: [],
+      juniors: base.members.filter((m) => m.role === 'JUNIOR' && m.leftAt === null),
+    },
     ...over,
   }
 }

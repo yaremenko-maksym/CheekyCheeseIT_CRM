@@ -67,19 +67,6 @@ function renderBanner(pending: NonNullable<ProjectDetailDto['pendingSeniorShare'
   return { ...utils, invalidateQueries }
 }
 
-/*
- * `testing-library/no-node-access` is disabled for THIS FUNCTION ONLY. The
- * rule exists to stop tests coupling to DOM structure instead of querying the
- * way a user does — but what is under test here is the assembled TEXT of one
- * paragraph, spaces included, and `getByText` normalises exactly the
- * whitespace the assertion is about. Same narrow exemption, same reasoning as
- * `InfoRow.structure.test.tsx` in this directory.
- */
-
-function bannerParagraph(): string {
-  return screen.getByTestId('pending-share-approval-banner').querySelector('p')?.textContent ?? ''
-}
-
 describe('PendingShareApprovalBanner — the approve toast', () => {
   it.each([
     [{ effectiveSeniorSharePercent: 55 }, 'Частка в проєкті тепер 55%'],
@@ -126,7 +113,7 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
 
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину',
+        'Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.',
       ),
     )
     // «Частка» is the thing that did NOT move. Asserted negatively as well as
@@ -222,6 +209,18 @@ describe('PendingShareApprovalBanner — approving', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося підтвердити'))
   })
 
+  it('a pending answer keeps the words of its button', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    renderBanner()
+    const approve = screen.getByTestId('pending-share-approve-button')
+    expect(approve).not.toHaveAttribute('aria-busy')
+    await userEvent.setup().click(approve)
+    await waitFor(() => expect(approve).toHaveAttribute('aria-busy', 'true'))
+    expect(approve).toHaveTextContent(/^Підтвердити$/)
+    expect(approve).toBeDisabled()
+    expect(screen.getByTestId('pending-share-reject-button')).toBeDisabled()
+  })
+
   it('labels its own buttons', () => {
     renderBanner()
     expect(screen.getByTestId('pending-share-approve-button')).toHaveTextContent('Підтвердити')
@@ -229,36 +228,25 @@ describe('PendingShareApprovalBanner — approving', () => {
   })
 })
 
-describe('PendingShareApprovalBanner — the sentence the senior actually reads', () => {
-  beforeEach(() => {
-    vi.mocked(api.post).mockReset()
-  })
-
-  /*
-   * Asserted as ONE exact string rather than as a handful of `toContainText`
-   * fragments. The difference matters here: the copy is assembled from JSX
-   * fragments glued by `{' '}`, and every one of those spaces is a string
-   * literal a mutant can empty. Fragment assertions pass happily against
-   * «сейчас26%, предлагают55%» — the reader, who is being asked to make a
-   * decision about their own money, does not.
-   */
-  it('reads as a comparison when a percent is proposed', () => {
-    renderBanner()
-    expect(bannerParagraph()).toBe(
-      'Вашу частку по проєкту пропонують змінити: зараз 26%, нова — 55%. ' +
-        'Поки ви не підтвердите, діє 26%.',
-    )
-  })
-
-  it('reads as a removal when the proposal is to clear the override (percent === null)', () => {
-    renderBanner({ ...PENDING, percent: null, effectivePercentAfterApproval: 30 })
-    // The «станет»/«стане» number is the SERVER's resolved fallback, not a
-    // number the client guessed from a default — the null branch has never
-    // computed it and this pins that it still does not.
-    expect(bannerParagraph()).toBe(
-      'По проєкту пропонують зняти індивідуальну частку: зараз 26%, стане 30%. ' +
-        'Поки ви не підтвердите, діє 26%.',
-    )
+describe('PendingShareApprovalBanner — what the senior compares', () => {
+  it.each([
+    ['a new share', PENDING, 'Адміністратор пропонує нову частку', '55%'],
+    [
+      // The number is the SERVER's resolved fallback, never one guessed here.
+      'the project share taken away',
+      { ...PENDING, percent: null, effectivePercentAfterApproval: 30 },
+      'Адміністратор пропонує зняти частку цього проєкту',
+      '30%',
+    ],
+    ['a share of 0%', { ...PENDING, percent: 0 }, 'Адміністратор пропонує нову частку', '0%'],
+  ])('%s', (_case, pending, title, becomes) => {
+    renderBanner(pending)
+    const region = screen.getByRole('region', { name: title })
+    expect(region).toHaveTextContent('Діє попередня частка, поки ви не підтвердите нову.')
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Було', 'Стане'])
+    expect(screen.getByRole('rowheader')).toHaveTextContent('Частка сеньйора')
+    expect(screen.getByTestId('pending-share-was')).toHaveTextContent(/^26%$/)
+    expect(screen.getByTestId('pending-share-becomes').textContent).toBe(becomes)
   })
 })
 
@@ -326,6 +314,20 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
+  })
+
+  it('a refusal on its way keeps the words of its button', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    renderBanner()
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('pending-share-reject-button'))
+    await user.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
+    const confirm = screen.getByTestId('pending-share-reject-confirm')
+    expect(confirm).not.toHaveAttribute('aria-busy')
+    await user.click(confirm)
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+    expect(confirm).toBeDisabled()
+    expect(confirm).toHaveTextContent(/^Відхилити$/)
   })
 
   it('names the failed action when the refusal itself fails', async () => {

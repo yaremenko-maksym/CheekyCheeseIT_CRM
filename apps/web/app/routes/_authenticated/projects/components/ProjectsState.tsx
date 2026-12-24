@@ -189,13 +189,15 @@ export function ProjectsEmpty({
   }
 }
 
-/** Old rows stay on the screen; this line above them says why they may be old. */
+/** Old data stays on the screen; this line above it says why it may be old. */
 export function ProjectsNotice({
+  of = 'list',
   online,
   failed,
   busy,
   onRetry,
 }: {
+  of?: 'list' | 'project'
   online: boolean
   failed: boolean
   busy: boolean
@@ -211,7 +213,11 @@ export function ProjectsNotice({
       {online ? (
         <>
           <span className="flex-1 self-center">
-            <Trans>Не вдалося оновити список. Показано проєкти, завантажені раніше.</Trans>
+            {of === 'list' ? (
+              <Trans>Не вдалося оновити список. Показано проєкти, завантажені раніше.</Trans>
+            ) : (
+              <Trans>Не вдалося оновити проєкт. Показано дані, завантажені раніше.</Trans>
+            )}
           </span>
           <button
             type="button"
@@ -225,9 +231,15 @@ export function ProjectsNotice({
       ) : (
         <>
           <WifiOff aria-hidden className="mt-px size-4 shrink-0 text-amber-400" />
-          <Trans>
-            Немає з’єднання. Показано останні завантажені проєкти. Зміни зараз не збережуться.
-          </Trans>
+          {of === 'list' ? (
+            <Trans>
+              Немає з’єднання. Показано останні завантажені проєкти. Зміни зараз не збережуться.
+            </Trans>
+          ) : (
+            <Trans>
+              Немає з’єднання. Показано останні завантажені дані. Зміни зараз не збережуться.
+            </Trans>
+          )}
         </>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -50,6 +50,7 @@ export function PendingShareApprovalBanner({
 }) {
   const { t } = useLingui()
   const qc = useQueryClient()
+  const titleId = useId()
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
 
@@ -111,7 +112,7 @@ export function PendingShareApprovalBanner({
       // answer. It is also the more accurate of the two: the доля did not
       // move — the next clause of this very sentence says so.
       toast.success(
-        t`Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину`,
+        t`Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.`,
       )
       setRejectOpen(false)
       setReason('')
@@ -125,62 +126,62 @@ export function PendingShareApprovalBanner({
   })
 
   return (
-    <div
-      className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 space-y-3"
+    <section
+      aria-labelledby={titleId}
+      className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3"
       data-testid="pending-share-approval-banner"
     >
-      {/* task-648-fix-round-1 (COPY-H-2/COPY-M-6): both branches now name
-          "сейчас"/"предлагают" — the decision this banner asks for is a
-          comparison, and until now only the proposed side was on screen.
-          The `null` branch still never guesses the resolved fallback
-          number — it comes from the server's own resolver
-          (`effectivePercentAfterApproval`), same as before this fix. */}
-      {/* task-648-fix-round-2 (COPY-M-11), three defects in one sentence:
-          «базовый» had crept back into the null branch (the word appears
-          nowhere else in the UI — the same level is labelled «(по
-          умолчанию)»); «базовый ИЛИ командный» made the reader do taxonomy
-          the system had already resolved one clause later; and the shared
-          tail landed after TWO numbers, so which one is live was a guessing
-          game. Both branches now end the same way, naming the live number —
-          the wording the profile twin already used. */}
-      <p className="text-sm">
+      <h2 id={titleId} className="text-[17px] font-semibold leading-6">
         {pending.percent === null ? (
-          <Trans>
-            По проєкту пропонують зняти індивідуальну частку: зараз{' '}
-            <span className="font-medium tabular-nums">{currentPercent}%</span>, стане{' '}
-            <span className="font-medium tabular-nums">
-              {pending.effectivePercentAfterApproval}%
-            </span>
-            .{' '}
-          </Trans>
+          <Trans>Адміністратор пропонує зняти частку цього проєкту</Trans>
         ) : (
-          <Trans>
-            Вашу частку по проєкту пропонують змінити: зараз{' '}
-            <span className="font-medium tabular-nums">{currentPercent}%</span>, нова —{' '}
-            <span className="font-medium tabular-nums">{pending.percent}%</span>.{' '}
-          </Trans>
+          <Trans>Адміністратор пропонує нову частку</Trans>
         )}
-        <Trans>
-          Поки ви не підтвердите, діє{' '}
-          <span className="font-medium tabular-nums">{currentPercent}%</span>.
-        </Trans>
+      </h2>
+      <table className="mt-1 w-full table-fixed text-left text-[15px] leading-5 tabular-nums">
+        <thead>
+          <tr className="text-[13px] text-muted-foreground">
+            <td className="w-1/2 py-1" />
+            <th scope="col" className="py-1 font-normal">
+              <Trans>Було</Trans>
+            </th>
+            <th scope="col" className="py-1 font-normal">
+              <Trans>Стане</Trans>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row" className="py-1 font-normal wrap-anywhere">
+              <Trans>Частка сеньйора</Trans>
+            </th>
+            <td data-testid="pending-share-was" className="py-1">
+              {currentPercent}%
+            </td>
+            <td data-testid="pending-share-becomes" className="py-1 font-semibold">
+              {pending.percent ?? pending.effectivePercentAfterApproval}%
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="py-2 text-[13px] leading-[18px] text-muted-foreground">
+        <Trans>Діє попередня частка, поки ви не підтвердите нову.</Trans>
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 pb-1 lg:max-w-90">
         <Button
-          size="sm"
-          className="h-11 sm:h-8"
+          type="button"
+          className="h-11 flex-1 lg:pointer-fine:h-9"
           onClick={() => approveMutation.mutate()}
           disabled={approveMutation.isPending}
+          aria-busy={approveMutation.isPending || undefined}
           data-testid="pending-share-approve-button"
         >
-          {/* task-648-fix-round-1 (COPY-M-9): same in-flight convention as
-              OverviewTab.tsx's identical banner. */}
-          {approveMutation.isPending ? <Trans>Підтвердження…</Trans> : <Trans>Підтвердити</Trans>}
+          <Trans>Підтвердити</Trans>
         </Button>
         <Button
-          size="sm"
-          className="h-11 sm:h-8"
-          variant="outline"
+          type="button"
+          variant="secondary"
+          className="h-11 flex-1 lg:pointer-fine:h-9"
           onClick={() => setRejectOpen(true)}
           disabled={approveMutation.isPending}
           data-testid="pending-share-reject-button"
@@ -232,14 +233,15 @@ export function PendingShareApprovalBanner({
               className="h-11 sm:h-9"
               onClick={() => rejectMutation.mutate()}
               disabled={!reason.trim() || rejectMutation.isPending}
+              aria-busy={rejectMutation.isPending || undefined}
               data-testid="pending-share-reject-confirm"
             >
-              {rejectMutation.isPending ? <Trans>Відхиляємо…</Trans> : <Trans>Відхилити</Trans>}
+              <Trans>Відхилити</Trans>
             </Button>
           </CrmDialogFooter>
         </CrmDialogContent>
       </Dialog>
-    </div>
+    </section>
   )
 }
 
@@ -282,36 +284,8 @@ export function ProjectHeaderApprovalNote({
 
   if (project.status === 'REJECTED') {
     return (
-      // COPY-M-3 (fix-round 2): the header has no column-width budget to
-      // defend (unlike the row's ~86px track this line-clamp-2 was
-      // originally sized for) — `title` is a hover-only affordance and does
-      // nothing on a touch screen, so clamping on mobile/tablet made the
-      // tail of the reason unreachable there. Clamped only from `lg:` up,
-      // where the header genuinely does share the row with other content.
-      //
-      // UX-H-1 / COPY-M-5 (fix-round 3): `basis-full lg:basis-auto` so this
-      // paragraph always claims its own line in the badge row's flex-wrap
-      // — on 640-1023 (header now stacked, badge row full-width) a long
-      // reason would otherwise sit on the same line as the domain badge and
-      // shove it around instead of wrapping cleanly under the status badge.
-      //
-      // UX-L-1 / COPY-L-3 (fix-round 3): dropped `mt-1.5` + added
-      // `self-center` — the badge row is `items-center`; the old top margin
-      // pushed this line below the status badge's vertical center (measured:
-      // badge 142-164, caption 148-164 on 1440) instead of centering with it.
-      //
-      // UX-M-1 (fix-round 4): `max-w-prose` was unconditional, so on
-      // ~978-1023 (header stacked since fix-round 3, badge row full-width)
-      // a long (>=250 char) reason's clamped width left enough leftover
-      // space on its own flex line for the domain badge to sit beside it
-      // instead of wrapping below the status badge — `basis-full` alone
-      // doesn't force full width once `max-width` caps the box smaller than
-      // the container. Scoped the cap to `lg:` (paired with `lg:basis-auto`
-      // above) so below `lg` the reason is unconstrained and always claims
-      // the full row.
       <p
-        className="line-clamp-none basis-full self-center text-xs text-destructive/90 wrap-anywhere lg:basis-auto lg:line-clamp-2 lg:max-w-prose"
-        title={project.rejectionReason ?? undefined}
+        className="text-[13px] leading-[18px] text-muted-foreground wrap-anywhere"
         data-testid="project-header-rejection-reason"
       >
         {caption}
@@ -321,7 +295,7 @@ export function ProjectHeaderApprovalNote({
 
   return (
     <p
-      className="max-w-full basis-full self-center text-xs text-amber-300/80 lg:basis-auto"
+      className="text-[13px] leading-[18px] text-muted-foreground wrap-anywhere"
       data-testid="project-header-approval-caption"
     >
       {caption}

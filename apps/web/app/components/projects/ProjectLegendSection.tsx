@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useAddLegendEntry, useLegend, useUpsertLegend } from '@/hooks/use-legend'
 import { useLocale } from '@/lib/i18n'
+import { BlockFailure } from './BlockFailure'
 import { resolveLegendAuthor } from './legend-author'
 
 interface ProjectLegendSectionProps {
@@ -34,7 +35,8 @@ interface ProjectLegendSectionProps {
 export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSectionProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const { data: legend, isLoading } = useLegend(projectId, canAccess)
+  const query = useLegend(projectId, canAccess)
+  const { data: legend, isLoading } = query
   const upsert = useUpsertLegend(projectId)
   const addEntry = useAddLegendEntry(projectId)
   const [editing, setEditing] = useState(false)
@@ -69,6 +71,28 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
   })
 
   if (!canAccess) return null
+
+  // No answer is not an empty legend: «Створити» here would write over the one that exists.
+  if (legend === undefined && query.errorUpdateCount > 0) {
+    return (
+      <Card data-testid="legend-section" className="border-border/40">
+        <CardHeader>
+          <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            {t`Легенда`}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <BlockFailure
+            testId="legend-error"
+            busy={query.isFetching}
+            onRetry={() => void query.refetch()}
+          >
+            {t`Не вдалося завантажити легенду.`}
+          </BlockFailure>
+        </CardContent>
+      </Card>
+    )
+  }
 
   if (isLoading) {
     return (
@@ -209,7 +233,7 @@ export function ProjectLegendSection({ projectId, canAccess }: ProjectLegendSect
                       <li key={entry.id} className="text-sm" data-testid="legend-entry">
                         <span className="text-muted-foreground text-xs mr-1.5">
                           {formatDate(entry.createdAt, locale, 'short')}
-                          {' · '}
+                          {', '}
                           {resolveLegendAuthor(i18n, entry.authorName)}:
                         </span>
                         <span className="whitespace-pre-wrap">{entry.text}</span>

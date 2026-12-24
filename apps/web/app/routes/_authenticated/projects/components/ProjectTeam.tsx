@@ -1,0 +1,293 @@
+import type { ReactNode } from 'react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { UserPlus } from 'lucide-react'
+import type { ProjectDetailDto, ProjectMemberDto, Role } from '@crm/shared'
+import { formatDate } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
+import { getInitialsBySpaceSplit } from '@/lib/initials'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { ProfileNameLink } from '@/components/users/ProfileNameLink'
+import { projectTeam, type TeamPerson } from '../project-team'
+import { BlockFailure } from '@/components/projects/BlockFailure'
+import { Section } from './Section'
+
+// Stryker disable StringLiteral: happy-dom computes no layout; the E2E measures it
+const HEAD_BUTTON = 'h-11 px-3 lg:pointer-fine:h-8'
+const ROW_BUTTON = '-mr-2.5 h-11 px-2.5 text-destructive hover:text-destructive lg:pointer-fine:h-8'
+// Stryker restore StringLiteral
+
+/** The handles the E2E specs know these rows by. */
+const ROW_TEST_ID = {
+  SENIOR: 'effective-team-senior',
+  DROP: 'effective-team-drop',
+  HR: 'effective-team-hrs',
+  JUNIOR: 'effective-team-juniors',
+} satisfies Record<TeamPerson['role'], string>
+
+/** One person: who, in what role (or when they left), and what may be done about it. */
+function PersonRow({
+  name,
+  avatarUrl,
+  userId,
+  viewerRole,
+  note,
+  testId,
+  action,
+}: {
+  name: string
+  avatarUrl: string | null
+  userId: string | undefined
+  viewerRole: Role | undefined
+  note: ReactNode
+  testId?: string
+  action?: ReactNode
+}) {
+  return (
+    <li
+      data-team-row
+      data-testid={testId}
+      className="grid min-h-14 grid-cols-[36px_minmax(0,1fr)_max-content] items-center gap-x-3 border-t border-border/60 py-1.5"
+    >
+      <Avatar className="size-9">
+        {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
+        <AvatarFallback aria-hidden className="text-xs font-semibold">
+          {getInitialsBySpaceSplit(name)}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0">
+        <ProfileNameLink
+          {...(userId === undefined ? {} : { userId })}
+          nonNavigable={userId === undefined}
+          // Stryker disable next-line StringLiteral: only DROP and SENIOR read differently
+          viewerRole={viewerRole ?? 'JUNIOR'}
+          className="block text-[15px] leading-5 wrap-anywhere [a&]:rounded-sm [a&]:hover:underline [a&]:focus-visible:outline-none [a&]:focus-visible:ring-2 [a&]:focus-visible:ring-ring"
+        >
+          {name}
+        </ProfileNameLink>
+        <span className="text-[13px] leading-[18px] text-muted-foreground">{note}</span>
+      </div>
+      <div className="flex justify-end">{action}</div>
+    </li>
+  )
+}
+
+/** A line in place of a person who is not there yet. */
+function Missing({ testId, children }: { testId: string; children: ReactNode }) {
+  return (
+    <p
+      data-testid={testId}
+      className="border-t border-border/60 py-3 text-[15px] leading-5 text-muted-foreground"
+    >
+      {children}
+    </p>
+  )
+}
+
+/** A button that has nobody to offer stays in its place and says why in words beside it. */
+function OfferButton({
+  label,
+  none,
+  noneId,
+  count,
+  testId,
+  onClick,
+}: {
+  label: string
+  none: string
+  noneId: string
+  /** `null`: not known yet. */
+  count: number | null
+  testId: string
+  onClick: () => void
+}) {
+  const empty = count === 0
+  return (
+    <span className="flex flex-wrap items-center gap-x-2">
+      {empty ? (
+        <span id={noneId} className="text-[13px] text-muted-foreground">
+          {none}
+        </span>
+      ) : null}
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className={HEAD_BUTTON}
+        disabled={!count}
+        aria-describedby={empty ? noneId : undefined}
+        data-testid={testId}
+        onClick={onClick}
+      >
+        <UserPlus aria-hidden className="size-4" />
+        {label}
+      </Button>
+    </span>
+  )
+}
+
+/** The list the page offers people from. Until it arrives nothing is said about how many there are. */
+export interface PeopleState {
+  ready: boolean
+  failed: boolean
+  busy: boolean
+  onRetry: () => void
+}
+
+export interface ProjectTeamProps {
+  project: ProjectDetailDto
+  viewerRole: Role | undefined
+  /** RBAC flags computed by the page (`useProjectPermissions`), passed through unchanged. */
+  canAddMembers: boolean
+  canRemoveMembers: boolean
+  canManageDrop: boolean
+  people: PeopleState
+  availableToAddCount: number
+  dropCandidatesCount: number
+  onAddMember: () => void
+  onRemoveMember: (member: ProjectMemberDto) => void
+  onAttachDrop: () => void
+  onDetachDrop: () => void
+}
+
+/** The team tab, and the right column of the overview on a wide screen. */
+export function ProjectTeam({
+  project,
+  viewerRole,
+  canAddMembers,
+  canRemoveMembers,
+  canManageDrop,
+  people,
+  availableToAddCount,
+  dropCandidatesCount,
+  onAddMember,
+  onRemoveMember,
+  onAttachDrop,
+  onDetachDrop,
+}: ProjectTeamProps) {
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
+  const { current, hasTeamHr, hasSenior, hasJunior, left } = projectTeam(project, viewerRole)
+  // Nobody joins an archived project.
+  const open = !project.archivedAt
+  const canAttachDrop = open && canManageDrop && project.dropId === null
+
+  return (
+    <>
+      <Section
+        testId="effective-team-card"
+        title={<Trans>Склад</Trans>}
+        action={
+          open && canAddMembers ? (
+            <OfferButton
+              label={t`Додати до складу`}
+              none={t`Немає кого додати`}
+              noneId="project-nobody-to-add"
+              count={people.ready ? availableToAddCount : null}
+              testId="add-member-btn"
+              onClick={onAddMember}
+            />
+          ) : null
+        }
+      >
+        {hasSenior ? null : (
+          <Missing testId="effective-team-senior">
+            <Trans>Сеньйор не призначений</Trans>
+          </Missing>
+        )}
+        <ul>
+          {current.map((p) => (
+            <PersonRow
+              key={p.key}
+              testId={ROW_TEST_ID[p.role]}
+              name={p.displayName}
+              avatarUrl={p.avatarUrl}
+              userId={p.userId}
+              viewerRole={viewerRole}
+              note={i18n._(ROLE_LABEL_MESSAGES[p.role])}
+              action={
+                p.role === 'DROP' && open && canManageDrop ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={ROW_BUTTON}
+                    aria-label={t`Відв’язати дропа від проєкту`}
+                    data-testid="detach-drop-btn"
+                    onClick={onDetachDrop}
+                  >
+                    <Trans>Відв’язати</Trans>
+                  </Button>
+                ) : p.member && canRemoveMembers ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={ROW_BUTTON}
+                    aria-label={t`Прибрати зі складу: ${p.displayName}`}
+                    data-testid="remove-member-btn"
+                    onClick={() => onRemoveMember(p.member!)}
+                  >
+                    <Trans>Прибрати</Trans>
+                  </Button>
+                ) : null
+              }
+            />
+          ))}
+        </ul>
+        {hasJunior ? null : (
+          <Missing testId="effective-team-juniors-empty">
+            <Trans>Джуніор не призначений</Trans>
+          </Missing>
+        )}
+        {hasTeamHr ? (
+          <p className="border-t border-border/60 py-2.5 text-[13px] leading-[18px] text-muted-foreground">
+            <Trans>HR показано з поточної команди сеньйора.</Trans>
+          </p>
+        ) : null}
+        {people.failed ? (
+          <BlockFailure testId="project-people-error" busy={people.busy} onRetry={people.onRetry}>
+            <Trans>Не вдалося завантажити людей, яких можна додати.</Trans>
+          </BlockFailure>
+        ) : null}
+        {canAttachDrop ? (
+          <div className="flex border-t border-border/60 py-1.5">
+            <OfferButton
+              label={t`Прив’язати дропа`}
+              none={t`Немає доступних дропів`}
+              noneId="project-no-drops"
+              count={people.ready ? dropCandidatesCount : null}
+              testId="attach-drop-btn"
+              onClick={onAttachDrop}
+            />
+          </div>
+        ) : null}
+      </Section>
+
+      {left.length > 0 ? (
+        <Section testId="project-left-members" title={<Trans>Залишили проєкт</Trans>}>
+          <ul>
+            {left.map((m) => (
+              <PersonRow
+                key={m.id}
+                name={m.displayName}
+                avatarUrl={m.avatarUrl}
+                userId={m.userId}
+                viewerRole={viewerRole}
+                note={
+                  <>
+                    {i18n._(ROLE_LABEL_MESSAGES[m.role])},{' '}
+                    <span className="tabular-nums">
+                      <Trans>дата виходу: {formatDate(m.leftAt!, locale, 'short')}</Trans>
+                    </span>
+                  </>
+                }
+              />
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+    </>
+  )
+}

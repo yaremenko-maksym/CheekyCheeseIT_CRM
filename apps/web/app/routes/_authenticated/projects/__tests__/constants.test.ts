@@ -11,13 +11,28 @@
  */
 import { describe, expect, it } from 'vitest'
 import { i18n } from '@lingui/core'
+import { ROLE_VARIANT as USER_ROLE_VARIANT } from '@/components/users/constants'
 import { loadCatalog } from '@/test/i18n'
 import {
   PAYMENT_TYPE_MESSAGES,
   PROJECT_STATUS_FILTERS,
   projectStatusTabsFor,
+  ROLE_VARIANT,
   STATUS_FILTER_LABEL_MESSAGES,
 } from '../constants'
+
+describe('ROLE_VARIANT', () => {
+  it('a DROP has none; a MANAGER looks as in the users list', () => {
+    expect(ROLE_VARIANT).toEqual({
+      ADMIN: 'admin',
+      SENIOR: 'senior',
+      JUNIOR: 'junior',
+      HR: 'hr',
+      MANAGER: 'outline',
+    })
+    expect(ROLE_VARIANT.MANAGER).toBe(USER_ROLE_VARIANT.MANAGER)
+  })
+})
 
 describe('PROJECT_STATUS_FILTERS / STATUS_FILTER_LABEL_MESSAGES (design spec §2/§5)', () => {
   it('lists exactly the four values, in the design spec §2 order', () => {

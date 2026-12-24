@@ -174,14 +174,15 @@ test.describe('Projects page', () => {
   test.describe('Project members', () => {
     test('detail page shows team section with senior', async ({ asAdmin: page }) => {
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      // Team section with senior name
-      await expect(page.getByText('Senior Dev')).toBeVisible()
+      await page.getByTestId('tab-members').click()
+      await expect(page.getByTestId('effective-team-senior')).toContainText('Senior Dev')
     })
 
     test('ADMIN sees "Додати до складу" button on active project detail', async ({
       asAdmin: page,
     }) => {
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
+      await page.getByTestId('tab-members').click()
       // PR #178 added a second «Добавить» button in the credentials section
       // (data-testid="credentials-add-btn" sits ON the button — .filter({hasNot})
       // checks descendants only, so intersect with :not() instead).
@@ -193,6 +194,7 @@ test.describe('Projects page', () => {
 
     test('"Додати до складу" opens edit dialog', async ({ asAdmin: page }) => {
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
+      await page.getByTestId('tab-members').click()
       const membersAddBtn = page
         .getByRole('button', { name: /додати до складу/i })
         .and(page.locator(':not([data-testid="credentials-add-btn"])'))
@@ -202,6 +204,7 @@ test.describe('Projects page', () => {
 
     test('cancel closes dialog', async ({ asAdmin: page }) => {
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
+      await page.getByTestId('tab-members').click()
       const membersAddBtn = page
         .getByRole('button', { name: /додати до складу/i })
         .and(page.locator(':not([data-testid="credentials-add-btn"])'))
@@ -640,5 +643,193 @@ test.describe('Projects list v2', () => {
     await page.goto('/projects?status=PENDING')
     await expect(page.getByTestId('projects-list')).toBeVisible()
     await onEveryWidth(page, 'list-senior', content(page))
+  })
+})
+
+// The v2 detail (docs/design/screens/projects/projects.md §4): requests, widths and every state.
+const DETAIL_ID = PROJECTS[0]!.id
+const DETAIL = {
+  ...PROJECTS[0]!,
+  companyName: 'Blue Harbor International Shipping and Logistics',
+  name: 'Особистий кабінет перевізника',
+  techStack: 'React, TypeScript, PostgreSQL',
+  notesGeneral: 'Команда працює за київським часом. '.repeat(30),
+  dropId: DROP_ID,
+  dropName: 'Marta Drop',
+  dropSharePercent: 5,
+  dropSharePercentDefault: 5,
+  effectiveDropSharePercent: 5,
+  effectiveTeam: {
+    senior: {
+      id: USERS.senior.id,
+      displayName: USERS.senior.displayName,
+      email: USERS.senior.email,
+      avatar: null,
+      role: 'SENIOR',
+    },
+    hrs: [],
+    juniors: [],
+    drop: { id: DROP_ID, displayName: 'Marta Drop', avatarUrl: null, avatarDocumentId: null },
+  },
+}
+const WAITING_SHARE = {
+  percent: 30,
+  effectivePercentAfterApproval: 30,
+  approverId: USERS.senior.id,
+  approverName: USERS.senior.displayName,
+}
+
+test.describe('Project detail v2', () => {
+  const serve = (page: Page, reply: (route: Route) => unknown) =>
+    page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) =>
+      r.request().method() === 'GET' ? reply(r) : r.fallback(),
+    )
+  const open = (page: Page) => page.goto(`/projects/${DETAIL_ID}`)
+  const scroller = (page: Page) => page.getByTestId('project-scroller')
+  /** The page scrolls inside its own box, so what sticks out of it never widens the document. */
+  const nothingCut = (page: Page) => async (width: number) => {
+    const wide = await scroller(page).evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(wide, `content wider than the page at ${width}`).toBeLessThanOrEqual(0)
+  }
+
+  for (const width of [375, 1440]) {
+    test(`${width}px: the load repeats no request, and one press saves once`, async ({
+      asAdmin: page,
+    }) => {
+      const patches: string[] = []
+      await serve(page, (r) => r.fulfill({ json: DETAIL }))
+      await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) => {
+        if (r.request().method() !== 'PATCH') return r.fallback()
+        patches.push(r.request().postData() ?? '')
+        return r.fulfill({ json: DETAIL })
+      })
+      await page.setViewportSize({ width, height: 900 })
+      const log = recordNetwork(page)
+      await open(page)
+      await expect(page.getByTestId('project-details')).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      expectNoDuplicates(await log.stop())
+
+      if (width < 1024) await page.getByTestId('project-actions').click()
+      await page.getByTestId('project-edit-button').click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel(assertInCatalog(uk, 'Стек технологій')).fill('Go')
+      await dialog.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).dblclick()
+      await expect(dialog).toHaveCount(0)
+      expect(patches.map((body) => JSON.parse(body) as unknown)).toEqual([{ techStack: 'Go' }])
+    })
+
+    test(`${width}px: the head and the tabs stay in place from tab to tab`, async ({
+      asAdmin: page,
+    }) => {
+      await serve(page, (r) => r.fulfill({ json: DETAIL }))
+      await page.setViewportSize({ width, height: 900 })
+      await open(page)
+      const places = async () => ({
+        head: await page.getByTestId('project-identity').boundingBox(),
+        tabs: await page.getByTestId(`project-detail-tabs-${DETAIL_ID}`).boundingBox(),
+      })
+      await expect(page.getByTestId('project-details')).toBeVisible()
+      const before = await places()
+      expect(before.head).not.toBeNull()
+      for (const tab of ['tab-members', 'tab-finance', 'tab-overview']) {
+        await page.getByTestId(tab).click()
+        await expect(page.getByTestId(tab)).toHaveAttribute('aria-current', 'page')
+        expect(await places(), tab).toEqual(before)
+      }
+    })
+  }
+
+  test('crossing the breakpoints asks nothing and keeps the tab', async ({ asAdmin: page }) => {
+    await serve(page, (r) => r.fulfill({ json: DETAIL }))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page)
+    await page.getByTestId('tab-finance').click()
+    await expect(page.getByTestId('project-transactions')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const log = recordNetwork(page)
+    for (const width of [1100, 768, 375, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(page.getByTestId('tab-finance')).toHaveAttribute('aria-current', 'page')
+    }
+    await page.waitForTimeout(500) // let any refetch a remount would trigger go out
+    expect((await log.stop()).requests).toBe(0)
+  })
+
+  test('long notes show three lines until asked for more', async ({ asAdmin: page }) => {
+    await serve(page, (r) => r.fulfill({ json: DETAIL }))
+    await page.setViewportSize({ width: 375, height: 900 })
+    await open(page)
+    const notes = page.getByTestId('project-notes-text')
+    const lines = () =>
+      notes.evaluate((el) =>
+        Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+      )
+    await expect.poll(lines).toBe(3)
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Читати повністю') }).click()
+    await expect.poll(lines).toBeGreaterThan(3)
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Згорнути') }).click()
+    await expect.poll(lines).toBe(3)
+  })
+
+  test('detail tabs: overview, team and finance fit every width', async ({ asAdmin: page }) => {
+    await serve(page, (r) => r.fulfill({ json: { ...DETAIL, pendingSeniorShare: WAITING_SHARE } }))
+    await open(page)
+    for (const tab of ['overview', 'members', 'finance']) {
+      await page.getByTestId(`tab-${tab}`).click()
+      await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-current', 'page')
+      await onEveryWidth(page, `detail-${tab}`, scroller(page), nothingCut(page))
+    }
+  })
+
+  test('detail-archived: fits every width', async ({ asAdmin: page }) => {
+    await serve(page, (r) =>
+      r.fulfill({ json: { ...DETAIL, archivedAt: '2026-05-10T00:00:00.000Z' } }),
+    )
+    await open(page)
+    await expect(page.getByTestId('project-unarchive-button')).toBeVisible()
+    await onEveryWidth(page, 'detail-archived', scroller(page), nothingCut(page))
+  })
+
+  test('detail-share-banner: the senior reads both numbers on every width', async ({
+    asSenior: page,
+  }) => {
+    await serve(page, (r) => r.fulfill({ json: { ...DETAIL, pendingSeniorShare: WAITING_SHARE } }))
+    await open(page)
+    await expect(page.getByTestId('pending-share-becomes')).toHaveText('30%')
+    await onEveryWidth(page, 'detail-share-banner', scroller(page), nothingCut(page))
+  })
+
+  const FAILURES: [name: string, testId: string, reply: (r: Route) => unknown][] = [
+    ['detail-loading', 'project-detail-skeleton', () => new Promise(() => {})],
+    ['detail-error', 'project-load-error', (r) => r.fulfill({ status: 500, json: {} })],
+    ['detail-not-found', 'project-not-found', (r) => r.fulfill({ status: 404, json: {} })],
+  ]
+  for (const [name, testId, reply] of FAILURES) {
+    test(`${name}: fits every width`, async ({ asAdmin: page }) => {
+      await serve(page, reply)
+      await open(page)
+      await expect(page.getByTestId(testId)).toBeVisible({ timeout: 20_000 })
+      await onEveryWidth(page, name, page.getByTestId('app-content'))
+    })
+  }
+
+  test('failed transactions do not take the page down, and can be asked for again', async ({
+    asAdmin: page,
+  }) => {
+    let fail = true
+    await serve(page, (r) => r.fulfill({ json: DETAIL }))
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+      fail ? r.fulfill({ status: 500, json: {} }) : r.fulfill({ json: [] }),
+    )
+    await open(page)
+    await page.getByTestId('tab-finance').click()
+    const failure = page.getByTestId('project-transactions-error')
+    await expect(failure).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId('project-drop-distribution')).toBeVisible()
+    await onEveryWidth(page, 'detail-finance-error', scroller(page), nothingCut(page))
+    fail = false
+    await failure.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
+    await expect(failure).toHaveCount(0)
   })
 })

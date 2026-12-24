@@ -63,6 +63,7 @@ import {
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { stripProtocol } from '@/lib/strip-protocol'
+import { BlockFailure } from './BlockFailure'
 
 interface ProjectCredentialsSectionProps {
   /** UUID проекта */
@@ -98,13 +99,16 @@ export function ProjectCredentialsSection({
   const { t } = useLingui()
   // «+ Додати» shows for editors (ADMIN/HR) and for JUNIOR with explicit canAdd.
   const showAddButton = canEdit || (canAdd ?? false)
-  const { data: credentials, isLoading, isError } = useCredentials(projectId)
+  const query = useCredentials(projectId)
+  const { data: credentials } = query
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ProjectCredential | null>(null)
 
   // 403 → hook returns null (data === null) → hide the section entirely.
-  // isError covers non-403 hard failures; we also hide rather than show a broken card.
-  if (!isLoading && (credentials === null || isError)) return null
+  if (credentials === null) return null
+  // Any other failure says so to those who work with the list; it stays hidden for everyone else.
+  const failed = credentials === undefined && query.errorUpdateCount > 0
+  if (failed && !showAddButton) return null
 
   const openAdd = () => {
     setEditing(null)
@@ -123,7 +127,7 @@ export function ProjectCredentialsSection({
           <KeyRound className="h-3.5 w-3.5" />
           {t`Паролі проєкту`}
         </CardTitle>
-        {showAddButton && (
+        {showAddButton && !failed && (
           <Button
             variant="ghost"
             size="sm"
@@ -138,12 +142,20 @@ export function ProjectCredentialsSection({
         )}
       </CardHeader>
       <CardContent>
-        {isLoading ? (
+        {failed ? (
+          <BlockFailure
+            testId="credentials-error"
+            busy={query.isFetching}
+            onRetry={() => void query.refetch()}
+          >
+            {t`Не вдалося завантажити паролі проєкту.`}
+          </BlockFailure>
+        ) : credentials === undefined ? (
           <div className="space-y-2">
             <Skeleton className="h-12 w-full rounded-md" />
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
-        ) : !credentials || credentials.length === 0 ? (
+        ) : credentials.length === 0 ? (
           <p className="text-sm text-muted-foreground/60 italic">{t`Немає збережених паролів`}</p>
         ) : (
           <CredentialList
@@ -347,7 +359,6 @@ function CredentialRow({
                 {credential.login}
               </span>
             )}
-            {credential.login && credential.url && <span aria-hidden>·</span>}
             {credential.url && (
               <a
                 href={credential.url}

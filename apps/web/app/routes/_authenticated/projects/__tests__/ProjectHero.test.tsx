@@ -12,21 +12,8 @@ import type { UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ProjectHero, type ProjectHeroProps } from '../ProjectHero'
 
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({
-    to,
-    children,
-    className,
-  }: {
-    to: string
-    children: React.ReactNode
-    className?: string
-  }) => (
-    <a href={to} className={className} data-testid="back-link">
-      {children}
-    </a>
-  ),
-}))
+const { device } = vi.hoisted(() => ({ device: { value: 'desktop' } }))
+vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
 vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   AvatarImage: ({ src }: { src: string }) => <img data-testid="logo-img" src={src} alt="" />,
@@ -58,6 +45,7 @@ vi.mock('../ProjectUnarchive', () => ({
 
 beforeEach(async () => {
   await loadCatalog('uk')
+  device.value = 'desktop'
 })
 
 function makeProject(over: Partial<Record<string, unknown>> = {}): ProjectDetailDto {
@@ -110,18 +98,10 @@ function setup(
 }
 
 describe('ProjectHero — title block', () => {
-  it('shows company name as h1, project name beneath, and the domain badge + domain chip', () => {
+  it('shows the company as h1 and the project under it', () => {
     setup()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Acme Corp')
     expect(screen.getByText('Platform Rewrite')).toBeInTheDocument()
-    // domain badge in the title block + domain stat chip
-    expect(screen.getAllByText('FinTech')).toHaveLength(2)
-    expect(screen.getByText('Домен')).toBeInTheDocument()
-  })
-
-  it('back link points to the projects list', () => {
-    setup()
-    expect(screen.getByTestId('back-link')).toHaveAttribute('href', '/projects')
   })
 
   it('renders the external logo image when set', () => {
@@ -178,7 +158,7 @@ describe('ProjectHero — approval note gets the viewer id', () => {
 describe('ProjectHero — drop badge (RBAC on viewerRole)', () => {
   it.each<Role>(['ADMIN', 'HR'])('%s sees the badge on a drop-project', (role) => {
     setup({ viewerRole: role }, { dropId: 'drop-1' })
-    expect(screen.getByTestId('project-drop-badge')).toHaveTextContent('Проєкт з дропом')
+    expect(screen.getByTestId('project-drop-badge')).toHaveTextContent('З дропом')
   })
 
   it.each<Role | undefined>(['SENIOR', 'JUNIOR', undefined])('%s never sees the badge', (role) => {
@@ -251,86 +231,67 @@ describe('ProjectHero — header action buttons', () => {
   })
 })
 
-describe('ProjectHero — stat chips', () => {
-  it('rate chip shows label and formatted rate + currency', () => {
+describe('ProjectHero — below 1024 px', () => {
+  beforeEach(() => {
+    device.value = 'mobile'
+  })
+
+  it('the same actions live in one menu', async () => {
+    const { onEdit, onArchive } = setup({ canOpenEdit: true, canArchive: true })
+    expect(screen.queryByTestId('project-edit-button')).toBeNull()
+    const menu = screen.getByRole('button', { name: 'Дії з проєктом' })
+    await userEvent.click(menu)
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Редагувати',
+      'Архівувати',
+    ])
+    await userEvent.click(screen.getByTestId('project-edit-button'))
+    expect(onEdit).toHaveBeenCalledTimes(1)
+    await userEvent.click(menu)
+    await userEvent.click(screen.getByTestId('project-archive-button'))
+    expect(onArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['edit only', { canOpenEdit: true }, ['Редагувати']],
+    ['archive only', { canArchive: true }, ['Архівувати']],
+  ])('%s', async (_case, rights, items) => {
+    setup(rights)
+    await userEvent.click(screen.getByTestId('project-actions'))
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(items)
+  })
+
+  it('no menu when there is nothing in it', () => {
     setup()
-    expect(screen.getByText('Ставка')).toBeInTheDocument()
-    expect(
-      screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === '1\u00a0500 USDT'),
-    ).toBeInTheDocument()
-  })
-
-  it('rate chip is absent when rate is masked (null)', () => {
-    setup({}, { rate: null })
-    expect(screen.queryByText('Ставка')).toBeNull()
-  })
-
-  it('rate chip is absent when currency is masked (null)', () => {
-    setup({}, { currency: null })
-    expect(screen.queryByText('Ставка')).toBeNull()
-  })
-
-  it('start chip shows the short formatted start date', () => {
-    setup()
-    expect(screen.getByText('Старт')).toBeInTheDocument()
-    expect(screen.getByText('15.03.2024')).toBeInTheDocument()
-  })
-
-  it('both date chips are formatted with the UTC-pinned short style', () => {
-    // Rendered text cannot tell the UTC-pinned style from the host-timezone default on a UTC
-    // host (CI), so pin the formatter contract itself: each chip builds its Intl formatter with
-    // exactly `{ timeZone: 'UTC' }` (the 'short' style), never with no options.
-    const RealDateTimeFormat = Intl.DateTimeFormat
-    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
-      locales?: string | string[],
-      options?: Intl.DateTimeFormatOptions,
-    ) {
-      return new RealDateTimeFormat(locales, options)
-    } as unknown as typeof Intl.DateTimeFormat)
-    try {
-      setup({}, { startDate: '2024-03-15T23:30:00.000Z', archivedAt: '2024-05-01T23:30:00.000Z' })
-      const optionArgs = spy.mock.calls.map((call) => call[1])
-      expect(optionArgs.filter((o) => o?.timeZone === 'UTC')).toHaveLength(2)
-      expect(optionArgs.filter((o) => o === undefined)).toHaveLength(0)
-      expect(screen.getByText('15.03.2024')).toBeInTheDocument()
-      expect(screen.getByText('01.05.2024')).toBeInTheDocument()
-    } finally {
-      spy.mockRestore()
-    }
-  })
-
-  it('archived-since chip appears only for an archived project', () => {
-    setup({}, { archivedAt: '2024-05-01T00:00:00.000Z' })
-    expect(screen.getByText('В архіві з')).toBeInTheDocument()
-    expect(screen.getByText('01.05.2024')).toBeInTheDocument()
-  })
-
-  it('archived-since chip is absent for a live project', () => {
-    setup()
-    expect(screen.queryByText('В архіві з')).toBeNull()
+    expect(screen.queryByTestId('project-actions')).toBeNull()
   })
 })
 
-describe('ProjectHero — USD equivalent line under the rate', () => {
-  it('EUR with rates loaded shows the converted amount', () => {
-    setup({ rates: RATES }, { currency: 'EUR', rate: 100 })
-    // 100 EUR * (44 / 40) = 110 USD
-    expect(screen.getByText(/^≈\s*\$110,00$/)).toBeInTheDocument()
+describe('ProjectHero — rate', () => {
+  const rate = () => screen.getByTestId('project-rate').textContent!.replace(/\s/g, ' ')
+
+  it('is a number with its currency', () => {
+    setup({ rates: RATES })
+    expect(rate()).toBe('1 500 USDT')
   })
 
-  it('UAH with rates loaded shows the converted amount', () => {
-    setup({ rates: RATES }, { currency: 'UAH', rate: 4000 })
-    // 4000 UAH / 40 = 100 USD
-    expect(screen.getByText(/^≈\s*\$100,00$/)).toBeInTheDocument()
+  it.each([{ rate: null }, { currency: null }])('is absent when masked: %j', (over) => {
+    setup({}, over)
+    expect(screen.queryByTestId('project-rate')).toBeNull()
   })
 
-  it.each(['USD', 'USDT'])('%s never shows the equivalent line', (currency) => {
-    setup({ rates: RATES }, { currency })
-    expect(screen.queryByText(/≈/)).toBeNull()
+  it.each([
+    // 100 EUR * (44 / 40) and 4000 UAH / 40
+    ['EUR', 100, '100 EUR ≈ $110,00'],
+    ['UAH', 4000, '4 000 UAH ≈ $100,00'],
+    ['USD', 100, '100 USD'],
+  ])('%s: the worth in dollars beside another currency', (currency, amount, text) => {
+    setup({ rates: RATES }, { currency, rate: amount })
+    expect(rate()).toBe(text)
   })
 
-  it('no equivalent line until rates are loaded', () => {
+  it('no worth in dollars until the rates are loaded', () => {
     setup({ rates: undefined }, { currency: 'EUR', rate: 100 })
-    expect(screen.queryByText(/≈/)).toBeNull()
+    expect(rate()).toBe('100 EUR')
   })
 })

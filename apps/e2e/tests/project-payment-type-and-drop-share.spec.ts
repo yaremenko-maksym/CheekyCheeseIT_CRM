@@ -187,7 +187,7 @@ test.describe('Per-project drop-share override — project edit (Flow 4, AC4)', 
     await page.getByTestId('tab-finance').click()
     const distribution = page.getByTestId('project-drop-distribution')
     await expect(distribution).toBeVisible()
-    await expect(page.getByTestId('dist-drop-share')).toContainText('$200')
+    await expect(page.getByTestId('dist-drop-share')).toContainText('200 USD')
   })
 
   test('drop-share slider section is entirely absent on a non-drop project', async ({
