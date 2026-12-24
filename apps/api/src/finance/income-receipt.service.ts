@@ -26,7 +26,7 @@ import {
   managerReceiptWriteGuard,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
 /**
@@ -114,6 +114,7 @@ export class IncomeReceiptService {
       if (expectedStatus && updated.status !== expectedStatus) {
         throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
       }
+      if (nextDocId !== oldDocId) await assertReceiptDocumentLive(dbtx, nextDocId)
       if (oldDocId && oldDocId !== nextDocId) {
         await dbtx.delete(documents).where(eq(documents.id, oldDocId))
       }

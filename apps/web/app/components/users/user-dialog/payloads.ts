@@ -193,6 +193,7 @@ export function buildCreateUserPayload(
 export type CreateDropFormValue = {
   email: string
   displayName: string
+  locale: Locale
   telegram: string
   phone: string
   techStack: string[]
@@ -220,6 +221,7 @@ export function buildCreateDropPayload(
   const payload: CreateDropDto = {
     email: value.email.trim(),
     displayName: value.displayName.trim(),
+    locale: value.locale,
     telegram: value.telegram.trim() ? normalizeTelegram(value.telegram) : undefined,
     phone: hasRealPhone(value.phone) ? value.phone : undefined,
     ...(value.techStack.length > 0 && { techStack: value.techStack }),
