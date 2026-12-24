@@ -416,7 +416,9 @@ export function UsersTouchRow({
           data-empty={!user.telegram && stack.length === 0 ? 'true' : undefined}
           className="col-start-2 row-start-2 min-w-0 max-md:data-[empty=true]:hidden md:col-start-3 md:row-start-1"
         >
-          <div className="h-5 truncate text-sm text-muted-foreground">{user.telegram}</div>
+          <div className="min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            {user.telegram}
+          </div>
           <div className="flex h-5 items-center gap-1">
             {stack.slice(0, fit).map((tech) => (
               <Badge
@@ -511,7 +513,7 @@ export function UsersTouchRow({
             {reasonLabel}: <Highlight text={reason.text} query={query} />
           </span>
         ) : null}
-        <span className="block truncate text-sm text-muted-foreground">{roleLabel}</span>
+        <span className="block text-sm text-muted-foreground">{roleLabel}</span>
         <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {archived ? t`Архівовано ${archived}` : user.email}
         </span>

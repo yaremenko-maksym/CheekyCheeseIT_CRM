@@ -6,17 +6,18 @@
 
 /**
  * Tracks, px. Email never goes under `MIN_EMAIL`. `tech` is a minimum: while «Технології» shows, it
- * takes everything the other tracks leave, so the names are read before «+N». Its 170 px
- * hold a readable part of a long first name beside «+N», and the tracks together leave them to a
- * 1280 px window also where the scrollbars take 34 px of it (a 948 px table).
+ * takes everything the other tracks leave, so the names are read before «+N». Its 190 px hold the
+ * longest role name of the catalogs on two lines (a 161 px chip, 24 px of cell padding), and the
+ * tracks together leave them to a 1280 px window also where the scrollbars take 34 px of it (a
+ * 948 px table).
  */
 export const TRACK = {
-  user: 210,
+  user: 190,
   role: 116,
   roleTouch: 150,
   archived: 124,
   added: 128,
-  tech: 170,
+  tech: 190,
   telegram: 128,
   actions: 84,
   actionsTouch: 124,
@@ -85,7 +86,7 @@ const MORE_WIDTH = 50
  * How many leading chips show whole on one line (spec §2.4, R4-05), from their measured widths.
  * When every label is a candidate and they all fit, they all show and nothing is held back.
  * Otherwise something is folded into «+N», so its 50 px stay free beside the chips that show. A
- * chip that does not fit is folded; 0 means that even the first has to be shortened.
+ * chip that does not fit is folded; 0 means that even the first has to wrap.
  *
  * @param widths the rendered width of each candidate chip, in label order
  * @param total how many labels there are (candidates and the rest)

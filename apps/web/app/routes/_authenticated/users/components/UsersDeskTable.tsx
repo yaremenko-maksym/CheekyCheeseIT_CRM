@@ -81,7 +81,7 @@ export interface UsersDeskTableProps {
 }
 
 const SKELETON_ROWS = 10
-/** More chips than the widest «Технології» track (324 px) holds: the rest is never measured. */
+/** More chips than the widest «Технології» track (344 px) holds: the rest is never measured. */
 const TECH_CHIPS = 10
 /** The narrowest track without its cell padding: the budget until the cell itself is measured. */
 const TECH_BUDGET_PX = TRACK.tech - 24
@@ -117,8 +117,8 @@ const STACKED_TARGET =
 
 /**
  * The technology chips of a row on one line: every chip is measured as drawn, as many as fit show
- * whole and the rest is folded into «+N». When not even the first fits, its name is shortened (the
- * full one is its tooltip), so a row never says «+N» without a name.
+ * whole and the rest is folded into «+N». When not even the first fits, its name wraps, «+N» stands
+ * under it and the row grows: a name is never cut, and a row never says «+N» without one.
  */
 function TechChips({ labels }: { labels: readonly string[] }) {
   const box = useRef<HTMLDivElement>(null)
@@ -145,7 +145,14 @@ function TechChips({ labels }: { labels: readonly string[] }) {
   const folded = labels.slice(Math.max(fit, 1))
 
   return (
-    <div ref={box} className="relative flex h-6 w-full items-center gap-1.5">
+    <div
+      ref={box}
+      className={cn(
+        'relative flex w-full items-center gap-1.5',
+        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, so the E2E case «every row with technologies names at least one, inside its cell» (users-refactor.spec.ts) checks them in the browser
+        fit === 0 ? 'min-h-6 flex-wrap py-1' : 'h-6',
+      )}
+    >
       {candidates.map((tech, at) => (
         // A folded candidate stays in the DOM, out of sight and out of the flow, so it can be measured again.
         <Badge
@@ -168,12 +175,11 @@ function TechChips({ labels }: { labels: readonly string[] }) {
       {fit === 0 ? (
         <Badge
           data-testid="user-chip"
-          title={labels[0]}
           variant="outline"
           size="compact"
-          className="min-w-0 group-data-[archived=true]:text-muted-foreground"
+          className="h-auto max-w-full [overflow-wrap:anywhere] group-data-[archived=true]:text-muted-foreground"
         >
-          <span className="truncate">{labels[0]}</span>
+          {labels[0]}
         </Badge>
       ) : null}
       {folded.length > 0 ? (

@@ -985,6 +985,8 @@ test.describe('Users desktop table geometry', () => {
     { role: 'JUNIOR', techStack: ['Go', 'Rust'] },
     { role: 'JUNIOR', techStack: ['WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', 'Go'] },
     { role: 'JUNIOR', techStack: ['React', 'TypeScript', 'Node.js', 'PostgreSQL', 'Docker'] },
+    // The longest role name of the uk catalog, 147 px on two lines.
+    { role: 'SENIOR', technicalRoles: ['SECURITY_ANALYST', 'QA_ENGINEER'] },
     { role: 'JUNIOR', techStack: [] },
   ]
   const serveTechRows = (page: Page, rows: ReadonlyArray<Record<string, unknown>>) =>
@@ -1044,24 +1046,38 @@ test.describe('Users desktop table geometry', () => {
           expect(chips.length).toBeGreaterThan(0)
           for (const chip of chips) {
             const own = await box(chip)
-            // Wide enough to read: ten letters or the whole name.
-            const cut = (await chip.getAttribute('title')) !== null
-            const readable = cut
-              ? own.width >= 90
-              : await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)
-            if (!readable || !inside(own)) broken.push(`row ${row}: ${await chip.innerText()}`)
+            const whole = await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)
+            // A role name takes two lines at most; only the unbroken 32 letters may take a third.
+            const lines = Math.round((own.height - 2) / 16)
+            const allowed = TECH_ROWS[row]!.role === 'SENIOR' ? 2 : 3
+            if (!whole || lines > allowed || !inside(own))
+              broken.push(`row ${row}: ${await chip.innerText()}, ${lines} lines`)
           }
           for (const more of await cell.getByRole('button', { name: /^Ще \d+/ }).all()) {
             const target = await box(more)
             if (target.width < 44 || target.height < 44 || !inside(target))
               broken.push(`row ${row}: ${await more.innerText()}`)
-            // The visible pill keeps the 6 px rhythm of the chips.
+            // The visible pill keeps the 6 px rhythm of the chips, beside the last one or under it.
             const last = await box(chips.at(-1)!)
-            const gap = (await box(more.locator('span'))).x - (last.x + last.width)
-            if (Math.abs(gap - 6) > 0.5) broken.push(`row ${row}: gap ${gap}`)
+            const pill = await box(more.locator('span'))
+            const under = pill.y >= last.y + last.height
+            const gap = under ? pill.x - last.x : pill.x - (last.x + last.width)
+            if (Math.abs(gap - (under ? 0 : 6)) > 0.5) broken.push(`row ${row}: gap ${gap}`)
           }
         }
         expect(broken).toEqual([])
+        // OD-7: nothing in the table is cut with an ellipsis.
+        expect(
+          await page.getByTestId('users-desk-table').evaluate((table) =>
+            Array.from(table.querySelectorAll('*'))
+              .filter(
+                (el) =>
+                  getComputedStyle(el).textOverflow === 'ellipsis' &&
+                  el.scrollWidth > el.clientWidth,
+              )
+              .map((el) => el.textContent),
+          ),
+        ).toEqual([])
         await expect(cells.last()).toHaveText('Немає')
         const scroller = page.getByTestId('users-desk-table').locator('xpath=..')
         expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

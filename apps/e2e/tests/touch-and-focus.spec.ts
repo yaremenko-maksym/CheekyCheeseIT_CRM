@@ -4,11 +4,12 @@
  * look of a "Download" button that waits: it is aria-disabled, so it can keep the focus.
  */
 import type { Locator, Page } from '@playwright/test'
+import { adminActiveTransactionSchema } from '../../../packages/shared/src/schemas/admin'
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
-import { jsonValid } from './fixtures/route-helpers'
+import { API_RE, jsonValid } from './fixtures/route-helpers'
 
 const TABS = [
   ['/team', 'team-status-tabs'],
@@ -75,6 +76,11 @@ test.describe('the profile under a finger', () => {
 
   test('the sections beside the profile, the contacts and «Скинути»', async ({ asAdmin: page }) => {
     const uk = await loadMessages('uk')
+    // An empty list: the shared package has no transaction schema, and no row is needed here.
+    await page.route(
+      new RegExp(`${API_RE}/users/${USERS.senior.id}/transactions(\\?.*)?$`),
+      (route) => jsonValid(route, adminActiveTransactionSchema.array().max(0), []),
+    )
     await page.goto(`/profile/${USERS.senior.id}`)
     const sections = page.getByRole('navigation', {
       name: assertInCatalog(uk, 'Розділи профілю'),

@@ -172,7 +172,7 @@ afterEach(() => {
 const tracks = () =>
   screen.getAllByTestId('users-track').map((col) => [col.dataset.track, col.style.width])
 /** Rendered chip widths by label, as the browser would measure them; the cell is `cell` px wide. */
-function measureChips(widths: Record<string, number>, cell = 146) {
+function measureChips(widths: Record<string, number>, cell = 166) {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -274,8 +274,8 @@ describe('desktop table: columns and row anatomy', () => {
   })
 
   it('folds the chips that do not fit behind a named «+N» that opens their list', async () => {
-    // «React» 51 px + 50 for «+N» fits the 146 px cell; «JavaScript» (84) + gap + 50 does not.
-    measureChips({ React: 51, JavaScript: 84 })
+    // «React» 51 px + 50 for «+N» fits the 166 px cell; «JavaScript» (104) + gap + 50 does not.
+    measureChips({ React: 51, JavaScript: 104 })
     setup({ all: [makeUser({ techStack: ['React', 'JavaScript', 'Go'] })] })
     expect(
       row()
@@ -297,35 +297,34 @@ describe('desktop table: columns and row anatomy', () => {
     expect(row().getByTestId('user-chip')).not.toHaveAttribute('aria-hidden')
   })
 
-  it('shortens the first name beside «+N» when it is too wide for the cell, never «+N» alone', () => {
-    // A wide-letter label: 110 px + 50 for «+N» is over the 146 px cell.
-    measureChips({ WWWWWWWWMMMM: 110, Go: 30 })
+  it('wraps the first name when it is too wide for the cell, never cuts it and never shows «+N» alone', () => {
+    // A wide-letter label: 130 px + 50 for «+N» is over the 166 px cell.
+    measureChips({ WWWWWWWWMMMM: 130, Go: 30 })
     setup({ all: [makeUser({ techStack: ['WWWWWWWWMMMM', 'Go', 'Rust'] })] })
     const chip = row().getByTestId('user-chip')
     expect(chip).toHaveTextContent(/^WWWWWWWWMMMM$/)
-    expect(chip).toHaveAttribute('title', 'WWWWWWWWMMMM')
-    expect(chip).toHaveClass('min-w-0')
+    expect(chip).toHaveClass('h-auto', 'max-w-full', '[overflow-wrap:anywhere]')
     expect(chip).not.toHaveClass('invisible')
-    expect(within(chip).getByText('WWWWWWWWMMMM')).toHaveClass('truncate')
+    expect(chip).not.toHaveClass('whitespace-nowrap')
     expect(row().getByRole('button', { name: 'Ще 2: Go, Rust' })).toHaveTextContent(/^\+2$/)
   })
 
-  it('shortens the only technology without any «+N»', () => {
+  it('wraps the only technology without any «+N»', () => {
     measureChips({ WWWWWWWWWWWWMMMM: 190 })
     setup({ all: [makeUser({ techStack: ['WWWWWWWWWWWWMMMM'] })] })
-    expect(row().getByTestId('user-chip')).toHaveAttribute('title', 'WWWWWWWWWWWWMMMM')
+    expect(row().getByTestId('user-chip')).toHaveClass('h-auto', 'max-w-full')
     expect(row().queryByRole('button', { name: /^Ще/ })).not.toBeInTheDocument()
   })
 
-  it('shows a chip that fits whole without a tooltip', () => {
+  it('keeps a chip that fits on one line', () => {
     measureChips({ Go: 30 })
     setup({ all: [makeUser({ techStack: ['Go'] })] })
-    expect(row().getByTestId('user-chip')).not.toHaveAttribute('title')
+    expect(row().getByTestId('user-chip')).toHaveClass('whitespace-nowrap')
   })
 
   it('shows as many whole chips as the cell holds, not two at most', () => {
     // 4 × 30 + 3 × 6 = 138 px, and with «+N» for the fifth three of them fit: 102 + 50 > 146, so two.
-    measureChips({ Go: 30, C: 30, R: 30, D: 30, Vue: 30 })
+    measureChips({ Go: 30, C: 30, R: 30, D: 30, Vue: 30 }, 146)
     const chips = (id: string) =>
       row(id)
         .getAllByTestId('user-chip')
@@ -356,7 +355,7 @@ describe('desktop table: columns and row anatomy', () => {
         }
       },
     )
-    measureChips({ ab: 90, c: 20, a: 20, bc: 130 })
+    measureChips({ ab: 90, c: 20, a: 20, bc: 150 })
     const chips = () =>
       row()
         .queryAllByTestId('user-chip')
@@ -374,7 +373,7 @@ describe('desktop table: columns and row anatomy', () => {
   })
 
   it('fits by the measured cell, not by a fixed budget', () => {
-    // The same two chips: whole in a 146 px cell, the second folded in a 120 px one.
+    // The same two chips: whole in a 166 px cell, the second folded in a 120 px one.
     measureChips({ Vue: 38, TypeScript: 84 }, 120)
     setup({ all: [makeUser({ techStack: ['Vue', 'TypeScript'] })] })
     expect(
@@ -389,9 +388,9 @@ describe('desktop table: columns and row anatomy', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this.textContent === 'Vue' ? 62 : 84
+      return this.textContent === 'Vue' ? 82 : 84
     })
-    // 62 + 6 + 84 = 152 px: over the 146 px the 170 px track leaves, so the second chip folds.
+    // 82 + 6 + 84 = 172 px: over the 166 px the 190 px track leaves, so the second chip folds.
     setup({ all: [makeUser({ techStack: ['Vue', 'TypeScript'] })] })
     expect(row().getAllByTestId('user-chip')).toHaveLength(1)
   })
@@ -976,7 +975,7 @@ describe('desktop table: column set by width and pointer', () => {
     setup()
     expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Дії'])
     expect(tracks()).toEqual([
-      ['user', '210px'],
+      ['user', '190px'],
       ['role', '116px'],
       ['email', ''],
       ['actions', '84px'],
@@ -993,11 +992,11 @@ describe('desktop table: column set by width and pointer', () => {
     setup()
     expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Додано', 'Технології', 'Дії'])
     expect(tracks()).toEqual([
-      ['user', '210px'],
+      ['user', '190px'],
       ['role', '116px'],
       ['email', ''],
       ['added', '128px'],
-      ['tech', '204px'],
+      ['tech', '224px'],
       ['actions', '84px'],
     ])
     expect(row().queryByTestId('user-telegram')).not.toBeInTheDocument()
@@ -1007,10 +1006,10 @@ describe('desktop table: column set by width and pointer', () => {
     layout.width = W1440
     const techTrack = () => tracks().find(([key]) => key === 'tech')
     const view = setupWith({ users: undefined, filtered: [], pending: true, showSkeleton: true })
-    expect(techTrack()).toEqual(['tech', '236px'])
+    expect(techTrack()).toEqual(['tech', '256px'])
     for (const all of [[makeUser()], [makeUser({ techStack: ['Go'] })], []]) {
       view.rerender({ all })
-      expect(techTrack()).toEqual(['tech', '236px'])
+      expect(techTrack()).toEqual(['tech', '256px'])
     }
   })
 
@@ -1065,7 +1064,7 @@ describe('desktop table: column set by width and pointer', () => {
     setup()
     expect(headers()).toEqual(['Користувач', 'Роль', 'Email', 'Додано', 'Дії'])
     expect(tracks()).toEqual([
-      ['user', '210px'],
+      ['user', '190px'],
       ['role', '116px'],
       ['email', ''],
       ['added', '128px'],

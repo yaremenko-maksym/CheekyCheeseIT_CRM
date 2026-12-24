@@ -21,16 +21,16 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
     expect(set(fine(726))).toBe('email')
   })
 
-  // Fixed 210 + 116 + 84 = 410; each optional track joins exactly when Email keeps 240 px.
+  // Fixed 190 + 116 + 84 = 390; each optional track joins exactly when Email keeps 240 px.
   it.each([
-    [410 + 240 - 1, 'stacked'],
-    [410 + 240, 'email'],
-    [410 + 128 + 240 - 1, 'email'],
-    [410 + 128 + 240, 'email added'],
-    [410 + 128 + 170 + 240 - 1, 'email added'],
-    [410 + 128 + 170 + 240, 'email added tech'],
-    [410 + 128 + 170 + 128 + 240 - 1, 'email added tech'],
-    [410 + 128 + 170 + 128 + 240, 'email added tech telegram'],
+    [390 + 240 - 1, 'stacked'],
+    [390 + 240, 'email'],
+    [390 + 128 + 240 - 1, 'email'],
+    [390 + 128 + 240, 'email added'],
+    [390 + 128 + 190 + 240 - 1, 'email added'],
+    [390 + 128 + 190 + 240, 'email added tech'],
+    [390 + 128 + 190 + 128 + 240 - 1, 'email added tech'],
+    [390 + 128 + 190 + 128 + 240, 'email added tech telegram'],
   ])('at %i px: %s', (width, expected) => {
     expect(set(fine(width))).toBe(expected)
   })
@@ -49,8 +49,8 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
   // «Архівовано» takes 124 px more of the fixed part.
   it.each([
     [726, 'stacked'],
-    [534 + 240 - 1, 'stacked'],
-    [534 + 240, 'email'],
+    [514 + 240 - 1, 'stacked'],
+    [514 + 240, 'email'],
     [982, 'email added'],
     [1142, 'email added tech'],
   ])('with the archive column at %i px: %s', (width, expected) => {
@@ -59,21 +59,21 @@ describe('deskColumns: fine pointer, the Email track never under 240 px', () => 
 
   // Email keeps its 240 px and «Технології» takes everything the other tracks leave.
   it.each([
-    [948, false, 170],
-    [982, false, 204],
-    [1075, false, 297],
-    [1076, false, 170],
-    [1142, false, 236],
-    [1230, false, 324],
-    [1142, true, 240],
-    [1230, true, 200],
+    [948, false, 190],
+    [982, false, 224],
+    [1075, false, 317],
+    [1076, false, 190],
+    [1142, false, 256],
+    [1230, false, 344],
+    [1142, true, 260],
+    [1230, true, 220],
   ])('at %i px (archive column: %s) «Технології» is %i px wide', (width, archivedCol, tech) => {
     expect(fine(width, archivedCol).techWidth).toBe(tech)
   })
 
   it('gives «Технології» its minimum before the table is measured and while it is not shown', () => {
-    expect(fine(null).techWidth).toBe(170)
-    expect(fine(726).techWidth).toBe(170)
+    expect(fine(null).techWidth).toBe(190)
+    expect(fine(726).techWidth).toBe(190)
   })
 
   it('never shows «Додано» in the fine stacked set', () => {
@@ -95,12 +95,12 @@ describe('deskColumns: coarse pointer', () => {
   })
 
   it('from the 1280 viewport width: the budget again, with 124 px for the actions', () => {
-    // 210 + 116 + 124 = 450: «Технології» would leave Email 234 px, so only «Додано» joins.
+    // 190 + 116 + 124 = 430: «Технології» would leave Email 234 px, so only «Додано» joins.
     expect(set(coarse(982))).toBe('email added')
-    expect(set(coarse(450 + 128 + 170 + 240 - 1))).toBe('email added')
-    expect(set(coarse(450 + 128 + 170 + 240))).toBe('email added tech')
+    expect(set(coarse(430 + 128 + 190 + 240 - 1))).toBe('email added')
+    expect(set(coarse(430 + 128 + 190 + 240))).toBe('email added tech')
     expect(coarse(982).touch).toBe(true)
-    expect(coarse(450 + 128 + 170 + 240 + 30).techWidth).toBe(200)
+    expect(coarse(430 + 128 + 190 + 240 + 30).techWidth).toBe(220)
   })
 
   it('is not the stacked touch set before the table is measured', () => {
