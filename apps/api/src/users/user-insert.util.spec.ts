@@ -171,6 +171,10 @@ describe('buildDropInsertValues', () => {
     })
   })
 
+  it('stores the chosen interface language', () => {
+    expect(buildDropInsertValues({ ...baseDrop, locale: 'en' }).locale).toBe('en')
+  })
+
   it('passes through contact fields; dropSharePercent 0 kept', () => {
     const v = buildDropInsertValues({
       ...baseDrop,
