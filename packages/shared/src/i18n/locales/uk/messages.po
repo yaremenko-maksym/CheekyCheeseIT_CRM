@@ -7332,6 +7332,10 @@ msgstr "Не вдалося перевірити, чи чекає на вас р
 msgid "Сітка"
 msgstr "Сітка"
 
+#: apps/web/app/hooks/use-notification-preferences.ts
+msgid "Не вдалося зберегти налаштування. {reason}"
+msgstr "Не вдалося зберегти налаштування. {reason}"
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписуємо…"
 msgstr "Підписуємо…"
@@ -10141,10 +10145,6 @@ msgstr "Файл не вдалося прочитати. Завантажте і
 msgid "Гаманець USDT"
 msgstr "Гаманець USDT"
 
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Тип сповіщення"
-msgstr "Тип сповіщення"
-
 #: apps/web/app/components/user-profile/tabs/OverviewRecord.tsx
 msgid "не підтверджено"
 msgstr "не підтверджено"
@@ -10624,10 +10624,6 @@ msgstr "проєкт"
 msgid "В архіві з"
 msgstr "В архіві з"
 
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Листи про запити на підтвердження та підпис вимкнути не можна — без них процес зупиниться"
-msgstr "Листи про запити на підтвердження та підпис вимкнути не можна — без них процес зупиниться"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріплення підтверджувального документа до транзакції"
 msgstr "Прикріплення підтверджувального документа до транзакції"
@@ -10874,10 +10870,6 @@ msgstr "Спочатку більші"
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не вдалося призначити вакансію команді. Спробуйте ще раз."
 msgstr "Не вдалося призначити вакансію команді. Спробуйте ще раз."
-
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Завжди"
-msgstr "Завжди"
 
 #. placeholder {0}: archived.length
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
@@ -13240,10 +13232,6 @@ msgstr "Разом"
 msgid "Усе отримано"
 msgstr "Усе отримано"
 
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Лист"
-msgstr "Лист"
-
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Логін"
@@ -14516,10 +14504,6 @@ msgstr "Контракт"
 msgid "Вилка зарплати"
 msgstr "Вилка зарплати"
 
-#: apps/web/app/hooks/use-notification-preferences.ts
-msgid "Не вдалося зберегти налаштування — {reason}"
-msgstr "Не вдалося зберегти налаштування — {reason}"
-
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Оберіть власника"
 msgstr "Оберіть власника"
@@ -14532,6 +14516,10 @@ msgstr "Створити проєкт"
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Видалити файл"
 msgstr "Видалити файл"
+
+#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
+msgid "Листи про запити на підтвердження та підпис вимкнути не можна, інакше процес зупиниться"
+msgstr "Листи про запити на підтвердження та підпис вимкнути не можна, інакше процес зупиниться"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -15186,10 +15174,6 @@ msgstr "Виберіть проєкт"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
 msgstr "Виберіть отримувача"
-
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "У застосунку"
-msgstr "У застосунку"
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: чек видаляється разом із транзакцією"

@@ -4261,7 +4261,7 @@ msgstr "Notification not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.NOTIFICATION_PREFERENCES_IMPERSONATION"
-msgstr "You're signed in as another employee — notification preferences are view-only. To act as yourself, click “Return to your profile”"
+msgstr "You're signed in as another employee, so notification preferences are view-only. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -7332,6 +7332,10 @@ msgstr "Could not check whether a project decision is waiting for you. Refresh t
 msgid "Сітка"
 msgstr "Grid"
 
+#: apps/web/app/hooks/use-notification-preferences.ts
+msgid "Не вдалося зберегти налаштування. {reason}"
+msgstr "Couldn’t save the setting. {reason}"
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписуємо…"
 msgstr "Signing…"
@@ -10141,10 +10145,6 @@ msgstr "The file could not be read. Upload another PDF/DOCX or paste the text."
 msgid "Гаманець USDT"
 msgstr "USDT wallet"
 
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Тип сповіщення"
-msgstr "Notification type"
-
 #: apps/web/app/components/user-profile/tabs/OverviewRecord.tsx
 msgid "не підтверджено"
 msgstr "not confirmed"
@@ -10624,10 +10624,6 @@ msgstr "project"
 msgid "В архіві з"
 msgstr "Archived since"
 
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Листи про запити на підтвердження та підпис вимкнути не можна — без них процес зупиниться"
-msgstr "Emails about confirmation and signing requests cannot be turned off — the process would stall without them"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріплення підтверджувального документа до транзакції"
 msgstr "Attaching a supporting document to the transaction"
@@ -10874,10 +10870,6 @@ msgstr "Largest first"
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Не вдалося призначити вакансію команді. Спробуйте ще раз."
 msgstr "Could not assign the vacancy to the team. Please try again."
-
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Завжди"
-msgstr "Always"
 
 #. placeholder {0}: archived.length
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
@@ -13240,10 +13232,6 @@ msgstr "Total"
 msgid "Усе отримано"
 msgstr "All received"
 
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "Лист"
-msgstr "Email"
-
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Логін"
@@ -14516,10 +14504,6 @@ msgstr "Contract"
 msgid "Вилка зарплати"
 msgstr "Salary range"
 
-#: apps/web/app/hooks/use-notification-preferences.ts
-msgid "Не вдалося зберегти налаштування — {reason}"
-msgstr "Couldn’t save the setting — {reason}"
-
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Оберіть власника"
 msgstr "Choose an owner"
@@ -14532,6 +14516,10 @@ msgstr "Create project"
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Видалити файл"
 msgstr "Remove file"
+
+#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
+msgid "Листи про запити на підтвердження та підпис вимкнути не можна, інакше процес зупиниться"
+msgstr "Emails about confirmation and signing requests cannot be turned off, or the process would stall"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -15186,10 +15174,6 @@ msgstr "Select a project"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
 msgstr "Select a recipient"
-
-#: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
-msgid "У застосунку"
-msgstr "In-app"
 
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: чек видаляється разом із транзакцією"

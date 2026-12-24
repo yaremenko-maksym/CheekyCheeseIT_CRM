@@ -132,7 +132,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
       // through the catalog; the fallback names the next step, not just the
       // failure.
       const reason = getApiErrorMessage(err, t`Спробуйте ще раз`)
-      toast.error(t`Не вдалося зберегти налаштування — ${reason}`)
+      toast.error(t`Не вдалося зберегти налаштування. ${reason}`)
     },
     onSuccess: () => {
       toast.success(t`Збережено`)
