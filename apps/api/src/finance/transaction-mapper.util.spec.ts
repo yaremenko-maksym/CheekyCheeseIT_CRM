@@ -4,6 +4,7 @@ import {
   mapTx,
   mapTxForFormerPartnerHistory,
   mapTxForManager,
+  mapTxsForManagerRead,
   type TxWithRelations,
 } from './transaction-mapper.util'
 
@@ -736,6 +737,74 @@ describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
     expect(mapTx(makeTx({ ...salary, ...adminFile } as never), viewer('ADMIN'))).not.toHaveProperty(
       'payKeepsReceipt',
     )
+  })
+})
+
+// QA-LOW-5 (#1721): "confirm payment" is offered only where the confirmation would accept it. The
+// reads load the answer (`mapTxsForManagerRead`); the mapper only passes it on.
+describe('canConfirmPayout (#1721)', () => {
+  const ME = 'manager-1'
+  const MANAGER = viewer('MANAGER', ME)
+  const payout = (id: string, over: object = {}) =>
+    makeTx({
+      id,
+      type: 'PAYOUT',
+      status: 'PENDING_PAYMENT',
+      managerId: ME,
+      periodMonth: '2026-12',
+      payoutRequestId: `req-${id}`,
+      ...over,
+    } as never)
+  const connWith = (archived: unknown[]) => {
+    const chain = { from: () => chain, innerJoin: () => chain, where: async () => archived }
+    const select = vi.fn(() => chain)
+    return { conn: { select } as never, select }
+  }
+
+  it.each([
+    ['loaded true', true, true],
+    ['loaded false', false, false],
+    ['never loaded', undefined, false],
+  ])('%s → %s for a MANAGER', (_l, loaded, expected) => {
+    const dto = mapTxForManager(payout('a', { canConfirmPayout: loaded }), MANAGER)
+    expect(dto.canConfirmPayout).toBe(expected)
+  })
+
+  it('is false for another viewer of the projection', () => {
+    const dto = mapTxForManager(payout('a', { canConfirmPayout: true }), viewer('SENIOR', ME))
+    expect(dto.canConfirmPayout).toBe(false)
+  })
+
+  it('is absent from the full DTO of every other role', () => {
+    const dto = mapTx(payout('a', { canConfirmPayout: true }), viewer('ADMIN'))
+    expect(dto).not.toHaveProperty('canConfirmPayout')
+  })
+
+  it('answers every row of a read from one query', async () => {
+    const { conn, select } = connWith([{ id: 'income-1', payoutRequestId: 'req-b' }])
+    const rows = [
+      payout('a'),
+      payout('b'),
+      payout('c', { managerId: 'manager-2' }),
+      payout('d', { status: 'PAID' }),
+    ]
+    const dtos = await mapTxsForManagerRead(conn, rows, MANAGER, false)
+    expect(dtos.map((dto) => [dto.id, dto.canConfirmPayout])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', false],
+      ['d', false],
+    ])
+    expect(select).toHaveBeenCalledTimes(1)
+  })
+
+  it('a former partner: his history row offers nothing, his own payout keeps the answer', async () => {
+    const { conn } = connWith([])
+    const rows = [payout('old', { periodMonth: '2026-11', managerId: null }), payout('new')]
+    const dtos = await mapTxsForManagerRead(conn, rows, MANAGER, true)
+    expect(dtos.map((dto) => dto.canConfirmPayout)).toEqual([false, true])
+    // The history row is the unmasked projection, the new one the masked one.
+    expect(dtos.map((dto) => dto.senderName)).toEqual(['Emp Name', null])
   })
 })
 

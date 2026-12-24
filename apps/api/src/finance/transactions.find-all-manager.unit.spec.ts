@@ -38,17 +38,28 @@ const tx = (id: string, type: string, projectId: string) => ({
   updatedAt: new Date('2026-11-01T00:00:00.000Z'),
 })
 
-/** `adminUntil`: what the former-partner lookup (`isFormerPartner`) finds for the viewer. */
-function setup(rows: unknown[], adminUntil: string | null = null) {
+/**
+ * `adminUntil`: what the former-partner lookup (`isFormerPartner`) finds for the viewer.
+ * `archivedBatchRows`: what the payout scope read (the only join) finds.
+ */
+function setup(
+  rows: unknown[],
+  adminUntil: string | null = null,
+  archivedBatchRows: unknown[] = [],
+) {
   const findMany = vi.fn(async (_args: { where?: unknown }) => rows)
+  const batchRead = vi.fn(async () => archivedBatchRows)
   const select = vi.fn(() => ({
-    from: () => ({ where: () => ({ limit: async () => [{ adminUntil }] }) }),
+    from: () => ({
+      innerJoin: () => ({ where: batchRead }),
+      where: () => ({ limit: async () => [{ adminUntil }] }),
+    }),
   }))
   const db = {
     db: { query: { transactions: { findMany }, users: { findMany: async () => [] } }, select },
   }
   const svc = makeTransactionsService({ db: db as never })
-  return { svc, findMany, select, db }
+  return { svc, findMany, select, db, batchRead }
 }
 
 describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
@@ -180,7 +191,48 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       salaryOverrideConflict: null,
       canAttachReceipt: false,
       payKeepsReceipt: false,
+      canConfirmPayout: false,
       adminPeriod: false,
+    })
+  })
+
+  // QA-LOW-5 (#1721): the list tells which payouts he may confirm, from one read for all of them.
+  describe('canConfirmPayout', () => {
+    const payout = (id: string, over: object = {}) => ({
+      ...tx(id, 'PAYOUT', 'p-1'),
+      status: 'PENDING_PAYMENT',
+      managerId: 'mgr-1',
+      periodMonth: '2026-12',
+      payoutRequestId: `req-${id}`,
+      ...over,
+    })
+
+    it('one batch read answers every payout of the list', async () => {
+      const rows = ['a', 'b', 'c', 'd', 'e'].map((id) => payout(id))
+      const archived = [{ id: 'income', payoutRequestId: 'req-b' }]
+      const { svc, batchRead, select } = setup(rows, null, archived)
+      const out = await svc.findAll(manager, {})
+      expect(out).toMatchObject(
+        [true, false, true, true, true].map((canConfirmPayout) => ({ canConfirmPayout })),
+      )
+      expect(batchRead).toHaveBeenCalledTimes(1)
+      // The former-partner lookup and the batch read, whatever the number of payouts.
+      expect(select).toHaveBeenCalledTimes(2)
+    })
+
+    it('a list without a payout he may confirm reads no batch', async () => {
+      const rows = [tx('t-1', 'SENIOR_INCOME', 'p-1'), payout('a', { status: 'PAID' })]
+      const { svc, batchRead } = setup(rows)
+      const out = await svc.findAll(manager, {})
+      expect(out).toMatchObject([{ canConfirmPayout: false }, { canConfirmPayout: false }])
+      expect(batchRead).not.toHaveBeenCalled()
+    })
+
+    it('an ADMIN list has no such field and reads no batch', async () => {
+      const { svc, batchRead } = setup([payout('a')])
+      const [row] = await svc.findAll({ ...manager, role: 'ADMIN' } as SessionUser, {})
+      expect(row).not.toHaveProperty('canConfirmPayout')
+      expect(batchRead).not.toHaveBeenCalled()
     })
   })
 

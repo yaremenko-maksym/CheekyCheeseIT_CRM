@@ -46,14 +46,22 @@ function row(over: Record<string, unknown> = {}) {
 
 /**
  * `inScope`: what the scope query finds (the row itself, or nothing). `adminUntil`: what the
- * former-partner lookup (`isFormerPartner`, a select from `users`) finds for him.
+ * former-partner lookup (`isFormerPartner`, a select from `users`) finds for him. `archivedBatchRows`:
+ * the rows of an archived project the payout scope read (the only join) finds.
  */
-function stubDb(txRow: unknown, inScope = true, adminUntil: string | null = null) {
+function stubDb(
+  txRow: unknown,
+  inScope = true,
+  adminUntil: string | null = null,
+  archivedBatchRows: unknown[] = [],
+) {
   const findFirst = vi.fn().mockResolvedValueOnce(txRow)
   const wheres: unknown[] = []
   const shapes: Record<string, unknown>[] = []
+  const batchRead = vi.fn(async () => archivedBatchRows)
   const select = vi.fn((shape: Record<string, unknown>) => ({
     from: (table: unknown) => ({
+      innerJoin: () => ({ where: batchRead }),
       where: (where: unknown) => {
         if (table === users) return { limit: async () => [{ adminUntil }] }
         shapes.push(shape)
@@ -65,7 +73,7 @@ function stubDb(txRow: unknown, inScope = true, adminUntil: string | null = null
   const db = { query: { transactions: { findFirst } }, select } as unknown as NodePgDatabase<
     typeof schema
   >
-  return { db, findFirst, select, wheres, shapes }
+  return { db, findFirst, select, wheres, shapes, batchRead }
 }
 
 describe('loadTransactionForViewer — MANAGER', () => {
@@ -82,6 +90,30 @@ describe('loadTransactionForViewer — MANAGER', () => {
       expect(findFirst).toHaveBeenCalledTimes(1)
     },
   )
+
+  // QA-LOW-5 (#1721): the detail view answers with the confirmation's own scope check.
+  it.each([
+    ['his payout of a live batch', {}, [], true],
+    [
+      'his payout with an archived project in the batch',
+      {},
+      [{ id: 'i', payoutRequestId: 'pr-1' }],
+      false,
+    ],
+    ['his confirmed payout', { status: 'PAID' }, [], false],
+  ])('%s → canConfirmPayout %s', async (_name, over, archived, expected) => {
+    const payout = row({
+      type: 'PAYOUT',
+      status: 'PENDING_PAYMENT',
+      managerId: 'mgr-1',
+      periodMonth: '2026-12',
+      ...over,
+    })
+    const { db, batchRead } = stubDb(payout, true, null, archived)
+    const dto = await loadTransactionForViewer(db, 'tx-1', manager)
+    expect(dto).toMatchObject({ canConfirmPayout: expected })
+    expect(batchRead).toHaveBeenCalledTimes('status' in over ? 0 : 1)
+  })
 
   // Owner 2026-12-20: the read loads the project's manager, so a junior's salary he may pay names his
   // own project and never another manager's.
@@ -150,6 +182,7 @@ describe('loadTransactionForViewer — MANAGER', () => {
       isDateLocked: false,
       canAttachReceipt: false,
       payKeepsReceipt: false,
+      canConfirmPayout: false,
       adminPeriod: false,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-02T00:00:00.000Z',
@@ -287,6 +320,7 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       isDateLocked: false,
       canAttachReceipt: false,
       payKeepsReceipt: false,
+      canConfirmPayout: false,
       adminPeriod: true,
     }
     for (const [key, value] of Object.entries(dto)) {

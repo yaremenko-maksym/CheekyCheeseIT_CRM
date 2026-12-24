@@ -506,6 +506,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
         receiverName: 'Money spec former partner',
         canAttachReceipt: false,
         payKeepsReceipt: false,
+        canConfirmPayout: false,
         // F1: the history projection is an allowlist; audit data stays null
         createdBy: null,
         validatedBy: null,
