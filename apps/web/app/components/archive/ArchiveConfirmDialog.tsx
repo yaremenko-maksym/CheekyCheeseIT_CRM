@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useArchiveImpact, useArchiveEntity, type EntityType } from '@/hooks/use-archive'
 import type { ArchiveImpact } from '@crm/shared'
+import { extractBackendMessage } from '@/lib/axios-utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { DetachedSeniors } from '@/components/archive/DetachedSeniors'
 import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
@@ -62,7 +63,34 @@ function renderImpactText(
     // is detached without being archived. The legacy SENIOR copy renders
     // 1:1 when `teamType` is absent or 'SENIOR'.
     if (impact.teamType === 'DROP') {
-      const dropName = impact.dropName?.trim() || '—'
+      const others = (
+        <>
+          <Trans>
+            <Plural
+              value={impact.membersAffected}
+              one="# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується."
+              few="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
+              many="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
+              other="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
+            />
+          </Trans>{' '}
+          {impact.seniorWillBeDetached ? (
+            <DetachedSeniors names={impact.seniorName || '—'} />
+          ) : (
+            <Trans>Активного сеньйора в команді немає.</Trans>
+          )}
+        </>
+      )
+      const dropName = impact.dropName?.trim()
+      if (!dropName) {
+        return (
+          <>
+            {/* prettier-ignore */}
+            <Trans>В архів піде тільки команда <strong className="text-foreground">{impact.teamName}</strong>: активного дропа в ній немає. Без дропа відновити її з архіву не можна.</Trans>{' '}
+            {others}
+          </>
+        )
+      }
       return (
         <>
           <Trans>
@@ -79,20 +107,7 @@ function renderImpactText(
             {projectNamesSuffix}).
           </Trans>{' '}
           <Trans>Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо.</Trans>{' '}
-          <Trans>
-            <Plural
-              value={impact.membersAffected}
-              one="# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується."
-              few="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-              many="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-              other="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-            />
-          </Trans>{' '}
-          {impact.seniorWillBeDetached ? (
-            <DetachedSeniors names={impact.seniorName || '—'} />
-          ) : (
-            <Trans>Активного сеньйора в команді немає.</Trans>
-          )}
+          {others}
         </>
       )
     }
@@ -163,22 +178,29 @@ export function ArchiveConfirmDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
-  const { data: impact, isLoading } = useArchiveImpact(entityType, entityId)
+  const { data: impact, isLoading, isError, error } = useArchiveImpact(entityType, entityId)
   const [typed, setTyped] = useState('')
 
   // Drop-archive round 2 (B3): team archive expects different confirm
   // names per team type — SENIOR teams ask for the senior name, DROP
-  // teams ask for the drop name. Fall back to entityName when impact
-  // hasn't loaded or the type isn't a team.
+  // teams ask for the drop name, or for the team name when no active drop
+  // is left. Nothing to confirm until the impact is known.
   const isDropTeam = entityType === 'team' && impact?.type === 'team' && impact.teamType === 'DROP'
-  const mutation = useArchiveEntity(entityType, entityId, isDropTeam)
+  const dropName = isDropTeam ? impact.dropName?.trim() : undefined
+  const mutation = useArchiveEntity(
+    entityType,
+    entityId,
+    isDropTeam ? (dropName ? 'DROP' : null) : 'SENIOR',
+  )
+  const inFlight = useRef(false)
   const expected =
-    confirmName ??
-    (entityType === 'team' && impact?.type === 'team'
-      ? isDropTeam
-        ? (impact.dropName ?? '')
-        : impact.seniorName
-      : entityName)
+    impact &&
+    (confirmName ??
+      (impact.type === 'team'
+        ? isDropTeam
+          ? dropName || impact.teamName
+          : impact.seniorName
+        : entityName))
 
   const matches = typed.trim() === (expected ?? '').trim() && (expected ?? '').length > 0
 
@@ -193,11 +215,25 @@ export function ArchiveConfirmDialog({
   const confirmInputLabel =
     entityType === 'team'
       ? isDropTeam
-        ? t`ім’я дропа`
+        ? dropName
+          ? t`ім’я дропа`
+          : t`назву команди`
         : t`ім’я сеньйора`
       : entityType === 'project'
         ? t`назва проєкту`
         : t`ім’я`
+
+  // `isPending` reaches the button with the next render; a second click can come before it.
+  const submit = () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    mutation.mutate(undefined, {
+      onSuccess: onClose,
+      onSettled: () => {
+        inFlight.current = false
+      },
+    })
+  }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -220,6 +256,10 @@ export function ArchiveConfirmDialog({
           <div className="space-y-3 text-sm">
             {isLoading ? (
               <Skeleton className="h-16 w-full" />
+            ) : isError ? (
+              <p data-testid="archive-impact-error" role="alert" className="text-destructive">
+                {extractBackendMessage(error) ?? t`Не вдалося порахувати наслідки архівації`}
+              </p>
             ) : (
               <>
                 {/* SR-L-1 (fix-round B): a plain <div>, not <p> — the
@@ -235,32 +275,39 @@ export function ArchiveConfirmDialog({
                 )}
               </>
             )}
-            {expected && (
+            {!isError && expected && (
               <p>
                 <Trans>Для підтвердження введіть {confirmInputLabel}:</Trans>{' '}
                 <strong className="text-foreground">{expected}</strong>
               </p>
             )}
-            <Input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={expected}
-              data-testid="archive-confirm-input"
-            />
+            {!isError && (
+              <Input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder={expected}
+                data-testid="archive-confirm-input"
+              />
+            )}
           </div>
         </CrmDialogBody>
         <CrmDialogFooter>
           <Button variant="ghost" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
-            variant="destructive"
-            disabled={!matches || mutation.isPending}
-            onClick={() => mutation.mutate(undefined, { onSuccess: onClose })}
-            data-testid="archive-confirm-submit"
-          >
-            <Trans>Архівувати</Trans>
-          </Button>
+          {/* `aria-disabled` while the request runs: a disabled button drops focus to <body> */}
+          {!isError && (
+            <Button
+              variant="destructive"
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              disabled={!matches}
+              aria-disabled={mutation.isPending || undefined}
+              onClick={submit}
+              data-testid="archive-confirm-submit"
+            >
+              <Trans>Архівувати</Trans>
+            </Button>
+          )}
         </CrmDialogFooter>
       </CrmDialogContent>
     </Dialog>

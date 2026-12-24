@@ -8,6 +8,7 @@ import type {
   ProjectDetailDto,
   SetNoteDto,
   UpdateProfileDto,
+  UserProfileDto,
   UserWithPermissionsResponse,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
@@ -402,7 +403,8 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
   })
 }
 
-export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) {
+/** `role`: a SENIOR and a DROP come back together with their team. */
+export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
@@ -414,12 +416,15 @@ export function useUnarchiveUser(userId: string, opts?: { isSenior?: boolean }) 
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['users-admin'] })
-      if (opts?.isSenior) {
+      if (role === 'SENIOR' || role === 'DROP') {
         qc.invalidateQueries({ queryKey: ['teams'] })
       }
-      const toastMessage = opts?.isSenior
-        ? t`Сеньйора та команду відновлено`
-        : t`Користувача відновлено`
+      const toastMessage =
+        role === 'SENIOR'
+          ? t`Сеньйора та команду відновлено`
+          : role === 'DROP'
+            ? t`Дропа та команду відновлено`
+            : t`Користувача відновлено`
       toast.success(toastMessage)
     },
     onError: (e: Error) =>

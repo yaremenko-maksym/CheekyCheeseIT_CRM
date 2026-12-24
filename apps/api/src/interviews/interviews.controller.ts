@@ -23,7 +23,7 @@ import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
 import { RolesGuard } from '../common/guards/roles.guard'
-import { InterviewsService } from './interviews.service'
+import { ALL_SENIOR_BOARDS, InterviewsService } from './interviews.service'
 
 /**
  * Auth enforced by global JwtAuthGuard (see AppModule APP_GUARD).
@@ -109,8 +109,10 @@ export class InterviewsController {
   @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   findBySenior(@Query('seniorId') seniorId: string | undefined, @CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
+    // `all` (exactly, lowercase) = every board the caller's board selector offers; see the service.
     if (
       seniorId !== undefined &&
+      seniorId !== ALL_SENIOR_BOARDS &&
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seniorId)
     ) {
       throw apiError('INTERVIEW_SENIOR_ID_INVALID', HttpStatus.BAD_REQUEST)

@@ -55,6 +55,7 @@ vi.mock('@crm/shared', async (importOriginal) => {
 })
 
 import { TeamDetailHeader } from '../components/TeamDetailHeader'
+import { canRotateSeniorOn } from '../constants'
 
 type Member = TeamDto['members'][number]
 
@@ -157,6 +158,25 @@ describe('TeamDetailHeader action gates', () => {
   it('canRotateSenior false hides the rotate button even for ADMIN canManage drop team', () => {
     renderHeader({ canRotateSenior: false, isDropTeam: true, canManage: true })
     expect(q('team-rotate-senior-button')).toBeNull()
+  })
+
+  // Role matrix aligned with the owner decision of 2026-12-23: the page computes the gate with
+  // `canRotateSeniorOn`; an HR of the team keeps add member and edit, without rotate.
+  it.each<[Role, boolean]>([
+    ['ADMIN', true],
+    ['MANAGER', true],
+    ['HR', false],
+  ])('%s viewing a live drop team they belong to: rotate button shown = %s', (role, shown) => {
+    const team = makeTeam({ type: 'DROP', members: [member('v1', role, 'Viewer')] })
+    renderHeader({
+      team,
+      viewerRole: role,
+      isDropTeam: true,
+      canManage: role !== 'MANAGER',
+      canRotateSenior: canRotateSeniorOn({ id: 'v1', role }, team),
+    })
+    expect(q('team-rotate-senior-button') !== null).toBe(shown)
+    expect(q('team-add-member-button') !== null).toBe(role !== 'MANAGER')
   })
 
   it('rotate button label: "Призначити сеньйора" without a senior, "Змінити сеньйора" with one', () => {

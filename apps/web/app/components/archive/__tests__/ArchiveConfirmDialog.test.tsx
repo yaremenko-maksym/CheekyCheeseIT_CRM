@@ -20,7 +20,7 @@
  * (COPY-M-13), and the reworded loading/no-dependencies copy (COPY-M-11).
  */
 
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -93,15 +93,59 @@ describe('ArchiveConfirmDialog — fetch + loading', () => {
     expect(screen.getByTestId('archive-confirm-submit')).toBeInTheDocument()
   })
 
-  it('the query error does not crash — impact stays in the "computing" state', async () => {
-    ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('500'))
-    renderDialog({ entityType: 'user', entityId: 'u-1', entityName: 'Oleksiy' })
+  it.each([
+    [
+      'the reason of a refusal',
+      {
+        response: {
+          data: { statusCode: 403, code: 'MANAGER_TEAM_OUT_OF_SCOPE', message: 'English fallback' },
+        },
+      },
+      'Це не ваша команда',
+    ],
+    [
+      'a general text without a reason',
+      new Error('500'),
+      'Не вдалося порахувати наслідки архівації',
+    ],
+  ])('a failed impact shows %s and offers no confirm', async (_case, error, expected) => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(error)
+    renderDialog({ entityType: 'team', entityId: 't-1', entityName: 'Gamma' })
 
-    const dialog = await screen.findByRole('dialog')
-    // isLoading settles to false on error too — the skeleton must disappear
-    // and the dialog must not throw despite `impact` staying undefined.
-    await screen.findByText('Рахуємо, що зміниться…')
-    expect(dialog).toBeInTheDocument()
+    expect((await screen.findByRole('alert')).textContent).toBe(expected)
+    expect(screen.queryByText('Рахуємо, що зміниться…')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('archive-confirm-input')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
+  })
+
+  it('a refused reload takes the confirm away, although old numbers are still in the cache', async () => {
+    mockGet({ type: 'project', activeMembersCount: 4 })
+    const { queryClient } = renderDialog({
+      entityType: 'project',
+      entityId: 'p-1',
+      entityName: 'Project X',
+    })
+    await screen.findByText(/Для підтвердження введіть/)
+
+    ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('500'))
+    await act(() => queryClient.invalidateQueries())
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('archive-confirm-input')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
+  })
+
+  it('before the impact answers there is no name to type and no confirm', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    renderDialog({ entityType: 'team', entityId: 't-1', entityName: 'Gamma' })
+
+    await user.type(await screen.findByTestId('archive-confirm-input'), 'Gamma')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('archive-confirm-submit')).toBeDisabled()
   })
 })
 
@@ -282,26 +326,24 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain('Активного сеньйора буде від’єднано від команди без архівації: —.')
   })
 
-  it('DROP team: dropName absent falls back to "—" (dropName?.trim() || "—")', async () => {
+  it('DROP team: a blank drop name counts as no drop', async () => {
     mockGet({
       type: 'team',
       isPaired: true,
       teamName: 'Gamma Team',
       seniorName: '',
       teamType: 'DROP',
+      dropName: '  ',
       projectsCount: 0,
-      membersAffected: 0,
+      membersAffected: 5,
     })
     renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma Team' })
 
     const dialog = await screen.findByRole('dialog')
-    await screen.findByText(/і її дроп/)
-    // The dialog title's confirm input ALSO shows `expected` (dropName ?? ''
-    // → '') separately from the impact-text fallback below; the matched
-    // element IS the impact paragraph itself (Testing Library resolves
-    // `getByText` to the smallest element containing the full string).
-    const impactPara = within(dialog).getByText(/і її дроп/)
-    expect(impactPara.textContent ?? '').toContain('—')
+    await within(dialog).findByText(/В архів піде тільки команда/)
+    expect(dialog.textContent).toContain('відновити її з архіву не можна. 5 HR у команді')
+    expect(dialog.textContent).toContain('не стосується. Активного сеньйора в команді немає.')
+    expect(dialog.textContent).not.toContain('і її дроп')
   })
 })
 
@@ -464,27 +506,41 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
     expect(submit).toBeEnabled()
   })
 
-  it('team DROP with empty dropName: expected is empty, button stays disabled no matter what — even empty input never "matches" an empty expected', async () => {
-    mockGet({
-      type: 'team',
-      isPaired: true,
-      teamName: 'Gamma',
-      seniorName: '',
-      teamType: 'DROP',
-      projectsCount: 0,
-      membersAffected: 0,
-    })
-    renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma' })
+  it.each([
+    ['without a drop', {}],
+    ['with a blank drop name', { dropName: '   ' }],
+  ])(
+    'a drop team %s: the text says so, the team name confirms, the toast names the team only',
+    async (_case, drop) => {
+      mockGet({
+        type: 'team',
+        isPaired: true,
+        teamName: 'Gamma',
+        seniorName: 'Ihor',
+        ...drop,
+        teamType: 'DROP',
+        seniorWillBeDetached: true,
+        projectsCount: 0,
+        membersAffected: 0,
+      })
+      ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+      const user = userEvent.setup()
+      renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma' })
 
-    const submit = await screen.findByTestId('archive-confirm-submit')
-    // `expected` is falsy here ⇒ the confirmation prompt paragraph is
-    // entirely absent (the `{expected && (...)}` guard). Wait for the
-    // impact text first so the query has genuinely settled before
-    // asserting on absence.
-    await screen.findByText(/і її дроп/)
-    expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
-    expect(submit).toBeDisabled()
-  })
+      const dialog = await screen.findByRole('dialog')
+      await within(dialog).findByText(/В архів піде тільки команда/)
+      expect(dialog.textContent).toContain(
+        'В архів піде тільки команда Gamma: активного дропа в ній немає. Без дропа відновити її з архіву не можна.',
+      )
+      expect(dialog.textContent).not.toContain('і її дроп')
+      expect(dialog.textContent).toContain('Активного сеньйора буде від’єднано')
+      expect(dialog.textContent).toContain('Для підтвердження введіть назву команди: Gamma')
+
+      await user.type(screen.getByTestId('archive-confirm-input'), 'Gamma')
+      await user.click(screen.getByTestId('archive-confirm-submit'))
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду заархівовано'))
+    },
+  )
 
   it('typed value is trimmed before comparing to expected', async () => {
     mockGet({ type: 'user', role: 'ADMIN' })
@@ -534,6 +590,27 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
   })
 
   // An uncaught rejection fails the Vitest run by itself, with no assertion here.
+  it('two clicks before the next render send one DELETE and close the dialog', async () => {
+    mockGet({ type: 'project', activeMembersCount: 0 })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const user = userEvent.setup()
+    const { onClose } = renderDialog({
+      entityType: 'project',
+      entityId: 'p-1',
+      entityName: 'Apollo',
+    })
+
+    await user.type(await screen.findByPlaceholderText('Apollo'), 'Apollo')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.delete).toHaveBeenCalledTimes(1)
+  })
+
   it('a refused archive shows the reason once and keeps the dialog open', async () => {
     mockGet({ type: 'project', activeMembersCount: 0 })
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({
@@ -556,6 +633,34 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
     expect(toast.error).toHaveBeenCalledTimes(1)
     expect(onClose).not.toHaveBeenCalled()
     expect(submit).toBeEnabled()
+
+    await user.click(submit)
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledTimes(2))
+  })
+
+  it('a refused archive keeps the focus on the button and can be sent again', async () => {
+    mockGet({ type: 'project', activeMembersCount: 0 })
+    let refuse!: (reason: Error) => void
+    ;(api.delete as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+      .mockResolvedValue({ data: {} })
+    const user = userEvent.setup()
+    renderDialog({ entityType: 'project', entityId: 'p-1', entityName: 'Apollo' })
+
+    await user.type(await screen.findByTestId('archive-confirm-input'), 'Apollo')
+    const submit = screen.getByTestId('archive-confirm-submit')
+    expect(submit).not.toHaveAttribute('aria-disabled')
+    await user.click(submit)
+    await vi.waitFor(() => expect(submit).toHaveAttribute('aria-disabled', 'true'))
+    // A browser drops the focus of a `disabled` button to <body>; jsdom does not, so check the mechanism.
+    expect(submit).not.toBeDisabled()
+    expect(submit).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
+
+    refuse(new Error('500'))
+    await vi.waitFor(() => expect(submit).not.toHaveAttribute('aria-disabled'))
+    expect(submit).toHaveFocus()
+    await user.click(submit)
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledTimes(2))
   })
 
   it.each([
