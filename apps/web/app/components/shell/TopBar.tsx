@@ -3,7 +3,8 @@ import { useRouter, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
-import { NAV_GROUPS, navItemForPath } from '@/lib/nav-model'
+import { NAV_GROUPS, navItemForPath, parentForPath } from '@/lib/nav-model'
+import { useAuth } from '@/context/auth'
 import { useStandalone } from '@/hooks/use-standalone'
 import type { DeviceClass } from '@/hooks/use-device-class'
 import { NotificationsBell } from '@/components/layout/notifications-bell'
@@ -49,6 +50,7 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const pushed = useIsPushed()
   const standalone = useStandalone()
+  const { user } = useAuth()
   const item = navItemForPath(pathname)
   const title = item ? i18n._(item.label) : ''
   const group = item?.group ? NAV_GROUPS.find((g) => g.id === item.group) : undefined
@@ -58,9 +60,9 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const canGoBack = router.history.canGoBack()
   const showBack = pushed || (standalone && canGoBack)
   const goBack = () => {
+    const parent = parentForPath(pathname, user?.role)
     if (canGoBack) router.history.back()
-    // A pushed screen is one step under its list, which need not be the root of the section.
-    else if (item) void router.navigate({ to: pushed ? pathname.replace(/\/[^/]*$/, '') : item.to })
+    else if (parent) void router.navigate({ to: parent })
   }
 
   const back = showBack ? (
