@@ -120,10 +120,10 @@ function ProjectDetailScreen() {
   const errorStatus = getAxiosStatus(detail.error)
   if (errorStatus === 400 || errorStatus === 403 || errorStatus === 404) return <ProjectNotFound />
 
-  // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
   const page = cn(
-    'flex flex-col gap-3 px-4 pb-6 pt-3',
-    desk ? 'pt-5' : 'max-w-[680px]',
+    // Stryker disable next-line StringLiteral: presentational classes; projects.spec.ts measures the page at every width
+    'flex flex-col gap-3 px-4 pb-6 pt-3 lg:pt-5',
+    !desk && 'max-w-[680px]',
     desk && !twoColumns && 'max-w-[760px]',
   )
 
@@ -161,7 +161,9 @@ function ProjectDetailScreen() {
 
   const activeMembers = project.members.filter((m) => m.leftAt === null)
   const hasActiveJunior = activeMembers.some((m) => m.role === 'JUNIOR')
-  const availableToAdd = (users.data ?? []).filter((u) => {
+  // Stryker disable next-line ArrayDeclaration: until the list is here its size is not read (`people.ready`)
+  const everyone = users.data ?? []
+  const availableToAdd = everyone.filter((u) => {
     if (u.role === 'ADMIN' || u.role === 'SENIOR') return false
     if (u.role === 'DROP') return false // DROP goes through PATCH /projects/:id, not POST /members
     if (activeMembers.some((m) => m.userId === u.id)) return false
@@ -171,8 +173,7 @@ function ProjectDetailScreen() {
     }
     return true
   })
-  const dropCandidates =
-    project.dropId == null ? (users.data ?? []).filter((u) => u.role === 'DROP') : []
+  const dropCandidates = everyone.filter((u) => u.role === 'DROP')
 
   const tabs: SectionNavItem<ProjectTab>[] = [
     { value: 'overview', label: t`Огляд`, testId: 'tab-overview' },
@@ -220,7 +221,7 @@ function ProjectDetailScreen() {
 
   return (
     <div className="h-full min-h-0 overflow-y-auto" data-testid="project-scroller">
-      <div className={page}>
+      <div className={page} data-testid="project-column">
         <ProjectsNotice
           of="project"
           online={online}
