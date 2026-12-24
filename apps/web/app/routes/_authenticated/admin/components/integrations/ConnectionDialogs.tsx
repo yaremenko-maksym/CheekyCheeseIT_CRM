@@ -14,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { BusyButton } from '@/components/ui/busy-button'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -25,7 +24,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useDeviceClass } from '@/hooks/use-device-class'
+import { DIALOG_SURFACE, DialogActions } from '@/components/admin/DialogActions'
+import { answeredSubmits, useInvalidFocus } from '@/hooks/use-invalid-focus'
 import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { meetingRecorderApi } from '@/lib/meeting-recorder-api'
 import { CopyField } from './CopyField'
@@ -36,58 +36,23 @@ import {
   useUpdateConnection,
 } from './use-connection-writes'
 
-// Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
-const SURFACE =
-  'rounded-xl bg-card max-sm:top-auto max-sm:bottom-[var(--modal-bottom)] max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]'
 // Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const CONTROL = 'h-11 lg:pointer-fine:h-9'
+/** Password managers would offer to make a new secret, or to keep this one. */
+const SECRET_INPUT = {
+  type: 'password',
+  autoComplete: 'off',
+  autoCapitalize: 'off',
+  autoCorrect: 'off',
+  spellCheck: false,
+  'data-1p-ignore': true,
+  'data-lpignore': 'true',
+  'data-bwignore': true,
+} as const
 
 interface Shown {
   open: boolean
   onClose: () => void
-}
-
-/** Two equal halves; on a phone one under the other, the action first. */
-function Actions({
-  busy,
-  label,
-  danger = false,
-  onRun,
-  onCancel,
-}: {
-  busy: boolean
-  label: string
-  danger?: boolean
-  onRun: () => void
-  onCancel: () => void
-}) {
-  const phone = useDeviceClass() === 'mobile'
-  const act = (
-    <BusyButton key="act" busy={busy} variant={danger ? 'destructive' : 'default'} onClick={onRun}>
-      {label}
-    </BusyButton>
-  )
-  const cancel = (
-    <Button
-      key="cancel"
-      type="button"
-      variant="secondary"
-      className={CONTROL}
-      data-testid="cancel-button"
-      disabled={busy}
-      onClick={onCancel}
-    >
-      <Trans>Скасувати</Trans>
-    </Button>
-  )
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {phone ? [act, cancel] : [cancel, act]}
-      <span role="status" className="sr-only">
-        {busy ? <Trans>Зберігаємо</Trans> : null}
-      </span>
-    </div>
-  )
 }
 
 function FormDialog({
@@ -95,28 +60,54 @@ function FormDialog({
   title,
   text,
   busy,
+  answered,
   action,
+  status = <Trans>Зберігаємо</Trans>,
   onRun,
   onClose,
+  onCloseAutoFocus,
   children,
 }: Shown & {
   title: string
   text: ReactNode
   busy: boolean
+  /** See `answeredSubmits`. */
+  answered: number
   action: string
+  status?: ReactNode
+  onCloseAutoFocus?: (event: Event) => void
   onRun: () => void
   children: ReactNode
 }) {
+  const box = useInvalidFocus<HTMLDivElement>(answered)
   return (
     <Dialog open={open} onOpenChange={() => !busy && onClose()}>
-      <DialogContent showCloseButton={false} className={SURFACE}>
+      <DialogContent
+        showCloseButton={false}
+        className={DIALOG_SURFACE}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader className="text-left">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
-        {/* Not a <form>: a browser would offer to keep the secret as a password. */}
-        {children}
-        <Actions busy={busy} label={action} onRun={onRun} onCancel={onClose} />
+        {/* Not a <form>: a browser would offer to keep the secret as a password. So Enter is ours. */}
+        <div
+          ref={box}
+          className="grid gap-4"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && !busy) onRun()
+          }}
+        >
+          {children}
+        </div>
+        <DialogActions
+          busy={busy}
+          label={action}
+          status={status}
+          onRun={onRun}
+          onCancel={onClose}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -172,7 +163,11 @@ function useRules() {
   }
 }
 
-export function CreateDialog({ open, onClose }: Shown) {
+export function CreateDialog({
+  open,
+  onClose,
+  onCloseAutoFocus,
+}: Shown & { onCloseAutoFocus?: (event: Event) => void }) {
   const { t } = useLingui()
   const rules = useRules()
   const refusedOffline = useOfflineRefusal()
@@ -213,6 +208,7 @@ export function CreateDialog({ open, onClose }: Shown) {
     },
   })
   const busy = useStore(form.store, (state) => state.isSubmitting)
+  const answered = useStore(form.store, answeredSubmits)
   // The form outlives its dialog: a typed secret must not.
   const close = () => {
     form.reset()
@@ -225,12 +221,15 @@ export function CreateDialog({ open, onClose }: Shown) {
       title={t`Додати підключення`}
       text={
         <Trans>
-          Створіть підключення та одразу задайте signing secret. Після збереження його не можна
+          Створіть підключення та одразу задайте секрет підпису. Після збереження його не можна
           переглянути.
         </Trans>
       }
       busy={busy}
+      answered={answered}
       action={t`Створити`}
+      status={<Trans>Створюємо</Trans>}
+      onCloseAutoFocus={onCloseAutoFocus}
       onRun={() => submitOnce(form)}
       onClose={close}
     >
@@ -256,16 +255,12 @@ export function CreateDialog({ open, onClose }: Shown) {
         {(field) => (
           <FieldRow
             id="meeting-recorder-secret"
-            label={<Trans>Signing secret</Trans>}
+            label={<Trans>Секрет підпису</Trans>}
             error={field.state.meta.errors[0]}
           >
             <Input
               id="meeting-recorder-secret"
-              type="password"
-              autoComplete="new-password"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
+              {...SECRET_INPUT}
               className={CONTROL}
               readOnly={busy}
               value={field.state.value}
@@ -306,6 +301,7 @@ export function RenameDialog({ open, onClose, connection }: OfConnection) {
       )
     },
   })
+  const answered = useStore(form.store, answeredSubmits)
 
   return (
     <FormDialog
@@ -313,6 +309,7 @@ export function RenameDialog({ open, onClose, connection }: OfConnection) {
       title={t`Перейменувати підключення`}
       text={<Trans>Назва використовується лише для розрізнення підключень у CRM.</Trans>}
       busy={rename.isPending}
+      answered={answered}
       action={t`Зберегти`}
       onRun={() => submitOnce(form)}
       onClose={onClose}
@@ -355,14 +352,15 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
       try {
         await meetingRecorderApi.setConnectionSecret(connection.id, { secret })
         await refresh()
-        toast.success(t`Signing secret оновлено`)
+        toast.success(t`Секрет оновлено`)
         onClose()
       } catch (error) {
-        if (failed(error, t`Не вдалося оновити signing secret`)) onClose()
+        if (failed(error, t`Не вдалося оновити секрет`)) onClose()
       }
     },
   })
   const busy = useStore(form.store, (state) => state.isSubmitting)
+  const answered = useStore(form.store, answeredSubmits)
   // The form outlives its dialog: a typed secret must not.
   const close = () => {
     form.reset()
@@ -372,9 +370,10 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
   return (
     <FormDialog
       open={open}
-      title={connection.secretSet ? t`Замінити signing secret` : t`Налаштувати signing secret`}
+      title={connection.secretSet ? t`Замінити секрет підпису` : t`Налаштувати секрет підпису`}
       text={<Trans>Після збереження значення секрету більше не відображається в CRM.</Trans>}
       busy={busy}
+      answered={answered}
       action={t`Зберегти`}
       onRun={() => submitOnce(form)}
       onClose={close}
@@ -383,16 +382,12 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
         {(field) => (
           <FieldRow
             id="meeting-recorder-replace-secret"
-            label={<Trans>Новий signing secret</Trans>}
+            label={<Trans>Новий секрет підпису</Trans>}
             error={field.state.meta.errors[0]}
           >
             <Input
               id="meeting-recorder-replace-secret"
-              type="password"
-              autoComplete="new-password"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
+              {...SECRET_INPUT}
               className={CONTROL}
               readOnly={busy}
               value={field.state.value}
@@ -412,6 +407,7 @@ function Question({
   text,
   busy,
   action,
+  status,
   onRun,
   onClose,
 }: Shown & {
@@ -419,16 +415,17 @@ function Question({
   text: ReactNode
   busy: boolean
   action: string
+  status: ReactNode
   onRun: () => void
 }) {
   return (
     <AlertDialog open={open} onOpenChange={() => !busy && onClose()}>
-      <AlertDialogContent className={SURFACE}>
+      <AlertDialogContent className={DIALOG_SURFACE}>
         <AlertDialogHeader className="text-left">
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{text}</AlertDialogDescription>
         </AlertDialogHeader>
-        <Actions danger busy={busy} label={action} onRun={onRun} onCancel={onClose} />
+        <DialogActions danger question busy={busy} label={action} status={status} onRun={onRun} />
       </AlertDialogContent>
     </AlertDialog>
   )
@@ -460,11 +457,12 @@ export function ResetQuestion({ open, onClose, connection }: OfConnection) {
       text={
         <Trans>
           Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно
-          буде налаштувати новий signing secret.
+          буде налаштувати новий секрет підпису.
         </Trans>
       }
       busy={reset.isPending}
       action={t`Скинути прив’язку`}
+      status={<Trans>Скидаємо</Trans>}
       onRun={run}
       onClose={onClose}
     />
@@ -491,6 +489,7 @@ export function ReplaceTokenQuestion({
       }
       busy={busy}
       action={t`Замінити token`}
+      status={<Trans>Замінюємо</Trans>}
       onRun={onRun}
       onClose={onClose}
     />
@@ -508,7 +507,12 @@ export function TokenDialog({
   const { t } = useLingui()
   return (
     <Dialog open={issued !== null} onOpenChange={onClose}>
-      <DialogContent showCloseButton={false} className={SURFACE}>
+      <DialogContent
+        showCloseButton={false}
+        className={DIALOG_SURFACE}
+        // Shown once: a press that misses must not drop it.
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         <DialogHeader className="text-left">
           <DialogTitle>
             <Trans>Media token для Meeting Recorder</Trans>

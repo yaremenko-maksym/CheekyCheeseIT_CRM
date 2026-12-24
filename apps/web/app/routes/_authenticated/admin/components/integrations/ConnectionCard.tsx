@@ -1,6 +1,6 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis, Loader2 } from 'lucide-react'
 import type { MeetingRecorderConnectionDto } from '@crm/shared'
 import type { BadgeProps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,24 +27,34 @@ function ConnectionMenu({
   name,
   actions,
   busy,
+  writing,
 }: {
   name: string
   actions: ConnectionAction[]
   busy: boolean
+  writing: boolean
 }) {
   const { t } = useLingui()
   const phone = useDeviceClass() === 'mobile'
   const [open, setOpen] = useState(false)
+  const chosen = useRef<ConnectionAction | null>(null)
+  const opener = useRef<HTMLButtonElement>(null)
   const trigger = (
     <Button
+      ref={opener}
       type="button"
       size="icon"
       variant="ghost"
       className="-mr-2 h-11 w-11 shrink-0 lg:pointer-fine:h-9 lg:pointer-fine:w-9"
       aria-label={t`Дії з підключенням`}
+      aria-busy={writing || undefined}
       onClick={phone ? () => setOpen(true) : undefined}
     >
-      <Ellipsis aria-hidden className="h-4 w-4" />
+      {writing ? (
+        <Loader2 aria-hidden className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+      ) : (
+        <Ellipsis aria-hidden className="h-4 w-4" />
+      )}
     </Button>
   )
 
@@ -56,6 +66,13 @@ function ConnectionMenu({
           <DialogContent
             showCloseButton={false}
             className="top-auto bottom-[var(--modal-bottom)] translate-y-0 gap-0 rounded-t-xl p-0 pb-4"
+            // The action starts from «…»: a dialog gives the focus back to where it was opened.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              opener.current?.focus()
+              chosen.current?.run()
+              chosen.current = null
+            }}
           >
             <DialogTitle className="px-4 py-3 text-center text-[13px] leading-[18px] font-normal text-muted-foreground [overflow-wrap:anywhere]">
               {name}
@@ -63,23 +80,23 @@ function ConnectionMenu({
             <DialogDescription className="sr-only">
               <Trans>Дії з підключенням</Trans>
             </DialogDescription>
-            {actions.map(({ label, run, danger }) => (
+            {actions.map((action) => (
               <button
-                key={label}
+                key={action.label}
                 type="button"
                 disabled={busy}
                 className={cn(
                   // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
                   'min-h-[52px] border-t border-border px-5 text-left text-[17px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:opacity-45',
                   // Stryker disable next-line StringLiteral: a colour, which no unit test can see
-                  danger && 'text-destructive',
+                  action.danger && 'text-destructive',
                 )}
                 onClick={() => {
+                  chosen.current = action
                   setOpen(false)
-                  run()
                 }}
               >
-                {label}
+                {action.label}
               </button>
             ))}
           </DialogContent>
@@ -136,10 +153,14 @@ export function ConnectionCard({
   connection,
   actions,
   busy,
+  writing,
 }: {
   connection: MeetingRecorderConnectionDto
   actions: ConnectionAction[]
+  /** Some card has a write without an answer. */
   busy: boolean
+  /** It is this one. */
+  writing: boolean
 }) {
   const { t } = useLingui()
   const fmt = useDateTime()
@@ -148,6 +169,7 @@ export function ConnectionCard({
   return (
     <li
       data-testid="connection-card"
+      data-list-row
       className="rounded-xl border border-border bg-card px-4 pt-3 pb-1"
     >
       <div className="flex items-start justify-between gap-3">
@@ -159,10 +181,10 @@ export function ConnectionCard({
             {status.label}
           </Pill>
         </div>
-        <ConnectionMenu name={connection.name} actions={actions} busy={busy} />
+        <ConnectionMenu name={connection.name} actions={actions} busy={busy} writing={writing} />
       </div>
       <dl className="divide-y divide-border border-t border-border">
-        <Fact name={<Trans>Webhook URL</Trans>}>
+        <Fact wide name={<Trans>Webhook URL</Trans>}>
           <CopyField
             value={new URL(connection.webhookPath, window.location.origin).toString()}
             label={t`Скопіювати Webhook URL`}

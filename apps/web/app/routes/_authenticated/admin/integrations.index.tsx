@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Plug, Plus } from 'lucide-react'
@@ -58,7 +58,10 @@ function MeetingRecorderIntegrationsPage() {
   // The token lives here and nowhere else: not in a mutation, a query, a log or a store.
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null)
   const issuing = useRef(false)
-  const [isIssuing, setIsIssuing] = useState(false)
+  const [issuingId, setIssuingId] = useState<string | null>(null)
+  const isIssuing = issuingId !== null
+  const title = useRef<HTMLHeadingElement>(null)
+  const addedFrom = useRef<HTMLElement>(null)
   const left = useRef(false)
   useEffect(() => {
     left.current = false
@@ -68,8 +71,10 @@ function MeetingRecorderIntegrationsPage() {
   // Held while a token is on its way: its dialog would open over what is being typed.
   const add = {
     'aria-disabled': isIssuing || undefined,
-    onClick: () => {
-      if (!isIssuing) show({ kind: 'create' })
+    onClick: (event: MouseEvent<HTMLElement>) => {
+      if (isIssuing) return
+      addedFrom.current = event.currentTarget
+      show({ kind: 'create' })
     },
   }
 
@@ -77,14 +82,14 @@ function MeetingRecorderIntegrationsPage() {
   async function issueToken(connection: MeetingRecorderConnectionDto, closeQuestion?: () => void) {
     if (issuing.current || refusedOffline()) return
     issuing.current = true
-    setIsIssuing(true)
+    setIssuingId(connection.id)
     try {
       const { token } = await meetingRecorderApi.issueMediaToken(connection.id)
       void refresh()
       if (left.current) {
         const { name } = connection
         toast.warning(
-          t`Новий media token для «${name}» не показано: сторінку було закрито. Створіть token ще раз`,
+          t`Новий media token для «${name}» не показано: сторінку було закрито. Замініть його в меню підключення`,
         )
         return
       }
@@ -95,12 +100,14 @@ function MeetingRecorderIntegrationsPage() {
       const lost = failed(
         error,
         t`Не вдалося створити media token`,
-        t`Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз`,
+        connection.mediaProvisioned
+          ? t`Невідомо, чи замінено media token. Попередній міг перестати працювати: замініть його ще раз`
+          : t`Невідомо, чи створено media token. Перевірте підключення у списку: якщо token уже налаштовано, замініть його`,
       )
       if (lost) closeQuestion?.()
     }
     issuing.current = false
-    setIsIssuing(false)
+    setIssuingId(null)
   }
 
   function setEnabled({ id, enabled }: MeetingRecorderConnectionDto) {
@@ -170,6 +177,10 @@ function MeetingRecorderIntegrationsPage() {
             connection={connection}
             actions={actions(connection)}
             busy={toggle.isPending || isIssuing}
+            writing={
+              connection.id === issuingId ||
+              (toggle.isPending && connection.id === toggle.variables.id)
+            }
           />
         ))}
       </ul>
@@ -179,7 +190,7 @@ function MeetingRecorderIntegrationsPage() {
   return (
     <div className="flex w-full max-w-[760px] flex-col gap-3">
       <div className="flex min-h-11 items-center justify-between gap-3 lg:pointer-fine:min-h-9">
-        <h2 className="min-w-0 text-xl leading-7 font-semibold">
+        <h2 ref={title} tabIndex={-1} className="min-w-0 text-xl leading-7 font-semibold">
           <Trans>Інтеграції</Trans>
         </h2>
         {/* An empty page has its own button, and there is nothing to add to before the list is there. */}
@@ -211,7 +222,16 @@ function MeetingRecorderIntegrationsPage() {
       {body}
 
       {dialog.kind === 'create' ? (
-        <CreateDialog {...shown} key={shown.key} />
+        <CreateDialog
+          {...shown}
+          key={shown.key}
+          onCloseAutoFocus={(event) => {
+            // The button of an empty list is gone after the first connection.
+            if (addedFrom.current!.isConnected) return
+            event.preventDefault()
+            title.current!.focus()
+          }}
+        />
       ) : dialog.kind === 'rename' ? (
         <RenameDialog {...shown} key={shown.key} connection={dialog.connection} />
       ) : dialog.kind === 'secret' ? (
@@ -231,6 +251,10 @@ function MeetingRecorderIntegrationsPage() {
   )
 }
 
+/** The row of the webhook address: about 108 characters, on fewer lines where there is more room. */
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+const ADDRESS = 'h-[196px] min-[360px]:h-[176px] sm:h-[132px] lg:h-[112px]'
+
 /** Cards of the size of the loaded ones: a name, a status and five rows. */
 function ListLoading() {
   return (
@@ -240,10 +264,16 @@ function ListLoading() {
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 mb-2 h-[22px] w-24 rounded-full" />
           <div className="divide-y divide-border border-t border-border">
-            {['h-[92px]', 'h-[62px]', 'h-16', 'h-11', 'h-[62px]'].map((height, row) => (
+            {[ADDRESS, 'h-[62px]', 'h-16', 'h-11', 'h-[62px]'].map((height, row) => (
               <div
                 key={row}
-                className={cn('grid grid-cols-[112px_minmax(0,1fr)] gap-x-4 pt-3', height)}
+                className={cn(
+                  // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
+                  'grid content-start gap-x-4 gap-y-1.5 pt-3 sm:grid-cols-[112px_minmax(0,1fr)]',
+                  // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator,LogicalOperator: happy-dom computes no layout; the E2E measures it
+                  row > 0 && 'grid-cols-[112px_minmax(0,1fr)]',
+                  height,
+                )}
               >
                 <Skeleton className="h-4 w-20" />
                 <Skeleton className={row === 0 ? 'h-[46px] w-full rounded-lg' : 'h-4 w-36'} />

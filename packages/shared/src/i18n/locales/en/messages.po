@@ -73,10 +73,6 @@ msgstr "Edit project settings: rate, currency, domain, and share settings."
 msgid "Хто несе витрату"
 msgstr "Who carries this expense"
 
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Новий media token для «{name}» не показано: сторінку було закрито. Створіть token ще раз"
-msgstr "The new media token for “{name}” was not shown: the page was closed. Create the token again"
-
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Він з’явиться тут, щойно його сформують"
 msgstr "It will appear here once it is drawn up"
@@ -184,7 +180,7 @@ msgstr "Select an employee"
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Невідомо, чи помилки скинуто. Перевірте стан джерела"
-msgstr "It is not known whether the failures were reset. Check the state of the source"
+msgstr "We don’t know whether the failures were reset. Check the state of the source"
 
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Доступ лише для адміністратора"
@@ -650,6 +646,10 @@ msgstr "Replace"
 msgid "рядки накладаються"
 msgstr "lines overlap"
 
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Новий media token для «{name}» не показано: сторінку було закрито. Замініть його в меню підключення"
+msgstr "The new media token for “{name}” was not shown because the page was closed. Replace it from the connection menu"
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписуючи цей документ, ви підтверджуєте згоду з його змістом. Після підпису документ не можна скасувати."
 msgstr "By signing this document you confirm agreement with its content. Once signed, the document cannot be cancelled."
@@ -697,10 +697,6 @@ msgstr "Not configured"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "{0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}"
 msgstr "{0, plural, one {# project} other {# projects}}"
-
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Signing secret оновлено"
-msgstr "Signing secret updated"
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середньомісячний дохід за весь час роботи компанії."
@@ -1178,10 +1174,6 @@ msgstr "Changing the template or the layout discards the result of this check."
 msgid "Не вдалося зберегти доступність. Спробуйте ще раз."
 msgstr "Could not save availability. Please try again."
 
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Не вдалося оновити signing secret"
-msgstr "Couldn't update the signing secret"
-
 #. placeholder {0}: counts.PUBLISHED
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Опубл. ({0})"
@@ -1275,7 +1267,7 @@ msgid "Перевірте хеш і спробуйте знову."
 msgstr "Check the hash and try again."
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Налаштувати signing secret"
+msgid "Налаштувати секрет підпису"
 msgstr "Set up signing secret"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewList.tsx
@@ -1812,10 +1804,6 @@ msgstr "The generated text did not pass the fact check — your notes are shown 
 msgid "Сума всіх виплачених зарплат співробітникам компанії за весь час."
 msgstr "Sum of all paid salaries to company employees, all time."
 
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно буде налаштувати новий signing secret."
-msgstr "This clears the recorder the connection is pinned to. You'll need to set a new signing secret before connecting a new source."
-
 #. placeholder {0}: vacancy.applicationsCount
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Відгуків: {0}"
@@ -2091,7 +2079,7 @@ msgstr "Or drag “To CRM” to the bookmarks bar:"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Налаштувати секрет"
-msgstr "Set up secret"
+msgstr "Set up signing secret"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
@@ -2500,7 +2488,7 @@ msgstr "Saving"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Секрет має починатися з whsec_ і містити 24–64 байти Base64"
-msgstr "The secret must start with whsec_ and contain 24–64 bytes of Base64"
+msgstr "The signing secret must start with whsec_ and contain 24–64 bytes of Base64"
 
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
@@ -2540,7 +2528,7 @@ msgstr "Replace receipt"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Після збереження значення секрету більше не відображається в CRM."
-msgstr "Once saved, the secret value is no longer shown in the CRM."
+msgstr "Once saved, the signing secret is no longer shown in the CRM."
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Це скине підпис і онбординг співробітника (видалить прийняття Умов використання) — дію не можна скасувати"
@@ -6444,8 +6432,9 @@ msgstr "Manager's share (%)"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Прив’язку скинуто. Налаштуйте новий секрет."
-msgstr "Binding reset. Set up a new secret."
+msgstr "Binding reset. Set up a new signing secret."
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 msgid "Створюємо"
 msgstr "Creating"
@@ -6676,7 +6665,7 @@ msgstr "Only the contract's user or an administrator can view a signed contract.
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення створено, але секрет не вдалося зберегти"
-msgstr "Connection created, but the secret couldn't be saved"
+msgstr "Connection created, but the signing secret couldn't be saved"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Не вдалося звільнити хеш"
@@ -7035,10 +7024,6 @@ msgstr "{n, plural, one {Started uploading # file} other {Started uploading # fi
 msgid "Категорія"
 msgstr "Category"
 
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Замінити signing secret"
-msgstr "Replace signing secret"
-
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Повторити спробу"
 msgstr "Retry"
@@ -7278,10 +7263,6 @@ msgstr "Add connection"
 msgid "Підписання контракту"
 msgstr "Contract signing"
 
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Створіть підключення та одразу задайте signing secret. Після збереження його не можна переглянути."
-msgstr "Create a connection and set a signing secret right away. You can't view it after saving."
-
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку."
 msgstr "Could not check whether a project decision is waiting for you. Refresh the page."
@@ -7437,7 +7418,7 @@ msgstr "Auto (100 − sharePercent)"
 
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Невідомо, чи нотатку додано. Перевірте історію подій, перш ніж надсилати ще раз"
-msgstr "It is not known whether the note was added. Check the event history before you send it again"
+msgstr "We don’t know whether the note was added. Check the event history before you send it again"
 
 #. placeholder {0}: versions.configVersion
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
@@ -7500,6 +7481,10 @@ msgstr "Fix transaction"
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "Дата реєстрації: {0}"
 msgstr "Registered: {0}"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Новий секрет підпису"
+msgstr "New signing secret"
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Не вдалося завантажити документи"
@@ -7776,6 +7761,7 @@ msgstr "Your share didn’t arrive from the server. Don’t confirm blindly — 
 msgid "Створюємо PDF…"
 msgstr "Creating the PDF…"
 
+#: apps/web/app/components/admin/DialogActions.tsx
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
@@ -7812,7 +7798,6 @@ msgstr "Creating the PDF…"
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserDialogFooter.tsx
 #: apps/web/app/lib/undo-toast.ts
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentConfirms.tsx
@@ -8662,7 +8647,7 @@ msgstr "Could not load the projects"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Невідомо, чи підключення створено. Перевірте список, перш ніж додавати ще раз"
-msgstr "It is not known whether the connection was created. Check the list before you add it again"
+msgstr "We don’t know whether the connection was created. Check the list before you add it again"
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на місяць"
@@ -9288,6 +9273,10 @@ msgstr "Ask an administrator to create a contract template for this role"
 msgid "Активний"
 msgstr "Active"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно буде налаштувати новий секрет підпису."
+msgstr "This clears the recorder the connection is pinned to. You'll need to set a new signing secret before connecting a new source."
+
 #: apps/web/app/lib/amount-text-error.ts
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
 msgstr "“{text}” can be read two ways. Write {whole}, or a number with no more than {maxDecimals} decimals."
@@ -9310,10 +9299,6 @@ msgstr "Senior’s share"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 msgid "Видалити співбесіду?"
 msgstr "Delete the interview?"
-
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Новий signing secret"
-msgstr "New signing secret"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Хеш використано"
@@ -9831,7 +9816,7 @@ msgstr "Additional information…"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення створено. Невідомо, чи збережено секрет: перевірте його у списку"
-msgstr "The connection was created. It is not known whether the secret was saved: check it in the list"
+msgstr "The connection was created. We don’t know whether the signing secret was saved: check it in the list"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Перейменувати підключення"
@@ -9924,7 +9909,7 @@ msgstr "Enter a positive number"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Секрет"
-msgstr "Secret"
+msgstr "Signing secret"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перегенерувати"
@@ -10856,6 +10841,10 @@ msgstr "Company account"
 msgid "Адреса реєстрації (ФОП)"
 msgstr "Registration address (Sole proprietor)"
 
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Невідомо, чи створено media token. Перевірте підключення у списку: якщо token уже налаштовано, замініть його"
+msgstr "We don’t know whether the media token was created. Check the connection in the list: if a token is configured, replace it"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 msgid "Не вдалося завантажити список співробітників."
 msgstr "Could not load the employee list."
@@ -11604,7 +11593,7 @@ msgstr "Fri"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/use-connection-writes.ts
 msgid "Невідомо, чи зміну збережено. Перевірте підключення у списку"
-msgstr "It is not known whether the change was saved. Check the connection in the list"
+msgstr "We don’t know whether the change was saved. Check the connection in the list"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
@@ -11873,6 +11862,10 @@ msgstr "Empty responses"
 msgid "Назва або компанія"
 msgstr "Title or company"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Замінюємо"
+msgstr ""
+
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "(використано {used})"
 msgstr "({used} used)"
@@ -11944,6 +11937,10 @@ msgstr "Your legal name is not filled in yet. Write to an admin: you can sign on
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Чек прикріплено"
 msgstr "Receipt attached"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Секрет оновлено"
+msgstr "Signing secret updated"
 
 #. placeholder {0}: applications.length
 #. placeholder {0}: counts.ALL
@@ -12440,7 +12437,7 @@ msgstr "Text received, parsing the resume"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Секрет не налаштовано"
-msgstr "Secret not set"
+msgstr "Signing secret not set"
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "У профілі не вказано"
@@ -13075,7 +13072,7 @@ msgstr "Degree / field"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Потрібен секрет"
-msgstr "Secret required"
+msgstr "Signing secret required"
 
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 msgid "Приховати"
@@ -13097,7 +13094,7 @@ msgstr "Personal details"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionCard.tsx
 msgid "Секрет налаштовано"
-msgstr "Secret set"
+msgstr "Signing secret set"
 
 #. placeholder {0}: user.displayName
 #: apps/web/app/components/layout/ImpersonationBanner.tsx
@@ -13589,7 +13586,7 @@ msgstr "Signatures"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Замінити секрет"
-msgstr "Replace secret"
+msgstr "Replace signing secret"
 
 #: apps/web/app/routes/_authenticated/admin/components/contracts/use-template-publish.ts
 msgid "Шаблон порожній, тож його не надіслано"
@@ -13770,6 +13767,10 @@ msgstr "Signing is available to the counterparty only"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Нд"
 msgstr "Sun"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Скидаємо"
+msgstr ""
 
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Неприв’язаних записів немає"
@@ -14497,6 +14498,10 @@ msgstr "· No senior assigned"
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Невідомо, чи замінено media token. Попередній міг перестати працювати: замініть його ще раз"
+msgstr "We don’t know whether the media token was replaced. The previous one may have stopped working: replace it again"
+
 #: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Усі"
@@ -15217,10 +15222,6 @@ msgstr "Open a vacancy page."
 msgid "Аватар"
 msgstr "Avatar"
 
-#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
-msgid "Signing secret"
-msgstr "Signing secret"
-
 #. placeholder {0}: event.actorName
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Нотатка: {0}"
@@ -15548,6 +15549,10 @@ msgstr "{0, plural, one {# team available.} other {# teams available.}}"
 msgid "Освіта {n}"
 msgstr "Education {n}"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Замінити секрет підпису"
+msgstr "Replace signing secret"
+
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 msgid "Останнє збереження: {savedAt}"
 msgstr "Last saved: {savedAt}"
@@ -15825,6 +15830,10 @@ msgstr "Choose a payment type"
 msgid "Підтвердити розрахунок"
 msgstr "Confirm the settlement"
 
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Не вдалося оновити секрет"
+msgstr "Couldn't update the signing secret"
+
 #: apps/web/app/components/shell/TopBar.tsx
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
@@ -15888,6 +15897,10 @@ msgstr "Add"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Створення проєкту"
 msgstr "Creating the project"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Секрет підпису"
+msgstr "Signing secret"
 
 #. placeholder {0}: u.displayName
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
@@ -16266,10 +16279,6 @@ msgstr "Project income (cash)"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
 msgstr "Client"
-
-#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
-msgid "Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз"
-msgstr "It is not known whether a new media token was created. The previous one may have stopped working: create the token again"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -17033,6 +17042,10 @@ msgstr "{name}'s balance is negative ({amount}): the manager owes the company. T
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Спершу відкрийте контракт"
 msgstr "Open the contract first"
+
+#: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
+msgid "Створіть підключення та одразу задайте секрет підпису. Після збереження його не можна переглянути."
+msgstr "Create a connection and set a signing secret right away. You can't view it after saving."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx

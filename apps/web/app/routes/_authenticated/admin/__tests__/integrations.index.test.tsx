@@ -176,7 +176,7 @@ describe('create dialog', () => {
     const user = setup()
     const dialog = await openCreate(user)
     const name = within(dialog).getByLabelText('Назва')
-    const secret = within(dialog).getByLabelText('Signing secret')
+    const secret = within(dialog).getByLabelText('Секрет підпису')
     expect(within(dialog).queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
     expectFieldError(name, null)
     expectFieldError(secret, null)
@@ -194,7 +194,7 @@ describe('create dialog', () => {
     await user.type(within(dialog).getByLabelText('Назва'), 'G')
     expect(within(dialog).queryByText(NAME_REQUIRED)).not.toBeInTheDocument()
     expect(within(dialog).getByText(SECRET_INVALID)).toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText('Signing secret'), 'w')
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), 'w')
     expect(within(dialog).queryByText(SECRET_INVALID)).not.toBeInTheDocument()
     expect(recorderApi.createConnection).not.toHaveBeenCalled()
   })
@@ -203,7 +203,7 @@ describe('create dialog', () => {
     const user = setup()
     const dialog = await openCreate(user)
     await user.click(button(dialog, 'Створити'))
-    await user.type(within(dialog).getByLabelText('Signing secret'), 'nope')
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), 'nope')
     expect(within(dialog).queryByText(SECRET_INVALID)).not.toBeInTheDocument()
 
     await user.click(button(dialog, 'Створити'))
@@ -217,14 +217,14 @@ describe('create dialog', () => {
     const user = setup()
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), '  Gamma ')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
 
     await expectBusy(button(dialog, 'Створити'))
     expect(button(dialog, 'Створити')).toHaveFocus()
-    expect(within(dialog).getByRole('status')).toHaveTextContent('Зберігаємо')
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Створюємо')
     expect(button(dialog, 'Скасувати')).toBeDisabled()
-    expect(within(dialog).getByLabelText('Signing secret')).toHaveValue('')
+    expect(within(dialog).getByLabelText('Секрет підпису')).toHaveValue('')
     await user.keyboard('{Escape}')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expectSecretNotCached()
@@ -248,13 +248,13 @@ describe('create dialog', () => {
     const user = setup()
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося створити підключення'))
     expect(within(dialog).getByLabelText('Назва')).toHaveValue('Gamma')
-    expect(within(dialog).getByLabelText('Signing secret')).toHaveValue('')
+    expect(within(dialog).getByLabelText('Секрет підпису')).toHaveValue('')
 
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await closed()
     expect(recorderApi.createConnection).toHaveBeenCalledTimes(2)
@@ -266,7 +266,7 @@ describe('create dialog', () => {
     const user = setup()
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await closed()
     expect(toast.error).toHaveBeenCalledWith('Підключення створено, але секрет не вдалося зберегти')
@@ -359,7 +359,7 @@ describe('secret dialog', () => {
     recorderApi.setConnectionSecret.mockReturnValueOnce(request.promise)
     const user = setup()
     const dialog = await openFromMenu(user, 1, 'Налаштувати секрет')
-    const secret = within(dialog).getByLabelText('Новий signing secret')
+    const secret = within(dialog).getByLabelText('Новий секрет підпису')
     expectFieldError(secret, null)
     expect(secret).toHaveAttribute('value', '')
     expect(secret).toHaveAttribute('spellcheck', 'false')
@@ -381,7 +381,7 @@ describe('secret dialog', () => {
     await closed()
     expectSecretNotCached()
     expect(recorderApi.setConnectionSecret.mock.calls).toEqual([['c-2', { secret: SECRET }]])
-    expect(toast.success).toHaveBeenCalledWith('Signing secret оновлено')
+    expect(toast.success).toHaveBeenCalledWith('Секрет оновлено')
     expectOnlyConnectionsRefreshed()
   })
 
@@ -389,12 +389,10 @@ describe('secret dialog', () => {
     recorderApi.setConnectionSecret.mockRejectedValueOnce(refused)
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
-    await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Новий секрет підпису'), SECRET)
     await user.click(button(dialog, 'Зберегти'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити signing secret'),
-    )
-    expect(within(dialog).getByLabelText('Новий signing secret')).toHaveValue('')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити секрет'))
+    expect(within(dialog).getByLabelText('Новий секрет підпису')).toHaveValue('')
     expect(button(dialog, 'Зберегти')).toBeEnabled()
     expectSecretNotCached()
   })
@@ -780,7 +778,9 @@ describe('the media token', () => {
       leave()
       await act(async () => request.resolve({ token: TOKEN }))
       expect(vi.mocked(toast.warning).mock.calls).toEqual([
-        ['Новий media token для «Alpha» не показано: сторінку було закрито. Створіть token ще раз'],
+        [
+          'Новий media token для «Alpha» не показано: сторінку було закрито. Замініть його в меню підключення',
+        ],
       ])
       expect(toast.success).not.toHaveBeenCalled()
       expectOnlyConnectionsRefreshed()
@@ -801,6 +801,31 @@ describe('the media token', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
+  it('a first one that got lost on its way: there is no old one to speak of', async () => {
+    recorderApi.issueMediaToken.mockRejectedValueOnce(noAnswer)
+    const user = setup()
+    await press(user, 'Створити media token')
+    await waitFor(() =>
+      expect(vi.mocked(toast.warning).mock.calls).toEqual([
+        [
+          'Невідомо, чи створено media token. Перевірте підключення у списку: якщо token уже налаштовано, замініть його',
+        ],
+      ]),
+    )
+  })
+
+  it('a press outside does not drop a token that is shown once', async () => {
+    recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+    const user = setup()
+    await press(user, 'Створити media token')
+    await screen.findByText(TOKEN)
+    // The library starts to listen for a press outside in the next task.
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(token()).toBeInTheDocument()
+  })
+
   it('one that got lost on its way is told: the old one may be dead already', async () => {
     query.data = [{ ...connections[0]!, mediaProvisioned: true }]
     recorderApi.issueMediaToken.mockRejectedValueOnce(noAnswer)
@@ -809,7 +834,7 @@ describe('the media token', () => {
     await user.click(button(await screen.findByRole('alertdialog'), 'Замінити token'))
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        'Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз',
+        'Невідомо, чи замінено media token. Попередній міг перестати працювати: замініть його ще раз',
       ),
     )
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -831,7 +856,7 @@ describe('a write without an answer closes its dialog and reads the list again',
       'secret',
       async (user) => {
         const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
-        await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+        await user.type(within(dialog).getByLabelText('Новий секрет підпису'), SECRET)
         await user.click(button(dialog, 'Зберегти'))
       },
       () => recorderApi.setConnectionSecret.mockRejectedValueOnce(noAnswer),
@@ -868,7 +893,7 @@ describe('a write without an answer closes its dialog and reads the list again',
   async function create(user: User) {
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
   }
 
@@ -915,19 +940,19 @@ describe('offline nothing is sent', () => {
     setOnline(false)
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(OFFLINE))
     expect(recorderApi.createConnection).not.toHaveBeenCalled()
-    expect(within(dialog).getByLabelText('Signing secret')).toHaveValue(SECRET)
+    expect(within(dialog).getByLabelText('Секрет підпису')).toHaveValue(SECRET)
     await user.click(button(dialog, 'Скасувати'))
     await closed()
 
     const secret = await openFromMenu(user, 0, 'Налаштувати секрет')
-    await user.type(within(secret).getByLabelText('Новий signing secret'), SECRET)
+    await user.type(within(secret).getByLabelText('Новий секрет підпису'), SECRET)
     await user.click(button(secret, 'Зберегти'))
     expect(recorderApi.setConnectionSecret).not.toHaveBeenCalled()
-    expect(within(secret).getByLabelText('Новий signing secret')).toHaveValue(SECRET)
+    expect(within(secret).getByLabelText('Новий секрет підпису')).toHaveValue(SECRET)
     await user.click(button(secret, 'Скасувати'))
     await closed()
 
@@ -976,7 +1001,7 @@ describe('two fast presses send one request', () => {
     recorderApi.setConnectionSecret.mockResolvedValue({})
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
-    await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Новий секрет підпису'), SECRET)
     await twice(button(dialog, 'Зберегти'))
     await closed()
     expect(recorderApi.setConnectionSecret).toHaveBeenCalledTimes(1)
@@ -988,7 +1013,7 @@ describe('two fast presses send one request', () => {
     const user = setup()
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await twice(button(dialog, 'Створити'))
     await closed()
     expect(recorderApi.createConnection).toHaveBeenCalledTimes(1)
@@ -1041,7 +1066,7 @@ describe('the signing secret goes nowhere but into its request', () => {
     const logs = spyOnConsole()
     const user = setup()
     const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
-    await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Новий секрет підпису'), SECRET)
     await user.click(button(dialog, 'Зберегти'))
     await waitFor(() =>
       expect(vi.mocked(status === 400 ? toast.error : toast.warning)).toHaveBeenCalledOnce(),
@@ -1056,7 +1081,7 @@ describe('the signing secret goes nowhere but into its request', () => {
     const user = setup()
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
-    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await closed()
     expect(vi.mocked(status === 400 ? toast.error : toast.warning)).toHaveBeenCalledOnce()
@@ -1066,10 +1091,10 @@ describe('the signing secret goes nowhere but into its request', () => {
   type Shown = { open: boolean; onClose: () => void }
   // The page gives every opening a new form; here the same one is opened again to look into it.
   it.each([
-    ['create', 'Signing secret', (shown: Shown) => <CreateDialog {...shown} />],
+    ['create', 'Секрет підпису', (shown: Shown) => <CreateDialog {...shown} />],
     [
       'secret',
-      'Новий signing secret',
+      'Новий секрет підпису',
       (shown: Shown) => <SecretDialog {...shown} connection={connections[0]!} />,
     ],
   ])('a dialog that is closed forgets it: %s', async (_name, label, draw) => {
@@ -1094,4 +1119,174 @@ describe('the signing secret goes nowhere but into its request', () => {
       expect(await screen.findByLabelText(label)).toHaveValue('')
     }
   })
+})
+
+describe('the keyboard', () => {
+  const trigger = () => screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!
+
+  /** Opens the menu of the first card and takes an action, both from the keyboard. */
+  async function take(user: User, action: string, role: 'menuitem' | 'button') {
+    act(() => trigger().focus())
+    await user.keyboard('{Enter}')
+    const item = await screen.findByRole(role, { name: action })
+    act(() => item.focus())
+    await user.keyboard('{Enter}')
+  }
+
+  const WIDTHS = [
+    [1440, 'menuitem'],
+    [375, 'button'],
+  ] as const
+  afterEach(() => installMatchMedia(1440))
+
+  describe.each(WIDTHS)('%i px', (width, role) => {
+    beforeEach(() => {
+      installMatchMedia(width)
+      query.data = [{ ...connections[0]!, mediaProvisioned: true }]
+    })
+
+    it.each(['Скинути прив’язку', 'Замінити media token'])(
+      'a question takes the focus, on the answer that changes nothing: %s',
+      async (action) => {
+        const user = setup()
+        await take(user, action, role)
+        const question = await screen.findByRole('alertdialog')
+        await waitFor(() => expect(button(question, 'Скасувати')).toHaveFocus())
+        // White on the red fill is below AA (foundation.md «Ink vs fill»).
+        for (const answer of within(question).getAllByRole('button'))
+          expect(answer).not.toHaveClass('bg-destructive')
+        await user.keyboard('{Enter}')
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+        await waitFor(() => expect(trigger()).toHaveFocus())
+        expect(recorderApi.resetConnectionPairing).not.toHaveBeenCalled()
+        expect(recorderApi.issueMediaToken).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['Перейменувати', 'Налаштувати секрет'])(
+      'a dialog gives the focus back to «…»: %s',
+      async (action) => {
+        const user = setup()
+        await take(user, action, role)
+        const dialog = await screen.findByRole('dialog', { name: /Перейменувати|секрет підпису/ })
+        await user.click(button(dialog, 'Скасувати'))
+        await closed()
+        await waitFor(() => expect(trigger()).toHaveFocus())
+      },
+    )
+  })
+
+  it('Enter in a field sends the form; a refused one moves the focus to the first wrong field', async () => {
+    recorderApi.createConnection.mockResolvedValueOnce({ id: 'c-3' })
+    const user = setup()
+    const dialog = await openCreate(user)
+    const name = within(dialog).getByLabelText('Назва')
+    const secret = within(dialog).getByLabelText('Секрет підпису')
+    await user.click(button(dialog, 'Створити'))
+    await waitFor(() => expect(name).toHaveFocus())
+    await user.type(name, 'Gamma{Enter}')
+    await waitFor(() => expect(secret).toHaveFocus())
+    expect(recorderApi.createConnection).not.toHaveBeenCalled()
+    await user.type(secret, `${SECRET}{Enter}`)
+    await closed()
+    expect(recorderApi.createConnection).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['Перейменувати', 'Назва', '{Control>}a{/Control}{Backspace}'],
+    ['Налаштувати секрет', 'Новий секрет підпису', 'x'],
+  ])('%s: a refused form moves the focus to its field', async (action, label, typed) => {
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, action)
+    const field = within(dialog).getByLabelText(label)
+    await user.clear(field)
+    await user.type(field, typed)
+    await user.click(button(dialog, 'Зберегти'))
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    await waitFor(() => expect(field).toHaveFocus())
+  })
+
+  it('after the first connection of all the focus is on the title, its button is gone', async () => {
+    query.data = []
+    recorderApi.createConnection.mockImplementationOnce(async () => {
+      query.data = connections
+      return { id: 'c-1' }
+    })
+    const user = setup()
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText('Назва'), 'Alpha')
+    await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
+    await user.click(button(dialog, 'Створити'))
+    await closed()
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: 'Інтеграції' })).toHaveFocus(),
+    )
+  })
+})
+
+describe('what a write says while it runs', () => {
+  it.each([
+    ['create', 'Створюємо', recorderApi.createConnection],
+    ['reset', 'Скидаємо', recorderApi.resetConnectionPairing],
+    ['replace', 'Замінюємо', recorderApi.issueMediaToken],
+    ['rename', 'Зберігаємо', recorderApi.updateConnection],
+  ])('%s: %s', async (what, said, write) => {
+    query.data = [{ ...connections[0]!, mediaProvisioned: true }]
+    write.mockReturnValueOnce(new Promise(() => {}))
+    const user = setup()
+    let dialog: HTMLElement
+    if (what === 'create') {
+      dialog = await openCreate(user)
+      await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
+      await user.type(within(dialog).getByLabelText('Секрет підпису'), SECRET)
+      await user.click(button(dialog, 'Створити'))
+    } else if (what === 'rename') {
+      dialog = await openFromMenu(user, 0, 'Перейменувати')
+      await user.type(within(dialog).getByLabelText('Назва'), ' 2')
+      await user.click(button(dialog, 'Зберегти'))
+    } else {
+      const reset = what === 'reset'
+      await user.click(screen.getByRole('button', { name: 'Дії з підключенням' }))
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: reset ? 'Скинути прив’язку' : 'Замінити media token',
+        }),
+      )
+      dialog = await screen.findByRole('alertdialog')
+      await user.click(button(dialog, reset ? 'Скинути прив’язку' : 'Замінити token'))
+    }
+    await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent(said))
+  })
+
+  it.each([
+    ['Вимкнути', recorderApi.updateConnection],
+    ['Створити media token', recorderApi.issueMediaToken],
+  ])('a write without a dialog shows on its own card: %s', async (action, write) => {
+    write.mockReturnValueOnce(new Promise(() => {}))
+    const user = setup()
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[1]!)
+    await user.click(await screen.findByRole('menuitem', { name: action }))
+    const [first, second] = screen.getAllByRole('button', { name: 'Дії з підключенням' })
+    await waitFor(() => expect(second).toHaveAttribute('aria-busy', 'true'))
+    expect(first).not.toHaveAttribute('aria-busy')
+  })
+})
+
+it('a password manager is asked to leave the signing secret alone', async () => {
+  const user = setup()
+  const inputs = [within(await openCreate(user)).getByLabelText('Секрет підпису')]
+  await user.keyboard('{Escape}')
+  await closed()
+  inputs.push(
+    within(await openFromMenu(user, 0, 'Налаштувати секрет')).getByLabelText(
+      'Новий секрет підпису',
+    ),
+  )
+  for (const input of inputs) {
+    expect(input).toHaveAttribute('type', 'password')
+    expect(input).toHaveAttribute('autocomplete', 'off')
+    expect(input).toHaveAttribute('data-1p-ignore')
+    expect(input).toHaveAttribute('data-lpignore', 'true')
+    expect(input).toHaveAttribute('data-bwignore')
+  }
 })
