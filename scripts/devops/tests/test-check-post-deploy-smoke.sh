@@ -241,6 +241,8 @@ PINS
 # A step-level `if:` at the step-key indentation (8 spaces, as in deploy.yml):
 # plain, quoted, spaced, or as the first key on the step's dash line.
 SMOKE_IF_RX="^      [- ] [\"']?if[\"']?[ \\t]*:"
+# No `set` command at all (allow-list: none); a trailing comment or echo holding `set ` is red too.
+SMOKE_SET_RX='\bset(?:[ \t]|$)'
 SMOKE_ARGS=(--job smoke \
     --anchor '^\s+run: python3 scripts/devops/check-post-deploy-smoke\.py\s*$' \
     --require '^    needs: \[[^]]*\bdeploy\b[^]]*\]' \
@@ -256,7 +258,7 @@ SMOKE_ARGS=(--job smoke \
     --forbid '^\s+continue-on-error:' \
     --forbid "$SMOKE_IF_RX" \
     --forbid '\|\|\s*true\b' \
-    --forbid '\bset[ \t](?:[^\n;&|]*[ \t])?\+[a-zA-Z]*[eo]' \
+    --forbid "$SMOKE_SET_RX" \
     --forbid '^\s+shell:' \
     --forbid "^\\s+(-\\s+)?[\"']?(continue-on-error|shell)[\"']?\\s*:" \
     --forbid "[{,]\\s*[\"']?(continue-on-error|shell)[\"']?\\s*:" \
@@ -330,52 +332,25 @@ assert_red "wiring: a flow-style step with shell, on its own line, is red" --con
   -- add_smoke "steps:" 0 $'      -\n        { run: "true",\n          shell: bash }'
 assert_red "wiring: a YAML complex key on the smoke step is red" --contains 'must not contain /^\s*\?(\s|$)/' \
   -- add_smoke "$SMOKE_STEP" 0 $'        ? continue-on-error\n        : true'
-assert_red "wiring: set +o errexit in the smoke step is red" --contains 'must not contain /\bset[ \t]' \
+SET_MSG="must not contain /$SMOKE_SET_RX/"
+assert_red "wiring: set +o errexit in the smoke step is red" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: set +o errexit'
-assert_red "wiring: set +xe in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +xe'
-assert_red "wiring: set +u +e in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +u +e'
-assert_red "wiring: set -o pipefail +e in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -o pipefail +e'
-assert_red "wiring: set -u +o errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -u +o errexit'
-assert_red "wiring: set +o errexit +x in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +o errexit +x'
-assert_red "wiring: set -euo pipefail +e in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -euo pipefail +e'
-assert_red "wiring: set -euo pipefail +o errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -euo pipefail +o errexit'
-assert_red "wiring: set +xo errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +xo errexit'
-assert_red "wiring: set +uo errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +uo errexit'
-assert_red "wiring: set -x +uo errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -x +uo errexit'
-assert_red "wiring: set +ox errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +ox errexit'
-assert_red "wiring: set +ou errexit in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +ou errexit'
-assert_red "wiring: set -ou nounset +e in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -ou nounset +e'
-assert_red "wiring: set -ox pipefail +e in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set -ox pipefail +e'
-assert_green "wiring: set +u in the smoke job stays green" \
-  -- add_smoke "steps:" 0 '      - run: set +u'
-assert_green "wiring: set -u in the smoke job stays green" \
-  -- add_smoke "steps:" 0 '      - run: set -u'
-assert_red "wiring: the rule is not anchored: set +e in an echo in the smoke job is red" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: echo "no set +e here"'
-assert_green "wiring: set +x in the smoke job stays green" \
-  -- add_smoke "steps:" 0 '      - run: set +x'
-assert_red "wiring: set +o nounset in the smoke job is red (the rule is coarse on purpose)" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +o nounset'
-assert_red "wiring: set +xo nounset in the smoke job is red (the rule is coarse on purpose)" --contains 'must not contain /\bset[ \t]' \
-  -- add_smoke "steps:" 0 '      - run: set +xo nounset'
-assert_green "wiring: set -o errexit in the smoke job stays green" \
+assert_red "wiring: set -u 2>&1 +e in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: set -u 2>&1 +e'
+assert_red "wiring: set -e &>/dev/null +e in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: set -e &>/dev/null +e'
+assert_red "wiring: a bare set in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: set'
+assert_red "wiring: set with a tab before +e in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 $'      - run: set\t+e'
+assert_red "wiring: set -o errexit in the smoke job is red (no set command at all)" --contains "$SET_MSG" \
   -- add_smoke "steps:" 0 '      - run: set -o errexit'
-assert_green "wiring: set -euo pipefail and set +x in the smoke job stay green" \
-  -- add_smoke "steps:" 0 $'      - run: |\n          set -euo pipefail\n          set +x'
+assert_red "wiring: set +x in the smoke job is red (no set command at all)" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: set +x'
+assert_red "wiring: the rule is not anchored: set +e in an echo in the smoke job is red" --contains "$SET_MSG" \
+  -- add_smoke "steps:" 0 '      - run: echo "no set +e here"'
+assert_green "wiring: reset, offset and set-output in the smoke job stay green" \
+  -- add_smoke "steps:" 0 '      - run: echo reset offset set-output'
 IF_MSG="must not contain /$SMOKE_IF_RX/"
 assert_red "wiring: a step-level if: on the smoke step is red" --contains "$IF_MSG" \
   -- add_smoke "$SMOKE_STEP" 0 "        if: false"
@@ -393,7 +368,7 @@ assert_red "wiring: environment: added to the smoke job is red" \
 assert_red "wiring: a write permission added to the smoke job is red" \
   --contains 'must not contain /^      (issues|packages|pull-requests|id-token): write/' \
   -- add_smoke "contents: read" 0 "      issues: write"
-assert_red "wiring: set +e added to the smoke job is red" --contains 'must not contain /\bset[ \t](?:[^\n;&|]*[ \t])?\+[a-zA-Z]*[eo]/' \
+assert_red "wiring: set +e added to the smoke job is red" --contains "$SET_MSG" \
   -- add_smoke "run: python3 scripts/devops/check-post-deploy-smoke.py" 0 \
   $'      - name: Extra\n        run: |\n          set +e\n          true'
 assert_red "wiring: exit 0 added to the smoke job is red" --contains 'must not contain /\bexit 0\b/' \
