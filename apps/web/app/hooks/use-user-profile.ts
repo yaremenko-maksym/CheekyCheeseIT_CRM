@@ -11,6 +11,7 @@ import {
   getApiErrorMessage,
   getAxiosStatus,
   hasNoAnswer,
+  OfflineError,
 } from '@/lib/axios-utils'
 import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
 import { dropWrite, putWrite } from '@/lib/user-writes'
@@ -113,7 +114,12 @@ export function useArchiveUser(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      return (await api.delete(`/users/${userId}`)).data
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
@@ -121,7 +127,8 @@ export function useArchiveUser(userId: string) {
       toast.success(t`Користувача заархівовано`)
     },
     onError: (err: unknown) => {
-      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
+      const reason = err instanceof OfflineError ? err.message : extractBackendMessage(err)
+      toast.error(reason ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
   })
 }
@@ -138,10 +145,15 @@ export function useResendPersonalEmailInvite(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: () =>
-      api
-        .post<{ ok: true; delivered: boolean }>(`/users/${userId}/personal-email/resend-invite`)
-        .then((r) => r.data),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      const res = await api.post<{ ok: true; delivered: boolean }>(
+        `/users/${userId}/personal-email/resend-invite`,
+      )
+      return res.data
+    },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       // COPY-M-1 (copy-review PR #623 round 4): the API now reports whether
@@ -173,12 +185,16 @@ export function useChangePersonalEmail(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: (personalEmail: string | null) =>
-      api
-        .patch<{ ok: true; delivered: boolean | null }>(`/users/${userId}/personal-email`, {
-          personalEmail,
-        })
-        .then((r) => r.data),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async (personalEmail: string | null) => {
+      assertOnline()
+      const res = await api.patch<{ ok: true; delivered: boolean | null }>(
+        `/users/${userId}/personal-email`,
+        { personalEmail },
+      )
+      return res.data
+    },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       if (data.delivered === null) {

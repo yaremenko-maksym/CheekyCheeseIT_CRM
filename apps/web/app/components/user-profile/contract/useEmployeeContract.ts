@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { EmployeeContractDto, EmployeeContractStatus, RevertContractBody } from '@crm/shared'
 import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { assertOnline, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
 
@@ -119,7 +119,10 @@ export function useSaveContractBody(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (bodyMarkdown: string) => {
+      assertOnline()
       const res = await api.patch<unknown>(`/users/${userId}/contract`, { bodyMarkdown })
       return employeeContractSchema.parse(res.data)
     },
@@ -139,7 +142,10 @@ export function useMarkContractReady(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async () => {
+      assertOnline()
       const res = await api.post<unknown>(`/users/${userId}/contract/ready`)
       return employeeContractSchema.parse(res.data)
     },
@@ -159,9 +165,12 @@ export function useRevertContract(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     // `expectedStatus` = the status the page shows (the one the dialog's warning was chosen from);
     // the API refuses with 409 when the contract moved meanwhile (e.g. got signed).
     mutationFn: async (expectedStatus: RevertContractBody['expectedStatus']) => {
+      assertOnline()
       const body: RevertContractBody = { expectedStatus }
       const res = await api.post<unknown>(`/users/${userId}/contract/revert`, body)
       return employeeContractSchema.parse(res.data)
@@ -184,7 +193,10 @@ export function useResetContractToTemplate(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async () => {
+      assertOnline()
       const res = await api.post<unknown>(`/users/${userId}/contract/reset`)
       return employeeContractSchema.parse(res.data)
     },
@@ -253,7 +265,10 @@ export function useSaveContractCustomValues(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (customValues: Record<string, string>) => {
+      assertOnline()
       const res = await api.patch<unknown>(`/users/${userId}/contract/custom-values`, {
         customValues,
       })

@@ -5,11 +5,30 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SeniorAvailabilitySection } from '@/components/senior-availability/SeniorAvailabilitySection'
 import { useUpdateNotificationPreference } from '@/hooks/use-notification-preferences'
-import { useApproveSeniorShareChange, useRejectSeniorShareChange } from '@/hooks/use-user-profile'
+import {
+  useApproveSeniorShareChange,
+  useArchiveUser,
+  useChangePersonalEmail,
+  useRejectSeniorShareChange,
+  useResendPersonalEmailInvite,
+} from '@/hooks/use-user-profile'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { AdminNoteDialog } from '../admin-actions/AdminNoteDialog'
+import {
+  useMarkContractReady,
+  useResetContractToTemplate,
+  useRevertContract,
+  useSaveContractBody,
+  useSaveContractCustomValues,
+} from '../contract/useEmployeeContract'
 
-const http = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn(), put: vi.fn() }))
+const http = vi.hoisted(() => ({
+  get: vi.fn(),
+  patch: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  delete: vi.fn(),
+}))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/context/auth', () => ({
@@ -34,6 +53,32 @@ const Switch = () => {
     <button onClick={() => mutate({ type: 'TRANSACTION_ADDED', emailEnabled: false })}>send</button>
   )
 }
+/** A button that sends what the hook gives it. */
+const send = (useSend: () => () => void) => {
+  const Send = () => <button onClick={useSend()}>send</button>
+  return <Send />
+}
+const contractWrites = [
+  ['the text of a contract', () => useSaveContractBody('u1').mutate.bind(null, 'Текст')],
+  ['a contract that is ready', () => useMarkContractReady('u1').mutate.bind(null, undefined)],
+  ['a contract back to a draft', () => useRevertContract('u1').mutate.bind(null, 'SIGNED')],
+  [
+    'a contract from the template',
+    () => useResetContractToTemplate('u1').mutate.bind(null, undefined),
+  ],
+  [
+    'the values of a contract',
+    () => useSaveContractCustomValues('u1').mutate.bind(null, { a: 'b' }),
+  ],
+] as const
+const personWrites = [
+  ['the archive of a profile', () => useArchiveUser('u1').mutate.bind(null, undefined)],
+  [
+    'an invitation sent again',
+    () => useResendPersonalEmailInvite('u1').mutate.bind(null, undefined),
+  ],
+  ['a personal email', () => useChangePersonalEmail('u1').mutate.bind(null, null)],
+] as const
 
 let client: QueryClient
 const show = (ui: React.ReactElement) =>
@@ -52,13 +97,24 @@ const reconnect = () =>
     await client.resumePausedMutations()
   })
 const nothingSent = () => {
-  for (const write of [http.patch, http.post, http.put]) expect(write).not.toHaveBeenCalled()
+  for (const write of [http.patch, http.post, http.put, http.delete])
+    expect(write).not.toHaveBeenCalled()
+}
+/** Pressed offline, then back online: @returns the text of the one refusal. */
+async function refusalOf(ui: React.ReactElement) {
+  show(ui)
+  offline()
+  fireEvent.click(screen.getByText('send'))
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+  await reconnect()
+  nothingSent()
+  return vi.mocked(toast.error).mock.lastCall?.[0]
 }
 
 beforeEach(async () => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   http.get.mockReset().mockResolvedValue({ data: null })
-  for (const write of [http.patch, http.post, http.put]) {
+  for (const write of [http.patch, http.post, http.put, http.delete]) {
     write.mockReset().mockResolvedValue({ data: {} })
   }
   vi.mocked(toast.error).mockReset()
@@ -85,14 +141,12 @@ it.each([
   ['a rejection of a share', <Reject key="r" />, REFUSAL],
   ['a notification switch', <Switch key="s" />, `Не вдалося зберегти налаштування. ${REFUSAL}`],
 ])('%s', async (_, ui, message) => {
-  show(ui)
-  offline()
-  fireEvent.click(screen.getByText('send'))
-  await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(message))
-  await reconnect()
-  nothingSent()
+  expect(await refusalOf(ui)).toBe(message)
 })
 
+it.each([...contractWrites, ...personWrites])('%s', async (_, useSend) => {
+  expect(await refusalOf(send(useSend))).toBe(REFUSAL)
+})
 it('the availability of a senior', async () => {
   show(<SeniorAvailabilitySection userId="u1" canEdit />)
   fireEvent.click(await screen.findByTestId('senior-availability-status-busy'))
