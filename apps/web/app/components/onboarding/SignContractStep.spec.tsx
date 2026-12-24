@@ -78,7 +78,7 @@ describe('what is shown', () => {
     const { container } = open()
     await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
     expect(byId('confirm-checkbox-label')).toHaveTextContent(
-      /^I have read and accept the terms of my contract$/,
+      /^I have read the terms of my personal contract and confirm them$/,
     )
     expect(byId('confirm-checkbox-label').textContent).not.toMatch(/[а-яіїєґ]/i)
     expect(container.textContent).not.toMatch(FORBIDDEN)
@@ -189,6 +189,18 @@ describe('what holds the signature back', () => {
     expectRefused('sign-contract-document')
   })
 
+  it('an old request that fails after the new one has arrived changes nothing', async () => {
+    const old = later<string>()
+    server.pdf = () => old.promise
+    const { show } = open()
+    server.pdf = () => 'hash-2'
+    await show(person({ legalFullName: 'Іванов Іван' }))
+    await waitFor(() => expect(byId('open-contract-button')).not.toHaveAttribute('aria-busy'))
+    await act(async () => old.reject(NO_ANSWER))
+    expect(screen.queryByTestId('pdf-error')).not.toBeInTheDocument()
+    expect(byId('open-contract-button')).toHaveTextContent('Попередній перегляд')
+  })
+
   it('a contract taken back to draft: the account and the status are read again', async () => {
     server.pdf = () => Promise.reject(refusal(409, 'CONTRACT_NOT_READY'))
     const { client } = open()
@@ -203,7 +215,7 @@ describe('what holds the signature back', () => {
     click('confirm-checkbox')
     expectRefused('sign-contract-no-name')
     expect(byId('legal-name-missing-alert')).toHaveTextContent(
-      'Юридичне ПІБ ще не заповнено. Напишіть адміністратору, і підписання відкриється одразу після цього.',
+      'Юридичне ПІБ ще не заповнено. Напишіть адміністратору: підписати контракт можна буде, коли його заповнять.',
     )
     expect(byId('signature-block')).toHaveTextContent('ПідписантІван Іванов')
   })

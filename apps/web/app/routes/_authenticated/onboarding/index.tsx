@@ -12,7 +12,7 @@ import { ContractWaitScreen } from '@/components/onboarding/ContractWaitScreen'
 import { OnboardingFrame, type OnboardingStep } from '@/components/onboarding/OnboardingFrame'
 import { SignContractStep } from '@/components/onboarding/SignContractStep'
 import { RetryButton, Step, StepNotice } from '@/components/onboarding/step-parts'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { useRoutePending } from '@/hooks/use-route-pending'
 
 // Search params schema — ?step=contract|tos
@@ -46,7 +46,8 @@ function Wizard({ user }: { user: SessionUser }) {
   })
   const status = query.data
   // `isLoading` is false for a read parked offline: that is a failure too, not endless loading.
-  const { pending, showSkeleton } = useRoutePending(query.isLoading)
+  // The first load only: another try keeps the failure, with its button, on the screen.
+  const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
 
   // The status alone decides, so no other step shows first, not even for a frame. The onboarding
   // layout (`route.tsx` here) leaves for the dashboard once nothing is required.
@@ -70,10 +71,10 @@ function Wizard({ user }: { user: SessionUser }) {
               title={<Trans>Не вдалося перевірити, що лишилося зробити</Trans>}
               text={<Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>}
             >
-              <RetryButton onClick={() => void query.refetch()} />
+              <RetryButton busy={query.isFetching} onClick={() => void query.refetch()} />
             </StepNotice>
           ) : showSkeleton ? (
-            <Skeleton data-testid="onboarding-loading" className="h-40 rounded-xl" />
+            <LoadingSkeleton data-testid="onboarding-loading" className="h-40 rounded-xl" />
           ) : (
             <div className="min-h-40" aria-busy="true" />
           )}

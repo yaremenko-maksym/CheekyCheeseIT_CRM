@@ -533,7 +533,7 @@ describe('publishing', () => {
       publishButton().click()
     })
     await waitFor(() => expect(server.posts).toHaveLength(1))
-    expect(publishButton()).toBeDisabled()
+    expect(publishButton()).toHaveAttribute('aria-disabled', 'true')
     expect(publishButton()).toHaveAttribute('aria-busy', 'true')
     expect(publishButton()).toHaveTextContent('Опублікувати')
     expect(screen.getByTestId('cancel-button')).toBeDisabled()
@@ -834,9 +834,12 @@ describe('a publish without an answer', () => {
     )
     fireEvent.click(check)
     await waitFor(() => expect(check).toHaveAttribute('aria-busy', 'true'))
-    expect(check).toBeDisabled()
+    expect(check).toHaveAttribute('aria-disabled', 'true')
+    act(() => check.focus())
     await act(async () => finish())
-    expect(await screen.findByTestId('confirm-publish-button')).toBeEnabled()
+    expect(await screen.findByTestId('confirm-publish-button')).not.toHaveAttribute('aria-disabled')
+    // One button for both, so the focus is still on it.
+    expect(screen.getByTestId('confirm-publish-button')).toHaveFocus()
   })
 
   it.each([
@@ -1129,7 +1132,13 @@ describe('on the phone', () => {
     fireEvent.change(name, { target: { value: 'Офіс' } })
 
     fireEvent.click(send)
-    await screen.findByRole('alertdialog')
+    const question = await screen.findByRole('alertdialog')
+    expect(question).toHaveTextContent('Уже підготовлені контракти не зміняться.')
+    expect(
+      within(question)
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent),
+    ).toEqual(['Опублікувати', 'Показати зміни', 'Скасувати'])
     fireEvent.click(button('Показати зміни'))
     expect(screen.getByTestId('publish-variable-changes')).toHaveTextContent(
       /^{{office}}ОфісОфіс: Центр$/,

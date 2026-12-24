@@ -1548,6 +1548,7 @@ msgstr "The previous share applies until the new one is confirmed"
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 #: apps/web/app/lib/axios-utils.ts
+#: apps/web/app/routes/_authenticated/admin/components/publish/PreviewDialog.tsx
 msgid "Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз"
 msgstr "Too many requests in a row. Wait a bit and try again"
 
@@ -1760,10 +1761,6 @@ msgstr "Dashboard"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Місяць {0}"
 msgstr "Month {0}"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Юридичне ПІБ ще не заповнено. Напишіть адміністратору, і підписання відкриється одразу після цього."
-msgstr "The legal name is not filled in yet. Write to an admin, and signing opens right after that."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Дроп:"
@@ -2403,6 +2400,10 @@ msgstr "E.g.: deleted by mistake"
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Статус контракту:"
 msgstr "Contract status:"
+
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Прочитайте умови, перш ніж приймати їх."
+msgstr "Read the terms before you accept them."
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Валовий дохід"
@@ -5548,10 +5549,6 @@ msgstr "Edit team"
 msgid "Прочитати все"
 msgstr "Mark all read"
 
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
-msgid "Прочитайте умови до кінця, щоб продовжити."
-msgstr "Read the terms to the end to continue."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
 msgstr "Income from your own project"
@@ -7473,6 +7470,10 @@ msgstr "Regenerate the CV and letter?"
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "{variant, select, proposedFrom {Зараз {cur}% → запропоновано {pct}%} proposedNew {Запропоновано {pct}%} proposingFrom {Зараз {cur}% → пропонують {pct}%} proposingNew {Пропонують {pct}%} other {{pct}%}}"
 msgstr "{variant, select, proposedFrom {Now {cur}% → proposed {pct}%} proposedNew {Proposed {pct}%} proposingFrom {Now {cur}% → they propose {pct}%} proposingNew {They propose {pct}%} other {{pct}%}}"
+
+#: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
+msgid "Один активний шаблон на роль. Нову версію отримають контракти, створені після публікації. Уже підготовлені контракти зберігають свій текст."
+msgstr "One active template per role. Contracts created after publishing use the new version. Contracts already prepared keep their text."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 msgid "Виправити транзакцію"
@@ -11026,6 +11027,10 @@ msgstr "Link URL"
 msgid "Чт"
 msgstr "Thu"
 
+#: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
+msgid "Текст змінено"
+msgstr "The text has changed"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть цільову посаду"
 msgstr "Enter the target role"
@@ -11541,7 +11546,7 @@ msgstr "Manual"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ім’я, email і реквізити в контракті задає адміністратор. Якщо щось не так, напишіть йому."
-msgstr "An admin sets the name, email and details in the contract. If something is wrong, write to them."
+msgstr "An admin sets the name, email and payout details in the contract. If something is wrong, write to them."
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду заархівовано"
@@ -11893,6 +11898,10 @@ msgstr "No vacancy found in this text. Fill in the fields by hand."
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Мова, рядок {position}"
 msgstr "Language, row {position}"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Юридичне ПІБ ще не заповнено. Напишіть адміністратору: підписати контракт можна буде, коли його заповнять."
+msgstr "Your legal name is not filled in yet. Write to an admin: you can sign once it is filled in."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -13038,6 +13047,10 @@ msgstr "Hide"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнено"
 msgstr "Disabled"
+
+#: apps/web/app/routes/_authenticated/admin/components/contracts/TemplateConfirm.tsx
+msgid "Уже підготовлені контракти не зміняться."
+msgstr "Contracts already prepared will not change."
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Особисті дані"
@@ -14734,10 +14747,6 @@ msgstr "Log in"
 msgid "Ця електронна адреса не має доступу. Зверніться до адміністратора."
 msgstr "This email doesn't have access. Contact an admin."
 
-#: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
-msgid "Один активний шаблон на роль. Нова версія діє для нових підписань."
-msgstr "One active template per role. A new version applies to new signings."
-
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Немає проєктів на підтвердженні"
 msgstr "No projects awaiting confirmation"
@@ -15166,6 +15175,11 @@ msgstr "the source prohibits automated collection"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Зберегти нотатку"
 msgstr "Save note"
+
+#: apps/web/app/components/ui/loading-skeleton.tsx
+msgctxt "a page on its way"
+msgid "Завантаження"
+msgstr "Loading"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>B2B</0>"
@@ -15612,7 +15626,7 @@ msgstr "To CRM"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Умови персонального контракту прочитано, підтверджую"
-msgstr "I have read and accept the terms of my contract"
+msgstr "I have read the terms of my personal contract and confirm them"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попереднє оформлення."

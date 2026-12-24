@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, FileText } from 'lucide-react'
 import { toast } from 'sonner'
@@ -58,7 +58,6 @@ export function SignContractStep({ user }: { user: SessionUser }) {
         setPdfLoading(false)
       })
       .catch(() => {
-        // Stryker disable next-line ConditionalExpression: state of a page that is gone or loads again
         if (cancelled) return
         setPdfFailed(true)
         setPdfLoading(false)
@@ -87,7 +86,8 @@ export function SignContractStep({ user }: { user: SessionUser }) {
 
   const textChanged = write.code === 'CONTRACT_TEXT_CHANGED'
   const notice = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  // With the notice itself, not after it: a reader must not hear the title in between.
+  useLayoutEffect(() => {
     if (textChanged) notice.current!.focus()
   }, [textChanged])
   const sign = async () => {
@@ -242,8 +242,8 @@ export function SignContractStep({ user }: { user: SessionUser }) {
       {name === '' ? (
         <StepAlert tone="error" id="sign-contract-no-name" testId="legal-name-missing-alert">
           <Trans>
-            Юридичне ПІБ ще не заповнено. Напишіть адміністратору, і підписання відкриється одразу
-            після цього.
+            Юридичне ПІБ ще не заповнено. Напишіть адміністратору: підписати контракт можна буде,
+            коли його заповнять.
           </Trans>
         </StepAlert>
       ) : null}

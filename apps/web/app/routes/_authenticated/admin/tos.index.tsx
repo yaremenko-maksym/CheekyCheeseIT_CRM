@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, type TosVersionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { api } from '@/lib/axios'
@@ -41,23 +41,23 @@ function TosPage() {
     networkMode: 'always',
     refetchOnReconnect: true,
   })
-  const { pending, showSkeleton } = useRoutePending(query.isLoading)
+  const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
   const versions = [...(query.data ?? [])].sort((a, b) => b.version - a.version)
   const archived = versions.find((row) => row.version === v && !row.isActive)
   const shown = archived ?? versions.find((row) => row.isActive)
-  const failed = query.isError && !query.data
 
   let body: ReactNode
   if (pending) {
     body = showSkeleton ? (
-      <Skeleton data-testid="tos-loading" className="h-80 rounded-xl" />
+      <LoadingSkeleton data-testid="tos-loading" className="h-80 rounded-xl" />
     ) : (
       <div className="min-h-40" aria-busy="true" />
     )
-  } else if (failed) {
+  } else if (!query.data) {
     body = (
       <LoadFailed
         title={<Trans>Не вдалося завантажити умови</Trans>}
+        busy={query.isFetching}
         onRetry={() => void query.refetch()}
       />
     )

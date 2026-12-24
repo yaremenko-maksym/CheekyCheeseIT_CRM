@@ -12,6 +12,7 @@ import { VariablesPanel } from '@/components/contracts/VariablesPanel'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useDeviceClass } from '@/hooks/use-device-class'
@@ -43,12 +44,14 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
   const [open, setOpen] = useState<'preview' | 'publish' | 'variables' | null>(null)
   const leaving = useLeaveGuard(dirty || pending || unknown)
   const close = () => setOpen(null)
-  const { pending: loading, showSkeleton } = useRoutePending(query.isLoading)
+  const { pending: loading, showSkeleton } = useRoutePending(
+    query.isLoading && query.errorUpdateCount === 0,
+  )
   const blank = isBlank(content)
   // One rule for every button that opens the question; in doubt it opens for the check.
   const canPublish = unknown || !(blank || conflict)
   // An empty editor would offer to publish over a template that only failed to load.
-  const failed = query.isError && query.data === undefined
+  const failed = !loading && query.data === undefined
 
   return (
     <div className="flex min-h-full flex-col gap-3 sm:h-full sm:min-h-[560px]">
@@ -129,7 +132,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
 
       {loading ? (
         showSkeleton ? (
-          <Skeleton
+          <LoadingSkeleton
             data-testid="contract-editor-loading"
             className="min-h-[320px] flex-1 rounded-xl"
           />
@@ -139,6 +142,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
       ) : failed ? (
         <LoadFailed
           title={<Trans>Не вдалося завантажити шаблони</Trans>}
+          busy={query.isFetching}
           onRetry={() => void query.refetch()}
         />
       ) : phone ? (

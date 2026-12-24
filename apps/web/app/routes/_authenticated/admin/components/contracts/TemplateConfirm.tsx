@@ -30,13 +30,17 @@ export function TemplateConfirm({
       open={open}
       onClose={onClose}
       page={page}
+      changesFirst
       title={<Trans>Опублікувати нову версію?</Trans>}
       text={
-        <Trans>
-          Поточна версія шаблону для ролі <strong>{roleLabel}</strong> буде деактивована
-          (збережеться в історії). Нові співробітники побачать оновлений текст під час наступного
-          онбордингу.
-        </Trans>
+        <>
+          <Trans>
+            Поточна версія шаблону для ролі <strong>{roleLabel}</strong> буде деактивована
+            (збережеться в історії). Нові співробітники побачать оновлений текст під час наступного
+            онбордингу.
+          </Trans>{' '}
+          <Trans>Уже підготовлені контракти не зміняться.</Trans>
+        </>
       }
       lead={<Fact label={t`Роль`}>{roleLabel}</Fact>}
       none={t`Не налаштовано`}

@@ -10,7 +10,7 @@ describe('diffText', () => {
       diffText('a\r\nb\r\n', 'a\nc')!.map(({ added, removed, value }) => [added, removed, value]),
     ).toEqual([
       [false, false, 'a\n'],
-      [false, true, 'b\r\n'],
+      [false, true, 'b\n'],
       [true, false, 'c'],
     ])
   })

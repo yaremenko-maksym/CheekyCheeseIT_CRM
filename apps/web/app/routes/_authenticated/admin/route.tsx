@@ -68,6 +68,8 @@ function AdminSections() {
     const from = focusedFor.current
     focusedFor.current = shownPath
     if (from === shownPath || !from?.startsWith('/admin')) return
+    // One scroll box holds every section: the next one starts at its top.
+    content.current!.scrollTop = 0
     const heading = (content.current!.querySelector('h1, h2') ??
       root.current!.querySelector('h1')) as HTMLElement
     heading.tabIndex = -1

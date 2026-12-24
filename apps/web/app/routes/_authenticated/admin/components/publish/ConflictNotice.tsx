@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 import { Question } from './Question'
+import { useFocusTitle } from './use-focus-title'
 
 // Stryker disable next-line StringLiteral: a size, which only a browser can measure
 const ACTION = 'h-11 lg:pointer-fine:h-9'
@@ -20,8 +21,10 @@ export function ConflictNotice({
   onMine: () => void
 }) {
   const [asked, setAsked] = useState(false)
+  const box = useFocusTitle()
   return (
     <div
+      ref={box}
       role="alert"
       data-testid="version-conflict"
       className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center"

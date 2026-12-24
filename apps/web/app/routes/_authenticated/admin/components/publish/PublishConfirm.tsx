@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { MarkdownDiff } from '@/components/admin/MarkdownDiff'
@@ -11,23 +11,38 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { diffText } from '@/lib/text-diff'
+import { cn } from '@/lib/utils'
 import { Fact, Facts } from '../../../documents/components/Facts'
+import { BusyButton } from '@/components/ui/busy-button'
 import type { useVersionedPublish } from './use-versioned-publish'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const ADDED = msg`{n, plural, one {+# рядок} few {+# рядки} many {+# рядків} other {+# рядка}}`
 const REMOVED = msg`{n, plural, one {−# рядок} few {−# рядки} many {−# рядків} other {−# рядка}}`
 
-/** Lines added and removed, as the diff in the confirm draws them. */
-function countLines(was: string, now: string): { added: number; removed: number } {
+/**
+ * How many lines the diff in the confirm draws as added and removed. A part of its own because
+ * comparing is slow: it is drawn only while the question is open.
+ */
+function ChangesFact({ was, now, more }: { was: string; now: string; more: string | undefined }) {
+  const { t, i18n } = useLingui()
+  const parts = useMemo(() => diffText(was, now), [was, now])
   let added = 0
   let removed = 0
-  for (const part of diffText(was, now)) {
+  for (const part of parts ?? []) {
     if (part.added) added += part.count
     if (part.removed) removed += part.count
   }
-  return { added, removed }
+  const changes = [
+    !parts && t`Текст змінено`,
+    added > 0 && i18n._(ADDED.id, { n: added }),
+    removed > 0 && i18n._(REMOVED.id, { n: removed }),
+    parts && was !== now && !added && !removed && t`Кінці рядків`,
+    more,
+  ].filter(Boolean)
+  return <Fact label={t`Зміни`}>{changes.length > 0 ? changes.join(', ') : t`Без змін`}</Fact>
 }
 
 type Page = Pick<
@@ -47,6 +62,7 @@ export function PublishConfirm({
   none,
   doubt,
   more,
+  changesFirst = false,
 }: {
   open: boolean
   onClose: () => void
@@ -61,17 +77,14 @@ export function PublishConfirm({
   doubt: ReactNode
   /** Changes outside the text. */
   more?: { count: string; list: ReactNode } | undefined
+  /** On a phone «Показати зміни» stands above «Скасувати», not under it. */
+  changesFirst?: boolean
 }) {
-  const { t, i18n } = useLingui()
+  const { t } = useLingui()
+  const phone = useDeviceClass() === 'mobile'
+  const heading = useRef<HTMLHeadingElement>(null)
   const [showChanges, setShowChanges] = useState(false)
   const { current, published: was, content, pending, unknown, checking, failure } = page
-  const lines = countLines(was.body, content.body)
-  const changes = [
-    lines.added > 0 && i18n._(ADDED.id, { n: lines.added }),
-    lines.removed > 0 && i18n._(REMOVED.id, { n: lines.removed }),
-    was.body !== content.body && !lines.added && !lines.removed && t`Кінці рядків`,
-    more?.count,
-  ].filter(Boolean)
 
   const close = () => {
     // The answer decides what the page shows next, so it is waited for here.
@@ -86,14 +99,57 @@ export function PublishConfirm({
     onClose()
   }
 
+  const toggle = (
+    <Button
+      key="changes"
+      type="button"
+      variant={phone && changesFirst ? 'secondary' : 'ghost'}
+      className={cn('h-11 lg:pointer-fine:h-9', !(phone && changesFirst) && 'text-primary')}
+      aria-expanded={showChanges}
+      aria-controls={showChanges ? 'publish-changes' : undefined}
+      onClick={() => setShowChanges(!showChanges)}
+    >
+      {showChanges ? <Trans>Сховати зміни</Trans> : <Trans>Показати зміни</Trans>}
+    </Button>
+  )
+  const cancel = (
+    <AlertDialogCancel
+      key="cancel"
+      className="mt-0 h-11 sm:ml-auto lg:pointer-fine:h-9"
+      disabled={pending}
+      data-testid="cancel-button"
+    >
+      <Trans>Скасувати</Trans>
+    </AlertDialogCancel>
+  )
+  // One button in the page for both: the focus stays on it when the doubt begins.
+  const act = (
+    <BusyButton
+      key="act"
+      busy={unknown ? checking : pending}
+      onClick={() => void run(unknown ? page.check : page.publish)}
+      data-testid={unknown ? 'check-publish-button' : 'confirm-publish-button'}
+    >
+      {unknown ? <Trans>Перевірити</Trans> : <Trans>Опублікувати</Trans>}
+    </BusyButton>
+  )
+
   return (
     <AlertDialog open={open} onOpenChange={close}>
       <AlertDialogContent
         data-testid="publish-confirm-dialog"
+        onOpenAutoFocus={(event) => {
+          // Else it starts on «Скасувати», which on a phone may be under the end of the sheet.
+          if (!phone) return
+          event.preventDefault()
+          heading.current!.focus()
+        }}
         className="flex max-h-[var(--modal-height)] flex-col rounded-xl bg-card max-sm:bottom-[var(--modal-bottom)] max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[480px]"
       >
         <AlertDialogHeader className="text-left">
-          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogTitle ref={heading} tabIndex={-1} className="outline-none">
+            {title}
+          </AlertDialogTitle>
           <AlertDialogDescription>{text}</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="min-h-0 overflow-y-auto">
@@ -101,7 +157,7 @@ export function PublishConfirm({
             {lead}
             <Fact label={t`Було`}>{current ? t`Версія ${current.version}` : none}</Fact>
             <Fact label={t`Стане`}>{t`Версія ${(current?.version ?? 0) + 1}`}</Fact>
-            <Fact label={t`Зміни`}>{changes.length > 0 ? changes.join(', ') : t`Без змін`}</Fact>
+            <ChangesFact was={was.body} now={content.body} more={more?.count} />
           </Facts>
           {showChanges ? (
             <div id="publish-changes" className="flex flex-col gap-3 pt-2">
@@ -120,46 +176,11 @@ export function PublishConfirm({
           </p>
         ) : null}
         <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-11 text-primary max-sm:order-2 sm:mr-auto lg:pointer-fine:h-9"
-            aria-expanded={showChanges}
-            aria-controls={showChanges ? 'publish-changes' : undefined}
-            onClick={() => setShowChanges(!showChanges)}
-          >
-            {showChanges ? <Trans>Сховати зміни</Trans> : <Trans>Показати зміни</Trans>}
-          </Button>
-          <AlertDialogCancel
-            className="mt-0 h-11 max-sm:order-3 lg:pointer-fine:h-9"
-            disabled={pending}
-            data-testid="cancel-button"
-          >
-            <Trans>Скасувати</Trans>
-          </AlertDialogCancel>
-          {unknown ? (
-            <Button
-              type="button"
-              className="h-11 max-sm:order-1 lg:pointer-fine:h-9"
-              aria-busy={checking || undefined}
-              disabled={checking}
-              onClick={() => void run(page.check)}
-              data-testid="check-publish-button"
-            >
-              <Trans>Перевірити</Trans>
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              className="h-11 max-sm:order-1 lg:pointer-fine:h-9"
-              aria-busy={pending || undefined}
-              disabled={pending}
-              onClick={() => void run(page.publish)}
-              data-testid="confirm-publish-button"
-            >
-              <Trans>Опублікувати</Trans>
-            </Button>
-          )}
+          {!phone
+            ? [toggle, cancel, act]
+            : changesFirst
+              ? [act, toggle, cancel]
+              : [act, cancel, toggle]}
         </div>
       </AlertDialogContent>
     </AlertDialog>

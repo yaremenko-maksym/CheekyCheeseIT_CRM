@@ -3,7 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { ApiErrorCode, OnboardingStatusDto, SessionUser } from '@crm/shared'
-import { confirmOnboardingStep, fetchOnboardingStatus } from '@/context/onboarding'
+import {
+  confirmOnboardingStep,
+  fetchOnboardingStatus,
+  ONBOARDING_STATUS_TIMEOUT_MS,
+} from '@/context/onboarding'
 import { getApiErrorCode, getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 
 /** Nothing has been sent; the message says why, an empty one leaves the word to the page. */
@@ -17,6 +21,13 @@ const ACCOUNT_CHANGED: ApiErrorCode[] = [
 
 export const ONBOARDING_STATUS = ['onboarding-status']
 export const AUTH_ME = ['auth', 'me']
+
+/** The read of the account has no limit of its own, and a check that hangs could not be repeated. */
+const inTime = <T>(work: Promise<T>) =>
+  Promise.race([
+    work,
+    new Promise<never>((_, reject) => setTimeout(reject, ONBOARDING_STATUS_TIMEOUT_MS)),
+  ])
 
 /**
  * Signing the contract, or accepting the terms: a legal act that cannot be taken back.
@@ -84,7 +95,9 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
     setChecking(true)
     try {
       // Whose status it is comes first: that of another account says nothing about this step.
-      await client.refetchQueries({ queryKey: AUTH_ME, exact: true }, { throwOnError: true })
+      await inTime(
+        client.refetchQueries({ queryKey: AUTH_ME, exact: true }, { throwOnError: true }),
+      )
       if (client.getQueryData<SessionUser | null>(AUTH_ME)?.id !== userId) return
       await client.cancelQueries({ queryKey: ONBOARDING_STATUS })
       const status = await client.fetchQuery<OnboardingStatusDto>({

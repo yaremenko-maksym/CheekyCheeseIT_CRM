@@ -54,8 +54,8 @@ export default function CodeEditor({
         searchKeymap: false,
       }}
       height="100%"
-      className="h-full"
-      style={{ fontSize: '13px' }}
+      // iOS zooms the page into a field with smaller text.
+      className="h-full text-base sm:text-[13px]"
       data-testid="markdown-editor"
     />
   )
