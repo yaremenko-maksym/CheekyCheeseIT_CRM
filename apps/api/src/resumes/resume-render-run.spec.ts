@@ -1,16 +1,13 @@
 /**
- * The statements of `ResumeRenderRuns`: which rows each write of a render may touch. A real drizzle
- * builds them, and `statements` holds each one with its parameters put in.
+ * The statements of `ResumeRenderRuns`: which rows each write of a render may touch.
  */
 import type { Logger } from '@nestjs/common'
-import { getTableColumns } from 'drizzle-orm'
-import type { PgTable } from 'drizzle-orm/pg-core'
-import { drizzle } from 'drizzle-orm/pg-proxy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RESUME_LAYOUT, EMPTY_RESUME_CONTENT, type SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import type { S3Service } from '../documents/s3.service'
+import { recordingDb, rowOf } from '../test/__test-helpers__/recording-db'
 import { ResumeRenderRuns } from './resume-render-run'
 import { ResumeRenderError, type ResumeTypstService } from './resume-typst.service'
 import { SeniorResumesService } from './resumes.service'
@@ -28,25 +25,10 @@ const ROW: Record<string, unknown> = {
   createdAt: NOW.toISOString(),
   updatedAt: NOW.toISOString(),
 }
-/** A row with all columns, as the driver gives it: the values in the order of the table. */
-const rowOf = (table: PgTable, values: Record<string, unknown>) =>
-  Object.keys(getTableColumns(table)).map((name) => values[name] ?? null)
 const claimed = rowOf(schema.seniorResumes, ROW)
 
-const literal = (param: unknown) =>
-  param === null ? 'null' : `'${param instanceof Date ? param.toISOString() : String(param)}'`
-
-/** `answer` gets a statement and gives its rows. */
 function build(answer: (statement: string) => unknown[][]) {
-  const statements: string[] = []
-  const db = drizzle(
-    async (sql, params) => {
-      const statement = sql.replace(/\$(\d+)/g, (_, n) => literal(params[Number(n) - 1]))
-      statements.push(statement)
-      return { rows: answer(statement) }
-    },
-    { schema },
-  )
+  const { db, statements } = recordingDb(answer)
   const typst = {
     fingerprint: vi.fn(() => FINGERPRINT),
     render: vi.fn(async (_input: unknown, onStart: () => void) => {
