@@ -421,20 +421,37 @@ assert_red "host check: READ_TOKEN and GH_TOKEN swapped" \
 
 # ── the issue label is declared in labels.yml ────────────────────────────────
 # labels-sync.yml deletes undeclared labels: an undeclared one would vanish from
-# the fallback repo, and the next run would open a duplicate issue.
+# the fallback repo, and the next run would open a duplicate issue. The same
+# holds for every default label of post-merge-alert.sh (`LABEL="${LABEL:-x}"`),
+# which alerts through the same fallback channel (audit J7).
 cat >"$WS/label-check.py" <<'PY'
 import re, sys
-label = re.search(r'^LABEL = "([^"]+)"', open(sys.argv[1], encoding="utf-8").read(), re.M).group(1)
-declared = re.findall(r"^- name: (\S+)\s*$", open(sys.argv[2], encoding="utf-8").read(), re.M)
-print(f"label {label} declared" if label in declared else f"FAIL: label {label} is not in labels.yml")
-sys.exit(0 if label in declared else 1)
+script, alert, labels_yml = (open(p, encoding="utf-8").read() for p in sys.argv[1:4])
+used = re.findall(r'^LABEL = "([^"]+)"', script, re.M)
+kinds = re.findall(r'LABEL="\$\{LABEL:-([^}]+)\}"', alert)
+declared = re.findall(r"^- name: (\S+)\s*$", labels_yml, re.M)
+print(f"labels checked: {len(used)} script + {len(kinds)} post-merge-alert defaults")
+missing = [l for l in used + kinds if l not in declared]
+if not used or not kinds:
+    print("FAIL: no label read (the pattern no longer matches)")
+    sys.exit(1)
+print("FAIL: label(s) not in labels.yml: " + ", ".join(missing) if missing else "all labels declared")
+sys.exit(1 if missing else 0)
 PY
 LABELS="$REPO_ROOT/.github/labels.yml"
-assert_green "the script's issue label is declared in .github/labels.yml" \
-  --contains "declared" \
-  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$LABELS"
+ALERT_SH="$GUARD_DIR/post-merge-alert.sh"
+assert_green "the script's and post-merge-alert.sh's issue labels are declared in .github/labels.yml" \
+  --contains "all labels declared" --contains "1 script + " \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$ALERT_SH" "$LABELS"
 grep -v "^- name: scheduled-workflow-health" "$LABELS" >"$WS/labels-missing.yml"
-assert_red "label check: the declaration removed" --contains "is not in labels.yml" \
-  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$WS/labels-missing.yml"
+assert_red "label check: the script's declaration removed" --contains "not in labels.yml: scheduled-workflow-health" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$ALERT_SH" "$WS/labels-missing.yml"
+grep -v "^- name: backup-stale" "$LABELS" >"$WS/labels-no-backup.yml"
+assert_red "label check: a post-merge-alert kind's declaration removed" --contains "not in labels.yml: backup-stale" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$ALERT_SH" "$WS/labels-no-backup.yml"
+sed 's/LABEL="\${LABEL:-/LABEL="${LBL:-/' "$ALERT_SH" >"$WS/alert-renamed.sh"
+assert_red "label check: post-merge-alert defaults unreadable -> red, not a silent pass" \
+  --contains "no label read" \
+  -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$WS/alert-renamed.sh" "$LABELS"
 
 guard_test_summary "test-check-scheduled-workflows.sh"
