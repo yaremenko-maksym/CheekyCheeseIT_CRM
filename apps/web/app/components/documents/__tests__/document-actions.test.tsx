@@ -105,21 +105,20 @@ const DELETE = ['owner: delete', 'admin: delete']
 const FROM_THE_BIN = ['admin: restore', 'admin: hard-delete']
 
 describe.each([
-  { surface: 'card', Surface: DocumentCard, ready: 'document-download', activeInvoice: [] },
-  { surface: 'row', Surface: DocumentRow, ready: 'document-row', activeInvoice: [] },
+  { surface: 'card', Surface: DocumentCard, ready: 'document-download' },
+  { surface: 'row', Surface: DocumentRow, ready: 'document-row' },
   {
     surface: 'dialog',
     Surface: (props: Props) => (
       <DocumentDetailDialog open onOpenChange={() => undefined} {...props} />
     ),
     ready: 'document-detail-download',
-    activeInvoice: DELETE, // as it is today; the card and the row do not offer it
   },
-])('actions of a document in the $surface', ({ Surface, ready, activeInvoice }) => {
+])('actions of a document in the $surface', ({ Surface, ready }) => {
   it.each([
     { state: 'active', kind: 'plain', expected: DELETE },
     { state: 'active', kind: 'receipt', expected: [] },
-    { state: 'active', kind: 'invoice', expected: activeInvoice },
+    { state: 'active', kind: 'invoice', expected: [] },
     { state: 'active', kind: 'contract', expected: [] },
     { state: 'deleted', kind: 'plain', expected: FROM_THE_BIN },
     { state: 'deleted', kind: 'receipt', expected: FROM_THE_BIN },

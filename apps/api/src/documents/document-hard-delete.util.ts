@@ -25,7 +25,7 @@ type HardDeletableDoc = Pick<typeof documents.$inferSelect, 'id' | 's3Key' | 'th
  *     at it (broken download). FK cascades (ON DELETE SET NULL) happen on the row delete.
  */
 export async function executeHardDelete(
-  db: DatabaseService,
+  db: { db: Pick<DatabaseService['db'], 'delete'> },
   s3: S3Service,
   doc: HardDeletableDoc,
 ): Promise<void> {
