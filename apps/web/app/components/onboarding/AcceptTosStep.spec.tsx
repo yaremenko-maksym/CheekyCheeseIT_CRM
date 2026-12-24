@@ -296,7 +296,7 @@ describe('accepting', () => {
     server.terms = () => Promise.reject(NO_ANSWER)
     click('accept-tos-button')
     expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent(
-      'Не вдалося прийняти Умови використанняНе вдалося зв’язатися із сервером, тож нічого не надіслано',
+      'Не вдалося прийняти Умови використанняНе вдалося перевірити стан, тож нічого не надіслано',
     )
     expect(api.post).not.toHaveBeenCalled()
   })

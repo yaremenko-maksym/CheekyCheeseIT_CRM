@@ -11887,6 +11887,10 @@ msgstr "Черга з’явиться, коли адміністратор пр
 msgid "Стане"
 msgstr "Стане"
 
+#: apps/web/app/components/onboarding/use-step-write.ts
+msgid "Не вдалося перевірити стан, тож нічого не надіслано"
+msgstr "Не вдалося перевірити стан, тож нічого не надіслано"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
 msgstr "Потрібна повторна перевірка"
@@ -16296,10 +16300,6 @@ msgstr "Умови використання прийнято"
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
 msgstr "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
-
-#: apps/web/app/components/onboarding/use-step-write.ts
-msgid "Не вдалося зв’язатися із сервером, тож нічого не надіслано"
-msgstr "Не вдалося зв’язатися із сервером, тож нічого не надіслано"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Переказ"

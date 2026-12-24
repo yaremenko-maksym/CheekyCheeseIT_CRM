@@ -11887,6 +11887,10 @@ msgstr "The queue will appear once an administrator makes you a team manager."
 msgid "Стане"
 msgstr "Will be"
 
+#: apps/web/app/components/onboarding/use-step-write.ts
+msgid "Не вдалося перевірити стан, тож нічого не надіслано"
+msgstr "Couldn’t check the current state, so nothing was sent"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
 msgstr "Re-check needed"
@@ -16296,10 +16300,6 @@ msgstr "Terms of Service accepted"
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
 msgstr "Preview is unavailable for this file format — download it to open."
-
-#: apps/web/app/components/onboarding/use-step-write.ts
-msgid "Не вдалося зв’язатися із сервером, тож нічого не надіслано"
-msgstr "Couldn’t reach the server, so nothing was sent"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Переказ"
