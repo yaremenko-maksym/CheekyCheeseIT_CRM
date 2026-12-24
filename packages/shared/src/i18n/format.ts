@@ -160,6 +160,7 @@ export function formatMoney(
   amount: number | string,
   currency: 'USDT' | 'USD' | 'EUR' | 'UAH',
   locale: Locale,
+  decimals = 2,
 ): string {
   // `Number`, not `parseFloat`: '12abc' is not 12. But a blank string is not an amount, and
   // `Number('')` is 0.
@@ -167,10 +168,18 @@ export function formatMoney(
   const n = raw === '' ? Number.NaN : Number(raw)
   if (!Number.isFinite(n)) return `${amount} ${currency}`
   const body = new Intl.NumberFormat(INTL_TAG[locale], {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   }).format(n)
   return `${body} ${currency}`
+}
+
+/** How many decimals two different amounts need to read differently: two, or up to the six stored. */
+export function decimalsToTellApart(a: number, b: number): number {
+  let decimals = 2
+  const text = (n: number) => formatNumber(n, 'en', { maximumFractionDigits: decimals })
+  while (decimals < 6 && a !== b && text(a) === text(b)) decimals++
+  return decimals
 }
 
 export function compareNames(locale: Locale): (a: string, b: string) => number {

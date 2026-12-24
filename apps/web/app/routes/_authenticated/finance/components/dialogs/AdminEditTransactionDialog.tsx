@@ -5,7 +5,7 @@ import {
   type AdminUpdateTransactionDto,
   type TransactionDto,
 } from '@crm/shared'
-import { getApiErrorCode, getAxiosStatus, translateApiError } from '@/lib/axios-utils'
+import { translateApiError } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { amountFieldText, parseStrictAmount } from '@/lib/utils'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
@@ -14,7 +14,13 @@ import { MonthPickerField } from '@/components/ui/month-picker'
 import { financeApi } from '../../api'
 import { cascadeStaleMessage, paidRowAmountLockReason } from '../../cascade-preview'
 import { cascadeBlockedReasonMessage, typeLabelMessage } from '../../constants'
-import { adminEditRequest, isDateReasonRequired, isMoneyEdit } from '../../edit-request'
+import {
+  adminEditRequest,
+  isDateReasonRequired,
+  isEmptyRequest,
+  isMoneyEdit,
+} from '../../edit-request'
+import { isStalePlan } from '../../edit-writes'
 import { CASCADE_STATUS_ID, CascadeImpactPanel } from './CascadeImpactPanel'
 import type { LeaveSheet } from './CreateTransactionDialog'
 import { TxDateField, isReasonRequiredError } from './TxDateField'
@@ -70,13 +76,18 @@ function AdminEditForm({
   const isEditable = EDITABLE_TYPES.includes(base.type) && !base.payoutRequestId
   // The ledger has recorded the payment: the currency and the month are locked with it.
   const isPaidRow = base.status === 'PAID'
+  // Saving a paid salary again repairs its invoice; after a reload no row says that it waits for it.
+  const mayRepairInvoice = isPaidRow && base.type === 'SALARY'
   const amountLockReason = paidRowAmountLockReason(base)
 
   const failure = write?.phase === 'failed' ? write.error : null
   // The plan on screen was overtaken; it stays readable until a fresh one is asked for.
   const [refreshed, setRefreshed] = useState<unknown>(null)
-  const isStale = !!write && 'cascadeVersion' in write.request && isStaleError(failure)
-  const staleMessage = isStale && refreshed !== failure ? cascadeStaleMessage(failure) : null
+  const isStale = !!write && isStalePlan(write)
+  // Without a new amount there is no plan to wait for.
+  const isPlanNeeded = cascade.liveAmountNeedsPreview
+  const staleMessage =
+    isPlanNeeded && isStale && refreshed !== failure ? cascadeStaleMessage(failure) : null
   const isReasonRefused = isReasonRequiredError(failure)
 
   const isReasonRequired = isDateReasonRequired(base, form.txDate)
@@ -118,7 +129,11 @@ function AdminEditForm({
         submit={
           isEditable ? { label: <Trans>Зберегти зміни</Trans>, testId: 'admin-edit-save' } : null
         }
-        held={cascade.cascadeSaveBlocked || staleMessage ? { id: CASCADE_STATUS_ID } : null}
+        held={
+          isPlanNeeded && (cascade.cascadeSaveBlocked || staleMessage)
+            ? { id: CASCADE_STATUS_ID }
+            : null
+        }
         failure={failure && !isStale && !isReasonRefused ? failureText(failure) : null}
         errors={errors}
         onSubmit={() => {
@@ -127,7 +142,10 @@ function AdminEditForm({
           const version = (cascade.previewAmountIsCurrent && preview?.version) || undefined
           const request = adminEditRequest(base, form, version)
           if (isMoneyEdit(request)) setConfirming(request)
-          else save(request)
+          else if (isEmptyRequest(request) && !mayRepairInvoice) {
+            state.discard()
+            onClose()
+          } else save(request)
         }}
       >
         {!isEditable ? (
@@ -260,13 +278,5 @@ function AdminEditForm({
         }}
       />
     </>
-  )
-}
-
-/** The plan the save was made with is not true any more. A 409 without a code came from the plan too. */
-function isStaleError(error: unknown): boolean {
-  const code = getApiErrorCode(error)
-  return (
-    code === 'FINANCE_CASCADE_PREVIEW_STALE' || (code === null && getAxiosStatus(error) === 409)
   )
 }

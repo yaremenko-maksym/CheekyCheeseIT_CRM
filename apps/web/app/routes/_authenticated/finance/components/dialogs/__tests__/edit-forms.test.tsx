@@ -834,6 +834,7 @@ describe('a saved edit', () => {
     await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
     const confirm = vi.fn(() => Promise.resolve('u1'))
     setSessionCheck({ confirmUserId: confirm, knownUserId: () => 'u1' })
+    send.getTransaction.mockResolvedValue(row({ notes: 'Новий опис', receiverLabel: 'Оренда' }))
     await act(() => feedback.undoToast.mock.lastCall![0].undo())
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(send.adminUpdateTransaction).toHaveBeenLastCalledWith('tx-1', { notes: 'Старий опис' })
@@ -857,6 +858,7 @@ describe('a saved edit', () => {
     press('admin-edit-save')
     await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
     send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    send.getTransaction.mockResolvedValue(row({ notes: 'Новий опис', receiverLabel: 'Оренда' }))
     await act(() => feedback.undoToast.mock.lastCall![0].undo())
     expect(getEdit('tx-1')).toMatchObject({
       phase: 'failed',
@@ -1272,6 +1274,7 @@ describe('what is said about a save', () => {
     press('admin-edit-save')
     await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
     send.adminUpdateTransaction.mockRejectedValueOnce(refused())
+    send.getTransaction.mockResolvedValue(row({ notes: 'Новий опис', receiverLabel: 'Офіс' }))
     await act(() => feedback.undoToast.mock.lastCall![0].undo())
     expect(getEdit('tx-1')!.form).toMatchObject({ notes: 'Старий опис', category: 'Офіс' })
   })
@@ -1344,4 +1347,198 @@ describe('the sheet by device', () => {
     Object.assign(guard, { reset })
     expect(screen.queryByTestId('edit-dirty-close')).toBeNull()
   })
+})
+
+describe('a refusal because the row has changed', () => {
+  const theirs = { notes: 'Чуже', amount: '1300.000000', updatedAt: 't9' }
+  const outcome = () => screen.getByTestId('edit-outcome')
+
+  it('shows what is stored now beside what was typed, and starts from it', async () => {
+    send.updateSeniorIncome.mockRejectedValueOnce(refused('FINANCE_EDIT_REJECTED_ONLY'))
+    send.getTransaction.mockResolvedValue(income(theirs))
+    const { onClose } = open(SENIOR, income())
+    change(SENIOR, 'Моє')
+    press(SENIOR.submit)
+    await waitFor(() => expect(outcome()).toHaveAttribute('data-phase', 'check'))
+    expect(outcome()).toHaveTextContent(
+      'Транзакцію тим часом змінили, тому ваші зміни не збережено. Звірте значення, перш ніж зберігати ще раз.',
+    )
+    expect(outcome()).not.toHaveTextContent('Частину змін')
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('ОписМоє')
+    expect(notes()).toHaveValue('Чуже')
+    expect(amount()).toHaveValue('1300')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(send.updateSeniorIncome).toHaveBeenCalledTimes(1)
+  })
+
+  it('an income taken to validation meanwhile can only be read', async () => {
+    send.updateSeniorIncome.mockRejectedValueOnce(refused('FINANCE_EDIT_REJECTED_ONLY'))
+    send.getTransaction.mockResolvedValue(income({ ...theirs, status: 'PENDING' }))
+    open(SENIOR, income())
+    change(SENIOR)
+    press(SENIOR.submit)
+    expect(await screen.findByTestId('edit-senior-income-not-editable')).toBeInTheDocument()
+    expect(outcome()).toHaveAttribute('data-phase', 'check')
+  })
+
+  it('the row cannot be read: nothing can be sent until it is', async () => {
+    send.updateSeniorIncome.mockRejectedValueOnce(refused('FINANCE_EDIT_REJECTED_ONLY'))
+    send.getTransaction.mockRejectedValue(lost())
+    open(SENIOR, income())
+    change(SENIOR, 'Моє')
+    press(SENIOR.submit)
+    await waitFor(() =>
+      expect(outcome()).toHaveTextContent(
+        'Не вдалося прочитати транзакцію. Змінити її поки не можна.',
+      ),
+    )
+    expect(outcome()).toHaveTextContent('Зміни не збережено')
+    expect(screen.queryByTestId('edit-entered')).toBeNull()
+    expect(notes()).toBeDisabled()
+    expect(notes()).toHaveValue('Моє')
+    press(SENIOR.submit)
+    expect(send.updateSeniorIncome).toHaveBeenCalledTimes(1)
+
+    const reading = pending()
+    send.getTransaction.mockReturnValueOnce(reading.promise)
+    press('edit-check')
+    press('edit-check')
+    expect(screen.getByTestId('edit-check')).toHaveAttribute('aria-busy', 'true')
+    expect(send.getTransaction).toHaveBeenCalledTimes(2)
+    await act(async () => reading.resolve(income(theirs)))
+    expect(notes()).toHaveValue('Чуже')
+    expect(notes()).toBeEnabled()
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('Моє')
+  })
+
+  it('the row is as it was: the refusal itself is said and what was typed stays', async () => {
+    send.updateSeniorIncome.mockRejectedValueOnce(refused('FINANCE_EDIT_REJECTED_ONLY'))
+    send.getTransaction.mockResolvedValue(income())
+    open(SENIOR, income())
+    change(SENIOR, 'Моє')
+    press(SENIOR.submit)
+    await waitFor(() => expect(outcome()).toHaveAttribute('data-phase', 'failed'))
+    expect(notes()).toHaveValue('Моє')
+    expect(notes()).toBeEnabled()
+  })
+
+  it('any other refusal reads nothing', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused(undefined, 409))
+    open(ADMIN, row())
+    change(ADMIN)
+    press(ADMIN.submit)
+    await waitFor(() => expect(outcome()).toHaveAttribute('data-phase', 'failed'))
+    expect(send.getTransaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('an undo after someone else', () => {
+  const saveNotes = async () => {
+    send.adminUpdateTransaction.mockResolvedValueOnce(row({ notes: 'Новий опис', updatedAt: 't2' }))
+    open(ADMIN, row())
+    change(ADMIN)
+    press(ADMIN.submit)
+    await waitFor(() => expect(feedback.undoToast).toHaveBeenCalledTimes(1))
+    return () => act(() => feedback.undoToast.mock.lastCall![0].undo())
+  }
+
+  it('the same field was changed again: nothing is sent, both values are shown', async () => {
+    const undo = await saveNotes()
+    send.getTransaction.mockResolvedValue(row({ notes: 'Чуже', updatedAt: 't3' }))
+    await undo()
+    expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1)
+    expect(feedback.snackbar).not.toHaveBeenCalled()
+    expect(getEdit('tx-1')).toMatchObject({ phase: 'check', now: { notes: 'Чуже' } })
+    cleanup()
+    open(ADMIN, row({ notes: 'Чуже', updatedAt: 't3' }))
+    expect(screen.getByTestId('edit-outcome')).toHaveTextContent('Транзакцію тим часом змінили')
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('Старий опис')
+    expect(notes()).toHaveValue('Чуже')
+  })
+
+  it('only another field was changed: the undo goes on', async () => {
+    const undo = await saveNotes()
+    send.getTransaction.mockResolvedValue(
+      row({ notes: 'Новий опис', receiverLabel: 'Офіс', updatedAt: 't3' }),
+    )
+    await undo()
+    expect(send.adminUpdateTransaction).toHaveBeenLastCalledWith('tx-1', { notes: 'Старий опис' })
+    expect(feedback.snackbar).toHaveBeenCalledTimes(1)
+  })
+
+  it('the row cannot be read: nothing is sent', async () => {
+    const undo = await saveNotes()
+    send.getTransaction.mockRejectedValue(lost())
+    await undo()
+    expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1)
+    expect(getEdit('tx-1')).toMatchObject({ phase: 'check', now: null, isCheckFailed: true })
+    cleanup()
+    open(ADMIN, row({ notes: 'Новий опис', updatedAt: 't2' }))
+    send.getTransaction.mockResolvedValue(row({ notes: 'Новий опис', updatedAt: 't2' }))
+    press('edit-check')
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-outcome')).toHaveTextContent(
+        'Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.',
+      ),
+    )
+    expect(notes()).toHaveValue('Старий опис')
+  })
+})
+
+describe('a save of an untouched edit', () => {
+  it('sends nothing and closes', () => {
+    const { onClose } = open(ADMIN, row({ receiptExternalUrl: LINK }))
+    press('current-receipt-replace')
+    press(ADMIN.submit)
+    expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [
+      'a paid salary, whose invoice it may repair',
+      ADMIN,
+      row({ type: 'SALARY', status: 'PAID' }),
+      1,
+    ],
+    ['a salary that is not paid', ADMIN, row({ type: 'SALARY' }), 0],
+    ['a paid expense', ADMIN, row({ status: 'PAID' }), 0],
+    ['a rejected income that is sent again', SENIOR, income(), 1],
+  ] as const)('%s: sent %#', async (_, kind, tx, times) => {
+    open(kind, tx)
+    press(kind.submit)
+    await tick()
+    expect(kind.call).toHaveBeenCalledTimes(times)
+    expect(kind.call.mock.calls).toEqual(times ? [['tx-1', {}]] : [])
+  })
+
+  it('«Замінити» with nothing chosen is no change to lose', () => {
+    const { onClose } = open(ADMIN, row({ receiptExternalUrl: LINK }))
+    press('current-receipt-replace')
+    press('admin-edit-cancel')
+    expect(screen.queryByTestId('edit-dirty-close')).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the money confirm tells the values apart', () => {
+  it.each([
+    ['100.001', '100.0040', ['−100,001 USD', '−100,004 USD', '−0,003 USD']],
+    ['100', '100.000001', ['−100,000000 USD', '−100,000001 USD', '−0,000001 USD']],
+    ['100.004', '100.0060', ['−100,004 USD', '−100,006 USD', '−0,002 USD']],
+    ['100', '100.5', ['−100,00 USD', '−100,50 USD', '−0,50 USD']],
+  ])('%s to %s', (from, to, texts) => {
+    open(ADMIN, row({ amount: from }))
+    fill(amount(), to)
+    press(ADMIN.submit)
+    const confirm = screen.getByTestId('edit-confirm-money').textContent!.replace(/\s/g, ' ')
+    for (const text of texts) expect(confirm).toContain(text)
+  })
+})
+
+it('a MANAGER attaches a file to a row that exists', () => {
+  auth.user = { id: 'u1', role: 'MANAGER' }
+  open(RECEIPT, row())
+  expect(screen.getByTestId('receipt-pick')).toBeInTheDocument()
+  expect(screen.getByTestId('receipt-input-mode-url')).toBeInTheDocument()
 })

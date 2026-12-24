@@ -40,8 +40,16 @@ export const editFormOf = (tx: TransactionDto): EditForm => ({
   receipt: null,
 })
 
+/** «Замінити» was pressed and nothing is chosen yet: the stored receipt stays. */
+const isNothingChosen = (receipt: ReceiptState): boolean =>
+  !receipt.file && !receipt.documentId && !receipt.externalUrl
+
 export const isEdited = (form: EditForm, opened: EditForm): boolean =>
-  (Object.keys(opened) as (keyof EditForm)[]).some((field) => form[field] !== opened[field])
+  (Object.keys(opened) as (keyof EditForm)[]).some((field) =>
+    field === 'receipt'
+      ? form.receipt === 'removed' || (form.receipt !== null && !isNothingChosen(form.receipt))
+      : form[field] !== opened[field],
+  )
 
 export const hasStoredReceipt = (tx: TransactionDto): boolean =>
   !!(tx.receiptDocumentId || tx.receiptExternalUrl)
@@ -100,6 +108,8 @@ export function adminEditRequest(
   }
 }
 
+export const isEmptyRequest = (request: EditRequest): boolean => Object.keys(request).length === 0
+
 export const isMoneyEdit = (request: EditRequest): boolean =>
   'amount' in request || 'currency' in request
 
@@ -147,6 +157,13 @@ function stored(tx: TransactionDto, field: string): string {
   if (field === 'category') return plain(field, tx.receiverLabel)
   return plain(field, tx[field as keyof TransactionDto])
 }
+
+/** Whether a field this request would write holds another value than the one `saved` left in it. */
+export const isOvertaken = (
+  request: EditRequest,
+  saved: TransactionDto,
+  now: TransactionDto,
+): boolean => Object.keys(request).some((field) => stored(now, field) !== stored(saved, field))
 
 /** Sent with a value, but never stored in the row. */
 const NOT_STORED = new Set(['cascadeVersion', 'backdateReason'])

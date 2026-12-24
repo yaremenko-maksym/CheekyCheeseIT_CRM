@@ -83,6 +83,14 @@ export const Route = createFileRoute('/_authenticated/finance/')({
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 
+/** The form of the row is open beside the list already. */
+function focusDockedForm() {
+  requestAnimationFrame(() =>
+    // Stryker disable next-line OptionalChaining: the form that is open is mounted.
+    document.querySelector<HTMLElement>('[data-docked][data-state=open]')?.focus(),
+  )
+}
+
 /** SOL-M-7: focus the row, else the table's tab stop, else the toolbar search. */
 function focusAfterDeskDetail(id?: string | null) {
   requestAnimationFrame(() => {
@@ -264,7 +272,11 @@ function FinancePage() {
         run(arg)
       })
     }
-  const openEditOf = (kind: EditKind) => instead((tx: TransactionDto) => setEditing({ kind, tx }))
+  const openEditOf = (kind: EditKind) => {
+    const openInstead = instead((tx: TransactionDto) => setEditing({ kind, tx }))
+    return (tx: TransactionDto) =>
+      editing?.kind === kind && editing.tx.id === tx.id ? focusDockedForm() : openInstead(tx)
+  }
   const closeEdit = () => setEditing(null)
   const editOf = (kind: EditKind) => (editing?.kind === kind ? editing.tx : null)
   // «Відкрити» of the pill: the form of the edit it stands for, on the row that edit started from.
@@ -591,8 +603,6 @@ function FinancePage() {
       transactions={transactions}
       isLoading={txLoading}
       currentUserId={userId}
-      // Stryker disable next-line OptionalChaining: the strip renders only for a signed-in SENIOR, so `user` is set
-      userSeniorSharePercent={user?.seniorSharePercent}
       onOpen={() => {
         // Stryker disable next-line ArrayDeclaration: an id that no income has preselects nothing.
         setPayoutPreselect([])

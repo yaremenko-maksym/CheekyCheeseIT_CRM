@@ -37,6 +37,7 @@ import {
   groupByProject,
   isBundledIncomeTransaction,
   payableByCurrency,
+  sumByCurrency,
   sumMoney,
   sumPayable,
   type ProjectIncomeGroup,
@@ -102,8 +103,6 @@ function ProjectRow({
   const selectedCount = incomeIds.filter((id) => selected.has(id)).length
   const allSelected = selectedCount === incomeIds.length
   const noneSelected = selectedCount === 0
-  const projectTotal = sumMoney(project.incomes.map((income) => income.amount))
-  const currency = project.incomes[0]?.currency ?? 'USDT'
 
   useEffect(() => {
     if (projectRef.current) projectRef.current.indeterminate = !allSelected && !noneSelected
@@ -132,8 +131,13 @@ function ProjectRow({
               to shrink below its full text width and pushes the amount
               off-screen (fidelity-review finding #1). */}
           <span className="min-w-0 truncate text-sm font-medium">{project.projectName}</span>
-          <span className="shrink-0 tabular-nums text-sm font-medium">
-            {fmtAmount(projectTotal, currency)}
+          <span
+            className="flex shrink-0 flex-col items-end tabular-nums text-sm font-medium"
+            data-testid={`company-share-project-totals-${project.projectId}`}
+          >
+            {[...sumByCurrency(project.incomes)].map(([currency, total]) => (
+              <span key={currency}>{fmtAmount(total, currency)}</span>
+            ))}
           </span>
         </span>
       </label>
@@ -293,7 +297,6 @@ export function CompanySharePayoutModal({
 
   const projects = useMemo(() => groupByProject(validatedTxs), [validatedTxs])
 
-  const seniorDefault = user?.seniorSharePercent ?? 26
   const selectedTxs = validatedTxs.filter((tx) => selected.has(tx.id))
   const minPayoutDate = selectedTxs.reduce((latest, tx) => {
     const date = transactionDateKey(tx)
@@ -307,10 +310,7 @@ export function CompanySharePayoutModal({
   // selectedTxs is a derived array (new reference per render); depending on
   // `selected` + `validatedTxs` directly keeps this memo correct without an
   // extra dep-churn workaround.
-  const previewRows = useMemo(
-    () => buildPreviewRows(selectedTxs, seniorDefault),
-    [selected, validatedTxs, seniorDefault],
-  )
+  const previewRows = useMemo(() => buildPreviewRows(selectedTxs), [selected, validatedTxs])
   const selectedCurrencies = new Set(selectedTxs.map((tx) => tx.currency))
   const hasMixedCurrencies = selectedCurrencies.size > 1
   const batchCurrency =
@@ -319,9 +319,10 @@ export function CompanySharePayoutModal({
   const totalOwn = sumMoney(previewRows.map((r) => r.ownShare))
   const totalIncome = sumMoney(selectedTxs.map((tx) => tx.amount))
 
+  const incomeByCurrency = sumByCurrency(selectedTxs)
   const perCurrencyBreakdown = [...payableByCurrency(previewRows)].map(([cur, total]) => ({
     cur,
-    income: sumMoney(selectedTxs.filter((tx) => tx.currency === cur).map((tx) => tx.amount)),
+    income: incomeByCurrency.get(cur)!,
     payable: total,
   }))
 
@@ -447,25 +448,27 @@ export function CompanySharePayoutModal({
               local `selected` set. */}
           {step === 'pay' && paymentState.payout && (
             <p
-              className="mt-0.5 text-xs text-muted-foreground"
+              className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground"
               data-testid="company-share-payout-summary"
             >
-              №{paymentState.payout.id.slice(0, 6)} ·{' '}
-              <Plural
-                value={payoutSummary.projectsCount}
-                one="# проєкт"
-                few="# проєкти"
-                many="# проєктів"
-                other="# проєкту"
-              />
-              {', '}
-              <Plural
-                value={payoutSummary.incomesCount}
-                one="# дохід"
-                few="# доходи"
-                many="# доходів"
-                other="# доходу"
-              />
+              <span>№{paymentState.payout.id.slice(0, 6)}</span>{' '}
+              <span>
+                <Plural
+                  value={payoutSummary.projectsCount}
+                  one="# проєкт"
+                  few="# проєкти"
+                  many="# проєктів"
+                  other="# проєкту"
+                />
+                {', '}
+                <Plural
+                  value={payoutSummary.incomesCount}
+                  one="# дохід"
+                  few="# доходи"
+                  many="# доходів"
+                  other="# доходу"
+                />
+              </span>
             </p>
           )}
           <div className="mt-3 flex items-center gap-2" role="status" aria-label={stepAriaLabel}>
@@ -564,7 +567,7 @@ export function CompanySharePayoutModal({
                         <span className="text-muted-foreground">
                           <Trans>Вибрано</Trans>
                         </span>
-                        <span className="font-medium">
+                        <span className="flex flex-wrap justify-end gap-x-3 font-medium">
                           <Plural
                             value={selected.size}
                             one="# дохід"
@@ -572,7 +575,6 @@ export function CompanySharePayoutModal({
                             many="# доходів"
                             other="# доходу"
                           />{' '}
-                          ·{' '}
                           <Plural
                             value={new Set(selectedTxs.map((tx) => tx.projectId)).size}
                             one="# проєкт"
@@ -602,8 +604,7 @@ export function CompanySharePayoutModal({
                       ))}
                       <p className="text-xs text-muted-foreground/70">
                         <Trans>
-                          Підсумкова виплата буде в USDT — конвертація за курсом НБУ на момент
-                          створення
+                          Підсумкова виплата буде в USDT за курсом НБУ на момент створення
                         </Trans>
                       </p>
                     </div>
@@ -616,7 +617,7 @@ export function CompanySharePayoutModal({
                         <span className="text-muted-foreground">
                           <Trans>Вибрано</Trans>
                         </span>
-                        <span className="font-medium">
+                        <span className="flex flex-wrap justify-end gap-x-3 font-medium">
                           <Plural
                             value={selected.size}
                             one="# дохід"
@@ -624,7 +625,6 @@ export function CompanySharePayoutModal({
                             many="# доходів"
                             other="# доходу"
                           />{' '}
-                          ·{' '}
                           <Plural
                             value={new Set(selectedTxs.map((tx) => tx.projectId)).size}
                             one="# проєкт"

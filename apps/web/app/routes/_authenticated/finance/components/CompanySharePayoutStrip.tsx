@@ -22,13 +22,11 @@ export function CompanySharePayoutStrip({
   transactions,
   isLoading,
   currentUserId,
-  userSeniorSharePercent,
   onOpen,
 }: {
   transactions: TransactionDto[]
   isLoading: boolean
   currentUserId: string
-  userSeniorSharePercent: number | undefined
   onOpen: () => void
 }) {
   const { t } = useLingui()
@@ -45,14 +43,14 @@ export function CompanySharePayoutStrip({
   )
 
   const { projectsCount, amountLabel, isMixedCurrency } = useMemo(() => {
-    const byCurrency = payableByCurrency(buildPreviewRows(outstanding, userSeniorSharePercent))
+    const byCurrency = payableByCurrency(buildPreviewRows(outstanding))
     const projectIds = new Set(outstanding.map((t) => t.projectId ?? 'unassigned'))
     return {
       projectsCount: projectIds.size,
       amountLabel: buildAmountLabel(byCurrency),
       isMixedCurrency: byCurrency.size > 1,
     }
-  }, [outstanding, userSeniorSharePercent])
+  }, [outstanding])
 
   if (isLoading || outstanding.length === 0) return null
 

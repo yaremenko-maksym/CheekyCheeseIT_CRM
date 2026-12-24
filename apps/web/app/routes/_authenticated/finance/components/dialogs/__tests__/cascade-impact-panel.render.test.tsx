@@ -267,3 +267,19 @@ it('the title of a refusal and the receiver of a row are lines of their own', ()
   const banner = screen.getByTestId('cascade-blocked-banner')
   expect(within(banner).getByText('Зберегти не можна').tagName).toBe('P')
 })
+
+it('amounts that differ after the second decimal are told apart', () => {
+  renderPanel({
+    preview: preview(
+      [
+        derivative({ oldAmount: 40.0004, newAmount: 40.0016 }),
+        derivative({ id: 'd2', oldAmount: 8000, newAmount: 10000 }),
+      ],
+      { oldSourceAmount: 100.001, newSourceAmount: 100.004 },
+    ),
+  })
+  const text = (el: HTMLElement) => el.textContent!.replace(/\s/g, ' ')
+  expect(text(screen.getByTestId('cascade-source-amount'))).toContain('100,001 USDT100,004 USDT')
+  expect(text(row())).toContain('40,000 USDT40,002 USDT')
+  expect(text(row('d2'))).toContain('8 000,00 USDT10 000,00 USDT')
+})

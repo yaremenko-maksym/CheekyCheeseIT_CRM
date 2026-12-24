@@ -56,11 +56,13 @@ vi.mock('@/lib/axios', () => ({
 
 const adminUpdateTransactionMock = vi.fn().mockResolvedValue({})
 const getEditCascadePreviewMock = vi.fn()
+const getTransactionMock = vi.fn()
 
 vi.mock('../../../api', () => ({
   financeApi: {
     adminUpdateTransaction: (...args: unknown[]) => adminUpdateTransactionMock(...args),
     getEditCascadePreview: (...args: unknown[]) => getEditCascadePreviewMock(...args),
+    getTransaction: (...args: unknown[]) => getTransactionMock(...args),
   },
 }))
 
@@ -222,6 +224,7 @@ beforeEach(async () => {
   document.body.style.pointerEvents = ''
   document.body.innerHTML = ''
   vi.clearAllMocks()
+  getTransactionMock.mockReset().mockResolvedValue(PAID_TX)
   vi.useRealTimers()
   getEditCascadePreviewMock.mockResolvedValue(planWith([SENIOR_SHARE]))
   adminUpdateTransactionMock.mockResolvedValue(PAID_TX)
@@ -655,6 +658,54 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     save()
     await screen.findByTestId(isStale ? 'cascade-stale-banner' : 'edit-outcome')
     expect(screen.queryByTestId('cascade-stale-banner') !== null).toBe(isStale)
+  })
+
+  it('a stale plan of a row someone changed: their amount is shown before the next save', async () => {
+    adminUpdateTransactionMock.mockRejectedValueOnce(
+      axiosError(409, 'raw server text', 'FINANCE_CASCADE_PREVIEW_STALE'),
+    )
+    getTransactionMock.mockResolvedValue({ ...PAID_TX, amount: '21000', updatedAt: 'later' })
+    renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    save()
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-outcome')).toHaveAttribute('data-phase', 'check'),
+    )
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('25000')
+    expect(
+      screen.getByTestId<HTMLInputElement>('amount-currency-amount-input').value.replace(/\s/g, ''),
+    ).toBe('21000,00')
+    expect(screen.queryByTestId('cascade-stale-banner')).toBeNull()
+
+    typeAmount('26000')
+    await waitFor(() => expectSaveHeld(false))
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByTestId('edit-confirm-money').textContent!.replace(/\s/g, ' ')).toContain(
+      '21 000,00 USDT',
+    )
+    expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a stale plan holds nothing once the amount is the stored one again', async () => {
+    adminUpdateTransactionMock.mockRejectedValueOnce(
+      axiosError(409, 'raw server text', 'FINANCE_CASCADE_PREVIEW_STALE'),
+    )
+    renderDialog()
+    typeAmount('25000')
+    await screen.findByTestId('cascade-derivative-der-1')
+    save()
+    await screen.findByTestId('cascade-stale-banner')
+    typeAmount('20000')
+    expectSaveHeld(false)
+    expect(screen.queryByTestId('cascade-stale-banner')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Опис'), { target: { value: 'Лише опис' } })
+    save()
+    await waitFor(() =>
+      expect(adminUpdateTransactionMock).toHaveBeenLastCalledWith(PAID_TX.id, {
+        notes: 'Лише опис',
+      }),
+    )
   })
 
   it('CP-20. a 400 on save is shown as itself, not as a stale preview', async () => {

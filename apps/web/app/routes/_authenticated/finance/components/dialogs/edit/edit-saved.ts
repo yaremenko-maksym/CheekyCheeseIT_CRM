@@ -10,11 +10,13 @@ import { signedAmount, signedMoney } from '../../../draft-view'
 import {
   editFormOf,
   hasStoredReceipt,
+  isOvertaken,
   undoRequest,
   type EditKind,
   type EditRequest,
 } from '../../../edit-request'
 import { sendEdit } from '../../../edit-writes'
+import { RowChangedError } from '../../../row-writes'
 import { openSavedRow } from '../../../open-saved-row'
 import type { Currency } from '../create-transaction/shared'
 
@@ -79,7 +81,11 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
           tx: now,
           request: undo,
           form: { ...editFormOf(now), ...detailsOf(before, undo) },
-          run: () => financeApi.adminUpdateTransaction(now.id, undo),
+          run: async () => {
+            const current = await financeApi.getTransaction(now.id).catch(() => null)
+            if (!current || isOvertaken(undo, now, current)) throw new RowChangedError()
+            return financeApi.adminUpdateTransaction(now.id, undo)
+          },
           isFirstSend: false,
           refresh,
           onSaved: () => snackbar({ message: msg`Зміни скасовано. ${what}` }),

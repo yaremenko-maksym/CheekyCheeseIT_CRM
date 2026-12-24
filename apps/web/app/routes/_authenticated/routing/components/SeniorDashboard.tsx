@@ -126,7 +126,6 @@ export function SeniorDashboard() {
           transactions={transactions}
           isLoading={txLoading}
           currentUserId={user?.id ?? ''}
-          userSeniorSharePercent={user?.seniorSharePercent}
           onOpen={() => openPayout([])}
         />
         {pending && !showSkeleton ? null : pending ? (

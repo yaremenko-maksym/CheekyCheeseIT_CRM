@@ -65,7 +65,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -79,7 +78,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx()]}
         isLoading
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -93,7 +91,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx({ payoutRequestId: 'pr-1' })]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -107,7 +104,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx({ receiverId: OTHER_SENIOR })]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -121,7 +117,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx({ amount: '1000', seniorSharePercent: 26 })]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -137,6 +132,19 @@ describe('CompanySharePayoutStrip', () => {
     expect(screen.getByRole('button', { name: 'Сплатити компанії' })).toBeInTheDocument()
   })
 
+  it('an income without a share is counted with 26 %, as the request will be', () => {
+    render(
+      <CompanySharePayoutStrip
+        transactions={[makeTx({ amount: '1000', seniorSharePercent: null })]}
+        isLoading={false}
+        currentUserId={ME}
+        onOpen={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('740,00 USDT')
+  })
+
   it('shares of 0.70 and 0.105 print 0,81', () => {
     render(
       <CompanySharePayoutStrip
@@ -146,7 +154,6 @@ describe('CompanySharePayoutStrip', () => {
         ]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -164,7 +171,6 @@ describe('CompanySharePayoutStrip', () => {
         ]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -179,7 +185,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx()]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={onOpen}
       />,
       { wrapper: I18nTestProvider },
@@ -197,7 +202,6 @@ describe('CompanySharePayoutStrip', () => {
         ]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },

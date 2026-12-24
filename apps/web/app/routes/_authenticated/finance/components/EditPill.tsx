@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { typeLabelMessage } from '../constants'
 import { clock, signedAmount, signedMoney } from '../draft-view'
-import { checkEdit, openEdit, type EditWrite } from '../edit-writes'
+import { checkEdit, isConflict, isUnread, openEdit, type EditWrite } from '../edit-writes'
 import type { Currency } from './dialogs/create-transaction/shared'
 
 /** «Дохід +1 250,50 USD»: the kind, and the amount the row has or would have. */
@@ -41,14 +41,18 @@ const ICON_COLOR = {
 /** What each state of an edit is called, in the pill and on the row. */
 export function useEditStateText(): (write: EditWrite) => string {
   const { t } = useLingui()
-  return ({ phase, isCheckFailed }) =>
+  return (write) =>
     ({
       saving: t`Зберігаємо зміни`,
       failed: t`Зміни не збережено`,
       unchanged: t`Зміни не збережено`,
-      unknown: isCheckFailed ? t`Не вдалося перевірити` : t`Невідомо, чи збережено зміни`,
-      check: t`Перевірте транзакцію`,
-    })[phase]
+      unknown: write.isCheckFailed ? t`Не вдалося перевірити` : t`Невідомо, чи збережено зміни`,
+      check: isUnread(write)
+        ? t`Не вдалося перевірити`
+        : isConflict(write)
+          ? t`Транзакцію вже змінили`
+          : t`Перевірте транзакцію`,
+    })[write.phase]
 }
 
 /** An edit whose form is closed. It opens that form; a check that failed is repeated from here. */

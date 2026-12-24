@@ -327,6 +327,10 @@ export function RowActionMenu({
         aria-label={t`Дії з транзакцією`}
         className="min-w-60"
         onClick={(e) => e.stopPropagation()}
+        // An action may have given the focus to the form beside the list: it stays there.
+        onCloseAutoFocus={(e) => {
+          if (document.activeElement?.closest('[data-docked]')) e.preventDefault()
+        }}
       >
         {head.map((item) => row(item, item === firstPrimary ? 'A' : undefined))}
         <DropdownMenuItem data-testid={`tx-row-open-${tx.id}`} onSelect={() => onOpen(tx)}>

@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import {
+  decimalsToTellApart,
   formatNumber,
   type CascadeDerivativePlan,
   type CascadeEditPreviewResponse,
@@ -146,8 +147,9 @@ export function CascadeImpactPanel({
                 <Trans>Ця транзакція</Trans>
               </p>
               <Change
-                from={fmtAmount(plan.oldSourceAmount, plan.sourceCurrency)}
-                to={fmtAmount(plan.newSourceAmount, plan.sourceCurrency)}
+                from={plan.oldSourceAmount}
+                to={plan.newSourceAmount}
+                currency={plan.sourceCurrency}
               />
               {plan.sourceWarnings.map((w) => (
                 <WarningLine key={w.code} warning={w} testId={`cascade-source-warning-${w.code}`} />
@@ -214,12 +216,22 @@ function Notice({
 }
 
 /** «120,00 USD → 125,00 USD»; the arrow wraps with the new value. */
-const Change = ({ from, to }: { from: string; to: string }): ReactNode => (
+const Change = ({
+  from,
+  to,
+  currency,
+}: {
+  from: number
+  to: number
+  currency: string
+}): ReactNode => (
   <p className="flex flex-wrap items-center gap-x-1.5 text-[15px] leading-5 tabular-nums">
-    <span className="whitespace-nowrap text-muted-foreground">{from}</span>
+    <span className="whitespace-nowrap text-muted-foreground">
+      {fmtAmount(from, currency, decimalsToTellApart(from, to))}
+    </span>
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold">
       <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      {to}
+      {fmtAmount(to, currency, decimalsToTellApart(from, to))}
     </span>
   </p>
 )
@@ -246,7 +258,7 @@ function DerivativeRow({ derivative: d }: { derivative: CascadeDerivativePlan })
           <Trans>{old}, залишиться без змін</Trans>
         </p>
       ) : (
-        <Change from={old} to={fmtAmount(d.newAmount, d.currency)} />
+        <Change from={d.oldAmount} to={d.newAmount} currency={d.currency} />
       )}
       {d.settledAmount > 0 && (
         <p
@@ -317,8 +329,9 @@ function SalaryPaymentFact({
   const locale = useLocale()
   // No «USDT» default: an unknown currency is left out, never guessed.
   const currency = fact.originalCurrency ?? ''
-  const oldAmount = fmtAmount(fact.oldOriginalAmount, currency)
-  const newAmount = fmtAmount(fact.newOriginalAmount, currency)
+  const decimals = decimalsToTellApart(fact.oldOriginalAmount, fact.newOriginalAmount)
+  const oldAmount = fmtAmount(fact.oldOriginalAmount, currency, decimals)
+  const newAmount = fmtAmount(fact.newOriginalAmount, currency, decimals)
   const figure = formatNumber(Number(fact.exchangeRate), locale, { maximumSignificantDigits: 6 })
   const rate = currency ? `${figure}\u00a0${paidCurrency}/${currency}` : figure
   return (

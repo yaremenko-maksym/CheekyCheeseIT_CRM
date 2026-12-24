@@ -5,7 +5,7 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { storedFields } from '../../../edit-request'
-import { checkEdit, type EditWrite } from '../../../edit-writes'
+import { checkEdit, isConflict, isUnread, type EditWrite } from '../../../edit-writes'
 import { OfflineWriteError, RowWriteHeldError, SessionUncheckedError } from '../../../row-writes'
 
 // The body may be scrolled to its end when the answer comes.
@@ -17,7 +17,8 @@ export function EditOutcomeAlert({ write, error }: { write: EditWrite; error: st
   const { phase } = write
   if (phase === 'saving' || (phase === 'failed' && error === null)) return null
   const isRefused = phase === 'failed'
-  const isQuestion = phase === 'unknown'
+  const isUnreadRow = isUnread(write)
+  const isQuestion = phase === 'unknown' || isUnreadRow
   const Icon = isQuestion ? HelpCircle : AlertCircle
   return (
     <div
@@ -35,9 +36,9 @@ export function EditOutcomeAlert({ write, error }: { write: EditWrite; error: st
       />
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="text-base font-semibold leading-5">
-          {isQuestion
+          {phase === 'unknown'
             ? t`Невідомо, чи збережено зміни`
-            : phase === 'check'
+            : phase === 'check' && !isUnreadRow
               ? t`Перевірте транзакцію`
               : t`Зміни не збережено`}
         </p>
@@ -47,6 +48,17 @@ export function EditOutcomeAlert({ write, error }: { write: EditWrite; error: st
           ) : phase === 'unchanged' ? (
             <Trans>
               Транзакцію перевірено: змін у ній немає. Введене залишилось. Збережіть ще раз.
+            </Trans>
+          ) : isUnreadRow ? (
+            write.isCheckFailed ? (
+              <Trans>Не вдалося прочитати транзакцію. Змінити її поки не можна.</Trans>
+            ) : (
+              <Trans>Транзакцію могли змінити. Читаємо, що в ній зараз.</Trans>
+            )
+          ) : phase === 'check' && isConflict(write) ? (
+            <Trans>
+              Транзакцію тим часом змінили, тому ваші зміни не збережено. Звірте значення, перш ніж
+              зберігати ще раз.
             </Trans>
           ) : phase === 'check' ? (
             <Trans>
@@ -59,7 +71,7 @@ export function EditOutcomeAlert({ write, error }: { write: EditWrite; error: st
             <Trans>Перевіряємо, що збережено. Змінити транзакцію поки не можна.</Trans>
           )}
         </p>
-        {phase === 'check' && <Entered write={write} />}
+        {phase === 'check' && !isUnreadRow && <Entered write={write} />}
         {isQuestion && (
           <Button
             type="button"

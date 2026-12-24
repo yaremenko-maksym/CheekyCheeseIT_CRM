@@ -49,6 +49,14 @@ export class OfflineWriteError extends Error {
 /** The server did not say who is signed in, so nothing was sent under what may be another user. */
 export class SessionUncheckedError extends Error {}
 
+/** The row holds something else than this write was made for, or could not be read: nothing was sent. */
+export class RowChangedError extends Error {
+  constructor() {
+    super(i18n._(msg`Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.`))
+    this.name = 'RowChangedError'
+  }
+}
+
 /** The write may or may not have landed; the dialog closes without a toast (§9.2). */
 export class UnknownOutcomeError extends Error {
   constructor(readonly cause: unknown) {
@@ -77,7 +85,12 @@ export const isUnknownOutcome = (err: unknown): err is UnknownOutcomeError =>
  * gateway status (502 / 504 / 524), a 5xx without the envelope, no response after sending.
  */
 export function classifyWriteError(err: unknown): 'definite' | 'unknown' {
-  if (err instanceof OfflineWriteError || err instanceof RowWriteHeldError) return 'definite'
+  if (
+    err instanceof OfflineWriteError ||
+    err instanceof RowWriteHeldError ||
+    err instanceof RowChangedError
+  )
+    return 'definite'
   const status = getAxiosStatus(err)
   if (status === undefined || GATEWAY_STATUSES.has(status)) return 'unknown'
   if (status >= 500) return parseApiErrorEnvelope(err) ? 'definite' : 'unknown'

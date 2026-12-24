@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
-import { formatDate, type TransactionDto } from '@crm/shared'
+import { decimalsToTellApart, formatDate, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import {
   AlertDialog,
@@ -13,7 +13,6 @@ import {
 import { signedAmount, signedMoney } from '../../../draft-view'
 import type { Currency } from '../create-transaction/shared'
 import { storedTxDate } from '../changed-tx-date'
-import { rowMoney } from './edit-saved'
 
 // Stryker disable StringLiteral: layout and colour only; happy-dom computes no layout.
 const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal [@media(pointer:fine)]:min-h-9'
@@ -40,7 +39,12 @@ export function MoneyEditConfirm({
   onSave: () => void
 }) {
   const locale = useLocale()
-  const difference = signedAmount(tx.type, amount) - signedAmount(tx.type, Number(tx.amount))
+  const was = Number(tx.amount)
+  const difference = signedAmount(tx.type, amount) - signedAmount(tx.type, was)
+  const decimals = Math.max(
+    decimalsToTellApart(was, amount),
+    decimalsToTellApart(Math.abs(difference), 0),
+  )
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onBack()}>
       <AlertDialogContent
@@ -60,18 +64,20 @@ export function MoneyEditConfirm({
         </div>
         <dl className="space-y-2 tabular-nums">
           <Line label={<Trans>Було</Trans>}>
-            <s className="text-muted-foreground">{rowMoney(tx, locale)}</s>
+            <s className="text-muted-foreground">
+              {signedMoney(signedAmount(tx.type, was), tx.currency as Currency, locale, decimals)}
+            </s>
           </Line>
           <Line label={<Trans>Стане</Trans>}>
             <span className="text-xl font-bold">
-              {signedMoney(signedAmount(tx.type, amount), currency, locale)}
+              {signedMoney(signedAmount(tx.type, amount), currency, locale, decimals)}
             </span>
           </Line>
           {/* Two currencies have no difference. */}
           {currency === tx.currency && (
             <Line label={<Trans>Різниця</Trans>}>
               <span className="text-muted-foreground">
-                {signedMoney(difference, currency, locale)}
+                {signedMoney(difference, currency, locale, decimals)}
               </span>
             </Line>
           )}

@@ -443,7 +443,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(total1).toHaveTextContent('104,00')
     expect(total1).not.toHaveTextContent('-104,00')
     // Single income, single project — the exact singular plural forms.
-    expect(total1).toHaveTextContent('1 дохід · 1 проєкт')
+    expect(total1).toHaveTextContent('1 дохід 1 проєкт')
 
     fireEvent.click(screen.getByTestId(`company-share-income-checkbox-${TX_A2.id}`))
     // 400+240 = 640 * 0.74 = 473.60
@@ -454,7 +454,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     // Plural count would turn this Set to size 1 regardless, same as one
     // income; the count STAYING at "1 проєкт" while incomes go to "2
     // прибутки" is exactly what distinguishes the two counts.
-    expect(total2).toHaveTextContent('2 доходи · 1 проєкт')
+    expect(total2).toHaveTextContent('2 доходи 1 проєкт')
   })
 
   // task-i18n-stage3d-pr4 (mutation-gate): a THIRD income from a DIFFERENT
@@ -465,7 +465,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
   it('the project count in the selection total reflects TWO distinct projects when all three fixtures are selected', () => {
     renderModal() // defaults to all three selected: A1+A2 (Project Alpha), B1 (Project Beta)
     expect(screen.getByTestId('company-share-selection-total')).toHaveTextContent(
-      '3 доходи · 2 проєкти',
+      '3 доходи 2 проєкти',
     )
   })
 
@@ -488,8 +488,43 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     })
     const total = screen.getByTestId('company-share-selection-total')
     expect(total).toHaveTextContent('Розбивка за валютами')
-    expect(total).toHaveTextContent('2 доходи · 2 проєкти')
+    expect(total).toHaveTextContent('2 доходи 2 проєкти')
     expect(total).toHaveTextContent('EUR')
+  })
+
+  it('an income without a share is counted with 26 %, whatever share the person has now', () => {
+    currentUser = { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 40 }
+    renderModal({ validatedTxs: [makeTx({ id: 'old', amount: '1000', seniorSharePercent: null })] })
+    expect(screen.getByTestId('company-share-selection-total')).toHaveTextContent('740,00 USDT')
+  })
+
+  it('a project in two currencies has a figure for each, never one sum', () => {
+    renderModal({
+      validatedTxs: [
+        makeTx({ id: 'u1', projectId: PROJECT_A, amount: '100', currency: 'USD' }),
+        makeTx({ id: 'e1', projectId: PROJECT_A, amount: '30', currency: 'EUR' }),
+        makeTx({ id: 'u2', projectId: PROJECT_A, amount: '5', currency: 'USD' }),
+      ],
+    })
+    const totals = screen.getByTestId(`company-share-project-totals-${PROJECT_A}`)
+    expect(
+      totals.innerHTML
+        .replace(/<[^>]*>/g, '|')
+        .replace(/&nbsp;/g, ' ')
+        .split('|')
+        .filter(Boolean),
+    ).toEqual(['105,00 USD', '30,00 EUR'])
+  })
+
+  it.each(['uk', 'en'] as const)('%s: no separator signs in the summary', async (locale) => {
+    await loadCatalog(locale)
+    const { unmount } = renderModal()
+    const total = () => screen.getByTestId('company-share-selection-total').textContent
+    expect(total()).not.toMatch(/[·—…]/)
+    unmount()
+    renderModal({ validatedTxs: [TX_A1, makeTx({ id: 'e1', currency: 'EUR' })] })
+    expect(total()).not.toMatch(/[·—…]/)
+    await loadCatalog('uk')
   })
 
   it('shares of 0.70 and 0.105 are 0,81 in the total and in the line of their currency', () => {
@@ -715,7 +750,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
 
       const summary = await screen.findByTestId('company-share-payout-summary')
       // Exact value, not "contains a number" — this is the whole point.
-      expect(summary).toHaveTextContent('№a1b2c3 · 2 проєкти, 4 доходи')
+      expect(summary).toHaveTextContent('№a1b2c3 2 проєкти, 4 доходи')
     })
 
     it('DROP payout, 1 project / 2 DROP_INCOME rows + the PAYOUT ledger row — counts are 1/2, not 0 incomes or an inflated project count', async () => {
@@ -763,7 +798,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
       fireEvent.click(screen.getByTestId('company-share-create-payout'))
 
       const summary = await screen.findByTestId('company-share-payout-summary')
-      expect(summary).toHaveTextContent('№d4e5f6 · 1 проєкт, 2 доходи')
+      expect(summary).toHaveTextContent('№d4e5f6 1 проєкт, 2 доходи')
     })
 
     it('a recovered company obligation (payoutRequestId reset to null by settleByAdmin) does not inflate the summary counts (task-split-payouts-and-obligations, backlog 174)', async () => {
@@ -805,7 +840,7 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
       const summary = await screen.findByTestId('company-share-payout-summary')
       // Without the fix this would read "2 проекта, 2 прихода" (Project Beta
       // + the recovered obligation counted alongside the genuine income).
-      expect(summary).toHaveTextContent('№ffeeaa · 1 проєкт, 1 дохід')
+      expect(summary).toHaveTextContent('№ffeeaa 1 проєкт, 1 дохід')
     })
   })
 

@@ -57,7 +57,7 @@ export function useEditForm({
   const isDirty = isEdited(typed, editFormOf(base))
   const isSaving = write?.phase === 'saving'
   // What was sent cannot change before its outcome is known.
-  const isLocked = isSaving || write?.phase === 'unknown'
+  const isLocked = !!write && isBusyEdit(write)
 
   // A late answer closes the form that sent it, never one opened after it.
   // Stryker disable next-line BooleanLiteral: the effect below sets it before anything is sent.

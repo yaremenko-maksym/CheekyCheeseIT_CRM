@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
-import { getAxiosStatus } from '@/lib/axios-utils'
+import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 import { holdReload } from '@/lib/reload-guard'
 import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { financeApi } from './api'
 import { dropReceiptUpload } from './components/dialogs/create-transaction/receipt-upload'
 import { editOutcome, type EditForm, type EditKind, type EditRequest } from './edit-request'
 import {
+  RowChangedError,
   SERVER_LIMIT_MS,
   SessionUncheckedError,
   endRowWrite,
@@ -30,7 +31,10 @@ export type EditPhase =
   | 'unknown'
   /** A check found that nothing was saved. */
   | 'unchanged'
-  /** A check found another state than the one sent: `now` is shown before a new save. */
+  /**
+   * The row holds another state than the one the edit was made for: `now` is shown before a new
+   * save. Without `now` it is still to be read, and the row takes no other edit.
+   */
   | 'check'
 
 export interface EditContent {
@@ -79,7 +83,25 @@ function emit(): void {
 
 /** On its way, or without an answer: the row takes no other edit. */
 export const isBusyEdit = (write: EditWrite): boolean =>
-  write.phase === 'saving' || write.phase === 'unknown'
+  write.phase === 'saving' || write.phase === 'unknown' || isUnread(write)
+
+/** The server refused the save because the row has changed, and the row could not be read yet. */
+export const isUnread = (write: EditWrite): boolean => write.phase === 'check' && !write.now
+
+/** The plan the save was made with is not true any more. A 409 without a code came from the plan too. */
+export function isStalePlan({ error, request }: Pick<EditWrite, 'error' | 'request'>): boolean {
+  const code = getApiErrorCode(error)
+  return (
+    'cascadeVersion' in request &&
+    (code === 'FINANCE_CASCADE_PREVIEW_STALE' || (code === null && getAxiosStatus(error) === 409))
+  )
+}
+
+/** Nothing was saved, because the row is not the one the form was filled from any more. */
+export const isConflict = (write: EditWrite): boolean =>
+  write.error instanceof RowChangedError ||
+  getApiErrorCode(write.error) === 'FINANCE_EDIT_REJECTED_ONLY' ||
+  isStalePlan(write)
 
 /** Whether the person still has to do something about it. */
 export const isUnresolvedEdit = (write: EditWrite): boolean => write.phase !== 'saving'
@@ -127,7 +149,7 @@ function finish(write: EditWrite, now: TransactionDto): void {
  */
 export async function checkEdit(txId: string): Promise<void> {
   const write = getEdit(txId)
-  if (write?.phase !== 'unknown' || write.isChecking) return
+  if (!write || write.isChecking || (write.phase !== 'unknown' && !isUnread(write))) return
   put({ ...write, isChecking: true })
   const askedAt = Date.now()
   let now: TransactionDto
@@ -145,6 +167,19 @@ export async function checkEdit(txId: string): Promise<void> {
     return
   }
   if (!isCurrent(write)) return
+  if (write.phase === 'check') {
+    // A refused save has landed nowhere. A row that is as it was leaves only the refusal itself.
+    const isSame = now.updatedAt === write.tx.updatedAt
+    put({
+      ...write,
+      phase: isSame ? 'failed' : 'check',
+      isChecking: false,
+      isCheckFailed: false,
+      now: isSame ? null : now,
+    })
+    if (!isSame) write.refresh(now)
+    return
+  }
   const outcome = editOutcome(write, now)
   const limit = write.sentAt + SERVER_LIMIT_MS
   if (outcome === 'saved') {
@@ -200,8 +235,9 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
   } catch (error) {
     const isUnknown = isUnknownOutcome(error)
     if (isCurrent(write)) {
-      put({ ...write, phase: isUnknown ? 'unknown' : 'failed', error })
-      // Asks only about an edit without an answer.
+      const phase = isUnknown ? 'unknown' : isConflict({ ...write, error }) ? 'check' : 'failed'
+      put({ ...write, phase, error })
+      // Asks only about an edit without an answer, or one the row has moved away from.
       void checkEdit(tx.id)
       // A refused one has left no marker.
     } else loseRowWrite(tx.id)

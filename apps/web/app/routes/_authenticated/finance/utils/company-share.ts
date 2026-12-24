@@ -6,7 +6,7 @@ import { fmtAmount } from '../constants'
 /** Same non-component pattern as `constants.ts`'s `activeLocale()` — a
  * plain (non-component) function reads the active catalog through the
  * `@lingui/core` singleton directly, not `useLingui()`. */
-const MIXED_CURRENCY_PLACEHOLDER = msg`3+ валюти — точна сума у вікні`
+const MIXED_CURRENCY_PLACEHOLDER = msg`Понад 3 валюти, точна сума у вікні`
 
 /**
  * task-company-share-cta — shared calculation/grouping helpers for the
@@ -118,29 +118,27 @@ export interface CompanySharePreviewRow {
 /**
  * Resolves the effective share % for a single income row. Prefers the
  * immutable per-transaction snapshot (`seniorSharePercent` for SENIOR_INCOME,
- * `dropSharePercent` for DROP_INCOME); falls back to the caller-supplied
- * default (current user's `seniorSharePercent`, or the DROP constant) for
- * legacy rows that pre-date the snapshot column.
+ * `dropSharePercent` for DROP_INCOME); falls back to the
+ * server's own default (26 for SENIOR_INCOME, never the share the user has now;
+ * the constant for DROP_INCOME) for legacy rows that pre-date the snapshot column.
  */
 export function resolveSharePercent(
   tx: Pick<TransactionDto, 'type' | 'seniorSharePercent' | 'dropSharePercent'>,
-  userSeniorSharePercent: number | undefined,
 ): { sharePercent: number; isApproximate: boolean } {
-  const snapshot = tx.seniorSharePercent ?? tx.dropSharePercent ?? null
+  const isDrop = tx.type === 'DROP_INCOME'
+  const snapshot = tx.seniorSharePercent ?? (isDrop ? tx.dropSharePercent : null) ?? null
   if (snapshot !== null) return { sharePercent: snapshot, isApproximate: false }
-  const fallback =
-    tx.type === 'DROP_INCOME'
+  return {
+    sharePercent: isDrop
       ? DEFAULT_DROP_SHARE_PERCENT_FALLBACK
-      : (userSeniorSharePercent ?? LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT)
-  return { sharePercent: fallback, isApproximate: true }
+      : LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT,
+    isApproximate: true,
+  }
 }
 
-export function buildPreviewRows(
-  txs: TransactionDto[],
-  userSeniorSharePercent: number | undefined,
-): CompanySharePreviewRow[] {
+export function buildPreviewRows(txs: TransactionDto[]): CompanySharePreviewRow[] {
   return txs.map((tx) => {
-    const { sharePercent, isApproximate } = resolveSharePercent(tx, userSeniorSharePercent)
+    const { sharePercent, isApproximate } = resolveSharePercent(tx)
     const amount = parseFloat(tx.amount)
     return {
       tx,
@@ -165,13 +163,22 @@ export function sumMoney(amounts: (string | number)[]): number {
   )
 }
 
-/** The "к оплате" total of each currency, in the order the currencies first appear. */
-export function payableByCurrency(rows: CompanySharePreviewRow[]): Map<string, number> {
-  const currencies = new Set(rows.map((r) => r.tx.currency))
+/** One total for each currency, in the order the currencies first appear. */
+export function sumByCurrency(
+  rows: { currency: string; amount: string | number }[],
+): Map<string, number> {
+  const currencies = new Set(rows.map((r) => r.currency))
   return new Map(
-    [...currencies].map((cur) => [cur, sumPayable(rows.filter((r) => r.tx.currency === cur))]),
+    [...currencies].map((cur) => [
+      cur,
+      sumMoney(rows.filter((r) => r.currency === cur).map((r) => r.amount)),
+    ]),
   )
 }
+
+/** The "к оплате" total of each currency. */
+export const payableByCurrency = (rows: CompanySharePreviewRow[]): Map<string, number> =>
+  sumByCurrency(rows.map((r) => ({ currency: r.tx.currency, amount: r.payable })))
 
 // ---------------------------------------------------------------------------
 // Project grouping (modal step 1 — §6.1 of the design spec)

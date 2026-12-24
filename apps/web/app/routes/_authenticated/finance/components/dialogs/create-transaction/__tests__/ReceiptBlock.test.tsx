@@ -446,7 +446,15 @@ describe('a link', () => {
     expect(alert()).toHaveTextContent('повне посилання')
   })
 
-  it('a MANAGER gives only a link, for any currency', () => {
+  it('a MANAGER can pick a file for a row that exists, unless it takes only a link', () => {
+    env.role = 'MANAGER'
+    open({ transactionId: 'tx-1' })
+    expect(screen.getByTestId('receipt-pick')).toBeInTheDocument()
+    show({ transactionId: 'tx-1', isExplorerOnly: true })
+    expect(screen.queryByTestId('receipt-pick')).not.toBeInTheDocument()
+  })
+
+  it('a MANAGER gives only a link for a new row, for any currency', () => {
     env.role = 'MANAGER'
     open()
     expect(byId('input-url-field')).toHaveAccessibleName('Посилання на чек')

@@ -288,8 +288,8 @@ export const EXPENSE_CATEGORY_MESSAGES: Record<string, MessageDescriptor> = {
  * identically (ru-RU thin-space thousands, currency suffix). This is what
  * removed the ad-hoc Tugrik «₮» symbol that previously stood in for USDT.
  */
-export function fmtAmount(amount: string | number, currency: string) {
-  return formatAmount(amount, currency)
+export function fmtAmount(amount: string | number, currency: string, decimals?: number) {
+  return formatAmount(amount, currency, decimals)
 }
 
 export type ExchangeRates = {

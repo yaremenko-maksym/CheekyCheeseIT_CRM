@@ -127,6 +127,10 @@ msgstr "Остання з даними"
 msgid "Дата початку"
 msgstr "Дата початку"
 
+#: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
+msgid "Транзакцію вже змінили"
+msgstr "Транзакцію вже змінили"
+
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Змінна з таким ключем уже існує"
 msgstr "Змінна з таким ключем уже існує"
@@ -720,6 +724,10 @@ msgstr "Пошук за контрагентом…"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка сеньйора на рівні команди"
 msgstr "Частка сеньйора на рівні команди"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+msgid "Підсумкова виплата буде в USDT за курсом НБУ на момент створення"
+msgstr "Підсумкова виплата буде в USDT за курсом НБУ на момент створення"
 
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Запуски"
@@ -1568,6 +1576,7 @@ msgstr "Видалити змінну {0}"
 msgid "Валюта"
 msgstr "Валюта"
 
+#: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 msgid "Не вдалося перевірити"
 msgstr "Не вдалося перевірити"
@@ -6341,6 +6350,10 @@ msgstr "За зростанням"
 msgid "Почніть вводити: React, Node.js…"
 msgstr "Почніть вводити: React, Node.js…"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
+msgid "Не вдалося прочитати транзакцію. Змінити її поки не можна."
+msgstr "Не вдалося прочитати транзакцію. Змінити її поки не можна."
+
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
@@ -7265,6 +7278,10 @@ msgstr "Для дат давніших за {days, plural, one {# день} few 
 msgid "Рахунок"
 msgstr "Рахунок"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
+msgid "Транзакцію могли змінити. Читаємо, що в ній зараз."
+msgstr "Транзакцію могли змінити. Читаємо, що в ній зараз."
+
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Сучасний"
 msgstr "Сучасний"
@@ -8088,6 +8105,7 @@ msgid "Сума {amount} не збережеться."
 msgstr "Сума {amount} не збережеться."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
+#: apps/web/app/routes/_authenticated/finance/row-writes.ts
 msgid "Нічого не змінено. Дані у формі залишились. Спробуйте ще раз."
 msgstr "Нічого не змінено. Дані у формі залишились. Спробуйте ще раз."
 
@@ -8255,10 +8273,6 @@ msgstr "Завантажуємо ще…"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Media token створено"
 msgstr "Media token створено"
-
-#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
-msgid "3+ валюти — точна сума у вікні"
-msgstr "3+ валюти — точна сума у вікні"
 
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі."
@@ -11882,6 +11896,10 @@ msgstr "Пошук за ім’ям, email, Telegram, технологіями�
 msgid "Очікують валідації"
 msgstr "Очікують валідації"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
+msgid "Транзакцію тим часом змінили, тому ваші зміни не збережено. Звірте значення, перш ніж зберігати ще раз."
+msgstr "Транзакцію тим часом змінили, тому ваші зміни не збережено. Звірте значення, перш ніж зберігати ще раз."
+
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Завантажуємо контракт…"
@@ -15234,10 +15252,6 @@ msgstr "Пошук транзакцій"
 msgid "Оберіть сеньйора"
 msgstr "Оберіть сеньйора"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
-msgid "Підсумкова виплата буде в USDT — конвертація за курсом НБУ на момент створення"
-msgstr "Підсумкова виплата буде в USDT — конвертація за курсом НБУ на момент створення"
-
 #: apps/web/app/routes/_authenticated/finance/components/LostSendsDialog.tsx
 msgid "Найраніший час надсилання: {time}. Вони могли зберегтися: перевірте нові записи, перш ніж створювати їх знову."
 msgstr "Найраніший час надсилання: {time}. Вони могли зберегтися: перевірте нові записи, перш ніж створювати їх знову."
@@ -16101,6 +16115,10 @@ msgstr "#{0} від {1}"
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Працює"
 msgstr "Працює"
+
+#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
+msgid "Понад 3 валюти, точна сума у вікні"
+msgstr "Понад 3 валюти, точна сума у вікні"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Зберегти доступність"

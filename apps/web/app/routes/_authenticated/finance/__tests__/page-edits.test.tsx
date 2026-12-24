@@ -140,6 +140,28 @@ describe('beside the docked form', () => {
     await waitFor(() => expect(notes()).toHaveValue('Друга'))
   })
 
+  it('the row whose changed form is open: its form takes the focus, nothing is asked', async () => {
+    await page()
+    await editRow('one')
+    await waitFor(() => expect(notes()).toHaveValue('Перша'))
+    fireEvent.change(notes(), { target: { value: 'Правка' } })
+    await editRow('one')
+    await waitFor(() => expect(screen.getByTestId('admin-edit')).toHaveFocus())
+    expect(screen.queryByTestId('edit-dirty-close')).not.toBeInTheDocument()
+    expect(notes()).toHaveValue('Правка')
+  })
+
+  it('another edit of that row still asks', async () => {
+    await page()
+    await editRow('one')
+    await waitFor(() => expect(notes()).toHaveValue('Перша'))
+    fireEvent.change(notes(), { target: { value: 'Правка' } })
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('tx-row-menu-one'))
+    await user.click(await screen.findByTestId('tx-row-attach-receipt-one'))
+    expect(await screen.findByTestId('edit-dirty-close')).toBeInTheDocument()
+  })
+
   it('a changed form asks first; staying keeps it as it was', async () => {
     await page()
     await editRow('one')

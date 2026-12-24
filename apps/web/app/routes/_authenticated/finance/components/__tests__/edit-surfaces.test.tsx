@@ -23,7 +23,7 @@ import { setSessionCheck } from '@/lib/session-check'
 import { resetCreateDrafts, sendCreate } from '../../create-drafts'
 import { clearSavedRow } from '../../open-saved-row'
 import { editFormOf, type EditRequest } from '../../edit-request'
-import { resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
+import { checkEdit, resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
 import { SERVER_LIMIT_MS, resetRowWrites } from '../../row-writes'
 import { MoneyPill } from '../MoneyPill'
 import { RowStatusPill } from '../TransactionList'
@@ -361,5 +361,39 @@ describe('the mark of the row while its edit is not settled', () => {
     expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toHaveTextContent(
       /^Перевірте транзакцію$/,
     )
+  })
+})
+
+describe('an edit refused because the row has changed', () => {
+  const rejectedOnly = http(400, {
+    statusCode: 400,
+    code: 'FINANCE_EDIT_REJECTED_ONLY',
+    message: 'raw',
+  })
+
+  it('the pill and the row say that somebody changed it', async () => {
+    getTransaction.mockResolvedValue(tx({ notes: 'Чуже', updatedAt: 'later' }))
+    const { fail, row } = edit(1)
+    render(
+      <>
+        <MoneyPill />
+        <RowStatusPill tx={row} />
+      </>,
+      { wrapper: I18nTestProvider },
+    )
+    await fail(rejectedOnly)
+    expect(pill()).toHaveTextContent('Транзакцію вже змінили')
+    expect(screen.getByTestId('tx-edit-check-tx-1')).toHaveTextContent('Транзакцію вже змінили')
+  })
+
+  it('a row that cannot be read says so, and one that is gone leaves no edit', async () => {
+    getTransaction.mockRejectedValueOnce(lostAnswer)
+    showPill()
+    const { fail } = edit(1)
+    await fail(rejectedOnly)
+    expect(pill()).toHaveTextContent('Не вдалося перевірити')
+    getTransaction.mockRejectedValueOnce(http(404))
+    await act(() => checkEdit('tx-1'))
+    expect(screen.queryByTestId('edit-pill')).not.toBeInTheDocument()
   })
 })

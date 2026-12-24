@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   compareNames,
   formatDate,
+  decimalsToTellApart,
   formatMoney,
   formatMonthLabel,
   formatNumber,
@@ -357,5 +358,18 @@ describe('format', () => {
       expect(formatRelativeTime(inMs(2592000), 'en')).toBe(rtfEn.format(1, 'month'))
       expect(formatRelativeTime(inMs(31536000), 'en')).toBe(rtfEn.format(1, 'year'))
     })
+  })
+})
+
+describe('decimalsToTellApart', () => {
+  it.each([
+    [100, 100.5, 2],
+    [100.001, 100.004, 3],
+    [100, 100.000001, 6],
+    [100, 100.0000001, 6],
+    [100, 100, 2],
+  ])('%s and %s need %i', (a, b, decimals) => {
+    expect(decimalsToTellApart(a, b)).toBe(decimals)
+    expect(formatMoney(a, 'USD', 'en', decimals)).toBe(`${a.toFixed(decimals)}\u00a0USD`)
   })
 })

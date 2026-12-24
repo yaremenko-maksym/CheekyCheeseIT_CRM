@@ -42,7 +42,7 @@ const REMOVE_BUTTON = cn(ACTION, 'text-destructive hover:text-destructive')
  * The receipt of the add-transaction sheet: an empty picker, a chosen file or a link, all in one
  * 60 px slot, so the form below does not move when a file is picked or its upload ends. The rules
  * are those of `ReceiptInput`: one of a file or a link, only a link for USDT, and only a link for a
- * MANAGER, whose upload the API scopes by an existing row.
+ * MANAGER while there is no row: the API scopes their upload by it.
  */
 export function ReceiptBlock({
   receipt,
@@ -88,7 +88,7 @@ export function ReceiptBlock({
   const choose = () => inputRef.current?.click()
 
   const { file } = receipt
-  const isLinkOnly = isExplorerOnly || user?.role === 'MANAGER'
+  const isLinkOnly = isExplorerOnly || (user?.role === 'MANAGER' && !transactionId)
   const isUploaded = receipt.documentId !== null
   const isUploading = job?.state === 'uploading'
   // A file the person chose before the currency became USDT stays until they decide.

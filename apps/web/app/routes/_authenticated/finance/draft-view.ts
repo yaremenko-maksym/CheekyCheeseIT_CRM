@@ -7,8 +7,12 @@ export const signedAmount = (type: DialogTxType, amount: number): number =>
   type.endsWith('_INCOME') ? amount : -amount
 
 /** «−1 250,50 USD»: the sign is a glyph of its own (U+2212), so it never reads as a hyphen. */
-export const signedMoney = (signed: number, currency: Currency, locale: Locale): string =>
-  `${signed < 0 ? '−' : '+'}${formatMoney(Math.abs(signed), currency, locale)}`
+export const signedMoney = (
+  signed: number,
+  currency: Currency,
+  locale: Locale,
+  decimals?: number,
+): string => `${signed < 0 ? '−' : '+'}${formatMoney(Math.abs(signed), currency, locale, decimals)}`
 
 export const draftMoney = (
   draft: Pick<CreateDraft, 'type' | 'amount' | 'currency'>,
