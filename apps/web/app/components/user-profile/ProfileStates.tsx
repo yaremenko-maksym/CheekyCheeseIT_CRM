@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 function Notice({
   icon: Icon,
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   tone = 'text-muted-foreground',
   title,
   children,
@@ -17,21 +18,26 @@ function Notice({
   tone?: string
   title: ReactNode
   children: ReactNode
-  action?: ReactNode
+  action: ReactNode
   testId: string
 }) {
   return (
     <div data-testid={testId} className="px-4 py-7 sm:px-6">
       <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
-        <Icon className={`size-5 ${tone}`} aria-hidden />
+        <Icon
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          className={`size-5 ${tone}`}
+          aria-hidden
+        />
       </div>
       <h1 className="mt-4 text-lg leading-6 font-semibold">{title}</h1>
       <p className="mt-1 max-w-prose text-[15px] leading-5 text-muted-foreground">{children}</p>
-      {action && <div className="mt-4">{action}</div>}
+      <div className="mt-4">{action}</div>
     </div>
   )
 }
 
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const ACTION = 'h-11 px-5'
 
 /** Nothing about the person is said here, not even whose profile it is. */
@@ -77,6 +83,7 @@ function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => 
   return (
     <Button
       variant="secondary"
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className={`${ACTION} aria-disabled:cursor-default`}
       aria-disabled={retrying || undefined}
       aria-busy={retrying || undefined}
@@ -84,6 +91,7 @@ function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => 
     >
       <RefreshCw
         aria-hidden
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         className={retrying ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
       />
       <Trans>Спробувати ще раз</Trans>
@@ -106,6 +114,7 @@ export function ProfileLoadFailed({
       <Notice
         testId="profile-load-failed"
         icon={online ? CircleAlert : WifiOff}
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         tone={online ? 'text-destructive' : 'text-amber-300'}
         title={
           online ? <Trans>Не вдалося завантажити профіль</Trans> : <Trans>Немає з’єднання</Trans>
@@ -160,6 +169,7 @@ export function SectionRowsSkeleton() {
   return (
     <div role="status" aria-label={t`Завантаження`} className="pt-11">
       <div className="divide-y divide-border border-y border-border bg-card sm:rounded-xl sm:border-x">
+        {/* Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape */}
         {[0, 1, 2].map((row) => (
           <div key={row} className="flex h-[58px] items-center gap-3 px-4">
             <Skeleton className="size-10 rounded-full" />
@@ -175,12 +185,14 @@ export function SectionRowsSkeleton() {
 export function OverviewSkeleton() {
   return (
     <div className="space-y-4" aria-hidden data-testid="profile-skeleton">
+      {/* Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape */}
       {[4, 2, 1].map((rows) => (
         <div key={rows}>
           <div className="flex h-11 items-center">
             <Skeleton className="h-3 w-20" />
           </div>
           <div className="border-y border-border bg-card sm:border-b-0 sm:bg-transparent">
+            {/* Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape */}
             {Array.from({ length: rows }, (_, row) => (
               <div
                 key={row}

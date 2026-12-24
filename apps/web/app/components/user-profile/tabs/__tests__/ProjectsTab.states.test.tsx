@@ -1,6 +1,6 @@
 /** The projects of a profile: which list, what a row says, and that a failure is not "none". */
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -81,6 +81,7 @@ describe('ProjectsTab', () => {
   it('says neither "none" nor "failed" while it loads', () => {
     get.mockReturnValue(new Promise(() => {}))
     open()
+    expect(screen.getByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText('Немає активних проєктів')).not.toBeInTheDocument()
   })
@@ -103,9 +104,16 @@ describe('ProjectsTab', () => {
     open()
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
     expect(screen.queryByText('Немає активних проєктів')).toBeNull()
+    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    let fail!: (error: unknown) => void
+    get.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    fireEvent.click(retry)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    await act(async () => fail(new Error('down')))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
     get.mockResolvedValue({ data: [project({})] })
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(retry)
     await waitFor(() => expect(screen.getByRole('link')).toBeInTheDocument())
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(get).toHaveBeenCalledTimes(3)
   })
 })

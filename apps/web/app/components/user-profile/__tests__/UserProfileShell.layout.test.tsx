@@ -9,7 +9,9 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-const { get, navigate, device, sectionMounts } = vi.hoisted(() => ({
+const { get, navigate, device, gate, sectionMounts, team } = vi.hoisted(() => ({
+  gate: { isComplete: true, isError: false },
+  team: { isTeamless: false },
   get: vi.fn(),
   navigate: vi.fn(),
   device: { now: 'desktop', set: (_next: string) => {} },
@@ -17,15 +19,21 @@ const { get, navigate, device, sectionMounts } = vi.hoisted(() => ({
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  Link: ({ children, to, search }: { children: ReactNode; to: string; search?: object }) => (
+    <a href={to + (search ? JSON.stringify(search) : '')}>{children}</a>
+  ),
   useNavigate: () => navigate,
 }))
 let viewer = { id: 'admin-1', role: 'ADMIN' }
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: viewer }) }))
 vi.mock('@/context/onboarding', () => ({
-  useOnboardingGate: () => ({ isComplete: true, isError: false }),
+  useOnboardingGate: () => gate,
 }))
-vi.mock('@/hooks/use-active-team', () => ({ useActiveTeam: () => ({ isTeamless: false }) }))
+vi.mock('@/hooks/use-active-team', () => ({ useActiveTeam: () => team }))
+vi.mock('@/components/users/RejoinTeamDialog', () => ({
+  RejoinTeamDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+    open ? <button onClick={onClose}>приєднання</button> : null,
+}))
 vi.mock('@/hooks/use-device-class', () => ({
   useDeviceClass: () => {
     const [now, setNow] = useState(device.now)
@@ -35,8 +43,10 @@ vi.mock('@/hooks/use-device-class', () => ({
 }))
 vi.mock('@/lib/axios', () => ({ api: { get } }))
 vi.mock('../tabs/OverviewTab', () => ({
-  OverviewTab: ({ children }: { children?: ReactNode }) => (
-    <div data-testid="overview">{children}</div>
+  OverviewTab: ({ children, mode }: { children?: ReactNode; mode: string }) => (
+    <div data-testid="overview" data-mode={mode}>
+      {children}
+    </div>
   ),
 }))
 vi.mock('../tabs/FinanceTab', () => ({
@@ -65,16 +75,18 @@ const OLEH = {
 const failWith = (status: number) =>
   Object.assign(new Error('refused'), { isAxiosError: true, response: { status } })
 
-function Page({ start = 'overview' }: { start?: string }) {
+const onTabChange = vi.fn()
+function Page({ start = 'overview', mode = 'view' }: { start?: string; mode?: 'self' | 'view' }) {
   const [tab, setTab] = useState(start)
-  return <UserProfileShell mode="view" userId="u1" tab={tab} onTabChange={setTab} />
+  onTabChange.mockImplementation(setTab)
+  return <UserProfileShell mode={mode} userId="u1" tab={tab} onTabChange={onTabChange} />
 }
-const open = (start?: string) =>
+const open = (start?: string, mode?: 'self' | 'view') =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <Page {...(start && { start })} />
+      <Page {...(start && { start })} {...(mode && { mode })} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -84,6 +96,8 @@ beforeEach(async () => {
   vi.clearAllMocks()
   viewer = { id: 'admin-1', role: 'ADMIN' }
   device.now = 'desktop'
+  gate.isComplete = true
+  team.isTeamless = false
   get.mockResolvedValue({ data: OLEH })
   await loadCatalog('uk')
 })
@@ -98,7 +112,13 @@ describe('at desktop', () => {
         .getAllByRole('button')
         .map((one) => one.textContent),
     ).toEqual(['Огляд', 'Фінанси', 'Команда'])
-    expect(within(list).getByRole('link', { name: 'Дошка співбесід' })).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: 'Дошка співбесід' })).toHaveAttribute(
+      'href',
+      '/interviews{"seniorId":"u1"}',
+    )
+    expect(screen.queryByRole('heading', { name: 'Розділи' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('overview')).toHaveAttribute('data-mode', 'view')
+    expect(screen.getByTestId('profile-identity')).not.toHaveClass('hidden')
     expect(screen.getByRole('button', { name: 'Огляд' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByTestId('overview')).not.toContainElement(list)
 
@@ -108,6 +128,7 @@ describe('at desktop', () => {
     )
     expect(screen.getByRole('button', { name: 'Фінанси' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Огляд' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('profile-identity')).not.toHaveClass('hidden')
     // The person stays above every section.
     expect(screen.getByRole('heading', { level: 1, name: 'Олег Ткач' })).toBeInTheDocument()
   })
@@ -127,6 +148,12 @@ describe.each(['mobile', 'tablet'])('on a %s', (now) => {
     open()
     const list = await sections()
     expect(screen.getByTestId('overview')).toContainElement(list)
+    expect(within(list).getByRole('heading', { name: 'Розділи' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Огляд' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('profile-identity')).not.toHaveClass('hidden')
+    const page = screen.getByTestId('profile-page')
+    page.scrollTop = 400
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
     expect(
       within(list)
         .getAllByRole('button')
@@ -136,13 +163,69 @@ describe.each(['mobile', 'tablet'])('on a %s', (now) => {
     fireEvent.click(within(list).getByRole('button', { name: 'Фінанси' }))
     const title = screen.getByRole('heading', { level: 1, name: 'Фінанси' })
     expect(title).toHaveFocus()
+    expect(title).toHaveAttribute('tabindex', '-1')
+    // The jump to the top is ours, not the browser's search for the focus.
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
+    focus.mockRestore()
+    expect(page.scrollTop).toBe(0)
+    expect(screen.getByTestId('profile-identity')).toHaveClass('hidden')
     expect(screen.getByText('Олег Ткач', { selector: 'p' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Розділи профілю' })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
+    expect(onTabChange).toHaveBeenLastCalledWith('overview')
     expect(screen.getByTestId('overview')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Фінанси' })).toBeNull()
   })
+})
+
+it('a section opened by its link takes neither the focus nor the scroll', async () => {
+  device.now = 'mobile'
+  open('finance')
+  expect(await screen.findByRole('heading', { level: 1, name: 'Фінанси' })).not.toHaveFocus()
+})
+
+it('on a phone the list is there only when it has something to open', async () => {
+  device.now = 'mobile'
+  const only = (role: string) => ({
+    data: {
+      ...OLEH,
+      user: { ...OLEH.user, role },
+      permissions: { ...OLEH.permissions, tabs: ['overview'] },
+    },
+  })
+  get.mockResolvedValue(only('JUNIOR'))
+  const view = open()
+  await screen.findByTestId('overview')
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  view.unmount()
+  get.mockResolvedValue(only('SENIOR'))
+  open()
+  expect(within(await sections()).getByRole('link')).toHaveTextContent('Дошка співбесід')
+})
+
+describe('the own profile', () => {
+  it('waits, and calls nothing failed, until the onboarding is known', () => {
+    gate.isComplete = false
+    open('overview', 'self')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('a SENIOR without a team is led to one', async () => {
+    team.isTeamless = true
+    open('overview', 'self')
+    fireEvent.click(await screen.findByTestId('profile-rejoin-button'))
+    fireEvent.click(screen.getByRole('button', { name: 'приєднання' }))
+    expect(screen.queryByRole('button', { name: 'приєднання' })).not.toBeInTheDocument()
+  })
+})
+
+it('a DROP refused after the load goes home', async () => {
+  viewer = { id: 'drop-1', role: 'DROP' }
+  get.mockRejectedValue(failWith(403))
+  open()
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/', replace: true }))
 })
 
 it('a rotation keeps the open section and what stands in the menu, and asks nothing again', async () => {
@@ -178,12 +261,26 @@ describe('when there is no profile to show', () => {
     let answer!: (value: unknown) => void
     get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
     const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    expect(retry).not.toHaveAttribute('aria-busy')
+    expect(retry).not.toHaveAttribute('aria-disabled')
     fireEvent.click(retry)
     await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(retry)
     expect(get).toHaveBeenCalledTimes(2)
     answer({ data: OLEH })
     expect(await screen.findByRole('heading', { name: 'Олег Ткач' })).toBeInTheDocument()
+  })
+
+  it('a retry that fails too can be pressed again', async () => {
+    get.mockRejectedValue(failWith(500))
+    open()
+    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    fireEvent.click(retry)
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
+    fireEvent.click(retry)
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3))
   })
 
   it('no connection: says that, not that the person is gone', async () => {
@@ -204,9 +301,14 @@ it('a connection lost over a shown profile keeps it readable, with a line that s
 })
 
 it('a slow load is announced once and drawn in the shape of the page', async () => {
-  get.mockReturnValue(new Promise(() => {}))
+  let answer!: (value: unknown) => void
+  get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
   open()
   expect(await screen.findByRole('status', { name: 'Завантажуємо профіль' })).toContainElement(
     screen.getByTestId('profile-skeleton'),
   )
+  // Once drawn it does not blink away.
+  await act(async () => answer({ data: OLEH }))
+  expect(screen.getByTestId('profile-skeleton')).toBeInTheDocument()
+  expect(await screen.findByTestId('overview')).toBeInTheDocument()
 })

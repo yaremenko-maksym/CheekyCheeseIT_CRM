@@ -194,6 +194,25 @@ describe('UserProfileShell — TAB_LABELS resolve to the exact uk catalog text',
   })
 })
 
+describe('UserProfileShell — one section at a time', () => {
+  const ALL = [
+    'overview',
+    'finance',
+    'projects',
+    'team',
+    'interviews',
+    'requisites',
+    'documents',
+    'contract',
+    'resume',
+  ] as const
+  it.each(ALL)('%s is open alone', (tab) => {
+    queryData = makeData('SENIOR', [...ALL])
+    renderShell(tab)
+    expect(ALL.filter((one) => screen.queryByTestId(`stub-${one}`) !== null)).toEqual([tab])
+  })
+})
+
 // Owner 2026-12-05 (MANAGER documents): the Documents tab body renders only while it is the active tab
 describe('UserProfileShell — Documents tab body', () => {
   it.each([
@@ -221,7 +240,13 @@ describe('UserProfileShell — dirty-guard title interpolates the LEAVING tab’
 
     const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
     expect(dialog).toHaveTextContent('Покинути вкладку «Контракт»?')
+    fireEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    expect(screen.queryByTestId('contract-dirty-guard-dialog')).not.toBeInTheDocument()
     expect(onTabChange).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
+    fireEvent.click(await screen.findByTestId('contract-dirty-guard-confirm'))
+    expect(onTabChange).toHaveBeenCalledExactlyOnceWith('overview')
   })
 
   it('leaving a dirty "resume" tab shows the guard titled with "Резюме", not "Контракт" (discriminates the ?? fallback from a plain &&)', async () => {

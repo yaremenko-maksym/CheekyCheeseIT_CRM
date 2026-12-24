@@ -121,7 +121,9 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
   )
 }
 
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const PAGE = 'h-full min-h-0 overflow-y-auto px-4 pt-3 pb-8 sm:px-6 lg:pt-5'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const COLUMNS = 'mt-2 lg:mt-6 lg:grid lg:grid-cols-[200px_minmax(0,720px)] lg:gap-10'
 
 function ProfileLoading({ shown, self }: { shown: boolean; self: boolean }) {
@@ -133,6 +135,7 @@ function ProfileLoading({ shown, self }: { shown: boolean; self: boolean }) {
       <ProfileIdentitySkeleton />
       <div className={COLUMNS}>
         <div aria-hidden className="hidden space-y-0.5 lg:block">
+          {/* Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape */}
           {Array.from({ length: self ? 3 : 6 }, (_, row) => (
             <div key={row} className="flex h-10 items-center gap-3 px-3">
               <Skeleton className="size-[18px]" />
@@ -171,10 +174,13 @@ function LoadedProfile({
   const pushed = !aside && active !== 'overview' && sections.includes('overview')
   const label = i18n._(sectionLabel(active, user.role))
 
-  const [avatar, setAvatar] = useState({ open: false, asked: false })
+  /** `undefined`: never opened, so its code is not loaded yet. */
+  const [avatarOpen, setAvatarOpen] = useState<boolean>()
   // Read when a section is left, never drawn.
   const dirty = useRef<Partial<Record<EditedInPlace, boolean>>>({})
+  // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
   const onContractDirty = useCallback((now: boolean) => void (dirty.current.contract = now), [])
+  // Stryker disable next-line ArrayDeclaration: equivalent, a constant dependency
   const onResumeDirty = useCallback((now: boolean) => void (dirty.current.resume = now), [])
   const [leaving, setLeaving] = useState<string | null>(null)
   const open = (next: string) => {
@@ -189,8 +195,8 @@ function LoadedProfile({
   useEffect(() => {
     if (shown.current === active) return
     shown.current = active
-    if (page.current) page.current.scrollTop = 0
-    if (pushed) title.current?.focus({ preventScroll: true })
+    page.current!.scrollTo({ top: 0 })
+    if (pushed) title.current!.focus({ preventScroll: true })
   }, [active, pushed])
 
   const nav = (
@@ -205,13 +211,13 @@ function LoadedProfile({
   )
 
   return (
-    <div ref={page} className={PAGE}>
+    <div ref={page} className={PAGE} data-testid="profile-page">
       {!online && <ProfileOffline />}
       {/* Hidden, not taken away: the menu keeps its open form when a rotation changes the layout. */}
-      <div className={cn(pushed && 'hidden')}>
+      <div className={cn(pushed && 'hidden')} data-testid="profile-identity">
         <ProfileIdentity
           user={user}
-          onAvatarClick={self ? () => setAvatar({ open: true, asked: true }) : undefined}
+          onAvatarClick={self ? () => setAvatarOpen(true) : undefined}
           actions={
             permissions.actions.length > 0 && (
               <AdminActionsMenu userId={userId} user={user} actions={permissions.actions} />
@@ -243,6 +249,7 @@ function LoadedProfile({
         </div>
       )}
 
+      {/* Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout */}
       <div className={cn(COLUMNS, pushed && 'mt-4')}>
         {aside && nav}
         {/* One place in the tree at every width, so a rotation neither remounts it nor asks again. */}
@@ -276,6 +283,7 @@ function LoadedProfile({
               }
               canManageTemplates={viewer?.role === 'ADMIN'}
               // the API refuses a MANAGER only another user's signed snapshot
+              // Stryker disable next-line ConditionalExpression: equivalent, a MANAGER's own profile has no contract
               canViewSignedPdf={viewer?.role !== 'MANAGER' || viewer.id === user.id}
               onDirtyChange={onContractDirty}
             />
@@ -294,11 +302,11 @@ function LoadedProfile({
       </div>
 
       {/* Loaded on the first opening, then kept: closed during a save it must still report it. */}
-      {self && avatar.asked && (
+      {self && avatarOpen !== undefined && (
         <Suspense fallback={null}>
           <AvatarUploadDialog
-            open={avatar.open}
-            onClose={() => setAvatar({ open: false, asked: true })}
+            open={avatarOpen}
+            onClose={() => setAvatarOpen(false)}
             userId={user.id}
             avatarDocumentId={user.avatarDocumentId ?? null}
             avatarUrl={user.avatarUrl}

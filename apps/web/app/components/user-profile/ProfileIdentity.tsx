@@ -6,6 +6,7 @@ import { useRoleLabel } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/users/UserAvatar'
 
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const AVATAR = 'size-14 shrink-0 rounded-full text-xl lg:size-16 lg:text-2xl'
 
 /** Whose record this is: the same block, in the same place, for every viewer and every section. */
@@ -57,6 +58,7 @@ export function ProfileIdentity({
   )
 }
 
+// Stryker disable next-line BlockStatement: a hidden placeholder, only its shape
 export function ProfileIdentitySkeleton() {
   return (
     <div className="flex items-center gap-4">
