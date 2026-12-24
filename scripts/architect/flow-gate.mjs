@@ -1213,8 +1213,44 @@ function validate(pr) {
     p.push('files is empty — the changed-file fetch returned nothing')
   if (Array.isArray(pr.commits) && pr.commits.length === 0)
     p.push('commits is empty — the commit fetch returned nothing')
+  // File names reach the log and the summary: a name holding a control character, DEL, U+2028 or
+  // U+2029 is refused (exit 2), and the refusal quotes it with every such character escaped.
+  const names = (where, list) =>
+    list.forEach(([key, name]) => {
+      if (typeof name === 'string' && UNSAFE_NAME.test(name))
+        p.push(`${where}.${key} holds a control or line-separator character: ${quoteName(name)}`)
+    })
+  if (Array.isArray(pr.files))
+    pr.files.forEach((f, i) =>
+      names(
+        `files[${i}]`,
+        typeof f === 'string'
+          ? [['filename', f]]
+          : [
+              ['filename', f?.filename],
+              ['previous_filename', f?.previous_filename],
+            ],
+      ),
+    )
+  if (Array.isArray(pr.compares))
+    pr.compares.forEach((c, i) => {
+      for (const key of ['paths', 'ownedAt'])
+        if (Array.isArray(c?.[key]))
+          names(
+            `compares[${i}]`,
+            c[key].map((n) => [key, n]),
+          )
+    })
   return p
 }
+
+const UNSAFE_NAME = /[\u0000-\u001f\u007f\u2028\u2029]/
+// JSON.stringify escapes C0 but leaves DEL, U+2028 and U+2029 as they are; those are escaped here.
+export const quoteName = (s) =>
+  JSON.stringify(String(s)).replace(
+    /[\u007f\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 
 // ---------------------------------------------------------------------------------------------
 // CLI

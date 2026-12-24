@@ -34,6 +34,7 @@ import {
   escapeData,
   escapeProperty,
   firstLine,
+  quoteName,
 } from './flow-gate.mjs'
 
 // `headSha` defaults to the last listed commit, which is what GitHub reports for a real PR. A
@@ -757,15 +758,16 @@ test('a Review step that drops an APPROVE for a security-review line says so and
   const prose = step(rv('Verdict: APPROVE\n\nSecurity review: not required', at(12)))
   assert.equal(prose.status, 'satisfied')
   assert.doesNotMatch(prose.detail, /was not counted/)
-  // a stale step says so too, and of two dropped bodies it quotes the newer one
+  // a stale step says so too, and of two dropped bodies it quotes the newer one, not the one
+  // listed last
   const old = '1'.repeat(40)
   const stale = ev(
     good({
       reviews: [
         spec,
         rv('Verdict: APPROVE', { commit_id: old, ...at(10) }),
-        rv('Security review: first pass\n\nVerdict: APPROVE', at(11)),
         rv('Security review: second pass\n\nVerdict: APPROVE', at(12)),
+        rv('Security review: first pass\n\nVerdict: APPROVE', at(11)),
       ],
       commits: [
         commit('wip: first cut', { sha: old }),
@@ -1181,14 +1183,15 @@ test('CLI: no PR text splits a line of the log or the summary, and workflow-comm
       files: [API],
       body: 'Task: .claude/tasks/task-x.md\rsecond part\nPlan: in the task file\rsecond part\nSkip-Tests: covered by 100% of the integration spec\rsecond part\n',
       reviews: [rv('Spec Review: PASS'), rv('Security review: no findings\n\nVerdict: APPROVE')],
-      commits: [commit('feat(api): x\rsecond part\r\n\r\nno marker line')],
+      commits: [commit('feat(api): 100% x\rsecond part\r\n\r\nno marker line')],
     }),
   )
   assert.equal(r.status, 1, r.stdout + r.stderr)
   assert.ok(!r.stdout.includes('\r'), JSON.stringify(r.stdout))
   assert.ok(!r.sum.includes('\r'), JSON.stringify(r.sum))
   assert.doesNotMatch(r.stdout + r.sum, /second part/)
-  assert.match(r.sum, /"feat\(api\): x"/)
+  assert.match(r.sum, /"feat\(api\): 100% x"/)
+  assert.match(r.stdout, /^::error title=Flow Gate::.*"feat\(api\): 100%25 x"/m)
   assert.match(r.sum, /security-review line "Security review: no findings"/)
   assert.match(
     r.stdout,
@@ -1204,6 +1207,93 @@ test('CLI: no PR text splits a line of the log or the summary, and workflow-comm
 test('CLI: malformed input exits 2, never 0', () => {
   assert.equal(runCli('{not json').status, 2)
   assert.equal(runCli(good({ files: [] })).status, 2)
+})
+
+const UNSAFE = /[\u0000-\u001f\u007f\u2028\u2029]/
+const UNSAFE_CHARS = [...Array(32).keys()]
+  .map((c) => String.fromCharCode(c))
+  .concat('\u007f', '\u2028', '\u2029')
+
+test('a quoted file name holds no control or line-separator character and reads back as the name', () => {
+  for (const c of UNSAFE_CHARS) {
+    const q = quoteName(`a${c}b`)
+    assert.ok(!UNSAFE.test(q), JSON.stringify(q))
+    assert.equal(JSON.parse(q), `a${c}b`)
+  }
+})
+
+test('a changed-file name holding a control or line-separator character is malformed input', () => {
+  const base = '9'.repeat(40)
+  for (const c of UNSAFE_CHARS) {
+    const name = `apps/api/src/finance/a${c}b.ts`
+    assert.throws(() => ev(good({ files: [name] })), /files\[0\]\.filename holds/)
+    assert.throws(
+      () => ev(good({ files: [{ filename: name, status: 'modified' }] })),
+      /files\[0\]\.filename holds/,
+    )
+    assert.throws(
+      () =>
+        ev(
+          good({ files: [{ filename: 'notes/x.md', previous_filename: name, status: 'renamed' }] }),
+        ),
+      /files\[0\]\.previous_filename holds/,
+    )
+    for (const key of ['paths', 'ownedAt'])
+      assert.throws(
+        () => ev(good({ compares: [{ base, paths: [], ownedAt: [API], [key]: [name] }] })),
+        new RegExp(`compares\\[0\\]\\.${key} holds`),
+      )
+  }
+  // spaces, punctuation and non-ASCII letters are ordinary names
+  assert.doesNotThrow(() => ev(good({ files: ['docs/a b%,:;é.md'] })))
+})
+
+for (const [label, sep] of [
+  ['LF', '\n'],
+  ['CR', '\r'],
+  ['CRLF', '\r\n'],
+  ['U+2028', '\u2028'],
+])
+  for (const key of ['filename', 'previous_filename'])
+    test(`CLI: a critical file name holding ${label} as ${key} exits 2, and no output line starts with text from the name`, () => {
+      const name = `apps/api/src/finance/x${sep}INJECTED line.ts`
+      const entry =
+        key === 'filename'
+          ? { filename: name, status: 'modified' }
+          : { filename: 'notes/x.md', previous_filename: name, status: 'renamed' }
+      const r = runCli(good({ files: [entry] }))
+      assert.equal(r.status, 2, r.stdout + r.stderr)
+      const out = r.stdout + r.stderr + r.sum
+      for (const line of out.split(/\r\n|[\r\n\u2028\u2029]/))
+        assert.ok(!line.startsWith('INJECTED'), JSON.stringify(out))
+      assert.match(
+        r.stdout,
+        new RegExp(
+          `^::error title=Flow Gate::could not evaluate — .*files\\[0\\]\\.${key} holds .*INJECTED line`,
+          'm',
+        ),
+      )
+    })
+
+test('CLI: the could-not-evaluate and could-not-plan lines escape workflow-command data', () => {
+  const data = good({ files: ['docs/100%\u0001.md'] })
+  const r = runCli(data)
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(
+    r.stdout,
+    /^::error title=Flow Gate::could not evaluate — malformed input: files\[0\]\.filename holds .*"docs\/100%25\\u0001\.md"$/m,
+  )
+  const dir = mkdtempSync(join(tmpdir(), 'flow-gate-'))
+  const input = join(dir, 'in.json')
+  writeFileSync(input, JSON.stringify(withCounts(data)))
+  const p = spawnSync(process.execPath, [SCRIPT, '--compare-plan', '--input', input], {
+    encoding: 'utf8',
+  })
+  assert.equal(p.status, 2, p.stdout + p.stderr)
+  assert.match(
+    p.stdout,
+    /^::error title=Flow Gate::could not plan the drift measurements — malformed input: files\[0\]\.filename holds .*"docs\/100%25\\u0001\.md"$/m,
+  )
 })
 
 // --- verdict freshness: a verdict is pinned to the commit it was given on -----------------------
