@@ -35,7 +35,7 @@ concurrency:
 jobs:
   alert:
     name: Alert on deploy failure
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     # `Deploy` only ever runs against `main` — `push: branches: [main]`, the
     # auto-merge dispatch step's `--ref main` (auto-merge-on-label.yml), and
     # the Sunday `schedule` (deploy.yml only schedules the default branch) —

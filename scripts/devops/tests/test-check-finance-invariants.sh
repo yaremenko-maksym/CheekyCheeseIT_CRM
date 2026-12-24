@@ -265,14 +265,20 @@ assert_red "a hard-coded runner instead of the trusted variable is red" --contai
   -- wf_problem "$WS/wf-hardrunner.yml"
 
 # ── the alert kind ───────────────────────────────────────────────────────────
+# The dry run prints with printf %q, whose quoting depends on the locale
+# (backslash-escaped spaces under UTF-8, $'...' under C). Dropping every
+# backslash makes the plain-space substrings below match in both.
 alert() {
-  env DRY_RUN=1 KIND=finance-invariants ALERT_REPO=example/private COMMIT_SHA=0123456789abcdef \
-    RUN_URL=https://example.invalid/run "$@" bash "$GUARD_DIR/post-merge-alert.sh"
+  local out rc=0
+  out="$(env DRY_RUN=1 KIND=finance-invariants ALERT_REPO=example/private COMMIT_SHA=0123456789abcdef \
+    RUN_URL=https://example.invalid/run "$@" bash "$GUARD_DIR/post-merge-alert.sh" 2>&1)" || rc=$?
+  printf '%s\n' "${out//\\/}"
+  return "$rc"
 }
 assert_green "alert: a red verdict opens a finance-invariants-red issue" \
   --contains "finance-invariants-red" --contains "Nightly finance invariant check red" \
   -- alert RESULT=failure FAILED_LEGS=not_run
-assert_green "alert: the next ok closes the open issue" --contains "gh issue close 5" --contains 'finance\ invariant\ check\ is\ ok\ again' \
+assert_green "alert: the next ok closes the open issue" --contains "gh issue close 5" --contains "finance invariant check is ok again" \
   -- alert RESULT=success DRY_RUN_OPEN_ISSUE=5
 
 guard_test_summary "check-finance-invariants"
