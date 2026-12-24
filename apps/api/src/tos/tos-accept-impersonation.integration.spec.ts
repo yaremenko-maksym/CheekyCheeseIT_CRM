@@ -23,7 +23,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { Test } from '@nestjs/testing'
 import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, afterEach, describe, expect, it } from 'vitest'
 
@@ -218,5 +218,72 @@ describe.skipIf(!hasDatabaseUrl())('POST /tos/accept под имперсонац
 
     expect((await send(SENIOR.id)).statusCode).toBe(200)
     expect(await acceptedBy()).toEqual([SENIOR.id])
+  })
+
+  describe('the version that was on the screen', () => {
+    // A test failure must not leave the newer version active for the next case.
+    afterEach(async () => {
+      await db.delete(tosAcceptances).where(inArray(tosAcceptances.userId, ALL_IDS))
+      await db.delete(tosVersions).where(eq(tosVersions.bodyMarkdown, NEWER_BODY))
+      await db.update(tosVersions).set({ isActive: true }).where(eq(tosVersions.id, tosVersionId))
+    })
+
+    const NEWER_BODY = '# Newer terms (tos version check)'
+    const publishNewer = (on: Pick<typeof db, 'transaction'>) =>
+      new TosService({ db: on } as unknown as DatabaseService).publish({
+        bodyMarkdown: NEWER_BODY,
+        createdByUserId: ADMIN.id,
+      })
+    const send = (shownVersionId: string) =>
+      app
+        .inject({
+          method: 'POST',
+          url: '/api/tos/accept',
+          cookies: { jwt: tokenFor(SENIOR) },
+          payload: { userId: SENIOR.id, tosVersionId: shownVersionId },
+        })
+        .then((r) => ({ status: r.statusCode, code: r.json<{ code?: string }>().code }))
+    const accepted = async () =>
+      (await db.select().from(tosAcceptances).where(eq(tosAcceptances.userId, SENIOR.id))).map(
+        (r) => r.tosVersionId,
+      )
+    const refused = { status: 409, code: 'TOS_VERSION_CHANGED' }
+
+    it('is recorded once, also when it is accepted twice', async () => {
+      expect((await send(tosVersionId)).status).toBe(200)
+      expect((await send(tosVersionId)).status).toBe(200)
+      expect(await accepted()).toEqual([tosVersionId])
+    })
+
+    it('replaced before the button was pressed: 409, no row; the newer one: 200', async () => {
+      const newer = await publishNewer(db)
+      expect(await send(tosVersionId)).toEqual(refused)
+      expect(await accepted()).toEqual([])
+
+      expect((await send(newer.id)).status).toBe(200)
+      expect(await accepted()).toEqual([newer.id])
+    })
+
+    it('replaced while the acceptance is on its way: it waits for the publication, 409, no row', async () => {
+      const { answer } = await db.transaction(async (tx) => {
+        await publishNewer(tx)
+        const running = send(tosVersionId)
+        const { rows } = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)
+        await expect
+          .poll(
+            async () =>
+              (
+                await db.execute(
+                  sql`SELECT 1 FROM pg_stat_activity WHERE ${rows[0]!.pid} = ANY(pg_blocking_pids(pid))`,
+                )
+              ).rowCount,
+            { timeout: 5_000, interval: 25 },
+          )
+          .toBeGreaterThan(0)
+        return { answer: running }
+      })
+      expect(await answer).toEqual(refused)
+      expect(await accepted()).toEqual([])
+    })
   })
 })

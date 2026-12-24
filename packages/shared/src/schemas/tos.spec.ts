@@ -34,4 +34,13 @@ describe('acceptTosSchema.userId', () => {
   it('refuses a body without it', () => {
     expect(acceptTosSchema.safeParse({}).success).toBe(false)
   })
+
+  it('takes the version that was shown, or none from an older web client', () => {
+    expect(acceptTosSchema.parse({ userId, tosVersionId: userId })).toEqual({
+      userId,
+      tosVersionId: userId,
+    })
+    expect(acceptTosSchema.safeParse({ userId, tosVersionId: '1' }).success).toBe(false)
+    expect(acceptTosSchema.safeParse({ userId, tosVersionId: null }).success).toBe(false)
+  })
 })
