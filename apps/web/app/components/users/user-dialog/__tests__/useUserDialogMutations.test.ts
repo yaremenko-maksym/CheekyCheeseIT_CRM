@@ -165,7 +165,8 @@ describe('useUserDialogMutations', () => {
 
   describe('createDropMutation', () => {
     it('POSTs /users/drops, invalidates 4 caches, toasts, closes, navigates to the team', async () => {
-      postMock.mockResolvedValue({ data: { user: {}, team: { id: 'team-9' } } })
+      // Audit hardening §K: the real answer is `createDropResponseSchema` — `{ user, teamId }`.
+      postMock.mockResolvedValue({ data: { user: {}, teamId: 'team-9' } })
       const { result, args, invalidate } = setup()
       const payload = { email: 'd@d.d' } as never
       await act(() => result.current.createDropMutation.mutateAsync(payload))
@@ -177,14 +178,6 @@ describe('useUserDialogMutations', () => {
         to: '/team/$teamId',
         params: { teamId: 'team-9' },
       })
-    })
-
-    it('does not navigate when the response has no team id', async () => {
-      postMock.mockResolvedValue({ data: { user: {} } })
-      const { result, args } = setup()
-      await act(() => result.current.createDropMutation.mutateAsync({} as never))
-      expect(args.onClose).toHaveBeenCalledOnce()
-      expect(navigateMock).not.toHaveBeenCalled()
     })
 
     it('on error toasts the drop fallback and keeps the dialog open', async () => {

@@ -22,6 +22,7 @@ import {
   type Role,
 } from '@crm/shared'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import { readRolesPin } from '../test/__test-helpers__/app-handlers'
 import {
   bootManagerDenyApp,
@@ -196,7 +197,11 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
       'HR',
       'POST',
       '/api/users',
-      userBody('hr-senior', 'SENIOR', { teamMode: 'CREATE_NEW', hrIds: [who('HR').id] }),
+      userBody('hr-senior', 'SENIOR', {
+        teamMode: 'CREATE_NEW',
+        hrIds: [who('HR').id],
+        technicalRoles: SENIOR_TECHNICAL_ROLES,
+      }),
       idOf,
     )
     created['hrSenior'] = idOf(hr)

@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios'
 import type {
   AdminUpdateUserDto,
   CreateDropDto,
+  CreateDropResponseDto,
   CreateUserDto,
   managerCreateDropSchema,
   managerCreateUserSchema,
@@ -124,12 +125,12 @@ export function useUserDialogMutations({
   })
 
   // DROP role — separate endpoint that atomically provisions both the user
-  // and the drop-team. Response shape: `{ user, team: { id, ... }, members }`
+  // and the drop-team. Response shape: `createDropResponseSchema` (`{ user, teamId }`)
   // — we navigate to the new team detail page on success (mirrors the legacy
   // CreateDropDialog flow now folded into UserDialog).
   const createDropMutation = useMutation({
     mutationFn: (data: CreateDropDto | z.output<typeof managerCreateDropSchema>) =>
-      api.post<{ user: UserProfileDto; team: { id: string } }>('/users/drops', data),
+      api.post<CreateDropResponseDto>('/users/drops', data),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -142,10 +143,7 @@ export function useUserDialogMutations({
       // within the spec «4-5 sec» band.
       toast.success(t`Дропа створено`, { duration: 4500 })
       onClose()
-      const newTeamId = res.data.team?.id
-      if (newTeamId) {
-        void navigate({ to: '/team/$teamId', params: { teamId: newTeamId } })
-      }
+      void navigate({ to: '/team/$teamId', params: { teamId: res.data.teamId } })
     },
     onError: (err: AxiosError<{ message?: string }>) => {
       toast.error(
