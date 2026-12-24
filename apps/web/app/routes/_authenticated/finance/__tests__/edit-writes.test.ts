@@ -522,6 +522,14 @@ describe('a save the row was not right for', () => {
     expect(sent.refresh).not.toHaveBeenCalled()
   })
 
+  it('another field was changed: the row is shown as it is now', async () => {
+    const theirs = row({ currency: 'EUR', updatedAt: 't3' })
+    getTransaction.mockResolvedValue(theirs)
+    await sendEdit('u1', moved())
+    await settle()
+    expect(getEdit('a')).toMatchObject({ phase: 'check', now: theirs })
+  })
+
   it('the row was changed: its values are kept beside the typed ones and shown on the page', async () => {
     const theirs = row({ notes: 'theirs', updatedAt: 't3' })
     getTransaction.mockResolvedValue(theirs)

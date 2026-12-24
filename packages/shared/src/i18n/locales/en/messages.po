@@ -3114,7 +3114,7 @@ msgstr "A transaction that is the source of an admin obligation can't be deleted
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE"
-msgstr "One of the shares was already paid in {settledCurrency} and its new amount is in {currency}. A manual reconciliation is needed"
+msgstr "One of the shares was already paid in {settledCurrency} and its new amount is in {currency}, so a manual reconciliation is needed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3129,7 +3129,7 @@ msgstr "The obligation for one of the shares is in another currency. It can't be
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN"
-msgstr "How much was already paid on one of the shares isn't recorded. A manual reconciliation is needed"
+msgstr "How much was already paid on one of the shares isn't recorded, so a manual reconciliation is needed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3494,7 +3494,7 @@ msgstr "One of the shares doesn't match what was already paid — the edit is bl
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROW_STATE_CHANGED_WHILE_EDITING"
-msgstr "The record changed while you were working with it. Reload the page and try again"
+msgstr "The record changed while you were working with it: reload the page and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3519,7 +3519,7 @@ msgstr "Only an admin can see the missed salary months report"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE"
-msgstr "At the recorded transfer rate this amount gives a salary obligation outside the allowed range. Check the amount"
+msgstr "At the recorded transfer rate this amount gives a salary obligation outside the allowed range — check the amount"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3589,7 +3589,7 @@ msgstr "Pay the rest from the same source as the earlier payout on this obligati
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SHARE_LEFT_PENDING_DURING_SAVE"
-msgstr "One of the shares changed status while saving. Nothing was saved, refresh the page and try again"
+msgstr "One of the shares changed status while saving, nothing was saved. Refresh the page and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

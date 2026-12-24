@@ -14,13 +14,13 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_ROW_AMOUNT_MISMATCH:
     "One of the shares doesn't match what was already paid — the edit is blocked until a manual reconciliation",
   FINANCE_ROW_STATE_CHANGED_WHILE_EDITING:
-    'The record changed while you were working with it. Reload the page and try again',
+    'The record changed while you were working with it: reload the page and try again',
   FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW:
     "Changing a paid transaction's amount recalculates shares and obligations — open the preview first",
   FINANCE_PAYMENT_FACT_AMOUNT_LOCKED:
     "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction",
   FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE:
-    'At the recorded transfer rate this amount gives a salary obligation outside the allowed range. Check the amount',
+    'At the recorded transfer rate this amount gives a salary obligation outside the allowed range — check the amount',
   FINANCE_PAID_ROW_CURRENCY_LOCKED:
     "The currency of a paid row can't be changed. The payment already went through in this currency, correct it with a reversing transaction",
   FINANCE_PAID_ROW_SALARY_MONTH_LOCKED:
@@ -33,7 +33,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "The deposit amount has been matched against the blockchain. It can't be changed, record any discrepancy as a separate transaction",
   FINANCE_CASCADE_PREVIEW_STALE: 'The data changed after the preview — refresh it and save again',
   FINANCE_SHARE_LEFT_PENDING_DURING_SAVE:
-    'One of the shares changed status while saving. Nothing was saved, refresh the page and try again',
+    'One of the shares changed status while saving, nothing was saved. Refresh the page and try again',
   FINANCE_TX_HASH_INVALID:
     'Invalid transaction hash. Paste an Etherscan link or 0x followed by 64 hex characters',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
@@ -130,9 +130,9 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH:
     "The obligation for one of the shares is in another currency. It can't be recalculated",
   FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN:
-    "How much was already paid on one of the shares isn't recorded. A manual reconciliation is needed",
+    "How much was already paid on one of the shares isn't recorded, so a manual reconciliation is needed",
   FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE:
-    'One of the shares was already paid in {settledCurrency} and its new amount is in {currency}. A manual reconciliation is needed',
+    'One of the shares was already paid in {settledCurrency} and its new amount is in {currency}, so a manual reconciliation is needed',
   FINANCE_DERIVATIVE_ROW_TYPE_MISMATCH_FOR_REOPEN:
     "One of the shares was closed by an unusual transaction type. It can't return to pending payout",
   FINANCE_SALARY_ROLE_NOT_ELIGIBLE:

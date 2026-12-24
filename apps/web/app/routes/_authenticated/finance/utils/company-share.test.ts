@@ -140,6 +140,11 @@ describe('buildPreviewRows — AC1: payable = COMPANY share, not gross income', 
 })
 
 describe('groupByProject', () => {
+  it('an income without a project is said in words', () => {
+    const [group] = groupByProject([makeTx({ projectId: null, projectName: null })])
+    expect(group!.projectName).toBe('Без проєкту')
+  })
+
   it('groups incomes under their project, newest income first per project group ordering', () => {
     const groups = groupByProject([
       makeTx({
