@@ -1771,6 +1771,7 @@ msgstr "Vacancy updated"
 msgid "Напрямок сортування: за зростанням"
 msgstr "Sort direction: ascending"
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Не вдалося порахувати наслідки архівації"
@@ -11431,6 +11432,10 @@ msgstr "Manual"
 msgid "Обов’язкова: її видно на сайті та в пошуку Google."
 msgstr "Required: it is shown on the site and in Google search."
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду заархівовано"
+msgstr "Team archived"
+
 #. placeholder {0}: selected.length
 #: apps/web/app/components/users/HrChipsField.tsx
 msgid "HR (обрано: {0})"
@@ -13666,6 +13671,10 @@ msgstr "Lists"
 msgid "Додати місце роботи"
 msgstr "Add a job"
 
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Дропа та команду відновлено"
+msgstr "Drop and team restored"
+
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -14590,6 +14599,10 @@ msgstr "Admin sections"
 msgid "Базове резюме ще не перевірене."
 msgstr "The base resume is not verified yet."
 
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "назву команди"
+msgstr "team name"
+
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-row.tsx
@@ -15028,6 +15041,11 @@ msgstr "Terms preview"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Виплата"
 msgstr "Payout"
+
+#. placeholder {0}: impact.teamName
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "В архів піде тільки команда <0>{0}</0>: активного дропа в ній немає. Без дропа відновити її з архіву не можна."
+msgstr "Only the team <0>{0}</0> will be archived: it has no active drop. Without a drop it cannot be restored from the archive."
 
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
