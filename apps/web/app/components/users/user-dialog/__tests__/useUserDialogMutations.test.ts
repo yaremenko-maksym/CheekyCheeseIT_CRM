@@ -311,10 +311,14 @@ describe('useUserDialogMutations', () => {
       )
       rerender(null)
       await act(async () => {
-        resolvePatch({ data: {} })
+        // the answer carries a proposal, so the toast check reads the now-null editingUser
+        resolvePatch({ data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 } })
         await pending
       })
       expect(keys(invalidate)).toContainEqual(['user-profile', undefined])
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
+      )
       expect(base.onClose).toHaveBeenCalledOnce()
     })
 
