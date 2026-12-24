@@ -8,7 +8,7 @@
 # never has to track exactly which flags a caller happens to pass:
 #
 #   1. `gh pr checks <pr> --repo <repo> --json name,bucket,state`
-#      — used by check-required-checks-complete.sh, removed in task-audit-hardening §M2; this branch has no caller now. See FAKE_GH_CHECKS_*
+#      — used by the former PR-level checks waiter (removed in task-audit-hardening §M2); no caller now. See FAKE_GH_CHECKS_*
 #        below.
 #   2. `gh api -X DELETE repos/<repo>/issues/<pr>/labels/<label>`
 #      — used by gh-clear-label-if-set.sh. See FAKE_GH_LABEL_DELETE_*
@@ -29,7 +29,7 @@
 #                             context is still missing on the first poll,
 #                             then appears on the second" without a real
 #                             15-second sleep loop — see the polling case in
-#                             test-check-required-checks-complete.sh.
+#                             the former waiter test (no caller now).
 #   FAKE_GH_CALL_COUNTER      required alongside FAKE_GH_CHECKS_SEQUENCE — a
 #                             fresh path this stub writes its call count into.
 #   FAKE_GH_CHECKS_SLEEP_ON_FIRST_CALL   optional — if set, `sleep`s this
@@ -43,7 +43,7 @@
 #                             actually cuts the hung call off and retries,
 #                             instead of blocking the whole poll loop on it
 #                             forever — see the "hung call recovers" case in
-#                             test-check-required-checks-complete.sh.
+#                             the former waiter test (no caller now).
 #
 #   FAKE_GH_LABEL_DELETE_RC_SEQUENCE   ':'-separated exit codes, one per
 #                             `gh api -X DELETE .../labels/<label>` call
@@ -83,7 +83,7 @@
 #                             FAKE_GH_CHECKS_SLEEP_ON_FIRST_CALL above, for
 #                             gh-merge-pr-with-retry.sh's own
 #                             run_with_timeout wrapper (PR #558 review round
-#                             2) instead of check-required-checks-complete.sh's.
+#                             2) instead of the former waiter's.
 #   FAKE_GH_MERGE_ARGS_LOG   optional — each `pr merge` call appends its argv
 #                             (one line) here, so a test can assert flags.
 #   FAKE_GH_MERGE_SLEEP_SECONDS   optional — sleeps this long before

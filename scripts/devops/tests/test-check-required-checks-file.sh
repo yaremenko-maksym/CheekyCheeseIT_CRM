@@ -32,6 +32,9 @@ on: [pull_request]
 jobs:
   merge:
     runs-on: x
+    permissions:
+      actions: write
+      checks: read
     steps:
       # branches/main/protection in a comment is fine
       - run: bash scripts/devops/resolve-required-checks.sh
@@ -44,6 +47,9 @@ OWNER_OK="name: Owner Verdict Merge
 on:
   workflow_run:
     workflows: [CI, Lint]
+permissions:
+  actions: read # a trailing comment is fine
+  checks: read
 jobs:
   merge:
     runs-on: x
@@ -132,6 +138,35 @@ assert_green "a workflow named like a check in workflows: [...] is not a list" -
   -- run_guard "$(case_of wfname "$LIST_OK" "$CI_OK" "$AUTO_OK" "$OWNER_OK")"
 assert_red "owner-verdict's sparse checkout without the list file" --contains "does not include /.github/required-checks.json" \
   -- run_guard "$(case_of sparse "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$SPARSE_LINE"/}")"
+
+# Token scopes the waiter reads with (SR-M-1 / CR-M-3).
+assert_red "auto-merge without checks: read" --contains "auto-merge-on-label.yml: no \`checks: read\` permission" \
+  -- run_guard "$(case_of nochecks "$LIST_OK" "$CI_OK" "${AUTO_OK/      checks: read
+/}" "$OWNER_OK")"
+assert_red "owner-verdict without actions: read" --contains "owner-verdict-merge.yml: no \`actions: read\` permission" \
+  -- run_guard "$(case_of noactions "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/  actions: read # a trailing comment is fine
+/}")"
+assert_red "a scope only in a comment does not count" --contains "no \`checks: read\` permission" \
+  -- run_guard "$(case_of scopecomment "$LIST_OK" "$CI_OK" "${AUTO_OK/      checks: read/      # checks: read}" "$OWNER_OK")"
+assert_red "checks: none does not count" --contains "no \`checks: read\` permission" \
+  -- run_guard "$(case_of scopenone "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/  checks: read/  checks: none}")"
+
+# Each name is the name of exactly one pull-request job (F2).
+assert_red "two jobs of one workflow carry a required name -> refused" \
+  --contains "'Lint' is the name of 2 pull-request jobs (ci.yml, ci.yml)" \
+  -- run_guard "$(case_of dupjob "$LIST_OK" "$CI_OK  lint2:
+    name: Lint
+    runs-on: x
+" "$AUTO_OK" "$OWNER_OK")"
+make_case dupwf "$LIST_OK" "$CI_OK" "$AUTO_OK" "$OWNER_OK"
+printf 'name: Other\non: pull_request_target\njobs:\n  e2e:\n    name: E2E Tests\n    runs-on: x\n' \
+  >"$WS/dupwf/.github/workflows/other.yml"
+assert_red "a second pull-request workflow with a job of a required name -> refused" \
+  --contains "'E2E Tests' is the name of 2 pull-request jobs (ci.yml, other.yml)" -- run_guard dupwf
+make_case dupnonpr "$LIST_OK" "$CI_OK" "$AUTO_OK" "$OWNER_OK"
+printf 'name: Other\non: push\njobs:\n  e2e:\n    name: E2E Tests\n    runs-on: x\n' \
+  >"$WS/dupnonpr/.github/workflows/other.yml"
+assert_green "the same job name in a push-only workflow does not count" --contains "OK: 2" -- run_guard dupnonpr
 
 # The real repository.
 assert_green "the real repository passes" --contains "OK: 5 required checks" \

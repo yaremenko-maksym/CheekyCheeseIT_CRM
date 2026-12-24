@@ -78,7 +78,7 @@
 #                     (default: sibling of this script)
 #   GH_BIN            `gh` binary to invoke (default: gh) — overridable so
 #                     tests can point it at a stub, same convention as
-#                     check-required-checks-complete.sh
+#                     wait-required-checks.sh
 #   BASE_BRANCH       branch the PR targets (default: main)
 #   PR_BRANCH         the single bot-owned branch this script pushes to
 #                     (default: infra/cloudflare-ips-auto-update) — reused

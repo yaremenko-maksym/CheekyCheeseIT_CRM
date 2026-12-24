@@ -846,55 +846,6 @@ printf '[{"filename":".github/workflows/ci.yml"}]\n' >"$DD/files.json"
 assert_green "Decide: a workflow file -> go=false (manual merge)" --contains "go=false" \
   -- decide approved 0 "$T/labels-clean"
 
-# ── wait-required-checks.sh (item 1, §M2): waits on the check runs of HEAD_SHA ─────────────
-WAIT="$GUARD_DIR/wait-required-checks.sh"
-run_json() { # <name> <status> <conclusion-json> [app_id]
-  printf '{"name":"%s","status":"%s","conclusion":%s,"started_at":"2026-11-28T00:00:00Z","app_id":%s}\n' \
-    "$1" "$2" "$3" "${4:-15368}"
-}
-{ run_json "CI" completed '"success"'; run_json "Owner Verdict" completed '"success"'; } >"$T/runs-green"
-{ run_json "CI" completed '"failure"'; run_json "Owner Verdict" completed '"success"'; } >"$T/runs-red"
-{ run_json "CI" completed '"success"'; run_json "Owner Verdict" completed '"success"' 99; } >"$T/runs-otherapp"
-{ run_json "CI" completed '"success"'; run_json "Owner Verdict" in_progress null; } >"$T/runs-pending"
-run_json "CI" completed '"success"' >"$T/runs-missing"
-wait_checks() { # <runs-file> <stub-rc>
-  env REPO=acme/crm HEAD_SHA="$HEAD" REQUIRED_CONTEXTS="CI
-Owner Verdict" GH_BIN="$STUB" STUB_OUT="$1" STUB_RC="$2" STUB_LOG="$T/wait.log" \
-    INTERVAL_SECONDS=0 TIMEOUT_SECONDS=0 bash "$WAIT"
-}
-rm -f "$T/wait.log"
-assert_green "Wait: all required contexts green on HEAD_SHA -> merge" --contains "all required checks are green" \
-  -- wait_checks "$T/runs-green" 0
-assert_green "Wait: it reads commits/<HEAD_SHA>/check-runs, not the PR's checks" \
-  --contains "commits/$HEAD/check-runs" --not-contains "pr checks" -- cat "$T/wait.log"
-assert_red "Wait: a failed required check -> refused" --contains "fail:failure CI" -- wait_checks "$T/runs-red" 0
-assert_red "Wait: a required context with no run on HEAD_SHA -> not green at the timeout" \
-  --contains "pending Owner Verdict (no run on this commit)" -- wait_checks "$T/runs-missing" 0
-assert_red "Wait: a run still in progress -> not green at the timeout" \
-  --contains "pending Owner Verdict (in_progress)" -- wait_checks "$T/runs-pending" 0
-assert_red "Wait: a look-alike from another app does not count" \
-  --contains "pending Owner Verdict (no run on this commit)" -- wait_checks "$T/runs-otherapp" 0
-assert_red "Wait: the API read fails -> not green (transient, then timeout)" \
-  --contains "check-runs read failed" -- wait_checks "$T/runs-green" 1
-# §M2: the newest run of a name decides; skipped / neutral satisfy (as branch protection does).
-run_at() { # <name> <conclusion> <started_at>
-  printf '{"name":"%s","status":"completed","conclusion":"%s","started_at":"%s","app_id":15368}\n' "$1" "$2" "$3"
-}
-{ run_at "CI" success 2026-11-28T00:00:09Z; run_at "CI" failure 2026-11-28T00:00:01Z
-  run_json "Owner Verdict" completed '"success"'; } >"$T/runs-rerun-green"
-{ run_at "CI" failure 2026-11-28T00:00:09Z; run_at "CI" success 2026-11-28T00:00:01Z
-  run_json "Owner Verdict" completed '"success"'; } >"$T/runs-rerun-red"
-{ run_json "CI" completed '"skipped"'; run_json "Owner Verdict" completed '"neutral"'; } >"$T/runs-skip-neutral"
-{ run_json "CI" completed '"cancelled"'; run_json "Owner Verdict" completed '"success"'; } >"$T/runs-cancelled"
-assert_green "Wait: an older failure and a newer success of one name -> the newer decides (green)" \
-  --contains "all required checks are green" -- wait_checks "$T/runs-rerun-green" 0
-assert_red "Wait: an older success and a newer failure of one name -> the newer decides (red)" \
-  --contains "fail:failure CI" -- wait_checks "$T/runs-rerun-red" 0
-assert_green "Wait: skipped and neutral satisfy a required context" \
-  --contains "all required checks are green" -- wait_checks "$T/runs-skip-neutral" 0
-assert_red "Wait: a cancelled run does not satisfy a required context" \
-  --contains "fail:cancelled CI" -- wait_checks "$T/runs-cancelled" 0
-
 # ── fix round on c3cf93fdf (security review SR-*, code review CR-*, pending scanner list) ────
 # Verdict: an edited owner review resets (SR-H-1); a dismissed BLOCK still blocks (SR-M-1).
 verdict_case edited "[$(review "$OWNER" COMMENTED $'Owner Verdict: APPROVE\nCommit: '"$HEAD" "$HEAD" true)]"
@@ -956,15 +907,6 @@ printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
 printf 'ready\nawaiting-pm-review\n' >"$T/labels-pm"
 assert_green "Decide: awaiting-pm-review label -> go=false" --contains "go=false" --contains "label is set" \
   -- decide approved 0 "$T/labels-pm"
-
-# Wait (CR-M-2): skipped / neutral pass; bad HEAD_SHA and empty contexts refused.
-{ run_json "CI" completed '"skipped"'; run_json "Owner Verdict" completed '"neutral"'; } >"$T/runs-skip"
-assert_green "Wait: skipped / neutral conclusions count as pass" --contains "all required checks are green" \
-  -- wait_checks "$T/runs-skip" 0
-assert_red "Wait: a non-40-hex HEAD_SHA -> refused" --contains "not a 40-hex sha" \
-  -- env REPO=acme/crm HEAD_SHA=abc1234 REQUIRED_CONTEXTS=CI GH_BIN="$STUB" bash "$WAIT"
-assert_red "Wait: empty REQUIRED_CONTEXTS -> refused" --contains "REQUIRED_CONTEXTS is empty" \
-  -- env REPO=acme/crm HEAD_SHA="$HEAD" REQUIRED_CONTEXTS=$'\n  \n' GH_BIN="$STUB" bash "$WAIT"
 
 # Fetch (CR-M-2): a stub gh answering each endpoint; GraphQL pages must add up to totalCount.
 FETCH="$GUARD_DIR/owner-verdict-fetch.sh"

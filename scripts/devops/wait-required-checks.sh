@@ -7,14 +7,16 @@
 #
 # A context is satisfied when its latest GitHub Actions check run (app id 15368, the app that
 # branch protection pins every required context to; runs of other apps are ignored) on
-# HEAD_SHA is completed with success / skipped / neutral. Any other completed conclusion fails at
+# HEAD_SHA is completed with success / skipped / neutral. Only check runs of workflow runs started
+# by a `pull_request` or `pull_request_target` event count (`actions/runs?head_sha=`, joined on the
+# check suite id); runs of other events are not read. Any other completed conclusion fails at
 # once. A context with no run yet, or a run in progress, is pending — and pending at the timeout is
-# a failure: a missing check is never read as a green one. A failed or unparseable API read is
-# transient (the next poll retries it), never a pass.
+# a failure: a missing check is never read as a green one. A failed or unparseable API read (either
+# list) is transient (the next poll retries it), never a pass.
 # Env: REPO, HEAD_SHA, REQUIRED_CONTEXTS (one per line), REPORT_FILE (optional), GH_BIN (default
 #      gh), INTERVAL_SECONDS (15), TIMEOUT_SECONDS (600), CALL_TIMEOUT_SECONDS (60).
 # Exit: 0 all satisfied; 1 a failure, a timeout, or bad input.
-# Tests: scripts/devops/tests/test-check-owner-approval.sh (section "wait-required-checks.sh").
+# Tests: scripts/devops/tests/test-wait-required-checks.sh.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/run-with-timeout.sh
@@ -32,23 +34,49 @@ contexts=$(printf '%s\n' "$REQUIRED_CONTEXTS" | sed '/^[[:space:]]*$/d')
 ctx_json=$(printf '%s\n' "$contexts" | jq -R . | jq -s .)
 
 # One line per context: "<state> <context>", state = pass | fail:<conclusion> | pending.
-# shellcheck disable=SC2016 # a jq program: $runs / $ctx are jq variables
+# Only check runs of the suites in $suites count (workflow runs of HEAD_SHA started by a
+# pull_request or pull_request_target event; a re-run keeps its event). A run without started_at
+# has not started yet, so it sorts as the newest and reads as pending.
+# shellcheck disable=SC2016 # a jq program: $runs / $ctx / $suites are jq variables
 EVAL='
-  ($runs | map(select(.app_id == 15368))) as $r
+  ($runs | map(select(.app_id == 15368 and (.suite as $s | any($suites[]; . == $s))))) as $r
   | $ctx[] as $c
-  | ($r | map(select(.name == $c)) | sort_by(.started_at // "") | last) as $run
+  | ($r | map(select(.name == $c)) | sort_by(.started_at // "9999") | last) as $run
   | if $run == null then "pending \($c) (no run on this commit)"
     elif $run.status != "completed" then "pending \($c) (\($run.status))"
     elif ($run.conclusion | IN("success", "skipped", "neutral")) then "pass \($c)"
     else "fail:\($run.conclusion) \($c)" end'
 
-deadline=$(($(date +%s) + TIMEOUT_SECONDS))
-while :; do
+# read_failed <what> [detail]: a failed poll; the WARN line carries the first line of the error,
+# escaped as workflow command data (%, CR, LF).
+read_failed() {
+  local first
+  first=$(printf '%s\n' "${2:-$_TIMEOUT_OUT}" | sed -n 1p | tr -d '\r' | cut -c1-200)
+  first=${first//%/%25}
+  lines="WARN: $1 read failed this poll (rc=$_TIMEOUT_RC: ${first:-no output}) — treated as transient"
+}
+
+# poll: sets $lines; returns 1 when a read failed (never an empty filter that passes).
+poll() {
+  local suites runs
+  run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api --paginate \
+    "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
+    --jq '.workflow_runs[] | select(.event == "pull_request" or .event == "pull_request_target") | .check_suite_id'
+  [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed workflow-runs; return 1; }
+  suites=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s 'if all(type == "number") then . else error("not a check suite id") end' 2>&1) ||
+    { read_failed workflow-runs "$suites"; return 1; }
   run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api --paginate \
     "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100&filter=latest" \
-    --jq '.check_runs[] | {name, status, conclusion, started_at, app_id: .app.id}'
-  if [ "$_TIMEOUT_RC" -eq 0 ] && runs=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s .) &&
-    lines=$(jq -nr --argjson runs "$runs" --argjson ctx "$ctx_json" "$EVAL"); then
+    --jq '.check_runs[] | {name, status, conclusion, started_at, app_id: .app.id, suite: .check_suite.id}'
+  [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed check-runs; return 1; }
+  runs=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s . 2>&1) || { read_failed check-runs "$runs"; return 1; }
+  lines=$(jq -nr --argjson runs "$runs" --argjson ctx "$ctx_json" --argjson suites "$suites" "$EVAL" 2>&1) ||
+    { read_failed check-runs "$lines"; return 1; }
+}
+
+deadline=$(($(date +%s) + TIMEOUT_SECONDS))
+while :; do
+  if poll; then
     printf '%s\n' "$lines" >"$REPORT_FILE"
     if printf '%s\n' "$lines" | grep -q '^fail'; then
       echo "::error::a required check failed on $HEAD_SHA:"
@@ -61,7 +89,6 @@ while :; do
       exit 0
     fi
   else
-    lines="WARN: check-runs read failed this poll (rc=$_TIMEOUT_RC) — treated as transient"
     printf '%s\n' "$lines" >"$REPORT_FILE"
   fi
   if [ "$(date +%s)" -ge "$deadline" ]; then

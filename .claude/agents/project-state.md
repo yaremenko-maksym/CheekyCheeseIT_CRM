@@ -349,6 +349,7 @@ Test users: `SEED_USERS` in `apps/api/src/database/seed/users.data.ts`, every ro
 **Flow Gate — owner follow-up.** The check only blocks once it is a required context on `main`.
 Until the owner adds it (command in `contracts.md` §4.1, bound to the GitHub Actions app), a red
 `Flow Gate` is advisory. Verify: `gh api repos/yaremenko-maksym/CheekyCheeseIT_CRM/branches/main/protection --jq '.required_status_checks.contexts'` lists `Flow Gate`.
+The merge automation reads the required checks from `.github/required-checks.json`, which must equal branch protection as a set (a difference stops every automatic merge); change order: `contracts.md` §4.1 ("Changing the required checks").
 The default is visible to every harness through `.github/pull_request_template.md` (`## Flow`) and
 the committed root `AGENTS.md` (turbo appends its managed block to it; that block stays committed).
 

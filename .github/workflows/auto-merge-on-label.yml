@@ -47,7 +47,10 @@ jobs:
       # are issues in GitHub's data model), and `pull-requests: write` alone
       # is not documented as sufficient/reliable for it.
       issues: write
+      # `actions` (read is part of write) and `checks: read`: wait-required-checks.sh reads the
+      # workflow runs and the check runs of the head SHA (task-audit-hardening §M2).
       actions: write
+      checks: read
     steps:
       # task-infra-silent-failures (2026-08-01) — GITHUB_TOKEN can NEVER be
       # granted the `workflows` permission (GitHub-enforced, not something a
@@ -264,12 +267,14 @@ jobs:
             REPORT="Шаг 'Checkout main' не смог получить исходники для guard-скрипта — вероятно, транзиентный сбой GitHub (сеть/rate limit), не связанный с этим PR. Смотри лог запуска ниже."
           elif [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             REPORT="Step 'Read required status check contexts' stopped the merge. This is NOT a problem in the PR's code. Its log names the cause: the branch protection list and .github/required-checks.json differ (make them equal), branch protection could not be read with ADMIN_PAT (check the secret), or .github/required-checks.json on main is unreadable."
-          elif [ -s "$REPORT_FILE" ]; then
+          # The squash outcome is tested before the report file: after a passed wait the file
+          # still holds the "pass" lines, which would hide the squash cause.
+          elif [ "$SQUASH_OUTCOME" = "failure" ]; then
+            REPORT="(Step 'Squash and merge' itself failed after the checks passed: for example the PR head moved after the label was set (the merge is pinned to the labeled commit; re-apply the label), or the base branch policy changed between the check and the merge. See the run log below.)"
+          elif [ "$WAIT_CHECKS_OUTCOME" = "failure" ] && [ -s "$REPORT_FILE" ]; then
             REPORT="$(cat "$REPORT_FILE")"
           elif [ "$WAIT_CHECKS_OUTCOME" = "failure" ]; then
             REPORT="(Шаг 'Wait for required checks' упал, но не оставил отчёта — смотри лог этого шага в запуске ниже.)"
-          elif [ "$SQUASH_OUTCOME" = "failure" ]; then
-            REPORT="(Step 'Squash and merge' itself failed after the checks passed: for example the PR head moved after the label was set (the merge is pinned to the labeled commit; re-apply the label), or the base branch policy changed between the check and the merge. See the run log below.)"
           else
             REPORT="(Причину не удалось определить автоматически по outcome известных шагов — смотри лог запуска ниже.)"
           fi

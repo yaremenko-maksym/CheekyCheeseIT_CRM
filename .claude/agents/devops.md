@@ -218,6 +218,8 @@ VITE_API_URL=http://localhost:3001/api
 - Requires a PR for merge.
 - **Required checks: THERE ARE** — `Typecheck · Lint · Unit Tests` and `E2E Tests`.
   Verified by querying the API 2026-08-08 (`gh api …/branches/main/protection`); `strict: false`.
+- The current list is `.github/required-checks.json`; branch protection must hold the same set, or every
+  automatic merge stops. Change order: `contracts.md` §4.1 ("Changing the required checks").
 - Required reviews: REMOVED (the AI Review pipeline == review).
 - A direct push to main: allowed only for bootstrap (CI pipeline fixes).
 

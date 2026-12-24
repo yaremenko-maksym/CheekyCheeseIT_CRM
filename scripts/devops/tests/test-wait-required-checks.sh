@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# test-wait-required-checks.sh — proves scripts/devops/wait-required-checks.sh is GREEN only when every
+# required context has a newest check run on HEAD_SHA, from app 15368, in a check suite of a
+# `pull_request` / `pull_request_target` workflow run, completed with success / skipped / neutral;
+# RED (at once or at the timeout) on a failure, a missing or pending context, a run of another event
+# or app, and on any failed, hung or unparseable read (task-audit-hardening §M2).
+set -u
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/lib/harness.sh"
+
+WAIT="$GUARD_DIR/wait-required-checks.sh"
+T="$(guard_test_workspace)"
+trap 'rm -rf "$T"' EXIT
+HEAD=1111111111111111111111111111111111111111
+
+# The stub answers `gh api <url> ... --jq <expr>` by running the real <expr> with jq over a raw API
+# answer file: $RUNS_OUT for actions/runs, the n-th file of $CR_OUT (space separated, the last one
+# repeats) for check-runs on the n-th call. RUNS_RC / CR_RC set the exit code (with RUNS_ERR /
+# CR_ERR printed), STUB_SLEEP makes every call hang. argv is logged to $STUB_LOG.
+STUB="$T/stub-gh"
+cat >"$STUB" <<'STUB_EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${STUB_LOG:-/dev/null}"
+[ -z "${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"
+expr=""; url=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "--jq" ] && expr="$a"
+  case "$a" in repos/*) url="$a" ;; esac
+  prev="$a"
+done
+case "$url" in
+  */actions/runs*) [ "${RUNS_RC:-0}" -eq 0 ] || { printf '%s\n' "${RUNS_ERR:-}"; exit "$RUNS_RC"; }
+    file="$RUNS_OUT" ;;
+  */check-runs*) [ "${CR_RC:-0}" -eq 0 ] || { printf '%s\n' "${CR_ERR:-}"; exit "$CR_RC"; }
+    n=$(($(cat "$CR_COUNT" 2>/dev/null || echo 0) + 1)); echo "$n" >"$CR_COUNT"
+    set -- $CR_OUT; [ "$n" -le "$#" ] || n=$#; eval "file=\${$n}" ;;
+  *) echo "unexpected url: $url"; exit 9 ;;
+esac
+jq -c "$expr" <"$file"
+STUB_EOF
+chmod +x "$STUB"
+
+# Raw API answers. suite 10 = pull_request CI, 20 = pull_request_target Flow Gate, 30 = workflow_dispatch.
+cat >"$T/runs.json" <<'EOF'
+{"total_count":3,"workflow_runs":[
+ {"id":1,"event":"pull_request","name":"CI","check_suite_id":10},
+ {"id":2,"event":"pull_request_target","name":"Flow Gate","check_suite_id":20},
+ {"id":3,"event":"workflow_dispatch","name":"CI","check_suite_id":30}]}
+EOF
+printf '{"total_count":1,"workflow_runs":[{"id":1,"event":"pull_request","name":"CI","check_suite_id":"x"}]}\n' >"$T/runs-bad.json"
+
+# cr <file> <run>...: a check-runs answer; run = name|status|conclusion|started_at|app|suite
+cr() {
+  local out="$T/$1" sep="" r name status concl started app suite
+  shift
+  printf '{"total_count":%s,"check_runs":[' "$#" >"$out"
+  for r in "$@"; do
+    IFS='|' read -r name status concl started app suite <<<"$r"
+    [ "$concl" = null ] || concl="\"$concl\""
+    [ "$started" = null ] || started="\"$started\""
+    printf '%s{"name":"%s","status":"%s","conclusion":%s,"started_at":%s,"app":{"id":%s},"check_suite":{"id":%s}}' \
+      "$sep" "$name" "$status" "$concl" "$started" "${app:-15368}" "${suite:-10}" >>"$out"
+    sep=","
+  done
+  printf ']}\n' >>"$out"
+  printf '%s' "$out"
+}
+T0=2026-11-28T00:00:00Z
+T1=2026-11-28T00:00:01Z
+T9=2026-11-28T00:00:09Z
+FG_OK="Flow Gate|completed|success|$T0|15368|20"
+
+# wait_checks <check-runs files> [extra env...]: contexts CI + Flow Gate, no wait between polls.
+wait_checks() {
+  local files="$1"
+  shift
+  rm -f "$T/cr-count"
+  env REPO=acme/crm HEAD_SHA="$HEAD" REQUIRED_CONTEXTS="CI
+Flow Gate" GH_BIN="$STUB" RUNS_OUT="$T/runs.json" CR_OUT="$files" CR_COUNT="$T/cr-count" \
+    STUB_LOG="$T/wait.log" INTERVAL_SECONDS=0 TIMEOUT_SECONDS=0 "$@" bash "$WAIT"
+}
+
+echo "== test-wait-required-checks.sh =="
+echo
+
+GREEN="$(cr green "CI|completed|success|$T0" "$FG_OK")"
+rm -f "$T/wait.log"
+assert_green "all required contexts green on HEAD_SHA -> merge" --contains "all required checks are green" \
+  -- wait_checks "$GREEN"
+assert_green "it reads commits/<HEAD_SHA>/check-runs and actions/runs?head_sha=<HEAD_SHA>, not the PR's checks" \
+  --contains "commits/$HEAD/check-runs" --contains "actions/runs?head_sha=$HEAD" --not-contains "pr checks" \
+  -- cat "$T/wait.log"
+assert_green "a pull_request_target run (Flow Gate) counts" --contains "pass Flow Gate" -- wait_checks "$GREEN"
+assert_red "a failed required check -> refused" --contains "fail:failure CI" \
+  -- wait_checks "$(cr red "CI|completed|failure|$T0" "$FG_OK")"
+assert_red "a required context with no run on HEAD_SHA -> not green at the timeout" \
+  --contains "pending Flow Gate (no run on this commit)" -- wait_checks "$(cr missing "CI|completed|success|$T0")"
+assert_red "a run still in progress -> not green at the timeout" --contains "pending Flow Gate (in_progress)" \
+  -- wait_checks "$(cr pending "CI|completed|success|$T0" "Flow Gate|in_progress|null|$T0|15368|20")"
+assert_red "a look-alike from another app does not count" --contains "pending Flow Gate (no run on this commit)" \
+  -- wait_checks "$(cr otherapp "CI|completed|success|$T0" "Flow Gate|completed|success|$T0|99|20")"
+
+# Newest run decides; skipped / neutral satisfy (as branch protection does); a run not started yet is newest.
+assert_green "an older failure and a newer success of one name -> the newer decides (green)" \
+  --contains "all required checks are green" \
+  -- wait_checks "$(cr rerun-green "CI|completed|success|$T9" "CI|completed|failure|$T1" "$FG_OK")"
+assert_red "an older success and a newer failure of one name -> the newer decides (red)" --contains "fail:failure CI" \
+  -- wait_checks "$(cr rerun-red "CI|completed|failure|$T9" "CI|completed|success|$T1" "$FG_OK")"
+assert_green "skipped and neutral satisfy a required context" --contains "all required checks are green" \
+  -- wait_checks "$(cr skip "CI|completed|skipped|$T0" "Flow Gate|completed|neutral|$T0|15368|20")"
+assert_red "a cancelled run does not satisfy a required context" --contains "fail:cancelled CI" \
+  -- wait_checks "$(cr cancelled "CI|completed|cancelled|$T0" "$FG_OK")"
+assert_red "a run without started_at counts as the newest -> pending, never ignored" --contains "pending CI (queued)" \
+  -- wait_checks "$(cr nostart "CI|completed|success|$T9" "CI|queued|null|null" "$FG_OK")"
+
+# Event filter (F1): only suites of pull_request / pull_request_target workflow runs count.
+assert_red "a green workflow_dispatch run newer than a red pull_request run -> still red" \
+  --contains "fail:failure CI" \
+  -- wait_checks "$(cr dispatch-newer "CI|completed|success|$T9|15368|30" "CI|completed|failure|$T1|15368|10" "$FG_OK")"
+assert_red "only a workflow_dispatch run of a name -> missing" --contains "pending CI (no run on this commit)" \
+  -- wait_checks "$(cr dispatch-only "CI|completed|success|$T0|15368|30" "$FG_OK")"
+assert_red "a check run whose suite is in no workflow run of HEAD_SHA -> missing" \
+  --contains "pending CI (no run on this commit)" \
+  -- wait_checks "$(cr unknown-suite "CI|completed|success|$T0|15368|99" "$FG_OK")"
+assert_red "the workflow runs list read fails -> a failed poll, not an empty filter" \
+  --contains "workflow-runs read failed" --contains "HTTP 502" --not-contains "all required checks are green" \
+  -- wait_checks "$GREEN" RUNS_RC=1 RUNS_ERR="gh: Server Error (HTTP 502)"
+assert_red "the workflow runs list is unparseable -> a failed poll" --contains "workflow-runs read failed" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-bad.json"
+
+# Read failures and timing (CR-M-4, SR-M-1).
+assert_red "the check-runs read fails -> not green; the WARN line names the first error line" \
+  --contains "check-runs read failed this poll (rc=1: gh: Not Found (HTTP 404))" \
+  -- wait_checks "$GREEN" CR_RC=1 CR_ERR=$'gh: Not Found (HTTP 404)\nsecond line'
+assert_red "the WARN line escapes % as workflow command data" --contains "rc=1: 100%25 broken" \
+  --not-contains "second line" -- wait_checks "$GREEN" CR_RC=1 CR_ERR=$'100% broken\r\nsecond line'
+PEND="$(cr poll-pending "CI|in_progress|null|$T0" "$FG_OK")"
+assert_green "pending on the first poll, green on the second -> merge" --contains "all required checks are green" \
+  -- wait_checks "$PEND $GREEN" TIMEOUT_SECONDS=30
+assert_green "  ...and it polled check-runs twice" --contains "2" -- cat "$T/cr-count"
+start=$(date +%s)
+assert_red "a hung gh is cut by CALL_TIMEOUT_SECONDS -> a failed poll (rc=124)" --contains "rc=124" \
+  -- wait_checks "$GREEN" STUB_SLEEP=30 CALL_TIMEOUT_SECONDS=1
+elapsed=$(($(date +%s) - start))
+assert_green "  ...within seconds, not the hang (${elapsed}s)" -- test "$elapsed" -lt 15
+
+# Input checks.
+assert_red "a non-40-hex HEAD_SHA -> refused" --contains "not a 40-hex sha" \
+  -- env REPO=acme/crm HEAD_SHA=abc1234 REQUIRED_CONTEXTS=CI GH_BIN="$STUB" bash "$WAIT"
+assert_red "empty REQUIRED_CONTEXTS -> refused" --contains "REQUIRED_CONTEXTS is empty" \
+  -- env REPO=acme/crm HEAD_SHA="$HEAD" REQUIRED_CONTEXTS=$'\n  \n' GH_BIN="$STUB" bash "$WAIT"
+
+guard_test_summary "test-wait-required-checks.sh"

@@ -5,10 +5,12 @@ task-audit-hardening §M2. The merge automation enforces `.github/required-check
 (scripts/devops/resolve-required-checks.sh + wait-required-checks.sh). This guard fails (exit 1)
 when:
   - the file is not a non-empty JSON array of distinct, non-blank, single-line names;
-  - a name is not the `name:` of a job in a workflow that runs on `pull_request` or
-    `pull_request_target` (a check nobody produces would hold every merge until the timeout);
+  - a name is not the `name:` of exactly one job across the workflows that run on `pull_request`
+    or `pull_request_target` (a check nobody produces would hold every merge until the timeout;
+    two jobs of one name would make one name stand for two checks);
   - a merge workflow (MERGE_WORKFLOWS) does not run resolve-required-checks.sh and
-    wait-required-checks.sh, does not pin the merge with MATCH_HEAD, or contains `--admin`;
+    wait-required-checks.sh, does not pin the merge with MATCH_HEAD, contains `--admin`, or
+    grants no `checks: read` or `actions: read` (write counts);
   - a merge workflow keeps its own list: a non-comment line that names a required check, reads
     `branches/main/protection` or mentions `required_status_checks`;
   - owner-verdict-merge.yml's sparse checkout of main does not include the list file.
@@ -33,6 +35,11 @@ MUST_HAVE = (
     "bash scripts/devops/gh-merge-pr-with-retry.sh",
 )
 FORBIDDEN = ("branches/main/protection", "required_status_checks")
+# The token scopes wait-required-checks.sh reads with (write includes read).
+SCOPES = (
+    ("checks: read", r"^\s+checks:\s*(read|write)\s*(#.*)?$"),
+    ("actions: read", r"^\s+actions:\s*(read|write)\s*(#.*)?$"),
+)
 PR_EVENT = re.compile(r"\bpull_request(_target)?\b")
 JOB_NAME = re.compile(r"^    name:\s*(.+?)\s*$")
 
@@ -63,13 +70,14 @@ def unquote(value):
     return value
 
 
-def pr_job_names():
-    """Job names of every workflow that runs on pull requests."""
-    names = set()
+def pr_jobs():
+    """(workflow, job name) of every job in a workflow that runs on pull requests."""
+    jobs = []
     for wf in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
         lines = wf.read_text(encoding="utf-8").splitlines()
         on_pr = False
         in_on = in_jobs = False
+        found = []
         for line in lines:
             top = line[:1] not in ("", " ", "#")
             if top:
@@ -83,10 +91,10 @@ def pr_job_names():
             if in_jobs:
                 m = JOB_NAME.match(line)
                 if m:
-                    names.add((wf.name, unquote(m.group(1))))
-        if not on_pr:
-            names = {n for n in names if n[0] != wf.name}
-    return {n for _, n in names}
+                    found.append((wf.name, unquote(m.group(1))))
+        if on_pr:
+            jobs.extend(found)
+    return jobs
 
 
 def check_merge_workflow(name, required, fails):
@@ -103,6 +111,9 @@ def check_merge_workflow(name, required, fails):
             fails.append(f"{name}: missing `{needle}` (the shared required-checks path)")
     if "--admin" in text:
         fails.append(f"{name}: contains `--admin`")
+    for scope, pattern in SCOPES:
+        if not any(re.match(pattern, line) for _, line in code):
+            fails.append(f"{name}: no `{scope}` permission (wait-required-checks.sh reads it)")
     for no, line in code:
         for word in FORBIDDEN:
             if word in line:
@@ -119,10 +130,14 @@ def check_merge_workflow(name, required, fails):
 def main():
     fails = []
     required = read_list(fails)
-    produced = pr_job_names()
+    jobs = pr_jobs()
     for req in required:
-        if req not in produced:
+        owners = [wf for wf, job in jobs if job == req]
+        if not owners:
             fails.append(f"{LIST}: {req!r} is not the name of a job in a workflow that runs on pull requests")
+        elif len(owners) > 1:
+            fails.append(f"{LIST}: {req!r} is the name of {len(owners)} pull-request jobs "
+                         f"({', '.join(owners)}); exactly one may produce it")
     for wf in MERGE_WORKFLOWS:
         check_merge_workflow(wf, required, fails)
     if fails:

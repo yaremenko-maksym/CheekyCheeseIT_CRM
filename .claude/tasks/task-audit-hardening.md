@@ -402,7 +402,10 @@ trusted jobs that check out a pull request are reviewed one by one.
 
 ### M2. The merge automation holds the required-checks rule by itself; deploys use no GitHub Environment
 
-Preparation for M1's runner change. Behaviour on GitHub today stays the same.
+Preparation for M1's runner change. Two behaviours on GitHub change today: the merge is pinned to the SHA
+that was labelled (or approved), so a push after it is not merged; and a difference between
+`.github/required-checks.json` and the branch protection list stops a merge until both are equal. Everything
+else stays the same.
 
 1. `.github/required-checks.json` lists the required check names, today exactly `Typecheck · Lint · Unit Tests`,
    `E2E Tests`, `Integration Tests (Postgres)`, `Mutation Gate`, `Flow Gate`. `auto-merge-on-label.yml` and
@@ -415,14 +418,22 @@ Preparation for M1's runner change. Behaviour on GitHub today stays the same.
    stops the merge. Each rule has a red case with a fake `gh`.
 3. Both workflows wait on the check runs of the exact head SHA they judge, with
    `scripts/devops/wait-required-checks.sh`: every listed check exists there, was produced by the GitHub
-   Actions app (id 15368), and its newest run is completed with `success`, `skipped` or `neutral`. Both merge
+   Actions app (id 15368) in a workflow run started by `pull_request` or `pull_request_target` (the check
+   suite ids of `actions/runs?head_sha=`), and its newest run is completed with `success`, `skipped` or
+   `neutral`. A run without `started_at` counts as the newest. A failed read of either list is a failed poll,
+   and a name with no run left is missing. A failed read prints the first line of the error. Both merge
    calls carry that SHA (`--match-head-commit`), so a push during the wait is not merged. No `--admin`. The
    PR-level waiter `check-required-checks-complete.sh`, which followed the PR's current head, is removed.
+   The waiter's tests live in `scripts/devops/tests/test-wait-required-checks.sh`.
 4. `scripts/devops/check-required-checks-file.py` and its test fail when a listed name matches no job `name:`
-   of a workflow that runs on `pull_request` or `pull_request_target`, when either merge workflow does not run
-   the shared scripts or does not pin its merge to the head SHA, when either holds its own list, and when the
-   owner-verdict sparse checkout leaves the file out. Each rule has a red case; the test runs on the real
-   repository in `guard_tests`.
+   of a workflow that runs on `pull_request` or `pull_request_target`, or more than one such job, when either
+   merge workflow does not run the shared scripts, does not pin its merge to the head SHA, or lacks the
+   `checks` or `actions` permission, when either holds its own list, and when the owner-verdict sparse
+   checkout leaves the file out. Each rule has a red case; the test runs on the real repository in
+   `guard_tests`.
+4a. A failed list read has its own comment in `owner-verdict-merge.yml` (`list-stopped`), never the `pending`
+   text; the label workflow shows the wait report only when the wait failed. The file and branch protection
+   must be equal sets; the order of changes is in `.claude/agents/contracts.md` §4.1.
 5. No job uses `environment:` (removed from `deploy.yml`, `deploy-signal-plus.yml`, `host-key-pin-canary.yml`,
    `salary-month-shift.yml`). `check-runner-variable.py` fails on a job `environment:` key, plain, quoted or
    spaced, with red cases.
@@ -595,7 +606,14 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
   waited on no longer: its merge is refused by `--match-head-commit`, and the label is re-applied, as for any
   other refused merge. Before, the wait followed the PR's current head.
 - A1 (M2): `owner-verdict-wait-checks.sh` becomes `wait-required-checks.sh` (both workflows run it); its tests
-  stay in `test-check-owner-approval.sh`, plus a newest-run case and a skipped / neutral case.
+  move from `test-check-owner-approval.sh` to their own suite, `test-wait-required-checks.sh`, whose fake `gh`
+  runs the script's real `--jq` expressions over raw API answers.
+- A1 (M2): only check runs of workflow runs started by `pull_request` or `pull_request_target` count toward a
+  required name; runs from other events on the same commit are left out, as is a name produced by more than
+  one pull-request job.
+- A1 (M2): the file and branch protection change in this order: the job exists on `main`, the file PR merges,
+  then the owner updates branch protection. Whichever side changes first, a merge in the window between the
+  two changes needs the owner (`.claude/agents/contracts.md` §4.1).
 - A1 (M2): the list is read from the file in the checkout of `main`, so a PR that changes the file is judged by
   the list already on `main`, and its own change applies from the next merge on.
 - A1 (M2): only `DOCKER_BUILD_RECORD_UPLOAD` is turned off. `DOCKER_BUILD_SUMMARY` stays on in the deploy

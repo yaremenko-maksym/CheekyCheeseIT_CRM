@@ -176,7 +176,7 @@ jobs:
           MATCH_HEAD="$HEAD_SHA" PRE_ATTEMPT=scripts/devops/owner-verdict-recheck.sh \
             bash scripts/devops/gh-merge-pr-with-retry.sh
 
-      # One comment per head AND kind (pending / check-failed / merge-stopped), saying what happened —
+      # One comment per head AND kind (list-stopped / pending / check-failed / merge-stopped), saying what happened —
       # later runs for the same head and kind find the marker and stay silent; a pending comment
       # does not hide a later failure. always(): a failed Squash step must still be reported.
       - name: Say what is pending or failed (once per head and kind)
@@ -188,12 +188,16 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           VERDICT_STATE: ${{ steps.verdict_check.outputs.state }}
           SQUASH_OUTCOME: ${{ steps.squash.outcome }}
+          REQUIRED_CONTEXTS_OUTCOME: ${{ steps.required_contexts.outcome }}
           REPORT_FILE: ${{ runner.temp }}/required-checks-report.txt
         run: |
           set -euo pipefail
           report="Owner Verdict check: $VERDICT_STATE"
           [ -s "$REPORT_FILE" ] && report="$report"$'\n'"$(cat "$REPORT_FILE")"
-          if [ "$SQUASH_OUTCOME" = "failure" ]; then
+          if [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
+            kind=list-stopped
+            next="Reading the required check list stopped the merge before any check was read: the branch protection list and .github/required-checks.json differ (they must be equal sets), branch protection could not be read, or the file on main is unreadable; see the Owner Verdict Merge run log. It does not retry on this head by itself."
+          elif [ "$SQUASH_OUTCOME" = "failure" ]; then
             kind=merge-stopped
             next="The merge step stopped (the verdict re-read right before the merge was not a go, the head moved, or GitHub refused the merge); see the Owner Verdict Merge run log. It does not retry on this head by itself."
           elif printf '%s\n' "$report" | grep -q '^fail'; then
