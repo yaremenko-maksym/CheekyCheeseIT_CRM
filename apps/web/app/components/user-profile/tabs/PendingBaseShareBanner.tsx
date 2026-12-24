@@ -42,6 +42,7 @@ export function PendingBaseShareBanner({
   const [reason, setReason] = useState('')
   const approve = useApproveSeniorShareChange('user', userId)
   const reject = useRejectSeniorShareChange('user', userId)
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   const row = 'grid grid-cols-[112px_minmax(0,1fr)] items-baseline'
 
   return (
