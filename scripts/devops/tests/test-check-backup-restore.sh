@@ -374,6 +374,30 @@ assert_green "a second signal during the cleanup still prints the one verdict li
 assert_green "a second signal during the cleanup: the TERM was really sent" -- test -s "$LOG.term"
 assert_green "a second signal during the cleanup still removes everything" -- cleaned
 rm -rf "$WS/tmp" && mkdir -p "$WS/tmp"
+# Audit J7: every cleanup command today carries its own `||`, so no run above fails when
+# `set +e` leaves finish(); this structural check keeps it first, before the cleanup.
+finish_order() {
+  python3 - "$1" <<'PY'
+import re, sys
+m = re.search(r"(?ms)^finish\(\) \{\n(.*?)^\}", open(sys.argv[1], encoding="utf-8").read())
+body = [l.strip() for l in (m.group(1) if m else "").splitlines() if l.strip() and not l.strip().startswith("#")]
+want = ["local rc=$?", "set +e", "trap '' TERM INT HUP", "cleanup"]
+print("finish() opens with: " + " | ".join(body[:4]))
+sys.exit(0 if body[:4] == want else 1)
+PY
+}
+assert_green "finish() turns errexit off before the cleanup and the verdict" \
+  --contains "finish() opens with: local rc=\$? | set +e | trap '' TERM INT HUP | cleanup" -- finish_order "$DRILL"
+grep -v '^  set +e$' "$DRILL" >"$WS/finish-no-set.sh"
+assert_red "finish(): set +e removed is red" -- finish_order "$WS/finish-no-set.sh"
+python3 - "$DRILL" "$WS/finish-late-set.sh" <<'PY'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+old = "  set +e\n  trap '' TERM INT HUP\n  cleanup\n"
+assert s.count(old) == 1
+open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s.replace(old, "  trap '' TERM INT HUP\n  cleanup\n  set +e\n"))
+PY
+assert_red "finish(): set +e moved after the cleanup is red" -- finish_order "$WS/finish-late-set.sh"
 
 # ── could not run (not_run) ───────────────────────────────────────────────────
 assert_green "missing env file: not_run not_configured" \
@@ -796,7 +820,10 @@ DRILL_ARGS=(--job drill \
     --forbid '\|\|\s*true\b' \
     --forbid '^\s*set \+e' \
     --forbid '^\s+shell:' \
-    --forbid '\bexit 0\b')
+    --forbid '\bexit 0\b' \
+    --top-forbid '^(defaults|env):' \
+    --forbid 'GITHUB_ENV|GITHUB_PATH' \
+    --forbid '^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)')
 for pin in "${DRILL_PINS[@]}"; do DRILL_ARGS+=(--require-line "$pin"); done
 for pin in "${DRILL_COUNTED[@]}"; do DRILL_ARGS+=(--line-count "$pin"); done
 drill_wiring() { python3 "$LIB_DIR/job-wiring.py" "$1" "${DRILL_ARGS[@]}"; }
@@ -901,6 +928,37 @@ assert_red "wiring: exit 0 added to the interpret step is red" --contains 'must 
   -- add_drill "$INTERPRET_RUN" replace $'        run: |\n          bash scripts/devops/check-backup-restore.sh --interpret\n          exit 0'
 assert_red "wiring: || true added to the interpret step is red" --contains 'must not contain /\|\|\s*true\b/' \
   -- add_drill "$INTERPRET_RUN" replace "        $INTERPRET_RUN || true"
+# Audit J7: workflow-level defaults/env reach every step; a step writing GITHUB_ENV or
+# GITHUB_PATH changes the steps after it; a flow-style mapping hides its keys (an `if:`,
+# a continue-on-error) from the line checks above. Each is red with its own message.
+top_drill() { # top_drill <where: before|after> <block>: the block added at the top level
+  python3 - "$DRILL_YML" "$WS/drill-top.yml" "$1" "$2" <<'PY' || { echo "could not build the copy"; return 0; }
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+assert s.count("\njobs:\n") == 1
+block = sys.argv[4].replace("\\n", "\n") + "\n"
+s = s.replace("\njobs:\n", "\n" + block + "jobs:\n") if sys.argv[3] == "before" else s.rstrip("\n") + "\n" + block
+open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
+PY
+  drill_wiring "$WS/drill-top.yml"
+}
+assert_red "wiring: workflow-level defaults: is red" --contains 'top level must not contain /^(defaults|env):/' \
+  -- top_drill before 'defaults:\n  run:\n    shell: bash {0}'
+assert_red "wiring: workflow-level env: is red" --contains 'top level must not contain /^(defaults|env):/' \
+  -- top_drill before 'env:\n  VERDICT: ok'
+assert_red "wiring: workflow-level env: after the jobs block is red" \
+  --contains 'top level must not contain /^(defaults|env):/' -- top_drill after 'env:\n  VERDICT: ok'
+assert_red "wiring: a step writing GITHUB_ENV is red" --contains 'must not contain /GITHUB_ENV|GITHUB_PATH/' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo "VERDICT=ok" >> "$GITHUB_ENV"'
+assert_red "wiring: a step writing GITHUB_PATH is red" --contains 'must not contain /GITHUB_ENV|GITHUB_PATH/' \
+  -- add_drill 'echo "schema_epoch=$schema_epoch"' 0 '          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"'
+FLOW_MSG='must not contain /^\s*-\s*[{[]|:[ \t]*\{(?!\{)|:[ \t]*\[(?!\[)/'
+assert_red "wiring: a flow-style step carrying if: and continue-on-error is red" --contains "$FLOW_MSG" \
+  -- add_drill "$FINAL_STEP" -1 '      - { name: Skip, if: false, continue-on-error: true, run: "true" }'
+assert_red "wiring: a flow-style mapping value is red" --contains "$FLOW_MSG" \
+  -- add_drill "- name: Interpret the drill result" 0 '        with: { if: false }'
+assert_red "wiring: a flow-style sequence value is red" --contains "$FLOW_MSG" \
+  -- add_drill "timeout-minutes: 70" 0 '    needs: [ prep ]'
 # The final step is matched whole by one rule keyed on its name: any change
 # inside it is red with that rule's message. Pairs OLD NEW, `\n` = newline.
 FINAL_RULE="step /name: Fail the run unless the drill verdict is ok/"
