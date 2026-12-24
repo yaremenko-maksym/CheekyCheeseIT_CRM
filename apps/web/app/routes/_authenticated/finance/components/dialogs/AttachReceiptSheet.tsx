@@ -9,6 +9,7 @@ import type { LeaveSheet } from './CreateTransactionDialog'
 import { storedTxDate } from './changed-tx-date'
 import { ConfirmCard } from './create-transaction/ConfirmCard'
 import { useFailureText } from './edit/EditOutcomeAlert'
+import type { ReceiptState } from '../ReceiptInput'
 import { EditReceipt } from './edit/EditReceipt'
 import { EditSession } from './edit/EditSession'
 import { EditSheet } from './edit/EditSheet'
@@ -45,12 +46,9 @@ function AttachReceiptForm({
   const { base, form, write, patch } = state
   const [confirming, setConfirming] = useState<AttachReceiptDto | null>(null)
 
-  const { receipt } = form
-  const isPicked =
-    receipt !== null &&
-    // Stryker disable next-line ConditionalExpression,StringLiteral: this form never removes a receipt.
-    receipt !== 'removed' &&
-    !!(receipt.uploadId || receipt.documentId || receipt.externalUrl)
+  // This form never removes a receipt (`isRemovable`).
+  const receipt = form.receipt as ReceiptState | null
+  const isPicked = !!(receipt?.uploadId || receipt?.documentId || receipt?.externalUrl)
   const common = useCommonErrors(base, form)
   const errors = useEditErrors(form, {
     receipt: isPicked ? common.receipt : t`Прикріпіть чек або вкажіть посилання на підтвердження`,
