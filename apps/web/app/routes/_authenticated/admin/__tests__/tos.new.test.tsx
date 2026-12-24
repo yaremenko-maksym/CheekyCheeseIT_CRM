@@ -23,6 +23,10 @@ vi.mock('@/context/auth', () => ({
     return { user: { id: auth.id, role: 'ADMIN' } }
   },
 }))
+vi.mock('@/lib/text-diff', async (original) => {
+  const { diffText } = await original<typeof import('@/lib/text-diff')>()
+  return { diffText: vi.fn(diffText) }
+})
 vi.mock('../components/publish/CodeEditor', () => ({
   default: (props: { value: string; label: string; onChange: (value: string) => void }) => (
     <textarea
@@ -34,6 +38,7 @@ vi.mock('../components/publish/CodeEditor', () => ({
 }))
 
 import { toast } from 'sonner'
+import { diffText } from '@/lib/text-diff'
 import { Route } from '../tos.new'
 
 const show = (width = 1024) =>
@@ -412,4 +417,179 @@ it('speaks English', async () => {
       description: 'Version 4',
     }),
   )
+})
+
+describe('the focus and the way it looks while it waits', () => {
+  const heading = () => screen.getByRole('heading', { level: 2, name: 'Нова версія умов' })
+  const press = async (name: string) => {
+    const target = await screen.findByRole('button', { name })
+    act(() => target.focus())
+    fireEvent.click(target)
+    return target
+  }
+
+  it('the publish button keeps the focus, its label and its place while the publish runs', async () => {
+    server.answer = () => new Promise(() => {})
+    await show()
+    await type('mine')
+    await openConfirm()
+    expect(publishButton()).not.toHaveAttribute('aria-disabled')
+    expect(publishButton()).not.toHaveAttribute('aria-busy')
+    const pressed = await press('Опублікувати')
+    await waitFor(() => expect(pressed).toHaveAttribute('aria-busy', 'true'))
+    expect(pressed).toHaveAttribute('aria-disabled', 'true')
+    expect(pressed).not.toBeDisabled()
+    expect(pressed).toHaveFocus()
+    expect(pressed).toHaveTextContent('Опублікувати')
+    await waitFor(() => expect(server.posts).toHaveLength(1))
+    fireEvent.click(pressed)
+    expect(server.posts).toHaveLength(1)
+  })
+
+  it('so does the button of the check, and it asks once', async () => {
+    server.answer = () => Promise.reject(noAnswer())
+    await show()
+    await type('mine')
+    await openConfirm()
+    fireEvent.click(publishButton())
+    await screen.findByTestId('check-publish-button')
+    api.get.mockReturnValue(new Promise(() => {}))
+    const before = asked('/tos/current')
+    const pressed = await press('Перевірити')
+    await waitFor(() => expect(pressed).toHaveAttribute('aria-busy', 'true'))
+    expect(pressed).toHaveAttribute('aria-disabled', 'true')
+    expect(pressed).toHaveFocus()
+    fireEvent.click(pressed)
+    expect(asked('/tos/current')).toBe(before + 1)
+  })
+
+  it('another try keeps the failure on the screen; when it works the title gets the focus', async () => {
+    api.get.mockRejectedValueOnce(refused(500))
+    await show()
+    let answer = (_: unknown) => {}
+    await screen.findByTestId('load-failed')
+    api.get.mockReturnValue(new Promise((done) => (answer = done)))
+    const retry = await press('Спробувати ще')
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    expect(retry).toHaveFocus()
+    expect(screen.getByTestId('load-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('publish-tos-button')).toBeNull()
+    fireEvent.click(retry)
+    expect(asked('/tos/current')).toBe(2)
+    await act(async () => answer({ data: server.versions[0] }))
+    expect(await text()).toHaveValue(OLD)
+    await waitFor(() => expect(heading()).toHaveFocus())
+  })
+
+  it('a retry that fails again is there for the next one', async () => {
+    api.get.mockRejectedValueOnce(refused(500)).mockRejectedValueOnce(refused(500))
+    await show()
+    const retry = await press('Спробувати ще')
+    await waitFor(() => expect(asked('/tos/current')).toBe(2))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
+    expect(retry).toHaveFocus()
+    fireEvent.click(retry)
+    expect(await text()).toHaveValue(OLD)
+  })
+
+  const makeStale = async () => {
+    const { client } = await show()
+    await text()
+    api.get.mockRejectedValueOnce(refused(500))
+    await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
+    await screen.findByTestId('stale-notice')
+    return client
+  }
+
+  it('the notice about old data gives the focus to the title when it goes', async () => {
+    await makeStale()
+    await press('Повторити')
+    await waitFor(() => expect(screen.queryByTestId('stale-notice')).toBeNull())
+    await waitFor(() => expect(heading()).toHaveFocus())
+  })
+
+  it('but it takes no focus from anywhere else', async () => {
+    const client = await makeStale()
+    const editor = await text()
+    act(() => editor.focus())
+    await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
+    await waitFor(() => expect(screen.queryByTestId('stale-notice')).toBeNull())
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    expect(editor).toHaveFocus()
+  })
+
+  it.each([['Лишити мій текст'], ['Взяти нову версію', 'Відкинути']])(
+    'after the choice between two versions (%s) the title has the focus',
+    async (...names) => {
+      const { client } = await show()
+      await type('mine')
+      accept({ bodyMarkdown: 'theirs' })
+      await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
+      await screen.findByTestId('version-conflict')
+      for (const name of names) await press(name)
+      await waitFor(() => expect(screen.queryByTestId('version-conflict')).toBeNull())
+      await waitFor(() => expect(heading()).toHaveFocus())
+    },
+  )
+
+  const order = (dialog: HTMLElement) =>
+    within(dialog)
+      .getAllByRole('button')
+      .map(({ textContent }) => textContent)
+
+  it('the question starts on «Скасувати»; its buttons read as they stand', async () => {
+    await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    expect(order(dialog)).toEqual(['Показати зміни', 'Скасувати', 'Опублікувати'])
+    await waitFor(() => expect(screen.getByTestId('cancel-button')).toHaveFocus())
+  })
+
+  it('on a phone it starts on its title, with the publish first', async () => {
+    await show(375)
+    await type('mine')
+    const dialog = await openConfirm()
+    expect(order(dialog)).toEqual(['Опублікувати', 'Скасувати', 'Показати зміни'])
+    await waitFor(() =>
+      expect(within(dialog).getByRole('heading', { name: /Опублікувати/ })).toHaveFocus(),
+    )
+  })
+})
+
+describe('the size of a change', () => {
+  it('is counted only while the question is open', async () => {
+    await show()
+    await type('mine')
+    await type('mine and more')
+    expect(diffText).not.toHaveBeenCalled()
+    await openConfirm()
+    expect(diffText).toHaveBeenCalledOnce()
+  })
+
+  it('a change too big to count is still said and shown', async () => {
+    vi.mocked(diffText).mockReturnValue(undefined)
+    await show()
+    await type('mine')
+    const dialog = await openConfirm()
+    expect(dialog).toHaveTextContent('ЗміниТекст змінено')
+    fireEvent.click(button('Показати зміни'))
+    expect(screen.getByTestId('markdown-diff')).toHaveTextContent(
+      '- # Terms - - Text of version 3.+ mine',
+    )
+  })
+})
+
+it('a preview refused for too many requests says so', async () => {
+  await show()
+  await type('mine')
+  api.post.mockRejectedValueOnce(refused(429))
+  fireEvent.click(screen.getByTestId('preview-tos-button'))
+  const dialog = await screen.findByRole('dialog', { name: 'Попередній перегляд умов' })
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+    'Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз',
+  )
+  api.post.mockRejectedValueOnce(refused(500))
+  fireEvent.click(within(dialog).getByTestId('preview-dialog-refresh'))
+  await waitFor(() => expect(dialog).not.toHaveTextContent('Забагато запитів'))
 })

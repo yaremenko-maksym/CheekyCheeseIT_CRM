@@ -94,6 +94,9 @@ describe('/admin/contracts', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Шаблони договорів' })).toBeInTheDocument()
     await expectRoutePendingPhases()
+    // As many rows as there will be, so nothing under them moves.
+    expect(screen.getAllByTestId('contract-templates-loading-row')).toHaveLength(5)
+    expect(screen.getByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
     expect(screen.queryByTestId(/^contract-template-row-/)).not.toBeInTheDocument()
   })
 
@@ -135,4 +138,25 @@ describe('/admin/contracts', () => {
     act(() => setOnline(true))
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
+})
+
+it('says what a new version changes, and what it does not', async () => {
+  await show(1024)
+  expect(
+    screen.getByText(
+      'Один активний шаблон на роль. Нову версію отримають контракти, створені після публікації. Уже підготовлені контракти зберігають свій текст.',
+    ),
+  ).toBeInTheDocument()
+})
+
+it('another try keeps the failure on the screen with its button busy', async () => {
+  api.get.mockRejectedValueOnce(refused(500))
+  await show(1024)
+  const retry = await screen.findByRole('button', { name: 'Спробувати ще' })
+  api.get.mockReturnValue(new Promise(() => {}))
+  act(() => retry.focus())
+  await userEvent.setup().click(retry)
+  await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+  expect(screen.getByTestId('load-failed')).toBeInTheDocument()
+  expect(retry).toHaveFocus()
 })
