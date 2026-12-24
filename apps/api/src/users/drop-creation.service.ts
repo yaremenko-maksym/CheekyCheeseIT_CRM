@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import type { SessionUser } from '@crm/shared'
+import type { Locale, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { isExclusivelyMine } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
@@ -32,6 +32,8 @@ export interface CreateDropInput {
   legalFullName?: string | null
   /** Ukrainian registration address (ФОП) — optional; persisted when set. */
   registrationAddress?: string | null
+  /** Interface language; the column default (`uk`) when omitted. */
+  locale?: Locale
   hrIds: string[]
 }
 

@@ -172,6 +172,7 @@ describe.skipIf(!hasDatabaseUrl())('company details of a contract (real DB)', ()
       ip: null,
       userAgent: null,
       impersonatorId: null,
+      openedByUserId: userId,
     })
 
   /** What the PDF preview / download of the contract page prints. */

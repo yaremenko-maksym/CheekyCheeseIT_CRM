@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Trans } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { fetchOnboardingStatus } from '@/context/onboarding'
@@ -41,6 +41,18 @@ function OnboardingRoot() {
       void navigate({ to: '/login' })
     }
   }, [user, authLoading, navigate])
+
+  // A step that ends takes the focused control with it: the next one, also of another account, gets
+  // the focus. The first step of a visit leaves it where the browser put it.
+  const card = useRef<HTMLElement>(null)
+  const seenStep = useRef(false)
+  const step = user && status && `${user.id} ${status.requiresContract} ${status.requiresTos}`
+  useEffect(() => {
+    if (!step) return
+    // Stryker disable next-line OptionalChaining: the card is on the page whenever there is a step
+    if (seenStep.current) card.current?.focus()
+    seenStep.current = true
+  }, [step])
 
   if (authLoading || (user && statusLoading)) {
     return (
@@ -83,10 +95,14 @@ function OnboardingRoot() {
       </div>
 
       {/* Wizard card */}
-      <div className="w-full max-w-2xl rounded-2xl border border-border bg-card p-4 sm:p-8 shadow-lg">
+      <main
+        ref={card}
+        tabIndex={-1}
+        className="w-full max-w-2xl rounded-2xl border border-border bg-card p-4 sm:p-8 shadow-lg outline-none"
+      >
         {/* A step belongs to one account: ticks and answers of another one do not carry over */}
         <Outlet key={user.id} />
-      </div>
+      </main>
 
       {/* Footer */}
       <p className="mt-6 text-xs text-muted-foreground">
