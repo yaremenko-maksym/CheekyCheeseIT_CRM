@@ -6,8 +6,9 @@
  * caller to their own creditor id whatever the query string says.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { ZodError } from 'zod'
 import type { SessionUser } from '@crm/shared'
-import { PendingObligationsController } from './balance.controller'
+import { BalanceController, PendingObligationsController } from './balance.controller'
 import { BalanceService } from './balance.service'
 
 const adminUser: SessionUser = {
@@ -20,7 +21,7 @@ const adminUser: SessionUser = {
   seniorSharePercent: 26,
 }
 const seniorA: SessionUser = {
-  id: 'senior-a',
+  id: '11111111-1111-4111-8111-111111111111',
   role: 'SENIOR',
   displayName: 'Senior A',
   email: 'sa@x.com',
@@ -29,7 +30,7 @@ const seniorA: SessionUser = {
   seniorSharePercent: 26,
 }
 const seniorB: SessionUser = {
-  id: 'senior-b',
+  id: '22222222-2222-4222-8222-222222222222',
   role: 'SENIOR',
   displayName: 'Senior B',
   email: 'sb@x.com',
@@ -195,13 +196,13 @@ describe('PendingObligationsController.list — creditor filter', () => {
 
   it("a SENIOR asking for another senior's obligations still gets only their own", async () => {
     const { controller, getPendingObligations } = build()
-    await controller.list(seniorA, undefined, seniorB.id)
+    await controller.list(seniorA, { creditorUserId: seniorB.id })
     expect(getPendingObligations).toHaveBeenCalledWith({ creditorUserId: seniorA.id })
   })
 
   it('a SENIOR with no creditor in the query is pinned to their own id', async () => {
     const { controller, getPendingObligations } = build()
-    await controller.list(seniorA, 'PENDING', undefined)
+    await controller.list(seniorA, { status: 'PENDING' })
     expect(getPendingObligations).toHaveBeenCalledWith({
       status: 'PENDING',
       creditorUserId: seniorA.id,
@@ -210,21 +211,77 @@ describe('PendingObligationsController.list — creditor filter', () => {
 
   it('an ADMIN passes an explicit creditor through, and lists all of them without one', async () => {
     const { controller, getPendingObligations } = build()
-    await controller.list(adminUser, undefined, seniorB.id)
-    await controller.list(adminUser, undefined, undefined)
+    await controller.list(adminUser, { creditorUserId: seniorB.id })
+    await controller.list(adminUser, {})
     expect(getPendingObligations.mock.calls).toEqual([[{ creditorUserId: seniorB.id }], [{}]])
   })
 
-  it.each([juniorUser, hrUser, dropUser])(
-    '$role is refused before the service is asked',
-    async (user) => {
-      const { controller, getPendingObligations } = build()
-      await expect(controller.list(user, undefined, seniorA.id)).rejects.toThrow(
-        'Only an admin or a senior can see pending obligations',
-      )
-      expect(getPendingObligations).not.toHaveBeenCalled()
-    },
-  )
+  // The role answers before the query is looked at: a refused role never learns what a filter may be.
+  it.each(
+    [juniorUser, hrUser, dropUser].flatMap((user) => [
+      { user, role: user.role, query: { creditorUserId: seniorA.id } },
+      { user, role: user.role, query: { creditorUserId: [seniorA.id, seniorB.id] } },
+    ]),
+  )('$role is refused before the service is asked, query $query', async ({ user, query }) => {
+    const { controller, getPendingObligations } = build()
+    await expect(controller.list(user, query)).rejects.toThrow(
+      'Only an admin or a senior can see pending obligations',
+    )
+    expect(getPendingObligations).not.toHaveBeenCalled()
+  })
+
+  // Through the global filter a ZodError is a 400. Repeated, the parameter arrives as an array.
+  it.each([
+    { creditorUserId: [seniorA.id, seniorB.id] },
+    { 'creditorUserId[]': seniorB.id },
+    { creditorUserId: 'not-a-uuid' },
+    { status: ['PENDING', 'PAID'] },
+  ])('a query it cannot read is refused, never answered: %j', async (query) => {
+    const { controller, getPendingObligations } = build()
+    await expect(controller.list(adminUser, query)).rejects.toBeInstanceOf(ZodError)
+    await expect(controller.list(seniorA, query)).rejects.toBeInstanceOf(ZodError)
+    expect(getPendingObligations).not.toHaveBeenCalled()
+  })
+})
+
+describe('BalanceController: the currency parameter', () => {
+  function build() {
+    const svc = makeService()
+    const admin = vi.spyOn(svc, 'getAdminBalance').mockResolvedValue({} as never)
+    const senior = vi.spyOn(svc, 'getSeniorBalance').mockResolvedValue({} as never)
+    const total = vi.spyOn(svc, 'getTotalEarned').mockResolvedValue({} as never)
+    return { controller: new BalanceController(svc), admin, senior, total }
+  }
+
+  it.each([
+    { currency: undefined, read: 'USD' },
+    { currency: '', read: 'USD' },
+    { currency: 'uah', read: 'UAH' },
+    { currency: 'GBP', read: 'USD' },
+  ])('$currency is read as $read', async ({ currency, read }) => {
+    const { controller, admin, senior, total } = build()
+    await controller.getAdmin(adminUser.id, adminUser, currency)
+    await controller.getSenior(seniorA.id, adminUser, currency)
+    await controller.getTotalEarned(seniorA.id, adminUser, currency)
+    expect(admin).toHaveBeenCalledWith(adminUser.id, read)
+    expect(senior).toHaveBeenCalledWith(seniorA.id, read)
+    expect(total).toHaveBeenCalledWith(seniorA.id, read)
+  })
+
+  it('repeated, it is refused (a 400), not a crash', async () => {
+    const { controller, admin, senior, total } = build()
+    const twice = ['USD', 'UAH']
+    await expect(controller.getAdmin(adminUser.id, adminUser, twice)).rejects.toBeInstanceOf(
+      ZodError,
+    )
+    await expect(controller.getSenior(seniorA.id, adminUser, twice)).rejects.toBeInstanceOf(
+      ZodError,
+    )
+    await expect(controller.getTotalEarned(seniorA.id, adminUser, twice)).rejects.toBeInstanceOf(
+      ZodError,
+    )
+    for (const read of [admin, senior, total]) expect(read).not.toHaveBeenCalled()
+  })
 })
 
 // ── Wire shape / filter contract ──────────────────────────────────────────

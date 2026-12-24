@@ -7,11 +7,7 @@ import { apiError } from '../common/api-error'
 import { documents, projects, transactionAuditLog, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
-import {
-  managerMoneyScope,
-  managerWriteScope,
-  projectNotArchived,
-} from './manager-money-scope.util'
+import { managerWriteScope, projectNotArchived } from './manager-money-scope.util'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { resolveTransactionDate } from './transaction-date.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -179,26 +175,6 @@ export async function assertManagerProjectInScope(
     columns: { managerId: true, archivedAt: true },
   })
   if (!project || project.archivedAt !== null || project.managerId !== user.id) throw outOfScope()
-}
-
-/**
- * A MANAGER writes on an existing row only while he can still read it: the write paths answer with
- * the `findOne` read-back, which applies `managerReadScope`. His read scope keeps archived projects
- * (#1615 g3), so the archived-project clause is explicit here: a write on one stays refused. Every
- * other role is decided by the caller.
- */
-export async function assertManagerRowReadable(
-  conn: Pick<DrizzleTx, 'select'>,
-  user: CashActor,
-  id: string,
-): Promise<void> {
-  if (user.role !== 'MANAGER') return
-  const rows = await conn
-    .select({ id: transactions.id })
-    .from(transactions)
-    .where(and(eq(transactions.id, id), managerMoneyScope(user.id), projectNotArchived()))
-    .limit(1)
-  if (rows.length === 0) throw outOfScope()
 }
 
 /**

@@ -33,6 +33,7 @@ import {
   sameReceiptState,
 } from './manager-cash-write.policy'
 import { assertReceiptDocumentLive } from './receipt.util'
+import { sameStoredTxDate } from './finance-predicates.util'
 import { resolveSoleAdmin } from './sole-admin'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -70,6 +71,8 @@ export interface SettleObligationPlan {
   originalCurrency: SettleCurrency | undefined
   exchangeRate: string | null | undefined
   txDateToWrite: Date | undefined
+  /** The source row's date the bounds of `txDateToWrite` were checked against. */
+  sourceTxDate: Date | null
   /** PR 7b: a MANAGER settle re-asserts his snapshot in the flip, so a concurrent re-snapshot aborts it. */
   managerScopeId?: string | undefined
   /**
@@ -124,32 +127,38 @@ export function settlePayAuditValues(
  * cause is the 400. D-CLAIM: a MANAGER's payer that is no longer allowed (archived / demoted
  * between the pre-check and the flip) is checked first and is the 403
  * `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`.
+ *
+ * `checkedTxDate` (undefined: the settle writes no date) is the source date the settle's own date
+ * was checked against. When an edit moved it, the answer names that, as salary pay's does.
  */
 export async function throwSettleClaimFailure(
   dbtx: Pick<DrizzleTx, 'select'>,
   sourceTransactionId: string,
   managerPrev: ManagerReceiptRef | undefined,
   managerParty?: { managerId: string; payerId: string } | undefined,
+  checkedTxDate?: Date | null | undefined,
 ): Promise<never> {
   if (managerParty) {
     await assertCashPartyAllowed(dbtx, managerParty.managerId, managerParty.payerId)
   }
-  if (managerPrev) {
+  if (managerPrev || checkedTxDate !== undefined) {
     const [fresh] = await dbtx
       .select({
         status: transactions.status,
         deletedAt: transactions.deletedAt,
         receiptDocumentId: transactions.receiptDocumentId,
         receiptExternalUrl: transactions.receiptExternalUrl,
+        txDate: transactions.txDate,
       })
       .from(transactions)
       .where(eq(transactions.id, sourceTransactionId))
-    if (
-      fresh?.deletedAt === null &&
-      fresh.status === 'PENDING_PAYMENT' &&
-      !sameReceiptState({ ...managerPrev, status: fresh.status }, fresh)
-    ) {
-      throw apiError('FINANCE_MANAGER_RECEIPT_CHANGED', HttpStatus.CONFLICT)
+    if (fresh?.deletedAt === null && fresh.status === 'PENDING_PAYMENT') {
+      if (managerPrev && !sameReceiptState({ ...managerPrev, status: fresh.status }, fresh)) {
+        throw apiError('FINANCE_MANAGER_RECEIPT_CHANGED', HttpStatus.CONFLICT)
+      }
+      if (checkedTxDate !== undefined && fresh.txDate?.getTime() !== checkedTxDate?.getTime()) {
+        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+      }
     }
   }
   throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
@@ -176,6 +185,7 @@ export async function settleObligationInTx(
     originalCurrency,
     exchangeRate,
     txDateToWrite,
+    sourceTxDate,
     managerScopeId,
   } = plan
   // D-CLAIM: a MANAGER settle's senderId is the payer it named (himself or an active ADMIN).
@@ -403,6 +413,9 @@ export async function settleObligationInTx(
         // on a first-ever settle, and `NULL = NULL` is NULL, which would
         // match nothing and break every first settle in the system.
         sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${sourceSettledAmount}::numeric`,
+        // The bounds of the date written above were checked against this one, before the
+        // transaction: an edit that moved it in between loses the settle.
+        txDateToWrite ? sameStoredTxDate(sourceTxDate) : undefined,
         // CR-H-2: a MANAGER claim re-checks his snapshot AND the post-cutoff period.
         ...managerClaimPredicates(managerScopeId),
         // Fix round 7 (SO-2): his flip re-asserts the receipt he decided on (compare-and-set).
@@ -429,6 +442,7 @@ export async function settleObligationInTx(
       obligation.sourceTransactionId,
       plan.managerReceipt?.prev,
       managerParty,
+      txDateToWrite && sourceTxDate,
     )
   }
   await assertReceiptDocumentLive(dbtx, funding?.receiptDocumentId)
