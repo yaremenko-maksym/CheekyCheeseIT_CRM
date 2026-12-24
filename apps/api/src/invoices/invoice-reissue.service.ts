@@ -199,18 +199,14 @@ export class InvoiceReissueService {
    *   - MED-2: a mid-sequence failure used to leave "SIGNED" pointing at a
    *     document that had already been soft-deleted (three unguarded
    *     writes); now it is all-or-nothing;
-   *   - MED-1: `signInvoice` takes no lock of its own (the S3 render/upload
-   *     it does in between would hold one far too long) — instead it ends
-   *     with a repoint conditioned on `invoiceDocumentId` still equalling
-   *     the document IT started from. Locking the row HERE for the
-   *     duration of the void makes that condition race-free: a concurrent
-   *     `signInvoice` either fully commits before this void starts (this
-   *     void then immediately re-voids the fresh signature — the same
-   *     outcome as any post-sign amount edit, not a new hazard) or blocks
-   *     on the lock until this void commits, then finds
-   *     `invoiceDocumentId` already nulled and its own conditional repoint
-   *     no longer matches — 409 instead of silently repointing onto a
-   *     voided document.
+   *   - MED-1: `signInvoice` locks the same row for its own writes (after the
+   *     render and the upload, so no lock is held during a network call) and
+   *     goes on only if `invoiceDocumentId` still names the document IT
+   *     started from. A concurrent `signInvoice` either fully commits before
+   *     this void starts (this void then immediately re-voids the fresh
+   *     signature — the same outcome as any post-sign amount edit, not a new
+   *     hazard) or blocks on the lock until this void commits, then finds
+   *     `invoiceDocumentId` already nulled — 409, nothing written.
    */
   async voidInvoiceForAmountEdit(
     transactionId: string,
