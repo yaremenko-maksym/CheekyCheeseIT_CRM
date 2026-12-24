@@ -19,6 +19,7 @@ import { ZodError } from 'zod'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { toast } from 'sonner'
+import { api } from '@/lib/axios'
 import { LinkRecordingDialog } from '../LinkRecordingDialog'
 
 const INTERVIEW = {
@@ -50,14 +51,23 @@ vi.mock('../../use-board-seniors', () => ({
     data: [
       { id: 'senior-1', displayName: 'Senior One' },
       { id: 'senior-2', displayName: 'Senior Two' },
+      { id: 'a&b', displayName: 'Senior Three' },
     ],
     isLoading: false,
   }),
 }))
 
+/** The options of the last `useQuery` call: its data is mocked, its request is not. */
+const query = vi.hoisted(() => ({ last: undefined as { queryFn: () => unknown } | undefined }))
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
-  return { ...actual, useQuery: () => ({ data: [INTERVIEW, OTHER_INTERVIEW], isLoading: false }) }
+  return {
+    ...actual,
+    useQuery: (options: { queryFn: () => unknown }) => {
+      query.last = options
+      return { data: [INTERVIEW, OTHER_INTERVIEW], isLoading: false }
+    },
+  }
 })
 
 function renderDialog() {
@@ -249,6 +259,16 @@ describe('LinkRecordingDialog — choosing and linking', () => {
     expect(screen.getByTestId('link-recording-content')).toHaveAttribute('tabindex', '-1')
     await user.click(screen.getByTestId('cancel-button'))
     expect(onOpenChange.mock.calls).toEqual([[false]])
+  })
+
+  it('asks for the interviews of the chosen senior only, with the id encoded', async () => {
+    // catches: a request without the senior, or an id that adds its own query parameters
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [] })
+    render(dialog(), { wrapper: I18nTestProvider })
+    await userEvent.setup().selectOptions(senior(), 'a&b')
+    await expect(query.last?.queryFn()).resolves.toEqual([])
+    expect(get.mock.calls).toEqual([['/interviews?seniorId=a%26b']])
+    get.mockRestore()
   })
 
   it('offers the search only after a senior, and the button only after an interview', async () => {
