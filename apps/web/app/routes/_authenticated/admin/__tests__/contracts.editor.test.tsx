@@ -178,6 +178,19 @@ describe('opening', () => {
     expect(screen.getByTestId('back-button')).toBeInTheDocument()
   })
 
+  it('another try keeps the failure on the screen until there is an answer', async () => {
+    api.get.mockRejectedValueOnce(refused(500))
+    await show()
+    await screen.findByTestId('load-failed')
+    let answer = (_: unknown) => {}
+    api.get.mockReturnValue(new Promise((done) => (answer = done)))
+    fireEvent.click(button('Повторити'))
+    await waitFor(() => expect(button('Повторити')).toHaveAttribute('aria-busy', 'true'))
+    expect(screen.getByTestId('load-failed')).toBeInTheDocument()
+    await act(async () => answer({ data: server.current }))
+    expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
+  })
+
   it('opened offline shows no empty editor, and loads when the connection returns', async () => {
     setOnline(false)
     api.get.mockRejectedValue(noAnswer())
@@ -325,6 +338,9 @@ describe('publishing', () => {
     const dialog = await openConfirm()
 
     expect(within(dialog).getByRole('heading', { name: 'Опублікувати нову версію?' })).toBeVisible()
+    expect(dialog).toHaveTextContent(
+      'наступного онбордингу. Уже підготовлені контракти не зміняться.',
+    )
     expect(dialog).toHaveTextContent('РольСеньйор')
     expect(dialog).toHaveTextContent('БулоВерсія 3')
     expect(dialog).toHaveTextContent('СтанеВерсія 4')
@@ -524,7 +540,7 @@ describe('publishing', () => {
       new Promise((resolve) => {
         finish = () => resolve(accept(sent))
       })
-    const { router } = await show()
+    const { client, router } = await show()
     await type('new')
     const dialog = await openConfirm()
     expect(publishButton()).not.toHaveAttribute('aria-busy')
@@ -533,6 +549,8 @@ describe('publishing', () => {
       publishButton().click()
     })
     await waitFor(() => expect(server.posts).toHaveLength(1))
+    // the name by which a second publish finds this one
+    expect(client.isMutating({ mutationKey: ['publish-contract-template'] })).toBe(1)
     expect(publishButton()).toHaveAttribute('aria-disabled', 'true')
     expect(publishButton()).toHaveAttribute('aria-busy', 'true')
     expect(publishButton()).toHaveTextContent('Опублікувати')
@@ -587,6 +605,17 @@ describe('a version published meanwhile', () => {
     expect(await text()).toHaveValue('mine')
     // The page itself says it, once.
     expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('a template that is gone meanwhile is said in words too', async () => {
+    const { client } = await show()
+    await type('mine')
+    server.current = null
+    await act(() => client.refetchQueries({ queryKey: ['contract-template', 'SENIOR'] }))
+    expect(await screen.findByTestId('version-conflict')).toHaveTextContent(
+      'Поки ви редагували, шаблон змінився. Ваш текст лишився тут.',
+    )
+    expect(await text()).toHaveValue('mine')
   })
 
   it('keeping the own text compares it with the new version from then on', async () => {
@@ -1020,6 +1049,14 @@ describe('the variables', () => {
     expect(view.dispatch).toHaveBeenCalledExactlyOnceWith({ insert: '{{city}}' })
     expect(view.focus).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('a text too long to compare is named beside the changed variables', async () => {
+    await show()
+    await type(Array.from({ length: 2100 }, (_, n) => `clause ${n}`).join('\n'))
+    fireEvent.click(screen.getByTestId('delete-cv-city'))
+    fireEvent.click(await screen.findByTestId('delete-cv-confirm-button'))
+    expect(await openConfirm()).toHaveTextContent('ЗміниТекст змінено, 1 змінна')
   })
 
   it('a removed variable is a change, listed in the question', async () => {

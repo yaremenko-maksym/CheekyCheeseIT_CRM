@@ -45,6 +45,7 @@ describe('reading', () => {
     expect(meta).toHaveTextContent('Версія 3АктивнаОпубліковано 12.11.2026')
     expect(screen.queryByText(BANNER)).not.toBeInTheDocument()
     expect(screen.getByTestId('publish-new-tos-button')).toHaveAttribute('href', '/admin/tos/new')
+    expect(screen.getByTestId('publish-new-tos-button')).toHaveClass('h-11')
     expect(asked('/tos/versions')).toBe(1)
     expect(document.body).not.toHaveTextContent(/[·—…]/)
   })
@@ -60,6 +61,19 @@ describe('reading', () => {
       'Версія 120.05.2026Архів',
     ])
     expect(rows.map((row) => row.getAttribute('aria-current'))).toEqual(['page', null, null])
+    const status = (row: HTMLElement) => within(row).getByText(/^(Активна|Архів)$/)
+    expect(rows.map((row) => status(row).classList.contains('text-emerald-400'))).toEqual([
+      true,
+      false,
+      false,
+    ])
+    expect(rows.map((row) => status(row).classList.contains('border-border'))).toEqual([
+      false,
+      true,
+      true,
+    ])
+    // a narrow row takes the room from the date, never from the status
+    for (const row of rows) expect(status(row)).toHaveClass('shrink-0', 'whitespace-nowrap')
   })
 
   it('an archived version opens by its link, is named as archived, and leads back', async () => {
@@ -75,13 +89,15 @@ describe('reading', () => {
     expect(item(2)).toHaveAttribute('aria-current', 'page')
     expect(item(3)).not.toHaveAttribute('aria-current')
     // A row at the end of a long text on a phone: the text it opened starts at the top.
-    expect(vi.mocked(title.scrollIntoView)).toHaveBeenCalled()
+    expect(vi.mocked(title.scrollIntoView)).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
 
     fireEvent.click(screen.getByTestId('back-to-active-tos'))
     expect(await screen.findByText('Text of version 3.')).toBeInTheDocument()
     expect(router.state.location.href).toBe('/admin/tos')
     expect(screen.queryByText(BANNER)).not.toBeInTheDocument()
     expect(title).toHaveFocus()
+    // the page puts the focus on it, the Tab key does not stop there
+    expect(title).toHaveAttribute('tabindex', '-1')
     expect(asked('/tos/versions')).toBe(1)
   })
 
@@ -117,6 +133,7 @@ describe('reading', () => {
     const add = screen.getByRole('link', { name: 'Нова версія умов' })
     expect(add).toHaveAttribute('href', '/admin/tos/new')
     expect(add).toHaveTextContent('')
+    expect(add).toHaveClass('h-11', 'w-11')
   })
 })
 
@@ -160,6 +177,22 @@ describe('without the versions', () => {
     expect(screen.queryByText('Активної версії ще немає')).not.toBeInTheDocument()
     expect(screen.queryAllByTestId('publish-new-tos-button')).toHaveLength(links)
     fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(await text()).toHaveTextContent('Text of version 3.')
+  })
+
+  it('another try keeps the failure and the focus on the screen until there is an answer', async () => {
+    api.get.mockRejectedValueOnce(refused(500))
+    await show()
+    await screen.findByTestId('load-failed')
+    let answer = (_: unknown) => {}
+    api.get.mockReturnValue(new Promise((done) => (answer = done)))
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    retry.focus()
+    fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(screen.getByTestId('load-failed')).toBeInTheDocument()
+    expect(retry).toHaveFocus()
+    await act(async () => answer({ data: server.versions }))
     expect(await text()).toHaveTextContent('Text of version 3.')
   })
 
