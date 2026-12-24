@@ -358,11 +358,13 @@ function UsersPageContent({
 
   return (
     <div
-      // The docked form is 480 px wide at the right edge of the window, over the page's own padding.
+      // The docked form is 480 px wide at the right edge of the window. The list gives up only what
+      // the form covers: beside the page is free half of the window less 1415 px (the page of 1152,
+      // the sidebar of 248, the gutter of 15), so on a wide screen it hardly moves (DS-L-4).
       data-testid="users-page"
       data-form-open={createOpen || editUser ? true : undefined}
       // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-      className="flex h-full flex-col data-form-open:min-[90rem]:pr-[480px]"
+      className="flex h-full flex-col data-form-open:min-[90rem]:pr-[clamp(0px,calc(480px-(100vw-1415px)/2),480px)]"
     >
       <ByDevice
         mobile={touchList('mobile')}

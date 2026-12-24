@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArchiveRestore, MoreHorizontal } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -72,7 +72,8 @@ export function UserPane({
 
   // «Зняти вибір» goes away with the pane, and so does «Архівувати»: the focus goes to the list.
   const pane = useRef<HTMLElement>(null)
-  useEffect(() => {
+  // A layout effect: its cleanup runs while the pane is still in the document.
+  useLayoutEffect(() => {
     const own = pane.current!
     return () => {
       if (own.contains(document.activeElement))

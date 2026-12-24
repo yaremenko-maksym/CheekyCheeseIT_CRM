@@ -1138,4 +1138,103 @@ test.describe('Users desktop table geometry', () => {
       }
     })
   })
+
+  // DS-L-4 (PR #1857): the docked form took its whole 480 px from the list on every screen.
+  for (const [width, most] of [
+    [1440, 480],
+    [1920, 240],
+  ] as const) {
+    test.describe(`the docked form at ${width}`, () => {
+      test.use({ viewport: { width, height: 900 } })
+
+      test('covers nothing of the list and takes no more than it needs', async ({
+        asAdmin: page,
+      }) => {
+        await page.goto('/users')
+        const table = page.getByTestId('users-desk-table')
+        await expect(table).toBeVisible()
+        const alone = await box(table)
+        await page.getByTestId('users-create-button').click()
+        const form = page.getByTestId('user-dialog')
+        await expect(form).toBeVisible()
+        await form.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        const beside = await box(table)
+        expect(beside.x).toBeCloseTo(alone.x, 0)
+        expect(beside.x + beside.width).toBeLessThanOrEqual((await box(form)).x)
+        expect(alone.width - beside.width).toBeLessThanOrEqual(most)
+        await shootTable(page, `docked-${width}`)
+      })
+    })
+  }
+
+  // SP-H-1 (PR #1857): spec §2.3, two panes from 900 px.
+  test.describe('tablet, 960: two panes', () => {
+    test.use({ viewport: { width: 960, height: 720 }, hasTouch: true, isMobile: true })
+
+    test('a picked user opens beside the list with one profile request', async ({
+      asAdmin: page,
+    }) => {
+      const uk = await loadMessages('uk')
+      const asked: string[] = []
+      page.on('request', (req) => {
+        const { pathname } = new URL(req.url())
+        if (/\/api\/users(\/[^/]+)?$/.test(pathname)) asked.push(pathname)
+      })
+      await page.goto('/users')
+      await expect(page.getByTestId('user-pane-empty')).toBeVisible()
+      expect(asked).toEqual(['/api/users'])
+      const row = page.getByTestId(`user-row-${USERS.junior.id}`)
+      const place = await box(row)
+      expect(place.width).toBeLessThanOrEqual(360)
+      await row.getByRole('button').first().tap()
+      const pane = page.getByTestId('user-pane')
+      await expect(
+        pane.getByRole('link', { name: assertInCatalog(uk, 'Відкрити профіль') }),
+      ).toBeVisible()
+      expect(asked).toEqual(['/api/users', `/api/users/${USERS.junior.id}`])
+      expect(await box(row)).toEqual(place)
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true)
+      for (const button of await pane.getByRole('button').all())
+        expect((await box(button)).height).toBeGreaterThanOrEqual(44)
+      await shootTable(page, 'two-panes-960')
+      // Narrower than 900 px it is one list again, and nothing is asked a second time.
+      await page.setViewportSize({ width: 768, height: 1024 })
+      await expect(pane).toBeHidden()
+      await expect(row).toBeVisible()
+      expect(asked).toHaveLength(2)
+    })
+  })
+
+  // SP-M-2 (PR #1857): spec §2.2, the swipe of a phone row.
+  test.describe('phone, 375: swipe', () => {
+    test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+
+    test('to the left it opens the actions, a tap closes them and stays on the list', async ({
+      asAdmin: page,
+    }) => {
+      const uk = await loadMessages('uk')
+      await page.goto('/users')
+      const row = page.getByTestId(`user-row-${USERS.junior.id}`)
+      const { x, y, width, height } = await box(row)
+      const touch = await page.context().newCDPSession(page)
+      const at = (px: number) => ({ touchPoints: [{ x: px, y: y + height / 2 }] })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x + width - 80) })
+      for (const step of [100, 130, 170, 210, 250])
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(x + width - step) })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      const actions = row.getByTestId('user-swipe-actions')
+      const content = row.getByTestId('user-swipe-content')
+      await content.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      expect((await box(content)).x).toBeCloseTo(x - 176, 0)
+      await expect(actions.getByText(assertInCatalog(uk, 'Змінити'), { exact: true })).toBeVisible()
+      await shootTable(page, 'swipe-375')
+      await page.touchscreen.tap(x + 60, y + height / 2)
+      await expect(actions).toBeHidden()
+      await expect(page).toHaveURL(/\/users$/)
+    })
+  })
 })

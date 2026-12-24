@@ -1630,3 +1630,156 @@ describe('UsersTouchList: review fixes', () => {
     expect(row('tablet')).toContain('w-[104px]')
   })
 })
+
+// SP-M-2 (PR #1857): the swipe of users.md §2.2.
+describe('UsersTouchList: swipe on a phone row', () => {
+  const content = () => screen.getByTestId('user-swipe-content')
+  const layer = () => screen.getByTestId('user-swipe-actions')
+  const at = (x: number, y = 0, pointerId = 1, pointerType = 'touch') => ({
+    pointerId,
+    pointerType,
+    clientX: x,
+    clientY: y,
+  })
+  const swipe = (from: number, to: number, y = 0) => {
+    fireEvent.pointerDown(content(), at(from))
+    fireEvent.pointerMove(content(), at(to, y))
+    fireEvent.pointerUp(content(), at(to, y))
+  }
+  const isOpen = () => /data-swipe="open"/.test(screen.getByTestId('user-row-u-1').innerHTML)
+
+  it('to the left past a third opens «Змінити» and «Архівувати»', () => {
+    const handlers = setup()
+    expect(layer()).toHaveClass('invisible')
+    swipe(200, 200 - 59)
+    expect(isOpen()).toBe(true)
+    expect(layer()).not.toHaveClass('invisible')
+    expect(content()).toHaveStyle({ transform: 'translateX(-176px)' })
+    fireEvent.click(within(layer()).getByText('Змінити'), { detail: 1 })
+    expect(handlers.onEdit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'u-1' }))
+    expect(isOpen()).toBe(false)
+    swipe(200, 100)
+    fireEvent.click(within(layer()).getByText('Архівувати'), { detail: 1 })
+    expect(handlers.onArchive).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'u-1' }),
+    )
+  })
+
+  it.each([
+    ['a third or less', 200 - 58, 0],
+    ['to the right', 300, 0],
+    ['down, a scroll', 120, 90],
+  ])('%s: nothing opens', (_, x, y) => {
+    setup()
+    swipe(200, x, y)
+    expect(isOpen()).toBe(false)
+    expect(content().style.transform).toBe('')
+  })
+
+  it('follows the finger, never past the actions and never past the start', () => {
+    setup()
+    fireEvent.pointerDown(content(), at(300))
+    fireEvent.pointerMove(content(), at(290))
+    expect(content().style.transform).toBe('')
+    fireEvent.pointerMove(content(), at(260))
+    expect(content()).toHaveStyle({ transform: 'translateX(-40px)' })
+    fireEvent.pointerMove(content(), at(20))
+    expect(content()).toHaveStyle({ transform: 'translateX(-176px)' })
+    // Another finger has no say.
+    fireEvent.pointerMove(content(), at(299, 0, 2))
+    fireEvent.pointerUp(content(), at(299, 0, 2))
+    expect(content()).toHaveStyle({ transform: 'translateX(-176px)' })
+    fireEvent.pointerMove(content(), at(400))
+    expect(content().style.transform).toBe('')
+  })
+
+  it('a cancelled one goes back to where it began', () => {
+    setup()
+    fireEvent.pointerDown(content(), at(200))
+    fireEvent.pointerMove(content(), at(50))
+    fireEvent.pointerCancel(content(), at(50))
+    expect(isOpen()).toBe(false)
+    swipe(200, 50)
+    fireEvent.pointerDown(content(), at(50))
+    fireEvent.pointerMove(content(), at(200))
+    fireEvent.pointerCancel(content(), at(200))
+    expect(isOpen()).toBe(true)
+  })
+
+  it('back to the right closes it; a short pull back leaves it open', () => {
+    setup()
+    swipe(200, 50)
+    swipe(50, 50 + 58)
+    expect(isOpen()).toBe(true)
+    swipe(50, 50 + 59)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('the click of the swipe and a tap on the open row do not lead to the profile', () => {
+    setup()
+    const link = screen.getByRole('link')
+    swipe(200, 50)
+    expect(fireEvent.click(link, { detail: 1 })).toBe(false)
+    expect(isOpen()).toBe(true)
+    fireEvent.pointerDown(content(), at(50))
+    fireEvent.pointerUp(content(), at(50))
+    expect(fireEvent.click(link, { detail: 1 })).toBe(false)
+    expect(isOpen()).toBe(false)
+    fireEvent.pointerDown(content(), at(50))
+    fireEvent.pointerUp(content(), at(50))
+    expect(fireEvent.click(link, { detail: 1 })).toBe(true)
+    // The keyboard opens the profile, whatever the finger has left open.
+    swipe(200, 50)
+    expect(fireEvent.click(link, { detail: 0 })).toBe(true)
+  })
+
+  it('a touch anywhere else closes it, one on the row does not', () => {
+    setup()
+    swipe(200, 50)
+    fireEvent.pointerDown(layer(), at(300))
+    expect(isOpen()).toBe(true)
+    fireEvent.pointerDown(document.body, at(0))
+    expect(isOpen()).toBe(false)
+  })
+
+  it('a mouse does not swipe', () => {
+    setup()
+    fireEvent.pointerDown(content(), at(200, 0, 1, 'mouse'))
+    fireEvent.pointerMove(content(), at(50, 0, 1, 'mouse'))
+    fireEvent.pointerUp(content(), at(50, 0, 1, 'mouse'))
+    expect(isOpen()).toBe(false)
+  })
+
+  it('a keyboard and a screen reader never meet the actions', () => {
+    setup()
+    expect(layer()).toHaveAttribute('aria-hidden', 'true')
+    for (const button of within(layer()).getAllByRole('button', { hidden: true }))
+      expect(button).toHaveAttribute('tabindex', '-1')
+    expect(screen.queryByRole('button', { name: 'Архівувати' })).toBeNull()
+  })
+
+  it('the own row says why there is no archive', () => {
+    setup({ all: [makeUser({ id: ME, role: 'ADMIN' })] })
+    expect(within(layer()).getByText('Змінити')).toBeInTheDocument()
+    expect(within(layer()).getByText('Не можна архівувати себе')).toBeInTheDocument()
+    expect(within(layer()).getAllByRole('button', { hidden: true })).toHaveLength(1)
+  })
+
+  it('another ADMIN has nothing to swipe to', () => {
+    setup({ all: [makeUser({ role: 'ADMIN' })] })
+    expect(screen.queryByTestId('user-swipe-actions')).toBeNull()
+    swipe(200, 50)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('an archived one only comes back', () => {
+    setup({
+      all: [makeUser({ archivedAt: new Date('2026-03-05T10:00:00.000Z') })],
+      search: { status: 'archived' },
+    })
+    const buttons = within(layer()).getAllByRole('button', { hidden: true })
+    expect(buttons.map((button) => button.textContent)).toEqual(['Відновити'])
+    fireEvent.click(buttons[0]!)
+    expect(restore.mutate).toHaveBeenCalledOnce()
+  })
+})

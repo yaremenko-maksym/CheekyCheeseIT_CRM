@@ -1012,3 +1012,118 @@ describe('/users: the unsettled writes', () => {
     expect(create()).toBeNull()
   })
 })
+
+// SP-H-1 (PR #1857): users.md §2.3, the detail beside the tablet list from 900 px.
+describe('/users on a wide tablet', () => {
+  const PERMISSIONS = { tabs: ['overview', 'requisites'], actions: [], fields: {} }
+  const profiles: Record<string, unknown> = {}
+  const profileCalls = () =>
+    apiGet.mock.calls.map(([url]) => String(url)).filter((url) => /^\/users\/[^?]/.test(url))
+  const rows: (Omit<typeof USER, 'archivedAt'> & { archivedAt: string | null })[] = [USER, HR]
+  beforeEach(() => {
+    for (const key of Object.keys(profiles)) delete profiles[key]
+    for (const user of [...rows, ARCHIVED]) profiles[user.id] = { user, permissions: PERMISSIONS }
+    apiGet.mockImplementation((url: string) => {
+      const id = /^\/users\/([^/?]+)$/.exec(url)?.[1]
+      if (!id) return Promise.resolve({ data: rows })
+      const answer = profiles[id]
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve({ data: answer })
+    })
+  })
+  const pane = () => screen.getByTestId('user-pane')
+  const pick = async (id: string) =>
+    userEvent.click(
+      within(await screen.findByTestId(`user-row-${id}`)).getByRole('button', { name: /,/ }),
+    )
+
+  it.each([
+    [899, false],
+    [900, true],
+    [1023, true],
+  ])('%i px: two panes %s', async (px, two) => {
+    renderRoute(px)
+    await screen.findByTestId('user-row-u-1')
+    expect(screen.queryByTestId('user-pane-empty') !== null).toBe(two)
+    expect(profileCalls()).toEqual([])
+  })
+
+  it('a picked row is shown beside, with one profile request', async () => {
+    renderRoute(960)
+    expect(await screen.findByText('Оберіть користувача')).toBeInTheDocument()
+    await pick('h-1')
+    expect(pane()).toHaveAccessibleName('Ганна Кадри')
+    expect(within(pane()).getByText('hanna@example.com')).toBeInTheDocument()
+    expect(screen.getByTestId('user-row-h-1')).toHaveAttribute('data-selected', 'true')
+    expect(await within(pane()).findByText('Відкрити профіль')).toBeInTheDocument()
+    expect(profileCalls()).toEqual(['/users/h-1'])
+    await pick('u-1')
+    expect(pane()).toHaveAccessibleName('Олена Коваль')
+    expect(screen.getByTestId('user-row-h-1')).not.toHaveAttribute('data-selected')
+    await within(pane()).findByText('Відкрити профіль')
+    expect(profileCalls()).toEqual(['/users/h-1', '/users/u-1'])
+  })
+
+  it('a failed profile keeps the contacts and is asked again on request', async () => {
+    profiles['h-1'] = new Error('down')
+    renderRoute(960)
+    await pick('h-1')
+    const again = await within(pane()).findByRole('button', { name: /Спробувати/ })
+    expect(within(pane()).getByText('hanna@example.com')).toBeInTheDocument()
+    expect(within(pane()).getByText('Відкрити профіль')).toBeInTheDocument()
+    profiles['h-1'] = { user: HR, permissions: PERMISSIONS }
+    await userEvent.click(again)
+    await waitFor(() =>
+      expect(within(pane()).queryByRole('button', { name: /Спробувати/ })).toBeNull(),
+    )
+    expect(profileCalls()).toHaveLength(2)
+  })
+
+  it('a search that hides the picked user leaves the pane; «Зняти вибір» empties it', async () => {
+    renderRoute(960)
+    await pick('h-1')
+    const gone = 'Цього користувача немає в поточних результатах.'
+    expect(screen.queryByText(gone)).toBeNull()
+    act(() => address.set({ q: 'Олена' }))
+    expect(await screen.findByText(gone)).toBeInTheDocument()
+    expect(pane()).toHaveAccessibleName('Ганна Кадри')
+    await userEvent.click(screen.getByRole('button', { name: 'Зняти вибір' }))
+    expect(screen.getByTestId('user-pane-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('users-touch-search')).toHaveFocus()
+  })
+
+  it('edits and archives from the pane', async () => {
+    renderRoute(960)
+    await pick('h-1')
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Редагувати' }))
+    expect(screen.getByRole('dialog', { name: 'edit-stub' })).toHaveTextContent('Ганна Кадри')
+    await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Дії: Ганна Кадри' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Архівувати' }))
+    expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
+      'Ганна Кадри',
+    )
+  })
+
+  it('another ADMIN has no actions, an archived user only comes back', async () => {
+    const admin = { ...HR, id: 'ad-1', displayName: 'Аліса Друга', role: 'ADMIN' }
+    profiles['ad-1'] = { user: admin, permissions: PERMISSIONS }
+    rows.push(admin, ARCHIVED)
+    try {
+      address.search = { status: 'all' }
+      renderRoute(960)
+      await pick('ad-1')
+      expect(within(pane()).queryByTestId('user-pane-edit')).toBeNull()
+      expect(within(pane()).queryByTestId('user-pane-more')).toBeNull()
+      expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull()
+      await pick('a-1')
+      expect(within(pane()).queryByTestId('user-pane-edit')).toBeNull()
+      expect(within(pane()).queryByTestId('user-pane-more')).toBeNull()
+      expect(within(pane()).getByTestId('user-pane-restore')).toHaveTextContent(
+        'Відновити з архіву',
+      )
+      expect(within(pane()).getByText(/^Архівовано /)).toBeInTheDocument()
+    } finally {
+      rows.length = 2
+    }
+  })
+})
