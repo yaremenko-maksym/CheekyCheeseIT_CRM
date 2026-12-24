@@ -16,7 +16,7 @@ export function createRouter() {
     // A failed page is caught at its own route, so the shell around it stays usable. The router
     // calls `defaultOnCatch` once per caught error, outside render.
     defaultErrorComponent: RouteError,
-    defaultOnCatch: reportCaughtError,
+    defaultOnCatch: (error, info) => reportCaughtError(error, info.componentStack),
     // `_authenticated`'s beforeLoad tells a real load from a hover preload (PR #1330 SR-M-1).
     context: navigationContext((): { latestLocation: ParsedLocation } => router),
   })

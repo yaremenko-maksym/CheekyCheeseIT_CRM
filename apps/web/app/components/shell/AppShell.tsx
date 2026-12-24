@@ -5,7 +5,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { ByDevice, useDeviceClass } from '@/hooks/use-device-class'
 import { useStandalone } from '@/hooks/use-standalone'
 import { NavSidebar } from '@/components/crm/nav-sidebar'
-import { InShellContext } from '@/components/state-block'
+import { InShellContext, PageShownContext } from '@/components/state-block'
 import { MobileTabBar } from './MobileTabBar'
 import { PageSkeleton } from './ShellLoading'
 import { TabletRail } from './TabletRail'
@@ -100,7 +100,9 @@ export function AppShell({
             className="mx-auto flex h-full w-full min-w-0 max-w-6xl flex-col"
             data-testid="app-page"
           >
-            <InShellContext.Provider value={true}>{children}</InShellContext.Provider>
+            <PageShownContext.Provider value={!showSkeleton}>
+              <InShellContext.Provider value={true}>{children}</InShellContext.Provider>
+            </PageShownContext.Provider>
           </div>
         </main>
       </div>

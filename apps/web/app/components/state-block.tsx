@@ -6,6 +6,9 @@ import { cn } from '@/lib/utils'
 /** True where a frame around the state has the `<main>` and the brand: `AppShell`, the onboarding card. */
 export const InShellContext = createContext(false)
 
+/** False while `AppShell` keeps its page hidden behind the skeleton: nothing in it can take the focus. */
+export const PageShownContext = createContext(true)
+
 /** Buttons of a state: 44 px under a finger, 36 px on the desktop. */
 export const STATE_ACTION_CLASS = 'h-11 lg:h-9 pointer-coarse:h-11'
 
@@ -34,7 +37,10 @@ export function StateBlock({
 }: StateBlockProps) {
   const inShell = useContext(InShellContext)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => titleRef.current?.focus(), [])
+  const isShown = useContext(PageShownContext)
+  useEffect(() => {
+    if (isShown) titleRef.current?.focus()
+  }, [isShown])
 
   const block = (
     <div
