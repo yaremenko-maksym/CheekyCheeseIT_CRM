@@ -89,7 +89,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ConfigService } from '@nestjs/config'
@@ -120,12 +120,12 @@ import { withPeriodMonth } from '../finance/period-month.util'
 
 /** In-memory S3 fake — no real bucket needed for this spec. */
 class FakeS3Service {
-  private store = new Map<string, Buffer>()
+  readonly store = new Map<string, Buffer>()
   /**
    * MED-1 race test hook (security-review round 2, PR #600). When set,
-   * awaited ONCE inside `getObject` right before it returns — this is the
-   * ONLY await point in `signInvoice` between it reading the COMPANY
-   * signature/document and inserting its own COUNTERPARTY row, so it is
+   * awaited ONCE inside `getObject` right before it returns — `signInvoice`
+   * has read the COMPANY signature/document by then and has not written its
+   * own COUNTERPARTY row yet, so it is
    * where a test can inject a concurrent `voidAndReissueInvoiceForAmountEdit`
    * to land "mid-flight" without any real threads. One-shot: cleared before
    * the hook body runs, so a nested/second `getObject` call inside the
@@ -180,6 +180,7 @@ describe.skipIf(!hasDatabaseUrl())(
     let invoices: InvoicesService
     let fakeS3: FakeS3Service
     let documentsService: DocumentsService
+    let invoicePdf: InvoicePdfService
 
     const ADMIN_ID = randomUUID()
     const JUNIOR_ID = randomUUID() // SALARY counterparty — the AC2-bis leaf case
@@ -223,7 +224,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const dbService = { db } as unknown as DatabaseService
       const pdfGen = new PdfGenerationService()
-      const invoicePdf = new InvoicePdfService(pdfGen)
+      invoicePdf = new InvoicePdfService(pdfGen)
       const fakeS3Impl = new FakeS3Service()
       fakeS3 = fakeS3Impl
       documentsService = new DocumentsService(
@@ -1108,6 +1109,282 @@ describe.skipIf(!hasDatabaseUrl())(
         txId,
       )
       expect(freshInvoice.status).toBe('PENDING')
+    }, 30_000)
+
+    const signableSalary = async () => {
+      const txId = randomUUID()
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '500',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
+      await invoices.autoCreateForSalary(txId)
+      return { txId, oldDocId: (await linkOf(txId))! }
+    }
+    const linkOf = async (txId: string) =>
+      (await db.select().from(transactions).where(eq(transactions.id, txId)))[0]!.invoiceDocumentId
+    const archived = async (docId: string) =>
+      (await db.select().from(documents).where(eq(documents.id, docId)))[0]!.deletedAt !== null
+    const sign = (txId: string) =>
+      invoices.signInvoice(
+        sessionOf({ id: JUNIOR_ID, role: 'JUNIOR', displayName: 'Junior' }),
+        txId,
+        fakeReq('203.0.113.51'),
+      )
+
+    const activeSignatures = (txId: string) =>
+      db
+        .select()
+        .from(invoiceSignatures)
+        .where(and(eq(invoiceSignatures.transactionId, txId), isNull(invoiceSignatures.voidedAt)))
+    const counterpartySignatures = async (txId: string) =>
+      (await activeSignatures(txId)).filter((s) => s.signerRole === 'COUNTERPARTY')
+    const signedName = (txId: string) => `invoice-${txId.slice(0, 8)}-signed.pdf`
+    const signedDocs = (txId: string) =>
+      db
+        .select()
+        .from(documents)
+        .where(and(eq(documents.ownerId, JUNIOR_ID), eq(documents.name, signedName(txId))))
+    const signedFiles = (txId: string) =>
+      [...fakeS3.store.keys()].filter((key) => key.endsWith(signedName(txId)))
+    /** Runs `work` while the signed file is being stored, before the storage has it. */
+    const duringUpload = (work: () => Promise<unknown>) => {
+      const upload = fakeS3.upload.bind(fakeS3)
+      return vi.spyOn(fakeS3, 'upload').mockImplementationOnce(async (...args) => {
+        await work()
+        await upload(...args)
+      })
+    }
+    const refused = (code: string) => ({ response: expect.objectContaining({ code }) })
+    const expectSignedOnce = async (txId: string) => {
+      const [row, ...more] = await counterpartySignatures(txId)
+      expect(row).toBeDefined()
+      expect(more).toEqual([])
+      const docs = await signedDocs(txId)
+      expect(docs.map((d) => [d.id, d.deletedAt])).toEqual([[await linkOf(txId), null]])
+      expect(signedFiles(txId)).toEqual([docs[0]!.s3Key])
+    }
+
+    const failures: Array<[string, () => { mockRestore: () => void }]> = [
+      [
+        'the render',
+        () =>
+          vi
+            .spyOn(invoicePdf, 'generateSignableInvoicePdf')
+            .mockRejectedValueOnce(new Error('connection lost')),
+      ],
+      [
+        'the upload',
+        () => vi.spyOn(fakeS3, 'upload').mockRejectedValueOnce(new Error('connection lost')),
+      ],
+      [
+        'the link',
+        () => {
+          const transaction = db.transaction.bind(db)
+          return vi.spyOn(db, 'transaction').mockImplementation((work) =>
+            transaction((dbtx) =>
+              work(
+                new Proxy(dbtx, {
+                  get: (target, key) => {
+                    if (key === 'update') throw new Error('connection lost')
+                    return Reflect.get(target, key, target)
+                  },
+                }),
+              ),
+            ),
+          )
+        },
+      ],
+      [
+        'the archive',
+        () =>
+          vi
+            .spyOn(documentsService, 'softDeleteInternal')
+            .mockRejectedValueOnce(new Error('connection lost')),
+      ],
+    ]
+    it.each(failures)(
+      '%s fails: no signature row, the old invoice stays linked, and the second try signs',
+      async (_step, breakIt) => {
+        const { txId, oldDocId } = await signableSalary()
+        const spy = breakIt()
+        try {
+          await expect(sign(txId)).rejects.toThrow('connection lost')
+        } finally {
+          spy.mockRestore()
+        }
+
+        expect(await counterpartySignatures(txId)).toEqual([])
+        expect(await signedDocs(txId)).toEqual([])
+        expect(await linkOf(txId)).toBe(oldDocId)
+        expect(await archived(oldDocId)).toBe(false)
+
+        expect((await sign(txId)).status).toBe('SIGNED')
+        expect(await counterpartySignatures(txId)).toHaveLength(1)
+        expect((await signedDocs(txId)).map((d) => d.id)).toEqual([await linkOf(txId)])
+        expect(await archived(oldDocId)).toBe(true)
+      },
+      30_000,
+    )
+
+    it('signature, link and archive are one step: nobody sees half of it', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const seenByOthers: unknown[] = []
+      const softDelete = documentsService.softDeleteInternal.bind(documentsService)
+      const spy = vi
+        .spyOn(documentsService, 'softDeleteInternal')
+        .mockImplementationOnce(async (...args) => {
+          await softDelete(...args)
+          seenByOthers.push(
+            (await counterpartySignatures(txId)).length,
+            await linkOf(txId),
+            await archived(oldDocId),
+          )
+        })
+      try {
+        await sign(txId)
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(seenByOthers).toEqual([0, oldDocId, false])
+      await expectSignedOnce(txId)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
+    it('the PDF prints what the signature rows store: signer, time, method, hash and amount', async () => {
+      const { txId } = await signableSalary()
+      const render = vi.spyOn(invoicePdf, 'generateSignableInvoicePdf')
+      let printed: Parameters<InvoicePdfService['generateSignableInvoicePdf']>[0]
+      try {
+        await sign(txId)
+        printed = render.mock.calls[0]![0]
+      } finally {
+        render.mockRestore()
+      }
+
+      const rows = (await activeSignatures(txId)).sort((a, b) =>
+        a.signerRole.localeCompare(b.signerRole),
+      )
+      expect(rows.map((r) => r.signerRole)).toEqual(['COMPANY', 'COUNTERPARTY'])
+      const signers = await db
+        .select()
+        .from(users)
+        .where(
+          inArray(
+            users.id,
+            rows.map((r) => r.signerId),
+          ),
+        )
+      expect(printed.signatures.map(({ ipLastOctet: _ip, ...block }) => block)).toEqual(
+        rows.map((r) => ({
+          role: r.signerRole,
+          signerName: signers.find((u) => u.id === r.signerId)!.displayName,
+          signedAt: r.signedAt,
+          method: r.method,
+          pdfHashFull: r.pdfHash,
+        })),
+      )
+      expect(Number(rows[1]!.amountSnapshot)).toBe(Number(printed.transaction.amount))
+      expect(rows[1]!.currencySnapshot).toBe(printed.transaction.currency)
+    }, 30_000)
+
+    it('while the file is stored nothing is written and the transaction row is not locked', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const seen: unknown[] = []
+      const spy = duringUpload(async () => {
+        const { rowCount } = await pool.query(
+          'SELECT id FROM transactions WHERE id = $1 FOR UPDATE NOWAIT',
+          [txId],
+        )
+        seen.push(rowCount, (await counterpartySignatures(txId)).length, await linkOf(txId))
+      })
+      try {
+        await sign(txId)
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(seen).toEqual([1, 0, oldDocId])
+      await expectSignedOnce(txId)
+    }, 30_000)
+
+    it('the same person signs twice at once: one signature, the other request is ALREADY_SIGNED', async () => {
+      const { txId } = await signableSalary()
+      // Both requests have passed the early "already signed" check before either goes on.
+      const getObject = fakeS3.getObject.bind(fakeS3)
+      let waiting = 0
+      let release: () => void = () => {}
+      const bothRead = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const spy = vi.spyOn(fakeS3, 'getObject').mockImplementation(async (key) => {
+        const file = await getObject(key)
+        waiting += 1
+        if (waiting === 2) release()
+        await bothRead
+        return file
+      })
+      let results: PromiseSettledResult<unknown>[]
+      try {
+        results = await Promise.allSettled([sign(txId), sign(txId)])
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+      expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+        reason: refused('INVOICE_ALREADY_SIGNED'),
+      })
+      await expectSignedOnce(txId)
+    }, 30_000)
+
+    it('a void with a reissue lands while the signed file is stored: 409, the fresh invoice can be signed', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const spy = duringUpload(() => invoices.voidAndReissueInvoiceForAmountEdit(txId, ADMIN_ID))
+      try {
+        await expect(sign(txId)).rejects.toMatchObject(refused('INVOICE_VOIDED'))
+      } finally {
+        spy.mockRestore()
+      }
+
+      // The company's fresh signature is kept, and the linked PDF shows exactly that one.
+      const freshLink = await linkOf(txId)
+      expect(freshLink).not.toBeNull()
+      expect(freshLink).not.toBe(oldDocId)
+      expect(await archived(freshLink!)).toBe(false)
+      expect(await archived(oldDocId)).toBe(true)
+      expect((await activeSignatures(txId)).map((s) => s.signerRole)).toEqual(['COMPANY'])
+      // Nothing unlinked stays, neither in the table nor in the storage.
+      expect(await signedDocs(txId)).toEqual([])
+      expect(signedFiles(txId)).toEqual([])
+
+      await sign(txId)
+      await expectSignedOnce(txId)
+    }, 30_000)
+
+    it('the transaction is deleted while the signed file is stored: refused, nothing is written', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const spy = duringUpload(() =>
+        db.update(transactions).set({ deletedAt: new Date() }).where(eq(transactions.id, txId)),
+      )
+      try {
+        await expect(sign(txId)).rejects.toMatchObject(refused('INVOICE_VOIDED'))
+      } finally {
+        spy.mockRestore()
+      }
+
+      expect(await counterpartySignatures(txId)).toEqual([])
+      expect(await linkOf(txId)).toBe(oldDocId)
+      expect(await signedDocs(txId)).toEqual([])
+      expect(signedFiles(txId)).toEqual([])
     }, 30_000)
 
     /**

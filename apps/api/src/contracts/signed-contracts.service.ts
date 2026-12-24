@@ -82,8 +82,8 @@ export class SignedContractsService {
      * already resolves `user.impersonatorId ?? null`.
      */
     impersonatorId: string | null
-    /** Whose wizard sent this (`signContractSchema`); absent from an older client. */
-    openedByUserId?: string | undefined
+    /** Whose wizard sent this (`signContractSchema`); not read under impersonation. */
+    openedByUserId: string | undefined
   }) {
     if (impersonatorId) {
       return denyUnderImpersonation(this.db, {
@@ -93,7 +93,7 @@ export class SignedContractsService {
         path: 'POST /contracts/sign',
       })
     }
-    if (openedByUserId && openedByUserId.toLowerCase() !== userId) {
+    if (openedByUserId?.toLowerCase() !== userId) {
       throw apiError('CONTRACT_SIGN_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
     }
     if (userRole === 'ADMIN') {

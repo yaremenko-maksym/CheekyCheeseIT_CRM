@@ -1232,6 +1232,34 @@ describe.skipIf(!hasDatabaseUrl())(
         objectDelete.mockResolvedValue(undefined)
       })
 
+      it('R-INT-12j. two erases at once: both answer "deleted", and the winner erased the newest file', async () => {
+        const firstKey = await giveSeniorBaStoredResume()
+        const newestKey = `senior-resumes/${SENIOR_B.id}/newest.docx`
+        objectDelete.mockReset()
+        // Inside the first erase: an upload lands, then a second erase runs to its end.
+        objectDelete.mockImplementationOnce(async () => {
+          await dbSvc.db
+            .update(seniorResumes)
+            .set({ sourceS3Key: newestKey })
+            .where(eq(seniorResumes.userId, SENIOR_B.id))
+          const winner = await service.deleteResume(session(ADMIN_USER), SENIOR_B.id)
+          expect(winner.resume).toBeNull()
+        })
+        objectDelete.mockResolvedValue(undefined)
+
+        const loser = await service.deleteResume(session(ADMIN_USER), SENIOR_B.id)
+        expect(loser.resume).toBeNull()
+        const deletedKeys = objectDelete.mock.calls.map((c) => c[0] as string)
+        expect(deletedKeys).toEqual(expect.arrayContaining([firstKey, newestKey]))
+        const rows = await dbSvc.db
+          .select()
+          .from(seniorResumes)
+          .where(eq(seniorResumes.userId, SENIOR_B.id))
+        expect(rows).toHaveLength(0)
+        objectDelete.mockReset()
+        objectDelete.mockResolvedValue(undefined)
+      })
+
       it('R-INT-12i. gives up honestly when the source keeps changing', async () => {
         await giveSeniorBaStoredResume()
         objectDelete.mockReset()
