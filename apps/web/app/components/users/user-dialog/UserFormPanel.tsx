@@ -1,7 +1,6 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import type React from 'react'
-import { useSyncExternalStore } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { PendingLabel } from '@/components/users/PendingLabel'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
@@ -11,6 +10,7 @@ import { useReturnFocus } from '@/hooks/use-return-focus'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { IS_APPLE } from '@/lib/shortcuts'
 import { cn, isImeKey } from '@/lib/utils'
+import { useRoomToDock } from './use-room-to-dock'
 
 const PRIMARY_BESIDE_SECOND =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
@@ -24,19 +24,6 @@ const HEAD_WITH_LEAD =
   'grid grid-cols-[minmax(max-content,1fr)_max-content_minmax(max-content,1fr)]'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const HEAD_ALONE = 'flex'
-
-/** From here the panel stands beside the list instead of over it (spec §2.4). */
-const DOCK_QUERY = '(min-width: 90rem)'
-
-function subscribeDock(onChange: () => void): () => void {
-  const query = window.matchMedia(DOCK_QUERY)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-
-function useRoomToDock(): boolean {
-  return useSyncExternalStore(subscribeDock, () => window.matchMedia(DOCK_QUERY).matches)
-}
 
 // Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
 const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'

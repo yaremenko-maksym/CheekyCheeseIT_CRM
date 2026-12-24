@@ -89,7 +89,7 @@ test.describe('the profile under a finger', () => {
     await page.setViewportSize({ width: 375, height: 812 })
     await tall(page.getByTestId('profile-contacts').getByRole('link'))
     await page.goto(`/profile/${USERS.senior.id}?tab=finance`)
-    await page.getByRole('textbox', { name: assertInCatalog(uk, 'Пошук') }).fill('немає такого')
+    await page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук') }).fill('немає такого')
     await tall(page.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }))
   })
 

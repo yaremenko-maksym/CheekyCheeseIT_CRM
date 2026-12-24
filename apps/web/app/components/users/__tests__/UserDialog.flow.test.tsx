@@ -1505,6 +1505,30 @@ describe('edit', () => {
     expect(http.patch.mock.calls[0]?.[1]).not.toHaveProperty('email')
   })
 
+  it('an open question stays after the form in the page when the window changes its size', async () => {
+    openEdit()
+    await ready()
+    type('user-dialog-email', 'tkach@example.com')
+    press('user-dialog-submit')
+    await screen.findByTestId('email-change-warning')
+    // 1440 docks the form, 1024 and 640 change its container; each time it joins the page again.
+    for (const width of [1440, 1280, 800, 375, 800]) {
+      act(() =>
+        (
+          window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+        ).happyDOM.setViewport({ width }),
+      )
+      await waitFor(() => {
+        const form = screen.getByTestId('user-dialog')
+        const question = screen.getByTestId('email-change-warning')
+        expect(
+          form.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING,
+          String(width),
+        ).toBeTruthy()
+      })
+    }
+  })
+
   it.each(['USER_EMAIL_EXISTS', 'EMAIL_TAKEN_BY_ANOTHER_USER'])(
     'an email in use (%s): its field says so until it is changed',
     async (code) => {

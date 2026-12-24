@@ -226,3 +226,26 @@ test('the archive dialog keeps both actions on a short screen', async ({ asAdmin
     await expect(button).toBeInViewport({ ratio: 1 })
   }
 })
+
+// The form changes its container at 640, 1024 and 1440 and joins the page again; the question must
+// stay above it, or a turned phone leaves the form dead with nothing to answer.
+test('an open question stays above the form when the window changes its size', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openEdit(page)
+  await page.getByTestId('user-dialog-name').fill('Інше ім’я')
+  await page.keyboard.press('Escape')
+  const stay = page.getByTestId('user-dialog-leave-safe')
+  await expect(stay).toBeVisible()
+  for (const width of [1280, 800, 375, 800, 1440, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    // A trial click passes only when nothing covers the button.
+    await stay.click({ trial: true })
+    await expect(stay).toBeFocused()
+  }
+  await stay.click()
+  await expect(stay).toHaveCount(0)
+  await expect(page.getByTestId('user-dialog-name')).toHaveValue('Інше ім’я')
+  await page.getByTestId('user-dialog-name').fill('Ще інше ім’я')
+})

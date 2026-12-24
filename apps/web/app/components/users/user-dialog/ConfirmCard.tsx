@@ -8,7 +8,9 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { cn } from '@/lib/utils'
+import { useRoomToDock } from './use-room-to-dock'
 
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal lg:pointer-fine:min-h-9'
@@ -44,9 +46,13 @@ export function ConfirmCard({
   testId: string
 }) {
   const nowhere = useRef(false)
+  // Where the form changes its container it joins the page again, over an open question: so the
+  // question joins again after it.
+  const container = `${useDeviceClass()} ${useRoomToDock()}`
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onSafe()}>
       <AlertDialogContent
+        key={container}
         className={cn(
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-lg bg-card p-5 sm:bottom-auto sm:top-[50%] sm:translate-y-[-50%]',
