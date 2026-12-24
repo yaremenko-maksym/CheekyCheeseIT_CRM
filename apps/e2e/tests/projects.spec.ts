@@ -833,6 +833,8 @@ test.describe('Project detail v2', () => {
         tabs: await page.getByTestId(`project-detail-tabs-${DETAIL_ID}`).boundingBox(),
       })
       await expect(page.getByTestId('project-details')).toBeVisible()
+      // The web font may land after the first paint and resize the labels: not what is measured.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const before = await places()
       expect(before.head).not.toBeNull()
       for (const tab of ['tab-members', 'tab-finance', 'tab-overview']) {
@@ -963,7 +965,7 @@ test.describe('Project detail v2', () => {
     expect(patches).toHaveLength(0)
     await question.getByTestId('project-money-confirm-act').click()
     await expect(page.getByTestId('project-form')).toHaveCount(0)
-    expect(patches).toEqual([{ rate: 2700 }])
+    expect(patches).toEqual([{ rate: 2700, currency: 'USDT' }])
   })
 
   test('archive-confirm: starts with the name and archives only once it is typed', async ({
