@@ -210,6 +210,20 @@ describe('AcceptTosStep', () => {
         expect(toast.success).not.toHaveBeenCalled()
       },
     )
+
+    it('an error without any text of its own gets the text of this step', async () => {
+      vi.mocked(api.post).mockRejectedValue({})
+      render(<AcceptTosStep />, { wrapper })
+
+      await accept()
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+          'Не вдалося прийняти Умови використання',
+          undefined,
+        ),
+      )
+      expect(invalidate).not.toHaveBeenCalled()
+    })
   })
 
   /**
