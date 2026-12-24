@@ -217,6 +217,31 @@ describe('login page: the busy Google link', () => {
     expect(click()).toBe(true)
   })
 
+  it('listens for the return only while it is busy', async () => {
+    const calls = (
+      target: Window | Document,
+      method: 'addEventListener' | 'removeEventListener',
+    ) => {
+      const spy = vi.spyOn(target, method)
+      return (type: string) =>
+        spy.mock.calls.filter(([name]) => name === type).map(([, listener]) => listener)
+    }
+    const added = calls(window, 'addEventListener')
+    const removed = calls(window, 'removeEventListener')
+    const addedToDocument = calls(document, 'addEventListener')
+    const removedFromDocument = calls(document, 'removeEventListener')
+    await openLogin()
+    expect(added('pageshow')).toEqual([])
+    expect(addedToDocument('visibilitychange')).toEqual([])
+
+    click()
+    expect(added('pageshow')).toHaveLength(1)
+    expect(addedToDocument('visibilitychange')).toHaveLength(1)
+    act(() => void window.dispatchEvent(new Event('pageshow')))
+    expect(removed('pageshow')).toEqual(added('pageshow'))
+    expect(removedFromDocument('visibilitychange')).toEqual(addedToDocument('visibilitychange'))
+  })
+
   it('releases when the page is visible again, not when it hides', async () => {
     await openLogin()
     click()

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 export function PublicColumn({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <main className="min-h-dvh bg-background px-6 pt-[calc(var(--safe-top)+40px)] pb-[calc(var(--safe-bottom)+24px)] sm:pt-[calc(var(--safe-top)+120px)] lg:pt-[calc(var(--safe-top)+96px)]">
+      {/* Stryker disable next-line StringLiteral: presentational classes, no browser check */}
       <div className={cn('mx-auto w-full max-w-[400px]', className)}>
         <div className="mb-10 flex items-center gap-3">
           {/* The wedge has 7 px of air inside its box: pull it to the edge of the column. */}

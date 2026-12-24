@@ -43,6 +43,7 @@ export function StateBlock({
   const titleRef = useRef<HTMLHeadingElement>(null)
   const isShown = useContext(PageShownContext)
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: an effect runs after the ref of the always rendered title is set
     if (isShown) titleRef.current?.focus()
   }, [isShown])
 
@@ -50,12 +51,14 @@ export function StateBlock({
     <div
       role={isError ? 'alert' : undefined}
       className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes, no browser check
         'flex max-w-[520px] flex-col items-start gap-1.5',
         frame === 'shell' && 'px-4 pt-4 pb-6 sm:px-6 lg:pt-16',
       )}
     >
       <span
         className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes, no browser check
           'mb-2 grid size-12 place-items-center rounded-[14px] border border-border bg-card',
           isError ? 'text-destructive' : 'text-muted-foreground',
         )}
@@ -71,6 +74,7 @@ export function StateBlock({
         ref={titleRef}
         tabIndex={-1}
         className={cn(
+          // Stryker disable next-line StringLiteral: presentational classes, no browser check
           'text-[17px] leading-[22px] font-semibold outline-none',
           // On the phone and the tablet the state title is the large page title, above the icon.
           frame &&

@@ -335,11 +335,13 @@ function Note({
   return (
     <div
       className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes, no browser check
         'mt-6 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-5',
         className,
       )}
       {...rest}
     >
+      {/* Stryker disable next-line StringLiteral: presentational classes, no browser check */}
       <Icon className={cn('mt-px size-[18px] shrink-0', iconClassName)} aria-hidden="true" />
       <span className="min-w-0">{children}</span>
     </div>
