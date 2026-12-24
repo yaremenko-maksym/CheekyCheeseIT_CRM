@@ -80,28 +80,30 @@ function Copied({ label, value }: { label: string; value: string | null | undefi
   return (
     <RecordField label={label}>
       {value && (
-        <span className="flex items-center justify-between gap-2">
-          <span className="min-w-0 tabular-nums">{value}</span>
-          {/* Taller than the line it stands in, without making the row taller. */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-my-3 -mr-3 size-11 shrink-0"
-            aria-label={copied ? t`Скопійовано` : t`Скопіювати ${label}`}
-            onClick={() => void copy(value)}
-          >
-            {copied ? (
-              <Check className="size-4 text-primary" aria-hidden />
-            ) : (
-              <Copy className="size-4" aria-hidden />
-            )}
-          </Button>
-        </span>
-      )}
-      {refused && (
-        <p role="alert" className="text-[13px] leading-5 text-destructive">
-          <Trans>Не вдалося скопіювати. Скопіюйте вручну</Trans>
-        </p>
+        <>
+          <span className="flex items-center justify-between gap-2">
+            <span className="min-w-0 tabular-nums">{value}</span>
+            {/* Taller than the line it stands in, without making the row taller. */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-my-3 -mr-3 size-11 shrink-0"
+              aria-label={copied ? t`Скопійовано` : t`Скопіювати ${label}`}
+              onClick={() => void copy(value)}
+            >
+              {copied ? (
+                <Check className="size-4 text-primary" aria-hidden />
+              ) : (
+                <Copy className="size-4" aria-hidden />
+              )}
+            </Button>
+          </span>
+          {refused && (
+            <p role="alert" className="text-[13px] leading-5 text-destructive">
+              <Trans>Не вдалося скопіювати. Скопіюйте вручну</Trans>
+            </p>
+          )}
+        </>
       )}
     </RecordField>
   )

@@ -115,7 +115,10 @@ describe('RequisitesTab', () => {
 
   it('an address that is not there has no copy button, an optional field no row', () => {
     open({ paymentMethod: 'USDT_ERC20' })
-    expect(Object.keys(rows())).toEqual(['Спосіб виплати', 'Гаманець USDT'])
+    expect(rows()).toEqual({
+      'Спосіб виплати': 'USDT (ERC-20), мережа Ethereum',
+      'Гаманець USDT': 'Не вказано',
+    })
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
