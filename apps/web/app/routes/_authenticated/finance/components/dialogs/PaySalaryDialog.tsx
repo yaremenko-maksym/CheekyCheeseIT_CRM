@@ -36,7 +36,6 @@ import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
-import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
@@ -49,16 +48,13 @@ import {
 import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
-export function PaySalaryDialog(props: PaySalaryDialogProps) {
-  return <PaySalaryForm key={useOpening(props.tx?.id)} {...props} />
-}
-
-interface PaySalaryDialogProps {
+export function PaySalaryDialog({
+  tx,
+  onClose,
+}: {
   tx: TransactionDto | null
   onClose: () => void
-}
-
-function PaySalaryForm({ tx, onClose }: PaySalaryDialogProps) {
+}) {
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()

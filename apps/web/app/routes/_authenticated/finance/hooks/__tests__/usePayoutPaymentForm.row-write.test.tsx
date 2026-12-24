@@ -99,6 +99,29 @@ describe('usePayoutPaymentForm row writes (SOL5-M-2)', () => {
   })
 })
 
+describe('a payout with no linked rows: its own pending state holds the second submit', () => {
+  it.each([
+    ['pay, pay', ['submitPayment', 'submitPayment']],
+    ['manual, manual', ['submitManual', 'submitManual']],
+    ['pay, manual', ['submitPayment', 'submitManual']],
+    ['manual, pay', ['submitManual', 'submitPayment']],
+  ] as const)('%s', async (_, [first, second]) => {
+    getPayoutRequest.mockResolvedValue({ ...payout, transactions: undefined })
+    payPayoutRequest.mockReturnValue(new Promise(() => {}))
+    manualConfirmPayout.mockReturnValue(new Promise(() => {}))
+    const { result } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current[first]())
+    const calls = () =>
+      payPayoutRequest.mock.calls.length + manualConfirmPayout.mock.calls.length
+    await waitFor(() => expect(calls()).toBe(1))
+    act(() => result.current[second]())
+    await act(async () => {})
+    expect(calls()).toBe(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
 const definite = () => Object.assign(new Error('x'), { response: { status: 400, data: {} } })
 
 describe('usePayoutPaymentForm payloads and outcomes', () => {

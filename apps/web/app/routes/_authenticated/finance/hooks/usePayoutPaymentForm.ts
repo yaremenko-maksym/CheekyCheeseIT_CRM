@@ -221,16 +221,20 @@ export function usePayoutPaymentForm(
       ? getApiErrorMessage(payMutation.error)
       : null
   const isPaid = payout?.status === 'PAID'
+  // The payment and the manual confirmation settle the same payout: one at a time, also when it has
+  // no linked rows for `trackRowWrite` to hold.
+  const isBusy = payMutation.isPending || manualMutation.isPending
 
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons
   // never re-derive/duplicate this condition (design spec §7.6).
   const isSimulate = SHOW_DEV_SIMULATE && (simulateMode === 'success' || simulateMode === 'error')
   const realModeBlocked = SHOW_DEV_SIMULATE && simulateMode === 'real'
   // A malformed hash keeps the button enabled: the attempt to submit shows the error.
-  const submitDisabled = realModeBlocked || (!isSimulate && !txHash.trim())
+  const submitDisabled =
+    realModeBlocked || manualMutation.isPending || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payoutId || payHash.check()) return
+    if (!payoutId || isBusy || payHash.check()) return
     const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
     const trimmedHash = txHash.trim()
     // Only a simulated payment can be submitted without a hash (`submitDisabled`).
@@ -249,7 +253,7 @@ export function usePayoutPaymentForm(
 
   function submitManual() {
     // A cash confirmation sends no hash.
-    if (!payoutId || (manualMethod !== 'CASH' && manualHash.check())) return
+    if (!payoutId || isBusy || (manualMethod !== 'CASH' && manualHash.check())) return
     const trimmedNote = manualNote.trim()
     const trimmedHash = manualTxHash.trim()
     manualMutation.mutate({

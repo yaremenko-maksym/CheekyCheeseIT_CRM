@@ -16,7 +16,6 @@ import {
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
-import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
@@ -26,16 +25,13 @@ import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
  * only ever sets `tx` for ADMIN); reason mandatory for the same audit-trail
  * reason as delete.
  */
-export function RestoreTransactionDialog(props: RestoreTransactionDialogProps) {
-  return <RestoreTransactionForm key={useOpening(props.tx?.id)} {...props} />
-}
-
-interface RestoreTransactionDialogProps {
+export function RestoreTransactionDialog({
+  tx,
+  onClose,
+}: {
   tx: TransactionDto | null
   onClose: () => void
-}
-
-function RestoreTransactionForm({ tx, onClose }: RestoreTransactionDialogProps) {
+}) {
   const { t, i18n } = useLingui()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()

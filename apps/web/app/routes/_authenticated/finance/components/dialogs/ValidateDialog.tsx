@@ -32,7 +32,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
-import { useOpening } from '../../hooks/useOpening'
 import {
   ROW_WRITE_NETWORK_MODE,
   getRowWrite,
@@ -62,11 +61,12 @@ import {
  * - «Відхилити» (з причиною) рухає чергу без попапа.
  * - Інвалідує ['transactions'], ['finance-summary'].
  */
-export function ValidateDialog(props: ValidateDialogProps) {
-  return <ValidateForm key={useOpening(!!props.tx)} {...props} />
-}
-
-interface ValidateDialogProps {
+export function ValidateDialog({
+  tx,
+  queue,
+  onClose,
+  onAdvance,
+}: {
   /** Поточна транзакція для відображення. null = модалка закрита. */
   tx: TransactionDto | null
   /** Всі validatable pending-транзакції (SENIOR_INCOME/DROP_INCOME PENDING). */
@@ -78,9 +78,7 @@ interface ValidateDialogProps {
    * Викликається після успішної валідації/відхилення, якщо є наступна.
    */
   onAdvance: (nextTx: TransactionDto) => void
-}
-
-function ValidateForm({ tx, queue, onClose, onAdvance }: ValidateDialogProps) {
+}) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
@@ -164,12 +162,14 @@ function ValidateForm({ tx, queue, onClose, onAdvance }: ValidateDialogProps) {
     setReason('')
     setShowConfirm(false)
   }
-  const send = (action: 'validate' | 'reject') =>
+  const send = (action: 'validate' | 'reject') => {
+    if (mutation.isPending) return
     mutation.mutate({
       tx,
       payload: { action, rejectionReason: reason || null },
       isCurrent: startWrite(),
     })
+  }
 
   const isRejecting = mutation.variables?.payload.action === 'reject'
 

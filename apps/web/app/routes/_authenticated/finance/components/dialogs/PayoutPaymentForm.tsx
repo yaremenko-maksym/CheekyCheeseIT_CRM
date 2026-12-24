@@ -713,6 +713,7 @@ export function PayoutPaymentForm({
                 size="sm"
                 onClick={submitManual}
                 isPending={manualMutation.isPending}
+                disabled={payMutation.isPending}
                 className="w-full mt-1"
                 data-testid="payout-detail-manual-submit"
               >

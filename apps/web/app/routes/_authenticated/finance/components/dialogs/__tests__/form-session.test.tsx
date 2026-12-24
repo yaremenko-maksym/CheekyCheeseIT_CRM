@@ -325,6 +325,19 @@ describe.each(CASES)('$name: a late answer of an earlier session', (c) => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('a press after the first is on its way sends nothing and tells nothing', async () => {
+    await sendA(c)
+    const button = screen.getByTestId(c.submitId)
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+    fireEvent.click(button)
+    fireEvent.keyDown(await c.field(), { key: 'Enter' })
+    await settle(() => {})
+    expect(sent).toHaveLength(1)
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Зберігається')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('a refused A can be sent again', async () => {
     await sendA(c)
     await settle(() => answers[0]!.reject(httpError(403)))
@@ -393,6 +406,56 @@ describe.each(
   })
 })
 
+it('ValidateDialog: a second press on the question, while it closes, sends nothing', async () => {
+  // Radix keeps a closing layer on screen while its animation runs; happy-dom has none of its own.
+  const real = window.getComputedStyle.bind(window)
+  const animated = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+    (el, pseudo) =>
+      new Proxy(real(el, pseudo), {
+        get: (style, key) =>
+          key === 'animationName'
+            ? `fade-${el.getAttribute('data-state')}`
+            : (Reflect.get(style, key, style) as unknown),
+      }),
+  )
+  const c = CASES.find((x) => x.name === 'ValidateDialog')!
+  mount(c)
+  open(row('a', c.over))
+  await c.field()
+  click('validate-transaction-confirm')
+  const ok = await screen.findByTestId('validate-confirm-ok')
+  await settle(() => ok.click())
+  expect(ok).toBeInTheDocument()
+  await settle(() => ok.click())
+  animated.mockRestore()
+  expect(sent).toHaveLength(1)
+  expect(screen.queryByText('Зберігається')).toBeNull()
+})
+
+describe('PayoutDetailDialog: two ways to settle one payout', () => {
+  const [manual, chain] = ['manual confirmation', 'on-chain payment'].map((way) =>
+    CASES.find((c) => c.name.endsWith(way))!,
+  ) as [Case, Case]
+
+  it.each([
+    ['the payment runs: the manual confirmation waits', chain, manual],
+    ['the manual confirmation runs: the payment waits', manual, chain],
+  ])('%s', async (_, first, second) => {
+    mount(first)
+    open(row('a'))
+    // Both parts are filled, so only the running request holds the second one.
+    type(await second.field(), second.value)
+    await second.prepare?.()
+    type(await first.field(), first.value)
+    await first.prepare?.()
+    click(first.submitId)
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(screen.getByTestId(second.submitId)).toBeDisabled()
+    await settle(() => answers[0]!.reject(httpError(403)))
+    await waitFor(() => expect(screen.getByTestId(second.submitId)).toBeEnabled())
+  })
+})
+
 describe('CompanySharePayoutModal: the payout request', () => {
   const modal: Case = {
     name: 'CompanySharePayoutModal',
@@ -422,6 +485,18 @@ describe('CompanySharePayoutModal: the payout request', () => {
     })
     expect(sent).toHaveLength(1)
     expect(screen.getByTestId(modal.submitId)).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByText('Зберігається')).toBeNull()
+  })
+
+  it('a press after the first is on its way creates no second one', async () => {
+    mount(modal)
+    open(row('a'))
+    const button = await modal.field()
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+    fireEvent.click(button)
+    await settle(() => {})
+    expect(sent).toHaveLength(1)
     expect(screen.queryByText('Зберігається')).toBeNull()
   })
 

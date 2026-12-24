@@ -920,11 +920,9 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     // 4150.00, unconverted. If it did NOT (mutant `[]`): currency stays the
     // STALE 'USDT' from the first tx → shows the USDT-CONVERTED figure, 100.00.
     await waitFor(() =>
-      expect(
-        within(screen.getByTestId('settle-senior-amount-field')).getByTestId(
-          'amount-currency-amount-input',
-        ),
-      ).toHaveValue('4150.00'),
+      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue(
+        '4150.00',
+      ),
     )
   })
 

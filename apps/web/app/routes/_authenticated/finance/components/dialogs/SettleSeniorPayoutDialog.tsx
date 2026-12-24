@@ -24,7 +24,6 @@ import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
-import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
@@ -88,16 +87,13 @@ import { KeptReceiptNote } from '../KeptReceiptNote'
  * is identical for both row types.
  *
  */
-export function SettleSeniorPayoutDialog(props: SettleSeniorPayoutDialogProps) {
-  return <SettleSeniorPayoutForm key={useOpening(props.tx?.id)} {...props} />
-}
-
-interface SettleSeniorPayoutDialogProps {
+export function SettleSeniorPayoutDialog({
+  tx,
+  onClose,
+}: {
   tx: TransactionDto | null
   onClose: () => void
-}
-
-function SettleSeniorPayoutForm({ tx, onClose }: SettleSeniorPayoutDialogProps) {
+}) {
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()

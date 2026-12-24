@@ -16,7 +16,6 @@ import {
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
-import { useOpening } from '../../hooks/useOpening'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
@@ -27,16 +26,13 @@ import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
  * lands in the audit journal). Reason is kept in local state so the dialog can
  * disable the submit button until it is long enough.
  */
-export function DeleteTransactionDialog(props: DeleteTransactionDialogProps) {
-  return <DeleteTransactionForm key={useOpening(props.tx?.id)} {...props} />
-}
-
-interface DeleteTransactionDialogProps {
+export function DeleteTransactionDialog({
+  tx,
+  onClose,
+}: {
   tx: TransactionDto | null
   onClose: () => void
-}
-
-function DeleteTransactionForm({ tx, onClose }: DeleteTransactionDialogProps) {
+}) {
   const { t, i18n } = useLingui()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()

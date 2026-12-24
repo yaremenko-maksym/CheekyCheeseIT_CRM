@@ -45,7 +45,6 @@ import {
 } from '../../utils/company-share'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
-import { useOpening } from '../../hooks/useOpening'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
@@ -192,11 +191,12 @@ function ProjectRow({
  * `InProgressPanel`'s toolbar/row buttons (SENIOR *and* DROP, see design spec
  * §9) — swaps in with a rename only.
  */
-export function CompanySharePayoutModal(props: CompanySharePayoutModalProps) {
-  return <CompanySharePayoutForm key={useOpening(props.open)} {...props} />
-}
-
-interface CompanySharePayoutModalProps {
+export function CompanySharePayoutModal({
+  open,
+  onClose,
+  validatedTxs,
+  preselectedTxIds,
+}: {
   open: boolean
   onClose: () => void
   validatedTxs: TransactionDto[]
@@ -209,14 +209,7 @@ interface CompanySharePayoutModalProps {
    * amount X", so opening to an empty list would contradict its own claim.
    */
   preselectedTxIds?: string[]
-}
-
-function CompanySharePayoutForm({
-  open,
-  onClose,
-  validatedTxs,
-  preselectedTxIds,
-}: CompanySharePayoutModalProps) {
+}) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const { user } = useAuth()
