@@ -152,6 +152,9 @@ for (const [device, width, height] of [
     ] as const) {
       await expect(page.getByTestId(form)).toBeVisible()
       await expect(page.getByTestId('onboarding-logout')).toHaveCount(1)
+      // The web font replaces the system one after the page is drawn, and a paragraph can lose a
+      // line then: that is the moment of the measurement, not the page.
+      await page.evaluate(() => document.fonts.ready.then(() => null))
       await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 })
       const box = (await page.getByTestId(button).boundingBox())!
       expect(box.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)

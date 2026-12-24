@@ -456,7 +456,7 @@ test('the phone publishes a changed variable through the same question', async (
   await sheet.getByTestId('phone-publish-button').click()
   const question = page.getByTestId('publish-confirm-dialog')
   await expect(question).toContainText('1 змінна')
-  await expect(page.getByTestId('cancel-button')).toBeFocused()
+  await expect(question.getByRole('heading')).toBeFocused()
   expect(sent).toHaveLength(0)
   await page.getByTestId('confirm-publish-button').click()
   await expect(question).toBeHidden()
@@ -589,10 +589,14 @@ test('the terms and a new version of them fit every width, with 44 px targets fo
     [320, 'below', 44],
   ] as const) {
     await page.setViewportSize({ width, height: 800 })
-    const text = (await page.getByTestId('tos-text').boundingBox())!
-    const list = (await page.getByTestId('tos-history-list').boundingBox())!
-    const beside = list.x > text.x + text.width
-    expect(beside ? 'beside' : list.y < text.y ? 'above' : 'below').toBe(place)
+    // The order in the page follows the width one render after the resize.
+    await expect
+      .poll(async () => {
+        const text = (await page.getByTestId('tos-text').boundingBox())!
+        const list = (await page.getByTestId('tos-history-list').boundingBox())!
+        return list.x > text.x + text.width ? 'beside' : list.y < text.y ? 'above' : 'below'
+      }, `the list of versions at ${width}`)
+      .toBe(place)
     await expectNoPageOverflow(page)
     for (const id of ['publish-new-tos-button', 'tos-history-item-v1'])
       expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(target)
@@ -641,7 +645,8 @@ test('a phone publishes the terms with one request and returns to them', async (
   await page.getByTestId('publish-tos-button').click()
   const question = page.getByTestId('publish-confirm-dialog')
   await expect(question).toContainText('Опублікувати нову версію умов (v2)?')
-  await expect(page.getByTestId('cancel-button')).toBeFocused()
+  // On a phone the question starts on its title, with the publish first.
+  await expect(question.getByRole('heading')).toBeFocused()
   await page.getByTestId('confirm-publish-button').dblclick()
   await expect(page).toHaveURL(/\/admin\/tos$/)
   await expect(page.getByRole('alertdialog')).toHaveCount(0)

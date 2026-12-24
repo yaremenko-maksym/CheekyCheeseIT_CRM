@@ -20,6 +20,9 @@ const PATHS = [
   '/finance',
   '/projects',
   '/projects/$projectId',
+  '/admin',
+  '/admin/tos',
+  '/admin/tos/new',
   '/profile',
   '/elsewhere',
   '/elsewhere/$id',
@@ -212,10 +215,14 @@ describe('TopBar — variants, slots and back navigation', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 
-  it('back on a pushed screen without history goes to its section root', async () => {
-    const { router } = renderVariant('mobile', ['/projects/42'])
+  it.each([
+    ['/projects/42', '/projects'],
+    // A list of a section, not the root of the section.
+    ['/admin/tos/new', '/admin/tos'],
+  ])('back on a pushed screen without history goes up: %s', async (from, to) => {
+    const { router } = renderVariant('mobile', [from])
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/projects'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(to))
   })
 
   it('back on a pushed screen outside the nav, without history, stays put', async () => {
