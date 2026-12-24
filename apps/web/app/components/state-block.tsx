@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { PublicColumn } from '@/components/public-column'
 import { cn } from '@/lib/utils'
 
-/** True below the shell's content area; `AppShell` provides it. */
+/** True where a frame around the state has the `<main>` and the brand: `AppShell`, the onboarding card. */
 export const InShellContext = createContext(false)
 
 /** Buttons of a state: 44 px under a finger, 36 px on the desktop. */
