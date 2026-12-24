@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { BusyButton } from '@/components/ui/busy-button'
+import { useOnline } from '@/hooks/use-online'
 import { useFocusTitle } from './use-focus-title'
 
 /** The last read failed: what is on the screen may be old, and stays there. */
@@ -39,6 +40,7 @@ export function LoadFailed({
   onRetry: () => void
 }) {
   const box = useFocusTitle()
+  const online = useOnline()
   return (
     <div
       ref={box}
@@ -49,10 +51,14 @@ export function LoadFailed({
       <AlertTriangle aria-hidden className="h-8 w-8 text-destructive" />
       <p className="font-semibold">{title}</p>
       <p className="text-sm text-muted-foreground">
-        <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
+        {online ? (
+          <Trans>Спробуйте ще раз трохи пізніше.</Trans>
+        ) : (
+          <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
+        )}
       </p>
       <BusyButton variant="secondary" busy={busy} onClick={onRetry}>
-        <Trans>Спробувати ще</Trans>
+        <Trans>Повторити</Trans>
       </BusyButton>
     </div>
   )

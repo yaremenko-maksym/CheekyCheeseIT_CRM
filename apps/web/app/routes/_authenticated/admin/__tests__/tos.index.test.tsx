@@ -159,7 +159,7 @@ describe('without the versions', () => {
     expect(failed).toHaveTextContent('Не вдалося завантажити умови')
     expect(screen.queryByText('Активної версії ще немає')).not.toBeInTheDocument()
     expect(screen.queryAllByTestId('publish-new-tos-button')).toHaveLength(links)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await text()).toHaveTextContent('Text of version 3.')
   })
 

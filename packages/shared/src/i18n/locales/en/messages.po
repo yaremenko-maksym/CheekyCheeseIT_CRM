@@ -5516,6 +5516,7 @@ msgstr "No new vacancies"
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
+#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
@@ -10634,7 +10635,6 @@ msgstr "Awaiting {drop}"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/onboarding/step-parts.tsx
-#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
 msgid "Спробувати ще"
 msgstr "Try again"
 
@@ -12179,6 +12179,10 @@ msgstr "Could not copy — copy it manually"
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
+
+#: apps/web/app/routes/_authenticated/admin/components/publish/LoadFailed.tsx
+msgid "Спробуйте ще раз трохи пізніше."
+msgstr "Try again a little later."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"

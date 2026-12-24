@@ -141,7 +141,7 @@ describe('opening', () => {
 
     expect(await screen.findByTestId('load-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('publish-template-button')).not.toBeInTheDocument()
-    await userEvent.setup().click(button('Спробувати ще'))
+    await userEvent.setup().click(button('Повторити'))
     expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
   })
 
