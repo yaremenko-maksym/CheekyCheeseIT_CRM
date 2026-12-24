@@ -20,10 +20,10 @@ import {
   listTransactionsByProjectViaAPI,
   loginViaApi,
   onboardDropViaAPI,
-} from './fixtures'
+} from '../../fixtures'
 import type { Page } from '@playwright/test'
-import { assertInCatalog, loadMessages } from '../fixtures/catalog'
-import { pickKind } from '../fixtures/pick-kind'
+import { assertInCatalog, loadMessages } from '../../../fixtures/catalog'
+import { pickKind } from '../../../fixtures/pick-kind'
 
 const DROP_INCOME_ROUTE = new RegExp(`${API_RE}/transactions/drop-income$`)
 const PAYOUT_ROUTE = new RegExp(`${API_RE}/transactions/manager-payout$`)

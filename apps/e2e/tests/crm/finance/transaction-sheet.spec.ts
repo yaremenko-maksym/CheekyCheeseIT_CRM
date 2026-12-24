@@ -2,12 +2,15 @@
  * transaction-sheet.spec.ts (Task 1.3, slice 2): the receipt of the add-transaction sheet, and the
  * sheet as a panel beside the list from 1440 px. Real API; only a failure is put in its way.
  */
-import { test, expect, API_RE, SEED_ADMIN_EMAIL, loginViaApi } from './fixtures'
+import { test, expect, API_RE, SEED_ADMIN_EMAIL, loginViaApi } from '../../fixtures'
 import type { Page } from '@playwright/test'
-import { pickKind } from '../fixtures/pick-kind'
+import { pickKind } from '../../../fixtures/pick-kind'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 
 const EXPENSE_ROUTE = new RegExp(`${API_RE}/transactions/expense$`)
 const DOCUMENT_ROUTE = new RegExp(`${API_RE}/documents$`)
+const REFUSED = { statusCode: 400, code: 'GENERIC', message: 'refused' }
 const PHOTO = {
   name: 'receipt.png',
   mimeType: 'image/png',
@@ -40,7 +43,7 @@ test('the file outlives a failed save and goes with the next one', async ({ page
     sent.push(route.request().postDataJSON() as { receiptDocumentId?: string })
     // The first try is refused before the server sees it.
     return sent.length === 1
-      ? route.fulfill({ status: 400, json: { statusCode: 400, message: 'refused' } })
+      ? jsonValid(route, apiErrorEnvelopeSchema, REFUSED, 400)
       : route.continue()
   })
   let uploads = 0
@@ -171,10 +174,12 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     await amount(page).fill('42')
     await pickPhoto(page)
     await expect(receipt(page)).not.toContainText('%')
-    for (const width of [1300, 1440]) {
+    for (const [width, docked] of [
+      [1300, 0],
+      [1440, 1],
+    ] as const) {
       await page.setViewportSize({ width, height: 900 })
-      if (width === 1440) await expect(sheet(page)).toHaveAttribute('data-docked', 'true')
-      else await expect(sheet(page)).not.toHaveAttribute('data-docked', 'true')
+      await expect(sheet(page).and(page.locator('[data-docked="true"]'))).toHaveCount(docked)
       // «42» with the focus, «42,00» at rest.
       await expect(amount(page)).toHaveValue(/^42(,00)?$/)
       await expect(receipt(page)).toBeVisible()

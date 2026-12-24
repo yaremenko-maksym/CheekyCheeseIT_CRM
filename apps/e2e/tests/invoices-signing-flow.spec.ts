@@ -28,6 +28,8 @@
 import type { Page } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { invoiceVerifyResponseSchema } from '../../../packages/shared/src/schemas/invoices'
 import type { MockUser } from './fixtures/mock-data'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
 
@@ -553,11 +555,7 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
       calls += 1
       return calls === 1
         ? r.abort('internetdisconnected')
-        : r.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify(PUBLIC_VERIFY_SIGNED),
-          })
+        : jsonValid(r, invoiceVerifyResponseSchema, PUBLIC_VERIFY_SIGNED)
     })
     await setUkLocaleCookie(page)
     await page.goto(`/invoice/v/${TX_ID}`)
@@ -579,11 +577,7 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
       Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
     })
     await page.route(new RegExp(`${API_RE}/invoices/verify/([^/?]+)$`), (r) =>
-      r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(PUBLIC_VERIFY_SIGNED),
-      }),
+      jsonValid(r, invoiceVerifyResponseSchema, PUBLIC_VERIFY_SIGNED),
     )
     await setUkLocaleCookie(page)
     await page.setViewportSize({ width: 375, height: 812 })

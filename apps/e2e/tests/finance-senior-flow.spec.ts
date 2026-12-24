@@ -113,15 +113,14 @@ async function setupTransactionMocks(
       body: JSON.stringify({ ...tx, status: 'PENDING', rejectionReason: null }),
     }),
   )
-  await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)/(validate|pay|admin-edit)$`), (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tx) }),
-  )
-  // The row detail re-fetches GET /transactions/:id; an unmocked call answered `{}` and the
-  // detail rendered that as the transaction (crash). Registered first, so the routes below win.
-  await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)$`), (r) =>
-    r.request().method() === 'GET'
-      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tx) })
-      : r.fallback(),
+  // The row's own GET too: the detail re-fetches it, and an unmocked call answered `{}`, which the
+  // detail rendered as the transaction (crash). Any other call to `/transactions/:id` falls through.
+  await page.route(
+    new RegExp(`${API_RE}/transactions/[^/?]+(/(validate|pay|admin-edit))?$`),
+    (r) =>
+      r.request().method() === 'GET' || /\/(validate|pay|admin-edit)$/.test(r.request().url())
+        ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tx) })
+        : r.fallback(),
   )
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     r.request().method() === 'POST'

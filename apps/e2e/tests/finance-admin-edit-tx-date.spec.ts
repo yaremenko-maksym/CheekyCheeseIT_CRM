@@ -1,6 +1,8 @@
 import { test, expect, USERS, API_RE } from './fixtures'
 import type { Page } from './fixtures'
 import { assertInCatalog, loadMessages } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 
 /**
  * PR #1213 (SPEC-M-2 / AC6) — ADMIN edits a transaction's business date.
@@ -55,7 +57,11 @@ function expenseRow(id: string, extra: object = {}): Record<string, unknown> {
     receiverLabel: 'Прочее',
     projectId: null,
     projectName: null,
-    receiptUrl: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    seniorSharePercent: null,
+    createdBy: USERS.admin.id,
+    txFromAddress: null,
     notes: 'AWS monthly',
     salaryMonth: null,
     txHash: null,
@@ -423,14 +429,14 @@ test.describe('Admin edit: beside somebody else', () => {
       (r) => {
         const body = r.request().postDataJSON() as { notes: string }
         sent.push(body)
-        return r.fulfill({ json: store(row, body.notes) })
+        return jsonValid(r, transactionSchema, store(row, body.notes))
       },
     )
     return sent
   }
 
   test('an undo never puts the old text over a newer one', async ({ asAdmin }) => {
-    const row = expenseRow('tx-undo-overtaken')
+    const row = expenseRow('e2000000-0000-4000-8000-000000000021')
     const sent = await storeEdits(asAdmin, row)
     const dialog = await openEdit(asAdmin)
     await dialog.getByLabel('Опис').fill(NOTES)
@@ -448,7 +454,7 @@ test.describe('Admin edit: beside somebody else', () => {
   })
 
   test('a save without a change sends nothing', async ({ asAdmin }) => {
-    const sent = await storeEdits(asAdmin, expenseRow('tx-untouched'))
+    const sent = await storeEdits(asAdmin, expenseRow('e2000000-0000-4000-8000-000000000022'))
     const dialog = await openEdit(asAdmin)
     await dialog.getByTestId('admin-edit-save').click()
     await expect(dialog).toBeHidden()
@@ -457,7 +463,7 @@ test.describe('Admin edit: beside somebody else', () => {
 
   test('the row of the docked, changed form gives that form the focus', async ({ asAdmin }) => {
     await asAdmin.setViewportSize({ width: 1440, height: 900 })
-    await storeEdits(asAdmin, expenseRow('tx-own-form'))
+    await storeEdits(asAdmin, expenseRow('e2000000-0000-4000-8000-000000000023'))
     const dialog = await openEdit(asAdmin)
     await dialog.getByLabel('Опис').fill(NOTES)
     await asAdmin

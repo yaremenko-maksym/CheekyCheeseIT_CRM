@@ -47,6 +47,8 @@
  */
 import { test, expect, USERS, PROJECTS, API_GLOB, API_RE, buildAdminViewingUser } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 
 // Pin the BROWSER language. Without it Playwright's Chromium reports `en-US`
 // and `readPreLoginLocale()` (apps/web/app/lib/i18n.ts) activates **en** on
@@ -372,7 +374,7 @@ test.describe('per-project SENIOR share override', () => {
       const uk = await loadMessages('uk')
       const shareLabel = assertInCatalog(uk, 'Частка сеньйора')
       const incomeTx = {
-        id: 'tx-snapshot-1',
+        id: 'e2000000-0000-4000-8000-000000000011',
         type: 'SENIOR_INCOME',
         status: 'VALIDATED',
         amount: '1000.000000',
@@ -388,31 +390,25 @@ test.describe('per-project SENIOR share override', () => {
         payoutRequestId: null,
         // Snapshot captured at creation, after the project override was set to 30.
         seniorSharePercent: 30,
-        receiptUrl: null,
+        receiptDocumentId: null,
+        receiptExternalUrl: null,
         notes: null,
         rejectionReason: null,
         validatedBy: null,
         validatedAt: null,
         salaryMonth: null,
         txHash: null,
+        txFromAddress: null,
         txDate: '2026-05-10T00:00:00.000Z',
         createdAt: '2026-05-10T00:00:00.000Z',
         updatedAt: '2026-05-10T00:00:00.000Z',
         createdBy: USERS.senior.id,
       }
       await page.route('**/api/transactions', (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([incomeTx]),
-        }),
+        jsonValid(r, transactionSchema.array(), [incomeTx]),
       )
       await page.route(`**/api/transactions/${incomeTx.id}`, (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(incomeTx),
-        }),
+        jsonValid(r, transactionSchema, incomeTx),
       )
 
       await page.goto('/finance')
