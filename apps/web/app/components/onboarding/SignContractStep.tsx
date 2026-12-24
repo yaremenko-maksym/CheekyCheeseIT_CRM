@@ -120,6 +120,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
           ? undefined
           : 'sign-contract-consent'
 
+  const shown = previewOpen && pdf !== null
   const preview = (
     <PdfPreview
       blobUrl={pdf?.url ?? null}
@@ -128,6 +129,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
       filename={file}
       label={t`Попередній перегляд персонального контракту`}
       // The sheet of a phone has its title and the button under it in the same height.
+      // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout, so no unit test can see a class
       className={phone ? 'h-[55dvh]' : 'h-[70vh]'}
       testId="onboarding-contract-pdf"
       onSeen={() => setSeenPdf(pdf)}
@@ -293,7 +295,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
 
       {phone ? (
         <ResponsiveSheet
-          open={previewOpen && pdf !== null}
+          open={shown}
           onOpenChange={setPreviewOpen}
           title={<Trans>Ваш контракт</Trans>}
           description={<span className="[overflow-wrap:anywhere]">{file}</span>}
@@ -302,7 +304,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
           <div data-testid="contract-preview-dialog">{preview}</div>
         </ResponsiveSheet>
       ) : (
-        <Dialog open={previewOpen && pdf !== null} onOpenChange={setPreviewOpen}>
+        <Dialog open={shown} onOpenChange={setPreviewOpen}>
           <DialogContent
             data-testid="contract-preview-dialog"
             className="flex max-h-[calc(var(--modal-height)-1rem)] w-full max-w-4xl flex-col"

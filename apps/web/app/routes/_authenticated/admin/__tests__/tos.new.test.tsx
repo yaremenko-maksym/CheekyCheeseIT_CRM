@@ -572,7 +572,7 @@ describe('the size of a change', () => {
     await show()
     await type('mine')
     const dialog = await openConfirm()
-    expect(dialog).toHaveTextContent('ЗміниТекст змінено')
+    expect(within(dialog).getAllByRole('definition').at(-1)).toHaveTextContent(/^Текст змінено$/)
     fireEvent.click(button('Показати зміни'))
     expect(screen.getByTestId('markdown-diff')).toHaveTextContent(
       '- # Terms - - Text of version 3.+ mine',

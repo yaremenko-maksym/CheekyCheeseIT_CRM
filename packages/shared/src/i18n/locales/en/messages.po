@@ -501,6 +501,7 @@ msgid "Зміна реквізитів"
 msgstr "Change payout details"
 
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
+#: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 msgid "Зміни"
 msgstr "Changes"
 

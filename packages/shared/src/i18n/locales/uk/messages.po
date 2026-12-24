@@ -501,6 +501,7 @@ msgid "Зміна реквізитів"
 msgstr "Зміна реквізитів"
 
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
+#: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 msgid "Зміни"
 msgstr "Зміни"
 

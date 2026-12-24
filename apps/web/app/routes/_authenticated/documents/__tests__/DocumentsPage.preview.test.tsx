@@ -953,7 +953,7 @@ describe('archive', () => {
     'does not ask for a file (%s) the API holds back',
     async (mimeType) => {
       const [first] = server.get['/documents']!() as Array<ReturnType<typeof doc>>
-      server.get['/documents'] = () => [{ ...first!, mimeType }]
+      server.get['/documents'] = () => [{ ...first!, mimeType, category: 'INVOICE' }]
       renderPage(DocumentsPage, 'ADMIN')
       await openArchive()
       await openRow('Скан.jpg')
@@ -961,6 +961,7 @@ describe('archive', () => {
         /^Файл в архіві. Відновіть документ, щоб переглянути його.$/,
       )
       expect(screen.queryByRole('button', { name: 'Відкрити' })).toBeNull()
+      expect(screen.queryByText(/^Видалити не можна/)).toBeNull()
       await act(async () => {})
       expect(requests(`/documents/${SCAN}/preview`)).toHaveLength(0)
       expect(requests(`/documents/${SCAN}/download`)).toHaveLength(0)

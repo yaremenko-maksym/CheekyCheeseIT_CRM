@@ -300,6 +300,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     await waitFor(() => expect(names()).toHaveLength(2))
     expect(screen.queryByTestId('documents-stale')).toBeNull()
     await waitFor(() => expect(screen.getByTestId('documents-search')).toHaveFocus())
+    expect(screen.getByTestId('documents-search')).not.toHaveAttribute('tabindex')
   })
 
   it('keeps the rows offline and says that writes will not work', async () => {

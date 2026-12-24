@@ -72,7 +72,7 @@ function seesOtherOwners(role: SessionUser['role']): boolean {
   return role !== 'JUNIOR' && role !== 'DROP'
 }
 
-const searchField = () => document.querySelector<HTMLElement>('[data-testid="documents-search"]')
+const searchField = () => document.querySelector<HTMLElement>('[data-testid="documents-search"]')!
 
 /**
  * A row that goes away takes the focus with it: it falls to the page, or a closing dialog hands it
@@ -81,7 +81,7 @@ const searchField = () => document.querySelector<HTMLElement>('[data-testid="doc
 function rescueFocus(): void {
   const at = document.activeElement!
   if (at !== document.body && at.id !== SHELL_CONTENT_ID) return
-  searchField()!.focus()
+  searchField().focus()
 }
 
 /** Virtual contracts have an id that is not a UUID, and the search schema refuses it. */
