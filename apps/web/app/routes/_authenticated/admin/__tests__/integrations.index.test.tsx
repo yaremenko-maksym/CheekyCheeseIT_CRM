@@ -3,6 +3,7 @@
  * meeting recorder (CR-865-M-8), and since the redesign the page around them: cards, menu, the
  * one-time media token.
  */
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -54,6 +55,7 @@ vi.mock('@/lib/meeting-recorder-api', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 import { toast } from 'sonner'
+import { CreateDialog, SecretDialog } from '../components/integrations/ConnectionDialogs'
 import { Route } from '../integrations.index'
 
 const Page = Route.options.component!
@@ -72,17 +74,15 @@ const OFFLINE = 'Немає з’єднання, тож нічого не над
 const CONNECTIONS_KEY = ['meeting-recorder', 'connections']
 const OTHER_KEY = ['something-else']
 let client: QueryClient
+let leave: () => void
 
-function setup() {
+function setup(ui = <Page />) {
   client = new QueryClient()
   client.setQueryData(CONNECTIONS_KEY, [])
   client.setQueryData(OTHER_KEY, [])
-  render(
-    <QueryClientProvider client={client}>
-      <Page />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
-  )
+  ;({ unmount: leave } = render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>, {
+    wrapper: I18nTestProvider,
+  }))
   return userEvent.setup()
 }
 
@@ -734,6 +734,58 @@ describe('the media token', () => {
     expect(toast.success).toHaveBeenCalledWith('Media token замінено')
   })
 
+  it('while one is on its way «Додати підключення» waits, keeps the focus, and works after it', async () => {
+    const request = pending<{ token: string }>()
+    recorderApi.issueMediaToken.mockReturnValueOnce(request.promise)
+    const user = setup()
+    await press(user, 'Створити media token')
+    const add = screen.getByRole('button', { name: 'Додати підключення' })
+    await waitFor(() => expect(add).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(add)
+    expect(add).toHaveFocus()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await act(async () => request.resolve({ token: TOKEN }))
+    await user.click(button(await screen.findByRole('dialog'), 'Готово'))
+    await closed()
+    expect(add).not.toHaveAttribute('aria-disabled')
+    expect(await openCreate(user)).toHaveAccessibleName('Додати підключення')
+  })
+
+  it('the button of an empty list waits for it too', async () => {
+    const request = pending<{ token: string }>()
+    recorderApi.issueMediaToken.mockReturnValueOnce(request.promise)
+    const user = setup()
+    query.data = []
+    await press(user, 'Створити media token')
+    const add = await screen.findByRole('button', { name: 'Додати підключення' })
+    await waitFor(() => expect(add).toHaveAttribute('aria-disabled', 'true'))
+    await user.click(add)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => request.resolve({ token: TOKEN }))
+  })
+
+  it.each([false, true])(
+    'the page is left before the answer (a replacement: %s): it is told that nobody saw the token',
+    async (mediaProvisioned) => {
+      query.data = [{ ...connections[0]!, mediaProvisioned }]
+      const request = pending<{ token: string }>()
+      recorderApi.issueMediaToken.mockReturnValueOnce(request.promise)
+      const user = setup()
+      await press(user, mediaProvisioned ? 'Замінити media token' : 'Створити media token')
+      if (mediaProvisioned)
+        await user.click(button(await screen.findByRole('alertdialog'), 'Замінити token'))
+      leave()
+      await act(async () => request.resolve({ token: TOKEN }))
+      expect(vi.mocked(toast.warning).mock.calls).toEqual([
+        ['Новий media token для «Alpha» не показано: сторінку було закрито. Створіть token ще раз'],
+      ])
+      expect(toast.success).not.toHaveBeenCalled()
+      expectOnlyConnectionsRefreshed()
+      expectTokenNotKept()
+    },
+  )
+
   it('a refused replacement says so and keeps the question', async () => {
     query.data = [{ ...connections[0]!, mediaProvisioned: true }]
     recorderApi.issueMediaToken.mockRejectedValueOnce(refused)
@@ -939,5 +991,105 @@ describe('two fast presses send one request', () => {
     await closed()
     expect(recorderApi.createConnection).toHaveBeenCalledTimes(1)
     expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the signing secret goes nowhere but into its request', () => {
+  /** As the client builds it: the failed request, its body included, travels with the error. */
+  const withBody = (status?: number) =>
+    Object.assign(new Error('Request failed'), {
+      isAxiosError: true,
+      config: { url: '/connections/c-1/secret', data: JSON.stringify({ secret: SECRET }) },
+      ...(status ? { response: { status, data: {} } } : {}),
+    })
+
+  function spyOnConsole() {
+    return (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    )
+  }
+
+  // An error hides its fields from JSON, so they are spelled out.
+  const spell = (value: unknown) =>
+    JSON.stringify(value, (_key, field: unknown) =>
+      field instanceof Error ? { ...field, message: field.message, stack: field.stack } : field,
+    )
+
+  function expectSecretNowhere(logs: ReturnType<typeof spyOnConsole>) {
+    const kept = spell([
+      client
+        .getQueryCache()
+        .getAll()
+        .map((entry) => [entry.queryKey, entry.state]),
+      client
+        .getMutationCache()
+        .getAll()
+        .map((entry) => entry.state),
+      { ...localStorage },
+      { ...sessionStorage },
+      logs.map((log) => log.mock.calls),
+      [toast.success, toast.error, toast.warning].map((tell) => vi.mocked(tell).mock.calls),
+    ])
+    expect(kept).toContain('something-else')
+    expect(kept).not.toContain(SECRET)
+  }
+
+  it.each([400, 503, undefined])('a failed save that carries it back (%s)', async (status) => {
+    recorderApi.setConnectionSecret.mockRejectedValueOnce(withBody(status))
+    const logs = spyOnConsole()
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
+    await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
+    await user.click(button(dialog, 'Зберегти'))
+    await waitFor(() =>
+      expect(vi.mocked(status === 400 ? toast.error : toast.warning)).toHaveBeenCalledOnce(),
+    )
+    expectSecretNowhere(logs)
+  })
+
+  it.each([400, 503, undefined])('a failed create that carries it back (%s)', async (status) => {
+    recorderApi.createConnection.mockResolvedValueOnce({ id: 'c-3' })
+    recorderApi.setConnectionSecret.mockRejectedValueOnce(withBody(status))
+    const logs = spyOnConsole()
+    const user = setup()
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')
+    await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
+    await user.click(button(dialog, 'Створити'))
+    await closed()
+    expect(vi.mocked(status === 400 ? toast.error : toast.warning)).toHaveBeenCalledOnce()
+    expectSecretNowhere(logs)
+  })
+
+  type Shown = { open: boolean; onClose: () => void }
+  // The page gives every opening a new form; here the same one is opened again to look into it.
+  it.each([
+    ['create', 'Signing secret', (shown: Shown) => <CreateDialog {...shown} />],
+    [
+      'secret',
+      'Новий signing secret',
+      (shown: Shown) => <SecretDialog {...shown} connection={connections[0]!} />,
+    ],
+  ])('a dialog that is closed forgets it: %s', async (_name, label, draw) => {
+    function Host() {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>again</button>
+          {draw({ open, onClose: () => setOpen(false) })}
+        </>
+      )
+    }
+    const user = setup(<Host />)
+    for (const close of [
+      () => user.click(screen.getByRole('button', { name: 'Скасувати' })),
+      () => user.keyboard('{Escape}'),
+    ]) {
+      await user.type(await screen.findByLabelText(label), SECRET)
+      await close()
+      await closed()
+      await user.click(screen.getByRole('button', { name: 'again' }))
+      expect(await screen.findByLabelText(label)).toHaveValue('')
+    }
   })
 })

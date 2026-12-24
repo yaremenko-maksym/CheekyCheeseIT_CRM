@@ -348,7 +348,7 @@ function SourceDetailPage() {
                   ))}
                 </ul>
               )}
-              <NoteForm sourceId={sourceId} />
+              <NoteForm key={sourceId} sourceId={sourceId} />
             </div>
           </section>
 

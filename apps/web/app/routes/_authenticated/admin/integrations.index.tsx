@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Plug, Plus } from 'lucide-react'
@@ -59,24 +59,45 @@ function MeetingRecorderIntegrationsPage() {
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null)
   const issuing = useRef(false)
   const [isIssuing, setIsIssuing] = useState(false)
+  const left = useRef(false)
+  useEffect(() => {
+    left.current = false
+    return () => void (left.current = true)
+  }, [])
 
-  async function issueToken(connection: MeetingRecorderConnectionDto) {
+  // Held while a token is on its way: its dialog would open over what is being typed.
+  const add = {
+    'aria-disabled': isIssuing || undefined,
+    onClick: () => {
+      if (!isIssuing) show({ kind: 'create' })
+    },
+  }
+
+  /** `closeQuestion`: the dialog this was asked in, if any. No other one is closed. */
+  async function issueToken(connection: MeetingRecorderConnectionDto, closeQuestion?: () => void) {
     if (issuing.current || refusedOffline()) return
     issuing.current = true
     setIsIssuing(true)
     try {
       const { token } = await meetingRecorderApi.issueMediaToken(connection.id)
-      setOpen(false)
+      void refresh()
+      if (left.current) {
+        const { name } = connection
+        toast.warning(
+          t`Новий media token для «${name}» не показано: сторінку було закрито. Створіть token ще раз`,
+        )
+        return
+      }
+      closeQuestion?.()
       setIssued({ name: connection.name, token })
       toast.success(connection.mediaProvisioned ? t`Media token замінено` : t`Media token створено`)
-      void refresh()
     } catch (error) {
       const lost = failed(
         error,
         t`Не вдалося створити media token`,
         t`Невідомо, чи створено новий media token. Попередній міг перестати працювати: створіть token ще раз`,
       )
-      if (lost) setOpen(false)
+      if (lost) closeQuestion?.()
     }
     issuing.current = false
     setIsIssuing(false)
@@ -133,7 +154,10 @@ function MeetingRecorderIntegrationsPage() {
         <p className="font-semibold">
           <Trans>Підключень Meeting Recorder поки немає</Trans>
         </p>
-        <Button className="h-11 lg:pointer-fine:h-9" onClick={() => show({ kind: 'create' })}>
+        <Button
+          className="h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9"
+          {...add}
+        >
           <Trans>Додати підключення</Trans>
         </Button>
       </div>
@@ -167,12 +191,12 @@ function MeetingRecorderIntegrationsPage() {
             className={cn(
               // Only colours: a height on its way would move under a finger.
               // Stryker disable next-line StringLiteral: happy-dom computes no layout, so no unit test can see a class
-              'transition-colors',
+              'transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-45',
               // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout, so no unit test can see a class
               phone ? '-mr-2 h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
             )}
             aria-label={phone ? t`Додати підключення` : undefined}
-            onClick={() => show({ kind: 'create' })}
+            {...add}
           >
             {phone ? <Plus aria-hidden className="h-6 w-6" /> : <Trans>Додати підключення</Trans>}
           </Button>
@@ -200,7 +224,7 @@ function MeetingRecorderIntegrationsPage() {
           {...shown}
           key={shown.key}
           busy={isIssuing}
-          onRun={() => void issueToken(dialog.connection)}
+          onRun={() => void issueToken(dialog.connection, shown.onClose)}
         />
       )}
       <TokenDialog issued={issued} onClose={() => setIssued(null)} />

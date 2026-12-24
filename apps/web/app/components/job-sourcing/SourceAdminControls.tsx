@@ -146,6 +146,10 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
   if (source.consecutiveFailures === 0 && source.cooldownUntil === null) return null
 
   const trimmed = reason.trim()
+  const close = () => {
+    setReason('')
+    setOpen(false)
+  }
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -153,13 +157,13 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
     mutation.mutate(trimmed, {
       onSuccess: () => {
         toast.success(t`Помилки скинуто`)
-        setReason('')
-        setOpen(false)
+        close()
       },
       onError: (error) => {
-        if (hasNoAnswer(error))
+        if (hasNoAnswer(error)) {
           toast.warning(t`Невідомо, чи помилки скинуто. Перевірте стан джерела`)
-        else toast.error(getUserFacingErrorMessage(error))
+          close()
+        } else toast.error(getUserFacingErrorMessage(error))
       },
     })
   }

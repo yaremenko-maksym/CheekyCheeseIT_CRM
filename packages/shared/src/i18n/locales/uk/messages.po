@@ -73,6 +73,10 @@ msgstr "Редагування параметрів проєкту: ставка
 msgid "Хто несе витрату"
 msgstr "Хто несе витрату"
 
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Новий media token для «{name}» не показано: сторінку було закрито. Створіть token ще раз"
+msgstr "Новий media token для «{name}» не показано: сторінку було закрито. Створіть token ще раз"
+
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Він з’явиться тут, щойно його сформують"
 msgstr "Він з’явиться тут, щойно його сформують"

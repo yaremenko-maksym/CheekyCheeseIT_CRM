@@ -213,6 +213,11 @@ export function CreateDialog({ open, onClose }: Shown) {
     },
   })
   const busy = useStore(form.store, (state) => state.isSubmitting)
+  // The form outlives its dialog: a typed secret must not.
+  const close = () => {
+    form.reset()
+    onClose()
+  }
 
   return (
     <FormDialog
@@ -227,7 +232,7 @@ export function CreateDialog({ open, onClose }: Shown) {
       busy={busy}
       action={t`Створити`}
       onRun={() => submitOnce(form)}
-      onClose={onClose}
+      onClose={close}
     >
       <form.Field name="name" validators={{ onSubmit: rules.name }}>
         {(field) => (
@@ -358,6 +363,11 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
     },
   })
   const busy = useStore(form.store, (state) => state.isSubmitting)
+  // The form outlives its dialog: a typed secret must not.
+  const close = () => {
+    form.reset()
+    onClose()
+  }
 
   return (
     <FormDialog
@@ -367,7 +377,7 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
       busy={busy}
       action={t`Зберегти`}
       onRun={() => submitOnce(form)}
-      onClose={onClose}
+      onClose={close}
     >
       <form.Field name="secret" validators={{ onSubmit: rules.secret }}>
         {(field) => (

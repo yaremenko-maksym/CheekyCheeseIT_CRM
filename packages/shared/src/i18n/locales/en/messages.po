@@ -73,6 +73,10 @@ msgstr "Edit project settings: rate, currency, domain, and share settings."
 msgid "Хто несе витрату"
 msgstr "Who carries this expense"
 
+#: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
+msgid "Новий media token для «{name}» не показано: сторінку було закрито. Створіть token ще раз"
+msgstr "The new media token for “{name}” was not shown: the page was closed. Create the token again"
+
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Він з’явиться тут, щойно його сформують"
 msgstr "It will appear here once it is drawn up"

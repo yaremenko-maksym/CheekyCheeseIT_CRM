@@ -410,6 +410,20 @@ describe('the note', () => {
     },
   )
 
+  it('a note typed for one source does not follow to another', async () => {
+    serve()
+    const client = show()
+    await type('нотатка')
+    const other = '99999999-9999-4999-8999-999999999999'
+    // Already read, so the page goes from one source to the other without a loading state.
+    for (const [key, data] of client.getQueriesData({}))
+      client.setQueryData(JSON.parse(JSON.stringify(key).replaceAll(ID, other)), data)
+    vi.mocked(Route.useParams).mockReturnValue({ sourceId: other } as never)
+    act(() => void client.invalidateQueries())
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
+    vi.mocked(Route.useParams).mockReturnValue({ sourceId: ID } as never)
+  })
+
   it('sends nothing offline and keeps the text', async () => {
     serve()
     show()

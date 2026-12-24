@@ -386,7 +386,7 @@ describe('SourceResetFailures', () => {
   })
 
   it.each([undefined, 503])(
-    'tells an answer that never came (%s) as unknown and keeps the question open',
+    'tells an answer that never came (%s) as unknown, closes and forgets the reason',
     async (status) => {
       vi.mocked(api.post).mockRejectedValue({
         isAxiosError: true,
@@ -401,7 +401,10 @@ describe('SourceResetFailures', () => {
       )
       expect(toast.error).not.toHaveBeenCalled()
       expect(api.post).toHaveBeenCalledTimes(1)
-      expect(screen.getByRole('textbox')).toHaveValue('provider fixed its side')
+      // Else it would come back by itself, with the old reason, when the source fails again.
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+      expect(screen.getByRole('textbox')).toHaveValue('')
     },
   )
 
