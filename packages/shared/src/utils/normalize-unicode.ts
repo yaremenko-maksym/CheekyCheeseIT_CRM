@@ -60,7 +60,10 @@ function orderMarks(run: string, form: Decomposed, ranks: ClassRanks): string {
 export const normalizeUnicode = (text: string, form: NormalizationForm): string =>
   unicodeNormalizer(text, form)(text)
 
-/** `normalizeUnicode` for many parts of one text: the order of its marks is read once. */
+/**
+ * `normalizeUnicode` for many parts of one text: the order of its marks is read once. A part of
+ * another text gets the right answer too, only without the gain in time on marks `text` does not have.
+ */
 export function unicodeNormalizer(text: string, form: NormalizationForm): (part: string) => string {
   const decomposed = form === 'NFC' || form === 'NFD' ? 'NFD' : 'NFKD'
   let ranks: ClassRanks | undefined
