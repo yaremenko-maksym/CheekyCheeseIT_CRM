@@ -78,9 +78,9 @@ beforeEach(async () => {
 })
 
 /** Every pair of a name and a contract that was on screen together, for one frame too. */
-async function openWizard(url = '/onboarding') {
+async function openWizard(url = '/onboarding', purge = true) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  createSessionRevalidator(queryClient) // purges the first account's data once another one answers
+  if (purge) createSessionRevalidator(queryClient) // purges the first account's data once another one answers
   const root = createRootRoute({ component: Outlet })
   const Layout = LayoutRoute.options.component!
   const Wizard = WizardRoute.options.component!
@@ -252,6 +252,26 @@ it('a finished step hands the focus to the next one, the first step of a visit t
   expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1') // no stop of its own for Tab
 })
 
+it.each([
+  ['read again', true],
+  ['still the one of the first account', false],
+])('the same step of another account takes the focus, its status %s', async (_, purge) => {
+  owes.anna.requiresContract = false
+  owes.borys.requiresContract = false
+  const scrollTo = vi.spyOn(window, 'scrollTo')
+  await openWizard('/onboarding', purge)
+  await screen.findByTestId('accept-tos-form')
+  scrollTo.mockClear()
+  cookie = 'borys'
+  await press('accept-tos-checkbox', 'accept-tos-button')
+
+  await waitFor(() =>
+    expect(screen.getByTestId('onboarding-user-email')).toHaveTextContent('borys@test.com'),
+  )
+  await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+  expect(scrollTo).toHaveBeenCalledWith(0, 0)
+})
+
 it('?step=tos: the contract after the terms takes the focus too', async () => {
   await openWizard('/onboarding?step=tos')
   await press('accept-tos-checkbox', 'accept-tos-button')
@@ -315,4 +335,60 @@ it('a contract asked for again right after the signature can be signed', async (
   await waitFor(() => expect(screen.getByTestId('confirm-checkbox')).not.toBeChecked())
   await press('confirm-checkbox', 'sign-button')
   await waitFor(() => expect(owes.anna.requiresContract).toBe(false))
+})
+
+it('refused for newer terms: the old text goes at once, a failed load says so and can be tried again', async () => {
+  owes.anna.requiresContract = false
+  let terms = 'Old terms'
+  let load: () => Promise<unknown> = async () => ({ data: { id: terms, bodyMarkdown: terms } })
+  const answer = apiGet.getMockImplementation()!
+  apiGet.mockImplementation((url: string, config?: object) =>
+    url === '/tos/current' ? load() : answer(url, config),
+  )
+  await openWizard()
+  await screen.findByText('Old terms')
+  const loaded = load
+  let fail = (_: Error) => {}
+  load = () => new Promise((_, reject) => (fail = reject))
+  terms = 'New terms'
+  apiPost.mockImplementationOnce(() => refused('TOS_VERSION_CHANGED'))
+  await press('accept-tos-checkbox', 'accept-tos-button')
+
+  expect(await screen.findByText('Завантажуємо Умови використання…')).toBeInTheDocument()
+  expect(screen.queryByText('Old terms')).not.toBeInTheDocument()
+  expect(screen.getByRole('main')).toHaveFocus()
+
+  fail(new Error('network'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Не вдалося завантажити Умови використання',
+  )
+  load = loaded
+  const retry = screen.getByTestId('accept-tos-retry')
+  retry.focus()
+  fireEvent.click(retry)
+  await screen.findByText('New terms')
+  expect(screen.getByRole('main')).toHaveFocus()
+  expect(screen.getByTestId('accept-tos-checkbox')).not.toBeChecked()
+
+  await press('accept-tos-checkbox', 'accept-tos-button')
+  await waitFor(() => expect(owes.anna.requiresTos).toBe(false))
+  expect(sentTo('/tos/accept').at(-1)).toEqual({ userId: 'anna', tosVersionId: 'New terms' })
+})
+
+it('the button keeps the focus while it sends and after a network error', async () => {
+  await openWizard('/onboarding?step=tos')
+  fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+  const button = screen.getByTestId('accept-tos-button')
+  button.focus()
+  let fail = (_: Error) => {}
+  apiPost.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+  fireEvent.click(button)
+  await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+  expect(button).toBeEnabled()
+  expect(button).toHaveFocus()
+
+  fail(new Error('network'))
+  await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'false'))
+  expect(toast.error).toHaveBeenCalled()
+  expect(button).toHaveFocus()
 })

@@ -19,6 +19,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
  */
 const IMPERSONATION_EXPLANATION_ID = 'accept-tos-explain-impersonating'
 
+/** The control in use is about to leave the page: the card of the wizard takes the focus, as for a new step. */
+const focusCard = (from: Element | null) => from?.closest('main')?.focus()
+
 /** The wizard moves on by the status, see `confirmOnboardingStep`. */
 export function AcceptTosStep() {
   const { t, i18n } = useLingui()
@@ -33,10 +36,16 @@ export function AcceptTosStep() {
   const queryClient = useQueryClient()
   /** Clicks faster than a render would each send the form; the answer opens it again. */
   const sent = useRef(false)
+  const form = useRef<HTMLDivElement>(null)
   /** Бэклог 212 — под «войти как» принятие ToS должен сделать сам сотрудник. */
   const impersonating = Boolean(user?.impersonating)
 
-  const { data: tos, isLoading: tosLoading } = useQuery<TosVersionDto>({
+  const {
+    data: tos,
+    isPending: tosPending,
+    isError: tosFailed,
+    refetch,
+  } = useQuery<TosVersionDto>({
     queryKey: ['tos-current'],
     queryFn: async () => {
       const res = await api.get<TosVersionDto>('/tos/current')
@@ -44,9 +53,10 @@ export function AcceptTosStep() {
     },
   })
 
-  const acceptMutation = useMutation<void, Error, void>({
-    mutationFn: async () => {
-      await api.post('/tos/accept', { userId: openedByUserId, tosVersionId: acceptedId })
+  const acceptMutation = useMutation<void, Error, string>({
+    // The version comes with the click: offline the request leaves later, and the tick can be gone.
+    mutationFn: async (tosVersionId) => {
+      await api.post('/tos/accept', { userId: openedByUserId, tosVersionId })
     },
     onSuccess: async () => {
       toast.success(t`Умови використання прийнято`)
@@ -67,18 +77,43 @@ export function AcceptTosStep() {
       // The page still names the old account: ask who is signed in now.
       if (accountChanged) invalidate()
       if (code === 'TOS_VERSION_CHANGED') {
-        void queryClient.invalidateQueries({ queryKey: ['tos-current'] })
+        setAcceptedId(undefined)
+        focusCard(form.current)
+        // Reset, not invalidate: the refused text leaves the page before the newer one is there.
+        void queryClient.resetQueries({ queryKey: ['tos-current'] })
       }
     },
   })
 
-  if (tosLoading) {
+  if (tosPending) {
     return (
       <div className="flex flex-col items-center gap-4 py-12">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
         <p className="text-sm text-muted-foreground">
           <Trans>Завантажуємо Умови використання…</Trans>
         </p>
+      </div>
+    )
+  }
+
+  if (!tos && tosFailed) {
+    return (
+      <div className="flex flex-col items-center gap-4 py-12" role="alert">
+        <AlertTriangle className="h-10 w-10 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">
+          <Trans>Не вдалося завантажити Умови використання</Trans>
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid="accept-tos-retry"
+          onClick={(e) => {
+            focusCard(e.currentTarget)
+            void refetch()
+          }}
+        >
+          <Trans>Спробувати ще раз</Trans>
+        </Button>
       </div>
     )
   }
@@ -97,7 +132,7 @@ export function AcceptTosStep() {
   const accepted = acceptedId === tos.id
 
   return (
-    <div className="flex flex-col gap-6" data-testid="accept-tos-form">
+    <div ref={form} className="flex flex-col gap-6" data-testid="accept-tos-form">
       {/* Version badge */}
       <p className="text-xs text-muted-foreground">
         <Trans>Умови використання — версія {tos.version}</Trans>
@@ -105,7 +140,8 @@ export function AcceptTosStep() {
 
       {/* Markdown preview */}
       <div className="rounded-lg border border-border bg-muted/30">
-        <ScrollArea className="h-72 px-5 py-4">
+        {/* A newer text opens at its start */}
+        <ScrollArea key={tos.id} className="h-72 px-5 py-4">
           <article className="prose prose-sm dark:prose-invert max-w-none text-sm leading-relaxed">
             <ReactMarkdown>{tos.bodyMarkdown}</ReactMarkdown>
           </article>
@@ -147,15 +183,16 @@ export function AcceptTosStep() {
       {/* Submit */}
       <Button
         data-testid="accept-tos-button"
-        disabled={!accepted || impersonating || acceptMutation.isPending}
+        // Not while it sends: a disabled button loses the focus, `sent` stops the second click.
+        disabled={!accepted || impersonating}
         aria-disabled={!accepted || impersonating || acceptMutation.isPending}
         aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
         onClick={() => {
           if (sent.current) return
           sent.current = true
-          acceptMutation.mutate()
+          acceptMutation.mutate(tos.id)
         }}
-        className="w-full"
+        className="w-full aria-disabled:pointer-events-none aria-disabled:opacity-50"
       >
         {acceptMutation.isPending ? (
           <>

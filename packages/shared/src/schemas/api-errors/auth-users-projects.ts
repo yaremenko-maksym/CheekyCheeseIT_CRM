@@ -648,8 +648,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   TOS_VERSION_CHANGED: /* i18n */ {
     id: 'api-error.TOS_VERSION_CHANGED',
-    message:
-      'Умови щойно оновили, тому ваше підтвердження не збережено. Прочитайте нову версію й підтвердьте її',
+    message: 'Умови змінилися, тому їх не прийнято. Прочитайте нову версію й прийміть її',
   },
   USER_ALREADY_ARCHIVED: /* i18n */ {
     id: 'api-error.USER_ALREADY_ARCHIVED',
@@ -796,7 +795,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   TOS_ACCEPT_ACCOUNT_CHANGED:
     'This browser is now signed in to another account, so the terms were not accepted. Refresh the page and check who you are signed in as',
   TOS_VERSION_CHANGED:
-    'The terms have just been updated, so your confirmation was not saved. Read the new version and confirm it',
+    'The terms have changed, so they were not accepted. Read the new version and accept it',
   USER_ALREADY_ARCHIVED: 'The user is already archived',
   USER_EMAIL_EXISTS: 'This email is already taken. Enter a different one',
   USER_NOT_ARCHIVED: 'The user is not archived',
