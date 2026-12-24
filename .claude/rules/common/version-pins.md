@@ -80,6 +80,11 @@ comments** — link here.
   entity content can enter. **Recheck 2027-04-20**, or immediately on any advisory. ADR:
   `docs/architecture/2026-10-20-xml-parser-dependency-review.md`.
 
+- **`fast-check`:** `4.11.1` EXACT, `apps/api` devDependency (the finance split and payout property
+  specs, PR #1829). The specs run with a fixed seed and a fixed run count, so a CI failure replays
+  locally; a different version can draw other cases from the same seed. Bump only by itself, and
+  re-run the property specs after the bump.
+
 ### Standing advisory overrides
 
 Root `pnpm.overrides` holds more entries than this file names. List them all with

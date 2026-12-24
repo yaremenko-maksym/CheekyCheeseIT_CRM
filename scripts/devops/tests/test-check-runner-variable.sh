@@ -259,6 +259,41 @@ $READ")")"
     -- run_guard "$(make_case "spaced-$key" "$(one_job "$V" "    $key : x
 $READ")")"
 done
+# #1842: one case per reader rule that no other case pins.
+PERMS='    permissions:
+      contents: read
+'
+assert_red "an anchor right after a \`run: |\` block ends -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case anchor-after-block "$(one_job "$V" "$PERMS    steps:
+      - run: |
+          echo ok
+        env: &e
+          A: b
+")")"
+assert_green "\`run: >\` whose text looks like an alias -> green" --contains "OK: every job" \
+  -- run_guard "$(make_case folded-alias-text "$(one_job "$V" "$PERMS    steps:
+      - run: >
+          *folded text
+")")"
+assert_red "an anchored sequence item -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case anchored-item "$(one_job "$V" "$PERMS    steps:
+      - &step
+        run: echo ok
+")")"
+assert_red "a quoted \`uses\` key on a sequence item -> red" --contains "is quoted or has a space before its colon" \
+  -- run_guard "$(make_case quoted-uses-item "$(one_job "$V" "$PERMS    steps:
+      - \"uses\": actions/checkout@v4
+")")"
+assert_red "an anchor inside a flow map -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case flow-map-anchor "$(one_job "$V" "    env: { A: &a b }
+$READ")")"
+assert_red "an alias inside a flow list -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case flow-list-alias "$(one_job "$V" "    needs: [lint, *dep]
+$READ")")"
+assert_red "an alias in key position -> red" --contains "YAML anchor or alias" \
+  -- run_guard "$(make_case alias-key "$(one_job "$V" "    env:
+      *k : v
+$READ")")"
 
 # ── red: stale allow-list ──────────────────────────────────────────────────────
 case_gone="$(make_case allow-gone "$(one_job "$V" "$READ")")"
