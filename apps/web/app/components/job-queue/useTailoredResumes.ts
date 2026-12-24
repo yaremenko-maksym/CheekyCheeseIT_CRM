@@ -43,8 +43,8 @@ export const renderActive = (row: Pick<TailoredResumeRowDto, 'pdfStatus'>) =>
 
 /** Fixed request size (D10): a 200-senior card asks twice. Arrival order keeps earlier chunks stable. */
 const chunks = (ids: readonly string[]) =>
-  Array.from({ length: Math.ceil(ids.length / TAILORED_LIST_MAX_SENIORS) }, (_, i) =>
-    ids.slice(i * TAILORED_LIST_MAX_SENIORS, (i + 1) * TAILORED_LIST_MAX_SENIORS),
+  ids.flatMap((_, i) =>
+    i % TAILORED_LIST_MAX_SENIORS === 0 ? [ids.slice(i, i + TAILORED_LIST_MAX_SENIORS)] : [],
   )
 
 /**
