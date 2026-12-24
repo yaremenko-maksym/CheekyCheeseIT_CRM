@@ -81,7 +81,11 @@ export async function confirmOnboardingStep(
       (status) => status && { ...status, ...done },
     )
   }
-  await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
+  // This request has no time limit of its own, and the status must not wait for it for ever.
+  await Promise.race([
+    queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
+    new Promise((resolve) => setTimeout(resolve, ONBOARDING_STATUS_TIMEOUT_MS)),
+  ])
   await queryClient.invalidateQueries({ queryKey: ['onboarding-status'] })
 }
 
