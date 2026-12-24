@@ -22,9 +22,10 @@ import {
 
 export type ApplicationsFilter = 'ALL' | VacancyApplicationStatus
 
-const DESK_CARD =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-  'min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
+/** The card of the table on a desktop; under 1024 px the rows stand on the page itself. */
+const CARD =
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+  'lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-xl lg:border lg:border-border lg:bg-card lg:[scrollbar-gutter:stable]'
 
 /** The tab while the vacancy itself is not there yet: the place of the filter and the rows. */
 export function ApplicationsSkeleton({
@@ -36,29 +37,14 @@ export function ApplicationsSkeleton({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5">
-      <Skeleton
-        className={
-          // Stryker disable next-line ConditionalExpression: happy-dom computes no layout; the E2E measures it
-          desk
-            ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'h-[42px] w-105 rounded-xl pointer-coarse:h-[54px]'
-            : // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'mx-4 mb-1.5 h-11 rounded-full'
-        }
-      />
-      <div
-        className={
-          // Stryker disable next-line ConditionalExpression: happy-dom computes no layout; the E2E measures it
-          desk ? DESK_CARD : undefined
-        }
-      >
+      <Skeleton className="mx-4 mb-1.5 h-11 rounded-full lg:mx-0 lg:mb-0 lg:h-[42px] lg:w-105 lg:rounded-xl lg:pointer-coarse:h-[54px]" />
+      <div className={CARD}>
         {desk ? (
           <ApplicationsDeskTable
-            applications={[]}
+            applications={null}
             actions={actions}
             canDelete={false}
             onOpen={() => {}}
-            loading
             selectedId={undefined}
           />
         ) : (
@@ -99,29 +85,28 @@ export function ApplicationsTab({
   const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
 
   const applications = isRefusal(query.error) ? undefined : query.data
-  const failed = !applications && !pending
-  const of = (status: ApplicationsFilter) =>
-    (applications ?? []).filter((a) => status === 'ALL' || a.status === status)
-  const shown = of(filter)
-  const count = (status: ApplicationsFilter) => (applications ? of(status).length : null)
+  const matching = (status: ApplicationsFilter) =>
+    applications?.filter((a) => status === 'ALL' || a.status === status)
+  const shown = matching(filter)
+  const count = (status: ApplicationsFilter) => matching(status)?.length ?? null
   const options = [
     { value: 'ALL', label: t`Усі`, count: count('ALL') },
     { value: 'NEW', label: t`Нові`, count: count('NEW') },
     { value: 'VIEWED', label: t`Переглянуті`, count: count('VIEWED') },
     { value: 'REJECTED', label: t`Відмова`, count: count('REJECTED') },
   ] as const
-  const filterLabel = options.find((option) => option.value === filter)?.label ?? ''
+  const filterLabel = options.find((option) => option.value === filter)!.label
 
-  const rows = { applications: shown, actions, canDelete, onOpen }
+  const rows = { actions, canDelete, onOpen }
   const body = pending ? (
     showSkeleton ? (
       desk ? (
-        <ApplicationsDeskTable {...rows} applications={[]} loading selectedId={undefined} />
+        <ApplicationsDeskTable {...rows} applications={null} selectedId={undefined} />
       ) : (
         <ApplicationsTouchSkeleton />
       )
     ) : null
-  ) : failed ? (
+  ) : !shown ? (
     <LoadFailure
       title={<Trans>Не вдалося завантажити відгуки</Trans>}
       error={query.error}
@@ -130,7 +115,7 @@ export function ApplicationsTab({
       onRetry={() => void query.refetch()}
       testId="applications-load-failure"
     />
-  ) : applications?.length === 0 ? (
+  ) : count('ALL') === 0 ? (
     <StateBlock
       icon={Users}
       testId="applications-empty-state"
@@ -161,9 +146,9 @@ export function ApplicationsTab({
       </Button>
     </StateBlock>
   ) : desk ? (
-    <ApplicationsDeskTable {...rows} selectedId={selectedId} />
+    <ApplicationsDeskTable {...rows} applications={shown} selectedId={selectedId} />
   ) : (
-    <ApplicationsTouchList {...rows} />
+    <ApplicationsTouchList {...rows} applications={shown} />
   )
 
   return (
@@ -176,9 +161,9 @@ export function ApplicationsTab({
       <p role="status" className="sr-only">
         {pending
           ? t`Завантаження відгуків`
-          : failed
-            ? null
-            : t`${filterLabel}. Показано відгуків: ${shown.length}.`}
+          : shown
+            ? t`${filterLabel}. Показано відгуків: ${shown.length}.`
+            : null}
       </p>
       <FilterChips<ApplicationsFilter>
         label={t`Фільтр відгуків за статусом`}
@@ -186,20 +171,13 @@ export function ApplicationsTab({
         value={filter}
         onChange={(next) => {
           // Every view starts from its first row.
-          if (scroller.current) scroller.current.scrollTop = 0
+          scroller.current!.scrollTop = 0
           onFilterChange(next)
         }}
         desk={desk}
         testId="applications-status-filter"
       />
-      <div
-        ref={scroller}
-        data-testid="applications-scroller"
-        className={
-          // Stryker disable next-line ConditionalExpression: happy-dom computes no layout; the E2E measures it
-          desk ? DESK_CARD : undefined
-        }
-      >
+      <div ref={scroller} data-testid="applications-scroller" className={CARD}>
         {body}
       </div>
     </div>

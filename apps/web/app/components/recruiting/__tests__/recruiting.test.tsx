@@ -74,12 +74,6 @@ describe('PendingButton', () => {
     expect(button).not.toBeDisabled()
     expect(button).toHaveAttribute('type', 'button')
   })
-
-  it('stands without a handler', () => {
-    show(<PendingButton>Save</PendingButton>)
-    fireEvent.click(screen.getByRole('button'))
-    expect(screen.getByRole('button')).toBeInTheDocument()
-  })
 })
 
 describe('ConfirmCard', () => {
@@ -95,6 +89,11 @@ describe('ConfirmCard', () => {
       'It stays.',
     )
     expect(screen.getByTestId('q-back')).toHaveTextContent('Скасувати')
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).not.toHaveAttribute('aria-disabled')
+      expect(button).not.toHaveAttribute('aria-busy')
+      expect(button).toHaveClass('min-h-11')
+    }
     fireEvent.click(screen.getByTestId('q-act'))
     expect(onAct).toHaveBeenCalledTimes(1)
     expect(onBack).not.toHaveBeenCalled()
@@ -119,6 +118,15 @@ describe('ConfirmCard', () => {
     expect(onAct).not.toHaveBeenCalled()
     expect(onBack).not.toHaveBeenCalled()
   })
+
+  it.each([true, undefined])(
+    'destructive %s: the action is red, the way back is the strong one',
+    (on) => {
+      card(on ? { destructive: true } : {})
+      expect(screen.getByTestId('q-act').classList.contains('text-red-400')).toBe(on === true)
+      expect(screen.getByTestId('q-back').classList.contains('font-semibold')).toBe(on === true)
+    },
+  )
 
   it('facts are terms with their values', () => {
     show(<Facts rows={[{ label: 'Status', value: 'Open' }]} />)
@@ -157,11 +165,17 @@ describe('FilterChips', () => {
 })
 
 describe('ScreenStates', () => {
+  const Icon = ((props: object) => (
+    <Briefcase {...props} data-testid="icon" />
+  )) as unknown as typeof Briefcase
+
   it('a block is announced only when it reports a failure', () => {
-    const { rerender } = show(<StateBlock icon={Briefcase} testId="b" title="Empty" />)
+    const { rerender } = show(<StateBlock icon={Icon} testId="b" title="Empty" />)
     expect(screen.queryByRole('alert')).toBeNull()
-    rerender(<StateBlock failed icon={Briefcase} testId="b" title="Broken" text="Why" />)
+    expect(screen.getByTestId('icon')).toHaveClass('text-muted-foreground')
+    rerender(<StateBlock failed icon={Icon} testId="b" title="Broken" text="Why" />)
     expect(screen.getByRole('alert')).toHaveTextContent('BrokenWhy')
+    expect(screen.getByTestId('icon')).toHaveClass('text-destructive')
   })
 
   const failure = (over: Partial<ComponentProps<typeof LoadFailure>> = {}) => {
@@ -287,23 +301,19 @@ describe('FormPanel', () => {
     return { ...props, update: (more: typeof over) => rerender(ui(more)) }
   }
 
-  it.each([
-    ['docked', true, true, 'docked'],
-    ['narrow', true, false, null],
-    ['not asked to dock', false, true, null],
-  ])('%s', (_name, docked, room, presentation) => {
+  it.each([true, false])('stands beside the list where there is room: %s', (room) => {
     if (room) env.queries.add(DOCK_QUERY)
-    panel({ docked })
+    panel()
     const dialog = screen.getByRole('dialog', { name: 'Form' })
-    expect(dialog.getAttribute('data-presentation') === 'docked').toBe(presentation === 'docked')
+    expect(dialog).toHaveAttribute('data-presentation', room ? 'docked' : 'side')
     expect(dialog).toHaveAccessibleDescription('About')
     expect(within(dialog).getByLabelText('Name')).toBeInTheDocument()
   })
 
   it.each([true, false])('a clean form closes at once (docked %s)', (docked) => {
-    env.queries.add(DOCK_QUERY)
-    const { onClose } = panel({ docked })
-    fireEvent.click(screen.getByTestId('p-cancel'))
+    if (docked) env.queries.add(DOCK_QUERY)
+    const { onClose } = panel()
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(2)
@@ -315,7 +325,9 @@ describe('FormPanel', () => {
     expect(env.guarded).toHaveBeenLastCalledWith(true)
     fireEvent.click(screen.getByTestId('p-cancel'))
     expect(onClose).not.toHaveBeenCalled()
-    expect(screen.getByTestId('form-discard')).toHaveTextContent('Введене у формі буде втрачено.')
+    expect(
+      screen.getByRole('alertdialog', { name: 'Закрити без збереження?' }),
+    ).toHaveAccessibleDescription('Введене у формі буде втрачено.')
     fireEvent.click(screen.getByTestId('form-discard-back'))
     expect(screen.queryByTestId('form-discard')).toBeNull()
     expect(onClose).not.toHaveBeenCalled()
@@ -343,18 +355,22 @@ describe('FormPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('a write on its way: neither closed nor sent again', () => {
-    const { onClose, onSubmit } = panel({ writer: writer({ state: 'pending', blocked: true }) })
-    fireEvent.click(screen.getByTestId('p-cancel'))
-    fireEvent.click(screen.getByTestId('p-submit'))
-    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' })
-    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter', ctrlKey: true })
-    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter', metaKey: true })
-    expect(onClose).not.toHaveBeenCalled()
-    expect(onSubmit).not.toHaveBeenCalled()
-    expect(screen.getByTestId('p-submit')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('p-cancel')).toHaveAttribute('aria-disabled', 'true')
-  })
+  it.each([true, false])(
+    'a write on its way: neither closed nor sent again (docked %s)',
+    (docked) => {
+      if (docked) env.queries.add(DOCK_QUERY)
+      const { onClose, onSubmit } = panel({ writer: writer({ state: 'pending', blocked: true }) })
+      fireEvent.click(screen.getByTestId('p-cancel'))
+      fireEvent.click(screen.getByTestId('p-submit'))
+      fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' })
+      fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter', ctrlKey: true })
+      fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter', metaKey: true })
+      expect(onClose).not.toHaveBeenCalled()
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(screen.getByTestId('p-submit')).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByTestId('p-cancel')).toHaveAttribute('aria-disabled', 'true')
+    },
+  )
 
   it('no answer: the form shows the notice, can be closed, cannot be sent', async () => {
     const { onClose, onSubmit, onSettled } = panel({

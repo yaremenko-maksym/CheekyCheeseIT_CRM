@@ -378,6 +378,7 @@ function useQueueWrite<V, R>(
   }
 
   return useMutation<R, unknown, V, { intent: string; scope: QueueScopeSignature }>({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
     networkMode: 'always',
     // Captured at the start: the scope may change while the write is in flight.
     onMutate: (vars) => ({ intent: intentOf(vars), scope }),
@@ -590,6 +591,7 @@ export function useCreateManualJobQueueCard(scope: QueueScopeSignature) {
  */
 export function useParseExternalVacancy() {
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
     networkMode: 'always',
     mutationFn: async (text: string) => {
       const res = await api.post<unknown>('/job-queue/manual/parse', { text })
@@ -604,6 +606,7 @@ export function useParseExternalVacancy() {
  */
 export function usePickExternalBlocks() {
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
     networkMode: 'always',
     mutationFn: async (body: JobQueueBlockPickRequest) => {
       const res = await api.post<unknown>('/job-queue/manual/pick', body)

@@ -4,7 +4,6 @@ import type { LucideIcon } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 import { getAxiosStatus } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
 
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 export const STATE_BUTTON = 'mt-3.5 h-11 px-5 text-base font-semibold lg:pointer-fine:text-sm'
@@ -40,8 +39,7 @@ export function StateBlock({
       <span className="flex size-13 items-center justify-center rounded-2xl border border-border bg-surface">
         <Icon
           aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression: colour and size only
-          className={cn('size-6', failed ? 'text-destructive' : 'text-muted-foreground')}
+          className={failed ? 'size-6 text-destructive' : 'size-6 text-muted-foreground'}
         />
       </span>
       <Heading className="mt-4 text-[17px] font-semibold leading-6">{title}</Heading>
@@ -119,8 +117,7 @@ export function LoadFailure({
       >
         <RefreshCw
           aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
-          className={cn('mr-2 size-4 motion-reduce:animate-none', busy && 'animate-spin')}
+          className="mr-2 size-4 in-aria-busy:animate-spin motion-reduce:animate-none"
         />
         <Trans>Спробувати ще раз</Trans>
       </Button>

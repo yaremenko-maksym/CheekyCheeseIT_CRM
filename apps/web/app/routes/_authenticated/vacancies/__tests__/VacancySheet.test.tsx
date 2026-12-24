@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { Vacancy } from '@crm/shared'
+import { i18n } from '@lingui/core'
 import { clearWrites } from '@/lib/object-writes'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog } from '@/test/i18n'
@@ -16,6 +17,7 @@ import {
   resetServer,
   server,
   setOnline,
+  silentRefusal,
 } from './fake-api'
 
 vi.mock('sonner', () => ({
@@ -26,6 +28,14 @@ vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false }),
 }))
 vi.mock('@tanstack/react-router', () => ({ useBlocker: () => ({ status: 'idle' }) }))
+const spies = vi.hoisted(() => ({ snackbar: vi.fn(), tracking: vi.fn(), markSubmitted: vi.fn() }))
+vi.mock('@/lib/undo-toast', () => ({ snackbar: spies.snackbar }))
+vi.mock('@/lib/telemetry', () => ({
+  useFormAbandonTracking: (...args: unknown[]) => {
+    spies.tracking(...args)
+    return { markSubmitted: spies.markSubmitted }
+  },
+}))
 
 import { VacancySheet } from '../components/VacancySheet'
 import { useVacancyWrites } from '../use-vacancy-writes'
@@ -50,6 +60,8 @@ const open = (vacancy: Vacancy | null) => renderWithClient(<Harness vacancy={vac
 const field = (name: string) => screen.getByTestId(`vacancy-form-${name}`)
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
 const submit = () => fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+/** What the snackbar said, in the language of the interface. */
+const said = () => spies.snackbar.mock.calls.map(([entry]) => i18n._(entry.message))
 const fillNew = () => {
   type('title', '  Senior Go Engineer  ')
   type('description', 'A long enough description for validation.')
@@ -65,6 +77,7 @@ beforeEach(async () => {
   onClose.mockReset()
   onDirtyChange.mockReset()
   vi.mocked(toast.error).mockReset()
+  for (const spy of Object.values(spies)) spy.mockReset()
 })
 
 describe('the address of a new vacancy', () => {
@@ -92,9 +105,15 @@ describe('the address of a new vacancy', () => {
 
 describe('create', () => {
   it('sends one trimmed draft, tells the caller to close', async () => {
-    open(null)
+    const { client } = open(null)
+    client.setQueryData(['vacancies'], [makeVacancy()])
     expect(screen.getByRole('heading', { name: 'Нова вакансія' })).toBeInTheDocument()
+    expect(field('title')).toBeVisible()
+    const button = screen.getByTestId('vacancy-sheet-submit')
+    expect(button).toHaveTextContent(/^Створити чернетку/)
+    expect(button).toHaveAttribute('data-track', 'vacancy-create')
     fillNew()
+    expect(spies.tracking).toHaveBeenLastCalledWith('vacancy', { open: true, isDirty: true })
     submit()
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -112,6 +131,13 @@ describe('create', () => {
         salaryPeriod: 'MONTH',
       }),
     )
+    // The answer shows in the list at once, and the screen says so.
+    expect(client.getQueryData<Vacancy[]>(['vacancies'])?.map((v) => v.id)).toEqual([
+      'vac-new',
+      'vac-1',
+    ])
+    expect(said()).toEqual(['Чернетку створено'])
+    expect(spies.markSubmitted).toHaveBeenCalledTimes(1)
   })
 
   it('nothing goes out without a title or a salary, and the fields say why', async () => {
@@ -173,6 +199,16 @@ describe('create', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 
+  it('a refusal without a text of its own is said in the words of the screen', async () => {
+    api.post.mockRejectedValueOnce(silentRefusal())
+    open(null)
+    fillNew()
+    submit()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося створити вакансію. Спробуйте ще раз.'),
+    )
+  })
+
   it('without an answer nothing is sent again; a check that finds the draft closes the form', async () => {
     api.post.mockImplementationOnce(async (_url, dto) => {
       server.vacancies = [
@@ -182,6 +218,7 @@ describe('create', () => {
           descriptionMd: String(dto.descriptionMd),
           id: 'vac-new',
         }),
+        makeVacancy(),
       ]
       throw noAnswer()
     })
@@ -194,6 +231,7 @@ describe('create', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(notice).not.toBeInTheDocument()
+    expect(spies.markSubmitted).toHaveBeenCalledTimes(1)
   })
 
   it('a vacancy that was there before the press does not count as the new one', async () => {
@@ -245,6 +283,7 @@ describe('translations', () => {
     fireEvent.click(screen.getByTestId('vacancy-form-back'))
     submit()
     await waitFor(() => expect(text('ru', 'title')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-more')).toBeVisible()
     expect(text('ru', 'title')).toHaveAccessibleDescription('Мінімум 3 символи')
     expect(screen.getByTestId('vacancy-translation-tab-ru')).toHaveAccessibleName(
       'Російська: помилка',
@@ -273,6 +312,34 @@ describe('translations', () => {
     await waitFor(() => expect(field('title')).toHaveFocus())
     expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
   })
+
+  it('one wrong field of the first step is enough to come back to it, and the language stays', async () => {
+    open(null)
+    fillNew()
+    type('title', 'ab')
+    more()
+    await tab('ru')
+    submit()
+    await waitFor(() => expect(field('title')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
+    more()
+    expect(screen.getByTestId('vacancy-translation-tab-ru')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('a skill that is too long is explained at the list, until the list is changed', async () => {
+    open(null)
+    fillNew()
+    type('skills', `Go, ${'x'.repeat(61)}`)
+    submit()
+    await waitFor(() => expect(field('skills')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-more')).toBeVisible()
+    expect(field('skills')).toHaveAttribute('aria-invalid', 'true')
+    type('skills', 'Go')
+    expect(field('skills')).not.toHaveAttribute('aria-invalid', 'true')
+  })
 })
 
 describe('edit', () => {
@@ -288,6 +355,44 @@ describe('edit', () => {
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Updated Title' }]])
+    expect(said()).toEqual(['Вакансію оновлено'])
+  })
+
+  it('a refusal without a text of its own is said in the words of the screen', async () => {
+    resetServer([stored()])
+    api.patch.mockRejectedValueOnce(silentRefusal())
+    open(stored())
+    type('title', 'Mine')
+    submit()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити вакансію. Спробуйте ще раз.'),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['carries the edit: the form closes', [{ title: 'Mine' }], 1],
+    ['has the old text: the form stays', [{}], 0],
+    ['has no such vacancy any more: the form stays', [], 0],
+  ])('without an answer, and the server %s', async (_name, left, closes) => {
+    const other = makeVacancy({ id: 'vac-0', title: 'Mine' })
+    resetServer([other, stored()])
+    api.patch.mockImplementationOnce(async () => {
+      server.vacancies = [
+        { ...other, title: closes ? 'Other' : 'Mine' },
+        ...left.map((change) => ({ ...stored(), ...change })),
+      ]
+      throw noAnswer()
+    })
+    open(stored())
+    type('title', 'Mine')
+    submit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Перевірити' }))
+    await waitFor(() =>
+      expect([onClose.mock.calls.length, screen.queryAllByText(/^Змін поки немає/).length]).toEqual(
+        [closes, 1 - closes],
+      ),
+    )
   })
 
   it('nothing changed: closes without a request', async () => {
@@ -346,6 +451,68 @@ describe('edit', () => {
     expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Mine' }]])
   })
 
+  it('names every part that differs, the languages too', async () => {
+    const mine = makeVacancy({
+      skills: ['Go'],
+      experienceMonths: 12,
+      qualifications: 'Mine',
+      responsibilities: 'Mine',
+      jobBenefits: 'Mine',
+      workHours: 'Mine',
+    })
+    resetServer([mine])
+    open(mine)
+    type('title', 'Changed title')
+    type('slug', 'changed')
+    type('description', 'A changed text of the description.')
+    type('salary-min', '3100')
+    type('skills', 'Rust')
+    type('experience-months', '24')
+    for (const name of ['qualifications', 'responsibilities', 'job-benefits', 'work-hours'])
+      type(name, 'Changed')
+    fireEvent.click(screen.getByTestId('vacancy-form-more'))
+    for (const part of ['title', 'description'])
+      fireEvent.change(screen.getByTestId(`vacancy-translation-uk-${part}`), {
+        target: { value: 'Змінений довгий текст.' },
+      })
+    server.vacancies = [
+      {
+        ...mine,
+        title: 'Theirs',
+        slug: 'theirs',
+        descriptionMd: 'Their own text of the description.',
+        salaryMin: '3200.00',
+        skills: ['Java'],
+        experienceMonths: 6,
+        qualifications: 'Theirs',
+        responsibilities: 'Theirs',
+        jobBenefits: 'Theirs',
+        workHours: 'Theirs',
+        translations: { uk: { title: 'Їхня назва', description: 'Їхній довгий текст.' } },
+      },
+    ]
+    submit()
+    expect(await screen.findByTestId('vacancy-conflict')).toHaveTextContent(
+      'Поки ви редагували, вакансію змінили. Відрізняється: ' +
+        'Назва, Адреса на сайті, Опис, Навички, Необхідний досвід, Кваліфікація, Обов’язки, ' +
+        'Бенефіти, Робочі години, Зарплата, Переклад: Українська',
+    )
+  })
+
+  it('while «mine» is on its way a press of the button sends nothing more', async () => {
+    resetServer([stored()])
+    open(stored())
+    type('title', 'Mine')
+    server.vacancies = [{ ...stored(), title: 'Theirs' }]
+    submit()
+    fireEvent.click(await screen.findByTestId('vacancy-conflict-mine'))
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    // One read before the question, one after the answer to it.
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
   it('«theirs» fills the form with the newer text and keeps the rest of mine', async () => {
     resetServer([stored()])
     open(stored())
@@ -358,6 +525,8 @@ describe('edit', () => {
     expect(field('work-hours')).toHaveValue('30 h')
     expect(screen.queryByTestId('vacancy-conflict')).toBeNull()
     expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
+    await act(async () => {})
+    expect(api.get).toHaveBeenCalledTimes(1)
     expect(api.patch).not.toHaveBeenCalled()
     submit()
     await waitFor(() =>
@@ -376,7 +545,7 @@ describe('edit', () => {
   })
 
   it('deleted meanwhile, or not to be checked: nothing is sent and the text stays', async () => {
-    resetServer([])
+    resetServer([makeVacancy({ id: 'vac-0' })])
     open(stored())
     type('title', 'Mine')
     submit()
@@ -406,6 +575,7 @@ describe('edit', () => {
       expect(screen.getByTestId('vacancy-sheet-submit')).toHaveAttribute('aria-disabled', 'true'),
     )
     expect(screen.getByTestId('vacancy-sheet-submit')).toHaveTextContent('Зберегти')
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveAttribute('aria-busy', 'true')
     submit()
     await act(async () => read.release())
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))

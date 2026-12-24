@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { SheetDetents } from '@/components/ui/bottom-sheet'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import {
   Sheet,
@@ -22,9 +21,9 @@ export function SidePanel({
   open,
   title,
   description,
-  docked = false,
+  docked,
   dismissible = true,
-  detents,
+  tall,
   busy = false,
   testId,
   onClose,
@@ -39,7 +38,8 @@ export function SidePanel({
   docked?: boolean
   /** False while a write is on its way. */
   dismissible?: boolean
-  detents?: SheetDetents
+  /** On a phone the sheet takes the whole height at once. */
+  tall?: boolean
   /** The content is still loading. */
   busy?: boolean
   testId?: string
@@ -52,7 +52,7 @@ export function SidePanel({
   children: ReactNode
 }) {
   const mobile = useDeviceClass() === 'mobile'
-  const beside = useMediaQuery(DOCK_QUERY) && docked
+  const beside = useMediaQuery(DOCK_QUERY) && Boolean(docked)
 
   if (mobile) {
     return (
@@ -61,7 +61,7 @@ export function SidePanel({
         onOpenChange={(next) => !next && onClose()}
         title={title}
         description={<span className="sr-only">{description}</span>}
-        detents={detents}
+        detents={tall ? ['full'] : undefined}
         dismissible={dismissible}
         footer={footer}
       >

@@ -5,6 +5,7 @@ import { api } from '@/lib/axios'
 import { VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
 
 /** In place of a vacancy id: the create form writes a vacancy that has none yet. */
+// Stryker disable next-line StringLiteral: equivalent, any word that is no vacancy id marks the new form the same way
 export const NEW_VACANCY = 'new'
 
 /** Every vacancy of this viewer as the server has it now, past the cache. */
@@ -14,6 +15,7 @@ export const readVacancies = (): Promise<Vacancy[]> =>
 /** The writer of the vacancies and the list in the cache: one answer backs the list and the page. */
 export function useVacancyWrites() {
   const queryClient = useQueryClient()
+  // Stryker disable next-line StringLiteral: equivalent, the scope only has to differ from the other ones, and no other one is empty
   const writer = useObjectWriter('vacancy', () => {
     void queryClient.invalidateQueries({ queryKey: VACANCIES_QUERY_KEY, exact: true })
   })

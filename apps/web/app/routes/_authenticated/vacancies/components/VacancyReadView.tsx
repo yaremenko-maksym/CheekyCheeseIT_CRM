@@ -56,8 +56,8 @@ export function VacancyReadView({
             { label: t`Зарплата`, value: formatVacancySalary(vacancy, locale, i18n) },
             // A draft has no date on the site; the day it was written stands in the same row.
             vacancy.publishedAt
-              ? { label: t`Опубліковано`, value: formatDate(vacancy.publishedAt, locale, 'short') }
-              : { label: t`Створено`, value: formatDate(vacancy.createdAt, locale, 'short') },
+              ? { label: t`Опубліковано`, value: formatDate(vacancy.publishedAt, locale) }
+              : { label: t`Створено`, value: formatDate(vacancy.createdAt, locale) },
             { label: t`Відгуків`, value: vacancy.applicationsCount },
           ]}
         />

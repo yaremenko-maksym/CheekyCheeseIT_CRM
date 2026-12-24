@@ -1,0 +1,367 @@
+/** What the actions of the two screens write, show in the cache at once, and say. */
+import { i18n } from '@lingui/core'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { toast } from 'sonner'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Vacancy, VacancyApplication } from '@crm/shared'
+import { applicationsQueryKey, VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
+import { clearWrites } from '@/lib/object-writes'
+import { snackbar, undoToast } from '@/lib/undo-toast'
+import { loadCatalog } from '@/test/i18n'
+import { useApplicationActions } from '../use-application-actions'
+import { useResumeDownload } from '../use-resume-download'
+import { useVacancyActions } from '../use-vacancy-actions'
+import { useVacancyWrites } from '../use-vacancy-writes'
+import {
+  api,
+  held,
+  makeApplication,
+  makeVacancy,
+  noAnswer,
+  renderWithClient,
+  resetServer,
+  server,
+  silentRefusal,
+  viewer,
+} from './fake-api'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/axios', async () => ({ api: (await import('./fake-api')).api }))
+vi.mock('@/lib/undo-toast', () => ({ snackbar: vi.fn(), undoToast: vi.fn() }))
+vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: viewer }) }))
+
+const checked = vi.fn()
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+/** Two presses before the first one can reach the screen. */
+const pressTwice = (button: HTMLElement) =>
+  act(() => {
+    button.click()
+    button.click()
+  })
+const said = (spy: typeof snackbar | typeof undoToast) =>
+  vi.mocked(spy).mock.calls.map(([{ message }]) => i18n._(message))
+const undoLast = () => act(async () => void (await vi.mocked(undoToast).mock.lastCall![0].undo()))
+const words = (role: 'term' | 'definition') =>
+  screen.getAllByRole(role).map((node) => node.textContent)
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  clearWrites()
+  for (const spy of [toast.success, toast.error, snackbar, undoToast, checked]) {
+    vi.mocked(spy).mockReset()
+  }
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+})
+
+describe('the vacancies', () => {
+  /** Closed and first in the list, so that «the first one» is never the one that is meant. */
+  const other = makeVacancy({ id: 'vac-2', title: 'Other', status: 'CLOSED', applicationsCount: 5 })
+  const OTHER_LIST = applicationsQueryKey('vac-9')
+
+  function Host({ vacancy }: { vacancy: Vacancy }) {
+    const writes = useVacancyWrites()
+    const actions = useVacancyActions(writes)
+    return (
+      <>
+        <button onClick={() => actions.publish(vacancy)}>publish</button>
+        <button onClick={() => actions.close(vacancy)}>close</button>
+        <button onClick={() => actions.restore(vacancy)}>restore</button>
+        <button onClick={() => actions.remove(vacancy)}>remove</button>
+        <button onClick={() => void writes.of(vacancy.id).check().then(checked)}>check</button>
+        {actions.dialog}
+      </>
+    )
+  }
+  function show(over: Partial<Vacancy> = {}, cached?: (all: Vacancy[]) => Vacancy[]) {
+    const vacancy = makeVacancy(over)
+    resetServer([other, vacancy])
+    const { client } = renderWithClient(<Host vacancy={vacancy} />)
+    client.setQueryData(VACANCIES_QUERY_KEY, cached ? cached([other, vacancy]) : [other, vacancy])
+    client.setQueryData(OTHER_LIST, [])
+    const list = () =>
+      client.getQueryData<Vacancy[]>(VACANCIES_QUERY_KEY)!.map((v) => [v.id, v.status, v.updatedAt])
+    return { client, list }
+  }
+  const row = (one: Vacancy, status = one.status) => [one.id, status, one.updatedAt]
+  const saved = (status: string) => ['vac-1', status, '2026-01-02T00:00:00.000Z']
+
+  it('a close shows at once, then the answer; the way back publishes again', async () => {
+    const { client, list } = show({ status: 'PUBLISHED' })
+    const answer = held(async () => ({
+      data: { ...makeVacancy(), status: 'CLOSED', updatedAt: saved('')[2] },
+    }))
+    api.patch.mockImplementationOnce(answer.answer)
+    press('close')
+    await waitFor(() => expect(list()).toEqual([row(other), row(makeVacancy(), 'CLOSED')]))
+    answer.release()
+    await waitFor(() => expect(list()).toEqual([row(other), saved('CLOSED')]))
+    await waitFor(() => expect(said(undoToast)).toEqual(['Вакансію закрито']))
+    expect(snackbar).not.toHaveBeenCalled()
+    // only the list of vacancies is out of date, not the applications under it
+    await waitFor(() => expect(client.getQueryState(VACANCIES_QUERY_KEY)?.isInvalidated).toBe(true))
+    expect(client.getQueryState(OTHER_LIST)?.isInvalidated).toBe(false)
+    await undoLast()
+    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/vac-1', { status: 'PUBLISHED' })
+    expect(list()).toEqual([row(other), saved('PUBLISHED')])
+  })
+
+  it('a vacancy that cannot be published again is closed with no way back', async () => {
+    show({ status: 'PUBLISHED', salaryMin: null })
+    press('close')
+    await waitFor(() => expect(said(snackbar)).toEqual(['Вакансію закрито']))
+    expect(undoToast).not.toHaveBeenCalled()
+  })
+
+  it('a restore has its own words, and a refused one changes and offers nothing', async () => {
+    const { list } = show({ status: 'CLOSED' })
+    api.patch.mockRejectedValueOnce(silentRefusal())
+    press('restore')
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося змінити статус вакансії. Спробуйте ще раз.',
+      ),
+    )
+    expect(list()).toEqual([row(other), row(makeVacancy(), 'CLOSED')])
+    expect(undoToast).not.toHaveBeenCalled()
+    press('restore')
+    await waitFor(() => expect(said(undoToast)).toEqual(['Вакансію відновлено']))
+  })
+
+  it.each([
+    ['is there', () => ({ status: 'CLOSED' as const }), 'saved'],
+    ['is not there yet', () => ({}), 'running'],
+    ['has no vacancy any more', () => null, 'running'],
+  ])('a close without an answer: the check says that the write %s', async (_, now, result) => {
+    show({ status: 'PUBLISHED' })
+    api.patch.mockRejectedValueOnce(noAnswer())
+    press('close')
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    const change = now()
+    server.vacancies = change ? [other, makeVacancy({ status: 'PUBLISHED', ...change })] : [other]
+    await act(async () => press('check'))
+    await waitFor(() => expect(checked).toHaveBeenCalledWith(result))
+    expect(api.get).toHaveBeenCalledWith('/vacancies')
+  })
+
+  it('a publish says what will change, reads the vacancy once and tells the end', async () => {
+    const { list } = show({}, (all) => all.slice(0, 1))
+    press('publish')
+    expect(words('term')).toEqual(['Вакансія', 'Було', 'Стане'])
+    expect(words('definition')).toEqual(['Senior React Developer', 'Чернетка', 'Опублікована'])
+    const read = held(async () => ({ data: structuredClone(server.vacancies) }))
+    api.get.mockImplementationOnce(read.answer)
+    const write = held(async () => ({
+      data: { ...makeVacancy(), status: 'PUBLISHED', updatedAt: saved('')[2] },
+    }))
+    api.patch.mockImplementationOnce(write.answer)
+    const button = screen.getByTestId('vacancy-publish-confirm-act')
+    expect(button).not.toHaveAttribute('aria-busy')
+    pressTwice(button)
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(api.get).toHaveBeenCalledTimes(1)
+    await act(async () => read.release())
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    // it was not in the list; nothing says «published» before the server does
+    expect(list()).toEqual([row(makeVacancy()), row(other)])
+    await act(async () => write.release())
+    await waitFor(() => expect(said(snackbar)).toEqual(['Вакансію опубліковано']))
+    expect(list()).toEqual([saved('PUBLISHED'), row(other)])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('a refused publish is not told as published', async () => {
+    show()
+    api.patch.mockRejectedValueOnce(silentRefusal())
+    press('publish')
+    fireEvent.click(screen.getByTestId('vacancy-publish-confirm-act'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(snackbar).not.toHaveBeenCalled()
+  })
+
+  it('a removal names what goes, can be thought over, and takes one vacancy out of the list', async () => {
+    const { list } = show({ applicationsCount: 3 })
+    press('remove')
+    expect(words('term')).toEqual(['Вакансія', 'Статус', 'Відгуків'])
+    expect(words('definition')).toEqual(['Senior React Developer', 'Чернетка', '3'])
+    fireEvent.click(screen.getByTestId('vacancy-delete-dialog-back'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(api.delete).not.toHaveBeenCalled()
+    api.delete.mockRejectedValueOnce(silentRefusal())
+    press('remove')
+    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-vac-1'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося видалити вакансію. Спробуйте ще раз.'),
+    )
+    expect(list()).toHaveLength(2)
+    press('remove')
+    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-vac-1'))
+    await waitFor(() => expect(said(snackbar)).toEqual(['Вакансію видалено']))
+    expect(list()).toEqual([row(other)])
+  })
+
+  it('the way back of a publish closes the question', () => {
+    show()
+    press('publish')
+    fireEvent.click(screen.getByTestId('vacancy-publish-confirm-back'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it.each([
+    ['gone', true, 'saved'],
+    ['still there', false, 'running'],
+  ])('a removal without an answer: the vacancy is %s', async (_, gone, result) => {
+    show()
+    api.delete.mockRejectedValueOnce(noAnswer())
+    press('remove')
+    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-vac-1'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    if (gone) server.vacancies = [other]
+    await act(async () => press('check'))
+    await waitFor(() => expect(checked).toHaveBeenCalledWith(result))
+  })
+})
+
+describe('the applications of a vacancy', () => {
+  const first = makeApplication({ id: 'app-0', fullName: 'First', status: 'REJECTED' })
+  const KEY = applicationsQueryKey('vac-1')
+  const PREVIEW = [...KEY, 'app-1', 'resume-preview-url']
+
+  function Host({ applications }: { applications: VacancyApplication[] }) {
+    const actions = useApplicationActions('vac-1')
+    const elsewhere = useApplicationActions('vac-2')
+    return (
+      <>
+        {applications.map((one) => (
+          <div key={one.id}>
+            <span data-testid={one.id}>{actions.statusOf(one)}</span>
+            <button onClick={() => actions.setStatus(one, 'VIEWED')}>{`review ${one.id}`}</button>
+            <button onClick={() => actions.remove(one)}>{`remove ${one.id}`}</button>
+            <button onClick={() => void actions.of(one.id).check().then(checked)}>
+              {`check ${one.id}`}
+            </button>
+          </div>
+        ))}
+        <span data-testid="here">{actions.unanswered.length}</span>
+        <span data-testid="elsewhere">{elsewhere.unanswered.length}</span>
+        {actions.dialog}
+      </>
+    )
+  }
+  function show(over: Partial<VacancyApplication> = {}) {
+    const one = makeApplication(over)
+    resetServer([], [first, one])
+    const { client } = renderWithClient(<Host applications={[first, one]} />)
+    client.setQueryData(KEY, [first, one])
+    client.setQueryData(PREVIEW, 'address')
+    const list = () => client.getQueryData<VacancyApplication[]>(KEY)!.map((a) => [a.id, a.status])
+    return { client, list }
+  }
+
+  it('a status goes into its own row, and the way back puts the old one', async () => {
+    const { client, list } = show()
+    press('review app-1')
+    await waitFor(() => expect(said(undoToast)).toEqual(['Статус відгуку змінено']))
+    expect(list()).toEqual([
+      ['app-0', 'REJECTED'],
+      ['app-1', 'VIEWED'],
+    ])
+    await waitFor(() => expect(client.getQueryState(KEY)?.isInvalidated).toBe(true))
+    // the address of an open preview is not asked for again
+    expect(client.getQueryState(PREVIEW)?.isInvalidated).toBe(false)
+    await undoLast()
+    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/vac-1/applications/app-1', {
+      status: 'NEW',
+    })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(list()[1]).toEqual(['app-1', 'NEW'])
+  })
+
+  it.each([
+    ['its row is gone', [first]],
+    ['the list is gone', undefined],
+  ])('the way back when %s says so and sends nothing', async (_, rows) => {
+    const { client } = show()
+    press('review app-1')
+    await waitFor(() => expect(undoToast).toHaveBeenCalled())
+    if (rows) client.setQueryData(KEY, rows)
+    else client.removeQueries({ queryKey: KEY })
+    await undoLast()
+    expect(toast.error).toHaveBeenCalledWith('Статус відгуку вже змінили.')
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('an answer for one leaves the other on its way as it is shown', async () => {
+    show()
+    const slow = held(async () => ({ data: { ...first, status: 'VIEWED' } }))
+    api.patch.mockImplementationOnce(slow.answer)
+    press('review app-0')
+    press('review app-1')
+    await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('app-0')).toHaveTextContent('VIEWED')
+    await act(async () => slow.release())
+    await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(2))
+  })
+
+  it.each<[string, { status?: 'VIEWED' } | null, string]>([
+    ['is there', { status: 'VIEWED' }, 'saved'],
+    ['is not there yet', {}, 'running'],
+    ['has no application any more', null, 'running'],
+  ])('a status without an answer: the check says that the write %s', async (_, change, result) => {
+    show()
+    api.patch.mockRejectedValueOnce(noAnswer())
+    press('review app-1')
+    await waitFor(() => expect(screen.getByTestId('here')).toHaveTextContent('1'))
+    // it is not told on the page of another vacancy
+    expect(screen.getByTestId('elsewhere')).toHaveTextContent('0')
+    server.applications = change
+      ? [{ ...first, status: change.status ? 'REJECTED' : 'VIEWED' }, makeApplication(change)]
+      : [first]
+    await act(async () => press('check app-1'))
+    await waitFor(() => expect(checked).toHaveBeenCalledWith(result))
+  })
+
+  it('a removal names what goes and takes one application out of the list', async () => {
+    const { list } = show({ resumeSizeBytes: null })
+    press('remove app-1')
+    expect(words('term')).toEqual(['Кандидат', 'Отримано', 'Резюме'])
+    expect(words('definition')[0]).toBe('Олена Вигадана')
+    expect(words('definition')[2]).toBe('Видалено')
+    fireEvent.click(screen.getByTestId('candidate-delete-confirm-app-1'))
+    await waitFor(() => expect(said(snackbar)).toEqual(['Відгук видалено']))
+    expect(list()).toEqual([['app-0', 'REJECTED']])
+  })
+
+  it.each([
+    ['gone', true, 'saved'],
+    ['still there', false, 'running'],
+  ])('a removal without an answer: the application is %s', async (_, gone, result) => {
+    show()
+    api.delete.mockRejectedValueOnce(noAnswer())
+    press('remove app-1')
+    fireEvent.click(screen.getByTestId('candidate-delete-confirm-app-1'))
+    await waitFor(() => expect(screen.getByTestId('here')).toHaveTextContent('1'))
+    if (gone) server.applications = [first]
+    await act(async () => press('check app-1'))
+    await waitFor(() => expect(checked).toHaveBeenCalledWith(result))
+  })
+})
+
+it('two fast presses ask for one address of a resume', async () => {
+  function Host() {
+    const { busy, download } = useResumeDownload('vac-1', 'app-1')
+    return (
+      <button aria-busy={busy} onClick={download}>
+        load
+      </button>
+    )
+  }
+  resetServer()
+  api.get.mockReturnValue(new Promise(() => {}))
+  renderWithClient(<Host />)
+  const button = screen.getByRole('button', { name: 'load' })
+  pressTwice(button)
+  await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+  expect(api.get).toHaveBeenCalledTimes(1)
+})

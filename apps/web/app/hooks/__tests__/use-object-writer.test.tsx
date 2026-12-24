@@ -50,6 +50,22 @@ describe('useObjectWriter', () => {
     expect(writer.current.of('v-1')).toMatchObject({ state: undefined, blocked: false })
   })
 
+  it('the same account, read again, is no other one', async () => {
+    client.setQueryData(['auth', 'me'], { id: 'viewer-1' })
+    const writer = mount()
+    expect(await act(() => writer.current.send(request(async () => 'data')))).toMatchObject({
+      kind: 'saved',
+    })
+  })
+
+  it('a page with nobody signed in is drawn, and writes nothing over a session', async () => {
+    session.user = null
+    const writer = mount()
+    expect(writer.current.unanswered).toEqual([])
+    client.setQueryData(['auth', 'me'], { id: 'viewer-1' })
+    expect(await act(() => writer.current.send(request(vi.fn())))).toEqual({ kind: 'blocked' })
+  })
+
   it('refused: says why and refreshes, for the screen is behind the server', async () => {
     const writer = mount()
     await act(() =>

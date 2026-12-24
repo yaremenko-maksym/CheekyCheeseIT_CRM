@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent } from 'react'
+import { useId, type ChangeEvent } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -9,12 +9,11 @@ import {
   type TailoredEditRequest,
   type TailoredResumeDetailDto,
 } from '@crm/shared'
-import { DiscardQuestion } from '@/components/recruiting/FormPanel'
 import { PendingButton } from '@/components/recruiting/PendingButton'
 import { SidePanel } from '@/components/recruiting/SidePanel'
+import { useDiscardGuard } from '@/components/recruiting/use-discard-guard'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { useWriteFailure } from './write-notices'
 
@@ -98,13 +97,7 @@ export function TailoredResumeEditDialog({
   })
   const failureOf = useWriteFailure()
   const dirty = useStore(form.store, (st) => !st.isDefaultValue)
-  const [asking, setAsking] = useState(false)
-  const leave = useLeaveGuard(dirty)
-  const requestClose = () => {
-    if (saving) return
-    if (dirty) setAsking(true)
-    else onClose()
-  }
+  const { requestClose, question } = useDiscardGuard({ dirty, busy: saving, onClose })
   const invalid = useStore(form.store, (st) => st.errorMap.onSubmit)
   const key = invalid?.startsWith('bullets') ? 'bullets' : (invalid as keyof Body | undefined)
   const field = key && i18n._(FIELDS[key])
@@ -125,7 +118,7 @@ export function TailoredResumeEditDialog({
         description={
           <Trans>Збереження оновить PDF і завантажить його знову. Перевірки не запускаються.</Trans>
         }
-        detents={['full']}
+        tall
         dismissible={!saving}
         onClose={requestClose}
         footer={
@@ -225,18 +218,7 @@ export function TailoredResumeEditDialog({
           )}
         </div>
       </SidePanel>
-      <DiscardQuestion
-        open={asking || leave.status === 'blocked'}
-        onBack={() => {
-          setAsking(false)
-          leave.reset?.()
-        }}
-        onAct={() => {
-          setAsking(false)
-          onClose()
-          leave.proceed?.()
-        }}
-      />
+      {question}
     </>
   )
 }

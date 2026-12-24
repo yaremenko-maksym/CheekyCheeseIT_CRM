@@ -105,15 +105,17 @@ export const DESK_WIDE = 'hidden @min-[1132px]:block'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 export const TOUCH_TRACKS = 'grid grid-cols-[40px_minmax(0,1fr)_40px] items-start gap-x-3 gap-y-0.5'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-export const MENU_TRACK = 'w-11 shrink-0 lg:pointer-fine:w-12'
+export const MENU_TRACK = 'w-11 shrink-0 max-lg:self-center lg:py-0.5 lg:pointer-fine:w-12'
 /** Spans, not <Badge>: Badge renders a <div>, invalid inside the row's <button>. */
 const CHIP =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'inline-flex h-[22px] items-center rounded-md border border-border bg-surface px-2 text-xs leading-none'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const WARN_CHIP = 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+const WARN_CHIP = 'shrink-0 border-amber-500/40 bg-amber-500/10 text-amber-400'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const DONE_CHIP = 'border-green-500/30 bg-green-500/10 text-green-400'
+const DONE_CHIP = 'shrink-0 border-green-500/30 bg-green-500/10 text-green-400 tabular-nums'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+const MORE_CHIP = 'shrink-0 text-muted-foreground tabular-nums'
 
 export interface JobQueueRowProps {
   item: JobQueueListItemDto
@@ -235,7 +237,7 @@ export function JobQueueRow({
       <span>
         <Trans>Дата публікації невідома</Trans>
       </span>{' '}
-      <span className={cn(desk ? '' : 'whitespace-nowrap')}>
+      <span className="max-lg:whitespace-nowrap">
         <Trans>вперше побачено {formatRelativeTime(item.firstSeenAt, locale)}</Trans>
       </span>
     </span>
@@ -243,10 +245,7 @@ export function JobQueueRow({
   const match = (
     <span
       data-testid="job-queue-row-matched"
-      className={cn(
-        'flex items-center gap-1 text-sm tabular-nums',
-        desk ? 'leading-5' : 'h-[22px] justify-self-end text-muted-foreground',
-      )}
+      className="flex items-center gap-1 text-sm tabular-nums max-lg:h-[22px] max-lg:justify-self-end max-lg:text-muted-foreground lg:leading-5"
     >
       {desk ? null : <Users aria-hidden="true" className="size-3.5" />}
       <span aria-hidden="true">{matched}</span>
@@ -257,12 +256,7 @@ export function JobQueueRow({
 
   const vacancy = (
     <span data-testid="job-queue-row-main" className="flex min-w-0 flex-col gap-0.5">
-      <span
-        className={cn(
-          'font-medium wrap-anywhere',
-          desk ? 'text-sm leading-5' : 'text-base leading-[22px]',
-        )}
-      >
+      <span className="text-base leading-[22px] font-medium wrap-anywhere lg:text-sm lg:leading-5">
         {item.title}
       </span>
       <span className="flex min-w-0 flex-wrap gap-x-3 text-[13px] leading-[18px] text-muted-foreground">
@@ -295,15 +289,12 @@ export function JobQueueRow({
             </span>
           ) : null}
           {showSubmitted ? (
-            <span
-              data-testid="job-queue-row-submitted"
-              className={cn(CHIP, DONE_CHIP, 'shrink-0 tabular-nums')}
-            >
+            <span data-testid="job-queue-row-submitted" className={cn(CHIP, DONE_CHIP)}>
               <Trans>{submitted} подано</Trans>
             </span>
           ) : null}
           {triage ? (
-            <span data-testid="job-queue-row-triage" className={cn(CHIP, WARN_CHIP, 'shrink-0')}>
+            <span data-testid="job-queue-row-triage" className={cn(CHIP, WARN_CHIP)}>
               <Trans>Потребує розгляду</Trans>
             </span>
           ) : null}
@@ -318,10 +309,7 @@ export function JobQueueRow({
             </span>
           ))}
           {moreKeywords > 0 ? (
-            <span
-              data-testid="job-queue-row-keywords-more"
-              className={cn(CHIP, 'shrink-0 tabular-nums text-muted-foreground')}
-            >
+            <span data-testid="job-queue-row-keywords-more" className={cn(CHIP, MORE_CHIP)}>
               {/* "+3" alone tells a screen reader nothing: it hears the sr-only phrase */}
               <span aria-hidden="true">+{moreKeywords}</span>
               <span className="sr-only">{i18n._(MORE_KEYWORDS.id, { n: moreKeywords })}</span>
@@ -371,16 +359,11 @@ export function JobQueueRow({
         }
         onAuxClick={(e) => e.button === 1 && onOpen(item.opportunityId, true)}
         className={cn(
-          'relative min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          desk ? cn(DESK_TRACKS, 'py-2 pl-3') : cn(TOUCH_TRACKS, 'py-3 pl-4'),
+          'relative min-w-0 flex-1 py-3 pl-4 text-left lg:py-2 lg:pl-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          desk ? DESK_TRACKS : TOUCH_TRACKS,
         )}
       >
-        <span
-          className={cn(
-            'flex items-center justify-center text-muted-foreground',
-            desk ? 'h-5' : 'size-10 rounded-[10px] border border-border bg-surface',
-          )}
-        >
+        <span className="flex items-center justify-center text-muted-foreground max-lg:size-10 max-lg:rounded-[10px] max-lg:border max-lg:border-border max-lg:bg-surface lg:h-5">
           <SourceIcon data-testid="job-queue-row-source" aria-hidden="true" className="size-4" />
         </span>
         {vacancy}
@@ -389,7 +372,7 @@ export function JobQueueRow({
         {desk ? <span className={cn(DESK_CELL, DESK_WIDE)}>{also}</span> : null}
         {desk ? <span className={DESK_CELL}>{age}</span> : null}
       </button>
-      <span className={cn(MENU_TRACK, desk ? 'py-0.5' : 'self-center')}>
+      <span className={MENU_TRACK}>
         <RowMenu item={item} onOpen={onOpen} onHide={onHide} />
       </span>
     </div>

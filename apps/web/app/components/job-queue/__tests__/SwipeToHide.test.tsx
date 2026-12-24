@@ -50,6 +50,46 @@ beforeEach(async () => {
 })
 
 describe('SwipeToHide', () => {
+  it('a click with no finger before it, as from the keyboard, opens the row', () => {
+    // moves of a finger that never touched the row do nothing
+    move(-100)
+    expect(capture).not.toHaveBeenCalled()
+    expect(offset()).toBe('translateX(0px)')
+    // it gives the sideways moves only: up and down the browser scrolls the list
+    expect(row()).toHaveClass('touch-pan-y', 'bg-background', 'transition-transform')
+    fireEvent.click(screen.getByText('row'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('a keyboard press after a short swipe opens the row', () => {
+    swipe(-20)
+    expect(onOpen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('row'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('a row on the move stays under its finger, whatever another finger or a slant does', () => {
+    down(300)
+    move(250)
+    fireEvent.pointerDown(screen.getByText('elsewhere'), finger({ pointerId: 8 }))
+    expect(offset()).toBe('translateX(-50px)')
+    move(240, 200)
+    expect(offset()).toBe('translateX(-60px)')
+    // back to where it began, less than the start of a swipe
+    move(295, 200)
+    expect(offset()).toBe('translateX(-5px)')
+    up()
+    move(100)
+    expect(offset()).toBe('translateX(0px)')
+  })
+
+  it('a finger that first slips 10 px down can still swipe', () => {
+    down(300)
+    move(295, 60)
+    move(250, 60)
+    expect(offset()).toBe('translateX(-50px)')
+  })
+
   it('a tap opens the row, and the action behind it cannot be reached', () => {
     swipe(0)
     expect(onOpen).toHaveBeenCalledTimes(1)

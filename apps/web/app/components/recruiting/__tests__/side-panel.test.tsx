@@ -71,6 +71,17 @@ describe('SidePanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it.each([true, undefined])(
+    'on a phone, tall %s: the whole height at once or as its content',
+    async (tall) => {
+      env.device = 'mobile'
+      show(tall ? { tall } : {})
+      const sheet = await screen.findByRole('dialog', { name: 'Панель' })
+      // the class that gives the sheet the height of the viewport
+      expect(/(^|\s)h-\[calc\(100dvh/.test(sheet.className)).toBe(tall === true)
+    },
+  )
+
   it.each(['mobile', 'desktop'])('%s: says when the content is still loading', (device) => {
     env.device = device
     show({ busy: true })

@@ -134,8 +134,11 @@ describe('a hide', () => {
     let settle!: (value: unknown) => void
     post.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)))
     const { onClose, onHidden } = ask()
-    fireEvent.click(actButton())
-    fireEvent.click(actButton())
+    // the second press comes before the button can show that it waits
+    act(() => {
+      actButton().click()
+      actButton().click()
+    })
     await waitFor(() => expect(actButton()).toHaveAttribute('aria-busy', 'true'))
     expect(actButton()).toHaveTextContent('Приховати')
     fireEvent.click(actButton())

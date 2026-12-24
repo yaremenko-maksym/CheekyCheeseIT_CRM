@@ -106,7 +106,7 @@ export function useApplicationActions(vacancyId: string) {
         <Facts
           rows={[
             { label: t`Кандидат`, value: question.fullName },
-            { label: t`Отримано`, value: formatDate(question.createdAt, locale, 'short') },
+            { label: t`Отримано`, value: formatDate(question.createdAt, locale) },
             { label: t`Резюме`, value: hasFile ? 'PDF' : t`Видалено` },
           ]}
         />

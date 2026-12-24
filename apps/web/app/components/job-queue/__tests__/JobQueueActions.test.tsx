@@ -1148,7 +1148,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
       expect(within(dialog).getByRole('button', { name: 'Не приховувати' })).toHaveFocus(),
     )
     // the question names what it is about
-    expect(dialog).toHaveTextContent('ВакансіяSenior React EngineerКомпанія')
+    expect(dialog).toHaveTextContent('ВакансіяSenior React EngineerКомпаніяAcme')
     expect(post).not.toHaveBeenCalled()
     // the second press comes before the button can show that it waits
     const button = within(dialog).getByRole('button', { name: 'Приховати для всіх' })
@@ -1161,6 +1161,15 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     expect(vi.mocked(snackbar).mock.calls.map(([{ message }]) => i18n._(message))).toEqual([
       'Вакансію приховано для всіх',
     ])
+  })
+
+  it('ADMIN: suppress says that the company is not stated', async () => {
+    const user = userEvent.setup()
+    setCard(cardFixture({ companyName: null }))
+    renderCard(ADMIN)
+    await user.click(screen.getByRole('button', { name: 'Дії адміністратора' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('КомпаніяКомпанію не вказано')
   })
 
   it('CR-M-1: opening the confirm never hands focus back to «⋯»; closing it does, and the menu then returns it as usual', async () => {
@@ -1830,6 +1839,18 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
       expect(toast.success).toHaveBeenCalledWith('Призначено: Бета', JOB_QUEUE_TOAST),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('a failure that is no refusal is told in the dialog', async () => {
+    const user = userEvent.setup()
+    renderCard(ADMIN)
+    const dialog = await openAssign(user)
+    await fill(user, dialog)
+    post.mockRejectedValueOnce(httpError(400, {}))
+    await user.click(assign(dialog))
+    expect(await within(dialog).findByTestId('job-queue-grant-failed')).toHaveTextContent(
+      'Не вдалося призначити вакансію команді. Спробуйте ще раз.',
+    )
   })
 
   // CR-M-2: an error that lands after the dialog unmounted has no dialog to show it in

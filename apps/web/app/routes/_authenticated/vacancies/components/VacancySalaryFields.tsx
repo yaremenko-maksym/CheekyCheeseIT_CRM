@@ -76,7 +76,6 @@ export function VacancySalaryFields({ form, errorOf, onFieldEdited }: VacancySal
     return error ? { error } : {}
   }
   const bind = (field: AnyField) => ({
-    type: 'text',
     inputMode: 'decimal' as const,
     value: field.state.value as string,
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {

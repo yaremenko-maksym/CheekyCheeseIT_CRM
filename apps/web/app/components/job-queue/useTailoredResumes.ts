@@ -43,8 +43,8 @@ export const renderActive = (row: Pick<TailoredResumeRowDto, 'pdfStatus'>) =>
 
 /** Fixed request size (D10): a 200-senior card asks twice. Arrival order keeps earlier chunks stable. */
 const chunks = (ids: readonly string[]) =>
-  ids.flatMap((_, i) =>
-    i % TAILORED_LIST_MAX_SENIORS === 0 ? [ids.slice(i, i + TAILORED_LIST_MAX_SENIORS)] : [],
+  Array.from({ length: Math.ceil(ids.length / TAILORED_LIST_MAX_SENIORS) }, (_, i) =>
+    ids.slice(i * TAILORED_LIST_MAX_SENIORS, (i + 1) * TAILORED_LIST_MAX_SENIORS),
   )
 
 /**
@@ -164,6 +164,7 @@ export function useGenerateTailored(
 ) {
   const refresh = useRefreshTailored(scope)
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
     networkMode: 'always',
     mutationFn: async (overwrite: boolean) => {
       assertOnline()
@@ -190,6 +191,7 @@ export function useEditTailored(
 ) {
   const refresh = useRefreshTailored(scope)
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
     networkMode: 'always',
     mutationFn: async (body: Omit<TailoredEditRequest, 'teamId'>) => {
       assertOnline()

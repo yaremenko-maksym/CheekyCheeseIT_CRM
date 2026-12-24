@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
-import { cn } from '@/lib/utils'
 
 /** The line of the reading text, `leading-[22px]`. */
 const LINE_PX = 22
@@ -49,7 +48,8 @@ export function FactRows({ rows }: { rows: readonly { label: string; value: Reac
 /** Long text shows its first lines; the button is there only when something is really cut. */
 export function Clamped({ lines, children }: { lines: number; children: ReactNode }) {
   const content = useRef<HTMLDivElement>(null)
-  const [cut, setCut] = useState(false)
+  // measured before the first paint
+  const [cut, setCut] = useState<boolean>()
   const [open, setOpen] = useState(false)
   const limit = lines * LINE_PX
 
@@ -65,6 +65,7 @@ export function Clamped({ lines, children }: { lines: number; children: ReactNod
   return (
     <div>
       <div
+        data-testid="clamped"
         data-clamped={(cut && !open) || undefined}
         className="overflow-hidden data-[clamped]:[mask-image:linear-gradient(to_bottom,black_40%,transparent)]"
         style={open ? undefined : { maxHeight: limit }}
@@ -78,9 +79,7 @@ export function Clamped({ lines, children }: { lines: number; children: ReactNod
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cn(
-            '-ml-2 min-h-11 rounded-md px-2 text-[15px] font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-8',
-          )}
+          className="-ml-2 min-h-11 rounded-md px-2 text-[15px] font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-8"
         >
           {open ? <Trans>Згорнути</Trans> : <Trans>Читати повністю</Trans>}
         </button>

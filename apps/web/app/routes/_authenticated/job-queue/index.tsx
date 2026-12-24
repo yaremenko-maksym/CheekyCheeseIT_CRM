@@ -9,7 +9,7 @@
  */
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Trans } from '@lingui/react/macro'
 import { AlertTriangle, CloudAlert, Lock, RefreshCw, Users, WifiOff } from 'lucide-react'
 import { z } from 'zod'
 import {
@@ -55,7 +55,6 @@ import { BookmarkletInstallDialog } from '@/components/job-queue/BookmarkletInst
 import { ExternalSubmissionDialog } from '@/components/job-queue/ExternalSubmissionDialog'
 import { ExternalSourcesBlock } from '@/components/job-queue/ExternalSourcesBlock'
 import { bookmarkletUsed, takeStashedPrefill } from '@/lib/external-prefill'
-import { cn } from '@/lib/utils'
 import {
   JobQueueAppliedFilters,
   appliedFilterCount,
@@ -270,18 +269,11 @@ function JobQueueScreen() {
     >
       <div
         data-testid="job-queue-page"
-        className={cn(
-          '@container flex w-full min-w-0 flex-col gap-3 px-4 pb-6 pt-1 sm:pt-4',
-          device !== 'desktop' && 'max-w-[672px]',
-          // the docked card takes 480 px at the window's edge; a wide window has part of it free
-          device === 'desktop' && 'px-[clamp(4px,calc((1152px-100%)*24),24px)] pt-5',
-          search.card && DESK_ROOM,
-        )}
+        // the docked card takes 480 px at the window's edge; a wide window has part of it free
+        data-beside={search.card}
+        className="@container flex w-full min-w-0 flex-col gap-3 px-4 pt-1 pb-6 max-lg:max-w-[672px] sm:pt-4 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)] lg:pt-5 data-beside:min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]"
       >
-        <h1
-          id={headingId}
-          className={cn(device === 'mobile' ? 'text-[28px] font-bold leading-9' : 'sr-only')}
-        >
+        <h1 id={headingId} className="text-[28px] leading-9 font-bold sm:sr-only">
           <Trans>Черга вакансій</Trans>
         </h1>
         <div
@@ -296,9 +288,6 @@ function JobQueueScreen() {
     </div>
   )
 }
-
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
 
 function QueueBody({
   scope,
@@ -315,7 +304,6 @@ function QueueBody({
   focusPark: RefObject<HTMLDivElement | null>
   onReturnToTop: () => void
 }) {
-  const { t } = useLingui()
   const navigate = useNavigate()
   const device = useDeviceClass()
   const online = useOnline()

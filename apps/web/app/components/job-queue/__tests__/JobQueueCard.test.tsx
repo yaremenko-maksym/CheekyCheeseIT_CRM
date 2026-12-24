@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import type { JobQueueCardResponseDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { api } from '@/lib/axios'
 import { useJobQueueCard, useJobQueueSeniors, useJobQueueSources } from '@/hooks/use-job-queue'
 import { JobQueueCard } from '../JobQueueCard'
 import { cardFixture, idleContinuation, OPP, PRIMARY, senior, source } from './card-fixtures'
@@ -33,6 +34,7 @@ vi.mock('@/hooks/use-job-queue', async (orig) => ({
   useJobQueueSeniors: vi.fn(),
   useJobQueueSources: vi.fn(),
 }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 const SCOPE = { actorId: 'actor', role: 'HR' as const, teamId: null }
@@ -95,6 +97,8 @@ describe('JobQueueCard', () => {
     expect(
       within(dialog).getByRole('heading', { level: 2, name: 'Senior React Engineer' }),
     ).toBeVisible()
+    // focus can be put on the title, and Tab never stops there
+    expect(within(dialog).getByText('Senior React Engineer')).toHaveAttribute('tabindex', '-1')
     expect(dialog).toHaveAttribute(
       'aria-labelledby',
       within(dialog).getByRole('heading', { level: 2 }).id,
@@ -153,6 +157,90 @@ describe('JobQueueCard', () => {
     act(() => first.focus())
     await userEvent.tab()
     expect(second).toHaveFocus()
+  })
+
+  it('names every fact, and only the ones it has', () => {
+    const terms = () => screen.getAllByRole('term').map((one) => one.textContent)
+    const full = show(
+      cardFixture({
+        salary: { min: 4000, max: null, currency: 'EUR', period: 'MONTH' },
+        sources: { items: [PRIMARY, source(1)], totalCount: 2, nextCursor: null },
+      }),
+    )
+    expect(terms()).toEqual([
+      'Компанія',
+      'Джерело',
+      'Рівень',
+      'Зарплата',
+      'Форма співпраці',
+      'Опубліковано',
+      'Востаннє бачили',
+      'Також на',
+    ])
+    full.unmount()
+    show(cardFixture({ seniority: 'UNKNOWN' }))
+    expect(terms()).toEqual([
+      'Компанія',
+      'Джерело',
+      'Форма співпраці',
+      'Опубліковано',
+      'Востаннє бачили',
+    ])
+  })
+
+  it('«Приховати» hides this vacancy, against the version the card was read with', async () => {
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    show(
+      cardFixture({
+        dismissal: {
+          scope: 'TEAM',
+          hidden: false,
+          version: 4,
+        } as JobQueueCardResponseDto['dismissal'],
+      }),
+    )
+    await userEvent.click(screen.getByTestId('job-queue-card-hide'))
+    await userEvent.click(await screen.findByTestId('job-queue-hide-act'))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        `/job-queue/${OPP}/dismiss`,
+        expect.objectContaining({ expectedVersion: 4 }),
+      ),
+    )
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('another vacancy in the open panel: focus returns to the row of the last one', async () => {
+    const OTHER = '99999999-1111-4111-8111-111111111111'
+    function Harness() {
+      const [id, setId] = useState<string | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setId(OPP)}>
+            first
+          </button>
+          <button type="button" onClick={() => setId(OTHER)}>
+            second
+          </button>
+          {id && <JobQueueCard scope={SCOPE} opportunityId={id} onClose={() => setId(null)} />}
+        </>
+      )
+    }
+    const happyDOM = (window as unknown as { happyDOM: { setViewport: (v: object) => void } })
+      .happyDOM
+    happyDOM.setViewport({ width: 1440, height: 900 })
+    try {
+      render(<Harness />, { wrapper: Wrapper })
+      await userEvent.click(screen.getByRole('button', { name: 'first' }))
+      const second = screen.getByRole('button', { name: 'second' })
+      await userEvent.click(second)
+      expect(cardHook).toHaveBeenLastCalledWith(SCOPE, OTHER)
+      await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+      await waitFor(() => expect(second).toHaveFocus())
+    } finally {
+      happyDOM.setViewport({ width: 1024, height: 768 })
+    }
   })
 
   it('returns focus to the control that opened it', async () => {
@@ -324,14 +412,12 @@ describe('JobQueueCard', () => {
   })
 
   it('names the source, and the other sites of the vacancy once each', () => {
-    const others = [source(1), { ...source(2), sourceType: 'DJINNI_RSS' as const }, source(3)]
+    const others = [source(1), source(2, { sourceType: 'LEVER_ATS' }), source(3)]
     const first = show(
       cardFixture({ sources: { items: [PRIMARY, ...others], totalCount: 4, nextCursor: null } }),
     )
     expect(screen.getByTestId('job-queue-card-source')).toHaveTextContent(/^DOU$/)
-    const names = screen.getByTestId('job-queue-card-also-on').textContent!.split(', ')
-    expect(names).toContain('Djinni')
-    expect(new Set(names).size).toBe(names.length)
+    expect(screen.getByTestId('job-queue-card-also-on')).toHaveTextContent(/^Djinni, Lever$/)
     first.unmount()
     show(
       cardFixture({

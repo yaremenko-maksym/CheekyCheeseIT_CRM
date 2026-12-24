@@ -18,6 +18,7 @@ import {
   slugifyTitle,
   translationsFormValuesFromVacancy,
   VACANCY_STATUS_LABEL_MESSAGES,
+  vacancySiteUrl,
   zodIssueRu,
 } from '../constants'
 import { createVacancySchema, updateVacancySchema, VACANCY_TRANSLATION_LOCALES } from '@crm/shared'
@@ -449,5 +450,14 @@ describe('buildSeoFieldsDto', () => {
     const dto = buildSeoFieldsDto(values)
     expect(dto.skills).toEqual(['TypeScript', 'React'])
     expect(dto.experienceMonths).toBe(24)
+  })
+})
+
+describe('vacancySiteUrl', () => {
+  it('only a published vacancy has a page on the site', () => {
+    expect(vacancySiteUrl({ status: 'PUBLISHED', slug: 'go-developer' })).toBe(
+      'https://cheekycheese.tech/careers/go-developer',
+    )
+    expect(vacancySiteUrl({ status: 'CLOSED', slug: 'go-developer' })).toBeNull()
   })
 })

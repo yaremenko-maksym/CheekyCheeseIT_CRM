@@ -41,6 +41,7 @@ describe('Clamped', () => {
     env.height = 110
     show()
     expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByTestId('clamped')).not.toHaveAttribute('data-clamped')
   })
 
   it('longer text is cut and opens in place, and folds again', async () => {
@@ -48,9 +49,15 @@ describe('Clamped', () => {
     show()
     const more = screen.getByRole('button', { name: 'Читати повністю' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
+    // five lines of 22 px, the last ones fading out
+    const box = screen.getByTestId('clamped')
+    expect(box).toHaveAttribute('data-clamped', 'true')
+    expect(box).toHaveStyle({ maxHeight: '110px' })
     await userEvent.click(more)
     const less = screen.getByRole('button', { name: 'Згорнути' })
     expect(less).toHaveAttribute('aria-expanded', 'true')
+    expect(box).not.toHaveAttribute('data-clamped')
+    expect(box.style.maxHeight).toBe('')
     await userEvent.click(less)
     expect(screen.getByRole('button', { name: 'Читати повністю' })).toBeInTheDocument()
   })

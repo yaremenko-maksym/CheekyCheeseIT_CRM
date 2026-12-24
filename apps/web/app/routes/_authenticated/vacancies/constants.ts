@@ -306,35 +306,15 @@ const TOO_BIG_MSG = msg`{n, plural, one {Максимум # символ} few {�
 const INVALID_FORMAT_MSG = msg`Неприпустимий формат`
 const INVALID_VALUE_MSG = msg`Неприпустиме значення`
 
-// `MessageOptions.message` is `message?: string` — under
-// `exactOptionalPropertyTypes`, an omitted key and an explicit `undefined`
-// are different types, so `{ message: descriptor.message }` doesn't
-// type-check even though `msg` always sets it — same guard as
-// `axios-utils.ts`'s `translateApiError`/`translateZodError`.
-//
-// fix-round A (CI-MUT) — every call site passes a `msg` descriptor's
-// `.message`, which the macro always fills in, so `message` is never
-// actually `undefined` in this codebase; the fallback branch (`{message}`
-// forced to always/never render) is unobservable through any test that
-// loads a real catalog, because `i18n._`'s own third argument is only ever
-// consulted as a raw string fallback when the catalog lookup itself fails —
-// which none of our tests do on purpose (that would defeat the point of
-// asserting the actual rendered catalog text).
-// Stryker disable next-line BlockStatement: emptying this function's body always returns `undefined` — same fallback-only reasoning as the `return` line below
-function messageOptions(message: string | undefined): { message: string } | undefined {
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,ObjectLiteral: fallback-only branch, unreachable with a loaded catalog — see comment above
-  return message !== undefined ? { message } : undefined
-}
-
 export function zodIssueRu(
   issue: z.core.$ZodIssue | undefined,
   patternMsg?: string,
 ): string | undefined {
   if (!issue) return undefined
   if (issue.code === 'too_small' && 'minimum' in issue)
-    return i18n._(TOO_SMALL_MSG.id, { n: issue.minimum }, messageOptions(TOO_SMALL_MSG.message))
+    return i18n._(TOO_SMALL_MSG.id, { n: issue.minimum })
   if (issue.code === 'too_big' && 'maximum' in issue)
-    return i18n._(TOO_BIG_MSG.id, { n: issue.maximum }, messageOptions(TOO_BIG_MSG.message))
+    return i18n._(TOO_BIG_MSG.id, { n: issue.maximum })
   if (issue.code === 'invalid_format') return patternMsg ?? i18n._(INVALID_FORMAT_MSG)
   return i18n._(INVALID_VALUE_MSG)
 }
@@ -625,7 +605,7 @@ export function formatVacancySalary(
   if (salaryMin == null || salaryMax == null || !salaryCurrency || !salaryPeriod) {
     return i18n._(NO_SALARY)
   }
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+  const number = new Intl.NumberFormat(locale)
   const [min, max] = [Number(salaryMin), Number(salaryMax)]
   // `formatRange` marks equal ends as approximate («~5 000»).
   const amount = min === max ? number.format(min) : number.formatRange(min, max)

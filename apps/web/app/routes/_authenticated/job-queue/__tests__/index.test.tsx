@@ -49,7 +49,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
 
 // No router here: the guard has its own test.
 vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
-vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/context/auth', () => ({ useAuth: vi.fn() }))
 vi.mock('@/context/onboarding', () => ({ useOnboardingGate: () => ({ isComplete: true }) }))
 // The card has its own suite (components/job-queue/__tests__/JobQueueCard.test.tsx); here only its
@@ -748,6 +748,51 @@ describe('/job-queue page', () => {
     serve({ queue: () => Promise.reject(apiError(500, 'INTERNAL')) })
     renderPage()
     expect(await screen.findByTestId('job-queue-error')).toBeInTheDocument()
+    // with no rows on screen there is nothing to call out of date
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
+  })
+
+  it('a list that has to be read anew is not also called saved when the connection goes', async () => {
+    serve({ queue: twoPages(() => Promise.reject(apiError(409, 'JOB_QUEUE_REFRESH_REQUIRED'))) })
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    await scrollToEnd()
+    await screen.findByTestId('job-queue-refresh')
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => {
+      online.mockRestore()
+      // the client of the next test would wait for the connection
+      onlineManager.setOnline(true)
+    })
+    act(() => void window.dispatchEvent(new Event('offline')))
+    expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-notice')).toBeNull()
+  })
+
+  it.each([
+    [1024, true],
+    [375, false],
+  ])('while the teams load at %i px, the head of the table is there: %s', async (width, head) => {
+    const { happyDOM } = window as unknown as {
+      happyDOM: { setViewport: (v: object) => void }
+    }
+    happyDOM.setViewport({ width, height: 768 })
+    onTestFinished(() => happyDOM.setViewport({ width: 1024, height: 768 }))
+    serve({ teamsCall: () => new Promise(() => {}) })
+    renderPage()
+    const loading = await screen.findByTestId('job-queue-loading')
+    expect(within(loading).queryAllByText('Рівень')).toHaveLength(head ? 1 : 0)
+  })
+
+  it('«Приховати» of a row asks, then hides that vacancy', async () => {
+    serve()
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    await userEvent.click(screen.getByTestId(`job-queue-more-${ITEM_ID}`))
+    await userEvent.click(await screen.findByTestId(`job-queue-hide-${ITEM_ID}`))
+    await userEvent.click(await screen.findByTestId('job-queue-hide-act'))
+    // a row has no version, so its card is read first
+    await waitFor(() => expect(calls.map((c) => c.url)).toContain(`/job-queue/${ITEM_ID}`))
   })
 
   it('retries the first page from the error state', async () => {

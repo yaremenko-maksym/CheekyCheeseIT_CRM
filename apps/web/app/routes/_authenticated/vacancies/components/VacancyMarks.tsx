@@ -7,11 +7,9 @@ import {
   Clapperboard,
   Cloud,
   Dices,
-  Ellipsis,
   GraduationCap,
   HeartPulse,
   Landmark,
-  Loader2,
   Lock,
   Megaphone,
   Plane,
@@ -23,12 +21,8 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Vacancy, VacancyDomain, VacancyStatus } from '@crm/shared'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { RowMenuTrigger } from '@/components/recruiting/RowMenuTrigger'
 import { cn } from '@/lib/utils'
 import {
   DOMAIN_LABELS,
@@ -62,16 +56,27 @@ const DOMAIN_ICONS: Record<VacancyDomain, LucideIcon> = {
 export function DomainIcon({ domain, className }: { domain: VacancyDomain; className?: string }) {
   const Icon = DOMAIN_ICONS[domain]
   return (
-    <span title={DOMAIN_LABELS[domain]} className={cn('text-muted-foreground', className)}>
+    <span
+      title={DOMAIN_LABELS[domain]}
+      className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+        'text-muted-foreground',
+        className,
+      )}
+    >
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="sr-only">{DOMAIN_LABELS[domain]}</span>
     </span>
   )
 }
 
+// Stryker disable next-line ObjectLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
 const STATUS_CLASS: Record<VacancyStatus, string> = {
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   DRAFT: 'border-border bg-surface text-foreground',
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   PUBLISHED: 'border-green-500/30 bg-green-500/10 text-green-400',
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   CLOSED: 'border-red-500/30 bg-red-500/10 text-red-400',
 }
 
@@ -81,6 +86,7 @@ export function VacancyStatusPill({ status, testId }: { status: VacancyStatus; t
     <span
       data-testid={testId}
       className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
         'inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-md border px-1.5 text-xs font-medium',
         // Stryker disable next-line StringLiteral: colour only; the label names the status
         STATUS_CLASS[status],
@@ -115,19 +121,14 @@ function GatedItem({
       data-testid={testId}
       className={cn(MENU_ITEM, className)}
     >
-      <span
-        // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: colour only; `aria-disabled` carries the state
-        className={reason === null ? undefined : 'opacity-50'}
-      >
-        {children}
-      </span>
+      <span className={reason === null ? undefined : 'opacity-50'}>{children}</span>
       {reason ? <span className="text-xs text-muted-foreground">{reason}</span> : null}
     </DropdownMenuItem>
   )
 }
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const MENU_ITEM =
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   'max-w-64 flex-col items-start justify-center gap-0.5 max-lg:min-h-11 pointer-coarse:min-h-11'
 
 /** «Дії» of one vacancy, the same on the list and on its page. */
@@ -147,35 +148,22 @@ export function VacancyMenu({
   blocked: boolean
   /** Only where «Редагувати» is not a button of its own. */
   onEdit?: (vacancy: Vacancy) => void
-  className?: string
+  className?: string | undefined
 }) {
   const { t } = useLingui()
   const { id, title, status } = vacancy
   const publishGate = getVacancyPublishGate(vacancy)
   const deleteGate = getVacancyDeleteGate(vacancy)
   const publishReason = publishGate.canPublish ? null : publishGate.tooltip
-  const Icon = pending ? Loader2 : Ellipsis
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={t`Дії: ${title}`}
-        aria-busy={pending || undefined}
-        aria-disabled={blocked || undefined}
-        // The menu stays shut while a write is not over; the button keeps its place and focus.
-        onPointerDown={(event) => blocked && event.preventDefault()}
-        onKeyDown={(event) => blocked && event.key !== 'Tab' && event.preventDefault()}
-        data-testid={`vacancy-more-${id}`}
-        className={cn(
-          'flex size-11 items-center justify-center rounded-lg text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 lg:pointer-fine:size-8',
-          className,
-        )}
-      >
-        <Icon
-          aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
-          className={cn('size-5', pending && 'animate-spin')}
-        />
-      </DropdownMenuTrigger>
+      <RowMenuTrigger
+        label={t`Дії: ${title}`}
+        pending={pending}
+        blocked={blocked}
+        testId={`vacancy-more-${id}`}
+        className={className}
+      />
       <DropdownMenuContent align="end">
         {status === 'DRAFT' ? (
           <GatedItem

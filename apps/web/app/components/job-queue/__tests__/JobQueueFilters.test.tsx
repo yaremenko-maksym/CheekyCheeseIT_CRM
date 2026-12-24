@@ -49,6 +49,18 @@ describe('JobQueueFilters', () => {
     await loadCatalog('uk')
   })
 
+  it.each([
+    [{}, false],
+    [{ source: ['DOU_RSS'] }, true],
+  ] as [JobQueueFilterValue, boolean][])(
+    'the button stands out when %j is applied: %s',
+    (value, on) => {
+      render(<JobQueueFilters value={value} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+      const button = screen.getByTestId('job-queue-filters-button')
+      expect(button.classList.contains('text-primary')).toBe(on)
+    },
+  )
+
   it('summarizes the applied groups in source, eligibility, availability order', async () => {
     const onReset = vi.fn()
     render(

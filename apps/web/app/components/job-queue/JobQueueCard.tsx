@@ -42,7 +42,6 @@ import { showsTriageBadge } from './triage-badge'
 const inside = (target: EventTarget | null, selector: string) =>
   target instanceof Element && target.closest(selector) !== null
 
-const CHIP = 'inline-flex h-[22px] items-center rounded-md border px-2 text-xs'
 /** A vacancy stack token no senior of the scope matches. */
 const STACK_CHIP = 'rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground'
 
@@ -72,14 +71,14 @@ function CardFacts({ card }: { card: JobQueueCardResponseDto }) {
       {triage || closed ? (
         <div data-testid="job-queue-card-badges" className="flex flex-wrap items-center gap-1.5">
           {triage ? (
-            <span className={cn(CHIP, 'border-amber-500/40 bg-amber-500/10 text-amber-400')}>
+            <span className="inline-flex h-[22px] items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs text-amber-400">
               <Trans>Потребує розгляду</Trans>
             </span>
           ) : null}
           {closed ? (
             <span
               data-testid="job-queue-card-closed"
-              className={cn(CHIP, 'border-red-500/30 bg-red-500/10 text-red-400')}
+              className="inline-flex h-[22px] items-center rounded-md border border-red-500/30 bg-red-500/10 px-2 text-xs text-red-400"
             >
               {card.availability === 'EXPIRED' ? (
                 <Trans>Прострочена</Trans>
@@ -261,13 +260,15 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
 function CardSkeleton() {
   return (
     <div aria-hidden="true" data-testid="job-queue-card-skeleton">
-      {['w-32', 'w-16', 'w-24', 'w-40', 'w-28', 'w-36'].map((width) => (
+      {'w-32 w-16 w-24 w-40 w-28 w-36'.split(' ').map((width) => (
         <div
           key={width}
           className="grid h-10 grid-cols-[120px_minmax(0,1fr)] items-center gap-x-4 border-b border-border"
         >
           <Skeleton className="h-3 w-20" />
-          <Skeleton className={cn('h-3', width)} />
+          <span className={width}>
+            <Skeleton className="h-3 w-full" />
+          </span>
         </div>
       ))}
     </div>
@@ -299,8 +300,8 @@ export function JobQueueCard({
   const query = useJobQueueCard(scope, opportunityId)
   const card = query.data
   // Radix returns focus to a Dialog.Trigger; the card opens from a row instead, so remember it
-  const [opener, setOpener] = useState(() => ({ id: opportunityId, el: document.activeElement }))
-  if (opener.id !== opportunityId) setOpener({ id: opportunityId, el: document.activeElement })
+  const [opener, setOpener] = useState<{ id: string; el: Element | null } | null>(null)
+  if (opener?.id !== opportunityId) setOpener({ id: opportunityId, el: document.activeElement })
   const closedOnLoss = useRef(false)
   const titleRef = useRef<HTMLSpanElement>(null)
   // QA-MED-1 (r3): a write's outcome is shown in this card, so Escape waits for it to settle
@@ -339,7 +340,7 @@ export function JobQueueCard({
         </span>
       }
       description={<Trans>Картка вакансії з черги</Trans>}
-      detents={['full']}
+      tall
       onClose={onClose}
       // an inline confirm (`data-escape-scope`) takes Escape for itself; the card stays open
       onEscapeKeyDown={(event) => {
@@ -349,7 +350,7 @@ export function JobQueueCard({
         event.preventDefault()
         // after a loss the list refresh removes the opening row, so focus would fall to <body>;
         // a card opened by URL has no opener at all (<body> was active), so it parks there too
-        const { el } = opener
+        const { el } = opener!
         const back =
           el instanceof HTMLElement &&
           el !== document.body &&

@@ -13,7 +13,12 @@ const START_PX = 10
  */
 export function SwipeToHide({ onHide, children }: { onHide: () => void; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null)
-  const start = useRef<{ x: number; y: number; from: number; swiping: boolean } | null>(null)
+  const finger = useRef<{ phase: 'up' | 'down' | 'swiping'; x: number; y: number; from: number }>({
+    phase: 'up',
+    x: 0,
+    y: 0,
+    from: 0,
+  })
   /** The click that ends a swipe opens nothing. */
   const swiped = useRef(false)
   const [offset, setOffset] = useState(0)
@@ -31,27 +36,27 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
 
   const end = () => {
     setDragging(false)
-    start.current = null
+    finger.current.phase = 'up'
   }
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const from = start.current
-    if (!from) return
-    const x = event.clientX - from.x
-    if (!from.swiping) {
-      const y = Math.abs(event.clientY - from.y)
+    const at = finger.current
+    if (at.phase === 'up') return
+    const x = event.clientX - at.x
+    if (at.phase === 'down') {
+      const y = Math.abs(event.clientY - at.y)
       // a scroll of the list: the row lets go of this finger
       if (y > START_PX && y >= Math.abs(x)) return end()
       if (Math.abs(x) <= START_PX) return
-      from.swiping = true
+      at.phase = 'swiping'
       swiped.current = true
       setDragging(true)
       event.currentTarget.setPointerCapture(event.pointerId)
     }
-    setOffset(Math.min(0, from.from + x))
+    setOffset(Math.min(0, at.from + x))
   }
   const onPointerUp = () => {
-    if (!start.current?.swiping) return end()
     end()
+    // after a tap the row is at one of its two rests, and stays there
     if (offset < -row.current!.offsetWidth / 2) {
       setOffset(0)
       onHide()
@@ -80,7 +85,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
           // the row's menu is a portal, but its events come up through React
           if (event.pointerType !== 'touch' || !event.currentTarget.contains(event.target as Node))
             return
-          start.current = { x: event.clientX, y: event.clientY, from: offset, swiping: false }
+          finger.current = { phase: 'down', x: event.clientX, y: event.clientY, from: offset }
         }}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

@@ -232,19 +232,25 @@ function CheckRow({
 function FilterGroup({
   legend,
   busy,
-  chips = false,
   children,
 }: {
   legend: ReactNode
   busy?: boolean
-  chips?: boolean
   children: ReactNode
 }) {
   return (
     <fieldset aria-busy={busy ? true : undefined} className="min-w-0">
       <legend className="mb-2 text-[13px] leading-[18px] text-muted-foreground">{legend}</legend>
-      <div className={cn(chips && 'flex flex-wrap gap-2')}>{children}</div>
+      {children}
     </fieldset>
+  )
+}
+
+function ChipGroup({ legend, children }: { legend: ReactNode; children: ReactNode }) {
+  return (
+    <FilterGroup legend={legend}>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </FilterGroup>
   )
 }
 
@@ -342,9 +348,6 @@ function SeniorRows({
   return <Skeleton data-testid="job-queue-filters-seniors-loading" className="h-11 w-full" />
 }
 
-const SELECT_CLASS =
-  'h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-ring'
-
 /** A monthly minimum and its currency; there only while "salary stated" alone is chosen. */
 function SalaryBounds({ draft, onChange }: { draft: Draft; onChange: (next: Draft) => void }) {
   const { t } = useLingui()
@@ -369,7 +372,8 @@ function SalaryBounds({ draft, onChange }: { draft: Draft; onChange: (next: Draf
         <Trans>Валюта</Trans>
         <select
           data-testid="job-queue-filters-salary-currency"
-          className={SELECT_CLASS}
+          className="h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-ring"
+          // Stryker disable next-line StringLiteral: equivalent, React selects the first option, «Будь-яка», for a value that has none
           value={value.salaryCurrency ?? ''}
           onChange={(e) => {
             const currency = e.target.value
@@ -421,6 +425,8 @@ interface Draft {
   minText: string
 }
 
+const filterOf = (draft: Draft) => coherentSalary(draft.value)
+
 const draftOf = (value: JobQueueFilterValue): Draft => ({
   value,
   minText: String(value.salaryMinMonthly ?? ''),
@@ -452,23 +458,23 @@ function FilterFields({
 
   return (
     <div data-testid="job-queue-filters-panel" className="flex min-w-0 flex-col gap-6 pb-2">
-      <FilterGroup legend={<Trans>Джерело</Trans>} chips>
+      <ChipGroup legend={<Trans>Джерело</Trans>}>
         {jobSourceTypeSchema.options.map((o) => chip('source', o, sourceLabel(o)))}
-      </FilterGroup>
-      <FilterGroup legend={<Trans>Тип збігу</Trans>} chips>
+      </ChipGroup>
+      <ChipGroup legend={<Trans>Тип збігу</Trans>}>
         {jobQueueEligibilitySchema.options.map((o) =>
           chip('eligibility', o, i18n._(ELIGIBILITY_LABEL[o])),
         )}
-      </FilterGroup>
-      <FilterGroup legend={<Trans>Зарплата</Trans>} chips>
+      </ChipGroup>
+      <ChipGroup legend={<Trans>Зарплата</Trans>}>
         {jobQueueSalaryStatedSchema.options.map((o) => chip('salary', o, i18n._(SALARY_LABEL[o])))}
-      </FilterGroup>
+      </ChipGroup>
       {statedOnly(value) && <SalaryBounds draft={draft} onChange={onChange} />}
-      <FilterGroup legend={<Trans>Статус на джерелі</Trans>} chips>
+      <ChipGroup legend={<Trans>Статус на джерелі</Trans>}>
         {jobAvailabilitySchema.options.map((o) =>
           chip('availability', o, i18n._(AVAILABILITY_LABEL[o])),
         )}
-      </FilterGroup>
+      </ChipGroup>
       {seniors && (
         <FilterGroup
           legend={<Trans>Підходить сеньйору</Trans>}
@@ -488,7 +494,6 @@ function FilterFields({
 export const TOOL_CHIP =
   // Stryker disable next-line StringLiteral: layout and colour only; the count in the label says that filters apply
   'h-11 shrink-0 gap-2 rounded-full border-border bg-surface px-3.5 text-[15px] font-normal lg:pointer-fine:h-8 lg:pointer-fine:rounded-lg lg:pointer-fine:text-[13px]'
-// Stryker disable next-line StringLiteral: layout and colour only; the count in the label says that filters apply
 const TOOL_CHIP_ON = 'border-yellow-muted bg-yellow-subtle text-primary'
 
 /** «Фільтри» and its panel: a sheet on a phone, a side panel from 640. */
@@ -502,7 +507,8 @@ export function JobQueueFilters({
   onApply: (next: JobQueueFilterValue) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(() => draftOf(value))
+  // set by every opening, and read only by an open panel
+  const [draft, setDraft] = useState<Draft>()
   const applied = appliedFilterCount(value)
 
   return (
@@ -544,7 +550,7 @@ export function JobQueueFilters({
               data-testid="job-queue-filters-apply"
               className="h-11 px-2 lg:pointer-fine:h-9"
               onClick={() => {
-                onApply(coherentSalary(draft.value))
+                onApply(filterOf(draft!))
                 setOpen(false)
               }}
             >
@@ -553,7 +559,7 @@ export function JobQueueFilters({
           </div>
         }
       >
-        <FilterFields draft={draft} seniors={seniors} onChange={setDraft} />
+        <FilterFields draft={draft!} seniors={seniors} onChange={setDraft} />
       </SidePanel>
     </>
   )

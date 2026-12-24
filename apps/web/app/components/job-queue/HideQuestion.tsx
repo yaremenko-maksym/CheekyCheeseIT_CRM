@@ -89,22 +89,22 @@ export function HideQuestion({
   }
 
   const send = () => {
-    // Stryker disable next-line ConditionalExpression: the button of a closed question is not there to be pressed
-    if (!target || inFlight.current) return
+    if (inFlight.current) return
     inFlight.current = true
     setPending(true)
     // the promise settles after an unmount too, so the outcome is told on any page
-    void hide(target)
+    // only an open question has the button that comes here
+    void hide(target!)
       .then(
         () => {
-          close()
           onHidden?.()
+          close()
         },
         (error: unknown) => {
           failed(error, t`Не вдалося приховати вакансію. Спробуйте ще раз.`)
           if (!isAccessLoss(error)) return
           // the vacancy is out of reach: a card says so itself, a row has nobody else to say it
-          if (target.dismissal === undefined) toast.error(t`Цю вакансію не знайдено`)
+          if (target!.dismissal === undefined) toast.error(t`Цю вакансію не знайдено`)
           close()
         },
       )

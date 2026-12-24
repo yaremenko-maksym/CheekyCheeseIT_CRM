@@ -101,6 +101,11 @@ describe('useLeaveGuard', () => {
     press('toggle')
     expect(reloadGuard).toHaveBeenLastCalledWith(true, 'dirty-form')
     expect(reload()).toBe(true)
+    // Chrome asks only when the handler sets it, and to no text of its own
+    const event = new Event('beforeunload')
+    Object.defineProperty(event, 'returnValue', { value: undefined, writable: true })
+    window.dispatchEvent(event)
+    expect(event.returnValue).toBe('')
     press('toggle')
     expect(reload()).toBe(false)
   })

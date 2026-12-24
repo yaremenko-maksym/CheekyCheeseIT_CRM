@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import type { ObjectWriter } from '@/hooks/use-object-writer'
 import type { DeviceClass } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
-import { cn } from '@/lib/utils'
 import { DOMAIN_LABELS, formatVacancySalary, vacancySiteUrl } from '../constants'
 import type { VacancyActions } from '../use-vacancy-actions'
 import { VacancyMenu, VacancyStatusPill } from './VacancyMarks'
@@ -40,8 +39,7 @@ export function VacancyHead({
       <div className="flex items-center gap-2 pt-3">
         <PendingButton
           variant="secondary"
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: happy-dom computes no layout; the E2E measures it
-          className={cn('px-4', phone && 'flex-1')}
+          className="px-4 max-sm:flex-1"
           onClick={onEdit}
           data-testid="vacancy-detail-edit"
         >
@@ -51,11 +49,14 @@ export function VacancyHead({
         {siteUrl ? (
           <Button
             asChild
-            variant={phone ? 'outline' : 'secondary'}
-            className={
-              // Stryker disable next-line StringLiteral,ConditionalExpression: happy-dom computes no layout; the E2E measures it
-              phone ? 'size-11 shrink-0 p-0' : 'h-11 px-4 lg:pointer-fine:h-9'
+            variant={
+              phone
+                ? // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+                  'outline'
+                : // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+                  'secondary'
             }
+            className="h-11 px-4 max-sm:w-11 max-sm:shrink-0 max-sm:p-0 lg:pointer-fine:h-9"
           >
             <a
               href={siteUrl}

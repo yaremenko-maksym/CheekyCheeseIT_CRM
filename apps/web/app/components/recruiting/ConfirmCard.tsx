@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const BUTTON =
   'relative mt-0 h-auto min-h-11 w-full whitespace-normal px-7 sm:mt-0 lg:pointer-fine:min-h-9'
 
@@ -26,7 +25,7 @@ export function ConfirmCard({
   children,
   back,
   act,
-  destructive = false,
+  destructive,
   pending = false,
   onBack,
   onAct,
@@ -73,7 +72,6 @@ export function ConfirmCard({
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'order-2 aria-disabled:opacity-45 sm:order-1',
-              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: weight only, the label says what the button does
               destructive && 'font-semibold',
             )}
             aria-disabled={pending || undefined}
@@ -91,7 +89,6 @@ export function ConfirmCard({
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'order-1 aria-disabled:cursor-default sm:order-2',
-              // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: colour only, the label says what the button does
               destructive && 'border border-border bg-transparent text-red-400 hover:bg-red-400/10',
             )}
             aria-busy={pending || undefined}
@@ -119,7 +116,11 @@ export function Facts({
 }) {
   return (
     <dl
-      className={cn('grid grid-cols-[minmax(96px,max-content)_minmax(0,1fr)] gap-x-4', className)}
+      className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+        'grid grid-cols-[minmax(96px,max-content)_minmax(0,1fr)] gap-x-4',
+        className,
+      )}
     >
       {rows.map(({ label, value }) => (
         <div key={label} className="contents">

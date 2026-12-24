@@ -28,6 +28,9 @@ function Harness({ errors, stored }: { errors: Record<string, string> | null; st
         submitFieldErrors={errors}
         onFieldEdited={onFieldEdited}
       />
+      <button type="button" onClick={() => setStep('main')}>
+        An error on the first step
+      </button>
       <form.Subscribe selector={(s) => s.values}>
         {(values) => {
           seen.values = values
@@ -108,6 +111,29 @@ describe('VacancyFormFields', () => {
     expect(main).toHaveFocus()
     expect(scrolled.mock.contexts.at(-1)).toBe(main)
     scrolled.mockRestore()
+  })
+
+  it('a step that a failed submit turned leaves the focus to the error', () => {
+    open()
+    fireEvent.click(field('more'))
+    fireEvent.click(screen.getByRole('button', { name: 'An error on the first step' }))
+    expect(screen.getByRole('group', { name: 'Вакансія' })).not.toHaveFocus()
+  })
+
+  it.each([
+    ['title', 'ab ', true],
+    ['slug', ' good-slug ', false],
+  ])('%s «%s»: judged without the spaces around it, as it is sent', (name, value, wrong) => {
+    open()
+    leave(name, value)
+    expect(field(name).getAttribute('aria-invalid') === 'true').toBe(wrong)
+  })
+
+  it('the address that follows the title loses its old error too', () => {
+    open()
+    fireEvent.change(field('title'), { target: { value: 'Senior Dev' } })
+    expect(field('slug')).toHaveValue('senior-dev')
+    expect(onFieldEdited).toHaveBeenCalledWith('slug')
   })
 
   it('every label names its control', () => {

@@ -337,6 +337,34 @@ describe('MatchedSeniors wiring', () => {
     expect(sentinel).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['no answer: it may have started, so the rows are read again', undefined, 2],
+    ['a refusal: nothing changed, so they are not', { status: 422, data: {} }, 1],
+  ])('a generate with %s', async (_, response, reads) => {
+    post.mockImplementation(() => Promise.reject({ isAxiosError: true, response }))
+    routeGets()
+    renderCard()
+    await user().click(await screen.findByRole('button', { name: 'Згенерувати CV і лист' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await tick(1000)
+    expect(batchCalls()).toHaveLength(reads)
+  })
+
+  it.each([
+    ['no answer: the rows are read again', undefined, 2],
+    ['a refusal: they are not', { status: 422, data: {} }, 1],
+  ])('a save with %s', async (_, response, reads) => {
+    put.mockImplementation(() => Promise.reject({ isAxiosError: true, response }))
+    routeGets({ rows: [row(PUBLISHED)], details: [detail()] })
+    renderCard()
+    const u = user()
+    await u.click(await enabled('Редагувати'))
+    await u.click(await screen.findByRole('button', { name: 'Зберегти' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await tick(1000)
+    expect(batchCalls()).toHaveLength(reads)
+  })
+
   it('a POST on its way for one vacancy does not hold the next one', async () => {
     const NEXT = 'bbbbbbbb-0000-4000-8000-0000000000ff'
     const cardOf = (opportunityId: string) => (
@@ -827,7 +855,11 @@ describe('TailoredResumeControls', () => {
     expect(dialog).toHaveTextContent(
       'Це замінить поточне CV і супровідний лист, разом із вашими правками.',
     )
+    await u.click(screen.getByTestId(`tailored-regenerate-${S1}-back`))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(post).not.toHaveBeenCalled()
+    await u.click(screen.getByRole('button', { name: 'Перегенерувати' }))
+    await screen.findByRole('alertdialog')
     await u.click(screen.getByRole('button', { name: 'Замінити' }))
     expect(post).toHaveBeenCalledWith(`/job-queue/${OPP}/seniors/${S1}/tailored`, {
       overwrite: true,

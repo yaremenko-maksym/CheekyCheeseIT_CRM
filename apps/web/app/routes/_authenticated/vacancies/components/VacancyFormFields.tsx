@@ -86,6 +86,7 @@ export type VacancyFormStep = 'main' | 'more'
 
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const STEP_ROW =
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   'flex min-h-12 w-full items-center gap-2 rounded-[10px] text-left text-[15px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 export interface VacancyFormFieldsProps {

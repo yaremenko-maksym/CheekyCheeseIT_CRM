@@ -1,7 +1,7 @@
-import { Ellipsis, Loader2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { VacancyApplication, VacancyApplicationStatus } from '@crm/shared'
 import { formatDate } from '@crm/shared'
+import { RowMenuTrigger } from '@/components/recruiting/RowMenuTrigger'
 import { getInitials } from '@/components/users/constants'
 import {
   DropdownMenu,
@@ -10,7 +10,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
@@ -28,9 +27,13 @@ interface RowsProps {
   onOpen: (application: VacancyApplication) => void
 }
 
+// Stryker disable next-line ObjectLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
 const STATUS_CLASS: Record<VacancyApplicationStatus, string> = {
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   NEW: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   VIEWED: 'border-border bg-surface text-foreground',
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
   REJECTED: 'border-red-500/30 bg-red-500/10 text-red-400',
 }
 
@@ -40,6 +43,7 @@ function StatusPill({ id, status }: { id: string; status: VacancyApplicationStat
     <span
       data-testid={`candidate-status-badge-${id}`}
       className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
         'inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-md border px-1.5 text-xs font-medium',
         // Stryker disable next-line StringLiteral: colour only; the label names the status
         STATUS_CLASS[status],
@@ -65,29 +69,15 @@ function RowMenu({
   const { t, i18n } = useLingui()
   const { id, fullName } = application
   const { state, blocked } = actions.of(id)
-  const pending = state === 'pending'
-  const Icon = pending ? Loader2 : Ellipsis
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={t`Дії: ${fullName}`}
-        aria-busy={pending || undefined}
-        aria-disabled={blocked || undefined}
-        // The menu stays shut while a write is not over; the button keeps its place and focus.
-        onPointerDown={(event) => blocked && event.preventDefault()}
-        onKeyDown={(event) => blocked && event.key !== 'Tab' && event.preventDefault()}
-        data-testid={`candidate-more-${id}`}
-        className={cn(
-          'flex size-11 items-center justify-center rounded-lg text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-45 lg:pointer-fine:size-8',
-          className,
-        )}
-      >
-        <Icon
-          aria-hidden
-          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: motion only; `aria-busy` carries the state
-          className={cn('size-5', pending && 'animate-spin')}
-        />
-      </DropdownMenuTrigger>
+      <RowMenuTrigger
+        label={t`Дії: ${fullName}`}
+        pending={state === 'pending'}
+        blocked={blocked}
+        testId={`candidate-more-${id}`}
+        className={className}
+      />
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup
           aria-label={t`Статус відгуку`}
@@ -113,7 +103,11 @@ function RowMenu({
             <DropdownMenuItem
               onSelect={() => actions.remove(application)}
               data-testid={`candidate-menu-delete-${id}`}
-              className={cn(MENU_ITEM, 'text-red-400 focus:text-red-400')}
+              className={cn(
+                MENU_ITEM,
+                // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+                'text-red-400 focus:text-red-400',
+              )}
             >
               <Trans>Видалити відгук</Trans>
             </DropdownMenuItem>
@@ -124,7 +118,7 @@ function RowMenu({
   )
 }
 
-const SKELETON_WIDTHS = ['w-40', 'w-48', 'w-36', 'w-44', 'w-32']
+const SKELETON_WIDTHS = 'w-40 w-48 w-36 w-44 w-32'.split(' ')
 
 /** Initials, name over date and status, menu: the same tracks in every row and in the skeleton. */
 const TOUCH_ROW =
@@ -163,7 +157,7 @@ export function ApplicationsTouchList({ applications, onOpen, ...rest }: RowsPro
               className="relative z-[1] col-start-4 row-span-2 row-start-1"
             />
             <span className="col-start-2 text-[13px] leading-[18px] tabular-nums text-muted-foreground">
-              {formatDate(createdAt, locale, 'short')}
+              {formatDate(createdAt, locale)}
             </span>
             <span className="col-start-3 flex justify-self-end">
               <StatusPill id={id} status={rest.actions.statusOf(application)} />
@@ -179,9 +173,15 @@ export function ApplicationsTouchSkeleton() {
   return (
     <div aria-hidden data-testid="applications-skeleton">
       {SKELETON_WIDTHS.map((width) => (
-        <div key={width} className={TOUCH_ROW}>
+        <div key={width} data-testid="skeleton-row" className={TOUCH_ROW}>
           <Skeleton className="row-span-2 size-10 rounded-full" />
-          <Skeleton className={cn('col-span-2 h-3.5 max-w-full', width)} />
+          <Skeleton
+            className={cn(
+              // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+              'col-span-2 h-3.5 max-w-full',
+              width,
+            )}
+          />
           <span className="row-span-2" />
           <Skeleton className="col-start-2 h-2.5 w-18" />
           <Skeleton className="col-start-3 h-5 w-16 rounded-md" />
@@ -202,13 +202,12 @@ const QUIET = 'whitespace-nowrap tabular-nums text-muted-foreground'
 /** The desktop table (spec §3.3). Fixed tracks: loading, loaded and filtered rows share one grid. */
 export function ApplicationsDeskTable({
   applications,
-  loading = false,
   selectedId,
   onOpen,
   ...rest
-}: RowsProps & {
-  /** Draws skeleton rows in the same tracks. */
-  loading?: boolean
+}: Omit<RowsProps, 'applications'> & {
+  /** `null` while they load: skeleton rows in the same tracks. */
+  applications: VacancyApplication[] | null
   /** The application open in the panel beside the table. */
   selectedId: string | undefined
 }) {
@@ -217,7 +216,7 @@ export function ApplicationsDeskTable({
   return (
     <table
       aria-label={t`Відгуки`}
-      data-testid={loading ? 'applications-skeleton' : 'applications-list'}
+      data-testid={applications ? 'applications-list' : 'applications-skeleton'}
       className="w-full table-fixed border-separate border-spacing-0"
     >
       <colgroup>
@@ -248,29 +247,9 @@ export function ApplicationsDeskTable({
           </th>
         </tr>
       </thead>
-      <tbody aria-hidden={loading || undefined}>
-        {loading
-          ? SKELETON_WIDTHS.map((width) => (
-              <tr key={width} className="h-[55px]">
-                <td className={TD}>
-                  <div className="space-y-2 pt-1">
-                    <Skeleton className={cn('h-3 max-w-full', width)} />
-                    <Skeleton className="h-2.5 w-48 max-w-full" />
-                  </div>
-                </td>
-                <td className={TD}>
-                  <Skeleton className="mt-1 h-3 w-18" />
-                </td>
-                <td className={TD}>
-                  <Skeleton className="mt-1 h-3 w-8" />
-                </td>
-                <td className={TD}>
-                  <Skeleton className="h-5 w-18 rounded-md" />
-                </td>
-                <td className={TD} />
-              </tr>
-            ))
-          : applications.map((application) => {
+      <tbody aria-hidden={!applications || undefined}>
+        {applications
+          ? applications.map((application) => {
               const { id } = application
               return (
                 <tr
@@ -301,9 +280,7 @@ export function ApplicationsDeskTable({
                       {application.email}
                     </p>
                   </td>
-                  <td className={cn(TD, QUIET)}>
-                    {formatDate(application.createdAt, locale, 'short')}
-                  </td>
+                  <td className={cn(TD, QUIET)}>{formatDate(application.createdAt, locale)}</td>
                   <td className={cn(TD, QUIET)}>
                     {application.resumeSizeBytes === null ? <Trans>Видалено</Trans> : 'PDF'}
                   </td>
@@ -315,7 +292,33 @@ export function ApplicationsDeskTable({
                   </td>
                 </tr>
               )
-            })}
+            })
+          : SKELETON_WIDTHS.map((width) => (
+              <tr key={width} className="h-[55px]">
+                <td className={TD}>
+                  <div className="space-y-2 pt-1">
+                    <Skeleton
+                      className={cn(
+                        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+                        'h-3 max-w-full',
+                        width,
+                      )}
+                    />
+                    <Skeleton className="h-2.5 w-48 max-w-full" />
+                  </div>
+                </td>
+                <td className={TD}>
+                  <Skeleton className="mt-1 h-3 w-18" />
+                </td>
+                <td className={TD}>
+                  <Skeleton className="mt-1 h-3 w-8" />
+                </td>
+                <td className={TD}>
+                  <Skeleton className="h-5 w-18 rounded-md" />
+                </td>
+                <td className={TD} />
+              </tr>
+            ))}
       </tbody>
     </table>
   )

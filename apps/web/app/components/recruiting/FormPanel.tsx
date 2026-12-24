@@ -1,13 +1,12 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-device-class'
-import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import type { ObjectWriter } from '@/hooks/use-object-writer'
 import { IS_APPLE } from '@/lib/shortcuts'
-import { ConfirmCard } from './ConfirmCard'
 import { PendingButton } from './PendingButton'
 import { SidePanel } from './SidePanel'
 import { UnansweredWrite } from './UnansweredWrite'
+import { useDiscardGuard } from './use-discard-guard'
 
 /** The fields of the frames: 48 px, in one place for the shared inputs and selects. */
 const FIELDS =
@@ -16,32 +15,6 @@ const FIELDS =
 
 // Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
 const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'
-
-/** «Закрити без збереження?»: the one question before typed text is lost. */
-export function DiscardQuestion({
-  open,
-  onBack,
-  onAct,
-}: {
-  open: boolean
-  onBack: () => void
-  onAct: () => void
-}) {
-  const { t } = useLingui()
-  return (
-    <ConfirmCard
-      open={open}
-      title={t`Закрити без збереження?`}
-      description={t`Введене у формі буде втрачено.`}
-      back={t`Повернутися до форми`}
-      act={t`Закрити`}
-      destructive
-      testId="form-discard"
-      onBack={onBack}
-      onAct={onAct}
-    />
-  )
-}
 
 /**
  * A form in a `SidePanel` with its two buttons in the footer. It asks before unsaved text is lost, on
@@ -53,7 +26,6 @@ export function FormPanel({
   open,
   title,
   description,
-  docked = false,
   dirty,
   writer,
   submitLabel,
@@ -68,7 +40,6 @@ export function FormPanel({
   open: boolean
   title: ReactNode
   description: ReactNode
-  docked?: boolean
   dirty: boolean
   writer: ObjectWriter
   submitLabel: string
@@ -85,17 +56,15 @@ export function FormPanel({
 }) {
   const { t } = useLingui()
   const keyboard = useMediaQuery(FINE_POINTER_QUERY)
-  const [asking, setAsking] = useState(false)
-  const leave = useLeaveGuard(open && dirty)
   const ownRef = useRef<HTMLButtonElement>(null)
   const submitButton = submitRef ?? ownRef
   const pending = writer.state === 'pending'
 
-  const requestClose = () => {
-    if (pending) return
-    if (dirty) setAsking(true)
-    else onClose()
-  }
+  const { requestClose, question } = useDiscardGuard({
+    dirty: open && dirty,
+    busy: pending,
+    onClose,
+  })
   const submit = () => {
     if (!writer.blocked) onSubmit()
   }
@@ -156,36 +125,21 @@ export function FormPanel({
     </div>
   )
 
-  const discard = (
-    <DiscardQuestion
-      open={asking || leave.status === 'blocked'}
-      onBack={() => {
-        setAsking(false)
-        leave.reset?.()
-      }}
-      onAct={() => {
-        setAsking(false)
-        onClose()
-        leave.proceed?.()
-      }}
-    />
-  )
-
   return (
     <>
       <SidePanel
         open={open}
         title={title}
         description={description}
-        docked={docked}
+        docked
         dismissible={!pending}
-        detents={['full']}
+        tall
         onClose={requestClose}
         footer={footer}
       >
         {body}
       </SidePanel>
-      {discard}
+      {question}
     </>
   )
 }

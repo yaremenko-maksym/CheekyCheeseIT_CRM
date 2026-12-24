@@ -206,6 +206,7 @@ describe('JobQueueRow', () => {
       renderRow({ matchedKeywords: [long] })
       const chip = screen.getByTestId('job-queue-row-keyword')
       expect(chip).toHaveAttribute('title', long)
+      expect(chip).toHaveClass('truncate')
     })
 
     it('renders chips as text, not as markup', () => {
@@ -466,6 +467,10 @@ describe('JobQueueRow', () => {
     it('opens the card here or in a new tab', async () => {
       const { onOpen } = renderRow()
       let user = await openMenu()
+      expect(await screen.findByTestId(`job-queue-open-tab-${ID}`)).toHaveTextContent(
+        'Відкрити в новій вкладці',
+      )
+      expect(screen.getByTestId(`job-queue-open-${ID}`)).toHaveTextContent(/^Відкрити$/)
       await user.click(await screen.findByRole('menuitem', { name: 'Відкрити' }))
       expect(onOpen).toHaveBeenLastCalledWith(ID)
       user = await openMenu()
@@ -494,8 +499,11 @@ describe('JobQueueRow', () => {
     renderRow({}, { desk: false, onHide: undefined })
     expect(screen.queryByTestId('job-queue-swipe-row')).toBeNull()
     cleanup()
-    renderRow({}, { desk: false })
+    const { onHide } = renderRow({}, { desk: false })
     expect(screen.getByTestId('job-queue-swipe-row')).toBeInTheDocument()
+    expect(onHide).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('job-queue-swipe-hide'))
+    expect(onHide).toHaveBeenCalledExactlyOnceWith(item())
   })
 })
 

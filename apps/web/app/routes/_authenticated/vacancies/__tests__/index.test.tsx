@@ -20,11 +20,12 @@ import {
 
 const env = vi.hoisted(() => ({
   device: 'desktop' as string,
-  user: { id: 'admin-1', role: 'ADMIN' },
+  user: { id: 'admin-1', role: 'ADMIN' } as { id: string; role: string } | null,
   navigate: vi.fn(),
   snackbar: vi.fn(),
   undoToast: vi.fn(),
   track: vi.fn(),
+  form: vi.fn(),
 }))
 
 vi.mock('sonner', () => ({
@@ -35,6 +36,10 @@ vi.mock('@/lib/undo-toast', () => ({ snackbar: env.snackbar, undoToast: env.undo
 vi.mock('@/lib/telemetry', async (original) => ({
   ...(await original<typeof import('@/lib/telemetry')>()),
   trackFeatureClick: env.track,
+  useFormAbandonTracking: (...args: unknown[]) => {
+    env.form(...args)
+    return { markSubmitted: () => {} }
+  },
 }))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: env.user, isLoading: false }) }))
 vi.mock('@/hooks/use-device-class', async (original) => ({
@@ -94,7 +99,8 @@ beforeEach(async () => {
   await loadCatalog('uk')
   clearWrites()
   setOnline(true)
-  for (const spy of [env.navigate, env.snackbar, env.undoToast, env.track]) spy.mockReset()
+  for (const spy of [env.navigate, env.snackbar, env.undoToast, env.track, env.form])
+    spy.mockReset()
   vi.mocked(toast.error).mockReset()
 })
 
@@ -108,10 +114,15 @@ describe('loading and failures', () => {
     expect(screen.queryByTestId('vacancies-skeleton')).toBeNull()
     expect(status()).toHaveTextContent('Завантаження вакансій')
     expect(screen.getByTestId('vacancies-page')).toHaveAttribute('aria-busy', 'true')
-    expect(await screen.findByTestId('vacancies-skeleton')).toBeInTheDocument()
+    const skeleton = await screen.findByTestId('vacancies-skeleton')
+    // Five rows to look at and none to read.
+    expect(within(skeleton).getAllByRole('row', { hidden: true })).toHaveLength(6)
+    expect(within(skeleton).getAllByRole('row')).toHaveLength(1)
     expect(screen.queryByTestId('vacancies-empty-state')).toBeNull()
     list.release()
-    expect(await screen.findByTestId('vacancies-list')).toBeInTheDocument()
+    // the skeleton is a table of the same name, so the list is awaited by its own mark
+    expect(await screen.findByTestId('vacancies-list')).toHaveAccessibleName('Вакансії')
+    expect(screen.getAllByRole('row')).toHaveLength(4)
     expect(status()).toHaveTextContent('Усі. Показано вакансій: 3.')
     expect(api.get).toHaveBeenCalledTimes(1)
   })
@@ -121,7 +132,9 @@ describe('loading and failures', () => {
     resetServer()
     api.get.mockImplementation(() => new Promise(() => {}))
     renderWithClient(<VacanciesListPage />)
-    expect((await screen.findByTestId('vacancies-skeleton')).tagName).toBe('DIV')
+    const skeleton = await screen.findByTestId('vacancies-skeleton')
+    expect(skeleton.tagName).toBe('DIV')
+    expect(within(skeleton).getAllByTestId('skeleton-row')).toHaveLength(5)
   })
 
   it('a failed load is not an empty list, and Retry reads again', async () => {
@@ -133,7 +146,15 @@ describe('loading and failures', () => {
     expect(failure).toHaveTextContent('Не вдалося завантажити вакансії')
     expect(status()).toBeEmptyDOMElement()
     expect(chip('ALL')).toHaveTextContent(/^Усі$/)
-    fireEvent.click(within(failure).getByRole('button', { name: 'Спробувати ще раз' }))
+    const again = within(failure).getByRole('button', { name: 'Спробувати ще раз' })
+    const list = held(async () => ({ data: ALL }))
+    api.get.mockImplementationOnce(list.answer)
+    fireEvent.click(again)
+    // The failure stays with its busy button until there is something to show.
+    await waitFor(() => expect(again).toHaveAttribute('aria-busy', 'true'))
+    expect(failure).toBeInTheDocument()
+    expect(screen.getByTestId('vacancies-page')).toHaveAttribute('aria-busy', 'false')
+    list.release()
     expect(await screen.findByTestId('vacancies-list')).toBeInTheDocument()
   })
 
@@ -177,6 +198,9 @@ describe('empty and filter', () => {
     '%s: each filter counts and shows its own status without a request',
     async (device) => {
       await openPage([...ALL, { ...PUBLISHED, id: 'v-pub-2' }], device)
+      expect(screen.getAllByRole('button', { name: 'Нова вакансія' })).toEqual([
+        screen.getByTestId('vacancy-create-button'),
+      ])
       expect(
         screen.getByRole('radiogroup', { name: 'Фільтр вакансій за статусом' }),
       ).toBeInTheDocument()
@@ -254,6 +278,10 @@ describe('rows', () => {
       'Опублікована',
       '',
     ])
+    expect(screen.getByTestId('vacancy-title-link-v-pub')).toHaveAttribute(
+      'href',
+      '/vacancies/v-pub',
+    )
     fireEvent.click(within(row).getByText('4'))
     expect(env.navigate).toHaveBeenCalledWith({
       to: '/vacancies/$vacancyId',
@@ -264,8 +292,8 @@ describe('rows', () => {
     fireEvent.click(screen.getByTestId('vacancy-more-v-pub'))
     expect(env.navigate).not.toHaveBeenCalled()
     expect(
-      within(screen.getByTestId('vacancy-card-v-draft')).getAllByRole('cell')[3],
-    ).toBeEmptyDOMElement()
+      within(screen.getByTestId('vacancy-card-v-draft')).getAllByRole('cell')[3]!.textContent,
+    ).toBe('')
   })
 
   it('phone: the row names the vacancy, its level, place, money, count and status', async () => {
@@ -297,6 +325,8 @@ describe('rows', () => {
     await openMenu('v-draft')
     const publish = await screen.findByTestId('vacancy-publish-v-draft')
     expect(publish).toHaveAttribute('aria-disabled', 'true')
+    expect(within(publish).getByText('Опублікувати')).toHaveClass('opacity-50')
+    expect(screen.getByText('Редагувати')).not.toHaveClass('opacity-50')
     expect(publish).toHaveTextContent('Вкажіть вилку зарплати')
     // The arrow keys reach it, so its reason is read out; pressing it does nothing.
     await userEvent.keyboard('{ArrowDown}{Home}')
@@ -401,6 +431,11 @@ describe('close, restore, delete', () => {
       api.patch.mockImplementationOnce(answer.answer)
       await press(id, item)
       expect(badge(id)).toHaveTextContent(to)
+      expect(
+        ['v-draft', 'v-pub', 'v-closed'].filter((row) =>
+          screen.getByTestId(`vacancy-more-${row}`).hasAttribute('aria-busy'),
+        ),
+      ).toEqual([id])
       expect(env.undoToast).not.toHaveBeenCalled()
       api.get.mockImplementation(() => new Promise(() => {}))
       answer.release()
@@ -561,6 +596,117 @@ describe('the form on the page', () => {
       expect(title()).toHaveValue('Typed')
     }
     expect(api.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('says which form was left with text in it, and which was not', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    fireEvent.change(title(), { target: { value: 'Typed' } })
+    fireEvent.click(screen.getByTestId('vacancy-sheet-cancel'))
+    fireEvent.click(await screen.findByTestId('form-discard-act'))
+    await waitFor(() =>
+      expect(env.form).toHaveBeenLastCalledWith('vacancy', { open: false, isDirty: true }),
+    )
+  })
+
+  const row = (id: string) => screen.getByTestId(`vacancy-card-${id}`)
+  const beside = () => screen.getByTestId('vacancies-page')
+
+  it('the row of the open form is marked, and the page makes room for the form', async () => {
+    await openPage()
+    expect(beside()).not.toHaveAttribute('data-beside')
+    await press('v-draft', 'edit')
+    expect(row('v-draft')).toHaveAttribute('aria-current', 'true')
+    expect(row('v-pub')).not.toHaveAttribute('aria-current')
+    expect(beside()).toHaveAttribute('data-beside')
+    fireEvent.click(screen.getByTestId('vacancy-sheet-cancel'))
+    await waitFor(() => expect(row('v-draft')).not.toHaveAttribute('aria-current'))
+    expect(beside()).not.toHaveAttribute('data-beside')
+  })
+
+  /** Beside a docked form the page stays in use; here the form is modal, so its page is pressed by hand. */
+  const editAnother = async (id: string) => {
+    fireEvent.keyDown(screen.getByTestId(`vacancy-more-${id}`), { key: 'Enter' })
+    fireEvent.click(await screen.findByTestId(`vacancy-edit-${id}`))
+  }
+
+  it('the vacancy that is open already is not opened again', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    fireEvent.change(title(), { target: { value: 'Typed' } })
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    expect(screen.queryByTestId('form-discard')).toBeNull()
+    expect(title()).toHaveValue('Typed')
+  })
+
+  it('another vacancy takes the place of an untouched form at once', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    await editAnother('v-draft')
+    await waitFor(() => expect(title()).toHaveValue('Draft one'))
+    expect(screen.queryByTestId('form-discard')).toBeNull()
+  })
+
+  it('another vacancy asks before it takes the place of typed text', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    fireEvent.change(title(), { target: { value: 'Typed' } })
+    await editAnother('v-draft')
+    fireEvent.click(await screen.findByTestId('form-discard-back'))
+    await waitFor(() => expect(screen.queryByTestId('form-discard')).toBeNull())
+    expect(title()).toHaveValue('Typed')
+    await editAnother('v-draft')
+    fireEvent.click(await screen.findByTestId('form-discard-act'))
+    await waitFor(() => expect(title()).toHaveValue('Draft one'))
+    expect(screen.queryByTestId('form-discard')).toBeNull()
+  })
+
+  it('a save on its way is not left for another vacancy', async () => {
+    await openPage()
+    await press('v-draft', 'edit')
+    fireEvent.change(title(), { target: { value: 'Renamed' } })
+    const call = held(async () => ({ data: { ...DRAFT, title: 'Renamed' } }))
+    api.patch.mockImplementationOnce(call.answer)
+    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    expect(screen.queryByTestId('form-discard')).toBeNull()
+    expect(title()).toHaveValue('Renamed')
+    call.release()
+    await waitFor(() => expect(screen.queryByTestId('vacancy-form-title')).toBeNull())
+  })
+
+  it('a check that ends late does not close the form opened since', async () => {
+    await openPage()
+    await press('v-draft', 'edit')
+    fireEvent.change(title(), { target: { value: 'Renamed' } })
+    api.patch.mockImplementationOnce(async () => {
+      server.vacancies = [{ ...DRAFT, title: 'Renamed' }]
+      throw noAnswer()
+    })
+    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+    // The form says it itself, so the page does not.
+    const [notice, ...more] = await screen.findAllByTestId('write-unanswered')
+    expect(more).toEqual([])
+    const list = held(async () => ({ data: server.vacancies }))
+    api.get.mockImplementationOnce(list.answer)
+    fireEvent.click(within(notice!).getByRole('button', { name: 'Перевірити' }))
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    fireEvent.click(await screen.findByTestId('form-discard-act'))
+    await waitFor(() => expect(title()).toHaveValue(''))
+    await act(async () => list.release())
+    await waitFor(() => expect(row('v-draft')).toHaveTextContent('Renamed'))
+    expect(title()).toHaveValue('')
+  })
+
+  it('before the account is known the page waits', () => {
+    const { user } = env
+    env.user = null
+    env.device = 'desktop'
+    resetServer(ALL)
+    renderWithClient(<VacanciesListPage />)
+    expect(screen.getByTestId('vacancies-page')).toHaveAttribute('aria-busy', 'true')
+    env.user = user
   })
 
   it('another account starts with its own page', async () => {

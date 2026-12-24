@@ -53,37 +53,34 @@ const UNIT_LABELS = {
 const seed = (vacancy: Vacancy | null): VacancyFormValues =>
   vacancy ? valuesFromVacancy(vacancy) : emptyVacancyFormValues()
 
+interface Conflict {
+  from: Vacancy
+  current: Vacancy
+  units: VacancyUnit[]
+}
+
 interface VacancySheetProps {
   /** `null` creates a vacancy. The caller gives every opening its own `key`. */
   vacancy: Vacancy | null
   open: boolean
-  docked?: boolean
   writes: VacancyWrites
   onClose: () => void
-  onDirtyChange?: (dirty: boolean) => void
+  onDirtyChange: (dirty: boolean) => void
 }
 
 /** The form of a vacancy: a new draft, or an edit that sends only what was changed. */
-export function VacancySheet({
-  vacancy,
-  open,
-  docked = false,
-  writes,
-  onClose,
-  onDirtyChange,
-}: VacancySheetProps) {
+export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: VacancySheetProps) {
   const { t, i18n } = useLingui()
   const queryClient = useQueryClient()
   /** The vacancy the form was filled from: what «changed» is measured against. */
   const [base, setBase] = useState(vacancy)
-  const [conflict, setConflict] = useState<{ current: Vacancy; units: VacancyUnit[] } | null>(null)
+  const [conflict, setConflict] = useState<Conflict | null>(null)
   const [step, setStep] = useState<VacancyFormStep>('main')
   // A stored address never follows the title: the page of the vacancy would move.
   const [slugAutoLinked, setSlugAutoLinked] = useState(vacancy === null)
   const [focusRequest, setFocusRequest] = useState<VacancyTranslationFocusRequest | null>(null)
   const [submitErrors, setSubmitErrors] = useState<Record<string, string> | null>(null)
   const [reading, setReading] = useState(false)
-  const isBusy = useRef(false)
   const submitButton = useRef<HTMLButtonElement>(null)
   const conflictNotice = useRef<HTMLDivElement>(null)
 
@@ -102,7 +99,7 @@ export function VacancySheet({
       const errors = vacancySubmitErrors(value, base) ?? {}
       setSubmitErrors(errors)
       const inMain = MAIN_FIELDS.some(
-        (name) => errors[name] || formApi.getFieldMeta(name)?.errors.length,
+        (name) => errors[name] || formApi.getFieldMeta(name)!.errors.length,
       )
       setStep(inMain ? 'main' : 'more')
       const locale = localeOfError(errors)
@@ -120,7 +117,7 @@ export function VacancySheet({
   const isDirty = useStore(form.store, (s) => JSON.stringify(s.values) !== baseline)
   const { markSubmitted } = useFormAbandonTracking('vacancy', { open, isDirty })
   const dirty = open && isDirty
-  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 
   const done = (saved: Vacancy, message: MessageDescriptor) => {
     writes.put(saved)
@@ -183,32 +180,24 @@ export function VacancySheet({
     }
     const { dto, conflicts } = planVacancyEdit(values, from, current)
     if (conflicts.length > 0) {
-      setConflict({ current, units: conflicts })
+      setConflict({ from, current, units: conflicts })
       return
     }
     await sendEdit(from.id, current.title, dto)
   }
 
-  const save = async (values: VacancyFormValues, from = base) => {
-    if (isBusy.current) return
-    isBusy.current = true
-    try {
-      await (from ? edit(values, from) : create(values))
-    } finally {
-      isBusy.current = false
-    }
-  }
+  const save = (values: VacancyFormValues, from = base) =>
+    from ? edit(values, from) : create(values)
 
-  const resolveConflict = (keepMine: boolean) => {
-    if (!conflict || !base) return
-    const values = rebaseValues(form.state.values, base, conflict.current, keepMine)
+  const resolveConflict = ({ from, current }: Conflict, keepMine: boolean) => {
+    const values = rebaseValues(form.state.values, from, current, keepMine)
     // The defaults stay: `useForm` would put its own back over new ones on the next render.
     form.reset(values, { keepDefaultValues: true })
-    setBase(conflict.current)
+    setBase(current)
     setConflict(null)
     // The pressed button goes with the notice.
     submitButton.current?.focus()
-    if (keepMine) void save(values, conflict.current)
+    if (keepMine) void save(values, current)
   }
 
   const onFieldEdited = (path: string) =>
@@ -233,7 +222,6 @@ export function VacancySheet({
   return (
     <FormPanel
       open={open}
-      docked={docked}
       title={vacancy ? <Trans>Редагування</Trans> : <Trans>Нова вакансія</Trans>}
       description={
         vacancy ? <Trans>Редагування вакансії</Trans> : <Trans>Створення нової вакансії</Trans>
@@ -268,7 +256,7 @@ export function VacancySheet({
             <Button
               type="button"
               variant="outline"
-              onClick={() => resolveConflict(true)}
+              onClick={() => resolveConflict(conflict, true)}
               data-testid="vacancy-conflict-mine"
             >
               <Trans>Зберегти мої зміни</Trans>
@@ -276,7 +264,7 @@ export function VacancySheet({
             <Button
               type="button"
               variant="outline"
-              onClick={() => resolveConflict(false)}
+              onClick={() => resolveConflict(conflict, false)}
               data-testid="vacancy-conflict-theirs"
             >
               <Trans>Взяти нову версію</Trans>

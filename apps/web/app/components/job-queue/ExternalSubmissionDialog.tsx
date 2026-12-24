@@ -14,9 +14,9 @@ import {
   type JobQueueBlockPickResponse,
   type TeamDto,
 } from '@crm/shared'
-import { DiscardQuestion } from '@/components/recruiting/FormPanel'
 import { PendingButton } from '@/components/recruiting/PendingButton'
 import { SidePanel } from '@/components/recruiting/SidePanel'
+import { useDiscardGuard } from '@/components/recruiting/use-discard-guard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -36,7 +36,6 @@ import {
   type QueueRole,
   type QueueScopeSignature,
 } from '@/hooks/use-job-queue'
-import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { getAxiosStatus, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { decodeBlockMap } from './decode-block-map'
@@ -175,14 +174,8 @@ function ExternalSubmissionForm({
   const resume = useSeniorResume(seniorId)
   // any edit makes the last answer stale: a «submit anyway» must follow a preview of this request
   const [dirty, setDirty] = useState(false)
-  const [asking, setAsking] = useState(false)
-  const leave = useLeaveGuard(dirty)
+  const { requestClose, question } = useDiscardGuard({ dirty, busy: create.isPending, onClose })
   const failureOf = useWriteFailure()
-  const requestClose = () => {
-    if (create.isPending) return
-    if (dirty) setAsking(true)
-    else onClose()
-  }
   const edited = () => {
     setConfirming(false)
     create.reset()
@@ -303,11 +296,8 @@ function ExternalSubmissionForm({
   const possible = create.error ? getJobQueuePossibleDuplicateConflict(create.error) : null
 
   const send = (confirmPossibleDuplicate: boolean) => {
-    // the checks after `blocked` only narrow the types: send() is wired to Submit alone, which is
-    // disabled exactly while `blocked` is true, so this return is never taken at runtime
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: the `false` / operator variants are unreachable, see above; the `if (true)` variant is killed by every submit test but cannot be split from them by mutator name
-    if (blocked || sending.current || !teamId || !seniorId || !resumeId) return
-    // Stryker disable next-line BooleanLiteral: covers only the gap between mutate and the next commit, where the effect sets it from isPending; a test cannot land a pick inside that gap
+    // Submit is off while anything is missing, but stays pressable while it sends
+    if (sending.current) return
     sending.current = true
     create.mutate(
       {
@@ -315,7 +305,7 @@ function ExternalSubmissionForm({
         companyName: values.company.trim(),
         descriptionMd: values.description.trim(),
         ...(url ? { applicationUrl: url } : {}),
-        submission: { teamId, seniorId, resumeId },
+        submission: { teamId: teamId!, seniorId: seniorId!, resumeId: resumeId! },
         ...(confirmPossibleDuplicate ? { confirmPossibleDuplicate: true } : {}),
       },
       {
@@ -355,7 +345,7 @@ function ExternalSubmissionForm({
             Вакансія з іншого сайту стане карткою в черзі разом із першою подачею сеньйора.
           </Trans>
         }
-        detents={['full']}
+        tall
         dismissible={!create.isPending}
         onClose={requestClose}
         footer={
@@ -628,18 +618,7 @@ function ExternalSubmissionForm({
           )}
         </div>
       </SidePanel>
-      <DiscardQuestion
-        open={asking || leave.status === 'blocked'}
-        onBack={() => {
-          setAsking(false)
-          leave.reset?.()
-        }}
-        onAct={() => {
-          setAsking(false)
-          onClose()
-          leave.proceed?.()
-        }}
-      />
+      {question}
     </>
   )
 }

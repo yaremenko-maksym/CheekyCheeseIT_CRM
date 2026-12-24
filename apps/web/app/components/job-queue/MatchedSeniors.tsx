@@ -299,6 +299,7 @@ function EmptyState({
     <div
       data-testid={testId}
       className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by job-queue-screen.spec.ts
         'flex items-start gap-3 rounded-xl border border-border bg-surface p-4 text-sm',
         dashed && 'border-dashed border-yellow-muted',
       )}

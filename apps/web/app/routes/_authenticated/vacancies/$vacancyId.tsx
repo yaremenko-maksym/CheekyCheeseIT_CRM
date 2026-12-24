@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SearchX } from 'lucide-react'
 import { z } from 'zod'
 import type { Vacancy, VacancyApplication } from '@crm/shared'
-import { DiscardQuestion } from '@/components/recruiting/FormPanel'
+import { DiscardQuestion } from '@/components/recruiting/DiscardQuestion'
 import {
   isRefusal,
   LoadFailure,
@@ -23,7 +23,6 @@ import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useVacancy, useVacancyApplications } from '@/hooks/use-vacancies'
-import { cn } from '@/lib/utils'
 import { ApplicationPanel } from './components/ApplicationPanel'
 import {
   ApplicationsSkeleton,
@@ -51,15 +50,13 @@ export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({
 
 type VacancyTab = 'details' | 'applications'
 
-/** The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies. */
-const DESK_PAGE =
-  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-  'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5'
-/** The docked panel takes 480 px at the window's edge; a wide window has part of it free already. */
-// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const DESK_ROOM = 'min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const TOUCH_PAGE = 'max-w-[680px] pb-22 pt-3 sm:pb-6'
+/**
+ * The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies.
+ * The docked panel takes 480 px at the window's edge; a wide window has part of it free already.
+ */
+const PAGE =
+  // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+  'flex max-w-[680px] flex-col gap-3.5 pb-22 pt-3 sm:pb-6 lg:min-h-0 lg:max-w-none lg:flex-1 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)] lg:pt-5 data-beside:min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
 const TAB =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'h-11 gap-2 rounded-[9px] px-3.5 text-[15px] data-[state=active]:bg-accent data-[state=active]:shadow-none lg:pointer-fine:h-8 lg:text-sm'
@@ -81,43 +78,22 @@ function PageSkeleton({
   actions: ApplicationActions
 }) {
   return (
-    <div
-      data-testid="vacancy-detail-skeleton"
-      className={
-        // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-        desk ? DESK_PAGE : cn(TOUCH_PAGE, 'flex flex-col gap-3.5')
-      }
-    >
+    <div data-testid="vacancy-detail-skeleton" className={PAGE}>
       <h1 className="sr-only">
         <Trans>Вакансія</Trans>
       </h1>
-      <div
-        className={
-          // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-          cn('space-y-3', desk ? undefined : 'px-4')
-        }
-      >
+      <div className="space-y-3 px-4 lg:px-0">
         <div>
           <Skeleton className="my-1 h-5 w-72 max-w-full" />
           <Skeleton className="mt-2 h-4 w-56 max-w-full" />
           <Skeleton className="mt-3.5 h-11 w-full rounded-lg sm:w-72 lg:pointer-fine:h-9" />
         </div>
-        <Skeleton
-          className={
-            // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-            cn('h-13 rounded-xl lg:pointer-fine:h-10', desk ? 'w-60' : 'w-full')
-          }
-        />
+        <Skeleton className="h-13 w-full rounded-xl lg:w-60 lg:pointer-fine:h-10" />
       </div>
       {tab === 'applications' ? (
         <ApplicationsSkeleton desk={desk} actions={actions} />
       ) : (
-        <div
-          className={
-            // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-            desk ? undefined : 'px-4'
-          }
-        >
+        <div className="px-4 lg:px-0">
           <Skeleton className="h-64 w-full max-w-[760px] rounded-xl" />
         </div>
       )}
@@ -147,14 +123,12 @@ function VacancyScreen() {
   const [form, setForm] = useState<{ opening: number; vacancy: Vacancy; open: boolean } | null>(
     null,
   )
-  const [formDirty, setFormDirty] = useState(false)
-  const [panel, setPanel] = useState<{ application: VacancyApplication; open: boolean } | null>(
-    null,
-  )
+  const [formDirty, setFormDirty] = useState<boolean>()
+  const [panel, setPanel] = useState<VacancyApplication | null>(null)
+  const [panelShown, setPanelShown] = useState<boolean>()
   /** The application asked for while the form holds unsaved text. */
   const [asked, setAsked] = useState<VacancyApplication | null>(null)
   const [filter, setFilter] = useState<ApplicationsFilter>('ALL')
-  const onDirtyChange = useCallback((dirty: boolean) => setFormDirty(dirty), [])
 
   const actions = useVacancyActions(writes, () => {
     // The text of a form about a deleted vacancy has nowhere to go, so nothing asks about it.
@@ -181,19 +155,25 @@ function VacancyScreen() {
 
   // The panel shows the application as the list has it now; one that is gone closes the panel.
   const known = isRefusal(applications.error) ? undefined : applications.data
-  const live = known?.find((a) => a.id === panel?.application.id)
-  const panelOpen = Boolean(panel?.open && live && tab === 'applications')
-  const closePanel = () => setPanel((old) => old && { ...old, open: false })
+  const live = known?.find((a) => a.id === panel?.id)
+  const panelOpen = Boolean(panelShown && live && tab === 'applications')
+  const closePanel = () => setPanelShown(false)
   const closeForm = () => setForm((old) => old && { ...old, open: false })
 
   const openForm = (subject: Vacancy) => {
     if (form?.open) return
     closePanel()
-    setForm((old) => ({ opening: (old?.opening ?? 0) + 1, vacancy: subject, open: true }))
+    setForm((old) => ({
+      // Stryker disable next-line ArithmeticOperator: any number that no opening had before will do
+      opening: (old?.opening ?? 0) + 1,
+      vacancy: subject,
+      open: true,
+    }))
   }
   const showApplication = (application: VacancyApplication) => {
     closeForm()
-    setPanel({ application, open: true })
+    setPanel(application)
+    setPanelShown(true)
   }
   const openApplication = (application: VacancyApplication) => {
     if (form?.open && writer.state === 'pending') return
@@ -207,7 +187,7 @@ function VacancyScreen() {
   }
   const isStale = detail.isError || (applications.isError && known !== undefined)
   const unanswered = applicationActions.unanswered.filter(
-    ({ id }) => !(panelOpen && id === live?.id),
+    ({ id }) => !(panelOpen && id === live!.id),
   )
 
   const screen = (subject: Vacancy) => {
@@ -228,17 +208,10 @@ function VacancyScreen() {
           })
         }}
         data-testid="vacancy-detail"
-        className={
-          // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: happy-dom computes no layout; the E2E measures it
-          desk ? cn(DESK_PAGE, (panelOpen || form?.open) && DESK_ROOM) : cn(TOUCH_PAGE, 'gap-3.5')
-        }
+        data-beside={panelOpen || form?.open || undefined}
+        className={PAGE}
       >
-        <div
-          className={
-            // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-            cn('space-y-3', desk ? undefined : 'px-4')
-          }
-        >
+        <div className="space-y-3 px-4 lg:px-0">
           <StaleNotice
             online={online}
             failed={isStale}
@@ -260,13 +233,7 @@ function VacancyScreen() {
           />
           <TabsList
             aria-label={t`Розділи вакансії`}
-            className={
-              // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-              cn(
-                'h-auto gap-1 rounded-xl border border-border bg-surface p-[3px]',
-                desk ? 'w-fit' : 'grid w-full grid-cols-2',
-              )
-            }
+            className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-[3px] lg:inline-flex lg:w-fit"
           >
             {tabs.map(({ value, label, count }) => (
               <TabsTrigger
@@ -276,20 +243,12 @@ function VacancyScreen() {
                 className={TAB}
               >
                 {label}
-                {count === null ? null : (
-                  <span className="tabular-nums text-muted-foreground">{count}</span>
-                )}
+                <span className="tabular-nums text-muted-foreground empty:hidden">{count}</span>
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
-        <TabsContent
-          value="details"
-          className={
-            // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-            desk ? 'min-h-0 overflow-y-auto' : 'px-4'
-          }
-        >
+        <TabsContent value="details" className="px-4 lg:min-h-0 lg:overflow-y-auto lg:px-0">
           <div className="max-w-[760px]">
             <VacancyReadView
               vacancy={subject}
@@ -308,7 +267,7 @@ function VacancyScreen() {
             actions={applicationActions}
             canDelete={canDeleteApplications}
             siteUrl={vacancySiteUrl(subject)}
-            selectedId={panelOpen ? live?.id : undefined}
+            selectedId={panelOpen ? live!.id : undefined}
             onOpen={openApplication}
           />
         </TabsContent>
@@ -348,15 +307,12 @@ function VacancyScreen() {
     />
   )
 
-  const application = live ?? panel?.application
+  const application = live ?? panel
   return (
     <div
       ref={page}
       tabIndex={-1}
-      className={
-        // Stryker disable next-line ConditionalExpression,StringLiteral: happy-dom computes no layout; the E2E measures it
-        cn('h-full min-h-0 outline-none', desk ? 'flex flex-col' : 'overflow-y-auto')
-      }
+      className="h-full min-h-0 overflow-y-auto outline-none lg:flex lg:flex-col lg:overflow-visible"
       data-testid="vacancy-page"
       aria-busy={pending}
     >
@@ -381,17 +337,16 @@ function VacancyScreen() {
           key={form.opening}
           vacancy={form.vacancy}
           open={form.open}
-          docked
           writes={writes}
           onClose={closeForm}
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={setFormDirty}
         />
       ) : null}
       <DiscardQuestion
         open={asked !== null}
         onBack={() => setAsked(null)}
         onAct={() => {
-          if (asked) showApplication(asked)
+          showApplication(asked!)
           setAsked(null)
         }}
       />

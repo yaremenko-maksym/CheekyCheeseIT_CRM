@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { QueueRole } from '@/hooks/use-job-queue'
 import { useMediaQuery, type DeviceClass } from '@/hooks/use-device-class'
-import { cn } from '@/lib/utils'
 import { DESK_TRACKS, DESK_WIDE, JobQueueRow, MENU_TRACK, TOUCH_TRACKS } from './JobQueueRow'
 
 export interface JobQueueListProps {
@@ -60,35 +59,36 @@ const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescri
   },
 }
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const SKELETON_WIDTHS = ['w-[220px]', 'w-40', 'w-[190px]', 'w-[220px]', 'w-40']
+const SKELETON_WIDTHS = 'w-[220px] w-40 w-[190px] w-[220px] w-40'.split(' ')
 const DESK_HEAD =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'flex h-9 items-center border-b border-border bg-card pr-1 text-xs font-semibold text-muted-foreground'
 // clipped so a hovered row stays inside the rounded corners
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const DESK_CARD = 'overflow-hidden rounded-xl border border-border bg-card'
+const DESK_CARD = 'lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card'
 
 /** The column names, for the eye: every cell says its own to a screen reader. */
 function DeskHead() {
   return (
     <div aria-hidden="true" className={DESK_HEAD}>
-      <div className={cn(DESK_TRACKS, 'min-w-0 flex-1 pl-3')}>
-        <span className="col-span-2">
-          <Trans>Вакансія</Trans>
-        </span>
-        <span>
-          <Trans>Рівень</Trans>
-        </span>
-        <span>
-          <Trans>Збіг</Trans>
-        </span>
-        <span className={DESK_WIDE}>
-          <Trans>Джерела</Trans>
-        </span>
-        <span>
-          <Trans>Опубліковано</Trans>
-        </span>
+      <div className="min-w-0 flex-1 pl-3">
+        <div className={DESK_TRACKS}>
+          <span className="col-span-2">
+            <Trans>Вакансія</Trans>
+          </span>
+          <span>
+            <Trans>Рівень</Trans>
+          </span>
+          <span>
+            <Trans>Збіг</Trans>
+          </span>
+          <span className={DESK_WIDE}>
+            <Trans>Джерела</Trans>
+          </span>
+          <span>
+            <Trans>Опубліковано</Trans>
+          </span>
+        </div>
       </div>
       <span className={MENU_TRACK} />
     </div>
@@ -104,22 +104,25 @@ function SkeletonRows({ desk, rows }: { desk: boolean; rows: number }) {
       data-testid="job-queue-skeleton-row"
       className="flex border-b border-border/70 pr-1"
     >
-      <div
-        className={cn(
-          'min-w-0 flex-1',
-          desk ? cn(DESK_TRACKS, 'h-[86px] py-2 pl-3') : cn(TOUCH_TRACKS, 'h-[106px] py-3 pl-4'),
-        )}
-      >
-        <Skeleton className={desk ? 'size-4' : 'size-10 rounded-[10px]'} />
-        <div className="space-y-2 pt-1">
-          <Skeleton className={cn('h-3.5 max-w-full', width)} />
-          <Skeleton className="h-2.5 w-32 max-w-full" />
-          <Skeleton className="h-5 w-40 max-w-full rounded-md" />
+      <div className="h-[106px] min-w-0 flex-1 py-3 pl-4 lg:h-[86px] lg:py-2 lg:pl-3">
+        <div className={desk ? DESK_TRACKS : TOUCH_TRACKS}>
+          <Skeleton className="size-4 max-lg:size-10 max-lg:rounded-[10px]" />
+          <div className="space-y-2 pt-1 *:max-w-full">
+            <div className={width}>
+              <Skeleton className="h-3.5" />
+            </div>
+            <Skeleton className="h-2.5 w-32" />
+            <Skeleton className="h-5 w-40 rounded-md" />
+          </div>
+          <Skeleton className="mt-1 h-3 w-8" />
+          {desk ? <Skeleton className="mt-1 h-3 w-4" /> : null}
+          {desk ? (
+            <div className={DESK_WIDE}>
+              <Skeleton className="mt-1 h-3 w-14" />
+            </div>
+          ) : null}
+          {desk ? <Skeleton className="mt-1 h-3 w-18" /> : null}
         </div>
-        <Skeleton className="mt-1 h-3 w-8" />
-        {desk ? <Skeleton className="mt-1 h-3 w-4" /> : null}
-        {desk ? <Skeleton className={cn(DESK_WIDE, 'mt-1 h-3 w-14')} /> : null}
-        {desk ? <Skeleton className="mt-1 h-3 w-18" /> : null}
       </div>
       <span className={MENU_TRACK} />
     </div>
@@ -129,7 +132,7 @@ function SkeletonRows({ desk, rows }: { desk: boolean; rows: number }) {
 /** The list before its first page. */
 export function JobQueueSkeleton({ desk }: { desk: boolean }) {
   return (
-    <div data-testid="job-queue-loading" aria-busy="true" className={cn(desk && DESK_CARD)}>
+    <div data-testid="job-queue-loading" aria-busy="true" className={DESK_CARD}>
       {desk ? <DeskHead /> : null}
       <SkeletonRows desk={desk} rows={5} />
     </div>
@@ -332,7 +335,7 @@ function ListBody({
   const scoped = props.hasSearch || props.hasFilters
   return (
     <div className="flex flex-col gap-3">
-      <div className={cn(desk && DESK_CARD)}>
+      <div className={DESK_CARD}>
         {desk ? <DeskHead /> : null}
         <ul
           ref={listRef}

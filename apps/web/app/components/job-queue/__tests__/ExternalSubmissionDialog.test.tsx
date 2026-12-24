@@ -947,8 +947,11 @@ describe('ExternalSubmissionDialog: leaving and sending', () => {
     const onOpenChange = vi.fn()
     renderDialog({ onOpenChange })
     expect(leave.dirty).toBe(false)
+    expect(submit()).not.toHaveAttribute('aria-disabled')
     await userEvent.click(cancel())
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    await userEvent.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledTimes(2)
     expect(screen.queryByTestId('form-discard')).toBeNull()
   })
 
@@ -970,6 +973,24 @@ describe('ExternalSubmissionDialog: leaving and sending', () => {
     },
   )
 
+  it.each([
+    ['Команда', 'Team B'],
+    ['Сеньйор', 'Second Senior'],
+  ])('another choice in «%s» is a change too', async (label, option) => {
+    renderDialog({
+      teams: [
+        {
+          ...teams[0]!,
+          members: [member, { ...member, userId: OPP, displayName: 'Second Senior' }],
+        },
+        { ...teams[0]!, id: OPP, name: 'Team B' },
+      ],
+    })
+    expect(leave.dirty).toBe(false)
+    await pick(label, option)
+    expect(leave.dirty).toBe(true)
+  })
+
   it('a way off the page gets the same question; its answer goes to the navigation', async () => {
     const proceed = vi.fn()
     const reset = vi.fn()
@@ -989,7 +1010,11 @@ describe('ExternalSubmissionDialog: leaving and sending', () => {
     post.mockReturnValueOnce(new Promise(() => {}))
     const onOpenChange = vi.fn()
     renderDialog({ onOpenChange })
-    await userEvent.dblClick(submit())
+    // the second press comes before the button can show that it sends
+    act(() => {
+      submit().click()
+      submit().click()
+    })
     await waitFor(() => expect(submit()).toHaveAttribute('aria-busy', 'true'))
     expect(submit()).toHaveTextContent('Записати подачу')
     fireEvent.click(submit())

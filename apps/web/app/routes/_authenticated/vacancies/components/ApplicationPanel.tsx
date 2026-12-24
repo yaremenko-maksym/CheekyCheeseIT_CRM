@@ -133,14 +133,14 @@ export function ApplicationPanel({
       label: 'GitHub',
       value: <Contact text={withoutScheme(githubUrl)} href={safeExternalHref(githubUrl)} />,
     },
-    { label: t`Отримано`, value: formatDate(application.createdAt, locale, 'short') },
+    { label: t`Отримано`, value: formatDate(application.createdAt, locale) },
   ].filter((row) => !!row)
 
   return (
     <SidePanel
       open={open}
       docked
-      detents={['full']}
+      tall
       title={<Trans>Відгук</Trans>}
       description={fullName}
       onClose={onClose}
@@ -160,10 +160,15 @@ export function ApplicationPanel({
       }
     >
       {/* Keyed: another candidate starts with a folded letter and no open preview. */}
-      <div key={id} data-testid="application-panel" className="pb-4">
+      <div
+        key={id}
+        data-testid="application-panel"
+        aria-busy={writer.state === 'pending' || undefined}
+        className="pb-4"
+      >
         <h2 className="pb-3 text-[17px] font-semibold leading-6 wrap-anywhere">{fullName}</h2>
         <UnansweredWrite writer={writer} />
-        <div aria-busy={writer.state === 'pending' || undefined} className="pb-2 pt-1">
+        <div className="pb-2 pt-1">
           <SegmentedToggle<VacancyApplicationStatus>
             value={actions.statusOf(application)}
             onChange={(status) => actions.setStatus(application, status)}

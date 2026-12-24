@@ -18,7 +18,7 @@ interface RowsProps {
   onEdit: (vacancy: Vacancy) => void
 }
 
-const SKELETON_WIDTHS = ['w-[220px]', 'w-40', 'w-[190px]', 'w-[220px]', 'w-40']
+const SKELETON_WIDTHS = 'w-[220px] w-40 w-[190px] w-[220px] w-40'.split(' ')
 
 function RowMenu({
   vacancy,
@@ -35,7 +35,7 @@ function RowMenu({
       onEdit={onEdit}
       pending={writer.state === 'pending'}
       blocked={writer.blocked}
-      className={className ?? ''}
+      className={className}
     />
   )
 }
@@ -114,10 +114,16 @@ export function VacanciesTouchSkeleton() {
   return (
     <div aria-hidden data-testid="vacancies-skeleton">
       {SKELETON_WIDTHS.map((width, i) => (
-        <div key={i} className={TOUCH_ROW}>
+        <div key={i} data-testid="skeleton-row" className={TOUCH_ROW}>
           <Skeleton className="row-span-3 size-10 rounded-[10px]" />
           <span className="flex h-[22px] items-center">
-            <Skeleton className={cn('h-3.5 max-w-full', width)} />
+            <Skeleton
+              className={cn(
+                // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+                'h-3.5 max-w-full',
+                width,
+              )}
+            />
           </span>
           <span className="flex h-[22px] items-center justify-self-end">
             <Skeleton className="h-3 w-8" />
@@ -148,7 +154,7 @@ const NUM = 'whitespace-nowrap tabular-nums'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const WIDE = 'hidden @min-[1000px]:table-cell'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const WIDE_COL = 'hidden @min-[1000px]:table-column'
+const WIDE_COL = 'hidden w-[116px] @min-[1000px]:table-column'
 
 function DeskRow({
   vacancy,
@@ -200,10 +206,14 @@ function DeskRow({
           </div>
         </div>
       </td>
-      <td className={cn(TD, 'tabular-nums')}>{formatVacancySalary(vacancy, locale, i18n)}</td>
+      <td className={TD}>
+        <span className="tabular-nums">{formatVacancySalary(vacancy, locale, i18n)}</span>
+      </td>
       <td className={cn(TD, NUM)}>{vacancy.applicationsCount}</td>
-      <td className={cn(TD, NUM, WIDE, 'text-muted-foreground')}>
-        {vacancy.publishedAt ? formatDate(vacancy.publishedAt, locale, 'short') : null}
+      <td className={cn(TD, NUM, WIDE)}>
+        <span className="text-muted-foreground">
+          {vacancy.publishedAt ? formatDate(vacancy.publishedAt, locale) : null}
+        </span>
       </td>
       <td className={TD}>
         <VacancyStatusPill status={vacancy.status} testId={`vacancy-status-badge-${vacancy.id}`} />
@@ -218,12 +228,11 @@ function DeskRow({
 /** The desktop table (spec §3.3). Fixed tracks: loading, loaded and filtered rows share one grid. */
 export function VacanciesDeskTable({
   vacancies,
-  loading = false,
   selectedId,
   ...rest
-}: RowsProps & {
-  /** Draws skeleton rows in the same tracks. */
-  loading?: boolean
+}: Omit<RowsProps, 'vacancies'> & {
+  /** `null` while they load: skeleton rows in the same tracks. */
+  vacancies: Vacancy[] | null
   /** The vacancy open in the panel beside the table. */
   selectedId: string | undefined
 }) {
@@ -231,14 +240,14 @@ export function VacanciesDeskTable({
   return (
     <table
       aria-label={t`Вакансії`}
-      data-testid={loading ? 'vacancies-skeleton' : 'vacancies-list'}
+      data-testid={vacancies ? 'vacancies-list' : 'vacancies-skeleton'}
       className="w-full table-fixed border-separate border-spacing-0"
     >
       <colgroup>
         <col />
         <col className="w-[164px]" />
         <col className="w-24" />
-        <col className={cn(WIDE_COL, 'w-[116px]')} />
+        <col className={WIDE_COL} />
         <col className="w-[132px]" />
         <col className="w-12 pointer-coarse:w-15" />
       </colgroup>
@@ -266,13 +275,27 @@ export function VacanciesDeskTable({
           </th>
         </tr>
       </thead>
-      <tbody aria-hidden={loading || undefined}>
-        {loading
-          ? SKELETON_WIDTHS.map((width, i) => (
+      <tbody aria-hidden={!vacancies || undefined}>
+        {vacancies
+          ? vacancies.map((vacancy) => (
+              <DeskRow
+                key={vacancy.id}
+                vacancy={vacancy}
+                selected={vacancy.id === selectedId}
+                {...rest}
+              />
+            ))
+          : SKELETON_WIDTHS.map((width, i) => (
               <tr key={i} className={DESK_ROW}>
                 <td className={TD}>
                   <div className="space-y-2 pl-6.5 pt-1">
-                    <Skeleton className={cn('h-3 max-w-full', width)} />
+                    <Skeleton
+                      className={cn(
+                        // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
+                        'h-3 max-w-full',
+                        width,
+                      )}
+                    />
                     <Skeleton className="h-2.5 w-48 max-w-full" />
                   </div>
                 </td>
@@ -290,14 +313,6 @@ export function VacanciesDeskTable({
                 </td>
                 <td className={TD} />
               </tr>
-            ))
-          : vacancies.map((vacancy) => (
-              <DeskRow
-                key={vacancy.id}
-                vacancy={vacancy}
-                selected={vacancy.id === selectedId}
-                {...rest}
-              />
             ))}
       </tbody>
     </table>

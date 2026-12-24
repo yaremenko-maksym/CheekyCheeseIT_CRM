@@ -204,7 +204,7 @@ describe('vacancySubmitErrors', () => {
   it('half a translation is an error of its empty half', () => {
     const half = translated({
       ru: { title: 'Инженер', description: ' ' },
-      pt: { title: '', description: 'Um texto.' },
+      pt: { title: '  ', description: 'Um texto.' },
     })
     const message = 'Заповніть назву й опис або очистьте обидва'
     const errors = vacancySubmitErrors(half, base)!

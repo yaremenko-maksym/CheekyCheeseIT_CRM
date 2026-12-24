@@ -25,7 +25,7 @@
  *    candidate-controlled (anonymous public apply form); an RLO character
  *    in it must never reach `a.download` unsanitized.
  */
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { VacancyApplication } from '@crm/shared'
@@ -48,6 +48,7 @@ vi.mock('@/hooks/use-resume-blob', () => ({
 }))
 
 import { ResumePreviewDialog } from '../components/ResumePreviewDialog'
+import { setOnline } from './fake-api'
 
 function makeApplication(overrides: Partial<VacancyApplication> = {}): VacancyApplication {
   return {
@@ -137,6 +138,25 @@ describe('ResumePreviewDialog', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/браузер не підтримує/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/не підтримується браузером/i)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['no connection, no file yet', false, {}, true],
+    ['no connection, the file is here', false, { blobUrl: 'blob:x', isLoading: false }, false],
+    ['a file on its way', true, {}, false],
+    ['a file that did not come', true, { hasError: true, isLoading: false }, true],
+  ])('%s: a failure, not an endless load (online %s)', (_name, online, answer, failed) => {
+    useApplicationResumeBlobMock.mockReturnValue({
+      blobUrl: null,
+      isLoading: true,
+      hasError: false,
+      isUnsupportedFormat: false,
+      ...answer,
+    })
+    setOnline(online)
+    renderDialog(true)
+    expect(screen.queryAllByTestId('candidate-resume-preview-error')).toHaveLength(failed ? 1 : 0)
+    act(() => setOnline(true))
   })
 
   describe('download button — blob already loaded (code-review round 2)', () => {

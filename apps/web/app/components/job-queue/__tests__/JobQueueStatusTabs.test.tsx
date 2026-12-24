@@ -18,6 +18,7 @@ describe('JobQueueStatusTabs', () => {
       />,
       { wrapper: I18nTestProvider },
     )
+    expect(screen.getByRole('tablist', { name: 'Розділ черги' })).toBeInTheDocument()
     const tabs = screen.getAllByRole('tab')
     expect(tabs.map((t) => t.getAttribute('data-testid'))).toEqual([
       'job-queue-tab-NEW',
