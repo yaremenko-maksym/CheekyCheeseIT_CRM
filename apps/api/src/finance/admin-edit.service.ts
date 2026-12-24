@@ -34,7 +34,7 @@ import { EditCascadeService } from './edit-cascade.service'
 import { isRegistryConflict } from './finance-predicates.util'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { assertReceiptDocumentBindable } from './receipt.util'
+import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -615,6 +615,10 @@ export class AdminEditService {
           // also pins it, so this comment and the string cannot drift apart
           // silently.
           throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+        }
+
+        if (nextReceiptDocId !== tx.receiptDocumentId) {
+          await assertReceiptDocumentLive(dbtx, nextReceiptDocId)
         }
 
         // Salary-month marker migration — see `migrateSalaryMonthMarker`.
