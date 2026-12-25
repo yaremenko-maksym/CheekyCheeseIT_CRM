@@ -411,7 +411,7 @@ export function UserForm({
     }
     // The fields were disabled at the opening, so the focus waited on «Закрити» (DS-M-5).
     const at = document.activeElement
-    if (device === 'desktop' && at?.matches('body, [data-testid="dialog-close"]')) {
+    if (device === 'desktop' && at!.matches('body, [data-testid="dialog-close"]')) {
       body.current?.querySelector<HTMLElement>('input:not(:disabled)')?.focus()
     }
   }, [loaded])

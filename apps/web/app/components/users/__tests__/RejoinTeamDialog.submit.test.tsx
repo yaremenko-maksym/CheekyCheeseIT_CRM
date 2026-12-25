@@ -16,44 +16,46 @@ vi.mock('@/lib/axios', () => ({
     get: vi.fn((url: string) =>
       Promise.resolve({
         data:
-          url === '/users'
-            ? [
-                {
-                  id: '11111111-1111-4111-8111-111111111111',
-                  role: 'HR',
-                  displayName: 'Olena HR',
-                  archivedAt: null,
-                },
-                {
-                  id: '22222222-2222-4222-8222-222222222222',
-                  role: 'HR',
-                  displayName: 'Old HR',
-                  archivedAt: '2026-01-01',
-                },
-                {
-                  id: '33333333-3333-4333-8333-333333333333',
-                  role: 'SENIOR',
-                  displayName: 'Ihor',
-                  archivedAt: null,
-                },
-                // manager-role plan PR 2: an active MANAGER is not an HR — never listed or posted
-                {
-                  id: '44444444-4444-4444-8444-444444444444',
-                  role: 'MANAGER',
-                  displayName: 'Mira Manager',
-                  archivedAt: null,
-                },
-              ]
-            : [],
+          url === '/teams'
+            ? session.teams
+            : url === '/users'
+              ? [
+                  {
+                    id: '11111111-1111-4111-8111-111111111111',
+                    role: 'HR',
+                    displayName: 'Olena HR',
+                    archivedAt: null,
+                  },
+                  {
+                    id: '22222222-2222-4222-8222-222222222222',
+                    role: 'HR',
+                    displayName: 'Old HR',
+                    archivedAt: '2026-01-01',
+                  },
+                  {
+                    id: '33333333-3333-4333-8333-333333333333',
+                    role: 'SENIOR',
+                    displayName: 'Ihor',
+                    archivedAt: null,
+                  },
+                  // manager-role plan PR 2: an active MANAGER is not an HR — never listed or posted
+                  {
+                    id: '44444444-4444-4444-8444-444444444444',
+                    role: 'MANAGER',
+                    displayName: 'Mira Manager',
+                    archivedAt: null,
+                  },
+                ]
+              : [],
       }),
     ),
     post: vi.fn().mockResolvedValue({ data: {} }),
   },
 }))
 
-const session = vi.hoisted(() => ({ me: 's1', cookie: 's1' }))
+const session = vi.hoisted(() => ({ me: 's1', cookie: 's1', teams: [] as unknown[] }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: session.me } }),
+  useAuth: () => ({ user: session.me ? { id: session.me } : null }),
   isStillSignedInAs: (_: unknown, id: string) => Promise.resolve(id === session.cookie),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -84,6 +86,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     await loadCatalog('uk')
     vi.mocked(api.post).mockReset().mockResolvedValue({ data: {} })
     session.me = session.cookie = 's1'
+    session.teams = []
     clearSnackbars()
     // An answered request of the same person: nothing of the last test may still run.
     await sendRequest('rejoin-team s1', async () => {})
@@ -105,6 +108,23 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       }),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('nobody signed in yet: it opens all the same', async () => {
+    session.me = ''
+    renderDialog()
+    expect(await screen.findByText('Olena HR')).toBeInTheDocument()
+  })
+
+  it('a team of a DROP is asked for by name', async () => {
+    session.teams = [{ id: 't1', type: 'DROP', archivedAt: null, members: [] }]
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    expect(await screen.findByTestId('rejoin-drop-team-trigger')).toHaveTextContent(
+      'Оберіть команду',
+    )
   })
 
   // SR-M-1 (PR #1857): a paused request went out later, under whoever was signed in by then.
@@ -186,7 +206,8 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     expect(save).toHaveAttribute('aria-disabled', 'true')
     expect(save).toHaveTextContent(/^Зберегти$/)
     expect(save).toHaveFocus()
-    fireEvent.click(save)
+    await act(async () => void fireEvent.click(save))
+    expect(toast.error).not.toHaveBeenCalled()
     done({ data: {} })
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(api.post).toHaveBeenCalledOnce()

@@ -806,6 +806,8 @@ describe('ResumeTab — deleting the resume', () => {
     fireEvent.click(screen.getByTestId('resume-delete'))
     expect(screen.getByTestId('resume-delete-confirm')).toHaveTextContent('Видалити')
     expect(screen.getByTestId('resume-delete-confirm')).not.toHaveTextContent('Видаляємо')
+    expect(screen.getByTestId('resume-delete-confirm')).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByTestId('resume-delete-confirm')).not.toHaveAttribute('aria-busy')
   })
 
   it('the confirm button keeps its label while pending, says it waits and sends no second one', () => {

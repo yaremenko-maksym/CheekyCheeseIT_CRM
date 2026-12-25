@@ -27,6 +27,18 @@ const FILL = {
   destructive: 'bg-[oklch(0.52_0.2_24)] text-white active:brightness-110',
 }
 
+interface Touch {
+  id: number
+  /** Where it went down. */
+  x: number
+  y: number
+  /** Where the content was then, and where it is now. */
+  from: number
+  at: number
+  /** Sideways: the finger holds the content. */
+  swipes: boolean
+}
+
 /**
  * The content of a phone row that a swipe to the left moves off its actions (users.md §2.2). Only a
  * shortcut for the finger: the same actions are in the long-press sheet and in the profile, so a
@@ -46,8 +58,24 @@ export function SwipeRow({
   const [open, setOpen] = useState(false)
   /** Where the finger holds the content; `null` while it does not. */
   const [held, setHeld] = useState<number | null>(null)
-  const touch = useRef({ id: -1, x: 0, y: 0, from: 0, swipes: false, at: 0 })
+  /** The touch that is down; `null` while there is none, or once it scrolls. */
+  const touch = useRef<Touch | null>(null)
   const swallow = useRef(false)
+
+  // Not taken from it, the browser ends a quick swipe with a fling that nobody sees, and while that
+  // runs it eats the next tap: the open row would not close and its buttons would not answer.
+  useEffect(
+    () =>
+      row.current!.addEventListener(
+        'touchmove',
+        (e) => {
+          if (touch.current?.swipes) e.preventDefault()
+        },
+        { passive: false },
+      ),
+    // Stryker disable next-line ArrayDeclaration: equivalent, a constant list runs once
+    [],
+  )
 
   // A touch anywhere else closes it, so one row is open at a time.
   useEffect(() => {
@@ -61,18 +89,17 @@ export function SwipeRow({
 
   const end = (e: PointerEvent) => {
     const at = touch.current
-    if (at.id !== e.pointerId) return
-    at.id = -1
-    if (!at.swipes) return
+    if (at?.id !== e.pointerId) return
+    touch.current = null
     setHeld(null)
     // A third of the way in the direction of the swipe settles it; a cancelled one goes back.
-    const moved = at.at - at.from
-    setOpen(e.type === 'pointerup' && Math.abs(moved) > width / 3 ? moved < 0 : at.from < 0)
+    const line = at.from < 0 ? (width * 2) / 3 : width / 3
+    setOpen(e.type === 'pointerup' ? -at.at > line : at.from < 0)
   }
   const handlers = {
     onPointerDown: (e: PointerEvent) => {
       swallow.current = false
-      if (e.pointerType === 'mouse' || touch.current.id !== -1) return
+      if (e.pointerType === 'mouse' || touch.current) return
       const from = open ? -width : 0
       touch.current = {
         id: e.pointerId,
@@ -85,14 +112,14 @@ export function SwipeRow({
     },
     onPointerMove: (e: PointerEvent) => {
       const at = touch.current
-      if (at.id !== e.pointerId) return
+      if (at?.id !== e.pointerId) return
       const x = e.clientX - at.x
       const y = e.clientY - at.y
       if (!at.swipes) {
         if (Math.hypot(x, y) <= START_PX) return
         // Up or down it is a scroll.
         if (Math.abs(x) <= Math.abs(y)) {
-          at.id = -1
+          touch.current = null
           return
         }
         at.swipes = true
@@ -170,7 +197,7 @@ export function SwipeRow({
             'transition-transform duration-200 ease-out motion-reduce:transition-none',
           className,
         )}
-        {...(actions.length > 0 ? handlers : {})}
+        {...handlers}
       >
         {children}
       </div>

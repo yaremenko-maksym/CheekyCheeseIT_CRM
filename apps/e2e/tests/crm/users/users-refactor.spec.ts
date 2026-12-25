@@ -1294,6 +1294,8 @@ test.describe('Users desktop table geometry', () => {
       const row = page.getByTestId(`user-row-${USERS.junior.id}`)
       await expect(row).toBeVisible()
       expect(asked).toEqual(['/api/users'])
+      // Until Inter has come the wider fallback font may give the filter pills a second line (52 px).
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const place = await box(row)
       expect(place.width).toBeLessThanOrEqual(360)
       await row.getByRole('button').first().tap()
@@ -1330,7 +1332,8 @@ test.describe('Users desktop table geometry', () => {
       await page.goto('/users')
       const row = page.getByTestId(`user-row-${USERS.junior.id}`)
       const { x, y, width, height } = await box(row)
-      // On CI the row once stayed open after the tap, never on a Mac: a failure names what came.
+      // A swipe the browser takes for a fling eats the next tap, on Linux, Windows and Android but
+      // not on a Mac: a failure names the events that came.
       await row.evaluate((el) => {
         const seen: string[] = []
         Object.assign(window, { swipeEvents: seen })
@@ -1355,13 +1358,19 @@ test.describe('Users desktop table geometry', () => {
       })
       const touch = await page.context().newCDPSession(page)
       const at = (px: number) => ({ touchPoints: [{ x: px, y: y + height / 2 }] })
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x + width - 80) })
-      for (const step of [100, 130, 170, 210, 250])
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(x + width - step) })
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       const actions = row.getByTestId('user-swipe-actions')
       const content = row.getByTestId('user-swipe-content')
-      await content.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      const swipe = async () => {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x + width - 80) })
+        for (const step of [100, 130, 170, 210, 250])
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            ...at(x + width - step),
+          })
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await content.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      }
+      await swipe()
       expect((await box(content)).x).toBeCloseTo(x - 176, 0)
       await expect(actions.getByText(assertInCatalog(uk, 'Змінити'), { exact: true })).toBeVisible()
       await shootTable(page, 'swipe-375')
@@ -1374,6 +1383,11 @@ test.describe('Users desktop table geometry', () => {
         )
         .toBe('hidden')
       await expect(page).toHaveURL(/\/users$/)
+      // The buttons answer right after the swipe too.
+      await content.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      await swipe()
+      await actions.getByText(assertInCatalog(uk, 'Змінити'), { exact: true }).tap()
+      await expect(page.getByTestId('user-dialog-name')).toBeVisible()
     })
   })
 })

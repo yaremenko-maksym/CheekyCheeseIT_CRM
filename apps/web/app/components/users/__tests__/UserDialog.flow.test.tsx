@@ -1095,6 +1095,42 @@ describe('edit', () => {
     await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toHaveFocus())
   })
 
+  it('a focus that has moved on is left alone when the full profile has come', async () => {
+    openEdit()
+    screen.getByTestId('user-dialog-cancel').focus()
+    await ready()
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-cancel')).toHaveFocus()
+  })
+
+  it('on a tablet no field takes the focus: it would bring the keyboard up', async () => {
+    setDeviceClass('tablet')
+    openEdit()
+    const nowhere = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body)
+    const looked = vi.spyOn(HTMLElement.prototype, 'querySelector')
+    await ready()
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    nowhere.mockRestore()
+    expect(looked).not.toHaveBeenCalledWith('input:not(:disabled)')
+    looked.mockRestore()
+  })
+
+  // A browser finds no field here while a save holds the form; happy-dom does not know a disabled fieldset.
+  it('with no field to take the focus the form still opens', async () => {
+    const all = Reflect.get(HTMLElement.prototype, 'querySelector')
+    const none = vi.spyOn(HTMLElement.prototype, 'querySelector').mockImplementation(function (
+      this: HTMLElement,
+      selector: string,
+    ) {
+      return selector === 'input:not(:disabled)' ? null : all.call(this, selector)
+    })
+    openEdit()
+    await ready()
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    expect(none).toHaveBeenCalledWith('input:not(:disabled)')
+    none.mockRestore()
+  })
+
   // H-1: another ADMIN may have changed all of these since this form was opened.
   it('a save of the name sends no money, no payout details and no email, and asks nothing', async () => {
     openEdit()
@@ -2636,6 +2672,20 @@ describe('a form closed with an unsettled write', () => {
     await check()
     expect(writes()).toEqual([])
     expect(snack()).toMatchObject({ values: { displayName: 'Олег Ткаченко' } })
+  })
+
+  it('a conflict with a save that can no longer land: the own values alone hold the form', async () => {
+    const { fail } = await closeEdit()
+    await act(async () => fail(NO_ANSWER))
+    later()
+    profileAnswer = profile({ displayName: 'Олег Новий' })
+    await check()
+    reopen()
+    expect(await screen.findByTestId('field-note-displayName')).toHaveTextContent(
+      'Ваше: Олег Ткаченко',
+    )
+    press('user-dialog-cancel')
+    expect(await screen.findByTestId('user-dialog-leave')).toBeInTheDocument()
   })
 
   it('a conflict: «Порівняти» shows the server’s values and the own ones under them', async () => {

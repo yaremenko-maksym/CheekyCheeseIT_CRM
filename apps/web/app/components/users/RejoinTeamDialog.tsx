@@ -55,7 +55,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   /** Whoever opened it: the choice in it is theirs, not of an account signed in since. */
   const openedBy = useRef<string>(undefined)
   useEffect(() => {
-    if (open) openedBy.current = me?.id
+    openedBy.current = me?.id
   }, [open])
   const target = `rejoin-team ${me?.id}`
 

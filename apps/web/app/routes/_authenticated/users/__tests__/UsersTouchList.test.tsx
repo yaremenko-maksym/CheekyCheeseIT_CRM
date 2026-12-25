@@ -1760,6 +1760,76 @@ describe('UsersTouchList: swipe on a phone row', () => {
     expect(isOpen()).toBe(true)
   })
 
+  // CI of 390770722: the browser took a quick swipe for a fling and ate the next tap.
+  it('a sideways move is taken from the browser, any other one is left to it', () => {
+    setup()
+    expect(fireEvent.touchMove(content())).toBe(true)
+    fireEvent.pointerDown(content(), at(200))
+    fireEvent.pointerMove(content(), at(195))
+    expect(fireEvent.touchMove(content())).toBe(true)
+    fireEvent.pointerMove(content(), at(150))
+    expect(fireEvent.touchMove(content())).toBe(false)
+    fireEvent.pointerUp(content(), at(150))
+    expect(fireEvent.touchMove(content())).toBe(true)
+    fireEvent.pointerDown(content(), at(200))
+    fireEvent.pointerMove(content(), at(190, 90))
+    expect(fireEvent.touchMove(content())).toBe(true)
+  })
+
+  it('exactly a third, or as much down as aside, opens nothing', () => {
+    setup()
+    swipe(176 / 3, 0)
+    expect(isOpen()).toBe(false)
+    swipe(200, 100, 100)
+    expect(isOpen()).toBe(false)
+  })
+
+  it('anywhere on the page, back to the start and then down it stays a swipe', () => {
+    setup()
+    fireEvent.pointerDown(content(), at(200, 500))
+    fireEvent.pointerMove(content(), at(150, 500))
+    fireEvent.pointerMove(content(), at(195, 500))
+    expect(content()).toHaveStyle({ transform: 'translateX(-5px)' })
+    fireEvent.pointerMove(content(), at(160, 600))
+    expect(content()).toHaveStyle({ transform: 'translateX(-40px)' })
+  })
+
+  it('a second finger does not take the row over', () => {
+    setup()
+    fireEvent.pointerDown(content(), at(200))
+    fireEvent.pointerDown(content(), at(100, 0, 2))
+    fireEvent.pointerMove(content(), at(150))
+    expect(content()).toHaveStyle({ transform: 'translateX(-50px)' })
+  })
+
+  it('takes only the click of its own swipe', () => {
+    setup()
+    const link = screen.getByRole('link')
+    expect(fireEvent.click(link, { detail: 1 })).toBe(true)
+    swipe(200, 50)
+    fireEvent.click(link, { detail: 1 })
+    expect(isOpen()).toBe(true)
+    fireEvent.click(link, { detail: 1 })
+    expect(isOpen()).toBe(false)
+  })
+
+  it('listens to the page only while it is open, and before anyone can stop the touch', () => {
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    const calls = (spy: { mock: { calls: unknown[][] } }) =>
+      spy.mock.calls.filter(([type]) => type === 'pointerdown').map(([, , capture]) => capture)
+    setup()
+    expect(calls(add)).toEqual([])
+    swipe(200, 50)
+    expect(calls(add)).toEqual([true])
+    expect(calls(remove)).toEqual([])
+    fireEvent.pointerDown(document.body, at(0))
+    expect(calls(add)).toEqual([true])
+    expect(calls(remove)).toEqual([true])
+    add.mockRestore()
+    remove.mockRestore()
+  })
+
   it('back to the right closes it; a short pull back leaves it open', () => {
     setup()
     swipe(200, 50)
