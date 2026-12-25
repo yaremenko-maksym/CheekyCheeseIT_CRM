@@ -3382,11 +3382,6 @@ msgstr "The record changed while you were working with it — reload the page an
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH"
-msgstr "This employee's salary for the selected month already exists"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_IDEMPOTENCY_CONFLICT"
 msgstr "This salary was not saved: a record with different details already exists for this employee and month. The existing record is unchanged."
 
@@ -4209,6 +4204,11 @@ msgstr "This user has no partner account"
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Only an admin can change the project's payment type"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/base.ts
+msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
+msgstr "You're signed in as another employee — only they can create their payout request. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

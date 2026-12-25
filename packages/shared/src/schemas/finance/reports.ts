@@ -1,9 +1,4 @@
 import { z } from 'zod'
-import {
-  mySalaryAggregateStateSchema,
-  mySalaryStateSchema,
-  mySalaryStatusSchema,
-} from '../interviews'
 
 // ---------------------------------------------------------------------------
 // Drop role - phase 1 (task-drop-1-backend). Self-only DROP summary.
@@ -316,7 +311,7 @@ export type AccountantSummaryDto = z.infer<typeof accountantSummarySchema>
 //
 // Content chosen by USER (only this — no "team" / "interviews"):
 //   1. "My projects + income"  → activeProjects + seniorShareIncome.
-//   2. "Status of my payouts"  → pendingPayouts + mySalaryStatus.
+//   2. "Status of my payouts"  → pendingPayouts.
 //
 // Fields:
 //   activeProjects     — the caller's OWN active (archivedAt IS NULL) senior-
@@ -333,9 +328,6 @@ export type AccountantSummaryDto = z.infer<typeof accountantSummarySchema>
 //   pendingPayouts     — the caller's own `payout_requests` still in PENDING
 //                        status. { count, amount } where amount = Σ payableAmount
 //                        (what the senior still owes / is queued to settle).
-//   mySalaryStatus     — the caller's OWN SALARY transaction for the current
-//                        month (receiver = self), or null. Same shape/semantics
-//                        as the HR dashboard's mySalaryStatus.
 export const seniorActiveProjectSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -391,18 +383,6 @@ export const seniorSummarySchema = z.object({
     count: z.number().int().nonnegative(),
     amount: z.number(),
   }),
-  // DEPRECATED — see the module comment on `mySalaryStatusSchema` in
-  // interviews.ts (security-review MED-3, task-salary-month-gap-and-status):
-  // kept byte-identical to the pre-E-6 shape so an already-loaded old client
-  // bundle does not crash on today's response. Use `mySalaryState` instead.
-  mySalaryStatus: mySalaryStatusSchema,
-  // task-salary-month-gap-and-status (E-6) — the actual, disambiguated field.
-  // See the module comment on `mySalaryStateSchema` in interviews.ts.
-  mySalaryState: mySalaryStateSchema,
-  // Multipart details are additive so stale pre-multipart clients can keep
-  // parsing the byte-compatible mySalaryState field above. Optional on the
-  // client schema also tolerates a rollback to an older API during deployment.
-  mySalaryAggregateState: mySalaryAggregateStateSchema.optional(),
   // task-senior-stats-block — earnings statistics ("Earnings statistics").
   earningsStats: seniorEarningsStatsSchema,
 })

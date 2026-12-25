@@ -60,7 +60,6 @@ import { BalanceService } from './balance.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import { AdminSummaryService } from '../admin/admin-summary.service'
-import { getOwnSalaryStatus } from './salary-status.helper'
 import { ProjectsService } from '../projects/projects.service'
 import { HrAccessService } from '../common/hr-access.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -551,48 +550,6 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const afterDelete = await projectsSvc.findDropOwnProjects(DROP_1)
       expect(afterDelete.find((p) => p.id === PROJECT_1)?.incomesCount).toBe(baselineCount)
-    })
-
-    it('getOwnSalaryStatus — a soft-deleted SALARY reads back as "no salary yet"', async () => {
-      const salaryMonth = '2099-01' // far-future month this spec namespace never otherwise touches
-      // `{ hasMonthlySalary: true, isCronEligibleRole: true }` throughout —
-      // this test is about the ROW's soft-delete visibility
-      // (nonDeletedTransactions view), orthogonal to the E-6
-      // configured/eligible/awaiting branching (covered separately in
-      // salary-status.helper.spec.ts) — pinning both flags `true` collapses
-      // that branching to the same AWAITING_CREATION/EXISTS pair it always had.
-      const salaryConfig = { hasMonthlySalary: true, isCronEligibleRole: true }
-      const before = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
-      expect(before).toEqual({ state: 'AWAITING_CREATION' })
-
-      const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values(
-        withPeriodMonth({
-          id: ALL_EXTRA_TX_IDS[12]!,
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '444',
-          currency: 'USDT',
-          senderLabel: 'COMPANY',
-          receiverId: SENIOR_1.id,
-          salaryMonth,
-          createdBy: ADMIN_1.id,
-          txDate: resolveTransactionDate(null),
-        }),
-      )
-
-      const afterInsert = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
-      expect(afterInsert.state).toBe('EXISTS')
-      if (afterInsert.state !== 'EXISTS') throw new Error('unreachable')
-      expect(afterInsert.amount).toBeCloseTo(444, 6)
-
-      await svc.adminDeleteTransaction(ALL_EXTRA_TX_IDS[12]!, 'regression test cleanup', ADMIN_1)
-
-      // Deleted → must read back exactly as "no salary yet" (AWAITING_CREATION,
-      // since salaryConfig is configured+cron-eligible here), not resurface a
-      // mistakenly-booked reminder.
-      const afterDelete = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
-      expect(afterDelete).toEqual({ state: 'AWAITING_CREATION' })
     })
   },
 )
