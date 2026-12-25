@@ -63,6 +63,11 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
     })
   })
 
+  it('an answer of an older API without uncountedRows is an empty list, not an error', () => {
+    const list = { accounts: [account], owners: [owner] }
+    expect(partnerAccountsListSchema.parse(list)).toEqual({ ...list, uncountedRows: [] })
+  })
+
   it('lateLegacyRows is optional (a MANAGER viewer never gets them)', () => {
     const { lateLegacyRows: _omitted, ...own } = account
     expect(partnerAccountSchema.parse(own)).toEqual(own)

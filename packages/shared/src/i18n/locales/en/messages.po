@@ -377,10 +377,6 @@ msgstr "The resume header name must use Latin letters. Fix it in the header"
 msgid "Борг перед компанією"
 msgstr "Owes the company"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
-msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» може бути неточним."
-msgstr "These entries belong to the profit, but a share is missing on them, so “Earned” may be inaccurate."
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Увімкнути"
 msgstr "Enable"
@@ -709,6 +705,10 @@ msgstr "Senior’s share at the team level"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Запуски"
 msgstr "Runs"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
+msgstr "These entries belong to the profit, but a share is missing on them, so “Earned” and the net profit of projects may be inaccurate."
 
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
@@ -5501,6 +5501,10 @@ msgstr "Edit team"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Mark all read"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Показати менше"
+msgstr "Show less"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"

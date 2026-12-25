@@ -160,6 +160,10 @@ describe('PartnerAccountsSection — rows no figure counts (backlog 509)', () =>
     fireEvent.click(toggle)
     expect(within(block).getAllByRole('listitem')).toHaveLength(6)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveTextContent('Show less')
+    fireEvent.click(toggle)
+    expect(within(block).getAllByRole('listitem')).toHaveLength(5)
+    expect(toggle).toHaveTextContent('Show all (6)')
   })
 })
 

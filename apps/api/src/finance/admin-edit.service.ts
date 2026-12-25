@@ -159,8 +159,11 @@ export class AdminEditService {
     // downstream keys on `amountToWrite !== undefined`, which is that one
     // answer. The repair direction is the safe one — raising `amount` to what
     // was actually paid makes term 7 debit MORE, never less.
+    const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
+    // A new currency can make the accumulator count, so the stored amount is floored then too.
+    const amountInEdit = data.amount ?? (currencyChanged ? Number(tx.amount) : undefined)
     const requestedFloored =
-      data.amount === undefined
+      amountInEdit === undefined
         ? undefined
         : floorAmountAtAccumulator(
             // The accumulator is a floor only for an amount in its own currency.
@@ -171,11 +174,10 @@ export class AdminEditService {
             )
               ? null
               : tx.settledAmount,
-            data.amount,
+            amountInEdit,
           )
     const amountChanged =
       requestedFloored !== undefined && amountsDiffer(requestedFloored, Number(tx.amount))
-    const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
     const salaryMonthChanged = data.salaryMonth !== undefined && data.salaryMonth !== tx.salaryMonth
     // task-soft-delete-and-money-audit (AC5): "receiver" on this endpoint is
     // `category` → `receiverLabel` (see the `.set({ ...receiverLabel: data.category })`

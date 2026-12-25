@@ -83,22 +83,28 @@ export class TransactionLifecycleService {
    * ADMIN, with the number and no names. Best-effort like the rest: the cron has logged the ids.
    */
   async notifySalaryAccrualFailed(month: string, count: number): Promise<void> {
-    try {
-      for (const userId of await activeAdminIds(this.db.db)) {
-        await this.notifications.create({
-          userId,
-          type: 'SALARY_ACCRUAL_FAILED',
-          title: NOTIFICATION_TITLES.SALARY_ACCRUAL_FAILED,
-          data: { month, count },
-          dedupeKey: `SALARY_ACCRUAL_FAILED:${month}`,
-          link: '/finance',
-        })
-      }
-    } catch (notifyErr) {
+    const logFailure = (notifyErr: unknown) =>
       this.logger.error(
         `notifySalaryAccrualFailed: failed for month=${month}${dbErrorLogSuffix(notifyErr)}`,
         safeErrorStack(notifyErr),
       )
+    try {
+      for (const userId of await activeAdminIds(this.db.db)) {
+        try {
+          await this.notifications.create({
+            userId,
+            type: 'SALARY_ACCRUAL_FAILED',
+            title: NOTIFICATION_TITLES.SALARY_ACCRUAL_FAILED,
+            data: { month, count },
+            dedupeKey: `SALARY_ACCRUAL_FAILED:${month}`,
+            link: '/finance',
+          })
+        } catch (notifyErr) {
+          logFailure(notifyErr) // The next ADMIN is still told.
+        }
+      }
+    } catch (notifyErr) {
+      logFailure(notifyErr)
     }
   }
 

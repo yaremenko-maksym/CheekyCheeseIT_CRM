@@ -251,6 +251,20 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
     expect(Number(txUpdate(ctx).set.amount)).toBe(stored)
   })
 
+  it('a new currency alone raises a stored amount below the part settled in that currency', async () => {
+    const ctx = makeCtx({
+      row: {
+        amount: '50.000000',
+        currency: 'EUR',
+        settledAmount: '60.000000',
+        settledCurrency: 'USDT',
+      },
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { currency: 'USDT' }, ADMIN)
+    expect(Number(txUpdate(ctx).set.amount)).toBe(60)
+    expect(txUpdate(ctx).set.currency).toBe('USDT')
+  })
+
   it('writes currency, category and salaryMonth under their column names', async () => {
     const ctx = makeCtx()
     await ctx.svc.adminUpdateTransaction(

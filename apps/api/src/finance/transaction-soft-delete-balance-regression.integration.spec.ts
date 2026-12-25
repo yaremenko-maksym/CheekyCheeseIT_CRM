@@ -30,10 +30,6 @@
  *                                                 projectsUnpaidThisMonth)
  *   - TransactionsService.getIncomeComplianceOverview (submittedProjects)
  *   - ProjectsService.findDropOwnProjects       (incomesCount)
- *   - getOwnSalaryStatus                        (helper — MED-5, security-review
- *                                                 PR #456: filtered in code since
- *                                                 the original PR, but had no
- *                                                 dedicated regression proof)
  *
  * DB-SKIP-GUARD:
  *   describe.skipIf(!hasDatabaseUrl()) when DATABASE_URL is unset (reports
@@ -118,7 +114,6 @@ const ALL_EXTRA_TX_IDS = [
   'bd5e0002-0000-4000-a000-00000000000a', // AdminSummaryService — activeTransactions feed
   'bd5e0002-0000-4000-a000-00000000000b', // getIncomeComplianceOverview
   'bd5e0002-0000-4000-a000-00000000000c', // ProjectsService.findDropOwnProjects.incomesCount
-  'bd5e0002-0000-4000-a000-00000000000d', // getOwnSalaryStatus
 ]
 
 const fakeNbu = {
@@ -484,11 +479,11 @@ describe.skipIf(!hasDatabaseUrl())(
       ).toBeUndefined()
     })
 
-    // ── MED-5 (security-review PR #456): the three read-paths the review flagged
+    // ── MED-5 (security-review PR #456): the two read-paths the review flagged
     // as filtered-in-code-but-untested — getIncomeComplianceOverview,
-    // ProjectsService.findDropOwnProjects.incomesCount, getOwnSalaryStatus.
+    // ProjectsService.findDropOwnProjects.incomesCount.
     // Same insert → assert → soft-delete → assert methodology as every test
-    // above; these three simply never got a dedicated regression proof before.
+    // above; these two simply never got a dedicated regression proof before.
 
     it('getIncomeComplianceOverview.totals.submittedProjects — insert + soft-delete a VALIDATED SENIOR_INCOME nets to baseline', async () => {
       const before = await svc.getIncomeComplianceOverview(ADMIN_1)

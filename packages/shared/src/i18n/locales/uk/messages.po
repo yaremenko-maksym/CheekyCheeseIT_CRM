@@ -377,10 +377,6 @@ msgstr "Ім’я в шапці резюме має бути латиницею.
 msgid "Борг перед компанією"
 msgstr "Борг перед компанією"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
-msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» може бути неточним."
-msgstr "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» може бути неточним."
-
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Увімкнути"
 msgstr "Увімкнути"
@@ -709,6 +705,10 @@ msgstr "Частка сеньйора на рівні команди"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Запуски"
 msgstr "Запуски"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
+msgstr "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
 
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
@@ -5501,6 +5501,10 @@ msgstr "Редагувати команду"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Прочитати все"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Показати менше"
+msgstr "Показати менше"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"

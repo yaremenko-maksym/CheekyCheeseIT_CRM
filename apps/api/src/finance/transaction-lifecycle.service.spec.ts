@@ -82,6 +82,14 @@ describe('TransactionLifecycleService.notifySalaryAccrualFailed', () => {
     await expect(h.svc.notifySalaryAccrualFailed('2026-11', 2)).resolves.toBeUndefined()
     expect(h.errors).toEqual(['notifySalaryAccrualFailed: failed for month=2026-11'])
   })
+
+  it('a failed notification of one ADMIN does not stop the next one', async () => {
+    const h = setup(undefined)
+    h.create.mockRejectedValueOnce(new Error('boom'))
+    await h.svc.notifySalaryAccrualFailed('2026-11', 2)
+    expect(h.create.mock.calls.map(([input]) => input.userId)).toEqual(['admin-1', 'admin-2'])
+    expect(h.errors).toEqual(['notifySalaryAccrualFailed: failed for month=2026-11'])
+  })
 })
 
 describe('TransactionLifecycleService.notifyTransactionAdded', () => {

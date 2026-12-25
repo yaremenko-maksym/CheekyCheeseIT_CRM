@@ -114,7 +114,8 @@ export type UncountedProfitRow = z.infer<typeof uncountedProfitRowSchema>
 export const partnerAccountsListSchema = z.object({
   accounts: z.array(partnerAccountSchema),
   owners: z.array(ownerHoldingSchema),
-  uncountedRows: z.array(uncountedProfitRowSchema),
+  // A tab of the new web can meet an older API during a deploy.
+  uncountedRows: z.array(uncountedProfitRowSchema).default([]),
 })
 export type PartnerAccountsListDto = z.infer<typeof partnerAccountsListSchema>
 

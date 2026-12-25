@@ -37,8 +37,8 @@ export function UncountedRows({
       <p className="text-xs font-medium text-foreground">{i18n._(HEADING.id, { count })}</p>
       <p className="text-xs text-muted-foreground">
         <Trans>
-          Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» може бути
-          неточним.
+          Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий
+          прибуток проєктів можуть бути неточними.
         </Trans>
       </p>
       <ul className="space-y-2">
@@ -70,7 +70,7 @@ export function UncountedRows({
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
         >
-          <Trans>Показати всі ({count})</Trans>
+          {all ? <Trans>Показати менше</Trans> : <Trans>Показати всі ({count})</Trans>}
         </Button>
       )}
     </div>

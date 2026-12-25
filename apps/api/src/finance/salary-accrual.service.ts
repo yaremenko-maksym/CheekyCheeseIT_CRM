@@ -250,7 +250,17 @@ export class SalaryAccrualService {
       )
     }
 
-    if (cronDayStart) await this.notifyMissedReceivers(month)
+    if (cronDayStart) {
+      try {
+        await this.notifyMissedReceivers(month)
+      } catch (err) {
+        // The salaries are there: the cron must not report this as a failed accrual.
+        this.logger.error(
+          `createMonthlySalaries: the check for missed notifications failed for month=${month}${dbErrorLogSuffix(err)}`,
+          safeErrorStack(err),
+        )
+      }
+    }
   }
 
   /**
