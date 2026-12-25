@@ -456,38 +456,42 @@ export function DocumentsPage({
       className="flex h-full flex-col"
     >
       {live}
+      {/* Both layouts have the same two boxes around the toolbar: its search field stays mounted, */}
+      {/* and keeps the focus, when the width changes under somebody who types. */}
       {desk ? (
-        <div
-          className={cn(
-            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-            'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
-            // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
-            panelOpen && 'min-[90rem]:pr-[484px]',
-          )}
-        >
-          <h1 className="sr-only">
-            <Trans>Документи</Trans>
-          </h1>
-          {toolbar}
-          {notice}
+        <div className="contents">
           <div
-            ref={scroller}
-            data-testid="documents-scroller"
-            className="@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card"
+            className={cn(
+              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
+              // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
+              panelOpen && 'min-[90rem]:pr-[484px]',
+            )}
           >
-            {body}
+            <h1 className="sr-only">
+              <Trans>Документи</Trans>
+            </h1>
+            {toolbar}
+            {notice}
+            <div
+              ref={scroller}
+              data-testid="documents-scroller"
+              className="@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card"
+            >
+              {body}
+            </div>
+            {!invoiceFeed && pages > 1 ? (
+              <DocumentsPager
+                page={page}
+                pages={pages}
+                totalItems={total}
+                onPage={(next) => {
+                  setDrawn({ key: resultKey, shown, page: next })
+                  scroller.current!.scrollTop = 0
+                }}
+              />
+            ) : null}
           </div>
-          {!invoiceFeed && pages > 1 ? (
-            <DocumentsPager
-              page={page}
-              pages={pages}
-              totalItems={total}
-              onPage={(next) => {
-                setDrawn({ key: resultKey, shown, page: next })
-                scroller.current!.scrollTop = 0
-              }}
-            />
-          ) : null}
         </div>
       ) : (
         <div
