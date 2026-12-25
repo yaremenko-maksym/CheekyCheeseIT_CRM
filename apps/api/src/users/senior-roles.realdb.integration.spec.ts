@@ -163,7 +163,7 @@ function buildUsersService(db: DatabaseService): UsersService {
     new ProjectAuditLogService(db),
     teamsService,
     {} as never,
-    { getStatus: async () => 'NONE' as const } as never,
+    { getStatus: async () => 'NONE' as const, getStatusInTx: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
   )
   ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService

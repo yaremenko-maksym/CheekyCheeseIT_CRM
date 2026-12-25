@@ -98,6 +98,7 @@ effect until the senior themselves confirms it: until confirmation the previous 
 proposed one is visible as «Предложено N%» only to ADMIN and to the senior themselves
 (`canSeePendingSeniorShare`). HR and every other role that can read the share see only the effective
 share (they need it for calculations) and do not learn that a change was proposed at all.
+A pending proposal for the personal percentage is cancelled when the person stops being a SENIOR.
 _Avoid_: «процент синьора», «ставка синьора», «комиссия синьора», «переопределение», «override»
 
 **Project payment type** (product term: «Тип оплаты проекта»; `projectPaymentTypeEnum`):

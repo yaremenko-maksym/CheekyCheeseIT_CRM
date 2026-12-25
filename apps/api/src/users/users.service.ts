@@ -236,6 +236,8 @@ export class UsersService {
       findByEmail: (...a) => this.findByEmail(...a),
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
+      cancelPendingSeniorShareChangeInTx: (...a) =>
+        this.seniorShare.cancelPendingSeniorShareChangeInTx(...a),
       reconcileSeniorTeamTx: (...a) => this.teamReconcile.reconcileSeniorTeamTx(...a),
     }))
   }

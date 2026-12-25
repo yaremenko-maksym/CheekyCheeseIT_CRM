@@ -217,6 +217,7 @@ describe('purgeOpportunity', () => {
       'application_url = NULL',
       'description_sha256 = NULL',
       'salary_min = NULL',
+      "seniority = 'UNKNOWN'",
       'revision = revision + 1',
       "ELSE 'EXPIRED'::job_availability",
     ])
