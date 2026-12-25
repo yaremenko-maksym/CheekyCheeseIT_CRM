@@ -21,6 +21,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { I18nProvider } from '@lingui/react'
 import type { ReactNode } from 'react'
 import { i18n } from '@/lib/i18n'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { LanguageSection } from '../LanguageSection'
 
 const invalidateMock = vi.fn()
@@ -130,6 +131,17 @@ describe('LanguageSection', () => {
     expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити мову інтерфейсу. Спробуйте ще раз')
     expect(i18n.locale).toBe('uk')
     expect(invalidateMock).not.toHaveBeenCalled()
+  })
+
+  it('saved, but the answer is unavailable: the catalog text, and the auth query is refetched (#1880)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.patch).mockRejectedValue(SAVED_VIEW_ERROR)
+    render(<LanguageSection current="uk" />, { wrapper: Providers })
+
+    await user.click(screen.getByTestId('locale-option-en'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
+    expect(invalidateMock).toHaveBeenCalledOnce()
   })
 
   it('the two locale buttons expose the radiogroup/radio a11y contract, with an accessible group name', () => {

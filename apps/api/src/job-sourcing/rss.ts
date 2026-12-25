@@ -61,6 +61,7 @@ export function decodeXmlEntities(value: string): string {
       // Reject non-characters and anything outside the Unicode range rather
       // than throwing — a malformed reference should not abort the whole feed.
       if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return match
+      if (code >= 0xd800 && code <= 0xdfff) return match // a lone surrogate: jsonb refuses it
       try {
         return String.fromCodePoint(code)
       } catch {

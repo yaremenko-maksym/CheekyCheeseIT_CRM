@@ -14,6 +14,8 @@
     { "zone": "rbac", "glob": "apps/api/src/**/*visibility*" },
     { "zone": "rbac", "glob": "apps/api/src/**/*role*" },
     { "zone": "rbac", "glob": "apps/api/src/projects/**" },
+    { "zone": "rbac", "glob": "apps/api/src/contracts/**" },
+    { "zone": "rbac", "glob": "apps/api/src/users/user-create-input.util.ts" },
     { "zone": "rbac", "glob": "apps/api/src/database/privileges/**" },
     { "zone": "rbac", "glob": "apps/api/src/database/*privilege*" },
     { "zone": "rbac", "glob": "packages/shared/src/schemas/view-permissions.ts" },
@@ -36,6 +38,14 @@
       "glob": "apps/api/src/job-sourcing/providers/sources/quota-provider.ts"
     },
     { "zone": "credentials", "glob": "apps/api/src/job-sourcing/providers/api-json.provider.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/api-json.page-attempt.ts"
+    },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/job-sourcing/providers/api-json.collect-pages.ts"
+    },
     { "zone": "credentials", "glob": "apps/api/src/config/http-logger-serializers.ts" },
     { "zone": "credentials", "glob": "packages/*/src/**/*sanitiz*" },
     { "zone": "credentials", "glob": "apps/api/src/resumes/verification/contact-scan.ts" },
@@ -43,6 +53,7 @@
     { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailored-prepare.ts" },
     { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailored-generate.ts" },
     { "zone": "credentials", "glob": "apps/api/src/users/audit-log.service.ts" },
+    { "zone": "credentials", "glob": "packages/shared/src/schemas/resume-contact-text.ts" },
     { "zone": "credentials", "glob": "packages/shared/src/schemas/meeting-recorder.ts" },
     {
       "zone": "credentials",

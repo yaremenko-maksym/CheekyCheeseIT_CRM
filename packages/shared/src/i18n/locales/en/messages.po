@@ -4781,6 +4781,11 @@ msgid "api-error.USER_NOT_SENIOR_OR_ADMIN"
 msgstr "This user is neither a senior nor an admin"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.USER_SAVED_VIEW_UNAVAILABLE"
+msgstr "Your changes are saved, but we could not show the updated data. Refresh the page."
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/vacancies.ts
 msgid "api-error.VACANCY_CLOSE_BEFORE_DELETE"
 msgstr "Close the published vacancy first"
@@ -5442,6 +5447,7 @@ msgstr "No new vacancies"
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
+#: apps/web/app/components/users/UserDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
@@ -10789,6 +10795,10 @@ msgstr "The proposal is unavailable: it is outdated or addressed to someone else
 msgid "Ім’я та прізвище отримувача"
 msgstr "Recipient’s full name"
 
+#: apps/web/app/components/users/UserDialog.tsx
+msgid "Показано лише дані зі списку. Зберегти можна після завантаження."
+msgstr "Only the data from the list is shown. You can save once the profile has loaded."
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Тип збігу"
 msgstr "Match type"
@@ -12364,6 +12374,10 @@ msgstr "My salary"
 msgid "Завантаження співбесід"
 msgstr "Loading interviews"
 
+#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
+msgid "Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі."
+msgstr "The account is already created, so the locked fields can’t be changed here. The user changes the language in their own profile."
+
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Входимо…"
 msgstr "Logging in…"
@@ -13613,6 +13627,10 @@ msgstr "Pull to refresh"
 msgid "Це посилання відкривається без авторизації — використовується для перевірки PDF сторонніми особами за QR-кодом на роздруківці."
 msgstr "This link opens without authorization — it is used by third parties to verify the PDF via the QR code on the printout."
 
+#: apps/web/app/components/users/UserDialog.tsx
+msgid "Не вдалося завантажити профіль"
+msgstr "Couldn’t load the profile"
+
 #. placeholder {0}: new Date().getFullYear()
 #: apps/web/app/routes/_authenticated/onboarding/route.tsx
 msgid "© {0} Cheeky Cheese IT. Усі права захищено."
@@ -14177,10 +14195,6 @@ msgstr "PDF preview"
 #: apps/web/app/components/stats/FinanceChart.tsx
 msgid "тис. USD"
 msgstr "k USD"
-
-#: apps/web/app/components/job-queue/MatchedSeniors.tsx
-msgid "Команда «{teamHeading}»"
-msgstr "Team “{teamHeading}”"
 
 #: apps/web/app/lib/axios-utils.ts
 msgid "Недостатньо прав для цієї дії."
@@ -15936,6 +15950,7 @@ msgstr "Replace token"
 msgid "Прибрати {0}"
 msgstr "Remove {0}"
 
+#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"
@@ -16698,6 +16713,7 @@ msgid "Звичайний"
 msgstr "Normal"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
+#: apps/web/app/components/users/UserDialog.tsx
 msgctxt "job source list"
 msgid "Завантаження…"
 msgstr "Loading…"
