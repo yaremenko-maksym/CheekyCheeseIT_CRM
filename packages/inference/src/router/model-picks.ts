@@ -114,12 +114,11 @@ export function applyProbeDay(args: {
       probation = probation.filter((r) => r.model !== model)
       if (verdict === 'alive') {
         verdicts.set(model, 'alive')
-        if (!args.pinned.includes(model)) {
-          probation = [
-            ...probation,
-            { provider: 'gemini', model, aliveStreak: 0, lastProbeDay: args.today },
-          ]
-        }
+        // A pinned model keeps it for one probe day only: it says that a retry was just used.
+        probation = [
+          ...probation,
+          { provider: 'gemini', model, aliveStreak: 0, lastProbeDay: args.today },
+        ]
       } else {
         verdicts.set(model, 'dead')
         held = [...held, stamp(model)]
@@ -139,9 +138,9 @@ export function applyProbeDay(args: {
     if (nowBusy?.busyDays === BUSY_DEAD_DAYS) held = [...held, stamp(model)]
     const before = probation.find((r) => r.model === model)
     const rest = probation.filter((r) => r.model !== model)
-    if (final === 'dead') {
+    if (final === 'dead' || args.pinned.includes(model)) {
       probation = rest
-    } else if (!args.pinned.includes(model)) {
+    } else {
       const wasFull = before?.aliveStreak === PROMOTION_STREAK
       const after = nextProbation(before, model, final, args.today)
       probation = [...rest, after]
@@ -174,7 +173,12 @@ export function withheldPromotions(
  * stamped and a proof probe stays possible (CR3-M-1).
  *
  * An entry of `before` that a dead answer took off the list gets one next-day retry: its stamp is
- * dated so that it falls due tomorrow, and a zero-streak probation record marks it as a retry.
+ * dated so that it falls due tomorrow, and a zero-streak probation record marks it as a retry. An
+ * entry that started the run with a zero streak has not been alive since its last retry or failure,
+ * so it gets no second one and cannot keep the spare probe slot from the candidates.
+ *
+ * `pinnedOnly`: the list file could not be read, so `before` is the pinned list and a listed model
+ * was probed as a candidate. A passing failure then holds nothing, only a dead answer does.
  */
 export function restNonAlive(args: {
   answers: readonly ProbeAnswer[]
@@ -183,15 +187,23 @@ export function restNonAlive(args: {
   list: readonly string[]
   held: readonly BusyDeadEntry[]
   probation: readonly ProbationEntry[]
+  /** The probation records this run started from. */
+  probationBefore: readonly ProbationEntry[] | undefined
+  pinnedOnly: boolean
   today: string
 }): { held: BusyDeadEntry[]; probation: ProbationEntry[] } {
   const resting = new Set(
     args.answers
       .filter((a) => a.verdict !== 'alive' && !a.busy429 && !args.list.includes(a.model))
+      .filter((a) => a.verdict === 'dead' || !args.pinnedOnly)
       .map((a) => a.model),
+  )
+  const failedBefore = new Set(
+    args.probationBefore?.filter((r) => r.aliveStreak === 0).map((r) => r.model),
   )
   const retried = args.answers
     .filter((a) => a.verdict === 'dead' && resting.has(a.model) && args.before.includes(a.model))
+    .filter((a) => !failedBefore.has(a.model))
     .map((a) => a.model)
   const dueTomorrow = new Date(Date.parse(args.today) - (BUSY_DEAD_REPROBE_DAYS - 1) * DAY_MS)
     .toISOString()
