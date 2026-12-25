@@ -36,7 +36,7 @@ describe('AC 3 — documents: no read-all, no upload', () => {
       { db: {} } as unknown as DatabaseService,
       {} as unknown as HrAccessService,
       { id: 'u-1', role: LEGACY } as unknown as SessionUser,
-      { category },
+      { category, includeDeleted: false },
     )
     if (r === null || r === 'NONE') return r
     const { sql, params } = dialect.sqlToQuery(r)
