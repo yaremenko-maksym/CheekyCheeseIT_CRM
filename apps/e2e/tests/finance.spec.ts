@@ -419,8 +419,10 @@ test.describe('Finance — фильтры и поиск', () => {
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
     await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій')).fill('zzznomatch')
+    await expect(asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено'))).toBeVisible()
+    // Only the search is active, so the way out is to clear it, not to reset filters.
     await expect(
-      asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено. Скиньте фільтри')),
+      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Очистити пошук') }),
     ).toBeVisible()
   })
 
@@ -432,7 +434,11 @@ test.describe('Finance — фильтры и поиск', () => {
     await asAdmin.goto('/finance?q=something&status=PAID')
     const search = asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій'))
     await expect(search).toHaveValue('something')
-    const reset = asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скинути') })
+    // Exact: the empty list below offers «Скинути фільтри» as well.
+    const reset = asAdmin.getByRole('button', {
+      name: assertInCatalog(uk, 'Скинути'),
+      exact: true,
+    })
     await expect(reset).toBeVisible()
     await reset.click()
     await expect(asAdmin).toHaveURL(/\/finance\?q=something$/)

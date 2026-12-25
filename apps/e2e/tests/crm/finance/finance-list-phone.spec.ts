@@ -85,11 +85,14 @@ for (const size of [
     await expect(field).toBeInViewport({ ratio: 1 })
     const pinned = await box(search)
     expect((await box(field)).y).toBeLessThanOrEqual(before.y)
-    // The header of the day in view stands exactly at the lower edge of the pinned block.
-    const tops = await list
-      .locator('[data-slot="section-header"]')
-      .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top))
-    expect(tops.some((top) => Math.abs(top - (pinned.y + pinned.height)) <= 1)).toBe(true)
+    // The header of a day in view stands exactly at the lower edge of the pinned block. The day is
+    // placed 40 px past that edge first: at the seam of two days the next header pushes this one up.
+    const day = list.locator('[data-slot="section-header"]').nth(9)
+    const top = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().top)
+    const edge = pinned.y + pinned.height
+    await page.mouse.wheel(0, (await top(day.locator('..'))) - edge + 40)
+    await expect.poll(() => top(day.locator('..'))).toBeLessThan(edge - 30)
+    expect(Math.abs((await top(day)) - edge)).toBeLessThanOrEqual(1)
     // Nothing shows through above the field, and the page never scrolls sideways.
     expect(
       await field.evaluate((el) => {
@@ -121,8 +124,9 @@ test('375: the detail of a salary keeps its actions in three rows of 44 px', asy
   await page.getByTestId('finance-list-row').getByRole('button').first().click()
   const actions = page.getByTestId('row-action-buttons')
   await expect(actions.getByRole('button')).toHaveCount(3)
+  // Polled: the sheet opens with a scale animation, and a box measured inside it is smaller.
   for (const button of await actions.getByRole('button').all())
-    expect((await box(button)).height).toBeGreaterThanOrEqual(44)
+    await expect.poll(async () => (await box(button)).height).toBeGreaterThanOrEqual(44)
   // The receipt is offered once: in these actions, not in the body as well.
   await expect(page.getByTestId('detail-attach-receipt')).toHaveCount(0)
   await actions.getByTestId('row-action-more').click()
