@@ -187,6 +187,30 @@ describe('picking and closing', () => {
     },
   )
 
+  it('a team left while the focus is in the list does not take the focus away', async () => {
+    const { router } = renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    const search = screen.getByRole('searchbox')
+    act(() => search.focus())
+    await act(() => router.navigate({ to: '/team' }))
+    await waitFor(() => expect(screen.queryByTestId('team-detail-page')).toBeNull())
+    // The focus would go to the row in the next frame.
+    await act(() => new Promise((done) => setTimeout(done, 50)))
+    expect(search).toHaveFocus()
+  })
+
+  it('an open form belongs to its team: another address closes it', async () => {
+    const { router } = renderTeams('/team/alpha')
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('team-add-member-button'))
+    await screen.findByTestId('team-add-member-dialog')
+    await act(() => router.navigate({ to: '/team/$teamId', params: { teamId: 'beta' } }))
+    expect(
+      await screen.findByText('Денис Мороз', { selector: '[data-testid="member-name"]' }),
+    ).toBeTruthy()
+    expect(screen.queryByTestId('team-add-member-dialog')).toBeNull()
+  })
+
   it('Escape in a menu of the panel closes the menu alone', async () => {
     renderTeams('/team/alpha')
     const user = userEvent.setup()

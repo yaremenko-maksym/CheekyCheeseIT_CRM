@@ -474,6 +474,20 @@ describe('«Відновити з архіву»', () => {
     )
   })
 
+  it('without a connection it is refused, and nothing is sent after it is back', async () => {
+    server.teams = [ARCHIVED]
+    renderTeams('/team/alpha')
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('team-actions'))
+    act(() => onlineManager.setOnline(false))
+    await user.click(await screen.findByTestId('team-unarchive-button'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(toast.error.mock.calls[0]![0]).toContain('нічого не надіслано')
+    act(() => onlineManager.setOnline(true))
+    await settle()
+    expect(writes()).toEqual([])
+  })
+
   it('no answer: not known, and the server is asked', async () => {
     server.teams = [ARCHIVED]
     server.answers['POST /teams/alpha/unarchive'] = () => {
@@ -492,6 +506,26 @@ describe('«Архівувати»', () => {
   it('asks first, in its own dialog', async () => {
     await open('/team/alpha', 'team-archive-button')
     expect(await screen.findByRole('dialog', { name: /Архівувати/ })).toBeTruthy()
+    expect(writes()).toEqual([])
+  })
+
+  it('without a connection it is refused, and nothing is sent after it is back', async () => {
+    server.answers['GET /teams/alpha/archive-impact'] = () => ({
+      type: 'team',
+      isPaired: true,
+      teamName: 'Альфа',
+      seniorName: 'Олексій Коваленко',
+      projectsCount: 0,
+      membersAffected: 2,
+    })
+    const { user } = await open('/team/alpha', 'team-archive-button')
+    await user.type(await screen.findByTestId('archive-confirm-input'), 'Олексій Коваленко')
+    act(() => onlineManager.setOnline(false))
+    await user.click(screen.getByTestId('archive-confirm-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(toast.error.mock.calls[0]![0]).toContain('нічого не надіслано')
+    act(() => onlineManager.setOnline(true))
+    await settle()
     expect(writes()).toEqual([])
   })
 })
