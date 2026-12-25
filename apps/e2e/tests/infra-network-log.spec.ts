@@ -7,7 +7,12 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Page } from '@playwright/test'
-import { recordNetwork, expectNoDuplicates, computeWaterfallDepth } from '../fixtures/network-log'
+import {
+  recordNetwork,
+  expectNoDuplicates,
+  expectNoRequests,
+  computeWaterfallDepth,
+} from '../fixtures/network-log'
 import { measureInp } from '../fixtures/inp'
 
 const ORIGIN = 'http://infra.e2e.test'
@@ -66,6 +71,7 @@ test.describe('E2E infra — network log', () => {
     expect(summary.requests).toBe(2) // the document and /static.js are not API calls
     expect(summary.duplicates).toEqual([{ key: `GET ${ORIGIN}/api/items?a=1&b=2`, count: 2 }])
     expect(() => expectNoDuplicates(summary)).toThrow()
+    expect(() => expectNoRequests(summary)).toThrow(/GET \S*\/api\/items/)
   })
 
   test('a single GET has no duplicates', async ({ page }) => {
