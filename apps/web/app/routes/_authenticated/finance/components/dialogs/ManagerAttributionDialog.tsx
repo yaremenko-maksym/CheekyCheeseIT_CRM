@@ -128,7 +128,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
             submit()
           }}
         >
-          <CrmDialogBody className="space-y-4 pb-4">
+          <CrmDialogBody className="space-y-4 pb-4 max-lg:[&_button]:min-h-11">
             <p className="text-xs text-muted-foreground">
               <Trans>
                 Поточний менеджер і його відсоток тут не показані. Збереження замінить їх.

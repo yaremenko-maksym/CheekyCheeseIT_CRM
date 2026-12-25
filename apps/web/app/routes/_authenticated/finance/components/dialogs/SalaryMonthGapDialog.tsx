@@ -126,7 +126,7 @@ function MonthGap({ month }: { month: string }) {
 
   if (gap.isError) {
     return (
-      <CrmDialogBody className="pb-4">
+      <CrmDialogBody className="pb-4 max-lg:[&_button]:min-h-11">
         <CashPartiesLoadError
           testId="salary-gap-error"
           message={getApiErrorMessage(gap.error, t`Не вдалося завантажити пропущені зарплати`)}
@@ -181,14 +181,13 @@ function MonthGap({ month }: { month: string }) {
                   </p>
                 )}
               </div>
-              {r.expectedAmount === null ? (
-                <p className="text-xs text-amber-400">
-                  {r.reason === 'MISSING_MONTHLY_SALARY'
-                    ? t`Не вказано місячну зарплату`
-                    : t`Сума невідома`}
-                </p>
-              ) : (
+              {r.expectedAmount !== null && (
                 <p className="font-medium tabular-nums">{fmtAmount(r.expectedAmount, 'USD')}</p>
+              )}
+              {r.reason === 'MISSING_MONTHLY_SALARY' && (
+                <p className="text-xs text-amber-400">
+                  <Trans>Не вказано місячну зарплату</Trans>
+                </p>
               )}
             </li>
           ))}
