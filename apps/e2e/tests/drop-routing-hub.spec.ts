@@ -36,6 +36,7 @@
  * `PLAYWRIGHT_BASE_URL`.
  */
 
+import type { Locator, Page } from '@playwright/test'
 import { test, expect, API_GLOB, API_RE } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
 import { adminSummarySchema } from '../../../packages/shared/src/schemas/admin'
@@ -585,7 +586,7 @@ test.describe('Home of ADMIN: the money rows', () => {
   })
   const ROWS = [
     moneyRow(1, 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT'),
-    moneyRow(2, 'SALARY', 'PENDING'),
+    moneyRow(2, 'SALARY', 'PENDING', { projectName: 'E-Commerce Platform for Two Markets' }),
     moneyRow(3, 'PAYOUT', 'PENDING_PAYMENT', { payoutRequestId: id(6) }),
     moneyRow(4, 'SENIOR_INCOME', 'PENDING', { senderId: null, senderName: null }),
   ]
@@ -613,15 +614,23 @@ test.describe('Home of ADMIN: the money rows', () => {
       const measure = () =>
         table.evaluate((root) => ({
           rows: [...root.querySelectorAll('li')].map((li) => li.getBoundingClientRect().height),
-          // The fact after the type: the project, or the date of a row without one.
-          starts: [...root.querySelectorAll('[data-slot="money-row-type"]')].map(
-            (type) => type.nextElementSibling!.getBoundingClientRect().x,
-          ),
+          // Where the fact after the type begins: the project, or the date of a row without one.
+          starts: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) => {
+            const words = document.createTreeWalker(type.parentElement!, NodeFilter.SHOW_TEXT)
+            words.currentNode = type.lastChild!
+            const range = document.createRange()
+            range.selectNodeContents(words.nextNode()!)
+            return range.getBoundingClientRect().x
+          }),
           typeLines: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) =>
             Math.round(
               type.getBoundingClientRect().height / parseFloat(getComputedStyle(type).lineHeight),
             ),
           ),
+          beside: [...root.querySelectorAll('[data-slot="money-row-type"]')].every((type) => {
+            const next = type.nextElementSibling!.getBoundingClientRect()
+            return next.x >= type.getBoundingClientRect().right
+          }),
           amounts: [...root.querySelectorAll('[class*="grid-area:amount"]')].map(
             (el) => el.getBoundingClientRect().right,
           ),
@@ -636,9 +645,11 @@ test.describe('Home of ADMIN: the money rows', () => {
 
       const mouse = await measure()
       expect(new Set(mouse.starts).size, `starts ${mouse.starts.join(' ')}`).toBe(1)
+      // On a tablet both tracks do not fit: the project stands under the type, in every row.
+      expect(mouse.beside).toBe(width >= 1024)
       expect(new Set(mouse.amounts).size).toBe(1)
-      // The longest type takes two lines in the narrow track and one in the wide one.
-      expect(Math.max(...mouse.typeLines)).toBe(width >= 1440 ? 1 : 2)
+      // The longest type: the full line on a tablet, the narrow track, the wide one.
+      expect(Math.max(...mouse.typeLines)).toBe({ 768: 2, 1024: 3, 1440: 1 }[width])
       await expect(table.getByRole('link', { name: 'Mock Receiver 1' })).toBeVisible()
 
       // The same page under a finger.
@@ -662,6 +673,88 @@ test.describe('Home of ADMIN: the money rows', () => {
         expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       await page.getByRole('menuitem').last().click()
       await expect(page).toHaveURL(new RegExp(`/projects/${id(7)}`))
+    })
+  }
+})
+
+test.describe('Home of SENIOR and DROP: the list in work', () => {
+  const measure = async (list: Locator) =>
+    list.evaluate((root) => ({
+      // The rows after the first one carry a line above them.
+      heights: [...root.children].slice(1).map((row) => row.getBoundingClientRect().height),
+      // The date beside the type, and the type clear of the status.
+      types: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) => {
+        const box = type.getBoundingClientRect()
+        const date = type.nextElementSibling!.getBoundingClientRect()
+        const status = root
+          .querySelectorAll('[data-testid*="-in-progress-status-"]')[0]!
+          .getBoundingClientRect()
+        return { sameLine: Math.abs(date.y - box.y) < 2, clear: box.right <= status.x }
+      }),
+    }))
+
+  /** The list while it loads and when it is there. */
+  const load = async (page: Page, role: 'senior' | 'drop', width: number) => {
+    const income = role === 'senior' ? 'SENIOR_INCOME' : 'DROP_INCOME'
+    let open = () => {}
+    const held = new Promise<void>((resolve) => (open = resolve))
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback()
+      await held
+      return r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          makeTx({ type: income, projectName: 'AI' }),
+          makeTx({
+            id: 'b4000000-0000-4000-8000-000000000001',
+            type: 'PAYOUT',
+            status: 'PENDING_PAYMENT',
+            payoutRequestId: 'b5000000-0000-4000-8000-000000000001',
+            projectId: null,
+            projectName: null,
+          }),
+        ]),
+      })
+    })
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto('/')
+    // The placeholders and the list stand in the same box, the last one of the panel.
+    const box = page.getByTestId(`${role}-in-progress-panel`).locator('> div').last()
+    await expect(box.locator('> div')).toHaveCount(3)
+    await page.evaluate(() => document.fonts.ready)
+    const before = await measure(box)
+    open()
+    const list = page.getByTestId(`${role}-in-progress-list`)
+    await expect(list.getByRole('listitem')).toHaveCount(2)
+    await settled(page)
+    return { before, after: await measure(list) }
+  }
+
+  for (const width of [678, 1280])
+    test(`SENIOR, ${width}px: in the narrowest list the type does not run into the status`, async ({
+      asSenior: page,
+    }) => {
+      const { after } = await load(page, 'senior', width)
+      expect(after.types.map(({ clear }) => clear)).toEqual([true, true])
+    })
+
+  for (const width of [768, 1024, 1440]) {
+    const title = `${width}px: the date stands beside the type and a row is as high as its placeholder`
+    const expected = (height: number) => ({
+      heights: [height],
+      types: [
+        { sameLine: true, clear: true },
+        { sameLine: true, clear: true },
+      ],
+    })
+    test(`SENIOR, ${title}`, async ({ asSenior: page }) => {
+      const { before, after } = await load(page, 'senior', width)
+      expect(after).toEqual(expected(before.heights[0]!))
+    })
+    test(`DROP, ${title}`, async ({ asDrop: page }) => {
+      const { before, after } = await load(page, 'drop', width)
+      expect(after).toEqual(expected(before.heights[0]!))
     })
   }
 })

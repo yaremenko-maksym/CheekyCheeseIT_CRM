@@ -13,29 +13,35 @@ import {
 
 type LoadState = { isLoading: boolean } & Parameters<typeof hasFailed>[0]
 
+/** The first answer is on its way. */
+export const isWaiting = (query: LoadState): boolean => query.isLoading && !hasFailed(query)
+
 /**
- * One of the queries has not answered even once. When every one has answered, failed or found no
- * connection the blocks are shown, and they stay: a skeleton in their place later, for example when
- * the connection is back, would take the form open in a block along. From then on a query without
- * data is an error of its own block.
+ * `loading`: one of the queries has not answered even once. When every one has answered, failed or
+ * found no connection the blocks are shown, and they stay: a skeleton of the page later, for example
+ * when the connection is back, would take the form open in a block along. From then on each block
+ * without data waits or fails on its own, and `waiting` says that one of them waits.
  */
-export function useFirstLoad(queries: readonly LoadState[]): boolean {
-  const waiting = queries.some((query) => query.isLoading && !hasFailed(query))
+export function useFirstLoad(queries: readonly LoadState[]): {
+  loading: boolean
+  waiting: boolean
+} {
+  const waiting = queries.some(isWaiting)
   const [shown, setShown] = useState(false)
   if (!waiting && !shown) setShown(true)
-  return waiting && !shown
+  return { loading: waiting && !shown, waiting }
 }
 
 /** The scroll pane of Home; the notice about a lost connection stands above every block. */
 export function HomePage({
   testId,
-  loading,
+  waiting,
   loaded,
   children,
 }: {
   testId: string
-  /** The first load: said to a screen reader, which cannot see the placeholders. */
-  loading: boolean
+  /** A first answer is on its way: said to a screen reader, which cannot see the placeholders. */
+  waiting: boolean
   /** Some loaded data is on screen. */
   loaded: boolean
   children: ReactNode
@@ -45,14 +51,14 @@ export function HomePage({
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 min-[360px]:px-4 sm:px-5 lg:px-6">
       <div
         data-testid={testId}
-        aria-busy={loading || undefined}
+        aria-busy={waiting || undefined}
         className="mx-auto max-w-7xl space-y-5"
       >
         {/* The title in the bar of the shell is not a heading. */}
         <h1 className="sr-only">
           <Trans>Дашборд</Trans>
         </h1>
-        {loading && (
+        {waiting && (
           <p role="status" className="sr-only">
             <Trans>Завантаження дашборда</Trans>
           </p>
@@ -93,4 +99,4 @@ export function HomeError({
 }
 
 /** The figures stay; the refresh behind them failed. */
-export { hasFailed, RefreshFailed as HomeStale }
+export { hasFailed, RefreshFailed as HomeStale, useOnline }

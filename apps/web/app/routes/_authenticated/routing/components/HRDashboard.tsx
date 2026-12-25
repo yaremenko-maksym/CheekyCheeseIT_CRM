@@ -11,12 +11,12 @@ export function HRDashboard() {
   const { t } = useLingui()
   const query = useHrSummary()
   const { data: summary, isFetching, refetch } = query
-  const loading = useFirstLoad([query])
+  const { loading, waiting } = useFirstLoad([query])
   const { showSkeleton } = useRoutePending(loading)
   const retry = () => void refetch()
 
   return (
-    <HomePage testId="hr-dashboard-hub" loading={loading} loaded={summary !== undefined}>
+    <HomePage testId="hr-dashboard-hub" waiting={waiting} loaded={summary !== undefined}>
       {hasFailed(query) ? (
         <HomeError testId="hr-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (

@@ -62,6 +62,30 @@ describe('MoneyRow', () => {
     expect(screen.getByRole('listitem').getAttribute('aria-label')?.replace(/\s/g, ' ')).toBe(name)
   })
 
+  it('a row without a project keeps the track of its list; a list without projects has a narrower one', () => {
+    const common = { title: 'x', name: 'x', testId: 'row', statusTestId: 'status' }
+    const tx = {
+      type: 'SALARY',
+      status: 'PENDING',
+      amount: '1',
+      currency: 'USD',
+      projectName: null,
+    } as const
+    render(
+      <ul>
+        <MoneyRow {...common} tx={tx} date="with" project="Альфа" />
+        <MoneyRow {...common} tx={tx} date="none" project={null} />
+        <MoneyRow {...common} tx={tx} date="never" />
+      </ul>,
+      { wrapper: I18nTestProvider },
+    )
+
+    const track = (date: string) => screen.getByText(date).parentElement
+    expect(track('with')).toHaveClass('basis-28')
+    expect(track('none')).toHaveClass('basis-28')
+    expect(track('never')).toHaveClass('basis-14')
+  })
+
   it.each<[TransactionDto['type'], string]>([
     ['SALARY', 'lucide-banknote'],
     ['PAYOUT', 'lucide-wallet'],

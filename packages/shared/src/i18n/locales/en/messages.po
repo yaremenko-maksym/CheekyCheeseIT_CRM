@@ -1919,7 +1919,7 @@ msgstr "Resume facts"
 
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Пропозиція щодо проєкту «{projectName}» більше не чекає на ваше рішення. Форму відхилення закрито."
-msgstr "The proposal for the project “{projectName}” no longer waits for your decision. The rejection form was closed."
+msgstr "The proposal for “{projectName}” no longer needs your decision. The rejection form is closed."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Не можна увімкнути: {reason}"
@@ -15671,7 +15671,7 @@ msgstr "Drop"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/OwnerHoldings.tsx
 msgid "На руках у власника з {month}"
-msgstr "In hand, owner, since {month}"
+msgstr "In hand with the owner since {month}"
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "На незнайомому сайті виділіть текст вакансії — так CRM точно візьме потрібне."

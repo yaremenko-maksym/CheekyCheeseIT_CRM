@@ -7,8 +7,13 @@ import { resolveProposer } from '@/components/pending/pending-title'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
 import type { usePendingItems } from '@/hooks/use-pending-items'
 import { cn } from '@/lib/utils'
-import { keepFocusOnPage, RetryButton } from '@/routes/_authenticated/stats/components/StatsStates'
+import {
+  keepFocusOnPage,
+  RetryButton,
+  useOnline,
+} from '@/routes/_authenticated/stats/components/StatsStates'
 import { HOME_BOX, HomeSection } from './HomeSection'
+import { isWaiting } from './HomeStates'
 
 /** The card stands on the tracks of the tiles beside it; `wide` is a cell that takes all but the last. */
 const TRACKS = {
@@ -46,6 +51,7 @@ export function PendingProjectApprovalsPanel({
 }) {
   const { i18n, t } = useLingui()
   const { mine, isError, isFetching, refetch } = items
+  const online = useOnline()
   const pending = mine.filter((item) => item.kind === 'PROJECT_APPROVAL')
   // Answered here: gone at once, before the list is fetched again. By proposal, not by project: the same
   // project proposed again is a new question.
@@ -73,7 +79,9 @@ export function PendingProjectApprovalsPanel({
   const visible = pending.filter((item) => !dismissedIds.has(item.approvalId))
   // Silence would say that nobody waits for the viewer. Cards already on screen stay: one may hold a
   // reason half typed, and the dashboard says that the refresh failed.
-  if ((isError || items.data === undefined) && visible.length === 0)
+  if ((isError || items.data === undefined) && visible.length === 0) {
+    // The page itself says that there is no connection, or that a first answer is on its way.
+    if (!online || isWaiting(items)) return null
     return (
       <div
         role="status"
@@ -86,6 +94,7 @@ export function PendingProjectApprovalsPanel({
         <RetryButton onRetry={refetch} busy={isFetching} testId="pending-project-approvals-retry" />
       </div>
     )
+  }
 
   if (visible.length === 0) return null
 

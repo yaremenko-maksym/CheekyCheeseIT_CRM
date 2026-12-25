@@ -26,7 +26,7 @@ export function AdminDashboard() {
   const { t } = useLingui()
   const query = useAdminSummary()
   const { data: summary, isFetching, refetch } = query
-  const loading = useFirstLoad([query])
+  const { loading, waiting } = useFirstLoad([query])
   const { showSkeleton } = useRoutePending(loading)
   const [paying, setPaying] = useState<{ action: PayAction; tx: TransactionDto } | null>(null)
 
@@ -40,7 +40,7 @@ export function AdminDashboard() {
   const PayDialog = paying && PAY_DIALOGS[paying.action]
 
   return (
-    <HomePage testId="admin-dashboard-hub" loading={loading} loaded={summary !== undefined}>
+    <HomePage testId="admin-dashboard-hub" waiting={waiting} loaded={summary !== undefined}>
       {hasFailed(query) ? (
         <HomeError testId="admin-kpi-error" onRetry={retry} busy={isFetching} />
       ) : (

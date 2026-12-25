@@ -10,7 +10,7 @@ import { useLocale } from '@/lib/i18n'
 import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal'
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { HomeSection } from './HomeSection'
-import { HomePage, HomeStale, useFirstLoad } from './HomeStates'
+import { hasFailed, HomePage, HomeStale, isWaiting, useFirstLoad } from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -38,7 +38,7 @@ export function DropDashboard() {
   const work = useInProgress('DROP_INCOME', DROP_SUMMARY_QUERY_KEY)
 
   // One skeleton until every block knows its size (see SeniorDashboard).
-  const loading = useFirstLoad([summaryQuery, projectsQuery, pendingItems, work.query])
+  const { loading, waiting } = useFirstLoad([summaryQuery, projectsQuery, pendingItems, work.query])
   const { showSkeleton } = useRoutePending(loading)
   const failed = !loading && !summary
   const projectsFailed = !loading && !projects
@@ -111,8 +111,8 @@ export function DropDashboard() {
     <InProgressPanel
       rows={work.rows}
       hasPayable={work.validated.length > 0}
-      loading={loading}
-      failed={!loading && !work.query.data}
+      loading={loading || isWaiting(work.query)}
+      failed={hasFailed(work.query)}
       retrying={work.query.isFetching}
       onRetry={() => void work.query.refetch()}
       onRefresh={work.refresh}
@@ -124,7 +124,7 @@ export function DropDashboard() {
   return (
     <HomePage
       testId="drop-dashboard-hub"
-      loading={loading}
+      waiting={waiting}
       loaded={!loading && Boolean(summary ?? projects ?? work.query.data ?? pendingItems.mine[0])}
     >
       {(!loading || showSkeleton) && (

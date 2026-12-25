@@ -316,7 +316,7 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     expect(requests).toEqual([])
   })
 
-  it('the connection is back: the tiles wait for the figures, nothing is called failed', async () => {
+  it('the connection is back: the wait is said again, the tiles wait for the figures, nothing is called failed', async () => {
     onlineManager.setOnline(false)
     let answer = () => {}
     const network = api.defaults.adapter as (config: { url?: string }) => Promise<unknown>
@@ -332,8 +332,13 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
     expect(screen.queryAllByTestId(`${prefix}-kpi-error`)).toHaveLength(prefix === 'drop' ? 1 : 0)
     const tiles = () => plain(screen.getByTestId(new RegExp(`^${prefix}-kpi-(loading|grid)$`)))
     const waiting = tiles()
+    const hub = screen.getByTestId(`${prefix}-dashboard-hub`)
+    expect(hub).toHaveAttribute('aria-busy', 'true')
+    expect(within(hub).getByText('Завантаження дашборда')).toHaveAttribute('role', 'status')
     act(() => answer())
     await waitFor(() => expect(tiles()).not.toBe(waiting))
+    expect(hub).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByText('Завантаження дашборда')).not.toBeInTheDocument()
     expect(screen.getByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
   })
 })
@@ -497,20 +502,50 @@ describe.each([
     expect(plain(grid)).not.toMatch(/\d/)
   })
 
-  it('opened offline: the decision is not passed over, and a form keeps its text on reconnect', async () => {
+  it('opened offline: the notice alone, with no block called failed and no empty heading', () => {
+    onlineManager.setOnline(false)
+    show(Dashboard)
+    // A DROP keeps the tiles, marked «Не завантажено».
+    expect(screen.getAllByRole('heading').map((el) => el.textContent)).toEqual(
+      prefix === 'drop' ? ['Дашборд', 'Зведення'] : ['Дашборд'],
+    )
+    expect(screen.queryByTestId(`${prefix}-in-progress-panel`)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pending-project-approvals-error')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('the connection is back: each block waits for its own first answer and is not called failed', async () => {
     onlineManager.setOnline(false)
     answers['/pending'] = HANG
+    answers['/transactions'] = HANG
     show(Dashboard)
-    expect(screen.getByTestId('pending-project-approvals-error')).toBeInTheDocument()
-    expect(screen.getByTestId(`${prefix}-in-progress-error`)).toBeInTheDocument()
+    act(() => onlineManager.setOnline(true))
+    const hub = screen.getByTestId(`${prefix}-dashboard-hub`)
+    await waitFor(() => expect(hub).toHaveAttribute('aria-busy', 'true'))
+    expect(await screen.findByTestId(`${prefix}-kpi-grid`)).toBeInTheDocument()
+    const panel = screen.getByTestId(`${prefix}-in-progress-panel`)
+    expect(within(panel).queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByTestId(`${prefix}-in-progress-empty`)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pending-project-approvals-error')).not.toBeInTheDocument()
+    expect(hub).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('the connection goes and comes back: a form keeps its text, and the failed blocks are back', async () => {
+    answers['/pending'] = FAIL
+    answers['/transactions'] = FAIL
+    show(Dashboard)
+    await screen.findByTestId(`${prefix}-in-progress-error`)
     await userEvent.click(screen.getByTestId(`${prefix}-add-income`))
     await userEvent.type(screen.getByTestId('create-dialog'), '1200')
+    act(() => onlineManager.setOnline(false))
+    expect(screen.queryByTestId(`${prefix}-in-progress-panel`)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('pending-project-approvals-error')).not.toBeInTheDocument()
+    expect(screen.getByTestId('create-dialog')).toHaveValue('1200')
 
     act(() => onlineManager.setOnline(true))
-    expect(await screen.findByTestId(`${prefix}-in-progress-row-a`)).toBeInTheDocument()
-    expect(screen.getByTestId('create-dialog')).toHaveValue('1200')
-    // Still asked for: the line stays until the answer.
+    expect(await screen.findByTestId(`${prefix}-in-progress-error`)).toBeInTheDocument()
     expect(screen.getByTestId('pending-project-approvals-error')).toBeInTheDocument()
+    expect(screen.getByTestId('create-dialog')).toHaveValue('1200')
   })
 
   it('the connection is lost with only the summary loaded: its figures are the last data', async () => {

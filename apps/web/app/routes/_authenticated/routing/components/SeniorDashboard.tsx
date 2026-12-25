@@ -11,7 +11,15 @@ import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/compone
 import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { EarningsSkeleton, EarningsStatsBlock } from './EarningsStatsBlock'
 import { HomeSection } from './HomeSection'
-import { hasFailed, HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
+import {
+  hasFailed,
+  HomeError,
+  HomePage,
+  HomeStale,
+  isWaiting,
+  useFirstLoad,
+  useOnline,
+} from './HomeStates'
 import { InProgressPanel } from './InProgressPanel'
 import { PendingProjectApprovalsPanel } from './PendingProjectApprovalsPanel'
 import { useInProgress } from './use-in-progress'
@@ -30,9 +38,11 @@ export function SeniorDashboard() {
 
   // One skeleton until every block knows its size: the first two blocks may be absent, and a late one
   // would push the figures down.
-  const loading = useFirstLoad([summaryQuery, pendingItems, work.query])
+  const { loading, waiting } = useFirstLoad([summaryQuery, pendingItems, work.query])
   const { showSkeleton } = useRoutePending(loading)
   const failed = !loading && hasFailed(summaryQuery)
+  // Without a connection the notice of the page says it alone, with no heading over nothing.
+  const hidden = !useOnline() && failed
   const retry = () => {
     void summaryQuery.refetch()
     if (pendingItems.isError) pendingItems.refetch()
@@ -42,7 +52,7 @@ export function SeniorDashboard() {
 
   // All figures appear together, when every block has loaded.
   const shown = loading ? undefined : summary
-  const figures = (
+  const figures = !hidden && (
     <HomeSection
       title={<Trans>Зведення</Trans>}
       trailing={
@@ -84,8 +94,8 @@ export function SeniorDashboard() {
     <InProgressPanel
       rows={work.rows}
       hasPayable={work.validated.length > 0}
-      loading={loading}
-      failed={!loading && !work.query.data}
+      loading={loading || isWaiting(work.query)}
+      failed={hasFailed(work.query)}
       retrying={work.query.isFetching}
       onRetry={() => void work.query.refetch()}
       onRefresh={work.refresh}
@@ -97,7 +107,7 @@ export function SeniorDashboard() {
   return (
     <HomePage
       testId="senior-dashboard-hub"
-      loading={loading}
+      waiting={waiting}
       loaded={!loading && Boolean(summary ?? work.query.data ?? pendingItems.mine[0])}
     >
       {(!loading || showSkeleton) && (

@@ -22,6 +22,7 @@ import {
 import { RowGrid } from '@/components/ui/list-row'
 import { RowSkeleton } from '@/components/ui/skeletons'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { cn } from '@/lib/utils'
 import {
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
@@ -80,6 +81,7 @@ export function MoneyRow({
   title: ReactNode
   /** The title as text: it names the row and its menu. */
   name: string
+  /** Left out in a list without projects; `null` in a row that has none. */
   project?: ReactNode
   /** Already formatted: each list shows its own day. */
   date: string
@@ -120,16 +122,26 @@ export function MoneyRow({
         amount={amount}
         line2={
           <>
-            {/* A track of its own, so the projects and the dates of all rows start on one line. */}
+            {/* Two tracks, so the projects and the dates of all rows start on one line. Their sizes do
+                not depend on the words: where both do not fit, the second goes under in every row. */}
             <span
               data-slot="money-row-type"
-              className="font-medium @min-[552px]:w-40 @min-[552px]:shrink-0 @min-[864px]:w-64"
+              className="font-medium @min-[552px]:grow @min-[552px]:basis-32 @min-[864px]:basis-64"
             >
               {type}
             </span>
-            {project}
-            <span className="tabular-nums">{date}</span>
-            {note}
+            <span
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout only; the browser spec drop-routing-hub measures it.
+                'contents min-w-0 grow-[9999] flex-wrap gap-x-2 @min-[552px]:flex',
+                // A date alone needs less room than a project.
+                project === undefined ? 'basis-14' : 'basis-28',
+              )}
+            >
+              {project}
+              <span className="tabular-nums">{date}</span>
+              {note}
+            </span>
           </>
         }
         trailing={
