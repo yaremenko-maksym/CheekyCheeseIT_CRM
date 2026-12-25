@@ -266,7 +266,13 @@ export function UploadForm({
               <Field label={t`Власник`} id={ownerField}>
                 <Select value={ownerId!} onValueChange={setPickedOwner}>
                   <SelectTrigger id={ownerField} data-testid="upload-owner" className={SELECT}>
-                    <SelectValue />
+                    {/* The email is for the choice only: here it would cut the name. */}
+                    <SelectValue>
+                      {
+                        // Stryker disable next-line OptionalChaining: the list is fixed when the file is picked, so the chosen person is always in it
+                        target.owners.find((person) => person.id === ownerId)?.displayName
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {target.owners.map((person) => (

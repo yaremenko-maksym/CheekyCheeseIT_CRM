@@ -1037,6 +1037,7 @@ describe('the variables', () => {
     await text()
     const panel = screen.getByRole('region', { name: 'Змінні шаблону' })
     expect(screen.queryByTestId('open-variables-button')).not.toBeInTheDocument()
+    expect(screen.getByText('Попередній перегляд')).toBeInTheDocument()
     fireEvent.click(within(panel).getByTestId('insert-custom-var-city'))
     expect(view.dispatch).toHaveBeenCalledExactlyOnceWith({ insert: '{{city}}' })
     expect(view.focus).toHaveBeenCalledOnce()
@@ -1103,12 +1104,27 @@ describe('the variables', () => {
     await show(768)
     await text()
     expect(screen.queryByTestId('variables-panel-wrapper')).not.toBeInTheDocument()
+    // Its text would push the buttons under the name of a longer role.
+    expect(screen.queryByText('Попередній перегляд')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Попередній перегляд' })).toBeEnabled()
     fireEvent.click(screen.getByTestId('open-variables-button'))
     const panel = await screen.findByRole('dialog', { name: 'Змінні шаблону' })
     fireEvent.click(within(panel).getByTestId('insert-custom-var-city'))
     expect(view.dispatch).toHaveBeenCalledExactlyOnceWith({ insert: '{{city}}' })
     expect(view.focus).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('its panel does not open again by itself after a stay at the desktop width', async () => {
+    await show(1000)
+    await text()
+    fireEvent.click(screen.getByTestId('open-variables-button'))
+    await screen.findByRole('dialog', { name: 'Змінні шаблону' })
+    act(() => setViewport(1200))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    act(() => setViewport(1000))
+    expect(await screen.findByTestId('open-variables-button')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('a variable pressed before the editor is there is not lost in an error', async () => {

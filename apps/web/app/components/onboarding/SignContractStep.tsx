@@ -268,7 +268,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
 
       <div data-testid="signature-block">
         <dl className="flex flex-col text-sm">
-          <SignerRow label={t`Підписант`}>{owner}</SignerRow>
+          {name ? <SignerRow label={t`Підписант`}>{name}</SignerRow> : null}
           <SignerRow label={t`Підпис`}>{t`Юридичне ПІБ з профілю`}</SignerRow>
         </dl>
         <p className="pt-2.5 text-[13px] leading-[18px] text-muted-foreground">

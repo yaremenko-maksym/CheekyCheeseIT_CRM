@@ -39,7 +39,11 @@ import { DocumentsDeskTable, SKELETON_ROWS } from './components/DocumentsDeskTab
 import { DocumentsPager } from './components/DocumentsPager'
 import { DocumentsEmpty, DocumentsLoadFailure } from './components/DocumentsState'
 import { DocumentsToolbar } from './components/DocumentsToolbar'
-import { DocumentsTouchList, TouchSkeletonRow } from './components/DocumentsTouchList'
+import {
+  DocumentsTouchList,
+  TouchSkeletonHeader,
+  TouchSkeletonRow,
+} from './components/DocumentsTouchList'
 import { HardDeleteConfirm, MoveToArchiveConfirm } from './components/DocumentConfirms'
 import { InvoiceFeed } from './components/InvoiceFeed'
 import { UploadForm } from './components/UploadForm'
@@ -361,7 +365,12 @@ export function DocumentsPage({
     )
   ) : pending ? (
     showSkeleton ? (
-      Array.from({ length: SKELETON_ROWS }, (_, i) => <TouchSkeletonRow key={i} />)
+      <>
+        <TouchSkeletonHeader />
+        {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+          <TouchSkeletonRow key={i} />
+        ))}
+      </>
     ) : null
   ) : (
     <DocumentsTouchList

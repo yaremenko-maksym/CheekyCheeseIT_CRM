@@ -7,6 +7,7 @@ import { NAV_GROUPS, navItemForPath, parentForPath } from '@/lib/nav-model'
 import { useAuth } from '@/context/auth'
 import { useStandalone } from '@/hooks/use-standalone'
 import type { DeviceClass } from '@/hooks/use-device-class'
+import { ADMIN_SECTIONS } from '@/routes/_authenticated/admin/components/sections'
 import { NotificationsBell } from '@/components/layout/notifications-bell'
 import { TOP_BAR_CLASS } from './shell-ids'
 
@@ -52,13 +53,21 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const standalone = useStandalone()
   const { user } = useAuth()
   const item = navItemForPath(pathname)
-  const title = item ? i18n._(item.label) : ''
+  // A phone has no strip of sections: the bar says which one is open and goes back to their list.
+  const section =
+    variant === 'mobile'
+      ? ADMIN_SECTIONS.find(({ value }) => `${pathname}/`.startsWith(`/admin/${value}/`))
+      : undefined
+  const label = section ? (section.name ?? section.label) : item?.label
+  const title = label ? i18n._(label) : ''
   const group = item?.group ? NAV_GROUPS.find((g) => g.id === item.group) : undefined
 
   // A pushed screen always has its back chevron. A tab root has none in the browser (Safari
   // draws its own); in the standalone PWA it gets one only when there is history to go back to.
   const canGoBack = router.history.canGoBack()
-  const showBack = pushed || (standalone && canGoBack)
+  // From 640 px a pushed page of the admin has a link back of its own.
+  const ownBack = pushed && variant !== 'mobile' && item?.id === 'admin'
+  const showBack = !ownBack && (section !== undefined || pushed || (standalone && canGoBack))
   const goBack = () => {
     const parent = parentForPath(pathname, user?.role)
     if (canGoBack) router.history.back()

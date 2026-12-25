@@ -80,6 +80,8 @@ describe('reading', () => {
     const { router } = await show()
     await text()
     const title = screen.getByRole('heading', { level: 2 })
+    // The bar of the shell shows the section on a phone.
+    expect(title).toHaveClass('max-sm:sr-only')
     fireEvent.click(item(2))
 
     expect(await screen.findByText('Text of version 2.')).toBeInTheDocument()

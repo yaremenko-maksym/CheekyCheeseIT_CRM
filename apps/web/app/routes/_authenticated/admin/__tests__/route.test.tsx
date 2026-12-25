@@ -299,7 +299,6 @@ describe('the strip, from 640 px', () => {
 
     expect(router.state.location.pathname).toBe('/admin/contracts')
     expect(screen.queryByTestId('admin-hub')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
     expect(screen.getByTestId('admin-content')).toHaveClass('overflow-y-auto', 'px-4')
   })
 
@@ -340,13 +339,12 @@ describe('the list of sections, on the phone', () => {
     ])
     expect(strip()).toHaveAttribute('data-testid', 'admin-hub')
     expect(screen.queryByTestId('admin-tabs-nav')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     // The rows go from edge to edge.
     expect(screen.getByTestId('admin-content')).not.toHaveClass('px-4')
   })
 
-  it('a row opens its section, the way back returns to the list; the focus follows', async () => {
+  it('a row opens its section, back returns to the list; the focus follows', async () => {
     const { router, user } = await open('/admin', 375)
 
     await user.click(screen.getByRole('link', { name: /Інтеграції/ }))
@@ -355,31 +353,30 @@ describe('the list of sections, on the phone', () => {
     )
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('link', { name: 'Усі розділи' }))
+    act(() => router.history.back())
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).toHaveFocus(),
     )
     expect(router.state.location.pathname).toBe('/admin')
   })
 
-  it.each(LABELS.map(([value]) => value))('/admin/%s has a way back to the list', async (value) => {
-    await open(`/admin/${value}`, 375)
+  // The bar of the shell shows the name and the way back.
+  it.each(LABELS.map(([value]) => value))(
+    '/admin/%s has one name for a screen reader and no row of its own above it',
+    async (value) => {
+      await open(`/admin/${value}`, 375)
 
-    expect(screen.getByTestId('admin-back')).toHaveAttribute('href', '/admin')
-    expect(screen.getByTestId('admin-content')).toHaveClass('px-4')
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-  })
-
-  // The shell bar (a record) or the page itself (a new version) already has one there.
-  it.each(['/admin/contracts/hr', '/admin/tos/new', '/admin/sources/source-1'])(
-    '%s has no second way back',
-    async (path) => {
-      await open(path, 375)
-
-      expect(screen.getByText('own heading')).toBeInTheDocument()
-      expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(screen.getByTestId('admin-content')).toHaveClass('px-4')
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
     },
   )
+
+  it('hides the name that the layout draws there: the bar shows it', async () => {
+    await open('/admin/integrations', 375)
+    expect(screen.getByRole('heading', { level: 2 })).toHaveClass('max-sm:sr-only')
+  })
 })
 
 describe('crossing 640 px', () => {
@@ -390,10 +387,9 @@ describe('crossing 640 px', () => {
 
     act(() => setViewport(768))
     expect(strip()).toHaveAttribute('data-testid', 'admin-tabs-nav')
-    expect(screen.queryByTestId('admin-back')).not.toBeInTheDocument()
 
     act(() => setViewport(375))
-    expect(screen.getByTestId('admin-back')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     expect(screen.getByText('/sources')).toBe(body)
   })
 

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Pencil, Trash2, Plus, Check, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 import { useContractTokens } from '@/hooks/use-contract-tokens'
 import { DeleteCustomVariableDialog } from './AddCustomVariableDialog'
 
@@ -39,6 +40,25 @@ const SYSTEM_VARIABLE_SOURCE: Partial<Record<string, MessageDescriptor>> = {
 const isCompanyKey = (key: string): key is CompanyDetailKey =>
   (COMPANY_DETAIL_KEYS as readonly string[]).includes(key)
 
+/** What a row shows of its variable: the token whole on one line, the actions beside or under it. */
+// Stryker disable next-line StringLiteral: presentational classes, measured by admin-templates.spec
+const ROW = 'flex flex-col gap-0.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/40'
+// Stryker disable next-line StringLiteral: presentational classes, measured by admin-templates.spec
+const ROW_HEAD = 'flex flex-wrap items-center justify-between gap-x-2'
+/** Only a key longer than the whole row is broken. */
+const TOKEN =
+  // Stryker disable next-line StringLiteral: presentational classes, measured by admin-templates.spec
+  'max-w-full rounded px-1.5 py-0.5 font-mono text-[13px] whitespace-normal [overflow-wrap:anywhere]'
+
+function UsedMark() {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+      <Check className="h-3 w-3" />
+      <Trans>Використовується в тексті</Trans>
+    </span>
+  )
+}
+
 // ── SystemVariableRow ──────────────────────────────────────────────────────
 interface SystemVariableRowProps {
   varKey: string
@@ -63,54 +83,50 @@ function SystemVariableRow({
   )
 
   return (
-    <div
-      className="flex items-start justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40 transition-colors"
-      data-testid={`system-var-row-${varKey}`}
-    >
-      <div className="flex flex-col gap-0.5 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <code className="min-w-0 break-all rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[13px] text-primary">
-            {token}
-          </code>
-          {isUsed && (
-            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              <Check className="h-3 w-3" />
-              <Trans>Використовується в тексті</Trans>
-            </span>
+    <div className={ROW} data-testid={`system-var-row-${varKey}`}>
+      <div className={ROW_HEAD}>
+        <code
+          className={cn(
+            TOKEN,
+            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+            'bg-primary/10 text-primary',
           )}
-        </div>
-        <p className="text-[13px] text-muted-foreground leading-snug">{description}</p>
-        {companyValue !== undefined &&
-          (companyValue.trim() ? (
-            <p
-              className="line-clamp-2 whitespace-pre-line break-words text-xs text-muted-foreground"
-              title={companyValue}
-              data-testid={`system-var-value-${varKey}`}
-            >
-              {companyValue}
-            </p>
-          ) : (
-            <Badge
-              variant="outline"
-              className="h-5 w-fit border-amber-500/50 px-1.5 text-xs text-amber-600 dark:text-amber-400"
-              data-testid={`system-var-empty-${varKey}`}
-            >
-              <Trans>Не заповнено</Trans>
-            </Badge>
-          ))}
-        <p className="text-xs text-muted-foreground">{source}</p>
+        >
+          {token}
+        </code>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto h-11 shrink-0 px-2 text-[13px] lg:pointer-fine:h-7"
+          onClick={() => onInsert(token)}
+          // Stryker disable next-line StringLiteral: aria-label duplicates the visible "Вставити" text (Trans below); no test reads the accessible name separately from the visible label for this button.
+          aria-label={t`Вставити ${token}`}
+          data-testid={`insert-var-${varKey}`}
+        >
+          <Trans>Вставити</Trans>
+        </Button>
       </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-11 shrink-0 px-2 text-[13px] lg:pointer-fine:h-7"
-        onClick={() => onInsert(token)}
-        // Stryker disable next-line StringLiteral: aria-label duplicates the visible "Вставити" text (Trans below); no test reads the accessible name separately from the visible label for this button.
-        aria-label={t`Вставити ${token}`}
-        data-testid={`insert-var-${varKey}`}
-      >
-        <Trans>Вставити</Trans>
-      </Button>
+      <p className="text-[13px] text-muted-foreground leading-snug">{description}</p>
+      {companyValue !== undefined &&
+        (companyValue.trim() ? (
+          <p
+            className="line-clamp-2 whitespace-pre-line break-words text-xs text-muted-foreground"
+            title={companyValue}
+            data-testid={`system-var-value-${varKey}`}
+          >
+            {companyValue}
+          </p>
+        ) : (
+          <Badge
+            variant="outline"
+            className="h-5 w-fit border-amber-500/50 px-1.5 text-xs text-amber-600 dark:text-amber-400"
+            data-testid={`system-var-empty-${varKey}`}
+          >
+            <Trans>Не заповнено</Trans>
+          </Badge>
+        ))}
+      <p className="text-xs text-muted-foreground">{source}</p>
+      {isUsed ? <UsedMark /> : null}
     </div>
   )
 }
@@ -148,95 +164,102 @@ function CustomVariableRow({
     setEditing(false)
   }
 
+  // The side panel closes on Escape before the field hears the key, and takes the row away.
+  const dropped = useRef(false)
+  useEffect(() => {
+    dropped.current = false
+    const drop = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dropped.current = true
+    }
+    window.addEventListener('keydown', drop, true)
+    return () => window.removeEventListener('keydown', drop, true)
+  }, [editing])
+
   // Another width draws the panel in another place: that keeps the typed name, as leaving the field does.
   const keepLabel = useEffectEvent(() => {
-    if (editing) commitLabel()
+    if (editing && !dropped.current) commitLabel()
   })
   // Stryker disable next-line ArrayDeclaration: any constant list runs once
   useEffect(() => () => keepLabel(), [])
 
   return (
     <>
-      <div
-        className="flex items-start justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-muted/40 transition-colors"
-        data-testid={`custom-var-row-${variable.key}`}
-      >
-        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="min-w-0 break-all rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[13px] text-amber-700 dark:text-amber-300">
-              {token}
-            </span>
-            {isUsed && (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                <Check className="h-3 w-3" />
-                <Trans>Використовується в тексті</Trans>
-              </span>
+      <div className={ROW} data-testid={`custom-var-row-${variable.key}`}>
+        <div className={ROW_HEAD}>
+          <span
+            className={cn(
+              TOKEN,
+              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'bg-amber-500/15 text-amber-700 dark:text-amber-300',
             )}
-          </div>
-
-          {editing ? (
-            <Input
-              ref={inputRef}
-              value={labelValue}
-              onChange={(e) => setLabelValue(e.target.value)}
-              onBlur={commitLabel}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitLabel()
-                if (e.key === 'Escape') {
-                  setLabelValue(variable.label)
-                  setEditing(false)
-                }
+          >
+            {token}
+          </span>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-11 px-2 text-[13px] lg:pointer-fine:h-7"
+              onClick={() => onInsert(token)}
+              aria-label={t`Вставити ${token}`}
+              data-testid={`insert-custom-var-${variable.key}`}
+            >
+              <Trans>Вставити</Trans>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-11 w-11 lg:pointer-fine:h-7 lg:pointer-fine:w-7"
+              onClick={() => {
+                setEditing(true)
+                setTimeout(() => inputRef.current?.focus(), 0)
               }}
-              className="mt-0.5 h-11 px-2 text-base lg:pointer-fine:h-8 lg:pointer-fine:text-sm"
-              autoFocus
-              data-testid={`cv-label-edit-${variable.key}`}
-            />
-          ) : (
-            <p className="text-[13px] text-muted-foreground">{variable.label}</p>
-          )}
-
-          {variable.defaultValue && (
-            <p className="text-xs text-muted-foreground">
-              <Trans>За замовчуванням: {variable.defaultValue}</Trans>
-            </p>
-          )}
+              aria-label={t`Змінити мітку ${variable.key}`}
+              data-testid={`edit-cv-label-${variable.key}`}
+            >
+              <Pencil className="h-3 w-3" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-11 w-11 text-destructive lg:pointer-fine:h-7 lg:pointer-fine:w-7 hover:text-destructive hover:bg-destructive/10"
+              onClick={() => setDeleteOpen(true)}
+              aria-label={t`Видалити змінну ${variable.key}`}
+              data-testid={`delete-cv-${variable.key}`}
+            >
+              <Trash2 className="h-3 w-3" />
+            </Button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-11 px-2 text-[13px] lg:pointer-fine:h-7"
-            onClick={() => onInsert(token)}
-            aria-label={t`Вставити ${token}`}
-            data-testid={`insert-custom-var-${variable.key}`}
-          >
-            <Trans>Вставити</Trans>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11 lg:pointer-fine:h-7 lg:pointer-fine:w-7"
-            onClick={() => {
-              setEditing(true)
-              setTimeout(() => inputRef.current?.focus(), 0)
+        {editing ? (
+          <Input
+            ref={inputRef}
+            value={labelValue}
+            onChange={(e) => setLabelValue(e.target.value)}
+            onBlur={commitLabel}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitLabel()
+              if (e.key === 'Escape') {
+                setLabelValue(variable.label)
+                setEditing(false)
+              }
             }}
-            aria-label={t`Змінити мітку ${variable.key}`}
-            data-testid={`edit-cv-label-${variable.key}`}
-          >
-            <Pencil className="h-3 w-3" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11 text-destructive lg:pointer-fine:h-7 lg:pointer-fine:w-7 hover:text-destructive hover:bg-destructive/10"
-            onClick={() => setDeleteOpen(true)}
-            aria-label={t`Видалити змінну ${variable.key}`}
-            data-testid={`delete-cv-${variable.key}`}
-          >
-            <Trash2 className="h-3 w-3" />
-          </Button>
-        </div>
+            className="mt-0.5 h-11 px-2 text-base lg:pointer-fine:h-8 lg:pointer-fine:text-sm"
+            autoFocus
+            data-testid={`cv-label-edit-${variable.key}`}
+          />
+        ) : (
+          <p className="text-[13px] text-muted-foreground">{variable.label}</p>
+        )}
+
+        {variable.defaultValue && (
+          <p className="text-xs text-muted-foreground">
+            <Trans>За замовчуванням: {variable.defaultValue}</Trans>
+          </p>
+        )}
+
+        {isUsed ? <UsedMark /> : null}
       </div>
 
       <DeleteCustomVariableDialog
@@ -347,7 +370,13 @@ export function VariablesPanel({
     toast.success(t`Змінну {{${key}}} видалено`)
   }
 
+  // A row that a reload has just taken away still says the name typed in it.
+  const newest = useRef(customVariables)
+  useLayoutEffect(() => {
+    newest.current = customVariables
+  }, [customVariables])
   function handleUpdateLabel(key: string, newLabel: string) {
+    if (!newest.current.some((v) => v.key === key)) return
     onCustomVariablesChange(
       customVariables.map((v) => (v.key === key ? { ...v, label: newLabel } : v)),
     )
@@ -364,8 +393,8 @@ export function VariablesPanel({
 
       {/* ── Custom variables — перші, щоб кнопка «Додати» відразу видна ── */}
       <div>
-        <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 mb-1.5 px-1">
+          <div className="flex items-center gap-2 whitespace-nowrap">
             <span className="text-xs font-semibold text-foreground">
               <Trans>Власні змінні</Trans>
             </span>
@@ -409,7 +438,7 @@ export function VariablesPanel({
       <div>
         <button
           type="button"
-          className="mb-1.5 flex min-h-11 w-full items-center gap-2 rounded-md px-1 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-8"
+          className="mb-1.5 flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-md px-1 whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-8"
           onClick={() => setSystemCollapsed((v) => !v)}
           aria-expanded={!systemCollapsed}
           data-testid="system-vars-toggle"

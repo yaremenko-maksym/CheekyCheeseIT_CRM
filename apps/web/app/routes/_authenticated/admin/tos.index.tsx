@@ -37,7 +37,6 @@ function TosPage() {
     },
     staleTime: 30_000,
     // Offline a read fails at once: a parked one looks like «no terms».
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
   })
@@ -112,7 +111,12 @@ function TosPage() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex min-h-11 items-center justify-between gap-3 lg:pointer-fine:min-h-9">
-        <h2 ref={title} tabIndex={-1} className="min-w-0 text-xl leading-7 font-semibold">
+        {/* On a phone the bar of the shell shows the name of the section. */}
+        <h2
+          ref={title}
+          tabIndex={-1}
+          className="min-w-0 text-xl leading-7 font-semibold max-sm:sr-only"
+        >
           <Trans>Умови використання</Trans>
         </h2>
         {canAdd ? (
@@ -134,7 +138,7 @@ function TosPage() {
               // Only colours: a height on its way would move under a finger.
               // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
               'transition-colors',
-              phone ? '-mr-2 h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
+              phone ? '-mr-2 ml-auto h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
             )}
           >
             <Link

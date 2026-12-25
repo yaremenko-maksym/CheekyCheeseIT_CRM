@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { isRouteAllowed, type Role } from '@/lib/route-access'
 import { loadCatalog } from '@/test/i18n'
+import type { DeviceClass } from '@/hooks/use-device-class'
 import { TopBar } from '../TopBar'
 import { renderInRouter, testUser } from './shell-test-utils'
 
@@ -41,16 +42,22 @@ const PUSHED: [route: string, address: string, viewer: Role, parent: string][] =
   ['/vacancies/$vacancyId', '/vacancies/7', 'HR', '/vacancies'],
 ]
 
-async function backFrom(address: string) {
+async function open(address: string, variant: DeviceClass = 'mobile') {
   const { router } = renderInRouter(
     (outlet) => (
       <>
-        <TopBar variant="mobile" />
+        <TopBar variant={variant} />
         {outlet}
       </>
     ),
     { paths: [...new Set(ROUTES)], entries: [address] },
   )
+  await screen.findByTestId('top-bar')
+  return router
+}
+
+async function backFrom(address: string) {
+  const router = await open(address)
   fireEvent.click(await screen.findByRole('button', { name: 'Назад' }))
   return router
 }
@@ -104,3 +111,53 @@ describe('back without history goes to the list of a pushed screen', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
   })
 })
+
+describe('a section of the admin', () => {
+  it.each([
+    ['/admin/contracts', 'Контракти'],
+    ['/admin/contracts/JUNIOR', 'Контракти'],
+    ['/admin/company', 'Реквізити компанії'],
+    ['/admin/tos', 'Умови використання'],
+    ['/admin/tos/new', 'Умови використання'],
+    ['/admin/login-as', 'Увійти як'],
+    ['/admin/integrations', 'Інтеграції'],
+    ['/admin/sources', 'Джерела вакансій'],
+  ])('%s has its name «%s» and an arrow in the phone bar', async (address, name) => {
+    await open(address)
+    expect(screen.getByTestId('topbar-title')).toHaveTextContent(new RegExp(`^${name}$`))
+    expect(screen.getByTestId('topbar-back')).toBeInTheDocument()
+  })
+
+  it.each(['/admin/contracts', '/admin/company', '/admin/sources'])(
+    'opened directly, %s goes back to the list of sections',
+    async (address) => {
+      const router = await backFrom(address)
+      await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+    },
+  )
+
+  it.each(['/admin', '/administration'])('%s is no section', async (address) => {
+    await open(address)
+    expect(screen.queryByTestId('topbar-back')).not.toBeInTheDocument()
+  })
+
+  // Each of these pages has its own link back there.
+  it.each(['tablet', 'desktop'] as const)('has no arrow in the %s bar', async (variant) => {
+    for (const address of ['/admin/contracts', '/admin/contracts/JUNIOR', '/admin/tos/new']) {
+      await open(address, variant)
+      expect(screen.getByTestId('top-bar')).toHaveTextContent('Адмін')
+      expect(screen.queryByTestId('topbar-back')).not.toBeInTheDocument()
+      cleanup()
+    }
+  })
+})
+
+// The admin is the exception; every other pushed page keeps its arrow on every width.
+it.each(['mobile', 'tablet', 'desktop'] as const)(
+  'a pushed page outside the admin has its arrow in the %s bar',
+  async (variant) => {
+    await open('/projects/7', variant)
+    expect(screen.getByTestId('topbar-back')).toBeInTheDocument()
+    expect(screen.getByTestId('top-bar')).toHaveTextContent('Проєкти')
+  },
+)

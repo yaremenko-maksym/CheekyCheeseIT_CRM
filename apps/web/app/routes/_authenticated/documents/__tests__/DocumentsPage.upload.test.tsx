@@ -400,7 +400,8 @@ describe('upload', () => {
       await form()
       writable = [person('new', 'Нова Людина'), ...writable]
       await act(() => client.refetchQueries({ queryKey: ['users', { writable: true }] }))
-      expect(screen.getByTestId('upload-owner')).toHaveTextContent('Ігор Сидоренко')
+      // The address is for the choice only: in the closed field it would cut the name.
+      expect(screen.getByTestId('upload-owner')).toHaveTextContent(/^Ігор Сидоренко$/)
       fireEvent.click(submit())
       expect(await sent()).toMatchObject({ ownerId: 'mine' })
     })

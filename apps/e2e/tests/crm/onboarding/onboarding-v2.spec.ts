@@ -291,3 +291,38 @@ test('a status that cannot be read says so and can be asked again', async ({ pag
   await page.getByTestId('onboarding-status-failed').getByRole('button').click()
   await expect(page.getByTestId('sign-contract-form')).toBeVisible()
 })
+
+test('the side panel shows the whole email, and the consent box looks empty until it is ticked', async ({
+  page,
+}) => {
+  const api = await mockOnboarding(page, { requiresContract: false })
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.goto('/onboarding')
+  const email = page.getByTestId('onboarding-user-email')
+  await email.evaluate((el) => (el.textContent = 'a.very.long.address.of.one.person@example.com'))
+  expect(await email.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
+  const box = page.getByTestId('accept-tos-checkbox')
+  const look = () =>
+    box.evaluate((el) => {
+      const { appearance, backgroundColor, borderTopWidth } = getComputedStyle(el)
+      return { appearance, backgroundColor, borderTopWidth }
+    })
+  const page_ = await page.locator('main').evaluate(() => {
+    const probe = document.createElement('div')
+    probe.className = 'bg-background'
+    document.body.append(probe)
+    const { backgroundColor } = getComputedStyle(probe)
+    probe.remove()
+    return backgroundColor
+  })
+  expect(await look()).toEqual({
+    appearance: 'none',
+    backgroundColor: page_,
+    borderTopWidth: '1px',
+  })
+  await box.click()
+  await expect(box).toBeChecked()
+  await expect.poll(async () => (await look()).backgroundColor).not.toBe(page_)
+  expect(api.accepts).toEqual([])
+})

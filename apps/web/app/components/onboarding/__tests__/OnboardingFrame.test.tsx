@@ -29,6 +29,16 @@ function openFrame(width: number, step: OnboardingStep | null, done = nothing) {
 
 beforeEach(() => loadCatalog('uk'))
 
+it.each([
+  [PHONE, 'truncate', '[overflow-wrap:anywhere]'],
+  [TABLET, 'truncate', '[overflow-wrap:anywhere]'],
+  [1024, '[overflow-wrap:anywhere]', 'truncate'],
+])('%i: a long email is cut in the bar and wraps in the side panel', (width, has, not) => {
+  openFrame(width, 'contract')
+  expect(screen.getByTestId('onboarding-user-email')).toHaveClass(has, 'min-w-0')
+  expect(screen.getByTestId('onboarding-user-email')).not.toHaveClass(not)
+})
+
 describe('on a phone', () => {
   it.each([
     ['nothing is known yet', null, nothing, [false, false]],

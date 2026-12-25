@@ -85,6 +85,29 @@ describe.each(['tablet', 'desktop'] as const)('a chosen filter on %s', (device) 
   })
 })
 
+describe('a narrow desktop row', () => {
+  const NARROW = '@max-[760px]:sr-only'
+  const texts = () => [byId(`${ARCHIVE}-text`), byId(`${SORT}-text`)]
+
+  it('beside a filter by owner two texts give way, their names stay', () => {
+    toolbar('desktop')
+    for (const text of texts()) expect(text).toHaveClass(NARROW)
+    expect(screen.getByRole('button', { name: 'Архів' })).toHaveAttribute('title', 'Архів')
+    expect(screen.getByRole('combobox', { name: 'Сортування' })).toHaveAttribute(
+      'title',
+      'Сортування',
+    )
+  })
+
+  it.each([
+    ['without that filter', 'desktop', { showOwnerFilter: false }],
+    ['on a touch layout', 'tablet', {}],
+  ] as const)('%s every text stays', (_name, device, props) => {
+    toolbar(device, {}, props)
+    for (const text of texts()) expect(text).not.toHaveClass(NARROW)
+  })
+})
+
 describe('the size', () => {
   const CONTROLS = [CATEGORY, OWNER, ARCHIVE, SORT]
 

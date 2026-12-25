@@ -1,6 +1,5 @@
-import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
-import { ChevronLeft } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
@@ -77,34 +76,34 @@ function AdminSections() {
   }, [shownPath])
 
   return (
-    <div ref={root} className="flex h-full flex-col">
+    // The shell leaves 16 px above the tab bar: here the scroll box reaches it, so a bar can stand on it.
+    <div
+      ref={root}
+      className="flex h-full flex-col max-sm:-mb-4 max-sm:h-[calc(100%+1rem)] max-sm:shrink-0"
+    >
       {phone && hub ? null : (
         <h1 className="sr-only">
           <Trans>Адмін</Trans>
         </h1>
       )}
       {phone ? null : <AdminStrip />}
-      {phone && section ? (
-        <Link
-          to="/admin"
-          data-testid="admin-back"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-md pr-3 pl-2 text-[15px] text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <ChevronLeft aria-hidden className="h-5 w-5" />
-          <Trans>Усі розділи</Trans>
-        </Link>
-      ) : null}
       {/* One outlet for every width: crossing a breakpoint must not load the section again. */}
       <div
         ref={content}
         data-testid="admin-content"
         className={cn(
           'min-h-0 flex-1 overflow-y-auto [&_h2]:outline-none',
-          !(phone && hub) && 'px-4 pt-2 pb-6 sm:px-6 sm:pt-4',
+          phone && hub
+            ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'pb-4'
+            : 'px-4 pt-2 pb-6 sm:px-6 sm:pt-4',
         )}
       >
         {section && !section.namesItself ? (
-          <h2 className="mb-4 text-lg font-semibold">{i18n._(section.name ?? section.label)}</h2>
+          // On a phone the bar of the shell shows the name.
+          <h2 className="mb-4 text-lg font-semibold max-sm:sr-only">
+            {i18n._(section.name ?? section.label)}
+          </h2>
         ) : null}
         <Outlet />
       </div>

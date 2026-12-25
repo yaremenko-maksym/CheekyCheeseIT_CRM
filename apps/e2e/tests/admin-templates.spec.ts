@@ -13,7 +13,7 @@
  * Route moved: /admin/templates/* → /admin/* (PR #256).
  */
 
-import { test as base, expect, type Page, type Route } from '@playwright/test'
+import { test as base, expect, type Locator, type Page, type Route } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { recordNetwork, expectNoDuplicates, expectNoRequests } from '../fixtures/network-log'
 import { jsonValid } from './fixtures/route-helpers'
@@ -686,4 +686,199 @@ test('terms published without an answer are checked, not sent again', async ({ a
   await page.getByTestId('check-publish-button').click()
   await expect(page.getByTestId('confirm-publish-button')).toBeVisible()
   expect(sent).toHaveLength(1)
+})
+
+// ---------------------------------------------------------------------------
+// Places, faces and colours of the redesigned pages
+// ---------------------------------------------------------------------------
+
+const LONG_BODY = [
+  '# Договір',
+  'Сторони: {{employeeName}} і {{companyName}}.',
+  '## Предмет',
+  '- перший пункт\n- другий пункт',
+  '1. перший крок\n2. другий крок',
+  ...Array.from({ length: 30 }, (_, n) => `Абзац ${n}. ${'Текст договору. '.repeat(12)}`),
+].join('\n\n')
+
+const WITH_VARIABLES = contractTemplateSchema.extend({
+  customVariables: createContractTemplateSchema.shape.customVariables,
+})
+
+async function openLongTemplate(page: Page, path = EDITOR) {
+  await page.route(new RegExp(`${API_RE}/contracts/templates/current/senior$`, 'i'), (r) =>
+    jsonValid(r, WITH_VARIABLES, {
+      ...CONTRACT_TEMPLATE_SENIOR,
+      id: 'b0000000-0000-4000-8000-000000000003',
+      bodyMarkdown: LONG_BODY,
+      customVariables: [
+        { key: 'acceptanceDays', label: 'Строк приймання робіт у днях', defaultValue: '5' },
+      ],
+    }),
+  )
+  await page.goto(path)
+}
+
+const boxOf = async (target: Locator) => (await target.boundingBox())!
+const style = (target: Locator, name: string) =>
+  target.evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), name)
+
+for (const width of [375, 320])
+  test(`${width}: a template reads as a text, and its bar stands on the tab bar`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await openLongTemplate(page)
+    const text = page.getByTestId('contract-template-text')
+    const heading = text.getByRole('heading', { name: 'Предмет' })
+    expect(await style(heading, 'font-weight')).toBe('600')
+    const before = await boxOf(text.locator('p').first())
+    expect((await boxOf(heading)).y - before.y - before.height).toBeGreaterThanOrEqual(16)
+    expect(await style(text.locator('ul'), 'list-style-type')).toBe('disc')
+    expect(await style(text.locator('ol'), 'list-style-type')).toBe('decimal')
+
+    const bar = page.getByTestId('template-phone-bar')
+    const scroller = page.getByTestId('admin-content')
+    for (const place of [0, 0.5, 1]) {
+      await scroller.evaluate((el, part) => {
+        el.scrollTop = (el.scrollHeight - el.clientHeight) * part
+      }, place)
+      const [own, tabs] = [await boxOf(bar), await boxOf(page.getByTestId('mobile-tab-bar'))]
+      expect(Math.abs(own.y + own.height - tabs.y), `gap at ${place}`).toBeLessThanOrEqual(1)
+    }
+  })
+
+test('a phone shows the name of a section and one way back, both in the bar', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  for (const [path, name, heading] of [
+    ['/admin/contracts', 'Контракти', 'Шаблони договорів'],
+    ['/admin/tos', 'Умови використання', 'Умови використання'],
+  ] as const) {
+    // Opened directly: there is no history to go back to.
+    await page.goto(path)
+    await expect(page.getByTestId('topbar-title')).toHaveText(name)
+    // Still the name for a screen reader, but not a second one on the screen.
+    const own = page.getByTestId('admin-content').getByRole('heading', { level: 2, name: heading })
+    expect((await boxOf(own)).height).toBeLessThanOrEqual(1)
+    await page.getByTestId('topbar-back').click()
+    await expect(page).toHaveURL(/\/admin$/)
+  }
+  await page.goto(EDITOR)
+  await expect(page.getByTestId('topbar-title')).toHaveText('Контракти')
+  await expect(page.getByTestId('back-button')).toHaveCount(0)
+  await page.setViewportSize({ width: 768, height: 800 })
+  await expect(page.getByTestId('back-button')).toBeVisible()
+  await expect(page.getByTestId('topbar-back')).toHaveCount(0)
+})
+
+test('the strip of sections shows every link whole from 640 px', async ({ asAdmin: page }) => {
+  await page.goto('/admin/contracts')
+  const strip = page.getByTestId('admin-tabs-nav')
+  for (const width of [640, 700, 767, 768, 800, 1023, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(strip.getByRole('link')).toHaveCount(6)
+    await expect
+      .poll(() => strip.evaluate((el) => el.scrollWidth - el.clientWidth), `cut at ${width}`)
+      .toBeLessThanOrEqual(0)
+    for (const link of await strip.getByRole('link').all())
+      expect((await boxOf(link)).height).toBe(width < 1024 ? 48 : 40)
+  }
+})
+
+test('the editor writes in the monospaced face and the colours of the CRM', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openLongTemplate(page)
+  const editor = page.locator('.cm-editor')
+  const token = editor.locator('.cm-token-system').first()
+  await expect(token).toBeVisible()
+  const face = await style(
+    page.locator('[data-testid^="custom-var-row-"] span').first(),
+    'font-family',
+  )
+  expect(face).toContain('ui-monospace')
+  expect(await style(editor.locator('.cm-content'), 'font-family')).toBe(face)
+  const heading = editor.locator('.cm-heading').first()
+  await expect(heading).toHaveText('# Договір')
+  expect(await style(heading, 'font-weight')).toBe('600')
+  expect(await style(heading, 'color')).toBe(await style(page.locator('body'), 'color'))
+  expect(await style(token, 'color')).toBe(
+    await style(page.getByTestId('publish-template-button'), 'background-color'),
+  )
+})
+
+test('a key stands whole on its line, and what is said about it takes the full width', async ({
+  asAdmin: page,
+}) => {
+  await openLongTemplate(page)
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const row = page.getByTestId('custom-var-row-acceptanceDays')
+    const whole = await boxOf(row)
+    const line = (target: Locator) =>
+      target.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+      })
+    expect(await line(row.getByText('{{acceptanceDays}}')), `lines at ${width}`).toBe(1)
+    const name = await boxOf(row.getByText('Строк приймання робіт у днях'))
+    expect(whole.width - name.width).toBeLessThanOrEqual(17)
+    expect(await line(page.getByTestId('system-vars-toggle').getByText('Системні змінні'))).toBe(1)
+  }
+  await page.getByTestId('system-vars-toggle').click()
+  for (const key of await page.locator('[data-testid^="system-var-row-"] code').all())
+    expect((await boxOf(key)).height, (await key.textContent())!).toBeLessThanOrEqual(26)
+})
+
+test('on a tablet the buttons stand beside the longest role', async ({ asAdmin: page }) => {
+  await page.setViewportSize({ width: 768, height: 900 })
+  await openLongTemplate(page)
+  const role = await boxOf(page.getByRole('heading', { level: 2, name: 'Сеньйор' }))
+  for (const id of ['open-variables-button', 'preview-template-button', 'publish-template-button'])
+    expect((await boxOf(page.getByTestId(id))).y, id).toBeLessThan(role.y + role.height)
+})
+
+test('Escape in the panel of a tablet drops the half-typed name', async ({ asAdmin: page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 768, height: 900 })
+  await openLongTemplate(page)
+  await page.getByTestId('open-variables-button').click()
+  await page.getByTestId('edit-cv-label-acceptanceDays').click()
+  await page.getByTestId('cv-label-edit-acceptanceDays').fill('Інша назва')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('Є неопубліковані зміни')).toHaveCount(0)
+})
+
+test('a double press leaves the question of the publish open and asks nothing else', async ({
+  asAdmin: page,
+}) => {
+  const publishes = await countPublishes(page)
+  // The browser's own question about the unsaved text, on the way to the next page.
+  page.on('dialog', (d) => void d.accept())
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const [path, name, button] of [
+      [EDITOR, 'Текст шаблону', 'publish-template-button'],
+      ['/admin/tos/new', 'Текст умов', 'publish-tos-button'],
+    ] as const) {
+      await page.goto(path)
+      await page.getByRole('textbox', { name }).click()
+      await page.keyboard.type('NEW')
+      await page.getByTestId(button).dblclick()
+      await expect(page.getByTestId('publish-confirm-dialog')).toBeVisible()
+      // Long enough for the second press to do its harm.
+      await page.waitForTimeout(400)
+      await expect(page.getByTestId('publish-confirm-dialog')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Покинути' })).toHaveCount(0)
+      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('publish-confirm-dialog')).toHaveCount(0)
+    }
+  }
+  expect(publishes).toEqual([])
 })

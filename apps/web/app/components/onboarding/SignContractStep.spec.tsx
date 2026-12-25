@@ -245,7 +245,9 @@ describe('what holds the signature back', () => {
     expect(byId('legal-name-missing-alert')).toHaveTextContent(
       'Юридичне ПІБ ще не заповнено. Напишіть адміністратору: підписати контракт можна буде, коли його заповнять.',
     )
-    expect(byId('signature-block')).toHaveTextContent('ПідписантІван Іванов')
+    // Another name in its place would look like the one that signs.
+    expect(byId('signature-block')).not.toHaveTextContent('Підписант')
+    expect(byId('signature-block')).not.toHaveTextContent('Іван Іванов')
   })
 
   it('the admin looks at the page as this user', async () => {

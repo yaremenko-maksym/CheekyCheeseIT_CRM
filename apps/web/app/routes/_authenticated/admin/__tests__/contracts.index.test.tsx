@@ -92,7 +92,10 @@ describe('/admin/contracts', () => {
     api.get.mockReturnValue(new Promise(() => {}))
     await show(1024)
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Шаблони договорів' })).toBeInTheDocument()
+    // The bar of the shell shows the section on a phone.
+    expect(screen.getByRole('heading', { level: 2, name: 'Шаблони договорів' })).toHaveClass(
+      'max-sm:sr-only',
+    )
     await expectRoutePendingPhases()
     // As many rows as there will be, so nothing under them moves.
     expect(screen.getAllByTestId('contract-templates-loading-row')).toHaveLength(5)

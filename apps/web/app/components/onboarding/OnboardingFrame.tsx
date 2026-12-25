@@ -133,7 +133,11 @@ export function OnboardingFrame({
   const email = (
     <span
       data-testid="onboarding-user-email"
-      className="min-w-0 truncate text-[13px] text-muted-foreground"
+      className={cn(
+        'min-w-0 text-[13px] text-muted-foreground',
+        // The side panel is narrow and has the room below.
+        desktop ? '[overflow-wrap:anywhere]' : 'truncate',
+      )}
     >
       {user.email}
     </span>

@@ -77,12 +77,12 @@ it('desktop: names wrap, figures do not, the size gives way, the title is for a 
   expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
 })
 
-it('touch: a row is 64 px high, its name wraps, the title is for a reader only', async () => {
+it('touch: a row is 68 px high, its name wraps, the title is for a reader only', async () => {
   screenState.device = 'tablet'
   renderPage(DocumentsPage, 'ADMIN')
   const { title, line } = await row('Договір.pdf')
   expect(title).toHaveClass(WRAPS)
-  expect(line).toHaveClass('min-h-16')
+  expect(line).toHaveClass('min-h-17')
   expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
 })
 
@@ -103,6 +103,15 @@ it('the preview: every action is 44 px, and a held download looks held', async (
   expect(download).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
   for (const button of [download, screen.getByRole('button', { name: 'Видалити' })])
     expect(button).toHaveClass('h-11')
+})
+
+it('the preview: the links to a person and a project are 44 px under a finger', async () => {
+  server.get['/documents'] = () => [doc('cv', 'RESUME', 'Резюме.pdf', { projectId: 'p1' })]
+  server.get['/projects/p1'] = () => ({ name: 'Платформа курсів' })
+  renderPage(DocumentsPage, 'ADMIN')
+  fireEvent.click(await screen.findByRole('button', { name: 'Резюме.pdf' }))
+  for (const id of ['document-detail-uploader-link', 'document-detail-project-link'])
+    expect(await screen.findByTestId(id)).toHaveClass(FINGER)
 })
 
 it('the pages left out keep a gap of 32 px, under a finger too', () => {

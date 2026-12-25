@@ -91,6 +91,23 @@ describe('TopBar — standalone back button on a tab root shows only when there 
     expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
   })
 
+  it('standalone + history, on an admin page with a link back of its own → no back button', async () => {
+    standalone = true
+    renderVariant('tablet', ['/', '/admin/tos/new'])
+    await screen.findByText('/admin/tos/new', { selector: 'p' })
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull()
+  })
+
+  it.each([
+    ['a tab root of the admin', '/admin/tos', '/admin/tos'],
+    ['a pushed page outside the menu', '/elsewhere/7', '/elsewhere/$id'],
+  ])('standalone + history on a tablet, %s → back button', async (_name, address, route) => {
+    standalone = true
+    renderVariant('tablet', ['/', address])
+    await screen.findByText(route, { selector: 'p' })
+    expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
+  })
+
   it('standalone without history → no back button', async () => {
     standalone = true
     renderBar(['/finance'])
