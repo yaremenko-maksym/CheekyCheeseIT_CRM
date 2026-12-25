@@ -128,7 +128,10 @@ export function useUpdateMeRequisites() {
     mutationKey: ['update-me-requisites'],
     mutationFn: (data: PaymentRequisites) =>
       api.patch('/users/me/requisites', data).then((r) => r.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['user-profile', 'me'] }),
+    // Not returned: the mutation would wait for the refetch.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
+    },
     onSuccess: () => toast.success(t`Реквізити оновлено`),
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося оновити реквізити. Спробуйте ще раз`)),
@@ -141,7 +144,9 @@ export function useAdminSetNote(userId: string) {
   return useMutation({
     mutationFn: (data: SetNoteDto) =>
       api.patch(`/users/${userId}/note`, data).then((r) => r.data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['user-profile', userId] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['user-profile', userId] })
+    },
     onSuccess: () => toast.success(t`Нотатку збережено`),
     onError: (e: Error) => toast.error(getApiErrorMessage(e)),
   })

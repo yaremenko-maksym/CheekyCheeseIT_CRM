@@ -221,6 +221,30 @@ describe('saved, but the answer is unavailable (#1880)', () => {
   })
 })
 
+// TanStack Query waits for a promise that `onSettled` returns, so a returned refetch keeps the form busy.
+describe('a refetch that is still running does not hold the mutation', () => {
+  it.each([
+    ['useUpdateMe', () => useUpdateMe()],
+    ['useUpdateMeRequisites', () => useUpdateMeRequisites()],
+    ['useAdminSetNote', () => useAdminSetNote('user-1')],
+  ] as const)('%s', async (_name, hook) => {
+    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const refresh = vi
+      .spyOn(QueryClient.prototype, 'invalidateQueries')
+      .mockReturnValue(new Promise(() => undefined))
+    const settled = vi.fn()
+    const useProbe = () => {
+      const { mutateAsync } = (hook as () => { mutateAsync: (v: unknown) => Promise<unknown> })()
+      return { mutate: (v: unknown) => void mutateAsync(v).then(settled) }
+    }
+    renderProbe(useProbe, {})
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(settled).toHaveBeenCalledOnce())
+    expect(refresh).toHaveBeenCalled()
+    refresh.mockRestore()
+  })
+})
+
 describe('offline', () => {
   // One retry, so that a mode which waits for the network between the tries fails here too.
   it.each([

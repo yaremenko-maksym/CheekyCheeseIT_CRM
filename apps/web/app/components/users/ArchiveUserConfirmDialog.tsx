@@ -18,7 +18,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
 import { isUserArchiveImpact } from '@/hooks/use-archive'
@@ -116,8 +116,7 @@ export function ArchiveUserConfirmDialog({
       handleClose()
     },
     onError: (err: unknown) => {
-      // The archive can be saved behind an error (USER_SAVED_VIEW_UNAVAILABLE).
-      refreshLists()
+      if (isUserSavedViewUnavailable(err)) refreshLists()
       toast.error(getApiErrorMessage(err, t`Не вдалося архівувати користувача — спробуйте ще раз`))
     },
     onSettled: () => {

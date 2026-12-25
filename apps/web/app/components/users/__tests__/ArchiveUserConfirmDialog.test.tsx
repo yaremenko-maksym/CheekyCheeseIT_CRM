@@ -649,6 +649,25 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     },
   )
 
+  it('another archive error does not refetch the lists', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'SENIOR', pendingTransactions: [] },
+    })
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({})
+    const user = userEvent.setup()
+    const { queryClient } = renderDialog(
+      makeUser({ role: 'SENIOR', displayName: 'Oleksiy Kovalenko' }),
+    )
+    const refresh = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await screen.findByRole('dialog')
+    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await user.click(screen.getByTestId('archive-confirm-submit'))
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
   it('Скасувати is disabled while the DELETE is pending, and does not close the dialog if clicked', async () => {
     // security-review PR #584 round 3: this is what makes `user` provably
     // non-null inside mutation.onSuccess's `user?.role` checks — without it,
