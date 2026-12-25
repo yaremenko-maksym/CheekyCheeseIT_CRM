@@ -1330,6 +1330,29 @@ test.describe('Users desktop table geometry', () => {
       await page.goto('/users')
       const row = page.getByTestId(`user-row-${USERS.junior.id}`)
       const { x, y, width, height } = await box(row)
+      // On CI the row once stayed open after the tap, never on a Mac: a failure names what came.
+      await row.evaluate((el) => {
+        const seen: string[] = []
+        Object.assign(window, { swipeEvents: seen })
+        for (const type of [
+          'pointerdown',
+          'pointerup',
+          'pointercancel',
+          'touchstart',
+          'touchend',
+          'touchcancel',
+          'click',
+          'contextmenu',
+        ])
+          window.addEventListener(
+            type,
+            (e) =>
+              seen.push(
+                `${Math.round(e.timeStamp)} ${type} detail ${(e as UIEvent).detail} in the row ${el.contains(e.target as Node)}`,
+              ),
+            true,
+          )
+      })
       const touch = await page.context().newCDPSession(page)
       const at = (px: number) => ({ touchPoints: [{ x: px, y: y + height / 2 }] })
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x + width - 80) })
@@ -1343,7 +1366,13 @@ test.describe('Users desktop table geometry', () => {
       await expect(actions.getByText(assertInCatalog(uk, 'Змінити'), { exact: true })).toBeVisible()
       await shootTable(page, 'swipe-375')
       await page.touchscreen.tap(x + 60, y + height / 2)
-      await expect(actions).toBeHidden()
+      await expect
+        .poll(async () =>
+          (await actions.isHidden())
+            ? 'hidden'
+            : page.evaluate(() => (window as unknown as { swipeEvents: string[] }).swipeEvents),
+        )
+        .toBe('hidden')
       await expect(page).toHaveURL(/\/users$/)
     })
   })
