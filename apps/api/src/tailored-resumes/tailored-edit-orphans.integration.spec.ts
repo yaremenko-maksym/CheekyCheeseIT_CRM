@@ -54,7 +54,8 @@ describe.skipIf(!hasDatabaseUrl())('an edit render and the orphan sweep — real
     },
   }
   const later = (ms: number) => (clock = new Date(clock.getTime() + ms))
-  const sweep = () => new TailoredSweepCron({ db: h.db } as never, s3 as never, {} as never)
+  const sweep = () =>
+    new TailoredSweepCron({ db: h.db } as never, s3 as never, {} as never, {} as never)
   const files = () => [...objects.keys()].sort()
   const named = async () =>
     (await h.sql(`SELECT pdf_status, pdf_s3_key FROM tailored_resumes WHERE id = $1`, [row]))
