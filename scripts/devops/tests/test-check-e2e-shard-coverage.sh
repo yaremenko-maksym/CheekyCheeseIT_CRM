@@ -17,6 +17,10 @@ SPEC="fixture-guard-teeth.spec.ts"
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
 
+# The smallest config the guard accepts: every case needs a `chromium` project.
+CHROMIUM_PROJECT="      name: 'chromium',
+      testIgnore: ['**/cache/**'],"
+
 # $1 = case name, $2 = ci.yml content, $3.. = spec paths relative to apps/e2e/
 make_case() {
   local name="$1" ci_yml="$2"
@@ -29,6 +33,8 @@ make_case() {
     printf "import { test } from '@playwright/test'\n" >"$root/apps/e2e/$spec"
   done
   printf '%s' "$ci_yml" >"$root/.github/workflows/ci.yml"
+  mkdir -p "$root/apps/e2e"
+  printf '%s\n' "$CHROMIUM_PROJECT" >"$root/apps/e2e/playwright.config.ts"
   printf '%s' "$root"
 }
 
@@ -264,8 +270,8 @@ YML
 make_webkit_case() {
   local root
   root="$(make_case "$1" "$WEBKIT_YML" "tests/real.spec.ts" "tests/$SPEC")"
-  printf "      name: 'webkit-iphone',\n      testMatch: [\n        '**/real.spec.ts',\n%s\n      ],\n" "$2" \
-    >"$root/apps/e2e/playwright.config.ts"
+  printf "%s\n      name: 'webkit-iphone',\n      testMatch: [\n        '**/real.spec.ts',\n%s\n      ],\n" \
+    "$CHROMIUM_PROJECT" "$2" >"$root/apps/e2e/playwright.config.ts"
   printf '%s' "$root"
 }
 
@@ -304,5 +310,75 @@ assert_red "a chromium leg lists a spec that the chromium project ignores -> red
   --contains "which the \`chromium\` project ignores" \
   --contains "$SPEC" \
   -- run_guard "$IGNORED_ROOT"
+
+# ── the silent passes: each of these printed OK before ──────────────────────────
+TRAILING_YML="${NO_MENTION_YML} # tests/$SPEC"
+assert_red "CHEAT: spec named after a # on a files: line -> red" \
+  --contains "NOT in any CI shard" \
+  --contains "$SPEC" \
+  -- run_guard "$(make_case trailing-comment "$TRAILING_YML" "tests/$SPEC" "tests/some-other.spec.ts")"
+
+assert_green "a trailing comment on a files: line does not hide the specs before it" \
+  --contains "OK: All spec files" \
+  -- run_guard "$(make_case trailing-ok "$SHARDED_YML # why this leg" "tests/$SPEC")"
+
+LANDING_YML="${DIR_PREFIX_YML/name: crm/name: landing}"
+assert_red "the landing leg lists a spec outside **/landing/** -> red" \
+  --contains "which the \`landing\` project does not run" \
+  --contains "$SPEC" \
+  -- run_guard "$(make_case landing-outside "$LANDING_YML" "tests/crm/$SPEC")"
+
+LANDING_DIR="tests/landing"
+assert_green "the landing leg lists its own directory" \
+  --contains "OK: All spec files" \
+  -- run_guard "$(make_case landing-inside "${LANDING_YML/tests\/crm/$LANDING_DIR}" "tests/landing/$SPEC")"
+
+# $1 = case name, $2 = the whole playwright.config.ts
+make_config_case() {
+  local root
+  root="$(make_case "$1" "$SHARDED_YML" "tests/$SPEC")"
+  printf '%s\n' "$2" >"$root/apps/e2e/playwright.config.ts"
+  printf '%s' "$root"
+}
+
+assert_red "no chromium project in the config -> red" \
+  --contains "no \`chromium\` project" \
+  -- run_guard "$(make_config_case no-chromium "      name: 'chrome',
+      testIgnore: ['**/cache/**'],")"
+
+NO_CONFIG_ROOT="$(make_case no-config "$SHARDED_YML" "tests/$SPEC")"
+rm "$NO_CONFIG_ROOT/apps/e2e/playwright.config.ts"
+assert_red "no playwright.config.ts at all -> red" \
+  --contains "no \`chromium\` project" \
+  -- run_guard "$NO_CONFIG_ROOT"
+
+assert_red "CHEAT: chromium has no testIgnore and the next project's one is not borrowed -> red" \
+  --contains "no \`testIgnore: [...]\`" \
+  -- run_guard "$(make_config_case borrowed-ignore "      name: 'chromium',
+      name: 'cache',
+      testIgnore: ['**/cache/**'],")"
+
+i=0
+for entry in "IGNORED_SPECS" "...shared" "/$SPEC\$/" "\`**/$SPEC\`" "\"**/$SPEC\"" \
+  "'**/{a,b}.spec.ts'" "'**/' + name"; do
+  i=$((i + 1))
+  assert_red "a testIgnore entry the guard cannot read ($entry) -> red" \
+    --contains "cannot read" \
+    -- run_guard "$(make_config_case "unreadable-$i" "      name: 'chromium',
+      testIgnore: ['**/cache/**', $entry],")"
+done
+
+assert_green "a multi-line testIgnore with comments is read, and a commented entry ignores nothing" \
+  --contains "OK: All spec files" \
+  -- run_guard "$(make_config_case commented-ignore "      name: 'chromium',
+      testIgnore: [
+        // '**/$SPEC' is gated again
+        '**/cache/**', /* '$SPEC' */
+      ],")"
+
+assert_red "a testIgnore glob without a leading **/ is matched the way Playwright matches it -> red" \
+  --contains "which the \`chromium\` project ignores" \
+  -- run_guard "$(make_config_case relative-ignore "      name: 'chromium',
+      testIgnore: ['$SPEC'],")"
 
 guard_test_summary "test-check-e2e-shard-coverage.sh"

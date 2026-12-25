@@ -49,12 +49,46 @@ const CASES = [
   ...ROLES.flatMap((role) =>
     destinationsOf(role).map(({ path }) => ({ role, path, width: DESKTOP })),
   ),
-  ...Object.values(D).map(({ path }) => ({
-    role: ROLES.find((role) => destinationsOf(role).some((d) => d.path === path)) as ShellRole,
-    path,
-    width: PHONE,
-  })),
+  ...Object.values(D).map(({ path }) => ({ role: roleWith(path), path, width: PHONE })),
 ]
+
+function roleWith(path: string): ShellRole {
+  const role = ROLES.find((r) => destinationsOf(r).some((d) => d.path === path))
+  if (!role) throw new Error(`no role has ${path} in its menu`)
+  return role
+}
+
+/**
+ * The page routes that no case above opens by their own path, each with its reason. A new route
+ * belongs in `shell-destinations.ts` (then it is walked) or here.
+ */
+const NOT_WALKED: Record<string, string> = {
+  '/login': 'signed out, no shell',
+  '/invoice/v/$transactionId': 'public invoice check, no shell',
+  '/onboarding': 'only for a user who has not finished onboarding, no shell',
+  '/routing': 'redirects to /',
+  '/admin/contracts': 'walked as /admin, which redirects to it',
+  '/admin/contracts/$role': 'contract editor, opened from the list: no mocks yet',
+  '/admin/company': 'admin section behind the admin tabs: no mocks yet',
+  '/admin/integrations': 'admin section behind the admin tabs: no mocks yet',
+  '/admin/login-as': 'admin section behind the admin tabs: no mocks yet',
+  '/admin/sources': 'admin section behind the admin tabs: no mocks yet',
+  '/admin/sources/$sourceId': 'detail page: no mocks yet',
+  '/admin/tos': 'admin section behind the admin tabs: no mocks yet',
+  '/admin/tos/new': 'admin form: no mocks yet',
+  '/interviews/unmatched': 'opened from the interviews page: no mocks yet',
+  '/profile/$userId': 'detail page: no mocks yet',
+  '/projects/$projectId': 'detail page: no mocks yet',
+  '/team/$teamId': 'detail page: walked only where /team redirects a role to it',
+  '/vacancies/$vacancyId': 'detail page: no mocks yet',
+}
+
+/** The page routes of the app, read from the tree that the web build generates. */
+function appRoutes(): string[] {
+  const tree = readFileSync(resolve(__dirname, '../../web/app/routeTree.gen.ts'), 'utf8')
+  const byTo = /interface FileRoutesByTo \{([^}]*)\}/.exec(tree)?.[1] ?? ''
+  return [...byTo.matchAll(/^\s*'([^']+)':/gm)].map((match) => match[1] as string)
+}
 
 async function open(page: Page, role: ShellRole, path: string, width: number): Promise<void> {
   await page.setViewportSize({ width, height: width === PHONE ? 812 : 900 })
@@ -105,6 +139,23 @@ test.describe('a11y: axe on every shell page', () => {
 })
 
 test.describe('a11y: the ratchet itself', () => {
+  test('every page route is walked here or listed with a reason', () => {
+    const routes = appRoutes()
+    const walked: string[] = CASES.map(({ path }) => path)
+    expect(
+      routes.filter((route) => !walked.includes(route) && !(route in NOT_WALKED)),
+      'new page routes: add each to shell-destinations.ts or to NOT_WALKED',
+    ).toEqual([])
+    expect(
+      Object.keys(NOT_WALKED).filter((route) => !routes.includes(route) || walked.includes(route)),
+      'NOT_WALKED entries that are no route any more, or are walked now',
+    ).toEqual([])
+    expect(
+      walked.filter((path) => !routes.includes(path)),
+      'walked paths that the route tree does not have',
+    ).toEqual([])
+  })
+
   test('a button without a name in a real page is reported', async ({ page }) => {
     await open(page, 'JUNIOR', D.legend.path, DESKTOP)
     await page.locator('#app-content').evaluate((app) => {
