@@ -170,12 +170,18 @@ export function ProjectsToolbar({
       data-testid="projects-owners-retry"
       aria-busy={ownersBusy || undefined}
       aria-disabled={ownersBusy || undefined}
-      onClick={() => {
-        if (!ownersBusy) onRetryOwners()
-      }}
+      // A press while the answer is on its way joins the request that is already there.
+      onClick={onRetryOwners}
       className={controlClass(desk)}
     >
-      <RefreshCw aria-hidden className={cn('size-3.5', ownersBusy && 'motion-safe:animate-spin')} />
+      <RefreshCw
+        aria-hidden
+        className={cn(
+          // Stryker disable next-line StringLiteral: the size of an icon; happy-dom computes no layout
+          'size-3.5',
+          ownersBusy && 'motion-safe:animate-spin',
+        )}
+      />
       <Trans>Повторити список відповідальних</Trans>
     </button>
   ) : owners ? (

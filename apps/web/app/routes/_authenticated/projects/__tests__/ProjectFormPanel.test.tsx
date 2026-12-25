@@ -201,9 +201,30 @@ it('nothing is held while nothing is on its way', () => {
   expect(screen.getByTestId('project-form-cancel')).not.toHaveAttribute('aria-disabled')
 })
 
+it('a phone: the way back of the system closes an untouched form', async () => {
+  width = 375
+  panel()
+  await screen.findByRole('dialog', { name: 'Форма' })
+  await userEvent.keyboard('{Escape}')
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
 describe('the keys that save', () => {
   const press = (over: KeyboardEventInit) =>
     fireEvent.keyDown(screen.getByLabelText('Назва'), { key: 'Enter', ctrlKey: true, ...over })
+
+  it('are written on the button only where there is a keyboard', () => {
+    const { hold } = panel()
+    const save = screen.getByTestId('project-form-submit')
+    expect(save).toHaveTextContent(/^Зберегти$/)
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as MediaQueryList)
+    hold(leave.answer)
+    expect(screen.getByTestId('project-form-submit')).toHaveTextContent(/^ЗберегтиCtrl ↵$/)
+  })
 
   it('Ctrl and Enter save once', () => {
     panel()

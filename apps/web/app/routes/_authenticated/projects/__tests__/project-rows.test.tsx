@@ -43,7 +43,8 @@ vi.mock('@/components/projects/ProjectApprovalActions', () => ({
   ),
 }))
 
-import { InfoRow } from '../components/Section'
+import { PendingButton } from '../components/PendingButton'
+import { InfoRow, Section } from '../components/Section'
 import { SectionNav } from '../components/SectionNav'
 import { ProjectsDeskTable } from '../components/ProjectsDeskTable'
 import { hasApprovalNote } from '../components/ProjectMarks'
@@ -459,4 +460,32 @@ it('a value that holds a wide button stands under its label on a phone', () => {
   expect(plain).toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
   expect(wide).toHaveClass('sm:grid-cols-[136px_minmax(0,1fr)]')
   expect(wide).not.toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
+})
+
+it('the heading of a section takes the focus only from the page, never from Tab', () => {
+  render(
+    <>
+      <Section title="Named" titleId="named">
+        1
+      </Section>
+      <Section title="Plain">2</Section>
+    </>,
+  )
+  expect(screen.getByRole('heading', { name: 'Named' })).toHaveAttribute('tabindex', '-1')
+  expect(screen.getByRole('heading', { name: 'Plain' })).not.toHaveAttribute('tabindex')
+})
+
+it('a submit button without a press of its own leaves the work to its form', () => {
+  const thrown = vi.fn()
+  const sent = vi.fn((event: React.FormEvent) => event.preventDefault())
+  window.addEventListener('error', thrown)
+  render(
+    <form onSubmit={sent}>
+      <PendingButton type="submit">Send</PendingButton>
+    </form>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  window.removeEventListener('error', thrown)
+  expect(sent).toHaveBeenCalledOnce()
+  expect(thrown).not.toHaveBeenCalled()
 })

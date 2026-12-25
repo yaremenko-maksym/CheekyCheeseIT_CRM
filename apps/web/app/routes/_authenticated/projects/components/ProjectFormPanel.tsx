@@ -182,6 +182,7 @@ export function ProjectFormPanel({
         onOpenChange={(next) => !next && requestClose()}
         title={title}
         description={<span className="sr-only">{description}</span>}
+        // Stryker disable next-line ArrayDeclaration: a sheet without a single height opens at the full one too
         detents={['full']}
         dismissible={!pending}
         footer={footer}

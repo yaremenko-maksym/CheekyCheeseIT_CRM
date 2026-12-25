@@ -97,7 +97,10 @@ function setup(
 describe('ProjectHero — title block', () => {
   it('shows the company as h1 and the project under it', () => {
     setup()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Acme Corp')
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading).toHaveTextContent('Acme Corp')
+    // The page can put the focus here; Tab does not stop at it.
+    expect(heading).toHaveAttribute('tabindex', '-1')
     expect(screen.getByText('Platform Rewrite')).toBeInTheDocument()
   })
 
