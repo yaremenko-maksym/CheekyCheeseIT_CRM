@@ -2,8 +2,8 @@
 
 **For:** the owner / DevOps, when the VPS (`ssh crm-vps`) runs out of space.
 **Source:** 2026-10-04 incident — 696 Docker images took up ~60 GB, the disk reached 93%; a manual cleanup freed ~50.9 GB.
-2026-12-25 incident — 33 deploys in two days left 291 images and a full disk; Postgres could not write and was down for
-about two hours. The manual cleanup below freed 30 GB.
+2026-12-25 incident — a week of deploys left 291 images and a full disk; Postgres could not write and was down for
+about two hours. The manual cleanup below left 31 GB free.
 
 ## Cause
 
@@ -15,8 +15,11 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
 - **Deploy** (`scripts/devops/deploy-stack-on-vps.sh`, before the images are pulled):
   `docker image prune -af --filter "until=48h"` — removes unused images older than 2 days. Active images
   and volumes are not touched. The `until` filter counts by image **creation** time.
-- **Free space check:** the deploy then stops, with nothing pulled or changed, when less than 5 GB is
-  free. Clean up by hand (below) and re-run it.
+- **Free space check:** with less than 5 GB free after that, the deploy also removes the unused images
+  older than 1 hour. If that is not enough, it stops: nothing is pulled and the running stack is not
+  changed. Old images are then not the cause: find it with **Diagnostics**, free space, re-run the deploy.
+- After a `docker compose down` no container uses `postgres:16-alpine`, so the next deploy removes that
+  image and downloads it from Docker Hub again.
 - **Container logs:** `docker-compose.prod.yml` (postgres, api, nginx) and
   `services/signal-plus/docker-compose.yml` — `json-file`, `max-size: 10m`, `max-file: 5`
   (up to 50 MB per service). Applied when a container is recreated on deploy, without restarting the daemon.
@@ -40,6 +43,7 @@ du -xhd1 /var/lib/docker 2>/dev/null | sort -h | tail
 
 ```bash
 docker image prune -af --filter until=48h   # unused images older than 2 days
+docker image prune -af --filter until=1h    # if that is not enough: all but the last hour
 docker builder prune -af --filter until=48h # build cache, if it is large (usually empty on the VPS)
 journalctl --vacuum-size=200M               # if the system journal has grown
 ```
@@ -60,5 +64,5 @@ Check the result: `df -h /` and `docker system df`.
 
 ## Rollback to an image older than 2 days
 
-The image may have been removed by cleanup. That is not a blocker: a rollback is a `workflow_dispatch`
+The image may have been removed by cleanup (after 1 hour already, if the disk was nearly full). That is not a blocker: a rollback is a `workflow_dispatch`
 deploy with `image_tag`, and the image is downloaded again from GHCR (see `docs/runbooks/deployment.md` §9).

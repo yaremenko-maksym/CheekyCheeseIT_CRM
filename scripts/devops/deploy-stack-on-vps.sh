@@ -120,22 +120,25 @@ case "${DEPLOY_IS_ROLLBACK:-}" in
     ;;
 esac
 
-# Disk space, before the pull. A full disk stops Postgres, not only this deploy (2026-12-25: 33
-# deploys in two days left 40 GB of unused images, and the database was down for about two hours).
-# The prune used to be the last step of this script, so a deploy that failed on a full disk never
-# reached it.
+# Disk space, before the pull. A full disk stops Postgres, not only this deploy (2026-12-25: 291
+# images, a week of deploys, filled it, and the database was down for about two hours). The prune
+# used to be the last step of this script, so a deploy that failed on a full disk never reached it.
 #
 # `-a --filter until=48h` removes the images that no container uses and that were built more than
-# two days ago. Volumes and the images of existing containers are never touched. A rollback to an
-# older image downloads it from GHCR again.
+# two days ago. On busy days two days of images alone can fill the disk: then all but the last
+# hour go too. Volumes and the images of existing containers are never touched. A rollback to a
+# removed image downloads it from GHCR again.
 # `|| true`: what counts is the free space below, not how the prune ended.
 MIN_FREE_MB=5120 # three pulls of api + nginx
-echo "==> Removing unused images older than 48 hours"
-docker image prune -af --filter "until=48h" || true
-FREE_MB="$(df -Pm / | awk 'NR == 2 { print $4 }')" || FREE_MB=""
-echo "==> Free disk space: ${FREE_MB:-unknown} MB"
+for AGE in 48h 1h; do
+  echo "==> Removing unused images older than ${AGE}"
+  docker image prune -af --filter "until=${AGE}" || true
+  FREE_MB="$(df -Pm / | awk 'NR == 2 { print $4 }')" || FREE_MB=""
+  echo "==> Free disk space: ${FREE_MB:-unknown} MB"
+  if [ "${FREE_MB:-0}" -ge "$MIN_FREE_MB" ]; then break; fi
+done
 if ! [ "${FREE_MB:-0}" -ge "$MIN_FREE_MB" ]; then
-  echo "::error::Less than ${MIN_FREE_MB} MB free on the server. Nothing was pulled or changed. Free space (docs/runbooks/vps-disk-hygiene.md), then re-run this deploy."
+  echo "::error::Less than ${MIN_FREE_MB} MB free on the server, old images already removed. Nothing was pulled and the running stack was not changed. Free space (docs/runbooks/vps-disk-hygiene.md), then re-run this deploy."
   exit 1
 fi
 
