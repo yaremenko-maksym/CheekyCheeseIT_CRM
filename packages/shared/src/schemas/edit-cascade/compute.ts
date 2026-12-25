@@ -85,6 +85,37 @@ export function remainingAgainstAccumulator(
   return Math.max(0, Number((amount - settledAmount).toFixed(6)))
 }
 
+/**
+ * Audit H (owner decisions 2026-12-23 and 2026-12-25): a share an earlier edit
+ * reopened closes again when an edit leaves nothing to pay. The one rule for both
+ * edits: the cascade asks it about the figure it is about to write, the direct
+ * edit about the row it has just written. `amount` is in `currency`.
+ *
+ * Never on a share nothing was paid on, never when the paid amount or the
+ * obligation is in another currency, never when the obligation is not open.
+ */
+export function closesReopenedShare(share: {
+  type: string
+  obligation: { status: string; currency: CurrencyEnum } | null
+  amount: number
+  currency: CurrencyEnum
+  settledAmount: number
+  settledCurrency: CurrencyEnum | null
+}): boolean {
+  const { type, obligation, amount, currency, settledAmount, settledCurrency } = share
+  return (
+    obligation?.status === 'PENDING' &&
+    (type === 'SENIOR_PENDING_PAYOUT' || type === 'DROP_PENDING_PAYOUT') &&
+    obligation.currency === currency &&
+    settledAmount > 0 &&
+    remainingAgainstAccumulator(
+      amount,
+      settledAmount,
+      settledCurrencyMismatch(settledAmount, settledCurrency, currency),
+    ) === 0
+  )
+}
+
 function resolveDerivative(
   derivative: CascadeDerivativeSnapshot,
   newSourceAmount: number,
@@ -255,16 +286,14 @@ function resolveDerivative(
   // input — but it says what it means when written against the share.)
   const overpaid = !currencyMismatch && settledAmount > 0 && recomputedShare < settledAmount
   const needsReconfirm = currencyMismatch ? isSettled : isSettled && recomputedShare > settledAmount
-  // Audit H (F3, owner decision 2026-12-23): a share an earlier edit reopened
-  // closes again when this save leaves nothing to pay. Never on a currency
-  // mismatch (`remainingToPay` is null there), never on a row nothing was paid
-  // on, never when the obligation column is in another currency.
-  const closesObligation =
-    derivative.obligation?.status === 'PENDING' &&
-    (derivative.type === 'SENIOR_PENDING_PAYOUT' || derivative.type === 'DROP_PENDING_PAYOUT') &&
-    !obligationCurrencyMismatch &&
-    settledAmount > 0 &&
-    remainingToPay === 0
+  const closesObligation = closesReopenedShare({
+    type: derivative.type,
+    obligation: derivative.obligation,
+    amount: newAmount,
+    currency: sourceCurrency,
+    settledAmount,
+    settledCurrency,
+  })
 
   const warnings: CascadeWarning[] = []
   if (overpaid) {
