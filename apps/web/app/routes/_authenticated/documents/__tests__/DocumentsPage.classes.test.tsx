@@ -18,6 +18,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 import { DocumentsPager } from '../components/DocumentsPager'
+import { MoreRowsLoading } from '../components/DocumentsTouchList'
 import { DocumentsPage } from '../DocumentsPage'
 
 const WRAPS = '[overflow-wrap:anywhere]'
@@ -112,6 +113,12 @@ it('the pages left out keep a gap of 32 px, under a finger too', () => {
   const gaps = [...document.querySelectorAll('span[aria-hidden]')]
   expect(gaps).toHaveLength(2)
   for (const gap of gaps) expect(gap).toHaveClass('min-w-8', 'pointer-coarse:min-w-8')
+})
+
+it('touch: the rows on their way are named for a reader', () => {
+  // On its own: `act` never leaves the transition that shows it on the screen.
+  render(<MoreRowsLoading />, { wrapper: I18nTestProvider })
+  expect(screen.getByRole('status')).toHaveAccessibleName('Завантаження ще документів')
 })
 
 it('nothing to show: the way out is 44 px', async () => {

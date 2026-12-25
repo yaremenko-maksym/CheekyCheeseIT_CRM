@@ -222,6 +222,20 @@ describe('accepting', () => {
     expect(asked('/tos/current')).toBe(2)
   })
 
+  it('accepted, and the step is opened again within a minute: it shows the text of now', async () => {
+    const { client, show } = open()
+    // as the app has it: a text read less than a minute ago is not read again
+    client.setDefaultOptions({ queries: { retry: false, staleTime: 60_000 } })
+    server.status = () => status({ requiresTos: false })
+    await accept()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
+    server.terms = () => terms(4)
+    await show(person({ id: 'u2' }))
+    await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.'))
+    expect(byId('accept-tos-checkbox')).not.toBeChecked()
+  })
+
   it('an answer that finds the status gone with the old account is no failure', async () => {
     const { client } = open()
     server.write = () => {

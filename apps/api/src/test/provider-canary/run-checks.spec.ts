@@ -69,6 +69,19 @@ describe('runCheck: one retry, on a transient class only', () => {
     expect(c.run).toHaveBeenCalledTimes(2)
   })
 
+  it('the steps of both failed attempts are kept, the first ones first', async () => {
+    const c = inTurn(
+      failed('provider_error', [{ step: 'catalog', status: 500 }]),
+      failed('provider_error', [{ step: 'vendor/a:free', status: 404 }]),
+    )
+    expect(await runCheck(c, { KEY: 'x' }, async () => undefined)).toEqual(
+      failed('provider_error', [
+        { step: 'catalog', status: 500 },
+        { step: 'vendor/a:free', status: 404 },
+      ]),
+    )
+  })
+
   it('a thrown transient error is retried like a returned one', async () => {
     const c = check('a', async () => {
       throw new TypeError('fetch failed')

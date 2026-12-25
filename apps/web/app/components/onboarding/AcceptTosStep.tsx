@@ -50,7 +50,11 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     send: async (agreed: { userId: string; tosVersionId: string }) => {
       await api.post('/tos/accept', agreed)
     },
-    onDone: () => toast.success(t`Умови використання прийнято`),
+    onDone: () => {
+      toast.success(t`Умови використання прийнято`)
+      // Not read now: this text would count as fresh again. The step reads when it is opened anew.
+      void client.invalidateQueries({ queryKey: TOS_CURRENT, refetchType: 'none' })
+    },
     onAskedAgain: () => void client.invalidateQueries({ queryKey: TOS_CURRENT }),
   })
 

@@ -34,6 +34,18 @@ export function TouchSkeletonRow() {
   )
 }
 
+/** Drawn only while a transition is pending. */
+export function MoreRowsLoading() {
+  const { t } = useLingui()
+  return (
+    <div role="status" aria-label={t`Завантаження ще документів`}>
+      <TouchSkeletonRow />
+      <TouchSkeletonRow />
+      <TouchSkeletonRow />
+    </div>
+  )
+}
+
 function TouchRow({
   doc,
   viewer,
@@ -171,14 +183,7 @@ export function DocumentsTouchList({
       {rest > 0 ? (
         <>
           <div ref={end} aria-hidden />
-          {mounting ? (
-            // Stryker disable next-line StringLiteral: drawn only while a transition is pending, which `act` never leaves on the screen
-            <div role="status" aria-label={t`Завантаження ще документів`}>
-              <TouchSkeletonRow />
-              <TouchSkeletonRow />
-              <TouchSkeletonRow />
-            </div>
-          ) : null}
+          {mounting ? <MoreRowsLoading /> : null}
           <div className="flex flex-col items-center gap-2 px-4 py-4">
             <p
               role="status"
