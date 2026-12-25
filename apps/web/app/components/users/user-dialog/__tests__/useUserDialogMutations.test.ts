@@ -165,7 +165,8 @@ describe('useUserDialogMutations', () => {
 
   describe('createDropMutation', () => {
     it('POSTs /users/drops, invalidates 4 caches, toasts, closes, navigates to the team', async () => {
-      postMock.mockResolvedValue({ data: { user: {}, team: { id: 'team-9' } } })
+      // Audit hardening §K: the real answer is `createDropResponseSchema` — `{ user, teamId }`.
+      postMock.mockResolvedValue({ data: { user: {}, teamId: 'team-9' } })
       const { result, args, invalidate } = setup()
       const payload = { email: 'd@d.d' } as never
       await act(() => result.current.createDropMutation.mutateAsync(payload))
@@ -177,14 +178,6 @@ describe('useUserDialogMutations', () => {
         to: '/team/$teamId',
         params: { teamId: 'team-9' },
       })
-    })
-
-    it('does not navigate when the response has no team id', async () => {
-      postMock.mockResolvedValue({ data: { user: {} } })
-      const { result, args } = setup()
-      await act(() => result.current.createDropMutation.mutateAsync({} as never))
-      expect(args.onClose).toHaveBeenCalledOnce()
-      expect(navigateMock).not.toHaveBeenCalled()
     })
 
     it('on error toasts the drop fallback and keeps the dialog open', async () => {
@@ -286,55 +279,115 @@ describe('useUserDialogMutations', () => {
       expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
     })
 
-    it('survives the dialog closing mid-PATCH: onSuccess sees editingUser === null', async () => {
-      let resolvePatch: (v: { data: object }) => void = () => {}
-      patchMock.mockReturnValue(new Promise((r) => (resolvePatch = r)))
-      const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-      const invalidate = vi.spyOn(client, 'invalidateQueries')
-      const base = {
-        queryClient: client,
-        createdUserId: null as string | null,
-        setCreatedUserId: vi.fn(),
-        setCurrentStep: vi.fn(),
-        setHasContract: vi.fn(),
-        onClose: vi.fn(),
-      }
-      const wrapper = ({ children }: { children: ReactNode }) =>
-        createElement(
-          I18nProvider,
-          { i18n },
-          createElement(QueryClientProvider, { client }, children),
+    it.each([
+      ['closed', null, undefined],
+      ['opened for another user', { id: 'edit-2' }, 'edit-2'],
+    ] as const)(
+      'survives the dialog being %s mid-PATCH: an unrelated edit gets the plain toast',
+      async (_state, nextUser, profileKey) => {
+        let resolvePatch: (v: { data: object }) => void = () => {}
+        patchMock.mockReturnValue(new Promise((r) => (resolvePatch = r)))
+        const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+        const invalidate = vi.spyOn(client, 'invalidateQueries')
+        const base = {
+          queryClient: client,
+          createdUserId: null as string | null,
+          setCreatedUserId: vi.fn(),
+          setCurrentStep: vi.fn(),
+          setHasContract: vi.fn(),
+          onClose: vi.fn(),
+        }
+        const wrapper = ({ children }: { children: ReactNode }) =>
+          createElement(
+            I18nProvider,
+            { i18n },
+            createElement(QueryClientProvider, { client }, children),
+          )
+        const { result, rerender } = renderHook(
+          (editingUser: UserProfileDto | null) => useUserDialogMutations({ ...base, editingUser }),
+          { wrapper, initialProps: { id: 'edit-1' } as unknown as UserProfileDto | null },
         )
-      const { result, rerender } = renderHook(
-        (editingUser: UserProfileDto | null) => useUserDialogMutations({ ...base, editingUser }),
-        { wrapper, initialProps: { id: 'edit-1' } as unknown as UserProfileDto | null },
-      )
-      let pending: Promise<unknown> = Promise.resolve()
-      act(() => {
-        pending = result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never)
-      })
-      await waitFor(() =>
-        expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', expect.anything()),
-      )
-      rerender(null)
-      await act(async () => {
-        resolvePatch({ data: {} })
-        await pending
-      })
-      expect(keys(invalidate)).toContainEqual(['user-profile', undefined])
-      expect(base.onClose).toHaveBeenCalledOnce()
-    })
+        let pending: Promise<unknown> = Promise.resolve()
+        act(() => {
+          pending = result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never)
+        })
+        await waitFor(() =>
+          expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', expect.anything()),
+        )
+        rerender(nextUser as unknown as UserProfileDto | null)
+        await act(async () => {
+          // an older proposal is open, but this save did not send the share
+          resolvePatch({ data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 } })
+          await pending
+        })
+        expect(keys(invalidate)).toContainEqual(['user-profile', profileKey])
+        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+        expect(base.onClose).toHaveBeenCalledOnce()
+      },
+    )
 
     it('announces a pending senior-share proposal instead of the plain toast', async () => {
       patchMock.mockResolvedValue({
         data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
       })
       const { result, args } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({} as never))
+      await act(() =>
+        result.current.updateMutation.mutateAsync({ seniorSharePercent: 40 } as never),
+      )
       expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
         'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
       )
       expect(args.onClose).toHaveBeenCalledOnce()
+    })
+
+    it('an unrelated edit while an older proposal is open gets the plain toast', async () => {
+      patchMock.mockResolvedValue({
+        data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+      })
+      const { result } = setup({
+        editingUser: {
+          id: 'edit-1',
+          pendingSeniorShare: { percent: 40 },
+        } as unknown as UserProfileDto,
+      })
+      await act(() => result.current.updateMutation.mutateAsync({} as never))
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+    })
+
+    it('an edit that changes the open proposal announces the new percent', async () => {
+      patchMock.mockResolvedValue({
+        data: { pendingSeniorShare: { percent: 45 }, seniorSharePercent: 30 },
+      })
+      const { result } = setup({
+        editingUser: {
+          id: 'edit-1',
+          pendingSeniorShare: { percent: 40 },
+        } as unknown as UserProfileDto,
+      })
+      await act(() =>
+        result.current.updateMutation.mutateAsync({ seniorSharePercent: 45 } as never),
+      )
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Збережено. Сеньйору запропоновано 45% замість чинних 30%',
+      )
+    })
+
+    it('the share sent with the same percent as the open proposal announces it', async () => {
+      patchMock.mockResolvedValue({
+        data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+      })
+      const { result } = setup({
+        editingUser: {
+          id: 'edit-1',
+          pendingSeniorShare: { percent: 40 },
+        } as unknown as UserProfileDto,
+      })
+      await act(() =>
+        result.current.updateMutation.mutateAsync({ seniorSharePercent: 40 } as never),
+      )
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
+      )
     })
 
     it('on error toasts the save fallback and keeps the dialog open', async () => {

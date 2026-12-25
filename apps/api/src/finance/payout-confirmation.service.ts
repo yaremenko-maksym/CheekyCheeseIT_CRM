@@ -19,9 +19,8 @@ import {
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import {
   assertCashWriterRole,
-  assertManagerBatchProjectsLive,
   assertManagerCashPartyAllowed,
-  assertManagerRowInScope,
+  assertManagerPayoutInScope,
   managerClaimPredicates,
 } from './manager-cash-write.policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
@@ -259,12 +258,10 @@ export class PayoutConfirmationService {
     const payoutTx = await this.db.db.query.transactions.findFirst({
       where: eq(transactions.id, payoutTxId),
     })
-    // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
-    assertManagerRowInScope(currentUser, payoutTx)
+    // SR-M-2, SR-H-1, CR-L-7: a MANAGER hears the scope 403 before any not-found / type / status
+    // answer, so he learns nothing about a row outside his scope, not even that it exists.
+    await assertManagerPayoutInScope(this.db.db, currentUser, payoutTx)
     if (!payoutTx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
-    // SR-H-1, CR-L-7: every project of the batch is live, not only the primary one this row
-    // carries — and a MANAGER hears that scope 403 before any type / status answer.
-    await assertManagerBatchProjectsLive(this.db.db, currentUser, payoutTx)
     if (payoutTx.type !== 'PAYOUT') {
       throw apiError('FINANCE_CONFIRM_PAYOUT_ONLY', HttpStatus.BAD_REQUEST)
     }

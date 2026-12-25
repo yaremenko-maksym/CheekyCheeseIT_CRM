@@ -1,5 +1,6 @@
 import type { SessionUser } from '@crm/shared'
 import type { Transaction } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { isInternalCompanySide, isTxDateLocked } from './finance-predicates.util'
 import {
   isManagerOwnReceipt,
@@ -7,6 +8,8 @@ import {
   isManagerReceiptBindable,
   isManagerSalaryRow,
   isSalaryProjectHidden,
+  managerConfirmablePayoutIds,
+  managerSettleableIouIds,
   type ManagerRowFacts,
 } from './manager-cash-write.policy'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
@@ -27,6 +30,9 @@ export type TxWithRelations = Transaction & {
   receiptAttachActorId?: string | null
   // D-RECEIPT: loaded only by the reads a MANAGER reaches (`managerPaidRowSql`); absent elsewhere (fails closed).
   paidByHim?: boolean | null
+  // Set by `mapTxsForManagerRead` only; absent elsewhere (fails closed).
+  canConfirmPayout?: boolean
+  canSettlePendingPayout?: boolean
   payoutRequest?: {
     seniorId: string
     incomeAmount: string
@@ -271,6 +277,10 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     // Fix round 7 (owner decision 2026-12-08): his pay or settle keeps the receipt on this row (one he
     // did not bind); the web then asks for none. The flag names no receipt field (D-RECEIPT).
     payKeepsReceipt: isManager && isManagerPayKeepingReceipt(facts, viewer.id),
+    // QA-LOW-5 (#1721): the answer of the scope check that refuses the confirmation itself.
+    canConfirmPayout: isManager && tx.canConfirmPayout === true,
+    // #1721: the same for the settle of a senior's or a drop's pending payout.
+    canSettlePendingPayout: isManager && tx.canSettlePendingPayout === true,
     salaryMonth: full.salaryMonth,
     txDate: full.txDate,
     validatedAt: full.validatedAt,
@@ -324,6 +334,8 @@ export function mapTxForFormerPartnerHistory(tx: TxWithRelations, viewer: Sessio
     createdBy: null,
     canAttachReceipt: false,
     payKeepsReceipt: false,
+    canConfirmPayout: false,
+    canSettlePendingPayout: false,
     salaryMonth: full.salaryMonth,
     txDate: full.txDate,
     validatedAt: full.validatedAt,
@@ -343,6 +355,31 @@ export function mapTxForManagerRead(
   return formerPartner && isAdminPeriodRow(tx)
     ? mapTxForFormerPartnerHistory(tx, viewer)
     : mapTxForManager(tx, viewer)
+}
+
+/**
+ * The rows a MANAGER's list or single read returns. The one place that loads `canConfirmPayout` and
+ * `canSettlePendingPayout`, each in one query for all rows, so both reads give a row the same answer.
+ */
+export async function mapTxsForManagerRead(
+  conn: Pick<DrizzleTx, 'select'>,
+  txs: readonly TxWithRelations[],
+  viewer: SessionUser,
+  formerPartner: boolean,
+) {
+  const confirmable = await managerConfirmablePayoutIds(conn, viewer, txs)
+  const settleable = await managerSettleableIouIds(conn, viewer, txs)
+  return txs.map((tx) =>
+    mapTxForManagerRead(
+      {
+        ...tx,
+        canConfirmPayout: confirmable.has(tx.id),
+        canSettlePendingPayout: settleable.has(tx.id),
+      },
+      viewer,
+      formerPartner,
+    ),
+  )
 }
 
 export function isAdminPeriodRow(tx: Pick<Transaction, 'periodMonth'>): boolean {

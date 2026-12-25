@@ -375,6 +375,13 @@ describe('DocumentDetailDialog — status, preview fallback, actions', () => {
     )
   })
 
+  it('non-previewable format in the archive: no word about a download', async () => {
+    renderDialog(makeDoc({ mimeType: DOCX, deletedAt: MID_MONTH }))
+    const text = await dialogText()
+    expect(text).toContain('Попередній перегляд недоступний')
+    expect(text).not.toContain('Завантажити')
+  })
+
   it('footer buttons: «Закрити» + «Завантажити»', async () => {
     renderDialog(makeDoc())
     await dialogText()
@@ -482,7 +489,7 @@ describe('DocumentDetailDialog: an employee contract cannot be archived', () => 
 
   it('offers no restore and no permanent delete', async () => {
     renderDialog(contract({ deletedAt: '2026-06-01T10:00:00.000Z' }), admin)
-    await screen.findByTestId('document-detail-download')
+    await screen.findByTestId('document-detail-close')
     expect(screen.queryByTestId('document-detail-restore')).not.toBeInTheDocument()
     expect(screen.queryByTestId('document-detail-hard-delete')).not.toBeInTheDocument()
   })

@@ -284,6 +284,13 @@ export const transactionSchema = z.object({
   // MANAGER only (fix round 7): his pay / settle of this row keeps the receipt already on it (one he
   // did not bind), so his dialog sends none; absent for every other role.
   payKeepsReceipt: z.boolean().nullable().optional(),
+  // MANAGER only (#1721): the server's per-row answer to "may this viewer confirm this payout".
+  // `false`: the confirmation answers 403, or the row awaits none. Missing or null (another role, an
+  // older or a cached answer): no answer, so the web keeps the action and the server decides.
+  canConfirmPayout: z.boolean().nullable().optional(),
+  // MANAGER only (#1721): the same answer to "may this viewer pay this senior's or drop's pending
+  // payout". Missing or null means the same as above.
+  canSettlePendingPayout: z.boolean().nullable().optional(),
   // MANAGER only (former partner history, design 2026-12-12 §5.1): `true` on a row up to the legacy
   // cutoff read by a former partner, shown as he saw it as an ADMIN and read-only; `false` on every
   // other MANAGER row; absent for every other role.

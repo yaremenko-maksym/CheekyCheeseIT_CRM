@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { managerPaidRowSql } from './manager-cash-write.policy'
 
 const ME = 'aaaaaaaa-0000-4000-8000-000000000001'
 const OTHER = 'aaaaaaaa-0000-4000-8000-000000000002'
@@ -50,7 +51,7 @@ async function list(role: string, rows: unknown[], filters?: Filters) {
     db: { query: { transactions: { findMany }, users: { findMany: async () => [] } }, select },
   }
   const out = await makeTransactionsService({ db: db as never }).findAll(viewer(role), filters)
-  return { ids: out.map((tx) => tx.id), args: findMany.mock.calls[0]![0] }
+  return { out, ids: out.map((tx) => tx.id), args: findMany.mock.calls[0]![0] }
 }
 
 describe('TransactionsService.findAll: the rows a role keeps', () => {
@@ -74,6 +75,32 @@ describe('TransactionsService.findAll: the rows a role keeps', () => {
     ['GUEST', []],
   ])('%s', async (role, expected) => {
     expect((await list(role, rows)).ids).toEqual(expected)
+  })
+})
+
+describe('TransactionsService.findAll: the viewer', () => {
+  // The mapper decides by the viewer it gets: only an ADMIN may read who the company side was,
+  // and any other viewer reads only himself as the author.
+  it.each([
+    ['ADMIN', OTHER],
+    ['SENIOR', null],
+  ])('%s gets the ADMIN sender as %s and himself as the author', async (role, senderId) => {
+    const fromAdmin = row('tx', {
+      receiverId: ME,
+      createdBy: ME,
+      sender: { displayName: 'Admin', role: 'ADMIN' },
+    })
+    expect((await list(role, [fromAdmin])).out).toEqual([
+      expect.objectContaining({ senderId, createdBy: ME }),
+    ])
+  })
+
+  it('a MANAGER gets himself back as the author of his own row only', async () => {
+    const rows = [
+      row('his', { createdBy: ME, deletedAt: null }),
+      row('foreign', { createdBy: OTHER, deletedAt: null }),
+    ]
+    expect((await list('MANAGER', rows)).out.map((tx) => tx.createdBy)).toEqual([ME, null])
   })
 })
 
@@ -130,10 +157,11 @@ describe('TransactionsService.findAll: the query', () => {
       ...RELATIONS,
       receiptDocument: { columns: { uploadedBy: true } },
     })
-    const extras = args.extras as Record<string, { fieldAlias: string }>
+    const extras = args.extras as Record<string, { fieldAlias: string; sql: unknown }>
     expect(Object.entries(extras).map(([key, sql]) => [key, sql.fieldAlias])).toEqual([
       ['receiptAttachActorId', 'receipt_attach_actor_id'],
       ['paidByHim', 'paid_by_him'],
     ])
+    expect(compileWhere(extras.paidByHim!.sql)).toEqual(compileWhere(managerPaidRowSql(ME)))
   })
 })

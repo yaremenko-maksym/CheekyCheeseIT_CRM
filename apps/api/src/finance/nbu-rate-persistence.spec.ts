@@ -740,6 +740,68 @@ describe('fix round 5 — a dated cache beats an undated previous-day rate (SO-H
   })
 })
 
+describe('the cache prices only its own day and the weekend after it', () => {
+  it('a Sunday answered with a wrongly dated day, no Saturday published, takes the Friday cache', async () => {
+    await svc.getRates() // Friday 20261120: seeds the cache, rightly dated
+    vi.setSystemTime(new Date('2026-11-22T09:00:00Z')) // Sunday
+    PUBLISHED['20261122'] = { usd: 42.2, eur: 45.2 }
+    try {
+      answeredAsFor = { '20261122': { USD: '18.11.2026' } }
+      expect(await svc.getRates()).toEqual({
+        usdUah: '41.9000',
+        usdtUah: '41.9000',
+        eurUah: '44.9000',
+        date: '20261122',
+        stale: true,
+        rateDate: '20261120',
+      })
+      expect(vi.mocked(Logger.prototype.error)).toHaveBeenCalledWith(
+        expect.stringContaining('applies-to=20261120, requested=20261122, age=2d'),
+      )
+    } finally {
+      delete PUBLISHED['20261122']
+    }
+  })
+
+  it('a Friday does not take the Saturday cache over the published Thursday', async () => {
+    vi.setSystemTime(new Date('2026-11-21T09:00:00Z')) // Saturday
+    PUBLISHED['20261121'] = { usd: 42.1, eur: 45.1 }
+    PUBLISHED['20261119'] = { usd: 41.85, eur: 44.85 }
+    try {
+      await svc.getRates() // seeds the cache with Saturday, rightly dated
+      answeredAsFor = { '20261120': { USD: '18.11.2026' } }
+      expect(await svc.getRates('20261120')).toEqual({
+        usdUah: '41.8500',
+        usdtUah: '41.8500',
+        eurUah: '44.8500',
+        date: '20261120',
+        stale: true,
+      })
+    } finally {
+      delete PUBLISHED['20261121']
+      delete PUBLISHED['20261119']
+    }
+  })
+
+  it('a Monday answered with a wrongly dated day shows those numbers, not the Friday cache', async () => {
+    await svc.getRates() // Friday 20261120: seeds the cache, rightly dated
+    vi.setSystemTime(new Date('2026-11-23T09:00:00Z')) // Monday, no Sunday published
+    PUBLISHED['20261123'] = { usd: 42.3, eur: 45.3 }
+    try {
+      answeredAsFor = { '20261123': { USD: '18.11.2026' } }
+      expect(await svc.getRates()).toEqual({
+        usdUah: '42.3000',
+        usdtUah: '42.3000',
+        eurUah: '45.3000',
+        date: '20261123',
+        stale: true,
+      })
+    } finally {
+      delete PUBLISHED['20261123']
+    }
+  })
+})
+
 describe('fix round 4 — the cooldown map evicts the oldest entry first (CR-M-7)', () => {
   const day2024 = (i: number): string =>
     new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10).replace(/-/g, '')

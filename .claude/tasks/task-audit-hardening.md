@@ -142,6 +142,39 @@ Goal: a mock that the real API could not return fails the test.
   interpreter needs one distinct verdict line, the env reader does not hold the lock, the backup credentials
   reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
+### F2 follow-up: the HTTP status behind a failed OpenRouter check
+
+Goal: the canary log says why the OpenRouter check failed. Run 51703184130 on `main` printed only
+`openrouter: provider_error`, which does not tell a 404 (the account's privacy settings hide the free
+models), a 400, a 5xx and a network error apart. Code: `openRouterCheck` in
+`apps/api/src/test/provider-canary/ai-checks.ts`, `canary-result.ts`, `run-checks.ts`, `main.ts`.
+
+Acceptance criteria:
+
+1. A failed OpenRouter check logs, after its unchanged result line, one line per failed step
+   (`provider=openrouter step=<catalog | model id> status=<n>`): the step and the last HTTP status that
+   call saw, `0` meaning no HTTP answer. A call that got no answer never shows the status of an earlier
+   call. A check that succeeds prints nothing extra. All failed steps are shown, both attempts of a retried
+   check included.
+2. Nothing else reaches the line: no key, header, URL, response body or error text. A model id is printed
+   only if it is letters, digits and `._:/-` (at most 80 characters, no `::`, no `://`), otherwise the
+   fixed word `invalid`, which also keeps a workflow command out of the log.
+3. No change to when the check passes or fails, nor to its result class, result line or result file.
+4. Unit specs next to the code: catalog 500, chat 404 on three models, chat 400, a network error (status 0),
+   a successful check, a model id with a newline, `::` or `://`, the key, a 200 followed by a call with no
+   answer, the retry merge and `main`; each assertion proven red by a named mutation.
+5. `docs/runbooks/provider-canary.md` says how to read the line and what 404, 400, 0 and the other
+   statuses usually mean (404 on every free model usually means the OpenRouter account's privacy settings
+   do not allow free models). The header comment of `provider-canary.yml` matches the new output.
+
+Assumptions:
+
+- A1: the extra lines go to the log only, not into the result file, so the result-line vocabulary and its
+  parser stay untouched.
+- A1: a 200 on a step that still failed is printed (`status=200`): HTTP answered, and the class on the
+  result line says why the reply was unusable.
+- A1: a retried check repeats its lines (no attempt number); the runbook says so.
+
 ## G. Money writes: replay and concurrency
 
 - G1. `POST /transactions/manager-payout` takes an idempotency key like its siblings (backlog 529): replay
@@ -535,6 +568,47 @@ else stays the same.
 
 Not in this PR: runner labels, repository settings, `ci.yml` job structure, load cuts.
 
+## K. Write endpoints answer the shared schema
+
+The write endpoints of users and teams answer what the shared response schemas describe, per viewer
+role, and the web opens the drop team it has just created.
+
+Acceptance criteria:
+
+1. Every user-returning write under `/api/users` (create a user as ADMIN, HR or MANAGER; create a drop;
+   `me`; `me/requisites`; edit; role; salary; note; requisites; archive and unarchive as ADMIN; the
+   senior-share approve, reject and cancel) answers the user exactly as the same caller's read does
+   (`GET /api/users/:id`, or `GET /api/users/me` for the caller), cut to the `userProfileSchema` keys by
+   one helper, `toProfileResponse`. The MANAGER archive keeps its `{ id, archivedAt }` answer. Since an
+   ADMIN's edit now answers the open senior-share proposal, the web shows the proposal toast only when
+   that save sent the senior share, and the usual "saved" toast otherwise.
+2. Over HTTP on a real database, for every role allowed to call each user-returning write: the answer's keys
+   are a subset of the `userProfileSchema` keys, contain every required key, and equal the caller's read.
+   An inventory test fails when a write handler of `UsersController` is listed neither in
+   `USER_WRITE_RESPONSES` nor in `NON_USER_WRITES`, and the real-database test fails when a role allowed
+   to call a listed write is not exercised (the pinned `@Roles` list, or for the `me` and senior-share
+   routes the roles their services admit).
+3. `POST /api/users/drops` answers `createDropResponseSchema` (`{ user, teamId }`). The web opens
+   `/team/$teamId` from `teamId`; a web unit test covers it; a mocked E2E creates a drop and sees the new
+   team open, its mock served through `jsonValid(createDropResponseSchema)`; the mock-contract baseline
+   is lowered.
+4. `PATCH /api/teams/:id` and `POST /api/teams/:id/rotate-senior` are described by
+   `teamWriteResponseSchema` (the team without `members`, with `managerId`). A unit test pins the
+   service's response columns to its keys; the web types both calls with it and a web unit test drives
+   both from the team page, asserting the URL and the body; the E2E team-write mocks
+   are served through `jsonValid(teamWriteResponseSchema)`. `POST /api/teams` (no web caller) returns
+   the same columns. Team archive and unarchive answer the team read; add and remove member send no
+   body.
+5. Unit doubles cover every changed controller branch (the mutation gate does not run real-database
+   specs), and a shared-schema spec covers the two new schemas.
+6. No change to who may call what; a write answers no field the caller's own read does not already
+   carry; no visible string; no migration.
+
+### Concurrency design
+
+No check-then-write path changes: every write keeps its transaction, locks and checks, and the answer is
+built after the write by the same read the caller would issue next.
+
 ## Assumptions
 
 - A1 (J6): the gate knows a security review by its `Security Review:` line and ignores only the positive
@@ -738,6 +812,18 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
   guard that already parses job keys, rather than in a new script.
 - A1 (M2): the fake `gh` keeps its `pr checks` branch after `check-required-checks-complete.sh` is removed;
   no test calls it now, and removing it is a separate cleanup.
+- A1 (K): the two team writes take the smaller change: their current answer is described by
+  `teamWriteResponseSchema` rather than replaced by the full team. It carries no member data.
+- A1 (K): the user answer picks the `userProfileSchema` keys instead of calling `.parse()`: a read
+  masked for the caller carries nulls that the schema does not accept, and the write must answer exactly
+  what the read does.
+- A1 (K): `changeRequisites` now takes the caller (`@CurrentUser`) to build the caller's read; its route,
+  roles and body are unchanged.
+- A1 (K): the senior-share approve, reject and cancel keep their `{ user, permissions, data }` answer;
+  its `user` is cut to the same `userProfileSchema` keys as the other writes.
+- A1 (K): every user write reads the user once more after it commits, to answer the caller's read.
+- A1 (K): two existing real-database specs that build `UsersService` by hand now pass the real
+  `UsersAccessService` and `TosService`, because a user write now builds the caller's read.
 
 ## Follow-up #1862
 
@@ -764,8 +850,10 @@ Review set 1 of PR #1867 added to these criteria:
 
 - To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
   status is the outcome of the step.
-- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
-  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 1 (SR-M-2, CR-L-2): a line that holds the adjacent words `gh pr merge`, or names
+  `gh-merge-pr-with-retry.sh` in another form than `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
+  line, is refused in every job. Any other way to merge (`gh api`, an option between the words) is not
+  recognised (#1873).
 - To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
   empty item elsewhere is refused.
 

@@ -99,7 +99,7 @@ function salaryRulePredicate(set: Record<string, unknown>): SQL | undefined {
  * write actually moves an entitlement column, the refusal is therefore
  * ALSO expressed as `archived_at IS NULL` inside the statement, where
  * Postgres re-evaluates it against the committed row. Same two-layer shape
- * `TransactionsService` already uses for the salary receiver
+ * `SalaryPaymentService` already uses for the salary receiver
  * (`assertSalaryReceiverNotArchived` + `salaryReceiverNotArchivedFilter`).
  *
  * When nothing entitlement-bearing changes, no predicate is added: the

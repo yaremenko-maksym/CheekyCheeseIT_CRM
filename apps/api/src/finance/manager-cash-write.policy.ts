@@ -1,9 +1,10 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { MANAGER_SALARY_RECEIVER_ROLES } from '@crm/shared'
-import { and, eq, gt, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import { apiError } from '../common/api-error'
+import type { Transaction } from '../database/schema'
 import { documents, projects, transactionAuditLog, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
@@ -225,26 +226,67 @@ export function managerOutOfScopeError(): ReturnType<typeof outOfScope> {
   return outOfScope()
 }
 
+/** What the payout scope check reads of a payout row. */
+export type PayoutScopeRow = Pick<
+  Transaction,
+  'id' | 'payoutRequestId' | 'managerId' | 'periodMonth'
+>
+
+/** The batch a transaction is paid in: its request, or itself alone when it has none. */
+const payoutBatchKey = (row: { id: string; payoutRequestId: string | null }): string =>
+  row.payoutRequestId ?? row.id
+
 /**
- * No project of a MANAGER's payout batch is archived (SR-H-1, owner Q1): every income of the
- * request counts, not only the primary project the PAYOUT row carries. Read before any write.
+ * Which of these payouts a MANAGER may confirm by scope: the payout carries his own post-cutoff
+ * snapshot, and no project of its batch is archived (SR-H-1, owner Q1: every income of the request
+ * counts, not only the primary project the PAYOUT row carries). The confirmation and the
+ * `canConfirmPayout` flag of the reads both ask this function, so they cannot drift. One query for
+ * any number of payouts, none when no payout is his.
  */
-export async function assertManagerBatchProjectsLive(
+export async function managerPayoutIdsInScope(
   conn: Pick<DrizzleTx, 'select'>,
   user: CashActor,
-  payout: { id: string; payoutRequestId: string | null },
-): Promise<void> {
-  if (user.role !== 'MANAGER') return
-  const batch = payout.payoutRequestId
-    ? eq(transactions.payoutRequestId, payout.payoutRequestId)
-    : eq(transactions.id, payout.id)
+  payouts: readonly PayoutScopeRow[],
+): Promise<ReadonlySet<string>> {
+  const own = payouts.filter((payout) => canWriteBatchCash(user, [payout]))
+  if (own.length === 0) return new Set()
+  const batches = own.map(payoutBatchKey)
   const archived = await conn
-    .select({ id: projects.id })
+    .select({ id: transactions.id, payoutRequestId: transactions.payoutRequestId })
     .from(transactions)
     .innerJoin(projects, eq(projects.id, transactions.projectId))
-    .where(and(batch, isNotNull(projects.archivedAt)))
-    .limit(1)
-  if (archived.length > 0) throw outOfScope()
+    .where(
+      and(
+        or(inArray(transactions.payoutRequestId, batches), inArray(transactions.id, batches)),
+        isNotNull(projects.archivedAt),
+      ),
+    )
+  const archivedBatches = new Set(archived.map(payoutBatchKey))
+  return new Set(
+    own.filter((payout) => !archivedBatches.has(payoutBatchKey(payout))).map(({ id }) => id),
+  )
+}
+
+/** A MANAGER's first check on the payout he confirms; a missing row answers the same 403 (SR-M-2). */
+export async function assertManagerPayoutInScope(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  payout: PayoutScopeRow | undefined,
+): Promise<void> {
+  if (user.role !== 'MANAGER') return
+  if (!payout) throw outOfScope()
+  const inScope = await managerPayoutIdsInScope(conn, user, [payout])
+  if (!inScope.has(payout.id)) throw outOfScope()
+}
+
+/** The rows a MANAGER is offered "confirm payment" on: payouts awaiting payment, inside his scope. */
+export function managerConfirmablePayoutIds(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  rows: readonly (PayoutScopeRow & Pick<Transaction, 'type' | 'status'>)[],
+): Promise<ReadonlySet<string>> {
+  const awaiting = rows.filter((row) => row.type === 'PAYOUT' && row.status === 'PENDING_PAYMENT')
+  return managerPayoutIdsInScope(conn, user, awaiting)
 }
 
 /**
@@ -265,13 +307,53 @@ export function resolveCashWriteTxDate(
   }).txDate
 }
 
+/** What the settle scope check reads of an IOU's source row. */
+export type IouScopeRow = Pick<Transaction, 'id' | 'managerId' | 'periodMonth' | 'projectId'>
+
 /**
- * A MANAGER settles only an IOU whose source row carries his own post-cutoff snapshot on a project
- * that is not archived (SR-H-1). Read before any obligation lookup, so an unknown id answers the
- * same 403 as another manager's (no oracle). A row with no project has no archive to check.
+ * Which of these IOUs a MANAGER may settle by scope: the source row carries his own post-cutoff
+ * snapshot, and its project is not archived (SR-H-1). A row with no project has no archive to check.
+ * The settle and the `canSettlePendingPayout` flag of the reads both ask this function, so they
+ * cannot drift. One query for any number of IOUs, none when no project is left to check.
+ */
+export async function managerIouIdsInScope(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  ious: readonly IouScopeRow[],
+): Promise<ReadonlySet<string>> {
+  const own = ious.filter((iou) => canWriteBatchCash(user, [iou]))
+  const projectIds = own.flatMap(({ projectId }) => projectId ?? [])
+  if (projectIds.length === 0) return new Set(own.map(({ id }) => id))
+  const live = await conn
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(inArray(projects.id, projectIds), isNull(projects.archivedAt)))
+  const liveIds = new Set(live.map(({ id }) => id))
+  return new Set(
+    own.filter(({ projectId }) => projectId === null || liveIds.has(projectId)).map(({ id }) => id),
+  )
+}
+
+/** The rows a MANAGER is offered "pay" on: a senior's or a drop's open IOU, inside his scope. */
+export function managerSettleableIouIds(
+  conn: Pick<DrizzleTx, 'select'>,
+  user: CashActor,
+  rows: readonly (IouScopeRow & Pick<Transaction, 'type' | 'status'>)[],
+): Promise<ReadonlySet<string>> {
+  const open = rows.filter(
+    (row) =>
+      (row.type === 'SENIOR_PENDING_PAYOUT' || row.type === 'DROP_PENDING_PAYOUT') &&
+      row.status === 'PENDING_PAYMENT',
+  )
+  return managerIouIdsInScope(conn, user, open)
+}
+
+/**
+ * A MANAGER's first check on the IOU he settles. Read before any obligation lookup, so an unknown id
+ * answers the same 403 as another manager's (no oracle).
  */
 export async function assertManagerIouScope(
-  conn: ProjectReader & {
+  conn: Pick<DrizzleTx, 'select'> & {
     query: { transactions: Pick<DrizzleTx['query']['transactions'], 'findFirst'> }
   },
   user: CashActor,
@@ -280,11 +362,11 @@ export async function assertManagerIouScope(
   if (user.role !== 'MANAGER') return
   const row = await conn.query.transactions.findFirst({
     where: eq(transactions.id, sourceTransactionId),
-    columns: { managerId: true, periodMonth: true, projectId: true },
+    columns: { id: true, managerId: true, periodMonth: true, projectId: true },
   })
-  assertManagerRowInScope(user, row)
-  // Stryker disable next-line OptionalChaining: assertManagerRowInScope above already throws on a missing row
-  if (row?.projectId) await assertManagerProjectLive(conn, row.projectId)
+  if (!row) throw outOfScope()
+  const inScope = await managerIouIdsInScope(conn, user, [row])
+  if (!inScope.has(row.id)) throw outOfScope()
 }
 
 /**

@@ -102,7 +102,7 @@ export class UserArchiveService {
           // membership — HR on the team, JUNIOR on the projects stay
           // exactly as they were. `archivedAt` on a TEAM/PROJECT is not the same
           // thing as `archivedAt` on a PERSON: the salary cron
-          // (`TransactionsService.createMonthlySalaries`) decides whether to
+          // (`SalaryAccrualService.createMonthlySalaries`) decides whether to
           // accrue a JUNIOR/HR their next PENDING salary by reading
           // ONLY their own `users.archivedAt` — never `projects.archivedAt` or
           // `teams.archivedAt` — so leaving `leftAt` untouched here is exactly
