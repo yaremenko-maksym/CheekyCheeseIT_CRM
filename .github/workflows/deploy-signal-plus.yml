@@ -81,6 +81,12 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        # Docker Hub mirror, same settings as ci.yml (backlog 581).
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # push:false, load:true — this build's whole point is to gate PRs
       # (and re-confirm push:main) cheaply; it never needs to reach GHCR.
@@ -194,7 +200,7 @@ jobs:
           # risks breaking something else later in this same job that reads
           # one of those existing keys.
           EXISTING="$(cat /etc/docker/daemon.json 2>/dev/null || echo '{}')"
-          echo "$EXISTING" | jq '. * {"features":{"containerd-snapshotter":true},"insecure-registries":["localhost:5000"]}' \
+          echo "$EXISTING" | jq '. * {"features":{"containerd-snapshotter":true},"insecure-registries":["localhost:5000"],"registry-mirrors":["https://mirror.gcr.io"]}' \
             | sudo tee /etc/docker/daemon.json >/dev/null
           cat /etc/docker/daemon.json
           sudo systemctl restart docker
@@ -268,6 +274,12 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        # Docker Hub mirror, same settings as ci.yml (backlog 581).
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # Tags: sha (immutable, matches this run's commit — usable for a
       # manual rollback via `docker compose ... pull` after editing .env's

@@ -80,7 +80,24 @@ assert_green "with docker access, the geo check runs and passes on \$realip_remo
   --contains "keyed on \$realip_remote_addr" \
   -- run_case none geo-good
 
+assert_green "one 502 from the broken pipe race is tried again and passes" \
+  --contains "attempt 1 of 3: HTTP 502" \
+  --not-contains "attempt 2 of 3" \
+  --contains "0 failed" \
+  -- run_case bad-gateway-once
+
 # ── negative ───────────────────────────────────────────────────────────────────
+assert_red "app down: 502 on every attempt -> red" \
+  --contains "attempt 3 of 3: HTTP 502" \
+  --contains "nginx's OWN error page" \
+  -- run_case app-down
+
+assert_red "a 502 and then no answer at all -> red" \
+  --contains "attempt 1 of 3: HTTP 502" \
+  --contains "4 failed" \
+  --contains "no answer from the app" \
+  -- run_case bad-gateway-then-silent
+
 assert_red "nginx body cap missing: oversized bodies reach the app -> red" \
   --contains "expected nginx's 413 backstop" \
   -- run_case no-body-limit

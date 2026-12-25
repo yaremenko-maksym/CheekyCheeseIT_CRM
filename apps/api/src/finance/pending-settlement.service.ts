@@ -711,9 +711,12 @@ export class PendingSettlementService {
     if (seniorIncomeId) {
       try {
         await this.invoicesService.autoCreateForSeniorPayout(seniorIncomeId)
-      } catch {
-        // Swallow — the invoice can be re-triggered manually. Status change is
-        // already persisted, the obligation is closed regardless.
+      } catch (err) {
+        // The settlement is committed and stands. Id and the error's name only:
+        // its message may quote row data.
+        this.logger.error(
+          `settleByAdmin: tx=${seniorIncomeId} is paid, its invoice failed (${(err as Error).name})`,
+        )
       }
     }
 

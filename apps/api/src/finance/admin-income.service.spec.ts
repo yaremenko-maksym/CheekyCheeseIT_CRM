@@ -718,10 +718,22 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   }
   const RECEIVER = { id: ADMIN.id, role: 'ADMIN', archivedAt: null }
   const usdtProject = project({ paymentType: 'USDT' })
-  // The party an ADMIN self-credited declaration stores.
-  const ownParty = { receiverId: ADMIN.id, fundingSource: null }
+  // The row `base` stores, as the replay lookup reads it back.
+  const storedBase = {
+    createdBy: ADMIN.id,
+    projectId: PROJECT_ID,
+    receiverId: ADMIN.id,
+    fundingSource: null,
+    amount: '250.00000000',
+    currency: 'USDT',
+    notes: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: EXPLORER_URL,
+    txDate: new Date('2026-06-15T12:00:00.000Z'),
+    deletedAt: null,
+  }
   // A historical company-pool row under the same key (C1: such rows still exist).
-  const historicalPoolParty = { receiverId: ADMIN.id, fundingSource: 'COMPANY_ACCOUNT' }
+  const historicalPoolRow = { ...storedBase, fundingSource: 'COMPANY_ACCOUNT' }
   /** `make` with the named receiver answered first (lookup, then the lock), then `users`. */
   const mk = (o: Parameters<typeof make>[0] = {}) =>
     make({
@@ -747,7 +759,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   it('replay: looks the key up as ADMIN_INCOME and returns the existing id with no write', async () => {
-    const h = mk({ replay: { id: 'existing-id', ...ownParty } })
+    const h = mk({ replay: { id: 'existing-id', ...storedBase } })
     const out = await h.svc.declareUsdtProjectIncome(base, ADMIN)
     expect(out).toEqual({ id: 'existing-id' })
     const [args] = h.txFindFirst.mock.calls[0] as unknown as [{ where: unknown }]
@@ -756,41 +768,56 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     expect(h.projectsFindFirst).not.toHaveBeenCalled()
   })
 
-  // Fix round 1 (D-INCOME): the replay compares the party (receiver + funding); every other field
-  // keeps the BIZ-19 silent replay. Company-account removal S2: the submitted party is always a
-  // named receiver with NULL funding, so a historical pool row under the key is another intent.
-  describe('replay compares the party', () => {
-    const personal = (receiverId: string) => ({ receiverId, fundingSource: null })
-
-    it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
-      [
-        'a historical company-pool row, replayed to his own account',
-        historicalPoolParty,
-        { receiverId: ADMIN.id },
-      ],
-      [
-        'a personal row, replayed to another ADMIN',
-        personal('other-admin'),
-        { receiverId: ADMIN.id },
-      ],
-    ])('%s → 409 INTENT_MISMATCH, nothing loaded or written', async (_label, stored, extra) => {
-      const h = mk({ replay: { id: 'existing-id', ...stored } })
+  // Backlog 530/531: the replay rules of `createAdminIncome`, because both routes share the key.
+  describe('replay compares the whole submission', () => {
+    it.each<[string, Record<string, unknown>]>([
+      ['a historical company-pool row', { fundingSource: 'COMPANY_ACCOUNT' }],
+      ['another receiver', { receiverId: 'other-admin' }],
+      ['another amount', { amount: '999' }],
+      ['another project', { projectId: 'other-project' }],
+      ['another note', { notes: 'second half' }],
+      ['another receipt link', { receiptExternalUrl: 'https://etherscan.io/tx/0xother' }],
+      ['a file receipt', { receiptDocumentId: 'doc-1' }],
+      ['another date', { txDate: new Date('2026-06-14T12:00:00.000Z') }],
+      // The other route wrote it while the project was still FOP; no obligations were booked for it.
+      ['the currency of the other income route', { currency: 'UAH' }],
+    ])('%s under the key → 409 INTENT_MISMATCH, nothing loaded or written', async (_label, row) => {
+      const h = mk({ replay: { id: 'existing-id', ...storedBase, ...row } })
       await expect(
-        h.svc.declareUsdtProjectIncome({ ...base, ...extra }, ADMIN),
+        h.svc.declareUsdtProjectIncome({ ...base, txDate: '2026-06-15' }, ADMIN),
       ).rejects.toMatchObject(intentMismatch('existing-id'))
       expect(h.projectsFindFirst).not.toHaveBeenCalled()
       expect(h.transaction).not.toHaveBeenCalled()
     })
 
-    it('the same party with another amount still replays silently (BIZ-19)', async () => {
-      const h = mk({ replay: { id: 'existing-id', ...ownParty, amount: '999' } })
-      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+    it('every submitted optional field that matches the stored row replays', async () => {
+      const sent = { notes: 'June', txDate: '2026-06-15' }
+      const h = mk({ replay: { id: 'existing-id', ...storedBase, notes: 'June' } })
+      await expect(h.svc.declareUsdtProjectIncome({ ...base, ...sent }, ADMIN)).resolves.toEqual({
         id: 'existing-id',
       })
     })
 
+    it('a deleted row under the key → 409 DELETED', async () => {
+      const h = mk({ replay: { id: 'existing-id', ...storedBase, deletedAt: new Date() } })
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
+        status: 409,
+        response: { reason: 'DELETED', existingTransactionId: 'existing-id' },
+      })
+    })
+
+    it('another ADMIN’s key → 403 before anything of the row is compared', async () => {
+      const h = mk({
+        replay: { id: 'existing-id', ...historicalPoolRow, createdBy: 'other-admin' },
+      })
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      )
+      expect(h.transaction).not.toHaveBeenCalled()
+    })
+
     it('an upper-case receiver id matches the stored lower-case one', async () => {
-      const h = mk({ replay: { id: 'existing-id', ...personal('other-admin') } })
+      const h = mk({ replay: { id: 'existing-id', ...storedBase, receiverId: 'other-admin' } })
       await expect(
         h.svc.declareUsdtProjectIncome({ ...base, receiverId: 'OTHER-ADMIN' }, ADMIN),
       ).resolves.toEqual({ id: 'existing-id' })
@@ -957,7 +984,10 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
 
   it('a spent transfer whose key a concurrent submit just committed answers as the replay', async () => {
     findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
-    const h = mk({ projectRow: usdtProject, committedAfterRace: { id: 'winner-id', ...ownParty } })
+    const h = mk({
+      projectRow: usdtProject,
+      committedAfterRace: { id: 'winner-id', ...storedBase },
+    })
     await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({ id: 'winner-id' })
     const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
     expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
@@ -1100,7 +1130,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       const h = mk({
         projectRow: usdtProject,
         transactionError: uniqueViolation,
-        committedAfterRace: { id: 'winner-id', ...ownParty },
+        committedAfterRace: { id: 'winner-id', ...storedBase },
       })
       const out = await h.svc.declareUsdtProjectIncome(base, ADMIN)
       expect(out).toEqual({ id: 'winner-id' })
@@ -1108,11 +1138,11 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
     })
 
-    it('unique violation + a winner naming another party → 409 INTENT_MISMATCH', async () => {
+    it('unique violation + a winner with another submission → 409 INTENT_MISMATCH', async () => {
       const h = mk({
         projectRow: usdtProject,
         transactionError: uniqueViolation,
-        committedAfterRace: { id: 'winner-id', ...historicalPoolParty },
+        committedAfterRace: { id: 'winner-id', ...historicalPoolRow },
       })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject(
         intentMismatch('winner-id'),

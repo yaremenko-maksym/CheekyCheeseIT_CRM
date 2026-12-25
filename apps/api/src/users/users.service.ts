@@ -625,8 +625,9 @@ export class UsersService {
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
+    expectedTeamId?: string | null,
   ): Promise<void> {
-    return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor)
+    return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor, expectedTeamId)
   }
 
   getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
