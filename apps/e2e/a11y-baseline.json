@@ -1,0 +1,218 @@
+{
+  "/ @1440 ADMIN": {
+    "label-content-name-mismatch": 2,
+    "target-size": 1
+  },
+  "/ @1440 DROP": {
+    "label-content-name-mismatch": 2
+  },
+  "/ @1440 HR": {
+    "label-content-name-mismatch": 2
+  },
+  "/ @1440 SENIOR": {
+    "label-content-name-mismatch": 2
+  },
+  "/ @375": {
+    "label-content-name-mismatch": 1
+  },
+  "/admin @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/admin @375": {
+    "label-content-name-mismatch": 1
+  },
+  "/documents @1440 ADMIN": {
+    "button-name": 3,
+    "label-content-name-mismatch": 2
+  },
+  "/documents @1440 DROP": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2
+  },
+  "/documents @1440 HR": {
+    "button-name": 3,
+    "label-content-name-mismatch": 2
+  },
+  "/documents @1440 JUNIOR": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2
+  },
+  "/documents @1440 MANAGER": {
+    "button-name": 3,
+    "label-content-name-mismatch": 2
+  },
+  "/documents @1440 SENIOR": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2
+  },
+  "/documents @375": {
+    "button-name": 3,
+    "label-content-name-mismatch": 1
+  },
+  "/finance @1440 ADMIN": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2,
+    "target-size": 1
+  },
+  "/finance @1440 DROP": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2
+  },
+  "/finance @1440 HR": {
+    "label-content-name-mismatch": 2
+  },
+  "/finance @1440 JUNIOR": {
+    "label-content-name-mismatch": 2
+  },
+  "/finance @1440 MANAGER": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2
+  },
+  "/finance @1440 SENIOR": {
+    "button-name": 2,
+    "label-content-name-mismatch": 2
+  },
+  "/finance @375": {
+    "button-name": 2,
+    "label-content-name-mismatch": 1
+  },
+  "/interviews @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/interviews @375": {
+    "label-content-name-mismatch": 1
+  },
+  "/job-queue @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/job-queue @375": {
+    "label-content-name-mismatch": 1
+  },
+  "/legend @1440": {
+    "color-contrast": 4,
+    "label-content-name-mismatch": 3
+  },
+  "/legend @375": {
+    "color-contrast": 4,
+    "label-content-name-mismatch": 2
+  },
+  "/pending @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/pending @375": {
+    "label-content-name-mismatch": 1
+  },
+  "/profile @1440 ADMIN": {
+    "aria-allowed-attr": 1,
+    "label-content-name-mismatch": 3
+  },
+  "/profile @1440 DROP": {
+    "aria-allowed-attr": 1,
+    "label-content-name-mismatch": 3
+  },
+  "/profile @1440 HR": {
+    "aria-allowed-attr": 1,
+    "label-content-name-mismatch": 3
+  },
+  "/profile @1440 JUNIOR": {
+    "aria-allowed-attr": 1,
+    "label-content-name-mismatch": 3
+  },
+  "/profile @1440 MANAGER": {
+    "aria-allowed-attr": 1,
+    "label-content-name-mismatch": 3
+  },
+  "/profile @1440 SENIOR": {
+    "label-content-name-mismatch": 3
+  },
+  "/profile @375": {
+    "aria-allowed-attr": 1,
+    "label-content-name-mismatch": 2
+  },
+  "/project @1440": {
+    "color-contrast": 3,
+    "label-content-name-mismatch": 2
+  },
+  "/project @375": {
+    "color-contrast": 3,
+    "label-content-name-mismatch": 1
+  },
+  "/projects @1440 ADMIN": {
+    "button-name": 2,
+    "color-contrast": 4,
+    "label-content-name-mismatch": 2
+  },
+  "/projects @1440 HR": {
+    "button-name": 1,
+    "color-contrast": 4,
+    "label-content-name-mismatch": 2
+  },
+  "/projects @1440 MANAGER": {
+    "button-name": 1,
+    "color-contrast": 4,
+    "label-content-name-mismatch": 2
+  },
+  "/projects @1440 SENIOR": {
+    "button-name": 1,
+    "color-contrast": 4,
+    "label-content-name-mismatch": 2
+  },
+  "/projects @375": {
+    "button-name": 2,
+    "color-contrast": 2,
+    "label-content-name-mismatch": 1
+  },
+  "/stats @1440 ADMIN": {
+    "button-name": 1,
+    "label-content-name-mismatch": 2
+  },
+  "/stats @1440 MANAGER": {
+    "label-content-name-mismatch": 2
+  },
+  "/stats @375": {
+    "button-name": 1,
+    "label-content-name-mismatch": 1
+  },
+  "/team @1440 ADMIN": {
+    "button-name": 1,
+    "label-content-name-mismatch": 2
+  },
+  "/team @1440 DROP": {
+    "label-content-name-mismatch": 2,
+    "target-size": 3
+  },
+  "/team @1440 HR": {
+    "button-name": 1,
+    "label-content-name-mismatch": 2
+  },
+  "/team @1440 MANAGER": {
+    "button-name": 1,
+    "label-content-name-mismatch": 2
+  },
+  "/team @1440 SENIOR": {
+    "label-content-name-mismatch": 2,
+    "target-size": 3
+  },
+  "/team @375": {
+    "button-name": 1,
+    "label-content-name-mismatch": 1
+  },
+  "/users @1440": {
+    "button-name": 2,
+    "color-contrast": 7,
+    "label-content-name-mismatch": 2,
+    "target-size": 6
+  },
+  "/users @375": {
+    "button-name": 2,
+    "color-contrast": 7,
+    "label-content-name-mismatch": 1,
+    "target-size": 17
+  },
+  "/vacancies @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/vacancies @375": {
+    "label-content-name-mismatch": 1
+  }
+}
