@@ -1,7 +1,7 @@
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, type Logger } from '@nestjs/common'
 import { and, eq, type SQL } from 'drizzle-orm'
 import type { CurrencyEnum } from '@crm/shared'
-import { amountsDiffer, closesReopenedShare } from '@crm/shared'
+import { closesReopenedShare } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import {
   pendingObligations,
@@ -156,6 +156,7 @@ export async function closePaidOutShare(dbtx: DrizzleTx, close: PaidOutShareClos
 export async function syncOpenObligation(
   dbtx: DrizzleTx,
   sourceTransactionId: string,
+  logger: Logger,
   { amount, rowCurrency }: { amount: number | undefined; rowCurrency: CurrencyEnum },
 ): Promise<OpenObligation | undefined> {
   const [obligation] = await dbtx
@@ -173,25 +174,27 @@ export async function syncOpenObligation(
       currency: pendingObligations.currency,
     })
   if (obligation && obligation.currency !== rowCurrency) {
+    logger.warn(
+      `Direct edit of ${sourceTransactionId}: obligation currency mismatch ` +
+        `(obligation=${obligation.currency}, row=${rowCurrency})`,
+    )
     throw apiError('FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH', HttpStatus.BAD_REQUEST)
   }
   return obligation
 }
 
 /**
- * A direct edit down to the paid amount closes the share, so it is bound to the
- * amount the operator saw as well: a cascade that raised the share between the
- * read and the write must refuse the edit, not have the new debt closed unseen.
- * Every other edit keeps the predicates it had.
+ * An amount means nothing without its currency, so an edit that writes either is bound to both
+ * as it READ them: an amount or a currency committed since the read refuses the edit. That covers
+ * an edit that closes a share, which always changes the amount. An edit that changes neither
+ * writes neither and is not bound.
  */
-export function closingAmountSnapshotPredicates(
-  tx: Pick<Transaction, 'amount' | 'settledAmount'>,
-  amountToWrite: number | undefined,
+export function amountSnapshotPredicates(
+  tx: Pick<Transaction, 'amount' | 'currency'>,
+  { amountChanged, currencyChanged }: { amountChanged: boolean; currencyChanged: boolean },
 ): SQL[] {
-  // An edit that writes no amount is NaN here, which differs from every figure.
-  return tx.settledAmount !== null &&
-    !amountsDiffer(Number(amountToWrite), Number(tx.settledAmount))
-    ? [eq(transactions.amount, tx.amount)]
+  return amountChanged || currencyChanged
+    ? [eq(transactions.amount, tx.amount), eq(transactions.currency, tx.currency)]
     : []
 }
 

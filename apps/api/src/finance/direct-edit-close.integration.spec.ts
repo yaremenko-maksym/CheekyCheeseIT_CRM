@@ -18,6 +18,7 @@ import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hash
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { settledObligationNote } from './pending-settlement-tx.util'
+import { withPeriodMonth } from './period-month.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import {
   pendingObligations,
@@ -691,18 +692,17 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
         ? null
         : ((outcome as { response?: { code?: string } }).response?.code ?? String(outcome))
 
-    /** Queue `first`, then `second`, behind a rival's lock on the obligation; then let them go. */
+    /** Queue `first`, then `second`, behind a rival's lock on the row; then let them go. */
     async function raceFor(
-      obligationId: string,
+      lockedId: string,
       first: () => Promise<unknown>,
       second: () => Promise<unknown>,
+      table: 'pending_obligations' | 'transactions' = 'pending_obligations',
     ) {
       const rival = await _pool!.connect()
       try {
         await rival.query('BEGIN')
-        await rival.query('SELECT id FROM pending_obligations WHERE id = $1 FOR UPDATE', [
-          obligationId,
-        ])
+        await rival.query(`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [lockedId])
         const a = outcomeOf(first())
         await waitUntilBlockedBy(_pool!, rival, 1)
         const b = outcomeOf(second())
@@ -794,23 +794,108 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
         .set({ currency: 'USD' })
         .where(eq(transactions.id, row.id))
 
-      const rival = await _pool!.connect()
-      try {
-        await rival.query('BEGIN')
-        await rival.query('SELECT id FROM transactions WHERE id = $1 FOR UPDATE', [row.id])
-        const fix = outcomeOf(directEdit(row.id, { currency: 'USDT' }))
-        await waitUntilBlockedBy(_pool!, rival, 1)
-        const note = outcomeOf(directEdit(row.id, { currency: 'USD', notes: 'a note' }))
-        await waitUntilBlockedBy(_pool!, rival, 2)
-        await rival.query('ROLLBACK')
-        expect((await Promise.all([fix, note])).map(codeOf)).toEqual([null, null])
-      } finally {
-        rival.release(true)
-      }
+      const outcomes = await raceFor(
+        row.id,
+        () => directEdit(row.id, { currency: 'USDT' }),
+        () => directEdit(row.id, { currency: 'USD', notes: 'a note' }),
+        'transactions',
+      )
 
+      expect(outcomes).toEqual([null, null])
       const after = await shareOf(SENIOR.id)
       expect(after.row).toMatchObject({ currency: 'USDT', notes: 'a note' })
     })
+
+    /** 41000 UAH, waiting to be paid: a row with no obligation to queue the edits on. */
+    async function pendingSalary() {
+      const id = randomUUID()
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id,
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '41000',
+          currency: 'UAH',
+          projectId: PROJECT,
+          receiverId: SENIOR.id,
+          createdBy: ADMIN.id,
+          txDate: new Date('2026-12-01T12:00:00.000Z'),
+        }),
+      )
+      return id
+    }
+
+    type DirectEdit = Parameters<typeof directEdit>[1]
+    const CHANGED = 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'
+
+    it.each<[string, DirectEdit, DirectEdit, string | null, Record<string, unknown>]>([
+      [
+        'a currency edit, then an amount edit: the amount is refused',
+        { currency: 'USD' },
+        { amount: 42000 },
+        CHANGED,
+        { amount: '41000.000000', currency: 'USD' },
+      ],
+      [
+        'an amount edit, then a currency edit: the currency is refused',
+        { amount: 42000 },
+        { currency: 'USD' },
+        CHANGED,
+        { amount: '42000.000000', currency: 'UAH' },
+      ],
+      [
+        'a currency edit that resends the amount it read: the newer amount stays',
+        { amount: 42000 },
+        { amount: 41000, currency: 'USD' },
+        CHANGED,
+        { amount: '42000.000000', currency: 'UAH' },
+      ],
+      [
+        'a note saved with the figures it read: saved, and neither figure moves',
+        { amount: 1000, currency: 'USD' },
+        { amount: 41000, currency: 'UAH', notes: 'a note' },
+        null,
+        { amount: '1000.000000', currency: 'USD', notes: 'a note' },
+      ],
+    ])('a row without an obligation, %s', async (_label, first, second, code, stored) => {
+      const id = await pendingSalary()
+
+      const outcomes = await raceFor(
+        id,
+        () => directEdit(id, first),
+        () => directEdit(id, second),
+        'transactions',
+      )
+
+      expect(outcomes).toEqual([null, code])
+      const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+      expect(row).toMatchObject(stored)
+    })
+
+    it.each<[string, DirectEdit, DirectEdit, string]>([
+      ['the currency first', { currency: 'USDT' }, { amount: 300, currency: 'USDT' }, '520.000000'],
+      ['the amount first', { amount: 300, currency: 'USDT' }, { currency: 'USDT' }, '300.000000'],
+    ])(
+      'an open share, one edit of the currency and one of the amount, %s: the second is refused',
+      async (_label, first, second, amount) => {
+        const { obligation, row } = await reopened(SENIOR.id)
+        await dbSvc.db
+          .update(transactions)
+          .set({ currency: 'USD', settledAmount: null, settledCurrency: null })
+          .where(eq(transactions.id, row.id))
+
+        const outcomes = await raceFor(
+          obligation.id,
+          () => directEdit(row.id, first),
+          () => directEdit(row.id, second),
+        )
+
+        expect(outcomes).toEqual([null, CHANGED])
+        const after = await shareOf(SENIOR.id)
+        expect(after.row).toMatchObject({ amount, currency: 'USDT' })
+        expect(after.obligation).toMatchObject({ amount, currency: 'USDT' })
+      },
+    )
 
     it('two direct edits: the second never writes over the close', async () => {
       const { obligation, row } = await reopened(SENIOR.id)

@@ -34,7 +34,7 @@ import {
 import {
   EDITED_ROW_COLUMNS,
   closeDirectlyEditedShare,
-  closingAmountSnapshotPredicates,
+  amountSnapshotPredicates,
   syncOpenObligation,
 } from './close-paid-out-share.util'
 import { EditCascadeService } from './edit-cascade.service'
@@ -422,7 +422,10 @@ export class AdminEditService {
         // BEFORE the `transactions` UPDATE below: the lock order `settleByAdmin` takes.
         const openObligation =
           amountChanged || currencyChanged
-            ? await syncOpenObligation(dbtx, id, { amount: amountToWrite, rowCurrency })
+            ? await syncOpenObligation(dbtx, id, this.logger, {
+                amount: amountToWrite,
+                rowCurrency,
+              })
             : undefined
 
         // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
@@ -512,7 +515,7 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            // Only a change: the form resends the currency it loaded, which may be stale by now.
+            // Only a change: the form resends the currency with every edit.
             ...(currencyChanged && { currency: rowCurrency }),
             ...(data.notes !== undefined && { notes: data.notes }),
             ...receiptPatch,
@@ -575,7 +578,7 @@ export class AdminEditService {
               sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${tx.settledAmount}::numeric`,
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
-              ...closingAmountSnapshotPredicates(tx, amountToWrite),
+              ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
             ),
           )
           .returning(EDITED_ROW_COLUMNS)
