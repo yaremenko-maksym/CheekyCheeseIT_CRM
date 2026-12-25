@@ -3,7 +3,7 @@ import { isNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool, type PoolClient } from 'pg'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { FinanceSummaryDto, SessionUser } from '@crm/shared'
 
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
@@ -83,7 +83,7 @@ const nbu = {
     ),
 } as unknown as NbuCurrencyService
 
-const person = (role: SessionUser['role'], adminUntil: Date | null = null) => ({
+const person = (role: SessionUser['role'], adminUntil: string | null = null) => ({
   id: randomUUID(),
   email: `parity-${randomUUID()}@test.spec`,
   displayName: `Parity ${role}`,
@@ -91,7 +91,7 @@ const person = (role: SessionUser['role'], adminUntil: Date | null = null) => ({
   adminUntil,
 })
 const ADMIN = person('ADMIN')
-const FORMER_PARTNER = person('MANAGER', new Date('2026-12-01T00:00:00Z'))
+const FORMER_PARTNER = person('MANAGER', '2026-12-01')
 const MANAGER = person('MANAGER')
 const SENIORS = [person('SENIOR'), person('SENIOR')]
 const DROPS = [person('DROP'), person('DROP')]
@@ -114,6 +114,7 @@ const session = (who: (typeof PEOPLE)[number]): SessionUser => ({
   role: who.role,
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 })
 
 function ledgerRow(i: number): typeof transactions.$inferInsert {
@@ -186,7 +187,7 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       name: 'Parity project',
       companyName: 'Parity company',
       domain: 'AI',
-      techStack: [],
+      techStack: '',
       startDate: new Date('2026-01-01T00:00:00Z'),
       rate: 1,
       seniorId: SENIORS[0]!.id,
@@ -341,7 +342,9 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       const counting = {
         query: {
           transactions: {
-            findMany: async (config: Record<string, unknown>) => {
+            findMany: async (
+              config: Parameters<typeof service.db.query.transactions.findMany>[0],
+            ) => {
               const rows = await service.db.query.transactions.findMany(config)
               read.push(rows.length)
               return rows
@@ -376,7 +379,8 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
 
     const viewers = PEOPLE.map((who) => session(who))
     const compareReads = async () => {
-      const now = await summary.getSummary(viewers[0]!)
+      // viewers[0] is the ADMIN, so this is the full summary and not the one of a MANAGER.
+      const now = (await summary.getSummary(viewers[0]!)) as FinanceSummaryDto
       expect(now).toEqual(await before.getSummary())
       for (const who of PEOPLE) {
         expect(await balances.getAdminBalance(who.id, 'USD')).toEqual(
