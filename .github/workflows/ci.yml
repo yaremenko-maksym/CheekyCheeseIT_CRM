@@ -2222,14 +2222,14 @@ jobs:
             # tests/infra-network-log.spec.ts (redesign v2, task 0.14): the
             # measuring fixtures' own self-test — static fixture HTML served
             # through `page.route`, no web app, no API, no DB, the same
-            # zero-live-call shape as the mocked specs above. It is ALSO the
-            # only file in the `webkit-iphone` project's `testMatch` (see
-            # apps/e2e/playwright.config.ts), which is why every legacy shard
-            # is pinned to `--project=chromium` in the run step below: without
-            # that pin Playwright matches this file in BOTH the `chromium` and
-            # `webkit-iphone` projects, and every chromium leg would try to
-            # launch a WebKit binary that only the `webkit-iphone` shard
-            # installs. The Chromium copy still matters — it is the only place
+            # zero-live-call shape as the mocked specs above. Like shell-v2 and
+            # legacy-in-shell below, it is ALSO in the `webkit-iphone` project's
+            # `testMatch` (see apps/e2e/playwright.config.ts), which is why every
+            # legacy shard is pinned to `--project=chromium` in the run step
+            # below: without that pin Playwright runs these files in BOTH
+            # projects, and a chromium leg would try to launch a WebKit binary
+            # that only the `webkit-iphone` shard installs. The Chromium copy
+            # still matters — it is the only place
             # the INP test runs (`test.skip` outside Chromium).
             #
             # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): legacy
@@ -2255,7 +2255,9 @@ jobs:
             # tests/manager-profile-money.spec.ts (manager-role follow-up, PR #1602): MANAGER money tab on another user's profile (scoped list, no total-earned card), mocked API like manager-role.spec.ts
             # tests/manager-share-create.spec.ts (manager-role plan, PR #1611): MANAGER share slider on create, real stack (loginViaApi)
             # tests/junior-hub.spec.ts moved to drop-lifecycle (gardener 2026-12-12): mock-only (asAdmin fixture + page.route), ~40 s of this leg's ~298 s spec time.
-            files: tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts tests/manager-share-profile.spec.ts
+            # tests/a11y-pages.spec.ts (task-audit-hardening I1): axe on every shell page of every role, mock-only (mockAuthAs + page.route).
+            # Here because this was the chromium leg with the least spec time over the last runs (mean ~144 s; drop-finance ~146 s, the rest 161 s and more). It adds ~1.8 min with one worker.
+            files: tests/a11y-pages.spec.ts tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts tests/manager-share-profile.spec.ts
           - name: projects
             # tests/project-status-filter-ui.spec.ts (task-project-status-filter-ui,
             # PR #646, feat/project-status-filter-ui, not yet merged as of this line
@@ -2461,12 +2463,19 @@ jobs:
           - name: landing
             files: tests/landing/
           # `webkit-iphone`: the mobile-Safari Playwright project (redesign v2,
-          # task 0.14) — see apps/e2e/playwright.config.ts. Its `testMatch`
-          # names only tests/infra-network-log.spec.ts, so this leg runs
-          # exactly that one mocked spec (no backend of its own: page.route +
-          # static fixture HTML; its INP test self-skips outside Chromium,
-          # the 3 network-log tests are browser-agnostic) in WebKit — proof
-          # that the mobile project is actually runnable, not config-only.
+          # task 0.14) — see apps/e2e/playwright.config.ts. The leg runs what
+          # that project's `testMatch` names; the `files:` list below repeats it
+          # for the shard-coverage guard, so change the two together:
+          #   * tests/infra-network-log.spec.ts: the measuring fixtures on
+          #     static HTML (its INP test self-skips outside Chromium).
+          #   * tests/shell-v2.spec.ts, tests/legacy-in-shell.spec.ts: the
+          #     mobile shell and the legacy surfaces in it, real seeded login.
+          #   * tests/interviews-v2.spec.ts, tests/interviews-v2-phone.spec.ts:
+          #     the interviews board.
+          #   * tests/role-flows-phone.spec.ts (task-audit-hardening I3): every
+          #     page and the main write of each role, mock-only. Only this leg
+          #     runs it: it taps, and the `chromium` project has no touch. It
+          #     adds ~1.3 min with one worker.
           # Two shard-specific branches below are the only extra behaviour:
           #   * Install Playwright browsers (and the cached-run deps step)
           #     install WebKit instead of Chromium. The browser cache key
@@ -2479,10 +2488,8 @@ jobs:
           # other legs and joins the `E2E Tests` aggregate for free, and so
           # existing job names — which branch protection keys on — are
           # untouched; the templated name yields `E2E (webkit-iphone)`.
-          # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): the same
-          # mobile-shell surface, matched by the `webkit-iphone` project.
           - name: webkit-iphone
-            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts
+            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts tests/role-flows-phone.spec.ts
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16-alpine
@@ -2984,9 +2991,9 @@ jobs:
             pnpm --filter @crm/e2e exec playwright test --project=webkit-iphone
           else
             # `--project=chromium` is required, not cosmetic: legacy shards would
-            # otherwise also match tests/infra-network-log.spec.ts through the
-            # `webkit-iphone` project's `testMatch` (see the auth-nav shard
-            # comment above) and try to launch WebKit, which only the
+            # otherwise also run the files that the `webkit-iphone` project's
+            # `testMatch` shares with them (see the auth-nav shard comment
+            # above) and try to launch WebKit, which only the
             # `webkit-iphone` leg installs. Every spec in a legacy shard list is
             # a `chromium`-project spec, so this pin is behaviour-preserving for
             # all of them.
