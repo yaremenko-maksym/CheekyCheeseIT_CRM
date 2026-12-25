@@ -126,6 +126,38 @@ SELECT 'INV|settled_exceeds_amount|' || count(*)
    AND t.settled_amount - t.amount > 0.000001
    AND t.created_at >= TIMESTAMPTZ '2026-08-24 08:16:00+00';
 
+-- invariant: reopened_share_nothing_left
+-- An open row is never fully paid: a settle closes the share it pays off, and an
+-- edit that lowers a reopened share to what was paid closes it as well, through the
+-- cascade (#1829) or directly (#1904). Judged only in one currency. A row paid
+-- above its amount is settled_exceeds_amount's case, so the test here is equality.
+-- No cut-off: an old row in this state never closes by itself either.
+SELECT 'INV|reopened_share_nothing_left|' || count(*)
+  FROM transactions o
+ WHERE o.deleted_at IS NULL
+   AND o.status = 'PENDING_PAYMENT'
+   AND o.settled_currency = o.currency
+   AND o.settled_amount > 0
+   AND o.settled_amount = o.amount;
+
+-- invariant: paid_row_without_invoice
+-- A paid salary, senior share or payout has an invoice. The invoice is made after
+-- the payment commits, and a failure there leaves the payment standing and only a
+-- log line behind, so this count is what finds such a row. An income paid through
+-- a payout request has none of its own: the invoice belongs to the PAYOUT row, and
+-- a PAYOUT without a request gets none. A row changed within the last hour is not
+-- judged: its invoice may still be printing. Cut-off 2026-07-06 00:00:00 UTC: the
+-- start of production use; earlier rows are imported history without invoices.
+SELECT 'INV|paid_row_without_invoice|' || count(*)
+  FROM transactions p
+ WHERE p.deleted_at IS NULL
+   AND p.status = 'PAID'
+   AND p.type IN ('SALARY', 'SENIOR_INCOME', 'PAYOUT')
+   AND (p.type = 'PAYOUT') = (p.payout_request_id IS NOT NULL)
+   AND p.invoice_document_id IS NULL
+   AND p.updated_at < CURRENT_TIMESTAMP - interval '1 hour'
+   AND p.created_at >= TIMESTAMPTZ '2026-07-06 00:00:00+00';
+
 -- invariant: payable_outside_income
 -- A payout request's payable amount lies in [0, income]: it is the sum of
 -- per-row company remainders, each rounded from a share in 0..100, and the

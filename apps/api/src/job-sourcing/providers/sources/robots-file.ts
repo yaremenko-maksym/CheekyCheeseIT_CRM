@@ -15,6 +15,12 @@ export const ROBOTS_MAX_BYTES = 500 * 1024
 /** Two detail pages in a row answering a redirect end the run as a block (SR2-L-2, PR #1445). */
 export const MAX_REDIRECTED_DETAILS = 2
 
+/**
+ * Detail pages in a row answering a 5xx end the run as a host failure. Fewer are stepped over: a
+ * page that keeps failing is never held, so stopping on it would keep every older one unread.
+ */
+export const MAX_FAILED_DETAILS = 3
+
 /** A line robots.txt is made of (RFC 9309 records, plus the common extensions). */
 const ROBOTS_DIRECTIVE = /^[ \t]*(?:user-agent|disallow|allow|sitemap|crawl-delay)[ \t]*:/im
 
