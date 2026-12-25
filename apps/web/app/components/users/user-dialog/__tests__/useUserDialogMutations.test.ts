@@ -401,20 +401,38 @@ describe('a save that may have landed', () => {
   })
 
   it.each([
-    ['refused', HTTP(403), false],
-    ['without an answer', new Error('offline'), true],
+    ['refused', HTTP(403), 'refused'],
+    ['without an answer', new Error('offline'), 'unanswered'],
   ])(
     'a manager share %s: the answer to the profile PATCH is told to the form',
-    async (_, end, unanswered) => {
+    async (_, end, share) => {
       const user = { id: 'edit-1', displayName: 'Y', telegram: 'new' }
       patch.mockResolvedValueOnce({ data: user }).mockRejectedValueOnce(end)
       const { result, args } = setup()
       const data = edit({ displayName: 'Y', managerSharePercent: 45 })
       await act(() => result.current.updateMutation.mutateAsync(data).catch(() => {}))
-      expect(args.onProfileSaved).toHaveBeenCalledExactlyOnceWith(user, data, unanswered)
+      expect(args.onProfileSaved).toHaveBeenCalledExactlyOnceWith(user, data, share)
       expect(args.onMaybeSaved).not.toHaveBeenCalled()
     },
   )
+})
+
+// Issue: #1872 QA-LOW-1. A second press before the next render sent the form twice.
+it.each([
+  ['a user', 'createMutation', post, '/users', submit('user')],
+  ['a drop', 'createMutation', post, '/users/drops', submit('drop')],
+  ['the contract', 'contractMutation', post, '/users/created-1/contract/ready', text(null, true)],
+  ['an edit', 'updateMutation', patch, '/users/edit-1', edit({ displayName: 'Y' })],
+] as const)('two fast presses for %s send one request', async (_, name, mock, url, data) => {
+  mock.mockResolvedValue({ data: { id: 'new-1', user: { id: 'new-1' } } })
+  const { result } = setup()
+  const press = result.current[name].mutate as (one: unknown) => void
+  act(() => {
+    press(data)
+    press(data)
+  })
+  await vi.waitFor(() => expect(result.current[name].isSuccess).toBe(true))
+  expect(mock.mock.calls.map(([to]) => to)).toEqual([url])
 })
 
 describe('what a failed create means', () => {
@@ -422,6 +440,7 @@ describe('what a failed create means', () => {
     [new Error('no answer'), true],
     [refusal(500), true],
     [refusal(503), true],
+    [refusal(500, 'USER_SAVED_VIEW_UNAVAILABLE'), false],
     [refusal(499), false],
     [refusal(409), false],
   ])('%s: unknown %s', (error, unknown) => {
@@ -596,7 +615,7 @@ describe('the entry of a write', () => {
       const view = setup()
       const sent = edit({ managerSharePercent: 45 })
       await save(view, sent)
-      expect(view.args.onProfileSaved).toHaveBeenCalledExactlyOnceWith(sent.before, sent, false)
+      expect(view.args.onProfileSaved).toHaveBeenCalledExactlyOnceWith(sent.before, sent, 'refused')
     })
 
     it('its age counts from its own send, not from the one of the profile', async () => {

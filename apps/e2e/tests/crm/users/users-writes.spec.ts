@@ -60,7 +60,7 @@ async function closeEdit(page: Page) {
   const save = await hold(page, 'PATCH', new RegExp(`/api/users/${JUNIOR.id}$`))
   await page.goto('/users')
   await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
-  await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
   await page.getByTestId('user-dialog-name').fill('Junior Renamed')
   await page.getByTestId('user-dialog-submit').click()
   await save.sent
@@ -312,7 +312,7 @@ test.describe('Users: a write closed before its answer', () => {
     await later(page)
     await page.getByTestId('user-dialog-open-fresh').click()
     await expect(page.getByTestId('user-dialog-name')).toHaveValue(JUNIOR.displayName)
-    await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+    await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
   })
 
   // M-2: no other control of the screen opens the edit form of an archived person.

@@ -17,7 +17,7 @@ import {
 } from '@/components/users/user-dialog/useUserDialogMutations'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
-import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
+import { assertOnline, getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
@@ -70,7 +70,15 @@ export function useSectionSave() {
   }
 
   const save = async (one: SectionSave): Promise<void> => {
-    if (!(await run(one, one.send))) return
+    const session = feedbackSession()
+    try {
+      if (!(await run(one, one.send))) return
+    } catch (error) {
+      if (!isUserSavedViewUnavailable(error)) throw error
+      // Saved, only not shown: the form closes, and nothing says that it failed.
+      if (session === feedbackSession()) onError(error)
+      return
+    }
     const { undo, saved: message, target: subject } = one
     if (undo) {
       undoToast({

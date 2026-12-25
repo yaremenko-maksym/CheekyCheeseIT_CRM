@@ -30,6 +30,7 @@ import { conflictNotes } from './edit-outcome'
 import { FinanceSection } from './FinanceSection'
 import { FormAlert } from './FormAlert'
 import { buildUserDialogDefaults, isFormChanged } from './form-defaults'
+import { isPhoneEmpty } from './validation'
 import {
   addressesOf,
   ContractFailure,
@@ -154,7 +155,9 @@ export function UserForm({
   const isSelfAdminEdit =
     editingUser !== null && editingUser.id === me?.id && editingUser.role === 'ADMIN'
 
-  const data = useUserDialogData({ open, isCreate, isEdit, editingUser })
+  const [created, setCreated] = useState<CreatedUser | null>(null)
+  const createdUserId = created?.id ?? null
+  const data = useUserDialogData({ open, isCreate, isEdit, editingUser, createdUserId })
   const team = useTeamSelection({
     editingUser,
     allTeams: data.allTeams,
@@ -169,8 +172,6 @@ export function UserForm({
   const [step, setStep] = useState<CreateStep>(1)
   /** The last step «Далі» was pressed on; the issues up to it are shown and follow every change. */
   const [checkedStep, setCheckedStep] = useState<0 | CreateStep>(0)
-  const [created, setCreated] = useState<CreatedUser | null>(null)
-  const createdUserId = created?.id ?? null
   /** Once created: the contract in place of the result. */
   const [contractShown, setContractShown] = useState(false)
   // Asked once, on purpose: the first load of a contract creates its draft.
@@ -207,17 +208,26 @@ export function UserForm({
       })
       markSaved({ user: null, values, hrIds })
     },
-    onProfileSaved: (answer, { values, hrIds }, unanswered) => {
-      const user = { ...saved.user, ...answer }
-      // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
-      const stored = buildUserDialogDefaults(user, { hrOnly })
+    onProfileSaved: (answer, { request, values, hrIds }, share) => {
       const { managerSharePercent } = values
+      // Without an answer the server has what was sent, the share only if that was saved too.
+      const sent = asStored({ request, values })
+      if (share !== 'saved') delete sent.managerSharePercent
+      const user = { ...(saved.user as UserProfileDto), ...(answer ?? sent) }
+      const stored = answer
+        ? // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
+          buildUserDialogDefaults(user, { hrOnly })
+        : {
+            ...values,
+            managerSharePercent:
+              share === 'saved' ? managerSharePercent : saved.values.managerSharePercent,
+          }
       form.reset(stored)
       // A touched field keeps its value when the defaults of the form change with the next render.
       form.setFieldValue('managerSharePercent', managerSharePercent)
       markSaved({ user, values: stored, hrIds })
       team.hrIdsSaved(hrIds)
-      if (unanswered) {
+      if (share === 'unanswered') {
         setMaybeSaved([{ user: { ...user, managerSharePercent }, values, hrIds }])
       }
     },
@@ -265,16 +275,30 @@ export function UserForm({
     (dropShareMoved && saved.user?.dropSharePercent == null)
 
   // The full profile fills what the list row does not carry (requisites, salary, legal data).
+  const filled = useRef(false)
   useEffect(() => {
     // Stryker disable next-line ConditionalExpression: equivalent, before the profile this resets an untouched form to the values it has
     if (fullProfileLoadedId === null) return
+    // A later answer fills only a form nobody has changed.
+    if (filled.current && changed) return
+    filled.current = true
     // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
     const values = buildUserDialogDefaults(editingUser, { hrOnly })
+    // What was typed over the list row stays.
+    const now = form.state.values
+    const typed = (Object.keys(now) as (keyof UserFormValue)[]).filter(
+      (field) =>
+        form.getFieldMeta(field)?.isDirty &&
+        now[field] !== saved.values[field] &&
+        // An empty phone field writes the bare dial code into the form by itself.
+        (field !== 'phone' || !isPhoneEmpty(now.phone)),
+    )
     form.reset(values)
+    for (const field of typed) form.setFieldValue(field, now[field])
+    // Nothing was sent yet: `markSaved` would forget the HR picked meanwhile.
     // Stryker disable next-line ArrayDeclaration: equivalent, before the first save the seeded team is asked, not this
-    markSaved({ user: editingUser, values, hrIds: [] })
-    // Only when the profile lands: a reset on another change would wipe what was typed since.
-  }, [fullProfileLoadedId])
+    setSaved({ user: editingUser, values, hrIds: [] })
+  }, [fullProfileLoadedId, editingUser])
 
   // ── What blocks the form, and what the last request ended with ────────────
   const body = useRef<HTMLDivElement>(null)
@@ -360,7 +384,7 @@ export function UserForm({
   /** An edit or a contract without an answer: the next step is to ask the server, not to resend. */
   const unsure = write?.state === 'unknown' && write.kind !== 'create'
   // While nobody knows whether the user exists, a resend must carry exactly what was sent.
-  const frozen = busy || !loaded || unsure || failure === 'unknown' || failure === 'exists'
+  const frozen = busy || unsure || failure === 'unknown' || failure === 'exists'
   const contractChanged =
     // Stryker disable next-line OptionalChaining: equivalent, there is a typed text only over a loaded one
     typedContract !== null && typedContract !== contract.data?.bodyMarkdown
@@ -406,10 +430,12 @@ export function UserForm({
   useEffect(() => {
     if (!loaded) return
     if (startAt) {
+      // Someone is typing already: the form stays where it is.
+      if (changed) return
       requestAnimationFrame(() => showGroup(body.current, startAt, device === 'desktop'))
       return
     }
-    // The fields were disabled at the opening, so the focus waited on «Закрити» (DS-M-5).
+    // At the opening the focus went to «Закрити» (DS-M-5).
     const at = document.activeElement
     if (device === 'desktop' && at!.matches('body, [data-testid="dialog-close"]')) {
       body.current?.querySelector<HTMLElement>('input:not(:disabled)')?.focus()

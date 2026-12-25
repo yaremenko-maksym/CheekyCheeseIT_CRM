@@ -38,7 +38,7 @@ async function saveName(page: Page, how: (route: Route) => Promise<void>) {
   await answer(page, 'PATCH', new RegExp(`/api/users/${JUNIOR.id}$`), how)
   await page.goto('/users')
   await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
-  await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
   await page.getByTestId('user-dialog-name').fill('Junior Renamed')
   await page.getByTestId('user-dialog-submit').click()
 }

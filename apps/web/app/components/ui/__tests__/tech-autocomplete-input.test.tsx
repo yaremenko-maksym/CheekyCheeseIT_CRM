@@ -208,7 +208,13 @@ describe('TechAutocompleteInput — Escape key behaviour', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 
-  it('stops listening once it is gone', () => {
+  it('prevents the default action of Escape', () => {
+    render(<Controlled />)
+    // `false`: the default action was prevented.
+    expect(fireEvent.keyDown(getInput(), { key: 'Escape' })).toBe(false)
+  })
+
+  it('leaves no key listener behind when it unmounts', () => {
     const { unmount } = render(<Controlled />)
     const removed = vi.spyOn(window, 'removeEventListener')
     unmount()

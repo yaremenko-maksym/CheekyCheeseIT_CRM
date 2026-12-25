@@ -181,6 +181,11 @@ function open(props: Partial<UserDialogProps> = {}) {
 const type = (testId: string, value: string) =>
   fireEvent.change(screen.getByTestId(testId), { target: { value } })
 const press = (testId: string) => fireEvent.click(screen.getByTestId(testId))
+/** An edit form that may save: its full profile is there. */
+const loaded = () =>
+  waitFor(() =>
+    expect(screen.getByTestId('user-dialog-submit')).not.toHaveAttribute('aria-disabled'),
+  )
 const stepShown = () => screen.getByTestId('wizard-stepper').dataset['step']
 /** Lets a request that should not have been sent be sent. */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -956,7 +961,7 @@ describe('edit', () => {
     openEdit()
     expect(screen.getByTestId('user-dialog-name')).toHaveValue('Олег Ткач')
     expect(screen.getByTestId('user-edit-loading')).toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-name')).toBeDisabled()
+    expect(screen.getByTestId('user-dialog-submit')).toHaveAttribute('aria-disabled', 'true')
     press('user-dialog-submit')
     expect(http.patch).not.toHaveBeenCalled()
     await act(async () => answer({ data: { user: OLEH_FULL, permissions: {}, data: {} } }))
@@ -987,7 +992,7 @@ describe('edit', () => {
     )
     openEdit({ user: senior as never })
     expect(await screen.findByTestId('user-dialog-hr-loading')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toBeEnabled())
+    await loaded()
     // DS-M-5: what comes with the full profile stands under everything that is already there.
     expect(
       screen
@@ -1060,7 +1065,7 @@ describe('edit', () => {
     const row = { ...OLEH_FULL, role }
     profileAnswer = async () => ({ data: { user: row, permissions: {}, data: {} } })
     openEdit({ user: { ...OLEH, role } } as Partial<UserDialogProps>)
-    await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toBeEnabled())
+    await loaded()
     const trigger = screen.getByTestId<HTMLButtonElement>('user-dialog-role-trigger')
     expect(trigger.disabled).toBe(locked)
   })
@@ -1087,7 +1092,7 @@ describe('edit', () => {
     expect(screen.getByTestId('user-dialog-name')).toHaveFocus()
   })
 
-  // DS-M-5: the fields were disabled at the opening, so the focus waited on «Закрити».
+  // DS-M-5: at the opening the focus went to «Закрити».
   it('the first field takes the focus when the full profile has come', async () => {
     openEdit()
     screen.getByTestId('dialog-close').focus()
@@ -1202,17 +1207,17 @@ describe('edit', () => {
     expect(http.patch.mock.calls[1]?.[1]).not.toHaveProperty('monthlySalary')
   })
 
-  it('a cleared salary is sent as cleared, after the question', async () => {
-    // A role that must have none: a JUNIOR or HR is refused an empty one.
+  // #1892: the API never shows it, so an empty field does not say that there is none.
+  it('an emptied salary of an ADMIN is not sent and asks nothing', async () => {
     const admin = { ...OLEH_FULL, role: 'ADMIN' }
     profileAnswer = async () => ({ data: { user: admin, permissions: {}, data: {} } })
     openEdit({ user: { ...OLEH, role: 'ADMIN' } } as Partial<UserDialogProps>)
-    await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toBeEnabled())
+    await loaded()
     type('amount-currency-amount-input', '')
+    type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
-    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
-    expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ monthlySalary: null })
+    expect(http.patch.mock.calls[0]?.[1]).toEqual({ displayName: 'Олег Ткаченко' })
   })
 
   it('a manager share that was refused after the profile was saved', async () => {
@@ -1898,7 +1903,7 @@ describe('edit', () => {
     profileAnswer = () => new Promise((resolve) => (answer = resolve))
     again({ user: OLEH })
     expect(await screen.findByTestId('user-edit-loading')).toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-name')).toBeDisabled()
+    expect(screen.getByTestId('user-dialog-submit')).toHaveAttribute('aria-disabled', 'true')
     await act(async () => answer({ data: { user: { ...OLEH_FULL, legalFullName: 'Ткач Нове' } } }))
     expect(await screen.findByTestId('user-dialog-legal-full-name')).toHaveValue('Ткач Нове')
   })
@@ -2306,7 +2311,7 @@ describe('a form closed with an unsettled write', () => {
     )
     const page = openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
@@ -2341,7 +2346,7 @@ describe('a form closed with an unsettled write', () => {
     http.patch.mockReturnValueOnce(new Promise((resolve) => (ok = resolve)))
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     if (sent === 'the name') type('user-dialog-name', 'Олег Ткаченко')
     else {
       const field = screen.getByRole('spinbutton', { name: 'Частка сеньйора у відсотках' })
@@ -2405,7 +2410,7 @@ describe('a form closed with an unsettled write', () => {
       url === '/users/u2' ? profile(MARTA)() : others(url),
     )
     go('edit other')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-name', 'Марта Лисенко')
     press('user-dialog-submit')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
@@ -2467,7 +2472,7 @@ describe('a form closed with an unsettled write', () => {
     expect(screen.queryByTestId('user-dialog-name')).toBeNull()
     later()
     press('user-dialog-open-fresh')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     expect(name()).toHaveValue(OLEH.displayName)
     expect(screen.queryByTestId('user-edit-unknown')).toBeNull()
   })
@@ -2478,7 +2483,9 @@ describe('a form closed with an unsettled write', () => {
     const id = first()
     act(() => dropWrite(id))
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
+    expect(screen.queryByTestId('user-edit-held')).toBeNull()
+    expect(name()).toHaveValue(OLEH.displayName)
   })
 
   // H-1: never a second form, so never a second PATCH, for a person whose last edit is not settled.
@@ -2502,7 +2509,7 @@ describe('a form closed with an unsettled write', () => {
     const { fail } = await closeEdit()
     await act(async () => fail(refused(403, 'FORBIDDEN')))
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     expect(name()).toHaveValue(OLEH.displayName)
   })
 
@@ -2542,7 +2549,7 @@ describe('a form closed with an unsettled write', () => {
       await screen.findByTestId('user-edit-held')
       later()
       press('user-dialog-open-fresh')
-      await waitFor(() => expect(name()).toBeEnabled())
+      await loaded()
     })
 
     it('not saved: «Відкрити» starts a fresh form', async () => {
@@ -2553,7 +2560,7 @@ describe('a form closed with an unsettled write', () => {
       expect(await screen.findByTestId('user-dialog-open-fresh')).toHaveTextContent('Відкрити')
       expect(await waiting()).toHaveTextContent('«Відкрити» покаже дані з сервера.')
       press('user-dialog-open-fresh')
-      await waitFor(() => expect(name()).toBeEnabled())
+      await loaded()
       expect(name()).toHaveValue(OLEH.displayName)
       expect(writes()).toEqual([])
     })
@@ -2567,7 +2574,7 @@ describe('a form closed with an unsettled write', () => {
         url === '/users/u2' ? profile(MARTA)() : others(url),
       )
       go('edit other')
-      await waitFor(() => expect(name()).toBeEnabled())
+      await loaded()
       http.patch.mockReturnValueOnce(new Promise(() => {}))
       type('user-dialog-name', 'Марта Лисенко')
       press('user-dialog-submit')
@@ -2628,7 +2635,7 @@ describe('a form closed with an unsettled write', () => {
       expect(screen.queryByTestId('user-dialog-name')).toBeNull()
       later()
       press('user-dialog-open-fresh')
-      await waitFor(() => expect(name()).toBeEnabled())
+      await loaded()
       expect(writes()).toEqual([])
     })
 
@@ -2658,7 +2665,7 @@ describe('a form closed with an unsettled write', () => {
       lost('u2')
       put({ userId: 'u2' })
       go('edit')
-      await waitFor(() => expect(name()).toBeEnabled())
+      await loaded()
       expect(screen.queryByTestId('user-edit-waiting')).toBeNull()
     })
   })
@@ -2739,7 +2746,7 @@ describe('a form closed with an unsettled write', () => {
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-bank-recipient', 'Ткаченко Олег')
     press('user-dialog-submit')
     fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
@@ -2759,7 +2766,7 @@ describe('a form closed with an unsettled write', () => {
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-bank-recipient', 'Ткаченко Олег')
     press('user-dialog-submit')
     fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
@@ -2781,7 +2788,7 @@ describe('a form closed with an unsettled write', () => {
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await screen.findByTestId('user-edit-unknown')
@@ -2801,7 +2808,7 @@ describe('a form closed with an unsettled write', () => {
     const user = userEvent.setup()
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-name', 'Олег Ткаченко')
     await user.click(screen.getByTestId('user-dialog-role-trigger'))
     await user.click(await screen.findByRole('option', { name: 'HR' }))
@@ -2817,7 +2824,7 @@ describe('a form closed with an unsettled write', () => {
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await screen.findByTestId('user-edit-unknown')
@@ -2836,7 +2843,7 @@ describe('a form closed with an unsettled write', () => {
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     openPage()
     go('edit')
-    await waitFor(() => expect(name()).toBeEnabled())
+    await loaded()
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
     await screen.findByTestId('user-edit-unknown')

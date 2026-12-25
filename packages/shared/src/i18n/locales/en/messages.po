@@ -4910,6 +4910,11 @@ msgid "api-error.USER_NOT_SENIOR_OR_ADMIN"
 msgstr "This user is neither a senior nor an admin"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.USER_SAVED_VIEW_UNAVAILABLE"
+msgstr "Your changes are saved, but we could not show the updated data. Refresh the page."
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/vacancies.ts
 msgid "api-error.VACANCY_CLOSE_BEFORE_DELETE"
 msgstr "Close the published vacancy first"
@@ -14738,10 +14743,6 @@ msgstr "Emails about confirmation and signing requests cannot be turned off, or 
 msgid "Попередній перегляд PDF"
 msgstr "PDF preview"
 
-#: apps/web/app/components/job-queue/MatchedSeniors.tsx
-msgid "Команда «{teamHeading}»"
-msgstr "Team “{teamHeading}”"
-
 #: apps/web/app/lib/axios-utils.ts
 msgid "Недостатньо прав для цієї дії."
 msgstr "You don't have permission for this action."
@@ -16581,6 +16582,7 @@ msgstr "Replace token"
 msgid "Прибрати {0}"
 msgstr "Remove {0}"
 
+#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"

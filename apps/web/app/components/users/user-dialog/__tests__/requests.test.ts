@@ -348,16 +348,19 @@ describe('editRequest', () => {
     expect(request).not.toHaveProperty('salaryCurrency')
   })
 
-  it('a changed amount, a changed currency and a cleared salary are sent', () => {
+  it('a changed amount and a changed currency are sent', () => {
     expect(edit(stored(), { monthlySalary: '1200' }).request).toMatchObject({
       monthlySalary: 1200,
       salaryCurrency: 'USD',
     })
     expect(edit(stored(), { salaryCurrency: 'UAH' }).request).toMatchObject({ monthlySalary: 25 })
-    expect(edit(stored({ role: 'ADMIN' }), { monthlySalary: '' }).request).toMatchObject({
-      monthlySalary: null,
-      salaryCurrency: 'USD',
-    })
+  })
+
+  // #1892: the API never shows it, so an empty field does not say that there is none.
+  it('a cleared salary of an ADMIN is not sent', () => {
+    const { request } = edit(stored({ role: 'ADMIN' }), { monthlySalary: '' })
+    expect(request).not.toBeNull()
+    expect(request).not.toHaveProperty('monthlySalary')
   })
 
   it('a stored currency that is missing counts as USD', () => {
@@ -436,9 +439,8 @@ describe('moneyChanges', () => {
     expect(row?.[2]).toMatch(/48 ?000.*\(.*1 ?200.*\)/)
   })
 
-  it('an amount typed in USD or a cleared one needs no second number', () => {
+  it('an amount typed in USD needs no second number', () => {
     expect(changes(stored(), { monthlySalary: '1500' })[0]?.[2]).not.toMatch(/\(/)
-    expect(changes(stored({ role: 'ADMIN' }), { monthlySalary: '' })[0]?.[2]).toBeNull()
   })
 
   it('a row says in words what it is', () => {

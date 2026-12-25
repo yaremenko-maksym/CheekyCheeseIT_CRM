@@ -1450,3 +1450,18 @@ describe('a phone with only the country prefix is no phone', () => {
     expect(buildEditUpdatePayload(makeEditValue({ phone }), EDIT_DEPS).phone).toBeNull()
   })
 })
+
+// The API never shows an ADMIN's salary, so an empty field does not mean that there is none.
+it('stored ADMIN: an empty salary stays off the wire, a typed one is sent', () => {
+  const admin = { ...EDIT_DEPS.editingUser!, role: 'ADMIN' as const }
+  const sent = (typed: string, stored: string | null) =>
+    buildEditUpdatePayload(makeEditValue({ role: 'ADMIN', monthlySalary: typed }), {
+      ...EDIT_DEPS,
+      editingUser: { ...admin, monthlySalary: stored },
+    })
+  expect(sent('', null)).not.toHaveProperty('monthlySalary')
+  // Typed and saved a moment ago, then emptied in the same form.
+  expect(sent('', '10')).not.toHaveProperty('monthlySalary')
+  expect(sent('', '10')).not.toHaveProperty('salaryCurrency')
+  expect(sent('10', null)).toMatchObject({ monthlySalary: 10, salaryCurrency: 'USD' })
+})

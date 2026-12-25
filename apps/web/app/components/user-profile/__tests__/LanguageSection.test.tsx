@@ -23,6 +23,7 @@ import { I18nProvider } from '@lingui/react'
 import type { ReactNode } from 'react'
 import { i18n } from '@/lib/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { LanguageSection } from '../LanguageSection'
 
 const invalidateMock = vi.fn()
@@ -133,6 +134,17 @@ describe('LanguageSection', () => {
     expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити мову інтерфейсу. Спробуйте ще раз')
     expect(i18n.locale).toBe('uk')
     expect(invalidateMock).not.toHaveBeenCalled()
+  })
+
+  it('saved, but the answer is unavailable: the catalog text, and the auth query is refetched (#1880)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.patch).mockRejectedValue(SAVED_VIEW_ERROR)
+    render(<LanguageSection current="uk" />, { wrapper: Providers })
+
+    await user.click(screen.getByTestId('locale-option-en'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
+    expect(invalidateMock).toHaveBeenCalledOnce()
   })
 
   it('the two locale buttons expose the radiogroup/radio a11y contract, with an accessible group name', () => {
@@ -376,6 +388,18 @@ describe('LanguageSection', () => {
       const run = feedback()[0]?.action?.run
       return act(async () => run?.())
     }
+
+    it('the undo is saved, but its answer is unavailable: the catalog text and a refetch', async () => {
+      await switchToEn()
+      vi.mocked(api.patch).mockRejectedValue(SAVED_VIEW_ERROR)
+      invalidateMock.mockClear()
+      await undo()
+      expect(invalidateMock).toHaveBeenCalledOnce()
+      // The page is in English by now.
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Your changes are saved, but we could not show the updated data. Refresh the page.',
+      )
+    })
 
     it('brings the previous language back with one write', async () => {
       await switchToEn()

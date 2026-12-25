@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { clearSnackbars, undoToast, useVisibleFeedback } from '@/lib/undo-toast'
 import { dropWrite, findWrite } from '@/lib/user-writes'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { useGuardedUnarchive, useUnarchiveUser } from '../use-user-profile'
 
 function deferred<T>() {
@@ -326,6 +327,28 @@ describe('useGuardedUnarchive', () => {
     expect(screen.getByTestId('list-all')).toHaveTextContent(/^u-1:active,u-2:archived,u-3:active$/)
     expect(qc.getQueryData(['users-admin'])).toEqual([{ id: 'u-1', archivedAt: null }])
     expect(qc.getQueryData(['somewhere-else'])).toEqual([archivedRow('u-1')])
+  })
+
+  it('saved, but the answer is unavailable: the catalog text, the row leaves the archive (#1880)', async () => {
+    post.mockRejectedValue(SAVED_VIEW_ERROR)
+    const fetchList = vi
+      .fn<() => Promise<Row[]>>()
+      .mockResolvedValueOnce([archivedRow('u-1'), archivedRow('u-2')])
+      .mockRejectedValue(new Error('offline'))
+    setup(
+      <>
+        <List fetchList={fetchList} />
+        <Control id="row" userId="u-1" />
+      </>,
+    )
+    await waitFor(() => expect(screen.getByTestId('list-true')).toHaveTextContent('u-1'))
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(fetchList).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(busy('row')).toBe('false'))
+    expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-2:archived$/)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(findWrite('restore-u-1')).toBeUndefined()
   })
 
   it('leaves a cache entry that holds no list alone', async () => {

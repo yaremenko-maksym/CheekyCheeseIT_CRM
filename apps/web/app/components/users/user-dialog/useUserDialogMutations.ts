@@ -14,7 +14,12 @@ import { contractKeys } from '@/components/user-profile/contract/useEmployeeCont
 import { isStillSignedInAs } from '@/context/auth'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
-import { getApiErrorCode, hasNoAnswer } from '@/lib/axios-utils'
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  hasNoAnswer,
+  isUserSavedViewUnavailable,
+} from '@/lib/axios-utils'
 import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import {
   dropWrite,
@@ -34,8 +39,8 @@ import type { CreateRequest, EditRequest, UserFormValue } from './requests'
 export class ManagerShareNotSavedError extends Error {
   constructor(
     readonly original: unknown,
-    /** What the server has after the profile PATCH. */
-    readonly user: UserProfileDto,
+    /** What the server has after the profile PATCH; `null`: saved, but it could not show it. */
+    readonly user: UserProfileDto | null,
   ) {
     super()
   }
@@ -70,6 +75,7 @@ export type CreateFailure = 'unknown' | 'exists' | 'email-taken' | 'address-take
 export function createFailure(error: unknown, afterUnknown: boolean): CreateFailure {
   if (isUnknownOutcome(error)) return 'unknown'
   const code = getApiErrorCode(error)
+  if (code === 'USER_SAVED_VIEW_UNAVAILABLE') return 'exists'
   if (code === 'USER_EMAIL_EXISTS') return afterUnknown ? 'exists' : 'email-taken'
   if (code === 'EMAIL_TAKEN_BY_ANOTHER_USER' || code === 'EMAIL_ALREADY_IN_USE') {
     return 'address-taken'
@@ -132,10 +138,14 @@ export function useUserDialogMutations({
   /** Not called for a create that ends with a toast. */
   onCreated: (userId: string, submit: CreateSubmit) => void
   /**
-   * The profile is saved, the manager share after it is refused or `unanswered`: `user` is what the
-   * server has now (R4-H-3).
+   * The profile is saved and the form stays: `user` is what the server has now (R4-H-3), `null` when
+   * it could not show it. The manager share after it is saved too, or refused, or `unanswered`.
    */
-  onProfileSaved: (user: UserProfileDto, submit: EditSubmit, unanswered: boolean) => void
+  onProfileSaved: (
+    user: UserProfileDto | null,
+    submit: EditSubmit,
+    share: 'saved' | 'refused' | 'unanswered',
+  ) => void
   /** The save has no answer: the server may hold these values. */
   onMaybeSaved: (submit: EditSubmit) => void
   /** A check found that an edit or a contract save changed nothing. */
@@ -209,6 +219,11 @@ export function useUserDialogMutations({
   const [session] = useState(feedbackSession)
   const isOtherSession = () => session !== feedbackSession()
 
+  /** The write is saved, only its answer could not be built: the text says so. */
+  const sayNotShown = (error: unknown) => {
+    if (!isOtherSession()) toast.error(getApiErrorMessage(error))
+  }
+
   const createMutation = useMutation({
     // Offline a request fails at once: a parked one would be sent after a reconnect, maybe by
     // someone else.
@@ -222,13 +237,19 @@ export function useUserDialogMutations({
       const res = await api.post<UserProfileDto>('/users', request.body)
       return { userId: res.data.id, teamId: undefined }
     },
-    // On a failure too: the user may be there (no answer), or be someone else's row (409).
-    onSettled: () => refresh('users-admin', 'users', 'teams', 'projects'),
+    // On a failure only when the user may be there: no answer, or the server says so.
+    onSettled: (_data, error, { afterUnknown }) => {
+      const failure = error && createFailure(error, afterUnknown)
+      if (!failure || failure === 'unknown' || failure === 'exists') {
+        refresh('users-admin', 'users', 'teams', 'projects')
+      }
+    },
     onMutate: ({ request: { body } }) =>
       begin({ kind: 'create', userId: null, name: body.displayName, email: body.email }),
     onError: (error, submit) => {
       if (createFailure(error, submit.afterUnknown) === 'exists') {
         patchWrite(writeId, { state: 'exists', holdsValues: false })
+        if (isUserSavedViewUnavailable(error)) sayNotShown(error)
       } else end(error, isUnknownOutcome(error), () => checkCreated(submit))
     },
     onSuccess: ({ userId, teamId }, submit) => {
@@ -364,16 +385,25 @@ export function useUserDialogMutations({
       const { managerSharePercent, ...data } = request
       // Never after an unknown outcome: such a form stays shut until a check has settled it.
       await assertRepeated(false)
-      let user = before
+      let user: UserProfileDto | null = before
+      /** The answer of a saved PATCH that the server could not show. */
+      let notShown: unknown
       // After a saved profile only the share may be left to send (R4-H-3).
       if (
         managerSharePercent === undefined ||
         Object.values(data).some((one) => one !== undefined)
       ) {
-        const answer = await sendRequest(userId, () =>
-          api.patch<UserProfileDto>(`/users/${userId}`, data),
-        )
-        user = answer.data
+        try {
+          const answer = await sendRequest(userId, () =>
+            api.patch<UserProfileDto>(`/users/${userId}`, data),
+          )
+          user = answer.data
+        } catch (error) {
+          // Saved behind this error: the share goes too before anything says «saved».
+          if (!isUserSavedViewUnavailable(error)) throw error
+          user = null
+          notShown = error
+        }
       }
       if (managerSharePercent !== undefined) {
         try {
@@ -383,10 +413,12 @@ export function useUserDialogMutations({
           )
         } catch (error) {
           if (error instanceof OtherViewerError) throw error
-          throw new ManagerShareNotSavedError(error, user)
+          if (!isUserSavedViewUnavailable(error)) throw new ManagerShareNotSavedError(error, user)
+          user = null
+          notShown = error
         }
       }
-      return user
+      return { user, notShown }
     },
     // PR #1611 round 1 (CR-M-2): a failed share PATCH comes after a saved profile PATCH, so the
     // lists refresh on any outcome, not only on success.
@@ -399,13 +431,18 @@ export function useUserDialogMutations({
       const shareOnly = error instanceof ManagerShareNotSavedError
       const unknown = isUnknownOutcome(error)
       end(error, unknown, () => checkEdited(submit, shareOnly))
-      if (shareOnly) onProfileSaved(error.user, submit, unknown)
+      if (shareOnly) onProfileSaved(error.user, submit, unknown ? 'unanswered' : 'refused')
       else if (unknown) onMaybeSaved(submit)
     },
-    onSuccess: (user, submit) => {
+    onSuccess: ({ user, notShown }, submit) => {
       dropWrite(writeId)
       if (isOtherSession()) {
         onClose()
+        return
+      }
+      if (!user) {
+        sayNotShown(notShown)
+        onProfileSaved(null, submit, 'saved')
         return
       }
       const { displayName } = user

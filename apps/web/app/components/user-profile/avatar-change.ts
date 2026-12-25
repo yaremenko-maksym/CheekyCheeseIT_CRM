@@ -2,10 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import { OtherViewerError } from '@/components/users/user-dialog/useUserDialogMutations'
 import { isStillSignedInAs } from '@/context/auth'
 import { uploadDocument } from '@/hooks/use-documents'
 import { api } from '@/lib/axios'
+import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import { dismissFailedUploads, enqueueUpload } from '@/lib/upload-queue'
 
@@ -37,6 +39,11 @@ export function useAvatarChange(userId: string) {
     if (!isCurrent()) return
     try {
       await api.patch('/users/me', { avatarDocumentId })
+    } catch (error) {
+      if (!isUserSavedViewUnavailable(error)) throw error
+      // Saved: nothing to retry, the refetch below shows it.
+      if (isCurrent()) toast.error(getApiErrorMessage(error))
+      return
     } finally {
       // After a lost answer too: it may have been saved.
       void qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })

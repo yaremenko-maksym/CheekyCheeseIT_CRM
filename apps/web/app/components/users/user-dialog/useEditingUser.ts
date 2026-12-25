@@ -27,7 +27,7 @@ type UseEditingUserArgs = {
  * then the user id.
  */
 export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
-  const { data, isError, isFetching, isFetchedAfterMount, refetch } = useUser(
+  const { data, isError, isFetching, isPaused, isFetchedAfterMount, refetch } = useUser(
     listUser?.id,
     isEdit && open && !!listUser?.id,
     'always',
@@ -53,7 +53,8 @@ export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
   return {
     editingUser,
     fullProfileLoadedId,
-    loadFailed: isError && !isFetching && fullProfileLoadedId === null,
+    // Paused = offline: the load waits for the network and goes on by itself.
+    loadFailed: (isPaused || (isError && !isFetching)) && fullProfileLoadedId === null,
     retryLoad: () => void refetch(),
   }
 }

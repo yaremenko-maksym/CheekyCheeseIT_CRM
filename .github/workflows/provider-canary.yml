@@ -7,8 +7,10 @@ name: Provider canary
 #
 # Replaces verify-job-source-credentials.yml (a dispatch-only curl check of the same credentials).
 #
-# The repo and its logs are PUBLIC. A step prints exactly one line from a fixed vocabulary
-# (`provider=<id> outcome=ok count=N | failed class=<class> | not_checked reason=secret_missing`);
+# The repo and its logs are PUBLIC. A step prints one result line from a fixed vocabulary
+# (`provider=<id> outcome=ok count=N | failed class=<class> | not_checked reason=secret_missing`),
+# plus, for a failed OpenRouter check only, one `provider=openrouter step=<catalog | model id>
+# status=<HTTP status>` line per failed step, from a fixed vocabulary too;
 # no key, URL, header, response body or provider error text is ever printed (canary-result.ts).
 #
 # One step per provider, each with ONLY its own secrets, each running whatever the earlier ones did

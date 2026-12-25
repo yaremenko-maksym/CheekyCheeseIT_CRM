@@ -200,7 +200,7 @@ test.describe('The user form: nothing jumps', () => {
     const save = await boxOf(page.getByTestId('user-dialog-submit'))
     answer()
     await expect(page.getByTestId('user-edit-loading')).toHaveCount(0)
-    await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+    await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
     expect(await boxOf(page.getByTestId('user-dialog-cancel'))).toEqual(cancel)
     expect(await boxOf(page.getByTestId('user-dialog-submit'))).toEqual(save)
   })

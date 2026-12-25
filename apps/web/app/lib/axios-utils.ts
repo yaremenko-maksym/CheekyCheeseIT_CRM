@@ -83,6 +83,11 @@ export function getApiErrorCode(err: unknown): ApiErrorCode | null {
   return parseApiErrorEnvelope(err)?.code ?? null
 }
 
+/** A user write that IS saved, only its answer could not be built: refetch, and never say "not saved". */
+export function isUserSavedViewUnavailable(err: unknown): boolean {
+  return getApiErrorCode(err) === 'USER_SAVED_VIEW_UNAVAILABLE'
+}
+
 /**
  * Translates one envelope code through the Lingui catalog.
  *
@@ -390,7 +395,7 @@ export function getUserFacingErrorMessage(err: unknown): string {
  * A 4xx is an answer, and nothing was written.
  */
 export function hasNoAnswer(error: unknown): boolean {
-  if (error instanceof OfflineError) return false
+  if (error instanceof OfflineError || isUserSavedViewUnavailable(error)) return false
   const status = getAxiosStatus(error)
   return status === undefined || status >= 500
 }

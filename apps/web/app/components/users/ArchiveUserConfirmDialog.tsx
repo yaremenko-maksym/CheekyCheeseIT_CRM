@@ -19,7 +19,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
+import { toast } from 'sonner'
+import { getApiErrorMessage, hasNoAnswer, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import {
   checkWrite,
@@ -119,8 +120,9 @@ function ArchiveDialog({
     queryKey: ['users-archive-impact', user.id],
     queryFn: () => api.get<ArchiveImpact>(`/users/${user.id}/archive-impact`).then((r) => r.data),
     staleTime: 0,
-    // Offline the question fails at once; it is not parked until the network is back.
+    // Offline the question fails at once and loads after the reconnect.
     ...NEVER_PARKED,
+    refetchOnReconnect: true,
   } as const
   const {
     data: impact,
@@ -183,6 +185,12 @@ function ArchiveDialog({
         dismiss()
         return
       }
+      if (isUserSavedViewUnavailable(error)) {
+        dropWrite(writeId)
+        refreshLists()
+        toast.error(getApiErrorMessage(error))
+        return
+      }
       if (hasNoAnswer(error)) {
         patchWrite(writeId, {
           state: 'unknown',
@@ -227,8 +235,7 @@ function ArchiveDialog({
     if (isOpen.current) void refetch()
   }
 
-  const archived = ({ shown, session }: { shown: UserImpact; session: symbol }) => {
-    dismiss()
+  const refreshLists = () => {
     void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
     void queryClient.invalidateQueries({ queryKey: ['user-profile', user.id] })
     // DROP cascades team and projects like SENIOR.
@@ -236,6 +243,11 @@ function ArchiveDialog({
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
     }
+  }
+
+  const archived = ({ shown, session }: { shown: UserImpact; session: symbol }) => {
+    dismiss()
+    refreshLists()
     // The lists above are refreshed for whoever is signed in; the name and the undo are not theirs.
     if (session !== feedbackSession()) return
     const name = user.displayName

@@ -6,9 +6,14 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { AdminNoteDialog } from '../AdminNoteDialog'
 
-const { http } = vi.hoisted(() => ({ http: { patch: vi.fn() } }))
+const { http, toastError } = vi.hoisted(() => ({
+  http: { patch: vi.fn() },
+  toastError: vi.fn(),
+}))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -35,6 +40,7 @@ const save = () => userEvent.click(screen.getByTestId('section-edit-save'))
 beforeEach(async () => {
   http.patch.mockReset().mockResolvedValue({ data: {} })
   onClose.mockReset()
+  toastError.mockReset()
   act(() => clearSnackbars())
   await loadCatalog('uk')
 })
@@ -58,6 +64,30 @@ it.each([
   await act(async () => run?.())
   expect(http.patch).toHaveBeenLastCalledWith('/users/u1/note', { note: was })
   expect(http.patch).toHaveBeenCalledTimes(2)
+})
+
+it('saved, but the answer is unavailable: the catalog text, a refetch, the form closes (#1880)', async () => {
+  http.patch.mockRejectedValue(SAVED_VIEW_ERROR)
+  open(null)
+  fireEvent.change(field(), { target: { value: 'Н' } })
+  await save()
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+  expect(client.getQueryState(['user-profile', 'u1'])?.isInvalidated).toBe(true)
+  expect(feedback()).toEqual([])
+})
+
+it('the account changed before that answer: its text is not shown to the new one', async () => {
+  let fail!: (error: unknown) => void
+  http.patch.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+  open(null)
+  fireEvent.change(field(), { target: { value: 'Н' } })
+  await save()
+  await waitFor(() => expect(http.patch).toHaveBeenCalled())
+  act(() => clearSnackbars())
+  await act(async () => fail(SAVED_VIEW_ERROR))
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  expect(toastError).not.toHaveBeenCalled()
 })
 
 it.each([[null], ['Стара']])('an untouched note (%s) sends nothing', async (note) => {

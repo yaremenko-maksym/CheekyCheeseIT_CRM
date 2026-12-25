@@ -61,6 +61,7 @@ import { createQueryClient } from '@/lib/query-client'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { dropWrite, findWrite } from '@/lib/user-writes'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { ArchiveUserConfirmDialog } from '../ArchiveUserConfirmDialog'
 
 const BASE_USER = {
@@ -1067,7 +1068,8 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     // The app default retries once after 1 s; the network is back by then.
     await act(async () => new Promise<void>((done) => setTimeout(done, 1300)))
     expect(del).not.toHaveBeenCalled()
-    expect(get).toHaveBeenCalledTimes(2)
+    // The third is the shown impact, loaded anew after the reconnect.
+    expect(get).toHaveBeenCalledTimes(3)
     expect(screen.getByTestId('archive-impact-error')).toBeInTheDocument()
   })
 
@@ -1563,6 +1565,86 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
 })
 
 // Spec §2.9 and the `archive-*-375` frames: under 640 px the same confirm is a bottom sheet.
+describe('ArchiveUserConfirmDialog (users list): main’s #1892 and #1900', () => {
+  const get = api.get as ReturnType<typeof vi.fn>
+  const del = api.delete as ReturnType<typeof vi.fn>
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(() => onlineManager.setOnline(true))
+  const typeName = async () =>
+    fireEvent.change(await screen.findByTestId('archive-confirm-name-input'), {
+      target: { value: 'Oleksiy Kovalenko' },
+    })
+  const submit = () => screen.getByTestId('archive-confirm-submit')
+
+  it('a failed refresh of the impact closes the archive again, also over older numbers', async () => {
+    get.mockResolvedValue({ data: { type: 'user', role: 'ADMIN', noDependencies: true } })
+    const { queryClient } = renderDialog(makeUser({}))
+    await typeName()
+    await vi.waitFor(() => expect(submit()).not.toHaveAttribute('aria-disabled'))
+    get.mockRejectedValue(new Error('network down'))
+    await act(() => queryClient.invalidateQueries())
+
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(submit()).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(submit())
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['SENIOR', [['teams'], ['projects']]],
+    ['DROP', [['teams'], ['projects']]],
+    ['JUNIOR', []],
+  ] as const)(
+    '%s archived without an answer: the catalog text, the lists refetch, the dialog stays (#1880)',
+    async (role, more) => {
+      get.mockResolvedValue({
+        data: { type: 'user', role, teamsCount: 1, pendingTransactions: [] },
+      })
+      del.mockRejectedValue(SAVED_VIEW_ERROR)
+      const { queryClient, onClose } = renderDialog(makeUser({ role }))
+      const refresh = vi.spyOn(queryClient, 'invalidateQueries')
+      await typeName()
+      fireEvent.click(submit())
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
+      expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+        ['users-admin'],
+        ['user-profile', 'u-1'],
+        ...more,
+      ])
+      expect(onClose).not.toHaveBeenCalled()
+      expect(findWrite(WRITE)).toBeUndefined()
+      expect(screen.queryByTestId('archive-failed')).toBeNull()
+      expect(screen.queryByTestId('archive-unknown')).toBeNull()
+    },
+  )
+
+  it('another archive error does not refetch the lists', async () => {
+    get.mockResolvedValue({
+      data: { type: 'user', role: 'SENIOR', teamsCount: 1, pendingTransactions: [] },
+    })
+    del.mockRejectedValue({ response: { status: 403, data: {} } })
+    const { queryClient } = renderDialog(makeUser({ role: 'SENIOR' }))
+    const refresh = vi.spyOn(queryClient, 'invalidateQueries')
+    await typeName()
+    fireEvent.click(submit())
+    expect(await screen.findByTestId('archive-failed')).toBeInTheDocument()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('opened offline: the error shows instead of the skeleton, the reconnect loads the consequences', async () => {
+    onlineManager.setOnline(false)
+    get.mockRejectedValue(new Error('Network Error'))
+    renderDialog(makeUser({ role: 'ADMIN' }))
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('archive-impact-loading')).toBeNull()
+    get.mockResolvedValue({ data: { type: 'user', role: 'ADMIN', noDependencies: true } })
+    act(() => onlineManager.setOnline(true))
+    expect(await screen.findByTestId('archive-confirm-name-input')).toBeInTheDocument()
+    expect(screen.queryByTestId('archive-impact-error')).toBeNull()
+  })
+})
+
 describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
   const get = api.get as ReturnType<typeof vi.fn>
   const del = api.delete as ReturnType<typeof vi.fn>

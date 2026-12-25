@@ -13,6 +13,7 @@ import {
   getApiErrorMessage,
   getAxiosStatus,
   hasNoAnswer,
+  isUserSavedViewUnavailable,
   OfflineError,
 } from '@/lib/axios-utils'
 import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
@@ -120,12 +121,12 @@ export function useArchiveUser(userId: string) {
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     ...NEVER_PARKED,
     mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['users-admin'] })
-      toast.success(t`Користувача заархівовано`)
     },
+    onSuccess: () => toast.success(t`Користувача заархівовано`),
     onError: (err: unknown) => {
       const reason = err instanceof OfflineError ? err.message : extractBackendMessage(err)
       toast.error(reason ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
@@ -440,14 +441,20 @@ function useUnarchiveOptions(userId: string, role: UserProfileDto['role'] | unde
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
     // At the start: the archive snackbar must not send a second restore behind this one.
     onMutate: () => dismissUndoOf(userId),
-    /** @returns the Users list refetch, for a caller that waits for it */
-    onSuccess: () => {
+    /**
+     * On any outcome: an error can follow a saved restore (USER_SAVED_VIEW_UNAVAILABLE).
+     * @returns the Users list refetch, for a caller that waits for it
+     */
+    refresh: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       const listRefetch = qc.invalidateQueries({ queryKey: ['users-admin'] })
       if (role === 'SENIOR' || role === 'DROP') {
         qc.invalidateQueries({ queryKey: ['teams'] })
       }
+      return listRefetch
+    },
+    onSuccess: () => {
       const toastMessage =
         role === 'SENIOR'
           ? t`Сеньйора та команду відновлено`
@@ -455,7 +462,6 @@ function useUnarchiveOptions(userId: string, role: UserProfileDto['role'] | unde
             ? t`Дропа та команду відновлено`
             : t`Користувача відновлено`
       toast.success(toastMessage)
-      return listRefetch
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),
@@ -472,6 +478,7 @@ function useOneRestore(
     onMutate: () => unknown
     onSuccess: () => unknown
     onError: (error: Error, variables: void, session: unknown) => void
+    onSettled: () => unknown
   },
 ) {
   const qc = useQueryClient()
@@ -490,11 +497,11 @@ function useOneRestore(
 
 /** The profile menu's restore: pending for the write alone, as before the Users list was rebuilt. */
 export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
-  const { onSuccess, ...options } = useUnarchiveOptions(userId, role)
+  const { refresh, ...options } = useUnarchiveOptions(userId, role)
   return useOneRestore(userId, {
     ...options,
-    onSuccess: () => {
-      void onSuccess()
+    onSettled: () => {
+      void refresh()
     },
   })
 }
@@ -516,8 +523,28 @@ export function useGuardedUnarchive(
   opts: { name: string; role?: UserProfileDto['role'] },
 ) {
   const qc = useQueryClient()
-  const { mutationFn, onMutate, onSuccess } = useUnarchiveOptions(userId, opts.role)
+  const { mutationFn, onMutate, onSuccess, onError, refresh } = useUnarchiveOptions(
+    userId,
+    opts.role,
+  )
   const writeId = `restore-${userId}`
+  const markRestored = () => {
+    dropWrite(writeId)
+    for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
+      const rows = query.state.data
+      if (!Array.isArray(rows)) continue
+      const archiveOnly =
+        (query.queryKey[1] as { archived?: string } | undefined)?.archived === 'true'
+      qc.setQueryData(
+        query.queryKey,
+        archiveOnly
+          ? rows.filter((row: { id: string }) => row.id !== userId)
+          : rows.map((row: { id: string }) =>
+              row.id === userId ? { ...row, archivedAt: null } : row,
+            ),
+      )
+    }
+  }
   const restore = useOneRestore(userId, {
     mutationFn,
     onMutate: () => {
@@ -527,6 +554,11 @@ export function useGuardedUnarchive(
     onError: (error, _, session) => {
       // The account changed meanwhile: the name is not for the new one.
       if (session !== feedbackSession()) return
+      if (isUserSavedViewUnavailable(error)) {
+        markRestored()
+        onError(error)
+        return
+      }
       putWrite({
         id: writeId,
         kind: 'restore',
@@ -542,24 +574,11 @@ export function useGuardedUnarchive(
       })
     },
     onSuccess: () => {
-      dropWrite(writeId)
-      for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
-        const rows = query.state.data
-        if (!Array.isArray(rows)) continue
-        const archiveOnly =
-          (query.queryKey[1] as { archived?: string } | undefined)?.archived === 'true'
-        qc.setQueryData(
-          query.queryKey,
-          archiveOnly
-            ? rows.filter((row: { id: string }) => row.id !== userId)
-            : rows.map((row: { id: string }) =>
-                row.id === userId ? { ...row, archivedAt: null } : row,
-              ),
-        )
-      }
-      // Returned, so the write stays pending until the mounted Users list has the server's answer.
-      return onSuccess()
+      markRestored()
+      onSuccess()
     },
+    // Returned, so the write stays pending until the mounted Users list has the server's answer.
+    onSettled: refresh,
   })
   return restore
 }

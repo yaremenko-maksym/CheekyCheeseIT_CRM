@@ -18,7 +18,7 @@ const bodyOf = (req: Request) => JSON.parse(req.postData() ?? '{}') as Record<st
 async function openEdit(page: Page, id: string = JUNIOR.id) {
   await page.goto('/users')
   await page.getByTestId(`user-row-edit-${id}`).click()
-  await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
 }
 
 /** Up to the last press of the create form, with a salary of `amount`. */
@@ -193,7 +193,7 @@ async function openEditFromNav(page: Page) {
   await page.getByRole('link', { name: 'Користувачі' }).first().click()
   await expect(page).toHaveURL(/\/users/)
   await page.getByTestId(`user-row-edit-${JUNIOR.id}`).click()
-  await expect(page.getByTestId('user-dialog-name')).toBeEnabled()
+  await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
 }
 
 test.describe('User form: after the create', () => {

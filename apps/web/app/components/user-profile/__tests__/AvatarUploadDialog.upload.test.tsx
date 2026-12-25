@@ -13,10 +13,13 @@ import { api } from '@/lib/axios'
 import { i18n } from '@/lib/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
 const { crop, sameUser } = vi.hoisted(() => ({ crop: { run: vi.fn() }, sameUser: vi.fn() }))
 vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameUser }))
 vi.mock('@/lib/axios', () => ({ api: { post: vi.fn(), patch: vi.fn(), get: vi.fn() } }))
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('../cropImage', () => ({ getCroppedDataUrl: crop.run }))
 // happy-dom never loads the image, so the real cropper never reports an area.
 vi.mock('react-easy-crop', () => ({
@@ -98,6 +101,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
   clearSnackbars()
   installFakePreviewWorker(photo)
+  toastError.mockReset()
   crop.run.mockReset().mockResolvedValue('data:image/jpeg;base64,AQID')
   post.mockReset().mockResolvedValue({ data: { id: 'doc-1' } })
   patch.mockReset().mockResolvedValue({ data: {} })
@@ -557,5 +561,46 @@ describe('AvatarUploadDialog: the default avatar', () => {
     fireEvent.click(button('Повернути стандартний'))
     await flush()
     expect(jobs).toEqual([])
+  })
+})
+
+// #1880: the change is saved, so nothing is left to retry and nothing says that it failed.
+describe('AvatarUploadDialog: saved, but the answer is unavailable', () => {
+  it('a new picture: the catalog text, a refetch, no failed upload', async () => {
+    const said = snackbars()
+    patch.mockRejectedValue(SAVED_VIEW_ERROR)
+    show()
+    await pickAndSave()
+    await flush()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+    expect(jobs).toEqual([])
+    expect(said()).toEqual([])
+    expect(refetched).toEqual([['documents'], ['user-profile', 'me'], ['auth', 'me']])
+  })
+
+  it('back to the default one: the same, and the dialog closes', async () => {
+    patch.mockRejectedValue(SAVED_VIEW_ERROR)
+    show('doc-0')
+    fireEvent.click(button('Повернути стандартний'))
+    await flush()
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/users/me', { avatarDocumentId: null })
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+    expect(dialog()).toBeNull()
+    expect(refetched).toEqual([
+      ['user-profile', 'me'],
+      ['auth', 'me'],
+    ])
+  })
+
+  it('the account changed meanwhile: the text is not for the new one', async () => {
+    let fail!: (error: unknown) => void
+    patch.mockReturnValue(new Promise((_, reject) => (fail = reject)) as never)
+    show('doc-0')
+    fireEvent.click(button('Повернути стандартний'))
+    await flush()
+    act(() => clearSnackbars())
+    fail(SAVED_VIEW_ERROR)
+    await flush()
+    expect(toastError).not.toHaveBeenCalled()
   })
 })

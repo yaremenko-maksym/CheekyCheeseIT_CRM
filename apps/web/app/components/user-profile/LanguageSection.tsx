@@ -8,6 +8,7 @@ import { RecordSection } from './RecordSection'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import {
   activateLocale,
   consumeLocaleSwitchFocus,
@@ -131,9 +132,15 @@ export function LanguageSection({ current }: { current: Locale }) {
           invalidate()
         },
         // In the language of the page by then.
-        onError: () => void toast.error(i18n._(FAILED)),
+        onError: (err) => {
+          // The choice is saved: the refetched account activates it.
+          if (isUserSavedViewUnavailable(err)) {
+            invalidate()
+            toast.error(getApiErrorMessage(err))
+          } else toast.error(i18n._(FAILED))
+        },
       })
-    } catch {
+    } catch (err) {
       // CR-M-3 follow-up ("точка 3", PR #706 fix-round 3 review): if
       // `activateLocale` throws after a successful PATCH, the focus request
       // queued above would otherwise sit unconsumed and steal focus on some
@@ -141,6 +148,12 @@ export function LanguageSection({ current }: { current: Locale }) {
       // when nothing was queued (e.g. the PATCH itself failed, before this
       // line ever ran).
       consumeLocaleSwitchFocus()
+      // The choice is saved: the refetched account activates it.
+      if (isUserSavedViewUnavailable(err)) {
+        invalidate()
+        toast.error(getApiErrorMessage(err))
+        return
+      }
       // Fixed catalog string, NOT `getApiErrorMessage(err)` — that helper
       // can surface a Russian `STATUS_MESSAGES` string or backend message
       // (copy-review COPY-H-1, PR #696 fix-round 1). This toast has exactly

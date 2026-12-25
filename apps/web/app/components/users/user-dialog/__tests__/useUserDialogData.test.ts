@@ -48,7 +48,13 @@ function render(args: Args) {
   return { client, ...renderHook(() => useUserDialogData(args), { wrapper }) }
 }
 
-const base: Args = { open: true, isCreate: true, isEdit: false, editingUser: null }
+const base: Args = {
+  open: true,
+  isCreate: true,
+  isEdit: false,
+  editingUser: null,
+  createdUserId: null,
+}
 
 describe('useUserDialogData', () => {
   beforeEach(() => {
@@ -74,6 +80,19 @@ describe('useUserDialogData', () => {
           'vacant-with-hr',
           'vacant-ex-senior',
         ]),
+      )
+    })
+
+    it('keeps the team that the account of this wizard has just joined', async () => {
+      setup({
+        '/teams': [
+          team('joined', { members: [member({ userId: 'new-1', role: 'SENIOR' })] }),
+          team('taken', { members: [member({ userId: 'other', role: 'SENIOR' })] }),
+        ],
+      })
+      const { result } = render({ ...base, createdUserId: 'new-1' })
+      await waitFor(() =>
+        expect(result.current.vacantDropTeams.map((t) => t.id)).toEqual(['joined']),
       )
     })
 
@@ -105,10 +124,23 @@ describe('useUserDialogData', () => {
       )
     })
 
+    it('availableJuniorProjects keeps the project of the account this wizard has just created', async () => {
+      setup({ '/projects': projects })
+      const { result } = render({ ...base, createdUserId: 'j1' })
+      await waitFor(() =>
+        expect(result.current.availableJuniorProjects.map((p) => p.id)).toEqual([
+          'free',
+          'has-junior',
+          'ex-junior',
+          'has-senior-only',
+        ]),
+      )
+    })
+
     it('juniorActiveProjects lists projects where the editing JUNIOR is an active member', async () => {
       setup({ '/projects': projects })
       const { result } = render({
-        open: true,
+        ...base,
         isCreate: false,
         isEdit: true,
         editingUser: user({ id: 'j1', role: 'JUNIOR' }),
@@ -121,13 +153,13 @@ describe('useUserDialogData', () => {
     it('juniorActiveProjects is empty for a non-JUNIOR editing user or no user', async () => {
       setup({ '/projects': projects })
       const senior = render({
-        open: true,
+        ...base,
         isCreate: false,
         isEdit: true,
         editingUser: user({ id: 'j1', role: 'SENIOR' }),
       })
       const manager = render({
-        open: true,
+        ...base,
         isCreate: false,
         isEdit: true,
         editingUser: user({ id: 'j1', role: 'MANAGER' }),
@@ -177,7 +209,7 @@ describe('useUserDialogData', () => {
     it('edit SENIOR: also fetches /teams?archived=all (allTeams), but drop-teams query stays off', () => {
       setup({})
       render({
-        open: true,
+        ...base,
         isCreate: false,
         isEdit: true,
         editingUser: user({ role: 'SENIOR' }),
@@ -192,7 +224,7 @@ describe('useUserDialogData', () => {
     it.each(['JUNIOR', 'MANAGER'] as const)('edit %s: no /teams request at all', (role) => {
       setup({})
       render({
-        open: true,
+        ...base,
         isCreate: false,
         isEdit: true,
         editingUser: user({ role }),
@@ -202,7 +234,7 @@ describe('useUserDialogData', () => {
 
     it('edit without a resolved editing user: no /teams request', () => {
       setup({})
-      render({ open: true, isCreate: false, isEdit: true, editingUser: null })
+      render({ ...base, isCreate: false, isEdit: true })
       expect(urls().filter((u) => u.startsWith('/teams'))).toEqual([])
     })
   })
@@ -255,7 +287,7 @@ describe('useUserDialogData', () => {
       const teams = [team('t1', {}), team('t0', { type: 'SENIOR', archivedAt: '2026-01-01' })]
       setup({ '/teams?archived=all': teams, '/teams': [teams[0]] })
       const { result, client } = render({
-        open: true,
+        ...base,
         isCreate: false,
         isEdit: true,
         editingUser: user({ role: 'SENIOR' }),
@@ -273,6 +305,7 @@ describe('useUserDialogData', () => {
         isCreate: false,
         isEdit: true,
         editingUser: user({ role: 'SENIOR' }),
+        createdUserId: null,
       }
       let answer!: { resolve: (v: unknown) => void; reject: (e: unknown) => void }
       getMock.mockImplementation((url: string) =>

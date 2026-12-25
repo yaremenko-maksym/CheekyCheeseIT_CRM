@@ -4,7 +4,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { api } from '@/lib/axios'
 import { AdminNoteDialog } from '../AdminNoteDialog'
+
+vi.mock('@/lib/axios', () => ({ api: { patch: vi.fn() } }))
 
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -37,4 +40,25 @@ it('gives the focus back to the button that opened it on Esc', async () => {
   await screen.findByRole('dialog')
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(add).toHaveFocus())
+})
+
+it('closes after the save while the profile refetch is still pending', async () => {
+  vi.mocked(api.patch).mockResolvedValue({ data: {} })
+  const queryClient = new QueryClient()
+  const refresh = vi
+    .spyOn(queryClient, 'invalidateQueries')
+    .mockReturnValue(new Promise(() => undefined))
+  render(
+    <I18nTestProvider>
+      <QueryClientProvider client={queryClient}>
+        <NoteCard />
+      </QueryClientProvider>
+    </I18nTestProvider>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'add' }))
+  // An untouched note sends nothing.
+  await userEvent.type(await screen.findByRole('textbox'), 'Н')
+  await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(refresh).toHaveBeenCalledExactlyOnceWith({ queryKey: ['user-profile', 'u-1'] })
 })

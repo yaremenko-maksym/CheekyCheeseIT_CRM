@@ -701,15 +701,16 @@ test.describe('Users page refactor (PR 2)', () => {
     //   deterministic signal emitted in the same React commit that mounts the
     //   listbox — waiting for it eliminates the race (verified 20/20 locally).
 
-    test('TechAutocomplete: Escape closes dropdown but NOT the dialog; Escape elsewhere asks to leave', async ({
+    test('TechAutocomplete: Escape never closes the dialog from the field; from another field it does', async ({
       asAdmin: page,
     }) => {
       await page.goto('/users')
       await openCreateForm(page)
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
-
       await fillPerson(page)
+      const name = dialog.getByTestId('user-dialog-name')
+      await name.fill('Escape keeps me')
       await toStep(page, 2)
       const techInput = dialog.locator('input[placeholder*="вводити"]').first()
       await techInput.focus()
@@ -725,15 +726,18 @@ test.describe('Users page refactor (PR 2)', () => {
       await page.keyboard.press('Escape')
       await expect(techInput).toHaveAttribute('aria-expanded', 'false')
       await expect(listbox).toHaveCount(0)
-      // The dialog must not even start to close: a closing one stays visible during its exit
-      // animation, so `toBeVisible` alone passed while the form was being lost.
+      // The dialog must still be OPEN, not merely on screen: a closing one stays visible during
+      // its exit animation, so `toBeVisible` alone passed while the form was being lost.
       await expect(dialog).toHaveAttribute('data-state', 'open')
 
-      // A second Escape in the empty field keeps the form too; from any other control it closes.
+      // Second Escape in the now empty field: still not the dialog's.
       await page.keyboard.press('Escape')
-      await page.waitForTimeout(400)
+      // Once no animation runs any more, a dialog that had started to close would be gone.
+      await expect.poll(() => dialog.evaluate((el) => el.getAnimations().length)).toBe(0)
       await expect(dialog).toHaveAttribute('data-state', 'open')
-      // From another control it asks first: the form has a typed person.
+      await expect(name).toHaveValue('Escape keeps me')
+
+      // From any other field Escape closes the dialog; with a person typed it asks first.
       await page.getByTestId('user-dialog-role-trigger').focus()
       await page.keyboard.press('Escape')
       await page.getByTestId('user-dialog-leave-act').click()
