@@ -20,7 +20,8 @@
 # of a sum or sign check has its own red seed counted exactly once.
 # Plus: the session runs as pg_read_all_data and holds no write privilege, it
 # cannot write (SQLSTATE 25006, row unchanged), an empty transactions table is
-# not_run while an empty payout_requests table is ok, the
+# not_run while an empty payout_requests table is ok before the first confirmed
+# payout and a violation after it, the
 # tables read have no row level security and a table with it is not_run, a
 # wrong database, a missing expected_db and a truncated output are not_run, and
 # the tolerance boundaries (one minor unit) are clean. The run must end with
@@ -36,7 +37,7 @@ WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/fi-controls-XXXXXX")"
 FAILS=0
 PASSES=0
 # Fixed cases plus one per percent column (PCT_N, counted from the sql below).
-EXPECTED_FIXED=54
+EXPECTED_FIXED=59
 # The session options the VPS run passes to psql (check-finance-invariants.sh).
 RO_OPTS='-c default_transaction_read_only=on -c role=pg_read_all_data -c row_security=off'
 
@@ -80,6 +81,9 @@ INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rat
 INSERT INTO project_finance_settings (project_id) VALUES ('$P1') ON CONFLICT (project_id) DO NOTHING;
 "
 
+# A confirmed payout; the clean seed's payout request stays unless the case deletes it.
+confirmed() { echo "INSERT INTO transactions ($COLS, deleted_at) VALUES ('$R1', 'PAYOUT_CONFIRMED', 'PAID', 10.000000, 'USDT', now(), '2026-12', '$U', ${1:-NULL});"; }
+
 # One violation per invariant, touching no other invariant.
 violation_for() {
   case "$1" in
@@ -87,6 +91,7 @@ violation_for() {
     split_shares_exceed_income) echo "UPDATE transactions SET amount = 95.000002 WHERE id = '$S1';" ;;
     settled_exceeds_amount) echo "UPDATE transactions SET settled_amount = 10.000002 WHERE id = '$S3';" ;;
     payable_outside_income) echo "UPDATE payout_requests SET payable_amount = 100.000002 WHERE senior_id = '$U';" ;;
+    payout_requests_lost) echo "$(confirmed) DELETE FROM payout_requests;" ;;
     *) return 1 ;;
   esac
 }
@@ -127,7 +132,7 @@ expect() {
 
 NAMES="$(bash "$CHECK" --list-invariants)"
 N="$(printf '%s\n' "$NAMES" | grep -c .)"
-[ "$N" -eq 4 ] || { echo "::error::expected 4 invariants in $SQL, found $N"; exit 1; }
+[ "$N" -eq 5 ] || { echo "::error::expected 5 invariants in $SQL, found $N"; exit 1; }
 
 fresh_db
 run_check "$SQL" "$DB" "$DB"
@@ -271,7 +276,15 @@ UPDATE payout_requests SET payable_amount = 100.000001 WHERE senior_id = '$U';"
 run_check "$SQL" "$DB" "$DB"
 expect "one minor unit over each bound is clean" ok "ok: ${N} invariants clean"
 
-# An empty payout_requests table is a legitimate state: transactions alone prove finance data.
+# A confirmed payout beside its request is healthy; the same row is a violation only
+# once the table is empty, also when the transaction itself is deleted.
+exclusion "confirmed payout, payout_requests holds rows" payout_requests_lost \
+  "NOT EXISTS (SELECT 1 FROM payout_requests)" "$(confirmed)"
+fresh_db "$(confirmed 'now()') DELETE FROM payout_requests;"
+run_check "$SQL" "$DB" "$DB"
+expect "red: a deleted confirmed payout still proves the lost requests" violations "violations: payout_requests_lost=1"
+# An empty payout_requests table before the first confirmed payout is a legitimate
+# state: transactions alone prove finance data.
 fresh_db "DELETE FROM payout_requests;"
 run_check "$SQL" "$DB" "$DB"
 expect "no payout request rows is ok, with the empty-table note" ok "ok: ${N} invariants clean; payout_requests is empty, its invariants judged nothing"

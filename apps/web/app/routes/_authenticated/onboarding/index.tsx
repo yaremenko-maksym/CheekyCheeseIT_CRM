@@ -6,7 +6,7 @@ import { CheckCircle2, FileText, ScrollText } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { OnboardingStatusDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
-import { fetchOnboardingStatus } from '@/context/onboarding'
+import { fetchOnboardingStatus, onboardingStep, type OnboardingStep } from '@/context/onboarding'
 import { SignContractStep } from '@/components/onboarding/SignContractStep'
 import { ContractWaitScreen } from '@/components/onboarding/ContractWaitScreen'
 import { AcceptTosStep } from '@/components/onboarding/AcceptTosStep'
@@ -20,8 +20,6 @@ export const Route = createFileRoute('/_authenticated/onboarding/')({
   validateSearch: onboardingSearchSchema,
   component: OnboardingPage,
 })
-
-type OnboardingStep = 'contract' | 'tos' | 'done'
 
 function OnboardingPage() {
   const { t } = useLingui()
@@ -47,8 +45,7 @@ function OnboardingPage() {
   // The status alone decides, so no other step shows first, not even for a frame. The onboarding
   // layout (`route.tsx` here) leaves for the dashboard once nothing is required.
   let step: OnboardingStep = 'contract'
-  if (status?.requiresTos && (search.step === 'tos' || !status.requiresContract)) step = 'tos'
-  else if (status && !status.requiresContract) step = 'done'
+  if (status) step = onboardingStep(status, search.step)
 
   // Progress indicator data
   const steps: Array<{ id: OnboardingStep; label: string; icon: React.ReactNode }> = [

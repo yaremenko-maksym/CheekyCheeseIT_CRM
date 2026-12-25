@@ -145,12 +145,12 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // task-nbu-rate-race-drop-payout: this used to PREDICT the figure with a
     // second, unscoped `GET /api/finance/exchange-rate` call (no `date=`
     // param, so the server resolved it against `kyivToday()` at THAT
-    // request's own wall-clock moment — see nbu-currency.service.ts
+    // request's own wall-clock moment — see nbu-rate-day.util.ts
     // `todayStr()`). The dialog's own preview query is anchored to the
     // obligation's `txDate`, not to "now" — two independent "what day is it"
     // resolutions of the SAME logical rate. They agree except across the
     // Kyiv midnight boundary, where the day rolls over and NBU's rate for
-    // the new day takes effect (nbu-currency.service.ts's `MAX_CACHED_RATE_
+    // the new day takes effect (nbu-rate-day.util.ts's `MAX_CACHED_RATE_
     // AGE_DAYS` block documents that a rate literally changes value at that
     // instant) — which is exactly the CI failure this replaces (predicted
     // next-day rate vs. the dialog's still-current-day figure).

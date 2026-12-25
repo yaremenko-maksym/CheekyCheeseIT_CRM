@@ -44,6 +44,7 @@ import { TeamsService } from '../teams/teams.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
+import { TosService } from '../tos/tos.service'
 import { UsersAccessService } from './users-access.service'
 import { UsersController } from './users.controller'
 import { UsersService } from './users.service'
@@ -154,9 +155,10 @@ function buildUsersService(db: DatabaseService): UsersService {
   )
   const usersService = new UsersService(
     db,
-    {} as never,
+    // Audit hardening §K: a user write answers the caller's read, so buildProfileView runs.
+    new UsersAccessService(db),
     new AuditLogService(db),
-    {} as never,
+    new TosService(db),
     teamAuditLogService,
     new ProjectAuditLogService(db),
     teamsService,
