@@ -135,19 +135,31 @@ for (const bar of SCROLLBARS) {
     const skeleton = page.getByRole('status', { name: 'Завантаження' })
     await expect(skeleton).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => null))
-    const heights = (rows: Locator) =>
-      rows.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().height)))
+    // Both states get the origin: a page shows its own one, so the two addresses are equally long.
+    const heights = async (rows: Locator) => {
+      const address = rows.first().locator('code')
+      await address.evaluate((code) => {
+        code.textContent = code.textContent!.replace(
+          location.origin,
+          'https://crm.site.example.test',
+        )
+      })
+      await expect(address).toHaveText(/^https:.{102}$/)
+      // The head of the card first, then its rows.
+      return rows.evaluateAll((all) => {
+        const top = (el: Element) => el.getBoundingClientRect().top
+        const head = top(all[0]!) - top(all[0]!.closest('.rounded-xl')!)
+        return [head, ...all.map((row) => row.getBoundingClientRect().height)].map(Math.round)
+      })
+    }
     const before: number[][] = []
     for (const [width, height] of SIZES) {
       await resizeTo(page, width, height)
-      before.push((await heights(skeleton.locator('.divide-y > div'))).slice(0, 5))
+      before.push((await heights(skeleton.locator('.divide-y > div'))).slice(0, 6))
     }
     answer()
     const card = page.getByTestId('connection-card').first()
     await expect(card).toBeVisible()
-    await card
-      .getByText(CONNECTION.webhookPath)
-      .evaluate((address) => (address.textContent = `https://crm.example.test/${'a'.repeat(83)}`))
     await page.evaluate(() => document.fonts.ready.then(() => null))
     const after: number[][] = []
     for (const [width, height] of SIZES) {

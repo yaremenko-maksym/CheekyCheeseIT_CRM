@@ -207,7 +207,8 @@ export function ConnectionCard({
       className="rounded-xl border border-border bg-card px-4 pt-3 pb-1"
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 pt-1 pb-2">
+        {/* A column: beside text, the pill would stand in a line higher than itself. */}
+        <div className="flex min-w-0 flex-col items-start pt-1 pb-2">
           <h3 className="mb-1 text-[17px] leading-6 font-semibold [overflow-wrap:anywhere]">
             {connection.name}
           </h3>
