@@ -66,8 +66,7 @@ export function MoneyRowSkeleton() {
 /**
  * One money row of Home. The action has one trailing column, also on a row without one: a button from
  * 640 px (without an icon: the longest label needs the whole column), on the phone an item of the menu
- * «Дії». The places a finger cannot press in the row are in
- * that menu at every width.
+ * «Дії». The places a finger cannot press in the row are in that menu at every width.
  */
 export function MoneyRow({
   tx,

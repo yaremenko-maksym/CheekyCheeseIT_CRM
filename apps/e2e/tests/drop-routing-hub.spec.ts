@@ -689,7 +689,10 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
       // The date beside the type, and the type clear of the status.
       types: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) => {
         const box = type.getBoundingClientRect()
-        const date = type.nextElementSibling!.getBoundingClientRect()
+        // The date itself: under 552 px its wrapper is `display: contents` and has no box.
+        const date = type
+          .nextElementSibling!.querySelector('.tabular-nums')!
+          .getBoundingClientRect()
         const status = root
           .querySelectorAll('[data-testid*="-in-progress-status-"]')[0]!
           .getBoundingClientRect()
