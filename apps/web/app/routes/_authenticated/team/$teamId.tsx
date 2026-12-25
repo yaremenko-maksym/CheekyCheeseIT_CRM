@@ -58,7 +58,8 @@ function TeamDetailPage() {
 
   const removeMemberMutation = useMutation({
     mutationFn: (userId: string) => api.delete(`/teams/${teamId}/members/${userId}`),
-    onSuccess: () => {
+    // After a refusal too: a member who is already gone must leave the page.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
       // Список команд в sidebar/карточках тоже показывает состав
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
@@ -191,7 +192,8 @@ function TeamDetailPage() {
 
   const addMemberMutation = useMutation({
     mutationFn: (userId: string) => api.post(`/teams/${teamId}/members`, { userId }),
-    onSuccess: () => {
+    // After a refusal too: the page may show a list that is no longer true.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
     },
@@ -292,9 +294,14 @@ function TeamDetailPage() {
 
   async function handleAddMembers() {
     for (const userId of selectedUserIds) {
-      await addMemberMutation.mutateAsync(userId)
+      try {
+        await addMemberMutation.mutateAsync(userId)
+      } catch {
+        // onError has shown the reason; whoever is not added yet stays selected.
+        return
+      }
+      toggleSelectedUser(userId)
     }
-    setSelectedUserIds(new Set())
     setShowAddMember(false)
     toast.success(t`Учасників додано`)
   }

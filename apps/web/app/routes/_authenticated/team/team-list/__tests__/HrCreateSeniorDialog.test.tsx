@@ -214,6 +214,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
     await user.tab()
     expect(fieldError('Email')?.length).toBeGreaterThan(0)
     expect(email).toHaveClass('border-destructive')
+    expect(email).toBeInvalid()
     expect(screen.getByText('Email').className).toContain('text-destructive')
     await user.clear(email)
     await user.type(email, 'ok@cheeky.dev')
@@ -608,6 +609,29 @@ describe('HrCreateSeniorDialog — SENIOR role floor (>= 1 technical role)', () 
     await user.clear(phoneEl())
     await user.type(screen.getByPlaceholderText('Іван Іваненко'), 'Іван Сеньйор')
   }
+
+  it('an empty form takes the user to the email, the first invalid field', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    const email = screen.getByPlaceholderText('senior@cheekycheese.dev')
+    await waitFor(() => expect(email).toHaveFocus())
+    expect(email).toBeInvalid()
+  })
+
+  it('a name and a telegram left wrong are marked for a screen reader', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    const name = screen.getByPlaceholderText('Іван Іваненко')
+    const telegram = screen.getByPlaceholderText('@username')
+    expect(name).toBeValid()
+    expect(telegram).toBeValid()
+    await user.click(name)
+    await user.type(telegram, '!!')
+    await user.tab()
+    await waitFor(() => expect(telegram).toBeInvalid())
+    expect(name).toBeInvalid()
+  })
 
   it('blocks submit with no roles and shows SENIOR_MIN_ROLES inline, tied to the add trigger', async () => {
     const user = userEvent.setup()

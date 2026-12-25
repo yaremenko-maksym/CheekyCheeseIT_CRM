@@ -25,9 +25,14 @@ vi.mock('@tanstack/react-router', async (orig) => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() } }))
 vi.mock('../team-detail/components/TeamDetailHeader', () => ({
-  TeamDetailHeader: (p: { onEdit: () => void; onRotateSenior: () => void }) => (
+  TeamDetailHeader: (p: {
+    onEdit: () => void
+    onAddMember: () => void
+    onRotateSenior: () => void
+  }) => (
     <>
       <button onClick={p.onEdit}>edit</button>
+      <button onClick={p.onAddMember}>add</button>
       <button onClick={p.onRotateSenior}>rotate</button>
     </>
   ),
@@ -58,10 +63,13 @@ vi.mock('../team-detail/api', () => ({
   }),
 }))
 
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { Route } from '../$teamId'
 
 beforeEach(async () => {
+  vi.mocked(toast.success).mockClear()
+  vi.mocked(toast.error).mockClear()
   await loadCatalog('uk')
   vi.mocked(api.get).mockResolvedValue({ data: [] })
   vi.mocked(api.patch).mockReset().mockResolvedValue({ data: {} })
@@ -97,6 +105,49 @@ describe('team page — the team writes', () => {
         seniorSharePercentOverride: 20,
       }),
     )
+  })
+
+  // An unhandled rejection fails the Vitest run, so both refusal tests are red when nobody catches it.
+  it('a refused rename says why and keeps the form open', async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error('x'))
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('edit'))
+    await screen.findByLabelText(/Назва/)
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(screen.getByLabelText(/Назва/)).toBeInTheDocument()
+  })
+
+  it('a refused member stays selected, the added one is not sent again', async () => {
+    vi.mocked(api.get).mockImplementation((url) =>
+      Promise.resolve({
+        data:
+          url === '/users'
+            ? [
+                { id: 'hr-1', displayName: 'Anna', role: 'HR' },
+                { id: 'hr-2', displayName: 'Boris', role: 'HR' },
+              ]
+            : [],
+      }),
+    )
+    vi.mocked(api.post).mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(new Error('x'))
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('add'))
+    await user.click(await screen.findByRole('button', { name: /Anna/ }))
+    await user.click(screen.getByRole('button', { name: /Boris/ }))
+    await user.click(screen.getByRole('button', { name: 'Додати (2)' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await user.click(await screen.findByRole('button', { name: 'Додати (1)' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(api.post).mock.calls.map(([, body]) => body)).toEqual([
+      { userId: 'hr-1' },
+      { userId: 'hr-2' },
+      { userId: 'hr-2' },
+    ])
   })
 
   it('confirming the rotation POSTs the chosen senior to rotate-senior', async () => {

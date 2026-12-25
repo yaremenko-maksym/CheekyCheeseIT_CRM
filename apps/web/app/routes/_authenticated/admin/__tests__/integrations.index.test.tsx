@@ -296,6 +296,21 @@ describe('rename dialog', () => {
     await closed()
   })
 
+  it('two fast presses send one request and show one toast (backlog 567)', async () => {
+    recorderApi.updateConnection.mockResolvedValue({})
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, 'Перейменувати')
+    const save = button(dialog, 'Зберегти')
+    // One act: both presses come before the next render.
+    act(() => {
+      save.click()
+      save.click()
+    })
+    await closed()
+    expect(recorderApi.updateConnection).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
   it('a failed rename keeps the dialog and the typed name', async () => {
     recorderApi.updateConnection.mockRejectedValueOnce(new Error('x'))
     const user = setup()
