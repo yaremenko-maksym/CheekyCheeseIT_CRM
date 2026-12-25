@@ -13,6 +13,7 @@
  * Mounted alongside the legacy `FinanceSummaryController` in `FinanceModule`.
  */
 import { Controller, Get, Param, Query } from '@nestjs/common'
+import { z } from 'zod'
 import type { SessionUser } from '@crm/shared'
 import { CurrentUser } from '../auth/current-user.decorator'
 import {
@@ -23,9 +24,17 @@ import {
 
 const SUPPORTED_CURRENCIES: ReadonlyArray<BalanceCurrency> = ['USDT', 'USD', 'EUR', 'UAH']
 
-function parseCurrency(input: string | undefined): BalanceCurrency {
-  if (!input) return 'USD'
-  const normalised = input.toUpperCase() as BalanceCurrency
+// A repeated parameter arrives as an array, and `creditorUserId[]` as an unknown name. Both must be
+// a 400: a filter that is dropped or matches nothing looks like a real answer.
+const pendingObligationsQuerySchema = z.strictObject({
+  status: z.string().optional(),
+  creditorUserId: z.string().uuid().optional(),
+})
+
+function parseCurrency(input: unknown): BalanceCurrency {
+  const currency = z.string().optional().parse(input)
+  if (!currency) return 'USD'
+  const normalised = currency.toUpperCase() as BalanceCurrency
   return SUPPORTED_CURRENCIES.includes(normalised) ? normalised : 'USD'
 }
 
@@ -38,7 +47,7 @@ export class BalanceController {
   async getAdmin(
     @Param('adminId') adminId: string,
     @CurrentUser() user: SessionUser,
-    @Query('currency') currency: string | undefined,
+    @Query('currency') currency: unknown,
   ) {
     this.balance.assertCanReadAdminBalance(user, adminId)
     return this.balance.getAdminBalance(adminId, parseCurrency(currency))
@@ -48,7 +57,7 @@ export class BalanceController {
   async getSenior(
     @Param('seniorId') seniorId: string,
     @CurrentUser() user: SessionUser,
-    @Query('currency') currency: string | undefined,
+    @Query('currency') currency: unknown,
   ) {
     this.balance.assertCanReadSeniorBalance(user, seniorId)
     return this.balance.getSeniorBalance(seniorId, parseCurrency(currency))
@@ -64,7 +73,7 @@ export class BalanceController {
   async getTotalEarned(
     @Param('userId') userId: string,
     @CurrentUser() user: SessionUser,
-    @Query('currency') currency: string | undefined,
+    @Query('currency') currency: unknown,
   ) {
     this.balance.assertCanReadTotalEarned(user)
     return this.balance.getTotalEarned(userId, parseCurrency(currency))
@@ -82,12 +91,9 @@ export class PendingObligationsController {
   constructor(private readonly balance: BalanceService) {}
 
   @Get()
-  async list(
-    @CurrentUser() user: SessionUser,
-    @Query('status') status: string | undefined,
-    @Query('creditorUserId') creditorUserId: string | undefined,
-  ) {
+  async list(@CurrentUser() user: SessionUser, @Query() query: unknown) {
     this.balance.assertCanListPendingObligations(user)
+    const { status, creditorUserId } = pendingObligationsQuerySchema.parse(query)
 
     const filter: PendingObligationsFilter = {}
     if (status === 'PENDING' || status === 'PAID' || status === 'CANCELLED') {

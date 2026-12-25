@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { Pool } from 'pg'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID } from '@crm/shared'
 
@@ -595,6 +595,70 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(untouchedSource!.type).toBe('DROP_PENDING_PAYOUT')
       expect(untouchedSource!.amount).toBe('999.000000')
       expect(await gateBalance()).toBeCloseTo(baseBalance, 6)
+    })
+
+    // The settle checks its date against the source's date before its transaction, then overwrites
+    // that date. Here a real admin edit commits in between, right before the transaction opens.
+    describe('the source date moves while the settle runs', () => {
+      const daysAgo = (n: number) =>
+        new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+      const settle = (obligationId: string, txDate?: string) =>
+        settleSvc.settleByAdmin(obligationId, ADMIN_MAKSYM, {
+          fundingSource: 'ADMIN_PERSONAL',
+          payerAdminId: MAKSYM_ID,
+          receiptExternalUrl: 'https://etherscan.io/address/0xsourcedatemovedspec',
+          ...(txDate ? { txDate } : {}),
+        })
+      const moveTo = (id: string, day: string) =>
+        svc.adminUpdateTransaction(id, { txDate: day }, ADMIN_MAKSYM)
+      const dayOf = async (id: string) => {
+        const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+        return { status: row!.status, day: row!.txDate!.toISOString().slice(0, 10) }
+      }
+      const withEditBeforeTheTransaction = (id: string, day: string) => {
+        const open = dbSvc.db.transaction.bind(dbSvc.db)
+        return vi.spyOn(dbSvc.db, 'transaction').mockImplementationOnce(async (body) => {
+          await moveTo(id, day)
+          return open(body)
+        })
+      }
+
+      it('a chosen date is refused, the edit and the open obligation stay', async () => {
+        await declare(1000)
+        const { obligation, source } = await seniorObligationAndSource()
+        await moveTo(source.id, daysAgo(5))
+        const spy = withEditBeforeTheTransaction(source.id, daysAgo(1))
+        try {
+          await expect(settle(obligation.id, daysAgo(3))).rejects.toMatchObject({
+            response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 400 },
+          })
+          expect(spy).toHaveBeenCalled()
+        } finally {
+          spy.mockRestore()
+        }
+        expect(await dayOf(source.id)).toEqual({ status: 'PENDING_PAYMENT', day: daysAgo(1) })
+        expect((await seniorObligationAndSource()).obligation.status).toBe('PENDING')
+      })
+
+      it('without a chosen date the settle goes through and keeps the edited date', async () => {
+        await declare(1000)
+        const { obligation, source } = await seniorObligationAndSource()
+        const spy = withEditBeforeTheTransaction(source.id, daysAgo(1))
+        try {
+          await settle(obligation.id)
+        } finally {
+          spy.mockRestore()
+        }
+        expect(await dayOf(source.id)).toEqual({ status: 'PAID', day: daysAgo(1) })
+      })
+
+      it('no edit in between: a chosen date is written', async () => {
+        await declare(1000)
+        const { obligation, source } = await seniorObligationAndSource()
+        await moveTo(source.id, daysAgo(5))
+        await settle(obligation.id, daysAgo(3))
+        expect(await dayOf(source.id)).toEqual({ status: 'PAID', day: daysAgo(3) })
+      })
     })
   },
 )

@@ -5,7 +5,7 @@ import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { tosAcceptances, tosVersions } from '../database/schema'
-import type { DrizzleTx } from '../database/types' // still used by publish()
+import type { DrizzleTx } from '../database/types'
 
 /**
  * Onboarding Phase 6A — Terms of Service.
@@ -110,6 +110,7 @@ export class TosService {
     userAgent,
     impersonatorId,
     openedByUserId,
+    tosVersionId,
   }: {
     userId: string
     ip: string | null
@@ -133,6 +134,8 @@ export class TosService {
     impersonatorId: string | null
     /** #1730 QA-L-4: whose wizard sent this (`acceptTosSchema`); not read under impersonation. */
     openedByUserId: string | undefined
+    /** The version that was on the screen; undefined from an older web client. */
+    tosVersionId: string | undefined
   }) {
     if (impersonatorId) {
       return denyUnderImpersonation(this.db, {
@@ -154,22 +157,41 @@ export class TosService {
     // Race-safe: concurrent requests compete at the DB level; the UNIQUE constraint
     // guarantees only one row is ever inserted. If RETURNING is empty, the row already
     // existed — fetch it explicitly.
-    const [inserted] = await this.db.db
-      .insert(tosAcceptances)
-      .values({
-        userId,
-        tosVersionId: active.id,
-        acceptedIp: ip,
-        acceptedUserAgent: userAgent,
-      })
-      .onConflictDoNothing()
-      .returning()
+    const acceptedVersionId = tosVersionId ?? active.id
+    const insert = (db: Pick<DrizzleTx, 'insert'>) =>
+      db
+        .insert(tosAcceptances)
+        .values({
+          userId,
+          tosVersionId: acceptedVersionId,
+          acceptedIp: ip,
+          acceptedUserAgent: userAgent,
+        })
+        .onConflictDoNothing()
+        .returning()
+
+    // FOR SHARE: `publish` updates the active row, so a publication either waits for this commit or is
+    // seen here (read committed checks the condition again after the wait). FOR KEY SHARE would not do.
+    const [inserted] = tosVersionId
+      ? await this.db.db.transaction(async (tx) => {
+          const [shown] = await tx
+            .select({ id: tosVersions.id })
+            .from(tosVersions)
+            .where(and(eq(tosVersions.id, tosVersionId), eq(tosVersions.isActive, true)))
+            .for('share')
+          if (!shown) throw apiError('TOS_VERSION_CHANGED', HttpStatus.CONFLICT)
+          return insert(tx)
+        })
+      : await insert(this.db.db)
 
     if (inserted) return inserted
 
     // Row already existed (conflict suppressed) — return the existing acceptance.
     const existing = await this.db.db.query.tosAcceptances.findFirst({
-      where: and(eq(tosAcceptances.userId, userId), eq(tosAcceptances.tosVersionId, active.id)),
+      where: and(
+        eq(tosAcceptances.userId, userId),
+        eq(tosAcceptances.tosVersionId, acceptedVersionId),
+      ),
     })
     if (!existing) throw new Error('Failed to resolve ToS acceptance after conflict')
     return existing

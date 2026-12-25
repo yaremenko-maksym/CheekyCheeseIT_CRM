@@ -20,7 +20,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../database/database.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import * as schema from '../database/schema'
@@ -156,7 +156,7 @@ const parked = (write: () => Promise<unknown>) => (park: () => Promise<void>) =>
 
 const projectsService = () => {
   const notify = new NotificationsService(first.svc, { record: () => undefined } as never)
-  const approvalsSvc = new ApprovalsService(first.svc, notify)
+  const approvalsSvc = buildApprovalsService(first.svc, { notifications: notify })
   const audit = new ProjectAuditLogService(first.svc)
   return { notify, approvalsSvc, audit }
 }

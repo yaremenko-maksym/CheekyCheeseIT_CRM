@@ -13,7 +13,7 @@ import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { salaryMonthInitializations } from '../database/schema'
+import { salaryMonthInitializations, transactions } from '../database/schema'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
@@ -102,6 +102,9 @@ interface Harness {
     afterTransactionCreated: ReturnType<typeof vi.fn>
   }
   dbtx: unknown
+  /** What the month claim passes to onConflictDoNothing and to returning. */
+  claimArgs: Array<{ conflict: unknown; returning: unknown }>
+  automaticFindFirst: ReturnType<typeof vi.fn>
   onChainClaim: Record<
     'consumedRefusal' | 'recordReclaimAfterRelease' | 'logReclaimAfterRelease',
     ReturnType<typeof vi.fn>
@@ -147,6 +150,7 @@ function make(
   const freshSelectWheres: unknown[] = []
   const selectArgs: unknown[] = []
   const returningArgs: unknown[] = []
+  const claimArgs: Harness['claimArgs'] = []
   const claimQueue = [...(opts.claims ?? [])]
   const existingQueue = [...(opts.existingAutomatic ?? [])]
   const insertedQueue = [...(opts.insertedSalaryIds ?? [])]
@@ -176,6 +180,7 @@ function make(
   const postClaimRows = () =>
     opts.postClaimRow === null ? [] : [opts.postClaimRow ?? { status: 'PENDING', deletedAt: null }]
 
+  const automaticFindFirst = vi.fn(async (_arg?: unknown) => existingQueue.shift())
   const dbtx = {
     select: (arg: unknown) => {
       selectArgs.push(arg)
@@ -201,8 +206,12 @@ function make(
         inserts.push({ table, row })
         const isClaim = 'initializedBy' in row
         return {
-          onConflictDoNothing: () => ({
-            returning: async () => (isClaim ? (claimQueue.shift() ?? [{ id: 'claim' }]) : []),
+          onConflictDoNothing: (conflict: unknown) => ({
+            returning: async (returning: unknown) => {
+              if (!isClaim) return []
+              claimArgs.push({ conflict, returning })
+              return claimQueue.shift() ?? [{ id: 'claim' }]
+            },
           }),
           returning: async (arg: unknown) => {
             returningArgs.push(arg)
@@ -212,7 +221,7 @@ function make(
         }
       },
     }),
-    query: { transactions: { findFirst: vi.fn(async () => existingQueue.shift()) } },
+    query: { transactions: { findFirst: automaticFindFirst } },
     delete: (table: unknown) => ({
       where: async (where: unknown) => {
         deletes.push({ table, where })
@@ -303,6 +312,8 @@ function make(
     salary,
     lifecycle,
     dbtx,
+    claimArgs,
+    automaticFindFirst,
   }
 }
 
@@ -592,7 +603,7 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
       txHash: HASH,
       receiptDocumentId: null,
       receiptExternalUrl: 'https://x.io/r',
-      notes: 'pay-notes',
+      notes: 'row-notes / pay-notes',
       txDate: TX_DATE,
     })
     expect(set).not.toHaveProperty('amount')
@@ -718,16 +729,43 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
     expect(claim.params[Number(param) - 1]).toBe(bound)
   })
 
-  it('does not bind the old notes when the payment supplies its own', async () => {
+  it('binds the read note too when the payment brings its own: both are written', async () => {
     const h = make({ payer })
     await h.svc.paySalary(
       SALARY_ID,
       { ...personal, payerAdminId: 'payer-1', notes: 'new note' },
       ADMIN,
     )
-    const params = paramsOf(h.updateWheres[0])
-    expect(params).toEqual(expect.arrayContaining(['100.000000', 'USD']))
-    expect(params).not.toContain('row-notes')
+    expect(h.setCalls[0]).toMatchObject({ notes: 'row-notes / new note' })
+    expect(paramsOf(h.updateWheres[0])).toContain('row-notes')
+  })
+
+  it.each([
+    { was: null, sent: 'first note', written: 'first note' },
+    { was: '', sent: 'first note', written: 'first note' },
+    { was: 'row-notes', sent: '', written: 'row-notes' },
+    { was: null, sent: undefined, written: null },
+    {
+      was: 'a'.repeat(900),
+      sent: 'b'.repeat(97),
+      written: `${'a'.repeat(900)} / ${'b'.repeat(97)}`,
+    },
+  ])('note $was, payment note $sent', async ({ was, sent, written }) => {
+    const h = make({ payer, tx: { ...pendingSalary(), notes: was } })
+    await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1', notes: sent }, ADMIN)
+    expect(h.setCalls[0]).toMatchObject({ notes: written })
+  })
+
+  it('refuses a note that does not fit behind the first one, before any write', async () => {
+    const h = make({ payer, tx: { ...pendingSalary(), notes: 'a'.repeat(900) } })
+    await expect(
+      h.svc.paySalary(
+        SALARY_ID,
+        { ...personal, payerAdminId: 'payer-1', notes: 'b'.repeat(98) },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'TEXT_TOO_LONG' } })
+    expect(h.setCalls).toHaveLength(0)
   })
 
   it('refuses when a concurrent flip won the race (zero rows), after naming an archive cause first', async () => {
@@ -1243,6 +1281,37 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     // An empty RETURNING is a normal outcome, not a failure to log.
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it('claims the month on the receiver and month pair and reads back only the marker id', async () => {
+    const h = make({ admin: { id: 'a' }, hr })
+    await h.svc.createMonthlySalaries('2026-10')
+    expect(h.claimArgs).toEqual([
+      {
+        conflict: {
+          target: [salaryMonthInitializations.receiverId, salaryMonthInitializations.salaryMonth],
+        },
+        returning: { id: salaryMonthInitializations.id },
+      },
+    ])
+  })
+
+  it('looks for an existing automatic SALARY of that receiver and month, id only', async () => {
+    const h = make({ admin: { id: 'a' }, hr })
+    await h.svc.createMonthlySalaries('2026-10')
+    expect(h.automaticFindFirst).toHaveBeenCalledTimes(1)
+    const query = h.automaticFindFirst.mock.calls[0]![0] as { where: never; columns: unknown }
+    const { sql, params } = dialect.sqlToQuery(query.where)
+    expect(params.slice(0, 3)).toEqual(['SALARY', 'hr-1', '2026-10'])
+    expect(sql).toContain(`"${transactions.type.name}" = $1`)
+    expect(query.columns).toEqual({ id: true })
+  })
+
+  it('writes no project key for a receiver without a project', async () => {
+    const h = make({ admin: { id: 'a' }, hr })
+    await h.svc.createMonthlySalaries('2026-10')
+    const row = h.inserts.find((i) => !('initializedBy' in i.row))!.row
+    expect(row).not.toHaveProperty('projectId')
   })
 
   it('selects only the id of the inserted salary row', async () => {
