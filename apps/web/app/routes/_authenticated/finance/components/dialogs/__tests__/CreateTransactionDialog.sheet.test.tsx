@@ -440,6 +440,24 @@ describe('wrong fields', () => {
     await waitFor(() => expect(byId('error-receiver')).toHaveTextContent(message))
   })
 
+  it.each(['projects', 'users'] as const)(
+    'a failed list of %s says so and loads again on a press',
+    async (list) => {
+      const loaded = env[list]
+      env[list] = Promise.reject(new Error('x'))
+      open()
+      const notice = await screen.findByTestId('create-lists-load-error')
+      expect(notice).toHaveTextContent('Не вдалося завантажити списки для форми')
+      submit()
+      expect(screen.queryByText('Список ще завантажується')).toBeNull()
+      env[list] = loaded
+      fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+      await waitFor(() =>
+        expect(screen.queryByTestId('create-lists-load-error')).not.toBeInTheDocument(),
+      )
+    },
+  )
+
   it('another project takes the message of the receiver away and leaves the others', async () => {
     open()
     submit()

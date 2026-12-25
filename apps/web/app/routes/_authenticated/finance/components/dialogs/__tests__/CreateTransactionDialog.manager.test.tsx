@@ -310,7 +310,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     pickKind('salary')
     const alert = screen.getByTestId('create-transaction-salary-recipients-error')
     expect(alert).toHaveTextContent('Не вдалося завантажити список співробітників.')
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
 
     failed = false

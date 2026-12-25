@@ -188,7 +188,7 @@ describe('FundingSourceFields — cash-parties load error', () => {
     expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
     expect(screen.getByTestId('fsf-account-admin-manager-id')).toBeInTheDocument()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('fsf-account-admin-admin-a')).toBeInTheDocument()
     expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()

@@ -22,7 +22,7 @@ export function CashPartiesLoadError({
       <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
         {message}
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-          <Trans>Спробувати ще раз</Trans>
+          <Trans>Повторити</Trans>
         </Button>
       </AlertDescription>
     </Alert>

@@ -645,7 +645,7 @@ describe('ConfirmPayoutDialog — recipient list failure and empty states (CR-L-
     expect(screen.getByTestId('confirm-payout-submit')).toBeDisabled()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
 
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     await waitFor(() =>

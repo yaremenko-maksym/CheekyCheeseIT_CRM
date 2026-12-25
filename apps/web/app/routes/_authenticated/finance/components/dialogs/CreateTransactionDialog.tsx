@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState, type Ref } fro
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans } from '@lingui/react/macro'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { SALARY_ELIGIBLE_ROLES, formatNumber } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-media-query'
@@ -304,13 +305,13 @@ function CreateTransactionForm({
     setShownErrors((prev) => new Set([...prev].filter((shown) => shown !== field)))
   }
 
-  const { data: loadedProjects } = useQuery<ProjectOption[]>({
+  const projectsQuery = useQuery<ProjectOption[]>({
     queryKey: ['projects'],
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
     enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
   // Stryker disable next-line ArrayDeclaration: a placeholder entry is in no list: it matches no role, owner or id.
-  const projects = loadedProjects ?? []
+  const projects = projectsQuery.data ?? []
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -324,13 +325,19 @@ function CreateTransactionForm({
     if (open) qc.invalidateQueries({ queryKey: ['projects'] })
   }, [open, qc])
 
-  const { data: loadedUsers } = useQuery<UserOption[]>({
+  const usersQuery = useQuery<UserOption[]>({
     queryKey: ['users-all'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     enabled: open && (isAdmin || isManager),
   })
   // Stryker disable next-line ArrayDeclaration: the same: a placeholder entry has no role.
-  const allUsers = loadedUsers ?? []
+  const allUsers = usersQuery.data ?? []
+
+  // A list that failed with nothing cached: without this it reads as «still loading» for ever. A
+  // MANAGER picks people from his own lists, which have their own notices.
+  const failedLists = [projectsQuery, ...(isManager ? [] : [usersQuery])].filter(
+    (list) => list.isError && !list.data,
+  )
 
   const adminUsers = allUsers.filter((u) => u.role === 'ADMIN')
   const adminUserIds = new Set(adminUsers.map((u) => u.id))
@@ -478,11 +485,11 @@ function CreateTransactionForm({
     receiverId,
     expenseScope: form.expenseScope,
     category,
-    projectsLoading: loadedProjects === undefined,
+    projectsLoading: projectsQuery.isPending,
     // The one person a MANAGER must pick is the recipient of a salary.
     usersLoading: isManager
       ? salaryRecipients.data === undefined && !salaryRecipients.isError
-      : loadedUsers === undefined,
+      : usersQuery.isPending,
   })
   const errors = validate()
   const fieldErrors = Object.fromEntries(
@@ -817,6 +824,13 @@ function CreateTransactionForm({
                   />
                 )}
 
+                {failedLists.length > 0 && (
+                  <CashPartiesLoadError
+                    testId="create-lists-load-error"
+                    message={<Trans>Не вдалося завантажити списки для форми</Trans>}
+                    onRetry={() => failedLists.forEach((list) => void list.refetch())}
+                  />
+                )}
                 <DetailsCard
                   txDate={txDate}
                   setTxDate={(v) => patch({ txDate: v })}

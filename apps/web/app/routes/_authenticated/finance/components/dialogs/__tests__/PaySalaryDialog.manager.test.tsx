@@ -275,7 +275,7 @@ describe('PaySalaryDialog — MANAGER sees a failed payer list and can retry (MQ
     // "Я" stays selectable while the list fails.
     expect(screen.getByTestId('pay-salary-account-admin-manager-id')).toBeInTheDocument()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-payers-error')).not.toBeInTheDocument()
@@ -410,7 +410,7 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     await expectBlocked()
 
     usersResponse = defaultUsers
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )

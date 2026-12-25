@@ -5425,7 +5425,6 @@ msgstr "Односимвольні скорочення"
 msgid "Підключення увімкнено"
 msgstr "Підключення увімкнено"
 
-#: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
@@ -5630,6 +5629,7 @@ msgid "Немає нових вакансій"
 msgstr "Немає нових вакансій"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
+#: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
@@ -6274,6 +6274,10 @@ msgstr "Перевірити"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Не вдалося створити PDF. Спробуйте ще раз."
 msgstr "Не вдалося створити PDF. Спробуйте ще раз."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
+msgid "Не вдалося завантажити списки для форми"
+msgstr "Не вдалося завантажити списки для форми"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx

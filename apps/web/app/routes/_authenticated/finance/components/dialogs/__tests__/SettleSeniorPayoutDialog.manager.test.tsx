@@ -135,7 +135,7 @@ describe('SettleSeniorPayoutDialog — MANAGER sees a failed payer list and can 
     expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
     expect(screen.getByTestId('settle-senior-account-admin-manager-id')).toBeInTheDocument()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toBeInTheDocument()
     expect(screen.queryByTestId('settle-senior-payers-error')).not.toBeInTheDocument()
@@ -346,7 +346,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     await expectBlocked()
 
     usersResponse = defaultUsers
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )
@@ -367,7 +367,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     await expectBlocked()
 
     usersResponse = defaultUsers
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )

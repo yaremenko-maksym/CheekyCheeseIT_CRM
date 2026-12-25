@@ -345,7 +345,7 @@ describe('CreateTransactionDialog — MANAGER sees a failed party list and can r
     pickKind('expense')
     const alert = screen.getByTestId('create-transaction-expense-payers-error')
     expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
     view.rerender(<CreateTransactionDialog open onClose={() => {}} />)
     expect(screen.queryByTestId('create-transaction-expense-payers-error')).not.toBeInTheDocument()
@@ -357,7 +357,7 @@ describe('CreateTransactionDialog — MANAGER sees a failed party list and can r
     })
     const alert = screen.getByTestId('create-transaction-admin-income-parties-error')
     expect(alert).toHaveTextContent('Не вдалося завантажити список отримувачів.')
-    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
     view.rerender(<CreateTransactionDialog open onClose={() => {}} />)
     expect(
