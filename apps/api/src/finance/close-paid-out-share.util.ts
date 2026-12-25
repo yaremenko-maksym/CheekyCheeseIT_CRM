@@ -1,0 +1,254 @@
+import { HttpStatus } from '@nestjs/common'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
+import type { CurrencyEnum } from '@crm/shared'
+import { amountsDiffer, closesReopenedShare } from '@crm/shared'
+import { apiError } from '../common/api-error'
+import {
+  pendingObligations,
+  transactionAuditLog,
+  transactions,
+  type Transaction,
+} from '../database/schema'
+import type { DrizzleTx } from '../database/types'
+import { finalizeDropPayout } from './pending-settlement-arithmetic.util'
+import { settledObligationNote } from './pending-settlement-tx.util'
+
+interface OpenObligation {
+  id: string
+  status: string
+  currency: CurrencyEnum
+}
+
+interface PaidOutShareClose {
+  shareId: string
+  obligation: Pick<OpenObligation, 'id' | 'currency'>
+  amount: number
+  settledAmount: number
+  sharePercent: number | null
+  actorId: string
+  /** `causedBy`: the row whose edit closed the share. */
+  cause: { causedBy: string; directEdit?: true }
+  before: {
+    amount: number
+    type: string
+    status: string
+    originalAmount: number | null
+    originalCurrency: string | null
+    exchangeRate: string | null
+  }
+}
+
+/**
+ * Close a reopened share an edit left with nothing to pay, the way a settle with
+ * nothing owed would (audit H; owner decisions 2026-12-23 for the cascade and
+ * 2026-12-25 for the direct edit). WHETHER to close is `closesReopenedShare`.
+ *
+ * Every column the settle writes and the reopen rewrote is put back from a
+ * stored fact: the status pair, the closed type, the live percent back into
+ * `settled_share_percent`, the settle note, and on a drop row the triplet
+ * a nothing-owed settle would stamp. The accumulator, payer, date, receipt
+ * and funding were never cleared by the reopen and are not touched. Both
+ * UPDATEs are scoped to the open state and counted: the caller holds both row
+ * locks (obligation first), so zero means the invariant broke.
+ */
+export async function closePaidOutShare(dbtx: DrizzleTx, close: PaidOutShareClose): Promise<void> {
+  const { shareId, obligation, amount, settledAmount, sharePercent, before } = close
+  const isDrop = before.type === 'DROP_PENDING_PAYOUT'
+  const closedType = isDrop ? 'PAYOUT_DROP' : 'SENIOR_INCOME'
+  const closedObligation = await dbtx
+    .update(pendingObligations)
+    .set({
+      status: 'PAID',
+      closingTransactionId: shareId,
+      amount: String(amount),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(pendingObligations.id, obligation.id), eq(pendingObligations.status, 'PENDING')))
+    .returning({ id: pendingObligations.id })
+  if (closedObligation.length === 0) {
+    throw apiError('FINANCE_SHARE_LEFT_PENDING_DURING_SAVE', HttpStatus.BAD_REQUEST)
+  }
+
+  const closedRow = await dbtx
+    .update(transactions)
+    .set({
+      type: closedType,
+      status: 'PAID',
+      amount: String(amount),
+      seniorSharePercent: null,
+      seniorSharePercentSource: null,
+      dropSharePercent: null,
+      dropSharePercentSource: null,
+      settledSharePercent: sharePercent,
+      ...(isDrop
+        ? {
+            originalAmount: String(amount),
+            originalCurrency: obligation.currency,
+            exchangeRate: finalizeDropPayout({
+              obligationAmount: amount,
+              owedNow: 0,
+              paidAmount: 0,
+              priorSettledAmount: settledAmount,
+            }),
+          }
+        : {}),
+      notes: settledObligationNote(isDrop, obligation.id),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(transactions.id, shareId), eq(transactions.status, 'PENDING_PAYMENT')))
+    .returning({ id: transactions.id })
+  if (closedRow.length === 0) {
+    throw apiError('FINANCE_SHARE_LEFT_PENDING_DURING_SAVE', HttpStatus.BAD_REQUEST)
+  }
+
+  await dbtx.insert(transactionAuditLog).values({
+    actorId: close.actorId,
+    targetId: shareId,
+    action: 'CASCADE_CLOSE',
+    metadata: {
+      obligationId: obligation.id,
+      ...close.cause,
+      settledAmount,
+      sharePercent,
+      before: {
+        amount: before.amount,
+        type: before.type,
+        status: before.status,
+        originalAmount: before.originalAmount,
+        originalCurrency: before.originalCurrency,
+        exchangeRate: before.exchangeRate,
+      },
+      after: { amount, type: closedType, status: 'PAID' },
+    },
+  })
+}
+
+/**
+ * task-fix-obligation-amount-divergence (backlog 181, L3 in
+ * docs/architecture/2026-08-22-paid-transaction-edit-cascade.md).
+ * `pending_obligations.amount` is a SEPARATE stored copy of the exact
+ * same number `transactions.amount` gets on a direct edit — bookAdminObligations
+ * inserts both rows with the identical share at booking time. The settle-time
+ * money gate reads FROM `obligation.amount` while the company-account ledger
+ * debits BY `transactions.amount` once the row flips to PAID
+ * (company-account-balance.ts `sumLedgerTerms`). Editing only the
+ * transactions row would let a future settle check solvency
+ * against a stale sum while the ledger debits a different one. Scoped to
+ * `status = 'PENDING'` (AC3): a CLOSED obligation's amount is a historical
+ * record of a settlement that already happened (L4 in the same doc) and is
+ * deliberately out of reach here.
+ *
+ * security-review round on PR #598 (MED-2, lock-order inversion): call this
+ * BEFORE the `transactions` UPDATE — the lock order `settleByAdmin` already
+ * takes (its own conditional claim UPDATEs `pending_obligations` first, THEN
+ * flips `transactions`). The other way round is an ABBA lock order on the SAME
+ * row pair — a Postgres deadlock (40P01) reachable the moment an admin edit
+ * and a settle race on the same obligation.
+ *
+ * Returns the open obligation, now locked by this transaction; `undefined` when
+ * the row has none. At most one: `source_transaction_id` is unique among PENDING.
+ */
+export async function syncOpenObligationAmount(
+  dbtx: DrizzleTx,
+  sourceTransactionId: string,
+  amount: number,
+): Promise<OpenObligation | undefined> {
+  const [obligation] = await dbtx
+    .update(pendingObligations)
+    .set({ amount: String(amount), updatedAt: new Date() })
+    .where(
+      and(
+        eq(pendingObligations.sourceTransactionId, sourceTransactionId),
+        eq(pendingObligations.status, 'PENDING'),
+      ),
+    )
+    .returning({
+      id: pendingObligations.id,
+      status: pendingObligations.status,
+      currency: pendingObligations.currency,
+    })
+  return obligation
+}
+
+/**
+ * A direct edit down to the paid amount closes the share, so it is bound to the
+ * amount the operator saw as well: a cascade that raised the share between the
+ * read and the write must refuse the edit, not have the new debt closed unseen.
+ * Every other edit keeps the predicates it had.
+ */
+export function closingAmountSnapshotPredicates(
+  tx: Pick<Transaction, 'amount' | 'settledAmount'>,
+  amountToWrite: number | undefined,
+): SQL[] {
+  return amountToWrite !== undefined &&
+    tx.settledAmount !== null &&
+    !amountsDiffer(amountToWrite, Number(tx.settledAmount))
+    ? [eq(transactions.amount, tx.amount)]
+    : []
+}
+
+/** What the direct edit's own UPDATE returns, so the close is decided on the stored row. */
+export const EDITED_ROW_COLUMNS = {
+  id: transactions.id,
+  type: transactions.type,
+  amount: transactions.amount,
+  currency: transactions.currency,
+  settledAmount: transactions.settledAmount,
+  settledCurrency: transactions.settledCurrency,
+  seniorSharePercent: transactions.seniorSharePercent,
+  dropSharePercent: transactions.dropSharePercent,
+}
+
+/**
+ * Close the share a direct edit has just written, when nothing is left to pay.
+ * `stored` is the row as the edit's own UPDATE returned it, so a currency or a
+ * figure changed in the same edit is judged as it now stands. Returns whether
+ * the share closed.
+ */
+export async function closeDirectlyEditedShare(
+  dbtx: DrizzleTx,
+  edit: {
+    before: Pick<
+      Transaction,
+      'amount' | 'type' | 'status' | 'originalAmount' | 'originalCurrency' | 'exchangeRate'
+    >
+    stored: Pick<Transaction, keyof typeof EDITED_ROW_COLUMNS>
+    obligation: OpenObligation
+    actorId: string
+  },
+): Promise<boolean> {
+  const { before, stored, obligation, actorId } = edit
+  const amount = Number(stored.amount)
+  const settledAmount = Number(stored.settledAmount)
+  if (
+    !closesReopenedShare({
+      type: stored.type,
+      obligation,
+      amount,
+      currency: stored.currency,
+      settledAmount,
+      settledCurrency: stored.settledCurrency,
+    })
+  ) {
+    return false
+  }
+  await closePaidOutShare(dbtx, {
+    shareId: stored.id,
+    obligation,
+    amount,
+    settledAmount,
+    sharePercent: stored.seniorSharePercent ?? stored.dropSharePercent,
+    actorId,
+    // The share itself, not another income: the same row as the entry's target.
+    cause: { causedBy: stored.id, directEdit: true },
+    before: {
+      amount: Number(before.amount),
+      type: before.type,
+      status: before.status,
+      originalAmount: before.originalAmount === null ? null : Number(before.originalAmount),
+      originalCurrency: before.originalCurrency,
+      exchangeRate: before.exchangeRate,
+    },
+  })
+  return true
+}

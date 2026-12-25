@@ -1,0 +1,298 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SessionUser } from '@crm/shared'
+
+import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { closingAmountSnapshotPredicates } from './close-paid-out-share.util'
+import { pendingObligations, transactions } from '../database/schema'
+
+/**
+ * Owner decision 2026-12-25: a direct edit that leaves nothing to pay closes the share. Driven
+ * through `adminUpdateTransaction` with a double, because the mutation gate cannot run
+ * `direct-edit-close.integration.spec.ts`. The shared close write itself is pinned statement by
+ * statement in `edit-cascade-apply.unit.spec.ts` (audit H).
+ */
+
+const ADMIN: SessionUser = {
+  id: '11111111-0000-4000-aa00-000000000001',
+  email: 'direct-close-unit-admin@test.spec',
+  displayName: 'Admin A',
+  avatarUrl: null,
+  role: 'ADMIN',
+  seniorSharePercent: 0,
+  legalFullName: null,
+}
+const SHARE = '22222222-0000-4000-bb00-000000000001'
+const OBLIGATION = '44444444-0000-4000-8d00-000000000001'
+
+/** A share a cascade reopened: 260 paid, 520 now owed in total. */
+const reopenedShare = (over: Record<string, unknown> = {}) => ({
+  id: SHARE,
+  type: 'SENIOR_PENDING_PAYOUT',
+  status: 'PENDING_PAYMENT',
+  amount: '520.000000',
+  currency: 'USDT',
+  settledAmount: '260.000000',
+  settledCurrency: 'USDT',
+  seniorSharePercent: 26,
+  dropSharePercent: null,
+  payoutRequestId: null,
+  deletedAt: null,
+  originalAmount: null,
+  originalCurrency: null,
+  exchangeRate: null,
+  receiverLabel: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  receiverId: null,
+  salaryMonth: null,
+  notes: null,
+  ...over,
+})
+
+const openObligation = (over: Record<string, unknown> = {}) => ({
+  id: OBLIGATION,
+  status: 'PENDING',
+  currency: 'USDT',
+  ...over,
+})
+
+interface Update {
+  table: 'pending_obligations' | 'transactions'
+  set: Record<string, unknown>
+  sql: string
+  params: unknown[]
+  columns: string[]
+}
+
+function compile(clause: unknown): { sql: string; params: unknown[] } {
+  const { sql, params } = new PgDialect().sqlToQuery(clause as SQL)
+  return { sql, params }
+}
+
+/** The database as far as a direct edit sees it: an UPDATE returns the row it wrote. */
+function setup(
+  row: Record<string, unknown>,
+  obligation: Record<string, unknown> | null = openObligation(),
+) {
+  const updates: Update[] = []
+  const journal: Array<Record<string, unknown>> = []
+  const dbtx = {
+    update: (table: unknown) => ({
+      set: (set: Record<string, unknown>) => ({
+        where: (clause: unknown) => ({
+          returning: (columns: Record<string, unknown>) => {
+            updates.push({
+              table: table === pendingObligations ? 'pending_obligations' : 'transactions',
+              set,
+              ...compile(clause),
+              columns: Object.keys(columns),
+            })
+            if (table === pendingObligations) return Promise.resolve(obligation ? [obligation] : [])
+            return Promise.resolve(table === transactions ? [{ ...row, ...set }] : [])
+          },
+        }),
+      }),
+    }),
+    insert: () => ({
+      values: (values: Record<string, unknown>) => {
+        journal.push(values)
+        return Promise.resolve()
+      },
+    }),
+  }
+  const voidAndReissue = vi.fn().mockResolvedValue('NOT_NEEDED')
+  const svc = makeTransactionsService({
+    db: {
+      db: {
+        query: { transactions: { findFirst: () => Promise.resolve(row) } },
+        transaction: (run: (tx: typeof dbtx) => Promise<unknown>) => run(dbtx),
+      },
+    } as never,
+    invoicesService: { voidAndReissueInvoiceForAmountEdit: voidAndReissue } as never,
+  })
+  vi.spyOn(svc, 'findOne').mockResolvedValue({ id: SHARE } as never)
+  const edit = (data: Parameters<typeof svc.adminUpdateTransaction>[1], user = ADMIN) =>
+    svc.adminUpdateTransaction(SHARE, data, user)
+  const closes = () => journal.filter((entry) => entry['action'] === 'CASCADE_CLOSE')
+  return { edit, updates, journal, closes, voidAndReissue }
+}
+
+beforeEach(() => vi.restoreAllMocks())
+
+describe('a direct edit that leaves nothing to pay closes the share', () => {
+  it('syncs the obligation, writes the row, then closes both, in the settle lock order', async () => {
+    const { edit, updates, voidAndReissue } = setup(reopenedShare())
+    await edit({ amount: 260 })
+
+    expect(updates.map(({ table, set }) => [table, set['status'], set['amount']])).toEqual([
+      ['pending_obligations', undefined, '260'],
+      ['transactions', undefined, '260'],
+      ['pending_obligations', 'PAID', '260'],
+      ['transactions', 'PAID', '260'],
+    ])
+    const [sync, write, , closed] = updates
+    expect(sync).toMatchObject({
+      sql: '("pending_obligations"."source_transaction_id" = $1 and "pending_obligations"."status" = $2)',
+      params: [SHARE, 'PENDING'],
+      columns: ['id', 'status', 'currency'],
+    })
+    expect(sync!.set['updatedAt']).toBeInstanceOf(Date)
+    expect(write!.columns).toEqual([
+      'id',
+      'type',
+      'amount',
+      'currency',
+      'settledAmount',
+      'settledCurrency',
+      'seniorSharePercent',
+      'dropSharePercent',
+    ])
+    expect(closed!.set).toMatchObject({ type: 'SENIOR_INCOME', settledSharePercent: 26 })
+    // The closed row's own invoice is re-issued, as after a cascade close.
+    expect(voidAndReissue).toHaveBeenCalledTimes(1)
+    expect(voidAndReissue.mock.calls[0]![0]).toBe(SHARE)
+  })
+
+  it('journals the close as caused by the edited row itself, after the amount change', async () => {
+    const { edit, journal } = setup(reopenedShare())
+    await edit({ amount: 100 })
+
+    expect(journal.map(({ action }) => action)).toEqual([
+      'AMOUNT_OR_RECEIVER_CHANGE',
+      'CASCADE_CLOSE',
+    ])
+    expect(journal[1]).toEqual({
+      actorId: ADMIN.id,
+      targetId: SHARE,
+      action: 'CASCADE_CLOSE',
+      metadata: {
+        obligationId: OBLIGATION,
+        causedBy: SHARE,
+        directEdit: true,
+        settledAmount: 260,
+        sharePercent: 26,
+        before: {
+          amount: 520,
+          type: 'SENIOR_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          originalAmount: null,
+          originalCurrency: null,
+          exchangeRate: null,
+        },
+        after: { amount: 260, type: 'SENIOR_INCOME', status: 'PAID' },
+      },
+    })
+  })
+
+  it('names the real person behind an impersonated session', async () => {
+    const { edit, closes } = setup(reopenedShare())
+    await edit({ amount: 260 }, { ...ADMIN, impersonatorId: 'real-admin' } as SessionUser)
+    expect(closes()[0]!['actorId']).toBe('real-admin')
+  })
+
+  it('a drop share closes with its own percent, and the payment facts it had are on record', async () => {
+    const { edit, updates, closes } = setup(
+      reopenedShare({
+        type: 'DROP_PENDING_PAYOUT',
+        seniorSharePercent: null,
+        dropSharePercent: 5,
+        originalAmount: '520.000000',
+        originalCurrency: 'USDT',
+        exchangeRate: '1.00000000',
+      }),
+    )
+    await edit({ amount: 260 })
+    expect(updates[3]!.set).toMatchObject({ type: 'PAYOUT_DROP', settledSharePercent: 5 })
+    expect(closes()[0]!['metadata']).toMatchObject({
+      sharePercent: 5,
+      before: { originalAmount: 520, originalCurrency: 'USDT', exchangeRate: '1.00000000' },
+    })
+  })
+})
+
+describe('a direct edit leaves the share open', () => {
+  it.each<
+    [
+      string,
+      Record<string, unknown>,
+      Record<string, unknown>,
+      Parameters<ReturnType<typeof setup>['edit']>[0],
+    ]
+  >([
+    ['one minor unit is left to pay', {}, openObligation(), { amount: 260.000001 }],
+    ['nothing was ever paid', { settledAmount: null }, openObligation(), { amount: 260 }],
+    [
+      'the paid amount is in another currency',
+      { settledCurrency: 'USD' },
+      openObligation(),
+      { amount: 260 },
+    ],
+    [
+      'the obligation is in another currency',
+      {},
+      openObligation({ currency: 'USD' }),
+      { amount: 260 },
+    ],
+    [
+      'the same edit moves the row to another currency',
+      {},
+      openObligation(),
+      { amount: 260, currency: 'USD' },
+    ],
+  ])('when %s', async (_label, row, obligation, data) => {
+    const { edit, updates, closes, voidAndReissue } = setup(reopenedShare(row), obligation)
+    await edit(data)
+    // The two copies of the amount still move together.
+    expect(updates.map(({ table, set }) => [table, set['amount']])).toEqual([
+      ['pending_obligations', String(data.amount)],
+      ['transactions', String(data.amount)],
+    ])
+    expect(closes()).toEqual([])
+    expect(voidAndReissue).not.toHaveBeenCalled()
+  })
+
+  it('when no open obligation stands behind the row', async () => {
+    const { edit, updates, closes } = setup(reopenedShare(), null)
+    await edit({ amount: 260 })
+    expect(updates).toHaveLength(2)
+    expect(closes()).toEqual([])
+  })
+
+  it.each<[string, Parameters<ReturnType<typeof setup>['edit']>[0]]>([
+    ['only the note changes', { notes: 'a note' }],
+    ['the same amount is sent again', { amount: 260 }],
+  ])('when %s, even with nothing left to pay', async (_label, data) => {
+    const { edit, updates, closes } = setup(reopenedShare({ amount: '260.000000' }))
+    await edit(data)
+    expect(updates.map(({ table }) => table)).toEqual(['transactions'])
+    expect(closes()).toEqual([])
+  })
+})
+
+describe('the amount snapshot a closing edit is bound to', () => {
+  const tx = { amount: '520.000000', settledAmount: '260.000000' }
+
+  it('binds the stored amount when the figure to write equals what was paid', () => {
+    const predicates = closingAmountSnapshotPredicates(tx, 260)
+    expect(predicates.map(compile)).toEqual([
+      { sql: '"transactions"."amount" = $1', params: ['520.000000'] },
+    ])
+  })
+
+  it.each<[string, typeof tx | { amount: string; settledAmount: null }, number | undefined]>([
+    ['the edit leaves a remainder', tx, 260.000001],
+    ['the edit writes no amount', tx, undefined],
+    ['nothing was ever paid', { ...tx, settledAmount: null }, 0],
+  ])('adds nothing when %s', (_label, row, amount) => {
+    expect(closingAmountSnapshotPredicates(row, amount)).toEqual([])
+  })
+
+  it('reaches the UPDATE of the row', async () => {
+    const { edit, updates } = setup(reopenedShare())
+    await edit({ amount: 260 })
+    expect(updates[1]!.sql).toContain('"transactions"."amount" = $')
+    expect(updates[1]!.params).toContain('520.000000')
+  })
+})

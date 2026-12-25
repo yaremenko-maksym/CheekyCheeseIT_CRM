@@ -18,7 +18,7 @@ import {
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { pendingObligations, transactionAuditLog, transactions } from '../database/schema'
+import { transactionAuditLog, transactions } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import {
   repairInvoicesAfterAdminEdit,
@@ -30,6 +30,12 @@ import {
   resolveAdminEditTxDate,
   txDateSnapshotPredicates,
 } from './admin-edit-tx-date.helper'
+import {
+  EDITED_ROW_COLUMNS,
+  closeDirectlyEditedShare,
+  closingAmountSnapshotPredicates,
+  syncOpenObligationAmount,
+} from './close-paid-out-share.util'
 import { EditCascadeService } from './edit-cascade.service'
 import { isRegistryConflict } from './finance-predicates.util'
 import { consumeTxHash } from './onchain-tx'
@@ -398,51 +404,11 @@ export class AdminEditService {
           )
         }
 
-        // task-fix-obligation-amount-divergence (backlog 181, L3 in
-        // docs/architecture/2026-08-22-paid-transaction-edit-cascade.md).
-        // `pending_obligations.amount` is a SEPARATE stored copy of the exact
-        // same number `transactions.amount` gets below — bookAdminObligations
-        // inserts both rows with the identical share at booking time
-        // (transactions.service.ts, senior/drop IOU branches). Nothing kept
-        // them in sync afterwards: the settle-time money gate reads FROM
-        // `obligation.amount` (pending-settlement.service.ts, `computeCompanyAccountBalanceFromLedger`
-        // sufficiency check) while the company-account ledger debits BY
-        // `transactions.amount` once the row flips to PAID
-        // (company-account-balance.ts `sumLedgerTerms`). Editing only the
-        // transactions row here would let a future settle check solvency
-        // against a stale sum while the ledger debits a different one — the
-        // exact defect this diff closes. Scoped to `status = 'PENDING'`
-        // (AC3): a CLOSED obligation's amount is a historical record of a
-        // settlement that already happened (L4 in the same doc) and is
-        // deliberately out of reach here — the WHERE clause makes that a
-        // structural guarantee, not just an intent, even if amountChanged
-        // somehow fires for an already-settled source row.
-        //
-        // security-review round on PR #598 (MED-2, lock-order inversion):
-        // this UPDATE runs BEFORE the `transactions` one below — deliberately
-        // matching the lock order `settleByAdmin` already takes (its own
-        // conditional claim UPDATEs `pending_obligations` first, THEN flips
-        // `transactions`, pending-settlement.service.ts). Doing it the other
-        // way round here (transactions → pending_obligations) would be an
-        // ABBA lock order against that method's (pending_obligations →
-        // transactions) on the SAME row pair — a Postgres deadlock (40P01)
-        // reachable the moment an admin edit and a settle race on the same
-        // obligation, surfacing as a genuine 500 on the money path even
-        // though neither transaction corrupts anything (Postgres's own
-        // deadlock detector aborts one side, full rollback). Ordering both
-        // call sites the same way removes the inversion structurally, not by
-        // hoping the two never overlap.
-        if (amountChanged) {
-          await dbtx
-            .update(pendingObligations)
-            .set({ amount: String(amountToWrite), updatedAt: new Date() })
-            .where(
-              and(
-                eq(pendingObligations.sourceTransactionId, id),
-                eq(pendingObligations.status, 'PENDING'),
-              ),
-            )
-        }
+        // BEFORE the `transactions` UPDATE below: the lock order `settleByAdmin` takes.
+        const openObligation =
+          amountToWrite !== undefined
+            ? await syncOpenObligationAmount(dbtx, id, amountToWrite)
+            : undefined
 
         // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
         // from its project as it is now; any other edit keeps the stored manager share (AC 3).
@@ -512,7 +478,7 @@ export class AdminEditService {
                 sql`${transactions.salaryOrigin} IS NOT DISTINCT FROM ${tx.salaryOrigin}`,
               ]
             : []
-        const updated = await dbtx
+        const [stored] = await dbtx
           .update(transactions)
           .set({
             ...(amountToWrite !== undefined && { amount: String(amountToWrite) }),
@@ -595,10 +561,11 @@ export class AdminEditService {
               sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${tx.settledAmount}::numeric`,
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
+              ...closingAmountSnapshotPredicates(tx, amountToWrite),
             ),
           )
-          .returning({ id: transactions.id })
-        if (updated.length === 0) {
+          .returning(EDITED_ROW_COLUMNS)
+        if (!stored) {
           // Zero rows means the snapshot this edit was computed against is no
           // longer the row's state — and the message deliberately does NOT say
           // which part moved. It cannot: the ways to get here outgrew any
@@ -708,6 +675,20 @@ export class AdminEditService {
               ...(managerShare && { managerShare: managerShare.audit }),
             },
           })
+        }
+
+        // Owner decision 2026-12-25: an edit that leaves nothing to pay closes the share. The empty
+        // cascade result makes the post-commit repair re-issue this row's own invoice.
+        if (
+          openObligation &&
+          (await closeDirectlyEditedShare(dbtx, {
+            before: tx,
+            stored,
+            obligation: openObligation,
+            actorId: currentUser.impersonatorId ?? currentUser.id,
+          }))
+        ) {
+          applied = { changedDerivativeIds: [] }
         }
 
         // PR 7b fix round 5 (SO-1): a receipt this edit swaps is journaled like an attach, so a

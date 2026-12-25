@@ -5,9 +5,8 @@ import { amountsDiffer, floorAmountAtAccumulator, settledCurrencyMismatch } from
 import { apiError } from '../common/api-error'
 import { pendingObligations, transactions, transactionAuditLog } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { closePaidOutShare } from './close-paid-out-share.util'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
-import { finalizeDropPayout } from './pending-settlement-arithmetic.util'
-import { settledObligationNote } from './pending-settlement-tx.util'
 
 /**
  * task-cascade-apply (task 3) — apply an already-resolved cascade plan to the
@@ -413,86 +412,18 @@ export async function applyEditCascade(
     // way a settle with nothing owed would. The plan decided it
     // (`closesObligation`), so the preview shows exactly this.
     //
-    // Every column the settle writes and the reopen rewrote is put back from a
-    // stored fact: the status pair, the closed type, the live percent back into
-    // `settled_share_percent`, the settle note, and on a drop row the triplet
-    // a nothing-owed settle would stamp. The accumulator, payer, date, receipt
-    // and funding were never cleared by the reopen and are not touched. Both
-    // UPDATEs are scoped to the open state and counted: the rows were read
-    // under `FOR UPDATE`, so zero means the invariant broke.
+    // The write itself is shared with the direct edit (`closePaidOutShare`).
     if (derivativePlan.closesObligation) {
       const obligation = snap.obligation!
-      const isDrop = snap.type === 'DROP_PENDING_PAYOUT'
-      const closedType = isDrop ? 'PAYOUT_DROP' : 'SENIOR_INCOME'
-      const closedObligation = await dbtx
-        .update(pendingObligations)
-        .set({
-          status: 'PAID',
-          closingTransactionId: derivativePlan.id,
-          amount: String(newAmount),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(eq(pendingObligations.id, obligation.id), eq(pendingObligations.status, 'PENDING')),
-        )
-        .returning({ id: pendingObligations.id })
-      if (closedObligation.length === 0) {
-        throw apiError('FINANCE_SHARE_LEFT_PENDING_DURING_SAVE', HttpStatus.BAD_REQUEST)
-      }
-
-      const closedRow = await dbtx
-        .update(transactions)
-        .set({
-          type: closedType,
-          status: 'PAID',
-          amount: String(newAmount),
-          seniorSharePercent: null,
-          seniorSharePercentSource: null,
-          dropSharePercent: null,
-          dropSharePercentSource: null,
-          settledSharePercent: derivativePlan.sharePercent,
-          ...(isDrop
-            ? {
-                originalAmount: String(newAmount),
-                originalCurrency: obligation.currency,
-                exchangeRate: finalizeDropPayout({
-                  obligationAmount: newAmount,
-                  owedNow: 0,
-                  paidAmount: 0,
-                  priorSettledAmount: derivativePlan.settledAmount,
-                }),
-              }
-            : {}),
-          notes: settledObligationNote(isDrop, obligation.id),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(eq(transactions.id, derivativePlan.id), eq(transactions.status, 'PENDING_PAYMENT')),
-        )
-        .returning({ id: transactions.id })
-      if (closedRow.length === 0) {
-        throw apiError('FINANCE_SHARE_LEFT_PENDING_DURING_SAVE', HttpStatus.BAD_REQUEST)
-      }
-
-      await dbtx.insert(transactionAuditLog).values({
+      await closePaidOutShare(dbtx, {
+        shareId: derivativePlan.id,
+        obligation,
+        amount: newAmount,
+        settledAmount: derivativePlan.settledAmount,
+        sharePercent: derivativePlan.sharePercent,
         actorId,
-        targetId: derivativePlan.id,
-        action: 'CASCADE_CLOSE',
-        metadata: {
-          obligationId: obligation.id,
-          causedBy: plan.sourceId,
-          settledAmount: derivativePlan.settledAmount,
-          sharePercent: derivativePlan.sharePercent,
-          before: {
-            amount: snap.amount,
-            type: snap.type,
-            status: snap.status,
-            originalAmount: snap.originalAmount,
-            originalCurrency: snap.originalCurrency,
-            exchangeRate: snap.exchangeRate,
-          },
-          after: { amount: newAmount, type: closedType, status: 'PAID' },
-        },
+        cause: { causedBy: plan.sourceId },
+        before: snap,
       })
       if (amountsDiffer(recomputedShare, newAmount)) {
         await dbtx.insert(transactionAuditLog).values({
