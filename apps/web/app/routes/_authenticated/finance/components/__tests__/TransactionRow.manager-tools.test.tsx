@@ -126,7 +126,9 @@ describe('TransactionRow — the mark of different project salaries', () => {
   it('ADMIN sees it on true, with the reason in words', () => {
     renderRow(makeTx())
     expect(screen.getByTestId(BADGE)).toHaveTextContent('Різні зарплати в проєктах')
-    expect(screen.getByTestId(BADGE)).toHaveTextContent('взято місячну зарплату з профілю')
+    expect(screen.getByTestId(BADGE)).toHaveTextContent(
+      'під час нарахування взято місячну зарплату з профілю',
+    )
   })
 
   it.each([false, null, undefined])('no mark when the value is %s', (salaryOverrideConflict) => {

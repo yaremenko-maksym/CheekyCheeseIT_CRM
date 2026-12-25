@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
 import { fmtAmount } from '../../constants'
+import { formatTxOrCreated } from '../../utils/tx-date'
 import { useAllUsers } from '../transaction-row/manager-attribution'
 
 const NO_MANAGER = 'none'
@@ -75,6 +76,17 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const managerError = submitted && !choice
   const percentError = submitted && !!choice && !noManager && percent === null
 
+  // The date tells apart two settlements of one amount, which have neither a receiver nor a month.
+  const subject = [
+    tx.receiverName,
+    tx.salaryMonth && formatMonthLabel(tx.salaryMonth, locale),
+    tx.projectName,
+    formatTxOrCreated(tx.txDate, tx.createdAt, locale),
+    fmtAmount(tx.amount, tx.currency),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   const save = useOneAtATime(
     useMutation({
       networkMode: 'always',
@@ -82,7 +94,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
         financeApi.setManagerAttribution(tx.id, body),
       // On the mutation itself: the outcome is reported even if this form is gone by then.
       onSuccess: () => {
-        toast.success(t`Менеджера для запису змінено`)
+        toast.success(t`Менеджера транзакції змінено: ${subject}`)
         void qc.invalidateQueries({ queryKey: ['transactions'] })
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       },
@@ -101,14 +113,6 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
       { onSuccess: onClose },
     )
   }
-
-  const subject = [
-    tx.receiverName,
-    tx.salaryMonth && formatMonthLabel(tx.salaryMonth, locale),
-    fmtAmount(tx.amount, tx.currency),
-  ]
-    .filter(Boolean)
-    .join(' · ')
 
   return (
     // Without a trigger the dialog only ever asks to close.

@@ -124,7 +124,8 @@ function MonthGap({ month }: { month: string }) {
   // Counts a request sent before the month or the window was reopened too.
   const running = useIsMutating({ mutationKey }) > 0
 
-  if (gap.isError) {
+  // A failed refresh keeps the list that is already loaded.
+  if (gap.isLoadingError) {
     return (
       <CrmDialogBody className="pb-4 max-lg:[&_button]:min-h-11">
         <CashPartiesLoadError
@@ -153,13 +154,14 @@ function MonthGap({ month }: { month: string }) {
           className="py-8 text-center text-sm text-muted-foreground"
           data-testid="salary-gap-empty"
         >
-          <Trans>За {monthLabel} зарплату нараховано всім</Trans>
+          <Trans>Пропущених зарплат за {monthLabel} не знайдено</Trans>
         </p>
       </CrmDialogBody>
     )
   }
 
-  const accruable = missing.filter(canAccrue).length
+  const due = missing.filter(canAccrue)
+  const accruable = due.length
   const amountsNote = t`Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці.`
   return (
     <>
@@ -228,8 +230,15 @@ function MonthGap({ month }: { month: string }) {
                 З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не
                 списуються.
               </Trans>{' '}
-              {amountsNote}
+              {amountsNote} <Trans>Кожен отримає сповіщення.</Trans>
             </AlertDialogDescription>
+            <p
+              className="max-h-40 overflow-y-auto text-sm [overflow-wrap:anywhere]"
+              tabIndex={0}
+              data-testid="salary-gap-confirm-names"
+            >
+              {due.map((r) => r.displayName).join(', ')}
+            </p>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="max-lg:min-h-11">

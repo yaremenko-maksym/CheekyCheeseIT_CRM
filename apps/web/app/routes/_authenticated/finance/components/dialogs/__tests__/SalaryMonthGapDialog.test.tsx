@@ -59,7 +59,7 @@ function renderDialog() {
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
-  return { onClose, invalidate }
+  return { onClose, invalidate, qc }
 }
 
 const backfillButton = () => screen.findByTestId('salary-gap-backfill')
@@ -113,7 +113,7 @@ describe('SalaryMonthGapDialog — the list', () => {
     getSalaryMonthGap.mockResolvedValue(report())
     renderDialog()
     expect(await screen.findByTestId('salary-gap-empty')).toHaveTextContent(
-      'зарплату нараховано всім',
+      'Пропущених зарплат за листопад 2026 р. не знайдено',
     )
     expect(screen.queryByTestId('salary-gap-backfill')).not.toBeInTheDocument()
   })
@@ -125,6 +125,17 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByTestId('salary-gap-empty')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     expect(await screen.findByTestId('salary-gap-list')).toBeInTheDocument()
+  })
+
+  it('a failed refresh keeps the list that already loaded', async () => {
+    const { qc } = renderDialog()
+    await screen.findByTestId('salary-gap-list')
+    getSalaryMonthGap.mockRejectedValue(new Error('offline'))
+    const queryKey = ['finance-summary', 'salary-month-gap', '2026-11']
+    await act(async () => qc.refetchQueries({ queryKey }))
+    expect(qc.getQueryState(queryKey)?.status).toBe('error')
+    expect(screen.getByTestId('salary-gap-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('salary-gap-error')).not.toBeInTheDocument()
   })
 
   it('only people without a salary: no accrual to run, and what to do instead', async () => {
@@ -145,6 +156,11 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     const note = 'Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці.'
     expect(screen.getByTestId('salary-gap-amounts-note')).toHaveTextContent(note)
     expect(confirm).toHaveTextContent(note)
+    expect(confirm).toHaveTextContent('Кожен отримає сповіщення.')
+    // Only the people who get a salary, not the one without an amount.
+    expect(within(confirm).getByTestId('salary-gap-confirm-names')).toHaveTextContent(
+      new RegExp(`^${DUE.displayName}, ${HR_DUE.displayName}$`),
+    )
     expect(backfillSalaryMonth).not.toHaveBeenCalled()
     fireEvent.click(within(confirm).getByRole('button', { name: 'Скасувати' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())

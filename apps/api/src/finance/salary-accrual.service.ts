@@ -193,8 +193,8 @@ export class SalaryAccrualService {
     const { receivers: juniorReceivers, withoutSalary } =
       await this.salaryService.resolveJuniorSalaryPopulation(workedIn)
     // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
-    // 2026-12-06). The gap report lists them, but no web screen reads it yet (backlog 504), so
-    // the skip is logged too. Ids only: logs are not a PII sink.
+    // 2026-12-06). The gap report lists them for an ADMIN who opens it; the skip is logged too.
+    // Ids only: logs are not a PII sink.
     // Repeats on every run (cron and each ADMIN backfill) by design: it reads no salary rows.
     for (const jr of withoutSalary) {
       this.logger.warn(

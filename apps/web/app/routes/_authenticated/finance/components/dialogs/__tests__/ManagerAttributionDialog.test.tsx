@@ -33,7 +33,11 @@ const SALARY = {
   currency: 'USD',
   receiverName: 'Junior One',
   salaryMonth: '2026-12',
+  projectName: 'Alpha',
+  txDate: '2026-12-01T00:00:00.000Z',
+  createdAt: '2026-12-01T08:00:00.000Z',
 } as TransactionDto
+const SALARY_SUBJECT = 'Junior One · грудень 2026 р. · Alpha · 01.12.2026 · 800,00\u00a0USD'
 const SETTLEMENT = {
   ...SALARY,
   id: 'tx-b',
@@ -41,6 +45,8 @@ const SETTLEMENT = {
   expenseScope: 'MANAGER_SETTLEMENT',
   receiverName: null,
   salaryMonth: null,
+  projectName: null,
+  txDate: '2026-12-09T00:00:00.000Z',
 } as TransactionDto
 
 const PERCENT = 'manager-attribution-percent-input'
@@ -99,7 +105,7 @@ describe('ManagerAttributionDialog', () => {
   it('names the row, says the stored values are not shown, and offers managers only', async () => {
     renderDialog(SALARY)
     const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
-    expect(dialog).toHaveTextContent('Junior One')
+    expect(dialog).toHaveTextContent(SALARY_SUBJECT.replace('\u00a0', ' '))
     expect(dialog).toHaveTextContent('Поточний менеджер і його відсоток тут не показані')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     await waitFor(() => expect(trigger).toBeEnabled())
@@ -137,8 +143,9 @@ describe('ManagerAttributionDialog', () => {
     )
   })
 
-  it('a settlement always keeps a manager', async () => {
+  it('a settlement always keeps a manager, and its date names it', async () => {
     renderDialog(SETTLEMENT)
+    expect(screen.getByRole('dialog')).toHaveTextContent('09.12.2026')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     await waitFor(() => expect(trigger).toBeEnabled())
     fireEvent.click(trigger)
@@ -217,7 +224,10 @@ describe('ManagerAttributionDialog', () => {
     expect(screen.queryByTestId(PERCENT)).not.toBeInTheDocument()
     await act(async () => answer.resolve({}))
 
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    // The window shows row B by now, so the message names row A.
+    expect(vi.mocked(toast.success).mock.calls).toEqual([
+      [`Менеджера транзакції змінено: ${SALARY_SUBJECT}`],
+    ])
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(save()).toBeEnabled()

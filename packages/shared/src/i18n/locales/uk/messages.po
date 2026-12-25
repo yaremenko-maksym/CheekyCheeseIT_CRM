@@ -2166,10 +2166,6 @@ msgstr "Змінити факти"
 msgid "Підтвердити вручну"
 msgstr "Підтвердити вручну"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
-msgid "За {monthLabel} зарплату нараховано всім"
-msgstr "За {monthLabel} зарплату нараховано всім"
-
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "За замовчуванням — дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
 msgstr "За замовчуванням — дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
@@ -6454,6 +6450,10 @@ msgstr "{0} з 2"
 msgid "використовується {0}"
 msgstr "використовується {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Пропущених зарплат за {monthLabel} не знайдено"
+msgstr "Пропущених зарплат за {monthLabel} не знайдено"
+
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Резюме ще не заповнено."
 msgstr "Резюме ще не заповнено."
@@ -7105,10 +7105,6 @@ msgstr "Додаткові змінні (заповніть нижче):"
 msgctxt "resume"
 msgid "Назва"
 msgstr "Назва"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-msgid "Менеджера для запису змінено"
-msgstr "Менеджера для запису змінено"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Не вдалося скопіювати лист. Скопіюйте його вручну."
@@ -10337,6 +10333,10 @@ msgstr "Не вдалося завантажити список платникі
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
 msgstr "Співбесіду переміщено в «Найнято», але проєкт не створено. Створіть його на сторінці «Проєкти»."
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
+msgid "Зарплати в активних проєктах джуніора різні, тому під час нарахування взято місячну зарплату з профілю"
+msgstr "Зарплати в активних проєктах джуніора різні, тому під час нарахування взято місячну зарплату з профілю"
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Мітка гаманця (необов’язково)"
@@ -15020,6 +15020,10 @@ msgstr "Виплата"
 msgid "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
 msgstr "Латинські літери, цифри та «_», перша — літера, макс. 50 символів"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Менеджера транзакції змінено: {subject}"
+msgstr "Менеджера транзакції змінено: {subject}"
+
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "обов’язково"
 msgstr "обов’язково"
@@ -15750,6 +15754,10 @@ msgstr "Податок на дивіденди"
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Прив’язування…"
 msgstr "Прив’язування…"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Кожен отримає сповіщення."
+msgstr "Кожен отримає сповіщення."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення приймають події Meeting Recorder та створюють записи для співбесід."
@@ -16776,10 +16784,6 @@ msgstr "Баланс = попередній баланс + зароблено �
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Збіг стеку"
 msgstr "Збіг стеку"
-
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SalaryConflictBadge.tsx
-msgid "Зарплати в активних проєктах джуніора різні, тому взято місячну зарплату з профілю"
-msgstr "Зарплати в активних проєктах джуніора різні, тому взято місячну зарплату з профілю"
 
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "Редагувати CV і лист"
