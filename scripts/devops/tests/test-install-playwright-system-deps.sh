@@ -644,13 +644,14 @@ fi
 # webkit's wired 240s x 4 attempts is 16 min, and the per-attempt knobs alone
 # would let the step run that long whatever the job's `timeout-minutes: 22`
 # allows. Raising them is what once put 480s x 4 = 32 min past that ceiling.
-# CALL_TIMEOUT_SECONDS=50 against a 3s deadline proves the clamp too: the
-# attempt must be cut at 3s, so "within 50s" must never appear.
+# CALL_TIMEOUT_SECONDS=50 against a 3s deadline proves the clamp too: "within
+# 50s" must never appear. The clamped number is not asserted: it is 3 minus the
+# seconds the script has already used, 2 on a slow runner (backlog 581).
 COUNTER19="$WS/counter-deadline-stops"
 START19=$(date +%s)
 assert_green "(round 3 review) the step's own wall-clock deadline stops it, and clamps each attempt to what remains" \
   --contains "wall-clock budget is spent" \
-  --contains "did not respond within 3s" \
+  --contains "did not respond within " \
   --not-contains "within 50s" \
   --contains "::warning::" \
   --contains "after 1 attempt across both retry tiers" \
