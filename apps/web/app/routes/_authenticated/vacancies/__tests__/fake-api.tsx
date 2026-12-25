@@ -6,10 +6,21 @@ import { vi } from 'vitest'
 import type { SessionUser, Vacancy, VacancyApplication } from '@crm/shared'
 import { I18nTestProvider } from '@/test/i18n'
 
+// The answers go through the shared schemas, so the ids are uuids.
+export const APP_0 = 'b0000000-0000-4000-8000-000000000000'
+export const APP_1 = 'b0000000-0000-4000-8000-000000000001'
+export const APP_2 = 'b0000000-0000-4000-8000-000000000002'
+export const APP_3 = 'b0000000-0000-4000-8000-000000000003'
+export const VAC_0 = 'a0000000-0000-4000-8000-000000000000'
+export const VAC_1 = 'a0000000-0000-4000-8000-000000000001'
+export const VAC_2 = 'a0000000-0000-4000-8000-000000000002'
+export const VAC_9 = 'a0000000-0000-4000-8000-000000000009'
+export const VAC_NEW = 'a0000000-0000-4000-8000-0000000000ff'
+
 /** An invented vacancy, with everything a publish asks for. */
 export function makeVacancy(overrides: Partial<Vacancy> = {}): Vacancy {
   return {
-    id: 'vac-1',
+    id: VAC_1,
     slug: 'senior-react-developer',
     title: 'Senior React Developer',
     domain: 'AI',
@@ -41,8 +52,8 @@ export function makeVacancy(overrides: Partial<Vacancy> = {}): Vacancy {
 /** An invented application with every contact and a resume file. */
 export function makeApplication(overrides: Partial<VacancyApplication> = {}): VacancyApplication {
   return {
-    id: 'app-1',
-    vacancyId: 'vac-1',
+    id: APP_1,
+    vacancyId: VAC_1,
     fullName: 'Олена Вигадана',
     email: 'olena@example.com',
     telegram: '@olena_example',
@@ -95,7 +106,7 @@ const answers = {
     return { data: server.vacancies.find((v) => v.id === id) }
   },
   post: async (_url: string, dto: Record<string, unknown>): Promise<{ data: unknown }> => {
-    const created = makeVacancy({ ...(amounts(dto) as Partial<Vacancy>), id: 'vac-new' })
+    const created = makeVacancy({ ...(amounts(dto) as Partial<Vacancy>), id: VAC_NEW })
     server.vacancies = [created, ...server.vacancies]
     return { data: created }
   },

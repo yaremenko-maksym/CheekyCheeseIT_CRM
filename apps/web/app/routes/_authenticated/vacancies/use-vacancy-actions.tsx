@@ -3,6 +3,7 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { Vacancy, VacancyStatus } from '@crm/shared'
+import { vacancySchema } from '@crm/shared'
 import { ConfirmCard, Facts } from '@/components/recruiting/ConfirmCard'
 import { api } from '@/lib/axios'
 import { trackFeatureClick } from '@/lib/telemetry'
@@ -40,10 +41,12 @@ export function useVacancyActions(
   const setStatus = async (
     vacancy: Vacancy,
     status: VacancyStatus,
-    optimistic = true,
+    { optimistic = true, held }: { optimistic?: boolean; held?: string } = {},
   ): Promise<Vacancy | null> => {
     const patch = () =>
-      api.patch<Vacancy>(`/vacancies/${vacancy.id}`, { status }).then((r) => r.data)
+      api
+        .patch<unknown>(`/vacancies/${vacancy.id}`, { status })
+        .then((r) => vacancySchema.parse(r.data))
     const result = await writes.send({
       id: vacancy.id,
       label: vacancy.title,
@@ -58,6 +61,7 @@ export function useVacancyActions(
       landed: async () =>
         (await readVacancies()).find((v) => v.id === vacancy.id)?.status === status,
       refused: t`Не вдалося змінити статус вакансії. Спробуйте ще раз.`,
+      ...(held && { held }),
     })
     // Only a refusal is known to have changed nothing. Without an answer the new status stays under
     // the «unknown» notice, and its check reads the list again.
@@ -65,6 +69,13 @@ export function useVacancyActions(
     if (result.kind !== 'saved') return null
     writes.put(result.data)
     return result.data
+  }
+
+  /** The way back of a status, which says so when an open write holds it. */
+  const undo = async (vacancy: Vacancy, status: VacancyStatus) => {
+    await setStatus(vacancy, status, {
+      held: t`Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше.`,
+    })
   }
 
   const close = async (vacancy: Vacancy) => {
@@ -75,7 +86,7 @@ export function useVacancyActions(
     else {
       undoToast({
         message: msg`Вакансію закрито`,
-        undo: async () => void (await setStatus(saved, 'PUBLISHED')),
+        undo: () => undo(saved, 'PUBLISHED'),
       })
     }
   }
@@ -85,7 +96,7 @@ export function useVacancyActions(
     if (!saved) return
     undoToast({
       message: msg`Вакансію відновлено`,
-      undo: async () => void (await setStatus(saved, 'CLOSED')),
+      undo: () => undo(saved, 'CLOSED'),
     })
   }
 
@@ -121,7 +132,7 @@ export function useVacancyActions(
       return
     }
     trackFeatureClick('vacancy-publish')
-    const saved = await setStatus(current, 'PUBLISHED', false)
+    const saved = await setStatus(current, 'PUBLISHED', { optimistic: false })
     setQuestion(null)
     if (saved) snackbar({ message: msg`Вакансію опубліковано` })
   }

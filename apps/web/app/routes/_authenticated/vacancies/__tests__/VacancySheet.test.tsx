@@ -3,11 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { Vacancy } from '@crm/shared'
+import { createVacancySchema, updateVacancySchema } from '@crm/shared'
 import { i18n } from '@lingui/core'
 import { clearWrites } from '@/lib/object-writes'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog } from '@/test/i18n'
 import {
+  VAC_0,
+  VAC_1,
+  VAC_NEW,
   api,
   held,
   makeVacancy,
@@ -137,8 +141,8 @@ describe('create', () => {
     )
     // The answer shows in the list at once, and the screen says so.
     expect(client.getQueryData<Vacancy[]>(['vacancies'])?.map((v) => v.id)).toEqual([
-      'vac-new',
-      'vac-1',
+      VAC_NEW,
+      VAC_1,
     ])
     expect(said()).toEqual(['Чернетку створено'])
     expect(spies.markSubmitted).toHaveBeenCalledTimes(1)
@@ -192,6 +196,33 @@ describe('create', () => {
     expect(field('title')).toHaveValue('  Senior Go Engineer  ')
   })
 
+  it('the body is checked before the write begins, so a bad one is never «no answer»', async () => {
+    const checks = [createVacancySchema, updateVacancySchema].map((s) => vi.spyOn(s, 'parse'))
+    setOnline(false)
+    const { rerender } = open(null)
+    fillNew()
+    submit()
+    await waitFor(() => expect(checks[0]).toHaveBeenCalledTimes(1))
+    server.vacancies = [makeVacancy()]
+    rerender(<Harness key="edit" vacancy={makeVacancy()} />)
+    type('title', 'Mine')
+    submit()
+    await waitFor(() => expect(checks[1]).toHaveBeenCalledTimes(1))
+    expect(api.post).not.toHaveBeenCalled()
+    expect(api.patch).not.toHaveBeenCalled()
+    for (const check of checks) check.mockRestore()
+  })
+
+  it('an answer outside the contract is no answer: the form stays and says so', async () => {
+    open(null)
+    fillNew()
+    api.post.mockResolvedValueOnce({ data: { id: VAC_NEW } })
+    submit()
+    expect(await screen.findByTestId('write-unanswered')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
+  })
+
   it('a refusal keeps the form open for another try', async () => {
     api.post.mockRejectedValueOnce(refusal(409))
     open(null)
@@ -220,7 +251,7 @@ describe('create', () => {
           title: String(dto.title),
           slug: String(dto.slug),
           descriptionMd: String(dto.descriptionMd),
-          id: 'vac-new',
+          id: VAC_NEW,
         }),
         makeVacancy(),
       ]
@@ -368,7 +399,7 @@ describe('edit', () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(true)
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Updated Title' }]])
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Updated Title' }]])
     expect(said()).toEqual(['Вакансію оновлено'])
   })
 
@@ -389,7 +420,7 @@ describe('edit', () => {
     ['has the old text: the form stays', [{}], 0],
     ['has no such vacancy any more: the form stays', [], 0],
   ])('without an answer, and the server %s', async (_name, left, closes) => {
-    const other = makeVacancy({ id: 'vac-0', title: 'Mine' })
+    const other = makeVacancy({ id: VAC_0, title: 'Mine' })
     resetServer([other, stored()])
     api.patch.mockImplementationOnce(async () => {
       server.vacancies = [
@@ -437,7 +468,7 @@ describe('edit', () => {
     type('title', 'Updated Title')
     submit()
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith('/vacancies/vac-1', { title: 'Updated Title' }),
+      expect(api.patch).toHaveBeenCalledWith(`/vacancies/${VAC_1}`, { title: 'Updated Title' }),
     )
   })
 
@@ -465,7 +496,7 @@ describe('edit', () => {
     fireEvent.click(screen.getByTestId('vacancy-conflict-mine'))
     expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Mine' }]])
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Mine' }]])
   })
 
   it('names every part that differs, the languages too', async () => {
@@ -556,7 +587,7 @@ describe('edit', () => {
     expect(api.patch).not.toHaveBeenCalled()
     submit()
     await waitFor(() =>
-      expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { workHours: '30 h' }]]),
+      expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { workHours: '30 h' }]]),
     )
   })
 
@@ -567,11 +598,11 @@ describe('edit', () => {
     server.vacancies = [{ ...stored(), workHours: '20 h' }]
     submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Mine' }]])
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Mine' }]])
   })
 
   it('deleted meanwhile, or not to be checked: nothing is sent and the text stays', async () => {
-    resetServer([makeVacancy({ id: 'vac-0' })])
+    resetServer([makeVacancy({ id: VAC_0 })])
     open(stored())
     type('title', 'Mine')
     submit()

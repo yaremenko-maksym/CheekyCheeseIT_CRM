@@ -9,6 +9,11 @@ import { VACANCIES_QUERY_KEY, applicationsQueryKey } from '@/hooks/use-vacancies
 import { clearWrites } from '@/lib/object-writes'
 import { loadCatalog } from '@/test/i18n'
 import {
+  APP_1,
+  APP_2,
+  APP_3,
+  VAC_1,
+  VAC_2,
   api,
   held,
   makeApplication,
@@ -82,7 +87,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
   createFileRoute: () => (options: object) => ({
     ...options,
-    useParams: () => ({ vacancyId: 'vac-1' }),
+    useParams: () => ({ vacancyId: VAC_1 }),
     useSearch: () => ({ tab: useLive(() => env.tab) }),
   }),
 }))
@@ -107,9 +112,9 @@ const PUBLISHED = makeVacancy({
   translations: { uk: { title: 'Вигадана роль', description: 'Опис достатньої довжини.' } },
 })
 const NEW = makeApplication()
-const VIEWED = makeApplication({ id: 'app-2', fullName: 'Second Person', status: 'VIEWED' })
+const VIEWED = makeApplication({ id: APP_2, fullName: 'Second Person', status: 'VIEWED' })
 const GONE = makeApplication({
-  id: 'app-3',
+  id: APP_3,
   fullName: 'Third Person',
   status: 'REJECTED',
   resumeSizeBytes: null,
@@ -144,7 +149,7 @@ const openApplications = async (start: Start = {}) => {
   await screen.findByTestId('applications-list')
   return view
 }
-const openPanel = async (id = 'app-1') => {
+const openPanel = async (id = APP_1) => {
   await userEvent.click(screen.getByTestId(`candidate-open-${id}`))
   return screen.findByTestId('application-panel')
 }
@@ -172,7 +177,8 @@ describe('the route', () => {
   it('takes only its own tabs and opens another vacancy as another page', () => {
     expect(validateSearch({ tab: 'applications' })).toEqual({ tab: 'applications' })
     expect(validateSearch({})).toEqual({})
-    expect(() => validateSearch({ tab: 'other' })).toThrow()
+    // An old or mistyped address opens the page, as the queue does.
+    expect(validateSearch({ tab: 'anything' })).toEqual({})
     expect(remountDeps({ params: { vacancyId: 'x' } })).toEqual({ vacancyId: 'x' })
   })
 
@@ -216,7 +222,7 @@ describe('loading and failures', () => {
   })
 
   it('a vacancy that is not there says so, with the way to the list', async () => {
-    resetServer([makeVacancy({ id: 'other' })])
+    resetServer([makeVacancy({ id: VAC_2 })])
     renderWithClient(<Page />)
     const missing = await screen.findByTestId('vacancy-not-found')
     expect(missing).toHaveTextContent('Вакансію не знайдено')
@@ -254,7 +260,7 @@ describe('loading and failures', () => {
     expect(screen.queryByTestId('vacancy-detail')).toBeNull()
   })
 
-  it.each(['/vacancies', '/vacancies/vac-1/applications'])(
+  it.each(['/vacancies', `/vacancies/${VAC_1}/applications`])(
     'a failed refresh of %s keeps the page and reads both again on Retry',
     async (broken) => {
       const { client } = await openApplications()
@@ -321,12 +327,12 @@ describe('the title block', () => {
 
   it('closes at once from the menu, and the undo publishes again', async () => {
     await openPage()
-    await press('vacancy-more-vac-1')
-    await userEvent.click(await screen.findByTestId('vacancy-close-vac-1'))
+    await press(`vacancy-more-${VAC_1}`)
+    await userEvent.click(await screen.findByTestId(`vacancy-close-${VAC_1}`))
     await waitFor(() =>
       expect(screen.getByTestId('vacancy-detail-status-badge')).toHaveTextContent('Закрита'),
     )
-    expect(screen.queryByTestId('vacancy-edit-vac-1')).toBeNull()
+    expect(screen.queryByTestId(`vacancy-edit-${VAC_1}`)).toBeNull()
     await act(() => env.undoToast.mock.calls[0]![0].undo())
     await waitFor(() =>
       expect(screen.getByTestId('vacancy-detail-status-badge')).toHaveTextContent('Опублікована'),
@@ -337,23 +343,23 @@ describe('the title block', () => {
     await openPage()
     const call = held(async () => ({ data: { ...PUBLISHED, status: 'CLOSED' as const } }))
     api.patch.mockImplementationOnce(call.answer)
-    await press('vacancy-more-vac-1')
-    await userEvent.click(await screen.findByTestId('vacancy-close-vac-1'))
+    await press(`vacancy-more-${VAC_1}`)
+    await userEvent.click(await screen.findByTestId(`vacancy-close-${VAC_1}`))
     await waitFor(() =>
-      expect(screen.getByTestId('vacancy-more-vac-1')).toHaveAttribute('aria-busy', 'true'),
+      expect(screen.getByTestId(`vacancy-more-${VAC_1}`)).toHaveAttribute('aria-busy', 'true'),
     )
     expect(screen.getByTestId('vacancy-detail-delete')).toHaveAttribute('aria-disabled', 'true')
     call.release()
     await waitFor(() =>
-      expect(screen.getByTestId('vacancy-more-vac-1')).not.toHaveAttribute('aria-busy'),
+      expect(screen.getByTestId(`vacancy-more-${VAC_1}`)).not.toHaveAttribute('aria-busy'),
     )
   })
 
   it('a status without an answer is told once and settled by reading', async () => {
     await openPage()
     api.patch.mockRejectedValueOnce(noAnswer())
-    await press('vacancy-more-vac-1')
-    await userEvent.click(await screen.findByTestId('vacancy-close-vac-1'))
+    await press(`vacancy-more-${VAC_1}`)
+    await userEvent.click(await screen.findByTestId(`vacancy-close-${VAC_1}`))
     const notice = await screen.findByTestId('write-unanswered')
     server.vacancies = [{ ...PUBLISHED, status: 'CLOSED' }]
     await userEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
@@ -419,7 +425,7 @@ describe('«Деталі»', () => {
     expect(screen.getByTestId('vacancy-detail-delete')).not.toHaveAccessibleDescription()
     await press('vacancy-detail-delete')
     expect(api.delete).not.toHaveBeenCalled()
-    await press('vacancy-delete-confirm-vac-1')
+    await press(`vacancy-delete-confirm-${VAC_1}`)
     await waitFor(() => expect(env.navigate).toHaveBeenCalledWith({ to: '/vacancies' }))
     expect(api.delete).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId('vacancy-not-found')).toBeNull()
@@ -438,7 +444,7 @@ describe('the tabs', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Відгуки 3' }))
     expect(env.navigate).toHaveBeenLastCalledWith({
       to: '/vacancies/$vacancyId',
-      params: { vacancyId: 'vac-1' },
+      params: { vacancyId: VAC_1 },
       search: { tab: 'applications' },
       replace: true,
     })
@@ -479,13 +485,13 @@ describe('«Відгуки»', () => {
       expect(chip('NEW')).toHaveTextContent('Нові1')
       expect(chip('VIEWED')).toHaveTextContent('Переглянуті1')
       expect(chip('REJECTED')).toHaveTextContent('Відмова1')
-      expect(['app-1', 'app-2', 'app-3'].map((id) => pill(id).textContent)).toEqual([
+      expect([APP_1, APP_2, APP_3].map((id) => pill(id).textContent)).toEqual([
         'Новий',
         'Переглянуто',
         'Відмова',
       ])
       expect(
-        within(screen.getByTestId('candidate-card-app-1')).getByText('03.02.2026'),
+        within(screen.getByTestId(`candidate-card-${APP_1}`)).getByText('03.02.2026'),
       ).toBeInTheDocument()
     },
   )
@@ -497,11 +503,11 @@ describe('«Відгуки»', () => {
       screen.getByTestId('applications-list'),
     )
     expect(screen.getAllByRole('row')).toHaveLength(4)
-    expect(row('app-1')).toHaveTextContent('PDF')
-    expect(row('app-1')).toHaveTextContent('olena@example.com')
-    expect(row('app-3')).toHaveTextContent('Видалено')
+    expect(row(APP_1)).toHaveTextContent('PDF')
+    expect(row(APP_1)).toHaveTextContent('olena@example.com')
+    expect(row(APP_3)).toHaveTextContent('Видалено')
     change({ device: 'mobile' })
-    expect(row('app-1')).toHaveTextContent('ОВ')
+    expect(row(APP_1)).toHaveTextContent('ОВ')
     expect(gets('/applications')).toBe(1)
   })
 
@@ -510,7 +516,9 @@ describe('«Відгуки»', () => {
       device: 'mobile',
       applications: [makeApplication({ fullName: 'Анна Марія Третя' })],
     })
-    expect(within(screen.getByTestId('candidate-card-app-1')).getByText('АМ')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId(`candidate-card-${APP_1}`)).getByText('АМ'),
+    ).toBeInTheDocument()
     await openPanel()
     expect(screen.getByRole('dialog', { name: 'Відгук' })).toBeInTheDocument()
   })
@@ -521,8 +529,8 @@ describe('«Відгуки»', () => {
     scroller.scrollTop = 50
     expect(screen.getByRole('status')).toHaveTextContent('Усі. Показано відгуків: 3.')
     await userEvent.click(chip('VIEWED'))
-    expect(screen.getByTestId('candidate-card-app-2')).toBeInTheDocument()
-    expect(screen.queryByTestId('candidate-card-app-1')).toBeNull()
+    expect(screen.getByTestId(`candidate-card-${APP_2}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`candidate-card-${APP_1}`)).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Переглянуті. Показано відгуків: 1.')
     expect(scroller.scrollTop).toBe(0)
   })
@@ -533,7 +541,7 @@ describe('«Відгуки»', () => {
     const empty = screen.getByTestId('applications-filtered-empty')
     expect(empty).toHaveTextContent('Немає відгуків із таким статусом')
     await userEvent.click(within(empty).getByRole('button', { name: 'Показати всі' }))
-    expect(screen.getByTestId('candidate-card-app-1')).toBeInTheDocument()
+    expect(screen.getByTestId(`candidate-card-${APP_1}`)).toBeInTheDocument()
   })
 
   it('no applications: says where they come from and links to the site', async () => {
@@ -600,7 +608,7 @@ describe('«Відгуки»', () => {
     api.get.mockImplementation((url) =>
       url === '/vacancies' ? real(url) : Promise.reject(refusal(403)),
     )
-    await act(() => client.invalidateQueries({ queryKey: applicationsQueryKey('vac-1') }))
+    await act(() => client.invalidateQueries({ queryKey: applicationsQueryKey(VAC_1) }))
     expect(await screen.findByText('Немає доступу')).toBeInTheDocument()
     expect(screen.queryByTestId('applications-list')).toBeNull()
     await waitFor(() => expect(screen.queryByTestId('application-panel')).toBeNull())
@@ -612,15 +620,15 @@ describe('an application', () => {
   it('opens from its name, from its row, and not from its menu', async () => {
     env.docked = true
     await openApplications()
-    const row = screen.getByTestId('candidate-card-app-2')
-    await press('candidate-more-app-2')
+    const row = screen.getByTestId(`candidate-card-${APP_2}`)
+    await press(`candidate-more-${APP_2}`)
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByTestId('application-panel')).toBeNull()
     fireEvent.click(within(row).getByText('PDF'))
     const panel = await screen.findByTestId('application-panel')
     expect(within(panel).getByRole('heading', { name: 'Second Person' })).toBeInTheDocument()
     expect(row).toHaveAttribute('aria-current', 'true')
-    await openPanel('app-1')
+    await openPanel(APP_1)
     expect(row).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('heading', { name: NEW.fullName })).toBeInTheDocument()
   })
@@ -633,7 +641,7 @@ describe('an application', () => {
     await openPanel()
     expect(page).toHaveAttribute('data-beside')
     server.applications = [{ ...NEW, fullName: 'Renamed Person' }, VIEWED, GONE]
-    await act(() => client.invalidateQueries({ queryKey: applicationsQueryKey('vac-1') }))
+    await act(() => client.invalidateQueries({ queryKey: applicationsQueryKey(VAC_1) }))
     expect(await screen.findByRole('heading', { name: 'Renamed Person' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Закрити/ }))
     await waitFor(() => expect(page).not.toHaveAttribute('data-beside'))
@@ -702,23 +710,23 @@ describe('an application', () => {
 
   it('no contacts, no letter and no file: no empty rows, and the reason', async () => {
     await openApplications()
-    const panel = within(await openPanel('app-3'))
+    const panel = within(await openPanel(APP_3))
     expect(panel.getAllByRole('term').map((node) => node.textContent)).toEqual([
       'Email',
       'Отримано',
     ])
     expect(panel.queryByText('Супровідний лист')).toBeNull()
-    expect(panel.getByTestId('candidate-resume-purged-app-3')).toHaveTextContent(
+    expect(panel.getByTestId(`candidate-resume-purged-${APP_3}`)).toHaveTextContent(
       'Файл видалено: минув термін зберігання 180 днів.',
     )
-    expect(panel.queryByTestId('candidate-download-app-3')).toBeNull()
+    expect(panel.queryByTestId(`candidate-download-${APP_3}`)).toBeNull()
   })
 
   it('previews the resume', async () => {
     await openApplications()
     await openPanel()
     expect(screen.queryByTestId('resume-preview-dialog')).toBeNull()
-    await press('candidate-preview-app-1')
+    await press(`candidate-preview-${APP_1}`)
     expect(screen.getByTestId('resume-preview-title')).toHaveTextContent('Резюме: Олена Вигадана')
     await press('resume-preview-close')
     await waitFor(() => expect(screen.queryByTestId('resume-preview-dialog')).toBeNull())
@@ -736,82 +744,84 @@ describe('the status of an application', () => {
     const toggle = within(screen.getByRole('radiogroup', { name: 'Статус відгуку' }))
     const panel = screen.getByTestId('application-panel')
     expect(panel).not.toHaveAttribute('aria-busy')
-    await press('candidate-status-app-1-VIEWED')
+    await press(`candidate-status-${APP_1}-VIEWED`)
     expect(toggle.getByRole('radio', { name: 'Переглянуто' })).toBeChecked()
-    expect(pill('app-1')).toHaveTextContent('Переглянуто')
+    expect(pill(APP_1)).toHaveTextContent('Переглянуто')
     expect(panel).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByRole('button', { name: `Дії: ${NEW.fullName}` })).toHaveAttribute(
       'aria-busy',
       'true',
     )
-    expect(screen.getByTestId('candidate-more-app-2')).not.toHaveAttribute('aria-busy')
+    expect(screen.getByTestId(`candidate-more-${APP_2}`)).not.toHaveAttribute('aria-busy')
     // One write at a time.
-    await press('candidate-status-app-1-REJECTED')
+    await press(`candidate-status-${APP_1}-REJECTED`)
     expect(toggle.getByRole('radio', { name: 'Переглянуто' })).toBeChecked()
     call.release()
     await waitFor(() => expect(env.undoToast).toHaveBeenCalledTimes(1))
     expect(api.patch.mock.calls).toEqual([
-      ['/vacancies/vac-1/applications/app-1', { status: 'VIEWED' }],
+      [`/vacancies/${VAC_1}/applications/${APP_1}`, { status: 'VIEWED' }],
     ])
     await act(() => env.undoToast.mock.calls[0]![0].undo())
-    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/vac-1/applications/app-1', {
+    expect(api.patch).toHaveBeenLastCalledWith(`/vacancies/${VAC_1}/applications/${APP_1}`, {
       status: 'NEW',
     })
-    await waitFor(() => expect(pill('app-1')).toHaveTextContent('Новий'))
+    await waitFor(() => expect(pill(APP_1)).toHaveTextContent('Новий'))
   })
 
   it('from the row menu, and the same status sends nothing', async () => {
     await openApplications()
-    await press('candidate-more-app-1')
+    await press(`candidate-more-${APP_1}`)
     expect(await screen.findByRole('group', { name: 'Статус відгуку' })).toBeInTheDocument()
-    await press('candidate-set-NEW-app-1')
+    await press(`candidate-set-NEW-${APP_1}`)
     expect(api.patch).not.toHaveBeenCalled()
-    await pick('app-1', 'candidate-set-REJECTED-app-1')
-    await waitFor(() => expect(pill('app-1')).toHaveTextContent('Відмова'))
+    await pick(APP_1, `candidate-set-REJECTED-${APP_1}`)
+    await waitFor(() => expect(pill(APP_1)).toHaveTextContent('Відмова'))
     expect(api.patch).toHaveBeenCalledTimes(1)
   })
 
   it('reads the list and the vacancy again after it, and nothing deeper', async () => {
     await openApplications()
     api.get.mockClear()
-    await pick('app-1', 'candidate-set-VIEWED-app-1')
+    await pick(APP_1, `candidate-set-VIEWED-${APP_1}`)
     await waitFor(() => expect([gets(''), gets('/applications')]).toEqual([1, 1]))
   })
 
   it('the undo does not write over what somebody else has set meanwhile', async () => {
-    const { client } = await openApplications()
-    await pick('app-1', 'candidate-set-VIEWED-app-1')
+    await openApplications()
+    await pick(APP_1, `candidate-set-VIEWED-${APP_1}`)
     await waitFor(() => expect(env.undoToast).toHaveBeenCalled())
+    await waitFor(() => expect(pill(APP_1)).toHaveTextContent('Переглянуто'))
     server.applications = [{ ...NEW, status: 'REJECTED' }]
-    await act(() => client.invalidateQueries({ queryKey: applicationsQueryKey('vac-1') }))
     api.patch.mockClear()
     await act(() => env.undoToast.mock.calls[0]![0].undo())
     expect(api.patch).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith('Статус відгуку вже змінили.')
+    // The page shows what the undo has found.
+    await waitFor(() => expect(pill(APP_1)).toHaveTextContent('Відмова'))
   })
 
   it('a refused one goes back to the old status and says so', async () => {
     await openApplications()
     api.patch.mockRejectedValueOnce(silentRefusal())
-    await pick('app-1', 'candidate-set-VIEWED-app-1')
+    await pick(APP_1, `candidate-set-VIEWED-${APP_1}`)
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Не вдалося змінити статус відгуку. Спробуйте ще раз.',
       ),
     )
-    expect(pill('app-1')).toHaveTextContent('Новий')
+    expect(pill(APP_1)).toHaveTextContent('Новий')
     expect(env.undoToast).not.toHaveBeenCalled()
   })
 
   it('offline nothing is sent, now or later', async () => {
     await openApplications()
     act(() => setOnline(false))
-    await pick('app-1', 'candidate-set-VIEWED-app-1')
+    await pick(APP_1, `candidate-set-VIEWED-${APP_1}`)
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Немає з’єднання. Нічого не надіслано.'),
     )
     act(() => setOnline(true))
-    expect(pill('app-1')).toHaveTextContent('Новий')
+    expect(pill(APP_1)).toHaveTextContent('Новий')
     expect(api.patch).not.toHaveBeenCalled()
   })
 
@@ -822,20 +832,20 @@ describe('the status of an application', () => {
     env.docked = true
     await openApplications()
     api.patch.mockRejectedValueOnce(noAnswer())
-    await pick('app-1', 'candidate-set-VIEWED-app-1')
+    await pick(APP_1, `candidate-set-VIEWED-${APP_1}`)
     const notice = await screen.findByTestId('write-unanswered')
     expect(notice).toHaveTextContent(NEW.fullName)
-    expect(screen.getByTestId('candidate-more-app-1')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId(`candidate-more-${APP_1}`)).toHaveAttribute('aria-disabled', 'true')
     // The menu stays shut until it is settled.
-    await press('candidate-more-app-1')
-    expect(screen.queryByTestId('candidate-set-VIEWED-app-1')).toBeNull()
+    await press(`candidate-more-${APP_1}`)
+    expect(screen.queryByTestId(`candidate-set-VIEWED-${APP_1}`)).toBeNull()
     // Beside another application the page still says it.
-    await openPanel('app-2')
+    await openPanel(APP_2)
     expect(screen.getAllByTestId('write-unanswered')).toHaveLength(1)
     // The open application says it itself, once.
     const panel = await openPanel()
     expect(screen.getAllByTestId('write-unanswered')).toHaveLength(1)
-    expect(screen.getByTestId('candidate-delete-app-1')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId(`candidate-delete-${APP_1}`)).toHaveAttribute('aria-disabled', 'true')
     server.applications = [{ ...NEW, status: onServer }, VIEWED, GONE]
     await userEvent.click(within(panel).getByRole('button', { name: 'Перевірити' }))
     await waitFor(() => expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toBe(success))
@@ -851,7 +861,7 @@ describe('deleting an application', () => {
   it('asks with the facts, deletes once, and the panel closes', async () => {
     await openApplications()
     await openPanel()
-    await press('candidate-delete-app-1')
+    await press(`candidate-delete-${APP_1}`)
     const card = await screen.findByTestId('candidate-delete-dialog')
     expect(card).toHaveTextContent('Відгук і файл резюме буде видалено назавжди.')
     expect(
@@ -860,17 +870,17 @@ describe('deleting an application', () => {
         .map((node) => node.textContent),
     ).toEqual([NEW.fullName, '03.02.2026', 'PDF'])
     expect(api.delete).not.toHaveBeenCalled()
-    await press('candidate-delete-confirm-app-1')
+    await press(`candidate-delete-confirm-${APP_1}`)
     await waitFor(() => expect(env.snackbar).toHaveBeenCalledTimes(1))
-    expect(api.delete.mock.calls).toEqual([['/vacancies/vac-1/applications/app-1']])
+    expect(api.delete.mock.calls).toEqual([[`/vacancies/${VAC_1}/applications/${APP_1}`]])
     await waitFor(() => expect(screen.queryByTestId('application-panel')).toBeNull())
     expect(screen.queryByTestId('candidate-delete-dialog')).toBeNull()
-    expect(screen.queryByTestId('candidate-card-app-1')).toBeNull()
+    expect(screen.queryByTestId(`candidate-card-${APP_1}`)).toBeNull()
   })
 
   it('from the row menu, without a file, and the way back sends nothing', async () => {
     await openApplications()
-    await pick('app-3', 'candidate-menu-delete-app-3')
+    await pick(APP_3, `candidate-menu-delete-${APP_3}`)
     const card = await screen.findByTestId('candidate-delete-dialog')
     expect(card).toHaveTextContent('Відгук буде видалено назавжди.')
     expect(card).toHaveTextContent('Видалено')
@@ -883,9 +893,9 @@ describe('deleting an application', () => {
     await openApplications()
     const call = held(() => Promise.reject(silentRefusal()))
     api.delete.mockImplementationOnce(call.answer)
-    await pick('app-1', 'candidate-menu-delete-app-1')
-    await press('candidate-delete-confirm-app-1')
-    expect(screen.getByTestId('candidate-delete-confirm-app-1')).toHaveAttribute(
+    await pick(APP_1, `candidate-menu-delete-${APP_1}`)
+    await press(`candidate-delete-confirm-${APP_1}`)
+    expect(screen.getByTestId(`candidate-delete-confirm-${APP_1}`)).toHaveAttribute(
       'aria-busy',
       'true',
     )
@@ -894,20 +904,20 @@ describe('deleting an application', () => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося видалити відгук. Спробуйте ще раз.'),
     )
     await waitFor(() => expect(screen.queryByTestId('candidate-delete-dialog')).toBeNull())
-    expect(screen.getByTestId('candidate-card-app-1')).toBeInTheDocument()
+    expect(screen.getByTestId(`candidate-card-${APP_1}`)).toBeInTheDocument()
     expect(env.snackbar).not.toHaveBeenCalled()
   })
 
   it('without an answer it is checked by reading', async () => {
     await openApplications()
     api.delete.mockRejectedValueOnce(noAnswer())
-    await pick('app-1', 'candidate-menu-delete-app-1')
-    await press('candidate-delete-confirm-app-1')
+    await pick(APP_1, `candidate-menu-delete-${APP_1}`)
+    await press(`candidate-delete-confirm-${APP_1}`)
     const notice = await screen.findByTestId('write-unanswered')
     server.applications = [VIEWED, GONE]
     await userEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Зміни збережено'))
-    await waitFor(() => expect(screen.queryByTestId('candidate-card-app-1')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId(`candidate-card-${APP_1}`)).toBeNull())
   })
 
   it.each([
@@ -917,12 +927,12 @@ describe('deleting an application', () => {
   ])('%s may delete: %s', async (role, may) => {
     env.user = { id: 'viewer', role }
     await openApplications()
-    await press('candidate-more-app-1')
-    expect(await screen.findByTestId('candidate-set-VIEWED-app-1')).toBeInTheDocument()
-    expect(screen.queryAllByTestId('candidate-menu-delete-app-1')).toHaveLength(may ? 1 : 0)
+    await press(`candidate-more-${APP_1}`)
+    expect(await screen.findByTestId(`candidate-set-VIEWED-${APP_1}`)).toBeInTheDocument()
+    expect(screen.queryAllByTestId(`candidate-menu-delete-${APP_1}`)).toHaveLength(may ? 1 : 0)
     await userEvent.keyboard('{Escape}')
     await openPanel()
-    expect(screen.queryAllByTestId('candidate-delete-app-1')).toHaveLength(may ? 1 : 0)
+    expect(screen.queryAllByTestId(`candidate-delete-${APP_1}`)).toHaveLength(may ? 1 : 0)
   })
 })
 
@@ -938,6 +948,7 @@ describe('the resume file', () => {
     Object.defineProperty(window, 'location', { configurable: true, value: original })
   })
   const failed = 'Не вдалося завантажити резюме. Спробуйте ще раз.'
+  const EXPIRES = '2026-01-01T00:10:00.000Z'
   const answer = (reply: () => Promise<{ data: unknown }>) => {
     const real = api.get.getMockImplementation()!
     api.get.mockImplementation((url) => (url.endsWith('/resume-url') ? reply() : real(url)))
@@ -946,29 +957,33 @@ describe('the resume file', () => {
   it('is fetched by a fresh address in the same window, one request per press', async () => {
     await openApplications()
     await openPanel()
-    const call = held(async () => ({ data: { url: RESUME_URL } }))
+    const call = held(async () => ({ data: { url: RESUME_URL, expiresAt: EXPIRES } }))
     answer(call.answer)
-    await press('candidate-download-app-1')
-    await press('candidate-download-app-1')
-    const button = screen.getByTestId('candidate-download-app-1')
+    await press(`candidate-download-${APP_1}`)
+    await press(`candidate-download-${APP_1}`)
+    const button = screen.getByTestId(`candidate-download-${APP_1}`)
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(button).toHaveTextContent('Завантажити')
     call.release()
     await waitFor(() => expect(window.location.href).toBe(RESUME_URL))
-    expect(gets('/vacancies/vac-1/applications/app-1/resume-url')).toBe(1)
+    expect(gets(`/vacancies/${VAC_1}/applications/${APP_1}/resume-url`)).toBe(1)
     await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'))
-    await press('candidate-download-app-1')
+    await press(`candidate-download-${APP_1}`)
     expect(gets('/resume-url')).toBe(2)
   })
 
   it.each([
-    ['an address that is no file', async () => ({ data: { url: 'javascript:alert(1)' } })],
+    [
+      'an address that is no file',
+      async () => ({ data: { url: 'javascript:alert(1)', expiresAt: EXPIRES } }),
+    ],
+    ['an answer outside the contract', async () => ({ data: { url: RESUME_URL } })],
     ['a refusal', () => Promise.reject(silentRefusal())],
   ])('%s: says so and goes nowhere', async (_, reply) => {
     await openApplications()
     await openPanel()
     answer(reply)
-    await press('candidate-download-app-1')
+    await press(`candidate-download-${APP_1}`)
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(failed))
     expect(window.location.href).toBe('')
   })
@@ -977,25 +992,25 @@ describe('the resume file', () => {
     await openApplications()
     await openPanel()
     act(() => setOnline(false))
-    await press('candidate-download-app-1')
+    await press(`candidate-download-${APP_1}`)
     expect(toast.error).toHaveBeenCalledWith('Немає з’єднання. Файл не завантажено.')
     act(() => setOnline(true))
     expect(gets('/resume-url')).toBe(0)
   })
 
   it.each([
-    ['an address', async () => ({ data: { url: RESUME_URL } })],
+    ['an address', async () => ({ data: { url: RESUME_URL, expiresAt: EXPIRES } })],
     ['a refusal', () => Promise.reject(refusal(404))],
   ])('%s that comes after the account changed does nothing', async (_, reply) => {
     const { client } = await openApplications()
     await openPanel()
     const call = held<{ data: unknown }>(reply)
     answer(call.answer)
-    await press('candidate-download-app-1')
+    await press(`candidate-download-${APP_1}`)
     client.setQueryData(['auth', 'me'], { id: 'somebody-else' })
     call.release()
     await waitFor(() =>
-      expect(screen.getByTestId('candidate-download-app-1')).not.toHaveAttribute('aria-busy'),
+      expect(screen.getByTestId(`candidate-download-${APP_1}`)).not.toHaveAttribute('aria-busy'),
     )
     expect(window.location.href).toBe('')
     expect(toast.error).not.toHaveBeenCalled()
@@ -1014,7 +1029,7 @@ describe('the form on the page', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed role'),
     )
-    expect(api.patch.mock.calls).toEqual([['/vacancies/vac-1', { title: 'Renamed role' }]])
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Renamed role' }]])
     await waitFor(() => expect(screen.queryByTestId('vacancy-sheet')).toBeNull())
   })
 
@@ -1061,12 +1076,12 @@ describe('the form on the page', () => {
     await openApplications()
     await press('vacancy-detail-edit')
     type('Typed')
-    await press('candidate-open-app-1')
+    await press(`candidate-open-${APP_1}`)
     expect(screen.getByTestId('form-discard')).toBeInTheDocument()
     await press('form-discard-back')
     expect(screen.getByTestId('vacancy-form-title')).toHaveValue('Typed')
     expect(screen.queryByTestId('application-panel')).toBeNull()
-    await press('candidate-open-app-1')
+    await press(`candidate-open-${APP_1}`)
     await press('form-discard-act')
     expect(await screen.findByTestId('application-panel')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByTestId('vacancy-sheet')).toBeNull())
@@ -1077,7 +1092,7 @@ describe('the form on the page', () => {
     env.docked = true
     await openApplications()
     await press('vacancy-detail-edit')
-    await press('candidate-open-app-1')
+    await press(`candidate-open-${APP_1}`)
     expect(await screen.findByTestId('application-panel')).toBeInTheDocument()
     await press('vacancy-detail-edit')
     expect(await screen.findByTestId('vacancy-sheet')).toBeInTheDocument()
@@ -1093,11 +1108,57 @@ describe('the form on the page', () => {
     api.patch.mockImplementationOnce(call.answer)
     await press('vacancy-sheet-submit')
     await waitFor(() => expect(api.patch).toHaveBeenCalled())
-    await press('candidate-open-app-1')
+    await press(`candidate-open-${APP_1}`)
     expect(screen.queryByTestId('application-panel')).toBeNull()
     expect(screen.queryByTestId('form-discard')).toBeNull()
     call.release()
     await waitFor(() => expect(screen.queryByTestId('vacancy-sheet')).toBeNull())
+  })
+
+  it.each([
+    ['the newest text', async () => ({ data: [PUBLISHED] })],
+    ['a failure', () => Promise.reject(noAnswer())],
+  ])('typed text left for an application while it is checked is not sent: %s', async (_, reply) => {
+    env.docked = true
+    await openApplications()
+    await press('vacancy-detail-edit')
+    type('Typed')
+    const read = held<{ data: unknown }>(reply)
+    api.get.mockImplementationOnce(read.answer)
+    await press('vacancy-sheet-submit')
+    await press(`candidate-open-${APP_1}`)
+    await press('form-discard-act')
+    expect(await screen.findByTestId('application-panel')).toBeInTheDocument()
+    await act(async () => read.release())
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(env.snackbar).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(screen.getByTestId('application-panel')).toBeInTheDocument()
+  })
+
+  it('a check that ends late does not close the form opened since', async () => {
+    env.docked = true
+    await openApplications()
+    await press('vacancy-detail-edit')
+    type('Renamed')
+    api.patch.mockImplementationOnce(async () => {
+      server.vacancies = [{ ...PUBLISHED, title: 'Renamed' }]
+      throw noAnswer()
+    })
+    await press('vacancy-sheet-submit')
+    const notice = await screen.findByTestId('write-unanswered')
+    const list = held(async () => ({ data: server.vacancies }))
+    api.get.mockImplementationOnce(list.answer)
+    fireEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
+    await press(`candidate-open-${APP_1}`)
+    await press('form-discard-act')
+    await press('vacancy-detail-edit')
+    type('Second text')
+    await act(async () => list.release())
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Renamed'),
+    )
+    expect(screen.getByTestId('vacancy-form-title')).toHaveValue('Second text')
   })
 
   it('a form without an answer says it itself, once', async () => {
@@ -1116,7 +1177,7 @@ describe('the form on the page', () => {
     await press('vacancy-detail-edit')
     type('Typed')
     await press('vacancy-detail-delete')
-    await press('vacancy-delete-confirm-vac-1')
+    await press(`vacancy-delete-confirm-${VAC_1}`)
     await waitFor(() => expect(env.navigate).toHaveBeenCalledWith({ to: '/vacancies' }))
     expect(screen.queryByTestId('vacancy-sheet')).toBeNull()
   })

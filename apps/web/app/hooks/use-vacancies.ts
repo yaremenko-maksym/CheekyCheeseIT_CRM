@@ -14,6 +14,11 @@
  */
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { Vacancy, VacancyApplication, VacancyApplicationResumeUrl } from '@crm/shared'
+import {
+  vacancyApplicationResumeUrlSchema,
+  vacancyApplicationSchema,
+  vacancySchema,
+} from '@crm/shared'
 import { api } from '@/lib/axios'
 
 // ---------------------------------------------------------------------------
@@ -22,9 +27,9 @@ import { api } from '@/lib/axios'
 
 export const VACANCIES_QUERY_KEY = ['vacancies'] as const
 
-async function fetchVacancies(): Promise<Vacancy[]> {
-  const res = await api.get<Vacancy[]>('/vacancies')
-  return res.data
+export async function fetchVacancies(): Promise<Vacancy[]> {
+  const res = await api.get<unknown>('/vacancies')
+  return vacancySchema.array().parse(res.data)
 }
 
 export function useVacancies(): UseQueryResult<Vacancy[], Error> {
@@ -56,15 +61,17 @@ export function applicationsQueryKey(vacancyId: string) {
   return ['vacancies', vacancyId, 'applications'] as const
 }
 
+export async function fetchApplications(vacancyId: string): Promise<VacancyApplication[]> {
+  const res = await api.get<unknown>(`/vacancies/${vacancyId}/applications`)
+  return vacancyApplicationSchema.array().parse(res.data)
+}
+
 export function useVacancyApplications(
   vacancyId: string,
 ): UseQueryResult<VacancyApplication[], Error> {
   return useQuery<VacancyApplication[], Error>({
     queryKey: applicationsQueryKey(vacancyId),
-    queryFn: async () => {
-      const res = await api.get<VacancyApplication[]>(`/vacancies/${vacancyId}/applications`)
-      return res.data
-    },
+    queryFn: () => fetchApplications(vacancyId),
     enabled: Boolean(vacancyId),
   })
 }
@@ -87,10 +94,10 @@ export function useApplicationResumePreviewUrl(
   return useQuery<VacancyApplicationResumeUrl, Error>({
     queryKey: ['vacancies', vacancyId, 'applications', appId, 'resume-preview-url'],
     queryFn: async () => {
-      const res = await api.get<VacancyApplicationResumeUrl>(
+      const res = await api.get<unknown>(
         `/vacancies/${vacancyId}/applications/${appId}/resume-preview-url`,
       )
-      return res.data
+      return vacancyApplicationResumeUrlSchema.parse(res.data)
     },
     enabled: Boolean(appId) && (options?.enabled ?? true),
     staleTime: 0,

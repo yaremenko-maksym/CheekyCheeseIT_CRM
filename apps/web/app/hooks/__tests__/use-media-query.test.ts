@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PANE_QUERY, useMediaQuery } from '../use-device-class'
+import { useMediaQuery } from '../use-device-class'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -30,11 +30,12 @@ describe('useMediaQuery', () => {
   it.each([
     [899, false],
     [900, true],
-  ])('at %i px the list and the detail stand side by side: %s', (width, beside) => {
+  ])('answers for the window as it is: %i px, %s', (width, matches) => {
     const { happyDOM } = window as unknown as { happyDOM: { setViewport: (v: object) => void } }
     happyDOM.setViewport({ width, height: 768 })
     try {
-      expect(window.matchMedia(PANE_QUERY).matches).toBe(beside)
+      const { result } = renderHook(() => useMediaQuery('(min-width: 900px)'))
+      expect(result.current).toBe(matches)
     } finally {
       happyDOM.setViewport({ width: 1024, height: 768 })
     }

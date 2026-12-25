@@ -38,7 +38,7 @@ import { useVacancyActions } from './use-vacancy-actions'
 import { useVacancyWrites } from './use-vacancy-writes'
 
 const detailSearchSchema = z.object({
-  tab: z.enum(['details', 'applications']).optional(),
+  tab: z.enum(['details', 'applications']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({
@@ -158,7 +158,9 @@ function VacancyScreen() {
   const live = known?.find((a) => a.id === panel?.id)
   const panelOpen = Boolean(panelShown && live && tab === 'applications')
   const closePanel = () => setPanelShown(false)
-  const closeForm = () => setForm((old) => old && { ...old, open: false })
+  // A late answer of one form never closes the next.
+  const closeForm = (opening: number) =>
+    setForm((old) => (old?.opening === opening ? { ...old, open: false } : old))
 
   const openForm = (subject: Vacancy) => {
     if (form?.open) return
@@ -171,7 +173,7 @@ function VacancyScreen() {
     }))
   }
   const showApplication = (application: VacancyApplication) => {
-    closeForm()
+    if (form) closeForm(form.opening)
     setPanel(application)
     setPanelShown(true)
   }
@@ -338,7 +340,7 @@ function VacancyScreen() {
           vacancy={form.vacancy}
           open={form.open}
           writes={writes}
-          onClose={closeForm}
+          onClose={() => closeForm(form.opening)}
           onDirtyChange={setFormDirty}
         />
       ) : null}

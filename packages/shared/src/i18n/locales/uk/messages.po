@@ -1182,6 +1182,10 @@ msgstr "Частка сеньйора за весь час"
 msgid "МОЇ ДОХОДИ"
 msgstr "МОЇ ДОХОДИ"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Не вдалося перевірити відгук. Нічого не надіслано."
+msgstr "Не вдалося перевірити відгук. Нічого не надіслано."
+
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Використовуватиметься український банківський рахунок ФОП."
 msgstr "Використовуватиметься український банківський рахунок ФОП."
@@ -14763,6 +14767,11 @@ msgstr "Базове резюме ще не перевірене."
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "назву команди"
 msgstr "назву команди"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
+msgid "Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше."
+msgstr "Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше."
 
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx

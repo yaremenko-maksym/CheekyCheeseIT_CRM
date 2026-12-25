@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +8,7 @@ import type { DeviceClass } from '@/hooks/use-device-class'
 import { clearWrites } from '@/lib/object-writes'
 import { loadCatalog } from '@/test/i18n'
 import {
+  VAC_NEW,
   api,
   held,
   makeVacancy,
@@ -26,6 +28,8 @@ const env = vi.hoisted(() => ({
   undoToast: vi.fn(),
   track: vi.fn(),
   form: vi.fn(),
+  leave: { status: 'idle' } as { status: string; proceed?: () => void },
+  onLeave: () => {},
 }))
 
 vi.mock('sonner', () => ({
@@ -48,7 +52,14 @@ vi.mock('@/hooks/use-device-class', async (original) => ({
 }))
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => env.navigate,
-  useBlocker: () => ({ status: 'idle' }),
+  useBlocker: () =>
+    useSyncExternalStore(
+      (listener) => {
+        env.onLeave = listener
+        return () => {}
+      },
+      () => env.leave,
+    ),
   Link: ({
     children,
     to,
@@ -68,15 +79,18 @@ vi.mock('@tanstack/react-router', () => ({
 
 import { VacanciesListPage } from '../index'
 
-const DRAFT = makeVacancy({ id: 'v-draft', title: 'Draft one' })
+const [V_DRAFT, V_PUB, V_CLOSED, V_PUB_2] = ['01', '02', '03', '04'].map(
+  (n) => `c0000000-0000-4000-8000-0000000000${n}`,
+) as [string, string, string, string]
+const DRAFT = makeVacancy({ id: V_DRAFT, title: 'Draft one' })
 const PUBLISHED = makeVacancy({
-  id: 'v-pub',
+  id: V_PUB,
   title: 'Public one',
   status: 'PUBLISHED',
   publishedAt: '2026-02-03T00:00:00.000Z',
   applicationsCount: 4,
 })
-const CLOSED = makeVacancy({ id: 'v-closed', title: 'Closed one', status: 'CLOSED' })
+const CLOSED = makeVacancy({ id: V_CLOSED, title: 'Closed one', status: 'CLOSED' })
 const ALL = [DRAFT, PUBLISHED, CLOSED]
 
 async function openPage(vacancies: Vacancy[] = ALL, device: DeviceClass = 'desktop') {
@@ -102,6 +116,7 @@ beforeEach(async () => {
   for (const spy of [env.navigate, env.snackbar, env.undoToast, env.track, env.form])
     spy.mockReset()
   vi.mocked(toast.error).mockReset()
+  env.leave = { status: 'idle' }
 })
 
 describe('loading and failures', () => {
@@ -199,7 +214,7 @@ describe('empty and filter', () => {
   it.each(['desktop', 'tablet', 'mobile'] as const)(
     '%s: each filter counts and shows its own status without a request',
     async (device) => {
-      await openPage([...ALL, { ...PUBLISHED, id: 'v-pub-2' }], device)
+      await openPage([...ALL, { ...PUBLISHED, id: V_PUB_2 }], device)
       expect(screen.getAllByRole('button', { name: 'Нова вакансія' })).toEqual([
         screen.getByTestId('vacancy-create-button'),
       ])
@@ -212,12 +227,12 @@ describe('empty and filter', () => {
       expect(chip('CLOSED')).toHaveTextContent('Закриті1')
       const shown = () => screen.getAllByTestId(/^vacancy-card-/).map((row) => row.dataset.testid)
       fireEvent.click(within(chip('PUBLISHED')).getByRole('radio'))
-      expect(shown()).toEqual(['vacancy-card-v-pub', 'vacancy-card-v-pub-2'])
+      expect(shown()).toEqual([`vacancy-card-${V_PUB}`, `vacancy-card-${V_PUB_2}`])
       expect(status()).toHaveTextContent('Опубліковані. Показано вакансій: 2.')
       fireEvent.click(within(chip('DRAFT')).getByRole('radio'))
-      expect(shown()).toEqual(['vacancy-card-v-draft'])
+      expect(shown()).toEqual([`vacancy-card-${V_DRAFT}`])
       fireEvent.click(within(chip('CLOSED')).getByRole('radio'))
-      expect(shown()).toEqual(['vacancy-card-v-closed'])
+      expect(shown()).toEqual([`vacancy-card-${V_CLOSED}`])
       fireEvent.click(within(chip('ALL')).getByRole('radio'))
       expect(shown()).toHaveLength(4)
       expect(api.get).toHaveBeenCalledTimes(1)
@@ -238,7 +253,7 @@ describe('empty and filter', () => {
       'Немає закритих вакансій',
     )
     fireEvent.click(screen.getByRole('button', { name: 'Показати всі' }))
-    expect(screen.getByTestId('vacancy-card-v-draft')).toBeInTheDocument()
+    expect(screen.getByTestId(`vacancy-card-${V_DRAFT}`)).toBeInTheDocument()
   })
 
   it.each([
@@ -267,7 +282,7 @@ describe('empty and filter', () => {
 describe('rows', () => {
   it('desktop: every column of a vacancy, and a press on the row opens it', async () => {
     await openPage()
-    const row = screen.getByTestId('vacancy-card-v-pub')
+    const row = screen.getByTestId(`vacancy-card-${V_PUB}`)
     expect(
       within(row)
         .getAllByRole('cell')
@@ -280,54 +295,57 @@ describe('rows', () => {
       'Опублікована',
       '',
     ])
-    expect(screen.getByTestId('vacancy-title-link-v-pub')).toHaveAttribute(
+    expect(screen.getByTestId(`vacancy-title-link-${V_PUB}`)).toHaveAttribute(
       'href',
-      '/vacancies/v-pub',
+      `/vacancies/${V_PUB}`,
     )
     fireEvent.click(within(row).getByText('4'))
     expect(env.navigate).toHaveBeenCalledWith({
       to: '/vacancies/$vacancyId',
-      params: { vacancyId: 'v-pub' },
+      params: { vacancyId: V_PUB },
     })
     env.navigate.mockClear()
-    fireEvent.click(screen.getByTestId('vacancy-title-link-v-pub'))
-    fireEvent.click(screen.getByTestId('vacancy-more-v-pub'))
+    fireEvent.click(screen.getByTestId(`vacancy-title-link-${V_PUB}`))
+    fireEvent.click(screen.getByTestId(`vacancy-more-${V_PUB}`))
     expect(env.navigate).not.toHaveBeenCalled()
     expect(
-      within(screen.getByTestId('vacancy-card-v-draft')).getAllByRole('cell')[3]!.textContent,
+      within(screen.getByTestId(`vacancy-card-${V_DRAFT}`)).getAllByRole('cell')[3]!.textContent,
     ).toBe('')
   })
 
   it('phone: the row names the vacancy, its level, place, money, count and status', async () => {
     await openPage(ALL, 'mobile')
-    const row = screen.getByTestId('vacancy-card-v-pub')
-    expect(screen.getByTestId('vacancy-title-link-v-pub')).toHaveAttribute(
+    const row = screen.getByTestId(`vacancy-card-${V_PUB}`)
+    expect(screen.getByTestId(`vacancy-title-link-${V_PUB}`)).toHaveAttribute(
       'href',
-      '/vacancies/v-pub',
+      `/vacancies/${V_PUB}`,
     )
     expect(row).toHaveTextContent('Senior')
     expect(row).toHaveTextContent('Remote')
     expect(row).toHaveTextContent('USDT')
     expect(within(row).getByRole('img', { name: 'Відгуків: 4' })).toBeInTheDocument()
-    expect(badge('v-pub')).toHaveTextContent('Опублікована')
+    expect(badge(V_PUB)).toHaveTextContent('Опублікована')
   })
 
   it('the menu gives the reason of what cannot be done', async () => {
     await openPage([
       { ...PUBLISHED, applicationsCount: 0 },
-      { ...DRAFT, salaryMin: null },
+      { ...DRAFT, salaryMin: null, applicationsCount: 1 },
+      { ...CLOSED, salaryMin: null, applicationsCount: 2 },
     ])
-    expect(screen.getByTestId('vacancy-more-v-pub')).toHaveAccessibleName(`Дії: ${PUBLISHED.title}`)
-    await openMenu('v-pub')
-    expect(await screen.findByTestId('vacancy-delete-disabled-v-pub')).toHaveTextContent(
+    expect(screen.getByTestId(`vacancy-more-${V_PUB}`)).toHaveAccessibleName(
+      `Дії: ${PUBLISHED.title}`,
+    )
+    await openMenu(V_PUB)
+    expect(await screen.findByTestId(`vacancy-delete-disabled-${V_PUB}`)).toHaveTextContent(
       'Опубліковану вакансію потрібно спочатку закрити',
     )
-    expect(screen.getByTestId('vacancy-edit-v-pub')).not.toHaveAttribute('aria-disabled')
-    expect(screen.queryByTestId('vacancy-publish-v-pub')).toBeNull()
-    expect(screen.queryByTestId('vacancy-reopen-v-pub')).toBeNull()
+    expect(screen.getByTestId(`vacancy-edit-${V_PUB}`)).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByTestId(`vacancy-publish-${V_PUB}`)).toBeNull()
+    expect(screen.queryByTestId(`vacancy-reopen-${V_PUB}`)).toBeNull()
     await userEvent.keyboard('{Escape}')
-    await openMenu('v-draft')
-    const publish = await screen.findByTestId('vacancy-publish-v-draft')
+    await openMenu(V_DRAFT)
+    const publish = await screen.findByTestId(`vacancy-publish-${V_DRAFT}`)
     expect(publish).toHaveAttribute('aria-disabled', 'true')
     expect(within(publish).getByText('Опублікувати')).toHaveClass('opacity-50')
     expect(screen.getByText('Редагувати')).not.toHaveClass('opacity-50')
@@ -338,22 +356,36 @@ describe('rows', () => {
     await userEvent.keyboard('{Enter}')
     expect(publish).toBeInTheDocument()
     expect(screen.queryByTestId('vacancy-publish-confirm')).toBeNull()
-    expect(screen.queryByTestId('vacancy-close-v-draft')).toBeNull()
+    expect(screen.queryByTestId(`vacancy-close-${V_DRAFT}`)).toBeNull()
+    // Neither a draft nor a closed vacancy goes with the applications it has.
+    const kept = 'Неможливо видалити вакансію з відгуками'
+    expect(screen.getByTestId(`vacancy-delete-disabled-${V_DRAFT}`)).toHaveTextContent(kept)
+    await userEvent.keyboard('{Escape}')
+    await openMenu(V_CLOSED)
+    const reopen = await screen.findByTestId(`vacancy-reopen-${V_CLOSED}`)
+    expect(reopen).toHaveAttribute('aria-disabled', 'true')
+    expect(reopen).toHaveTextContent('Вкажіть вилку зарплати')
+    fireEvent.click(reopen)
+    expect(api.patch).not.toHaveBeenCalled()
+    const remove = screen.getByTestId(`vacancy-delete-disabled-${V_CLOSED}`)
+    expect(remove).toHaveTextContent(kept)
+    fireEvent.click(remove)
+    expect(screen.queryByTestId('vacancy-delete-dialog')).toBeNull()
   })
 })
 
 describe('publish', () => {
   it('asks, reads the newest text, publishes once and offers no way back', async () => {
     await openPage()
-    await press('v-draft', 'publish')
+    await press(V_DRAFT, 'publish')
     const dialog = await screen.findByTestId('vacancy-publish-confirm')
     expect(dialog).toHaveTextContent('Draft one')
     expect(dialog).toHaveTextContent('Чернетка')
     expect(api.patch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('vacancy-publish-confirm-act'))
     fireEvent.click(screen.getByTestId('vacancy-publish-confirm-act'))
-    await waitFor(() => expect(badge('v-draft')).toHaveTextContent('Опублікована'))
-    expect(api.patch.mock.calls).toEqual([['/vacancies/v-draft', { status: 'PUBLISHED' }]])
+    await waitFor(() => expect(badge(V_DRAFT)).toHaveTextContent('Опублікована'))
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${V_DRAFT}`, { status: 'PUBLISHED' }]])
     expect(env.track).toHaveBeenCalledWith('vacancy-publish')
     expect(env.snackbar).toHaveBeenCalledTimes(1)
     expect(env.undoToast).not.toHaveBeenCalled()
@@ -362,7 +394,7 @@ describe('publish', () => {
 
   it('a text changed since: shows the new one and asks again before anything is public', async () => {
     await openPage()
-    await press('v-draft', 'publish')
+    await press(V_DRAFT, 'publish')
     server.vacancies = [{ ...DRAFT, title: 'Rewritten', updatedAt: '2026-05-05T00:00:00.000Z' }]
     fireEvent.click(await screen.findByTestId('vacancy-publish-confirm-act'))
     const dialog = screen.getByTestId('vacancy-publish-confirm')
@@ -382,7 +414,7 @@ describe('publish', () => {
     ['deleted', () => [], 'Вакансію вже видалено.'],
   ])('%s: closes the question and sends nothing', async (_name, now, message) => {
     await openPage()
-    await press('v-draft', 'publish')
+    await press(V_DRAFT, 'publish')
     server.vacancies = now()
     fireEvent.click(await screen.findByTestId('vacancy-publish-confirm-act'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
@@ -392,7 +424,7 @@ describe('publish', () => {
 
   it('not to be checked: nothing is sent, the question stays', async () => {
     await openPage()
-    await press('v-draft', 'publish')
+    await press(V_DRAFT, 'publish')
     api.get.mockRejectedValueOnce(noAnswer())
     fireEvent.click(await screen.findByTestId('vacancy-publish-confirm-act'))
     await waitFor(() =>
@@ -406,7 +438,7 @@ describe('publish', () => {
 
   it('«back» sends nothing', async () => {
     await openPage()
-    await press('v-draft', 'publish')
+    await press(V_DRAFT, 'publish')
     fireEvent.click(await screen.findByTestId('vacancy-publish-confirm-back'))
     await waitFor(() => expect(screen.queryByTestId('vacancy-publish-confirm')).toBeNull())
     expect(api.patch).not.toHaveBeenCalled()
@@ -416,17 +448,17 @@ describe('publish', () => {
 describe('close, restore, delete', () => {
   it('close saves at once and its undo publishes again', async () => {
     await openPage()
-    await press('v-pub', 'close')
-    await waitFor(() => expect(badge('v-pub')).toHaveTextContent('Закрита'))
-    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/v-pub', { status: 'CLOSED' })
+    await press(V_PUB, 'close')
+    await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Закрита'))
+    expect(api.patch).toHaveBeenLastCalledWith(`/vacancies/${V_PUB}`, { status: 'CLOSED' })
     await act(() => env.undoToast.mock.calls[0]![0].undo())
-    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/v-pub', { status: 'PUBLISHED' })
-    await waitFor(() => expect(badge('v-pub')).toHaveTextContent('Опублікована'))
+    expect(api.patch).toHaveBeenLastCalledWith(`/vacancies/${V_PUB}`, { status: 'PUBLISHED' })
+    await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Опублікована'))
   })
 
   it.each([
-    ['close', 'v-pub', 'Закрита', 'Опублікована'],
-    ['reopen', 'v-closed', 'Опублікована', 'Закрита'],
+    ['close', V_PUB, 'Закрита', 'Опублікована'],
+    ['reopen', V_CLOSED, 'Опублікована', 'Закрита'],
   ])(
     '%s shows at once; a refusal puts the status back and says why',
     async (item, id, to, from) => {
@@ -436,7 +468,7 @@ describe('close, restore, delete', () => {
       await press(id, item)
       expect(badge(id)).toHaveTextContent(to)
       expect(
-        ['v-draft', 'v-pub', 'v-closed'].filter((row) =>
+        [V_DRAFT, V_PUB, V_CLOSED].filter((row) =>
           screen.getByTestId(`vacancy-more-${row}`).hasAttribute('aria-busy'),
         ),
       ).toEqual([id])
@@ -452,21 +484,21 @@ describe('close, restore, delete', () => {
   it('offline: the status never moves', async () => {
     await openPage()
     act(() => setOnline(false))
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(badge('v-pub')).toHaveTextContent('Опублікована')
+    expect(badge(V_PUB)).toHaveTextContent('Опублікована')
     expect(api.patch).not.toHaveBeenCalled()
   })
 
   it('no answer: the new status stays in doubt, and a check that finds the old one shows it', async () => {
     await openPage()
     api.patch.mockRejectedValueOnce(noAnswer())
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     const notice = await screen.findByTestId('write-unanswered')
-    expect(badge('v-pub')).toHaveTextContent('Закрита')
+    expect(badge(V_PUB)).toHaveTextContent('Закрита')
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 80_000)
     fireEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
-    await waitFor(() => expect(badge('v-pub')).toHaveTextContent('Опублікована'))
+    await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Опублікована'))
     vi.mocked(Date.now).mockRestore()
   })
 
@@ -477,33 +509,33 @@ describe('close, restore, delete', () => {
     void view.client.refetchQueries()
     const answer = held(async () => ({ data: { ...PUBLISHED, status: 'CLOSED' } }))
     api.patch.mockImplementationOnce(answer.answer)
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     await act(async () => list.release())
-    expect(badge('v-pub')).toHaveTextContent('Закрита')
+    expect(badge(V_PUB)).toHaveTextContent('Закрита')
     answer.release()
   })
 
   it('an old vacancy without a salary: no undo, the server would refuse it', async () => {
     await openPage([{ ...PUBLISHED, salaryMin: null }])
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     await waitFor(() => expect(env.snackbar).toHaveBeenCalledTimes(1))
     expect(env.undoToast).not.toHaveBeenCalled()
   })
 
   it('restore saves at once and its undo closes again', async () => {
     await openPage()
-    await press('v-closed', 'reopen')
-    await waitFor(() => expect(badge('v-closed')).toHaveTextContent('Опублікована'))
+    await press(V_CLOSED, 'reopen')
+    await waitFor(() => expect(badge(V_CLOSED)).toHaveTextContent('Опублікована'))
     await act(() => env.undoToast.mock.calls[0]![0].undo())
-    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/v-closed', { status: 'CLOSED' })
+    expect(api.patch).toHaveBeenLastCalledWith(`/vacancies/${V_CLOSED}`, { status: 'CLOSED' })
   })
 
   it('a refusal changes nothing on the screen and reads the list again', async () => {
     await openPage()
     api.patch.mockRejectedValueOnce(refusal(409))
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(badge('v-pub')).toHaveTextContent('Опублікована')
+    expect(badge(V_PUB)).toHaveTextContent('Опублікована')
     expect(env.undoToast).not.toHaveBeenCalled()
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
   })
@@ -514,36 +546,36 @@ describe('close, restore, delete', () => {
       server.vacancies = [{ ...PUBLISHED, status: 'CLOSED' }]
       throw noAnswer()
     })
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     const notice = await screen.findByTestId('write-unanswered')
     expect(notice).toHaveTextContent('Public one')
-    expect(screen.getByTestId('vacancy-more-v-pub')).toHaveAttribute('aria-disabled', 'true')
-    await openMenu('v-pub')
-    expect(screen.queryByTestId('vacancy-close-v-pub')).toBeNull()
+    expect(screen.getByTestId(`vacancy-more-${V_PUB}`)).toHaveAttribute('aria-disabled', 'true')
+    await openMenu(V_PUB)
+    expect(screen.queryByTestId(`vacancy-close-${V_PUB}`)).toBeNull()
     fireEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
-    await waitFor(() => expect(badge('v-pub')).toHaveTextContent('Закрита'))
+    await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Закрита'))
     expect(screen.queryByTestId('write-unanswered')).toBeNull()
     expect(api.patch).toHaveBeenCalledTimes(1)
   })
 
   it('delete asks, then the row goes', async () => {
     await openPage()
-    await press('v-closed', 'delete')
+    await press(V_CLOSED, 'delete')
     expect(await screen.findByTestId('vacancy-delete-dialog')).toHaveTextContent('Closed one')
     expect(api.delete).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-v-closed'))
-    await waitFor(() => expect(screen.queryByTestId('vacancy-card-v-closed')).toBeNull())
-    expect(api.delete.mock.calls).toEqual([['/vacancies/v-closed']])
+    fireEvent.click(screen.getByTestId(`vacancy-delete-confirm-${V_CLOSED}`))
+    await waitFor(() => expect(screen.queryByTestId(`vacancy-card-${V_CLOSED}`)).toBeNull())
+    expect(api.delete.mock.calls).toEqual([[`/vacancies/${V_CLOSED}`]])
     expect(env.track).toHaveBeenCalledWith('vacancy-delete')
   })
 
   it('a refused delete keeps the row', async () => {
     await openPage()
     api.delete.mockRejectedValueOnce(refusal(409))
-    await press('v-closed', 'delete')
-    fireEvent.click(await screen.findByTestId('vacancy-delete-confirm-v-closed'))
+    await press(V_CLOSED, 'delete')
+    fireEvent.click(await screen.findByTestId(`vacancy-delete-confirm-${V_CLOSED}`))
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(screen.getByTestId('vacancy-card-v-closed')).toBeInTheDocument()
+    expect(screen.getByTestId(`vacancy-card-${V_CLOSED}`)).toBeInTheDocument()
     expect(env.snackbar).not.toHaveBeenCalled()
   })
 })
@@ -563,7 +595,7 @@ describe('the form on the page', () => {
       fireEvent.change(screen.getByTestId(`vacancy-form-${name}`), { target: { value } })
     }
     fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-    expect(await screen.findByTestId('vacancy-card-vac-new')).toHaveTextContent(
+    expect(await screen.findByTestId(`vacancy-card-${VAC_NEW}`)).toHaveTextContent(
       'Senior Go Engineer',
     )
     await waitFor(() => expect(screen.queryByTestId('vacancy-form-title')).toBeNull())
@@ -574,7 +606,7 @@ describe('the form on the page', () => {
     fireEvent.click(screen.getByTestId('vacancy-create-button'))
     fireEvent.click(screen.getByTestId('vacancy-sheet-cancel'))
     await waitFor(() => expect(screen.queryByTestId('vacancy-form-title')).toBeNull())
-    await press('v-draft', 'edit')
+    await press(V_DRAFT, 'edit')
     expect(title()).toHaveValue('Draft one')
   })
 
@@ -619,12 +651,12 @@ describe('the form on the page', () => {
   it('the row of the open form is marked, and the page makes room for the form', async () => {
     await openPage()
     expect(beside()).not.toHaveAttribute('data-beside')
-    await press('v-draft', 'edit')
-    expect(row('v-draft')).toHaveAttribute('aria-current', 'true')
-    expect(row('v-pub')).not.toHaveAttribute('aria-current')
+    await press(V_DRAFT, 'edit')
+    expect(row(V_DRAFT)).toHaveAttribute('aria-current', 'true')
+    expect(row(V_PUB)).not.toHaveAttribute('aria-current')
     expect(beside()).toHaveAttribute('data-beside')
     fireEvent.click(screen.getByTestId('vacancy-sheet-cancel'))
-    await waitFor(() => expect(row('v-draft')).not.toHaveAttribute('aria-current'))
+    await waitFor(() => expect(row(V_DRAFT)).not.toHaveAttribute('aria-current'))
     expect(beside()).not.toHaveAttribute('data-beside')
   })
 
@@ -646,7 +678,7 @@ describe('the form on the page', () => {
   it('another vacancy takes the place of an untouched form at once', async () => {
     await openPage()
     fireEvent.click(screen.getByTestId('vacancy-create-button'))
-    await editAnother('v-draft')
+    await editAnother(V_DRAFT)
     await waitFor(() => expect(title()).toHaveValue('Draft one'))
     expect(screen.queryByTestId('form-discard')).toBeNull()
   })
@@ -655,11 +687,11 @@ describe('the form on the page', () => {
     await openPage()
     fireEvent.click(screen.getByTestId('vacancy-create-button'))
     fireEvent.change(title(), { target: { value: 'Typed' } })
-    await editAnother('v-draft')
+    await editAnother(V_DRAFT)
     fireEvent.click(await screen.findByTestId('form-discard-back'))
     await waitFor(() => expect(screen.queryByTestId('form-discard')).toBeNull())
     expect(title()).toHaveValue('Typed')
-    await editAnother('v-draft')
+    await editAnother(V_DRAFT)
     fireEvent.click(await screen.findByTestId('form-discard-act'))
     await waitFor(() => expect(title()).toHaveValue('Draft one'))
     expect(screen.queryByTestId('form-discard')).toBeNull()
@@ -667,7 +699,7 @@ describe('the form on the page', () => {
 
   it('a save on its way is not left for another vacancy', async () => {
     await openPage()
-    await press('v-draft', 'edit')
+    await press(V_DRAFT, 'edit')
     fireEvent.change(title(), { target: { value: 'Renamed' } })
     const call = held(async () => ({ data: { ...DRAFT, title: 'Renamed' } }))
     api.patch.mockImplementationOnce(call.answer)
@@ -680,9 +712,53 @@ describe('the form on the page', () => {
     await waitFor(() => expect(screen.queryByTestId('vacancy-form-title')).toBeNull())
   })
 
+  describe('typed text thrown away while the vacancy is checked before the save', () => {
+    const saveSlowly = async (reply: () => Promise<{ data: unknown }>) => {
+      await openPage()
+      await press(V_DRAFT, 'edit')
+      fireEvent.change(title(), { target: { value: 'Thrown away' } })
+      const read = held(reply)
+      api.get.mockImplementationOnce(read.answer)
+      fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+      return read
+    }
+    const nothingSent = () => {
+      expect(api.patch).not.toHaveBeenCalled()
+      expect(env.snackbar).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+    }
+
+    it.each([
+      ['the newest text', async () => ({ data: ALL })],
+      ['a failure', () => Promise.reject(noAnswer())],
+    ])('for another vacancy: %s sends nothing', async (_, reply) => {
+      const read = await saveSlowly(reply)
+      await editAnother(V_PUB)
+      fireEvent.click(await screen.findByTestId('form-discard-act'))
+      await waitFor(() => expect(title()).toHaveValue('Public one'))
+      await act(async () => read.release())
+      nothingSent()
+      expect(title()).toHaveValue('Public one')
+    })
+
+    it('for another page: nothing is sent', async () => {
+      const read = await saveSlowly(async () => ({ data: ALL }))
+      const proceed = vi.fn()
+      act(() => {
+        env.leave = { status: 'blocked', proceed }
+        env.onLeave()
+      })
+      fireEvent.click(await screen.findByTestId('form-discard-act'))
+      expect(proceed).toHaveBeenCalled()
+      await act(async () => read.release())
+      nothingSent()
+    })
+  })
+
   it('a check that ends late does not close the form opened since', async () => {
     await openPage()
-    await press('v-draft', 'edit')
+    await press(V_DRAFT, 'edit')
     fireEvent.change(title(), { target: { value: 'Renamed' } })
     api.patch.mockImplementationOnce(async () => {
       server.vacancies = [{ ...DRAFT, title: 'Renamed' }]
@@ -699,7 +775,7 @@ describe('the form on the page', () => {
     fireEvent.click(await screen.findByTestId('form-discard-act'))
     await waitFor(() => expect(title()).toHaveValue(''))
     await act(async () => list.release())
-    await waitFor(() => expect(row('v-draft')).toHaveTextContent('Renamed'))
+    await waitFor(() => expect(row(V_DRAFT)).toHaveTextContent('Renamed'))
     expect(title()).toHaveValue('')
   })
 
@@ -748,13 +824,22 @@ describe('a control that goes with its own press leaves the focus on the page', 
     expect(page()).toHaveFocus()
   })
 
+  it('a delete, whose row and menu go with it', async () => {
+    await openPage()
+    await press(V_CLOSED, 'delete')
+    fireEvent.click(await screen.findByTestId(`vacancy-delete-confirm-${V_CLOSED}`))
+    await waitFor(() => expect(screen.queryByTestId(`vacancy-card-${V_CLOSED}`)).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('vacancy-delete-dialog')).toBeNull())
+    await waitFor(() => expect(page()).toHaveFocus())
+  })
+
   it('a check that settles the write', async () => {
     await openPage()
     api.patch.mockImplementationOnce(async () => {
       server.vacancies = [{ ...PUBLISHED, status: 'CLOSED' }]
       throw noAnswer()
     })
-    await press('v-pub', 'close')
+    await press(V_PUB, 'close')
     await userEvent.click(await screen.findByRole('button', { name: 'Перевірити' }))
     await waitFor(() => expect(screen.queryByTestId('write-unanswered')).toBeNull())
     expect(page()).toHaveFocus()

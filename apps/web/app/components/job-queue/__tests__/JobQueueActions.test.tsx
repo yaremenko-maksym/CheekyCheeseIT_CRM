@@ -1853,6 +1853,22 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
     )
   })
 
+  it('two presses before the button can show that it waits send one grant', async () => {
+    const user = userEvent.setup()
+    renderCard(ADMIN)
+    const dialog = await openAssign(user)
+    await fill(user, dialog)
+    post.mockReturnValueOnce(new Promise(() => {}))
+    const button = assign(dialog)
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await waitFor(() => expect(sent(GRANT)).toHaveLength(1))
+    await act(async () => {})
+    expect(sent(GRANT)).toHaveLength(1)
+  })
+
   // CR-M-2: an error that lands after the dialog unmounted has no dialog to show it in
   it.each([
     [

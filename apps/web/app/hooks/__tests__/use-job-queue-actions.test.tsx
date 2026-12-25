@@ -585,6 +585,22 @@ describe('a hide from a row', () => {
     })
   })
 
+  it('the repeat of an unanswered hide replays its version with its key, then a new one reads again', async () => {
+    get.mockResolvedValueOnce({ data: seen('TEAM') })
+    // it did land, so the card is ahead of what the repeat has to say
+    get.mockResolvedValue({ data: cardFixture({ dismissal: { scope: 'TEAM', version: 5 } }) })
+    post.mockRejectedValueOnce(lostResponse).mockResolvedValue({ data: dismissal })
+    const { result } = renderHook(() => useDismissJobQueueItem(scope), { wrapper })
+    await act(() => result.current.mutateAsync(vars).catch(() => undefined))
+    await act(() => result.current.mutateAsync(vars))
+    expect(post.mock.calls[1]).toEqual(post.mock.calls[0])
+    expect(post.mock.calls[0]![1]).toMatchObject({ expectedVersion: 4 })
+    expect(get).toHaveBeenCalledTimes(1)
+    await act(() => result.current.mutateAsync(vars))
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(keyOf(post.mock.calls[2])).not.toBe(keyOf(post.mock.calls[0]))
+  })
+
   it('sends nothing when the card could not be read, and says so', async () => {
     get.mockRejectedValueOnce(coded(500, 'INTERNAL'))
     const { result } = renderHook(() => useDismissJobQueueItem(scope), { wrapper })

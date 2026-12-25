@@ -87,6 +87,20 @@ describe('useObjectWriter', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
+  it('held by an open write: says so only when the press has a text for it', async () => {
+    const writer = mount()
+    await act(() => writer.current.send(request(lost)))
+    const send = vi.fn()
+    await act(() => writer.current.send(request(send)))
+    expect(toast.error).not.toHaveBeenCalled()
+    await act(() => writer.current.send({ ...request(send), held: 'Held.' }))
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['Held.']])
+    client.setQueryData(['auth', 'me'], { id: 'viewer-2' })
+    await act(() => writer.current.send({ ...request(send), held: 'Held.' }))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('no answer: only this object of this scope is blocked and listed', async () => {
     const writer = mount()
     const other = mount('application')

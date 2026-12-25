@@ -6,7 +6,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { UpdateVacancy, Vacancy, VacancyTranslationLocale } from '@crm/shared'
-import { createVacancySchema, updateVacancySchema } from '@crm/shared'
+import { createVacancySchema, updateVacancySchema, vacancySchema } from '@crm/shared'
 import { FormPanel } from '@/components/recruiting/FormPanel'
 import { Button } from '@/components/ui/button'
 import { VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
@@ -83,6 +83,14 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
   const [reading, setReading] = useState(false)
   const submitButton = useRef<HTMLButtonElement>(null)
   const conflictNotice = useRef<HTMLDivElement>(null)
+  /** False once the form is closed or gone: a text discarded during the read is not sent. */
+  const shown = useRef(open)
+  useEffect(() => {
+    shown.current = open
+    return () => {
+      shown.current = false
+    }
+  }, [open])
 
   // It is drawn above the fields, and the button that led to it is under them.
   useEffect(() => {
@@ -128,14 +136,15 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
 
   const create = async (values: VacancyFormValues) => {
     const dto = buildVacancyDto(values)
+    // Before the write: a body that does not parse never went out, so it is not «no answer».
+    const body = createVacancySchema.parse(dto)
     const known = new Set(
       queryClient.getQueryData<Vacancy[]>(VACANCIES_QUERY_KEY)?.map((v) => v.id),
     )
     const result = await writes.send({
       id: NEW_VACANCY,
       label: dto.title,
-      send: () =>
-        api.post<Vacancy>('/vacancies', createVacancySchema.parse(dto)).then((r) => r.data),
+      send: () => api.post<unknown>('/vacancies', body).then((r) => vacancySchema.parse(r.data)),
       landed: async () =>
         (await readVacancies()).some((v) => !known.has(v.id) && editLanded(dto, v)),
       refused: t`Не вдалося створити вакансію. Спробуйте ще раз.`,
@@ -144,11 +153,12 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
   }
 
   const sendEdit = async (id: string, label: string, dto: UpdateVacancy) => {
+    const body = updateVacancySchema.parse(dto)
     const result = await writes.send({
       id,
       label,
       send: () =>
-        api.patch<Vacancy>(`/vacancies/${id}`, updateVacancySchema.parse(dto)).then((r) => r.data),
+        api.patch<unknown>(`/vacancies/${id}`, body).then((r) => vacancySchema.parse(r.data)),
       landed: async () => {
         const now = (await readVacancies()).find((v) => v.id === id)
         return now !== undefined && editLanded(dto, now)
@@ -169,11 +179,12 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
     try {
       current = (await readVacancies()).find((v) => v.id === from.id)
     } catch {
-      toast.error(t`Не вдалося перевірити вакансію. Нічого не надіслано.`)
+      if (shown.current) toast.error(t`Не вдалося перевірити вакансію. Нічого не надіслано.`)
       return
     } finally {
       setReading(false)
     }
+    if (!shown.current) return
     if (!current) {
       toast.error(t`Вакансію вже видалено. Нічого не надіслано.`)
       return

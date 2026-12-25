@@ -23,6 +23,8 @@ export interface WriteRequest<T> {
   landed: () => Promise<boolean>
   /** The text of a refusal without a reason of its own. */
   refused: string
+  /** The text when another write of the object is not over; without it such a press is silent. */
+  held?: string
 }
 
 /** One object of a form or a card: whether it can be written now, and the way to settle it. */
@@ -62,6 +64,7 @@ export function useObjectWriter(scope: string, refresh: () => void) {
     if (!sameViewer()) return { kind: 'blocked' }
     if (result.kind === 'refused') toast.error(getApiErrorMessage(result.error, request.refused))
     else if (result.kind === 'offline') toast.error(t`Немає з’єднання. Нічого не надіслано.`)
+    else if (result.kind === 'blocked' && request.held) toast.error(request.held)
     // A refusal often means that the screen is behind the server.
     if (result.kind === 'saved' || result.kind === 'refused') refresh()
     return result

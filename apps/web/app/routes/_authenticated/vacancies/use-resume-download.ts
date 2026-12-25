@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import type { VacancyApplicationResumeUrl } from '@crm/shared'
+import { vacancyApplicationResumeUrlSchema } from '@crm/shared'
 import { useSameViewer } from '@/hooks/use-object-writer'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -28,11 +28,12 @@ export function useResumeDownload(vacancyId: string, applicationId: string) {
     running.current = true
     setBusy(true)
     try {
-      const { data } = await api.get<VacancyApplicationResumeUrl>(
+      const { data } = await api.get<unknown>(
         `/vacancies/${vacancyId}/applications/${applicationId}/resume-url`,
       )
       if (!sameViewer()) return
-      const href = safeExternalHref(data.url)
+      const answer = vacancyApplicationResumeUrlSchema.safeParse(data)
+      const href = answer.success ? safeExternalHref(answer.data.url) : null
       if (href) window.location.href = href
       else toast.error(t`Не вдалося завантажити резюме. Спробуйте ще раз.`)
     } catch (error) {

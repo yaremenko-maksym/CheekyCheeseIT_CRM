@@ -4,10 +4,10 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { VacancyApplication, VacancyApplicationStatus } from '@crm/shared'
-import { formatDate } from '@crm/shared'
+import { formatDate, vacancyApplicationSchema } from '@crm/shared'
 import { ConfirmCard, Facts } from '@/components/recruiting/ConfirmCard'
 import { useObjectWriter } from '@/hooks/use-object-writer'
-import { applicationsQueryKey, VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
+import { applicationsQueryKey, fetchApplications, VACANCIES_QUERY_KEY } from '@/hooks/use-vacancies'
 import { api } from '@/lib/axios'
 import { useLocale } from '@/lib/i18n'
 import { snackbar, undoToast } from '@/lib/undo-toast'
@@ -31,27 +31,37 @@ export function useApplicationActions(vacancyId: string) {
     // The vacancy carries the count of its applications.
     void queryClient.invalidateQueries({ queryKey: VACANCIES_QUERY_KEY, exact: true })
   })
-  const cached = () => queryClient.getQueryData<VacancyApplication[]>(key)
   const update = (change: (old: VacancyApplication[]) => VacancyApplication[]) =>
     queryClient.setQueryData<VacancyApplication[]>(key, (old) => old && change(old))
-  const read = () => api.get<VacancyApplication[]>(url).then((r) => r.data)
+  const read = () => fetchApplications(vacancyId)
 
-  const save = async (application: VacancyApplication, status: VacancyApplicationStatus) => {
+  const save = async (
+    application: VacancyApplication,
+    status: VacancyApplicationStatus,
+    held?: string,
+  ) => {
     const { id } = application
-    // A press on an object whose last write is not over changes nothing, not even the picture.
-    if (writer.of(id).blocked) return false
-    setTargets((old) => ({ ...old, [id]: status }))
     const result = await writer.send({
       id,
       label: application.fullName,
-      send: () => api.patch<VacancyApplication>(`${url}/${id}`, { status }).then((r) => r.data),
+      // Runs only for a write that goes out: a press on an object whose last write is not over
+      // changes nothing, not even the picture.
+      send: async () => {
+        setTargets((old) => ({ ...old, [id]: status }))
+        try {
+          const { data } = await api.patch<unknown>(`${url}/${id}`, { status })
+          return vacancyApplicationSchema.parse(data)
+        } finally {
+          setTargets((old) => ({ ...old, [id]: undefined }))
+        }
+      },
       landed: async () => (await read()).find((a) => a.id === id)?.status === status,
       refused: t`Не вдалося змінити статус відгуку. Спробуйте ще раз.`,
+      ...(held && { held }),
     })
     if (result.kind === 'saved') {
       update((old) => old.map((a) => (a.id === id ? result.data : a)))
     }
-    setTargets((old) => ({ ...old, [id]: undefined }))
     return result.kind === 'saved'
   }
 
@@ -61,9 +71,24 @@ export function useApplicationActions(vacancyId: string) {
     undoToast({
       message: msg`Статус відгуку змінено`,
       undo: async () => {
-        const now = cached()?.find((a) => a.id === id)
-        if (now?.status === status) await save(now, before)
-        else toast.error(t`Статус відгуку вже змінили.`)
+        // The API takes no version, so the status is read right before the write.
+        let now: VacancyApplication | undefined
+        try {
+          now = (await read()).find((a) => a.id === id)
+        } catch {
+          toast.error(t`Не вдалося перевірити відгук. Нічого не надіслано.`)
+          return
+        }
+        if (now?.status === status) {
+          await save(
+            now,
+            before,
+            t`Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше.`,
+          )
+          return
+        }
+        toast.error(t`Статус відгуку вже змінили.`)
+        void queryClient.invalidateQueries({ queryKey: key, exact: true })
       },
     })
   }

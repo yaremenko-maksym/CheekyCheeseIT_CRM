@@ -13,6 +13,11 @@ import { useResumeDownload } from '../use-resume-download'
 import { useVacancyActions } from '../use-vacancy-actions'
 import { useVacancyWrites } from '../use-vacancy-writes'
 import {
+  APP_0,
+  APP_1,
+  VAC_1,
+  VAC_2,
+  VAC_9,
   api,
   held,
   makeApplication,
@@ -56,8 +61,8 @@ beforeEach(async () => {
 
 describe('the vacancies', () => {
   /** Closed and first in the list, so that «the first one» is never the one that is meant. */
-  const other = makeVacancy({ id: 'vac-2', title: 'Other', status: 'CLOSED', applicationsCount: 5 })
-  const OTHER_LIST = applicationsQueryKey('vac-9')
+  const other = makeVacancy({ id: VAC_2, title: 'Other', status: 'CLOSED', applicationsCount: 5 })
+  const OTHER_LIST = applicationsQueryKey(VAC_9)
 
   function Host({ vacancy }: { vacancy: Vacancy }) {
     const writes = useVacancyWrites()
@@ -84,7 +89,7 @@ describe('the vacancies', () => {
     return { client, list }
   }
   const row = (one: Vacancy, status = one.status) => [one.id, status, one.updatedAt]
-  const saved = (status: string) => ['vac-1', status, '2026-01-02T00:00:00.000Z']
+  const saved = (status: string) => [VAC_1, status, '2026-01-02T00:00:00.000Z']
 
   it('a list that was being read before a close does not land over it; another list goes on', async () => {
     const { client, list } = show({ status: 'PUBLISHED' })
@@ -123,8 +128,42 @@ describe('the vacancies', () => {
     expect(asksAgain.mock.calls).toEqual([[{ queryKey: VACANCIES_QUERY_KEY, exact: true }]])
     expect(client.getQueryState(OTHER_LIST)?.isInvalidated).toBe(false)
     await undoLast()
-    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/vac-1', { status: 'PUBLISHED' })
+    expect(api.patch).toHaveBeenLastCalledWith(`/vacancies/${VAC_1}`, { status: 'PUBLISHED' })
     expect(list()).toEqual([row(other), saved('PUBLISHED')])
+  })
+
+  it.each([
+    ['close', 'PUBLISHED'],
+    ['restore', 'CLOSED'],
+  ] as const)(
+    'the way back of a %s during another write says so and sends nothing',
+    async (name, status) => {
+      show({ status })
+      press(name)
+      await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(1))
+      const slow = held(async () => ({ data: makeVacancy({ status }) }))
+      api.patch.mockImplementationOnce(slow.answer)
+      press(name)
+      await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2))
+      expect(toast.error).not.toHaveBeenCalled()
+      await undoLast()
+      expect(vi.mocked(toast.error).mock.calls).toEqual([
+        ['Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше.'],
+      ])
+      expect(api.patch).toHaveBeenCalledTimes(2)
+      await act(async () => slow.release())
+    },
+  )
+
+  it('an answer outside the contract is no answer: nothing is called closed', async () => {
+    show({ status: 'PUBLISHED' })
+    api.patch.mockResolvedValueOnce({ data: { id: VAC_1, status: 'CLOSED' } })
+    press('close')
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    await act(async () => press('check'))
+    await waitFor(() => expect(checked).toHaveBeenCalledWith('running'))
+    expect(undoToast).not.toHaveBeenCalled()
+    expect(snackbar).not.toHaveBeenCalled()
   })
 
   it('a vacancy that cannot be published again is closed with no way back', async () => {
@@ -211,13 +250,13 @@ describe('the vacancies', () => {
     expect(api.delete).not.toHaveBeenCalled()
     api.delete.mockRejectedValueOnce(silentRefusal())
     press('remove')
-    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-vac-1'))
+    fireEvent.click(screen.getByTestId(`vacancy-delete-confirm-${VAC_1}`))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося видалити вакансію. Спробуйте ще раз.'),
     )
     expect(list()).toHaveLength(2)
     press('remove')
-    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-vac-1'))
+    fireEvent.click(screen.getByTestId(`vacancy-delete-confirm-${VAC_1}`))
     await waitFor(() => expect(said(snackbar)).toEqual(['Вакансію видалено']))
     expect(list()).toEqual([row(other)])
   })
@@ -236,7 +275,7 @@ describe('the vacancies', () => {
     show()
     api.delete.mockRejectedValueOnce(noAnswer())
     press('remove')
-    fireEvent.click(screen.getByTestId('vacancy-delete-confirm-vac-1'))
+    fireEvent.click(screen.getByTestId(`vacancy-delete-confirm-${VAC_1}`))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     if (gone) server.vacancies = [other]
     await act(async () => press('check'))
@@ -245,13 +284,13 @@ describe('the vacancies', () => {
 })
 
 describe('the applications of a vacancy', () => {
-  const first = makeApplication({ id: 'app-0', fullName: 'First', status: 'REJECTED' })
-  const KEY = applicationsQueryKey('vac-1')
-  const PREVIEW = [...KEY, 'app-1', 'resume-preview-url']
+  const first = makeApplication({ id: APP_0, fullName: 'First', status: 'REJECTED' })
+  const KEY = applicationsQueryKey(VAC_1)
+  const PREVIEW = [...KEY, APP_1, 'resume-preview-url']
 
   function Host({ applications }: { applications: VacancyApplication[] }) {
-    const actions = useApplicationActions('vac-1')
-    const elsewhere = useApplicationActions('vac-2')
+    const actions = useApplicationActions(VAC_1)
+    const elsewhere = useApplicationActions(VAC_2)
     return (
       <>
         {applications.map((one) => (
@@ -283,11 +322,11 @@ describe('the applications of a vacancy', () => {
   it('a status goes into its own row, and the way back puts the old one', async () => {
     const { client, list } = show()
     const asksAgain = vi.spyOn(client, 'invalidateQueries')
-    press('review app-1')
+    press(`review ${APP_1}`)
     await waitFor(() => expect(said(undoToast)).toEqual(['Статус відгуку змінено']))
     expect(list()).toEqual([
-      ['app-0', 'REJECTED'],
-      ['app-1', 'VIEWED'],
+      [APP_0, 'REJECTED'],
+      [APP_1, 'VIEWED'],
     ])
     expect(asksAgain.mock.calls).toEqual([
       [{ queryKey: KEY, exact: true }],
@@ -296,35 +335,76 @@ describe('the applications of a vacancy', () => {
     // the address of an open preview is not asked for again
     expect(client.getQueryState(PREVIEW)?.isInvalidated).toBe(false)
     await undoLast()
-    expect(api.patch).toHaveBeenLastCalledWith('/vacancies/vac-1/applications/app-1', {
+    expect(api.patch).toHaveBeenLastCalledWith(`/vacancies/${VAC_1}/applications/${APP_1}`, {
       status: 'NEW',
     })
     expect(toast.error).not.toHaveBeenCalled()
-    expect(list()[1]).toEqual(['app-1', 'NEW'])
+    expect(list()[1]).toEqual([APP_1, 'NEW'])
   })
 
   it.each([
-    ['its row is gone', [first]],
-    ['the list is gone', undefined],
-  ])('the way back when %s says so and sends nothing', async (_, rows) => {
+    ['its application is gone', [first]],
+    ['somebody else has set another status', [first, makeApplication({ status: 'REJECTED' })]],
+  ])('the way back when %s says so and sends nothing', async (_, now) => {
     const { client } = show()
-    press('review app-1')
+    press(`review ${APP_1}`)
     await waitFor(() => expect(undoToast).toHaveBeenCalled())
-    if (rows) client.setQueryData(KEY, rows)
-    else client.removeQueries({ queryKey: KEY })
+    // the page has not read it yet: its own list still holds the status this user has set
+    server.applications = now
+    const asksAgain = vi.spyOn(client, 'invalidateQueries')
     await undoLast()
-    expect(toast.error).toHaveBeenCalledWith('Статус відгуку вже змінили.')
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['Статус відгуку вже змінили.']])
     expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(asksAgain.mock.calls).toEqual([[{ queryKey: KEY, exact: true }]])
+  })
+
+  it('the way back that cannot read the status first sends nothing and says so', async () => {
+    const { list } = show()
+    press(`review ${APP_1}`)
+    await waitFor(() => expect(undoToast).toHaveBeenCalled())
+    api.get.mockRejectedValueOnce(noAnswer())
+    await undoLast()
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      ['Не вдалося перевірити відгук. Нічого не надіслано.'],
+    ])
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(list()[1]).toEqual([APP_1, 'VIEWED'])
+  })
+
+  it('the way back during another write of the same application says so, and that write stays shown', async () => {
+    show()
+    press(`review ${APP_1}`)
+    await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(1))
+    const slow = held(async () => ({ data: makeApplication({ status: 'VIEWED' }) }))
+    api.patch.mockImplementationOnce(slow.answer)
+    press(`review ${APP_1}`)
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2))
+    await undoLast()
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      ['Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше.'],
+    ])
+    expect(api.patch).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId(APP_1)).toHaveTextContent('VIEWED')
+    await act(async () => slow.release())
+  })
+
+  it('an answer outside the contract is no answer: the write stays in doubt', async () => {
+    const { list } = show()
+    api.patch.mockResolvedValueOnce({ data: { id: APP_1, status: 'VIEWED' } })
+    press(`review ${APP_1}`)
+    await waitFor(() => expect(screen.getByTestId('here')).toHaveTextContent('1'))
+    expect(undoToast).not.toHaveBeenCalled()
+    expect(list()[1]).toEqual([APP_1, 'NEW'])
   })
 
   it('an answer for one leaves the other on its way as it is shown', async () => {
     show()
     const slow = held(async () => ({ data: { ...first, status: 'VIEWED' } }))
     api.patch.mockImplementationOnce(slow.answer)
-    press('review app-0')
-    press('review app-1')
+    press(`review ${APP_0}`)
+    press(`review ${APP_1}`)
     await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(1))
-    expect(screen.getByTestId('app-0')).toHaveTextContent('VIEWED')
+    expect(screen.getByTestId(APP_0)).toHaveTextContent('VIEWED')
     await act(async () => slow.release())
     await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(2))
   })
@@ -336,26 +416,26 @@ describe('the applications of a vacancy', () => {
   ])('a status without an answer: the check says that the write %s', async (_, change, result) => {
     show()
     api.patch.mockRejectedValueOnce(noAnswer())
-    press('review app-1')
+    press(`review ${APP_1}`)
     await waitFor(() => expect(screen.getByTestId('here')).toHaveTextContent('1'))
     // it is not told on the page of another vacancy
     expect(screen.getByTestId('elsewhere')).toHaveTextContent('0')
     server.applications = change
       ? [{ ...first, status: change.status ? 'REJECTED' : 'VIEWED' }, makeApplication(change)]
       : [first]
-    await act(async () => press('check app-1'))
+    await act(async () => press(`check ${APP_1}`))
     await waitFor(() => expect(checked).toHaveBeenCalledWith(result))
   })
 
   it('a removal names what goes and takes one application out of the list', async () => {
     const { list } = show({ resumeSizeBytes: null })
-    press('remove app-1')
+    press(`remove ${APP_1}`)
     expect(words('term')).toEqual(['Кандидат', 'Отримано', 'Резюме'])
     expect(words('definition')[0]).toBe('Олена Вигадана')
     expect(words('definition')[2]).toBe('Видалено')
-    fireEvent.click(screen.getByTestId('candidate-delete-confirm-app-1'))
+    fireEvent.click(screen.getByTestId(`candidate-delete-confirm-${APP_1}`))
     await waitFor(() => expect(said(snackbar)).toEqual(['Відгук видалено']))
-    expect(list()).toEqual([['app-0', 'REJECTED']])
+    expect(list()).toEqual([[APP_0, 'REJECTED']])
   })
 
   it.each([
@@ -364,18 +444,18 @@ describe('the applications of a vacancy', () => {
   ])('a removal without an answer: the application is %s', async (_, gone, result) => {
     show()
     api.delete.mockRejectedValueOnce(noAnswer())
-    press('remove app-1')
-    fireEvent.click(screen.getByTestId('candidate-delete-confirm-app-1'))
+    press(`remove ${APP_1}`)
+    fireEvent.click(screen.getByTestId(`candidate-delete-confirm-${APP_1}`))
     await waitFor(() => expect(screen.getByTestId('here')).toHaveTextContent('1'))
     if (gone) server.applications = [first]
-    await act(async () => press('check app-1'))
+    await act(async () => press(`check ${APP_1}`))
     await waitFor(() => expect(checked).toHaveBeenCalledWith(result))
   })
 })
 
 it('two fast presses ask for one address of a resume', async () => {
   function Host() {
-    const { busy, download } = useResumeDownload('vac-1', 'app-1')
+    const { busy, download } = useResumeDownload(VAC_1, APP_1)
     return (
       <button aria-busy={busy} onClick={download}>
         load

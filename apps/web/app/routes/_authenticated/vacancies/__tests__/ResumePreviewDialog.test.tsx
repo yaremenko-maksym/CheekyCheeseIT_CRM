@@ -48,12 +48,12 @@ vi.mock('@/hooks/use-resume-blob', () => ({
 }))
 
 import { ResumePreviewDialog } from '../components/ResumePreviewDialog'
-import { setOnline } from './fake-api'
+import { APP_1, VAC_1, setOnline } from './fake-api'
 
 function makeApplication(overrides: Partial<VacancyApplication> = {}): VacancyApplication {
   return {
-    id: 'app-1',
-    vacancyId: 'vac-1',
+    id: APP_1,
+    vacancyId: VAC_1,
     fullName: 'Иван Петров',
     email: 'ivan@example.com',
     telegram: null,
@@ -79,7 +79,7 @@ function renderDialog(
         <ResumePreviewDialog
           open={open}
           onOpenChange={onOpenChange}
-          vacancyId="vac-1"
+          vacancyId={VAC_1}
           application={application}
         />
       </QueryClientProvider>
@@ -241,7 +241,7 @@ describe('ResumePreviewDialog', () => {
       renderDialog(true)
       fireEvent.click(screen.getByTestId('resume-preview-download'))
       await waitFor(() => expect(window.location.href).toBe('https://r2.example/resume.pdf'))
-      expect(apiGet).toHaveBeenCalledWith('/vacancies/vac-1/applications/app-1/resume-url')
+      expect(apiGet).toHaveBeenCalledWith(`/vacancies/${VAC_1}/applications/${APP_1}/resume-url`)
     })
 
     it('rejects a non-http(s) presigned URL instead of navigating (defence-in-depth)', async () => {

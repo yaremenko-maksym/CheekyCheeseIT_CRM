@@ -1182,6 +1182,10 @@ msgstr "Senior's share · all time"
 msgid "МОЇ ДОХОДИ"
 msgstr "MY INCOME"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Не вдалося перевірити відгук. Нічого не надіслано."
+msgstr "Could not check the application. Nothing was sent."
+
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Використовуватиметься український банківський рахунок ФОП."
 msgstr "A Ukrainian sole-proprietor bank account will be used."
@@ -14763,6 +14767,11 @@ msgstr "The base resume is not verified yet."
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "назву команди"
 msgstr "team name"
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
+msgid "Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше."
+msgstr "The previous action on this item is not finished yet. Try again a little later."
 
 #: apps/web/app/components/documents/document-card.tsx
 #: apps/web/app/components/documents/document-detail-dialog.tsx

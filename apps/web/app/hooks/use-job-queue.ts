@@ -499,10 +499,12 @@ async function versionOnCard(scope: QueueScopeSignature, id: string, kind: strin
  * session's own or the `expectedVersion` the caller read off the card, whichever is higher (a
  * teammate's hide and undo since this session's own leave the card ahead). Versions only grow.
  * `fromRow`: a list row carries no version (the API refuses an unversioned re-hide), so the card is
- * read first.
+ * read first. The repeat of an unanswered hide replays its version with its key: after a hide that
+ * landed a new version under the old key would be another request, which the API refuses.
  */
 export function useDismissJobQueueItem(scope: QueueScopeSignature) {
   const versions = useDismissalVersions(scope)
+  const sentVersions = useRef(new Map<string, number | undefined>())
   return useQueueWrite(
     scope,
     async (
@@ -513,11 +515,15 @@ export function useDismissJobQueueItem(scope: QueueScopeSignature) {
       }: OnCard<JobQueueDismissRequestDto> & { fromRow?: boolean },
       idempotencyKey,
     ) => {
-      const read = fromRow ? await versionOnCard(scope, opportunityId, body.scope) : undefined
-      const known = [versions.get(opportunityId, body.scope), body.expectedVersion, read].filter(
-        (v) => v !== undefined,
-      )
-      const expectedVersion = known.length === 0 ? undefined : Math.max(...known)
+      const sent = sentVersions.current
+      if (!sent.has(idempotencyKey)) {
+        const read = fromRow ? await versionOnCard(scope, opportunityId, body.scope) : undefined
+        const known = [versions.get(opportunityId, body.scope), body.expectedVersion, read].filter(
+          (v) => v !== undefined,
+        )
+        sent.set(idempotencyKey, known.length === 0 ? undefined : Math.max(...known))
+      }
+      const expectedVersion = sent.get(idempotencyKey)
       const res = await api.post<unknown>(`/job-queue/${seg(opportunityId)}/dismiss`, {
         ...teamParam(scope),
         ...body,
