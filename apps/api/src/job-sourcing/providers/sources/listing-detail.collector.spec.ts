@@ -509,16 +509,26 @@ describe('collectListingDetail', () => {
     expect(batch.requests.at(-1)?.error?.code).toBe('UPSTREAM')
   })
 
-  it('a detail 5xx is stepped over; three in a row end the run, an answer between resets (backlog 480)', async () => {
+  it('a detail 5xx is stepped over; after three in a row the far end decides, an answer resets (backlog 480)', async () => {
     const down = { status: 500 }
     const stepped = await run([robots(), list('a,b'), list(''), down, { bodyText: page('b') }])
     expect(stepped.batch.observations).toHaveLength(1)
     expect(stepped.batch.outcome).toBe('SUCCEEDED')
     expect(stepped.batch.requests.at(-2)?.error?.code).toBe('UPSTREAM')
 
-    const ended = await run([robots(), list('a,b,c,d'), list(''), down, down, down])
-    expect(urls(ended.f).at(-1)).toBe(urlOf('c'))
+    const ended = await run([robots(), list('a,b,c,d,e'), list(''), down, down, down, down])
+    expect(urls(ended.f).slice(3)).toEqual(['a', 'b', 'c', 'e'].map(urlOf))
     expect(ended.batch.outcome).toBe('FAILED')
+
+    const nothingLeft = await run([robots(), list('a,b,c'), list(''), down, down, down])
+    expect(nothingLeft.batch.outcome).toBe('FAILED')
+
+    const stuckHead = await run([
+      ...[robots(), list('a,b,c,d,e'), list('')],
+      ...[down, down, down, { bodyText: page('e') }, { bodyText: page('d') }],
+    ])
+    expect(stuckHead.batch.observations).toHaveLength(2)
+    expect(stuckHead.batch.outcome).toBe('SUCCEEDED')
 
     const gone = { status: 404 }
     const reset = await run([
@@ -526,6 +536,31 @@ describe('collectListingDetail', () => {
       ...[down, down, gone, down, { bodyText: page('e') }],
     ])
     expect(reset.batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('a detail that gets no answer (a timeout) is stepped over like a 5xx', async () => {
+    const timeout = { throws: new Error('timeout') }
+    const { batch } = await run([
+      ...[robots(), list('a,b'), list(''), timeout],
+      { bodyText: page('b') },
+    ])
+    expect(batch.observations).toHaveLength(1)
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it.each([
+    ['one due page', [503]],
+    ['two due pages', [503, 503]],
+    ['a 404 between the failures', [503, 503, 404, 503, 503]],
+  ])('no detail read and some failed: the run fails (%s)', async (_label, statuses) => {
+    const ids = ['a', 'b', 'c', 'd', 'e'].slice(0, statuses.length)
+    const { batch } = await run([
+      ...[robots(), list(ids.join(',')), list('')],
+      ...statuses.map((status) => ({ status })),
+    ])
+    expect(batch.requests).toHaveLength(3 + statuses.length + 1)
+    expect(batch.outcome).toBe('FAILED')
+    expect(batch.requests.at(-1)?.error?.code).toBe('UPSTREAM')
   })
 
   it('a listing 5xx ends the run at once', async () => {

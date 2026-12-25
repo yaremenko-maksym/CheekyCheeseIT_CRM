@@ -581,6 +581,7 @@ export class JobRunLedger {
                 job_sources.admin_state = 'ACTIVE' AS t_active,
                 job_sources.manifest_id IS NOT NULL AS t_manifest,
                 job_sources.trigger_mode IN ('BOTH', 'MANUAL') AS t_trigger,
+                job_sources.last_error_code IS DISTINCT FROM ${SOURCE_GONE_ERROR_CODE}::text AS t_not_gone,
                 job_sources.consecutive_failures < ${this.options.maxConsecutiveFailures} AS t_cap,
                 (job_sources.cooldown_until IS NULL OR job_sources.cooldown_until <= clock_timestamp()) AS t_cool,
                 ${manualDueTerm(input.purpose, this.options.maxConsecutiveFailures)} AS t_due,

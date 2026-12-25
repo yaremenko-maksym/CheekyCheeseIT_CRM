@@ -810,11 +810,21 @@ describe('a detail page that fails', () => {
     expect(batch.outcome).toBe('SUCCEEDED')
   })
 
-  it('three 5xx in a row end the run as a host failure; an answer between them resets the count', async () => {
+  it('three 5xx in a row ask the far end next; its failure ends the run, an answer resets the count', async () => {
     const down = { status: 503 }
-    const ended = await run([robots(), sitemap('a', 'b', 'c', 'd'), down, down, down])
-    expect(urls(ended.f).at(-1)).toBe(urlOf('c'))
+    const ended = await run([robots(), sitemap('a', 'b', 'c', 'd', 'e'), down, down, down, down])
+    expect(urls(ended.f).slice(2)).toEqual(['a', 'b', 'c', 'e'].map(urlOf))
     expect(ended.batch.outcome).toBe('FAILED')
+
+    const nothingLeft = await run([robots(), sitemap('a', 'b', 'c'), down, down, down])
+    expect(nothingLeft.batch.outcome).toBe('FAILED')
+
+    const stuckHead = await run([
+      ...[robots(), sitemap('a', 'b', 'c', 'd', 'e')],
+      ...[down, down, down, page('e'), page('d')],
+    ])
+    expect(stuckHead.batch.observations.map((o) => o.identity.nativeId)).toEqual(['e', 'd'])
+    expect(stuckHead.batch.outcome).toBe('SUCCEEDED')
 
     const reset = await run([
       robots(),
@@ -827,6 +837,33 @@ describe('a detail page that fails', () => {
     ])
     expect(reset.batch.observations.map((o) => o.identity.nativeId)).toEqual(['e'])
     expect(reset.batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('a page that gets no answer (a timeout) is stepped over like a 5xx', async () => {
+    const { batch } = await run([
+      robots(),
+      sitemap('a', 'b'),
+      { throws: new Error('timeout') },
+      page('b'),
+    ])
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['b'])
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it.each([
+    ['one due page', [503]],
+    ['two due pages', [503, 503]],
+    ['a 404 between the failures', [503, 503, 404, 503, 503]],
+  ])('no page read and some failed: the run fails (%s)', async (_label, statuses) => {
+    const ids = ['a', 'b', 'c', 'd', 'e'].slice(0, statuses.length)
+    const { batch } = await run([
+      robots(),
+      sitemap(...ids),
+      ...statuses.map((status) => ({ status })),
+    ])
+    expect(batch.requests).toHaveLength(2 + statuses.length + 1)
+    expect(batch.outcome).toBe('FAILED')
+    expect(batch.requests.at(-1)?.error?.code).toBe('UPSTREAM')
   })
 
   it('any other failure still stops at once', async () => {
