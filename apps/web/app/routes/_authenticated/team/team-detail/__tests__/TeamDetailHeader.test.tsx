@@ -197,7 +197,7 @@ describe('TeamDetailHeader action gates', () => {
   it.each<Role>(['ADMIN', 'MANAGER'])(
     '%s on an active team sees archive and it fires onArchive; no unarchive',
     (viewerRole) => {
-      const cb = renderHeader({ viewerRole })
+      const cb = renderHeader({ viewerRole, activeSenior: member('s1', 'SENIOR', 'Senior One') })
       fireEvent.click(screen.getByTestId('team-archive-button'))
       expect(cb.onArchive).toHaveBeenCalledTimes(1)
       expect(q('unarchive-stub')).toBeNull()
@@ -219,6 +219,7 @@ describe('TeamDetailHeader action gates', () => {
       renderHeader({
         viewerRole,
         team: makeTeam({ archivedAt: '2026-04-01T00:00:00.000Z' }),
+        activeSenior: member('s1', 'SENIOR', 'Senior One'),
       })
       expect(q('unarchive-stub')).toBeNull()
       expect(q('team-archive-button')).toBeNull()

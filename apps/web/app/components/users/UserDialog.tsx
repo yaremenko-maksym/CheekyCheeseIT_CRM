@@ -95,6 +95,7 @@ export function UserDialog(props: UserDialogProps) {
   const { editingUser, fullProfileLoadedId } = useEditingUser({ isEdit, open, listUser })
 
   const hrOnly = isCreate ? !!props.hrOnly : false
+  const defaultsOf = (user: typeof editingUser) => buildUserDialogDefaults(user, { hrOnly })
   // manager-role plan PR 3: a MANAGER creates through the MANAGER create API — §5 roles, no payout
   // requisites or personal email, and no contract wizard (its endpoints are ADMIN-only).
   const managerViewer = isCreate && me?.role === 'MANAGER'
@@ -168,7 +169,7 @@ export function UserDialog(props: UserDialogProps) {
   const lacksRate = (currency: string) => convertAmount(1, currency, 'USD', exchangeRates) === null
 
   const form = useForm({
-    defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
+    defaultValues: defaultsOf(editingUser),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: ({ value }) => {
       // The salary may be refused for want of a rate: ask for it again before the next try.
@@ -319,7 +320,7 @@ export function UserDialog(props: UserDialogProps) {
   const seededId = useRef<string>(undefined)
   useEffect(() => {
     if (isEdit && editingUser) {
-      const slim = buildUserDialogDefaults(listUser, { hrOnly })
+      const slim = defaultsOf(listUser)
       const { values } = form.state
       // The full profile of the user already on the screen: what was typed until now stays.
       const typed = (Object.keys(slim) as (keyof typeof slim)[]).filter(
@@ -332,8 +333,7 @@ export function UserDialog(props: UserDialogProps) {
       )
       // QA-M-1 (#1571): the same values as the `useForm` defaults above — a reset that disagrees with
       // them is undone by the next render of the untouched form.
-      // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
-      form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
+      form.reset(defaultsOf(editingUser))
       for (const name of typed) form.setFieldValue(name, values[name])
     }
     seededId.current = editingUser?.id
