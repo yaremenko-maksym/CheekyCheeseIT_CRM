@@ -66,7 +66,7 @@ export const ERROR_MESSAGES = {
   // inherited from an earlier Russian draft; also shortened by ~25 chars,
   // this was the longest banner on the screen (≈7 lines at 320px). The `en`
   // "choose the account it was sent to" was also wrong — the email was sent
-  // to an ADDRESS, not an account. "обліковий запис" — see COPY-M-1 below.
+  // to an ADDRESS, not an account. "обліковий запис" is the one uk word for a Google account here, never "акаунт".
   invite_email_mismatch: msg`Ви увійшли в інший обліковий запис Google. Відкрийте посилання з листа ще раз і виберіть адресу, на яку прийшов лист. Якщо ця адреса не має облікового запису Google, напишіть адміністратору.`,
   invite_expired: msg`Термін дії запрошення закінчився. Попросіть адміністратора надіслати його ще раз.`,
   // COPY-M-2: `usedAt` and `canLogin=true` are set in the SAME transaction

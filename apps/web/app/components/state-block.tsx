@@ -74,8 +74,10 @@ export function StateBlock({
         ref={titleRef}
         tabIndex={-1}
         className={cn(
+          // The focus is a message to a screen reader; a ring would read as a control.
+          'outline-none',
           // Stryker disable next-line StringLiteral: presentational classes, no browser check
-          'text-[17px] leading-[22px] font-semibold outline-none',
+          'text-[17px] leading-[22px] font-semibold',
           // On the phone and the tablet the state title is the large page title, above the icon.
           frame &&
             'max-lg:order-first max-lg:mb-2 max-lg:text-[28px] max-lg:leading-[34px] max-lg:font-bold max-lg:tracking-[-0.02em]',

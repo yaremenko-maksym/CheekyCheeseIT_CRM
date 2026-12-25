@@ -55,6 +55,7 @@ describe('StateBlock', () => {
     show('shell')
     expect(title()).toHaveFocus()
     expect(title()).toHaveAttribute('tabindex', '-1')
+    expect(title()).toHaveClass('outline-none')
   })
 
   it('takes the focus when its page is shown, not while it is hidden', () => {

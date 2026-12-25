@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test'
+import { vacancySchema } from '../../../../packages/shared/src/schemas/vacancies'
 import { API_GLOB, expect, test } from '../fixtures'
 import { assertInCatalog, loadMessages } from '../../fixtures/catalog'
+import { jsonValid } from '../fixtures/route-helpers'
 
 // Before sign-in the language comes from the browser.
 test.use({ locale: 'uk-UA' })
@@ -88,8 +90,12 @@ test.describe('login page', () => {
     await expect(link).toBeFocused()
     expect(await size()).toEqual(before)
     await expect.poll(() => asked).toBe(1)
-    // `click()` waits for an enabled target, and this one says it is disabled.
-    await link.dispatchEvent('click')
+    // `click()` waits for an enabled target, and this one says it is disabled. `false` = the click
+    // was prevented: the count alone could be read before a second request leaves.
+    const isFollowed = await link.evaluate((el) =>
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
+    )
+    expect(isFollowed).toBe(false)
     expect(asked).toBe(1)
 
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')))
@@ -127,7 +133,9 @@ test.describe('system states', () => {
     await asAdmin.route(`${API_GLOB}/vacancies**`, (r) =>
       broken
         ? r.fulfill({ contentType: 'text/plain', body: 'not the expected answer' })
-        : r.fallback(),
+        : // Not `fallback()`: past the mocks stands the real API, which answers the mocked session
+          // with 401, and the app then leaves the page for the login.
+          jsonValid(r, vacancySchema.array(), []),
     )
     await asAdmin.goto('/vacancies')
     await expect(h1(asAdmin)).toHaveText(assertInCatalog(uk, FAILED))
@@ -142,7 +150,8 @@ test.describe('system states', () => {
     await expect(h1(asAdmin)).toHaveText(assertInCatalog(uk, FAILED))
     broken = false
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
-    await expect(asAdmin.getByTestId('app-content')).not.toBeEmpty()
+    await expect(asAdmin.getByText(assertInCatalog(uk, 'Поки немає вакансій'))).toBeVisible()
+    await expect(asAdmin).toHaveURL(/\/vacancies$/)
     await expect(asAdmin.getByText(assertInCatalog(uk, FAILED))).toHaveCount(0)
     await expect(asAdmin.getByTestId('app-content')).toBeFocused()
   })

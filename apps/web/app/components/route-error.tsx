@@ -25,8 +25,9 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     // The answer that broke the page is still cached, and the page would break on it again. Queries
     // of the shell have observers and stay; the failed page's have none.
     queryClient.removeQueries({ type: 'inactive' })
-    // The button goes away with this state, and the focus would fall to the body.
-    event.currentTarget.closest('main')?.focus()
+    // The button goes away with this state, and the focus would fall to the body. Every frame of
+    // `StateBlock` has a `main`: the shell, the onboarding card, the public column.
+    event.currentTarget.closest('main')!.focus()
     reset()
     void router.invalidate()
   }
