@@ -3374,11 +3374,6 @@ msgstr "Запис змінився, поки ви з ним працювали 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH"
-msgstr "Зарплату для цього співробітника за вибраний місяць уже створено"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_IDEMPOTENCY_CONFLICT"
 msgstr "Зарплату не збережено: для цього співробітника й місяця вже є запис з іншими даними. Наявний запис в обліку залишається без змін."
 

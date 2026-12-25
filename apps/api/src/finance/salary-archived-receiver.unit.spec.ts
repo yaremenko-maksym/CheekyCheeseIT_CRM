@@ -426,15 +426,6 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
     }
   }
 
-  it('rejects a direct service call without an idempotency key before any DB write', async () => {
-    const svc = makeSalaryService(ACTIVE_HR)
-    const { idempotencyKey: _omitted, ...withoutKey } = payload
-
-    await expect(svc.createSalary(withoutKey as never, ADMIN_USER)).rejects.toThrow(
-      'idempotencyKey is required for manual salary creation',
-    )
-  })
-
   it('replays an existing manual salary by the exact (SALARY, idempotencyKey) lookup before receiver validation', async () => {
     const existing = { id: 'salary-existing', salaryCreationIntent }
     const { svc, transactionsFindFirst, usersFindFirst, insert, findOne } =

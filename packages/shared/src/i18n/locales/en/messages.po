@@ -3374,11 +3374,6 @@ msgstr "The record changed while you were working with it — reload the page an
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH"
-msgstr "This employee's salary for the selected month already exists"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_IDEMPOTENCY_CONFLICT"
 msgstr "This salary was not saved: a record with different details already exists for this employee and month. The existing record is unchanged."
 
