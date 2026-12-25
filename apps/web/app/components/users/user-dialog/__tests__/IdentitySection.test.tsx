@@ -19,6 +19,7 @@ function render(ui: ReactElement) {
 
 interface HarnessProps {
   isCreate?: boolean
+  locked?: boolean
   accountCreated?: boolean
   isEdit?: boolean
   hasEditingUser?: boolean
@@ -32,6 +33,7 @@ interface HarnessProps {
 
 function Harness({
   isCreate = false,
+  locked,
   accountCreated,
   isEdit = !isCreate,
   hasEditingUser = isEdit,
@@ -50,6 +52,7 @@ function Harness({
       <IdentitySection
         form={form}
         isCreate={isCreate}
+        locked={locked}
         accountCreated={accountCreated}
         isEdit={isEdit}
         editingUser={hasEditingUser ? { id: 'u1', role: role as Role } : null}
@@ -229,7 +232,7 @@ describe('IdentitySection — fields and validation', () => {
 
   // After "Back" the wizard saves without these fields, so a change was lost.
   it('the fields that a later save does not send are locked once the account exists', () => {
-    render(<Harness isCreate accountCreated />)
+    render(<Harness isCreate locked accountCreated />)
     const note =
       'Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі.'
     expect(screen.getByText(note)).toBeInTheDocument()
@@ -243,6 +246,20 @@ describe('IdentitySection — fields and validation', () => {
     expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
     // The invitation went out with the first save.
     expect(screen.queryByText(/одразу піде запрошення/)).not.toBeInTheDocument()
+  })
+
+  it('while the create is on its way: the same fields are locked, no note, the hints stay', () => {
+    render(<Harness isCreate locked accountCreated={false} />)
+    for (const id of [
+      'user-dialog-email',
+      'user-dialog-personal-email',
+      'user-dialog-role-trigger',
+      'user-locale-select',
+    ]) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+    }
+    expect(screen.queryByText(/Користувача вже створено/)).not.toBeInTheDocument()
+    expect(screen.getByText(/одразу піде запрошення/)).toBeInTheDocument()
   })
 
   it.each([

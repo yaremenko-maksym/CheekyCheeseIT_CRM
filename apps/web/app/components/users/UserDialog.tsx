@@ -217,6 +217,19 @@ export function UserDialog(props: UserDialogProps) {
       }
 
       if (isCreate) {
+        // Drop role - phase 1 (AC3): when JOIN_DROP_TEAM, HR is
+        // sourced from the existing drop-team — local pickers stay hidden
+        // and we skip the «HR required» guard. CREATE_NEW retains the
+        // legacy validation 1:1.
+        const isJoinDropTeam = isSenior && value.teamMode === 'JOIN_DROP_TEAM'
+        if (isSenior && !isJoinDropTeam && hrIds.length === 0) {
+          // Same inline + toast pair as the DROP branch — see comment above.
+          // Toast names the field so the user knows what blocked submit.
+          setHrError(translateZodCode('HR_REQUIRED_MIN'))
+          toast.error(translateZodCode('HR_REQUIRED_MIN'))
+          return
+        }
+
         // A3-3 AC6: if user was already created (createdUserId set after first
         // successful POST), «Далее» from step 1 must PATCH — not POST again.
         // This handles the «Назад» → edit → «Далее» flow without 409 duplicate.
@@ -234,18 +247,6 @@ export function UserDialog(props: UserDialogProps) {
           return
         }
 
-        // Drop role - phase 1 (AC3): when JOIN_DROP_TEAM, HR is
-        // sourced from the existing drop-team — local pickers stay hidden
-        // and we skip the «HR required» guard. CREATE_NEW retains the
-        // legacy validation 1:1.
-        const isJoinDropTeam = isSenior && value.teamMode === 'JOIN_DROP_TEAM'
-        if (isSenior && !isJoinDropTeam && hrIds.length === 0) {
-          // Same inline + toast pair as the DROP branch — see comment above.
-          // Toast names the field so the user knows what blocked submit.
-          setHrError(translateZodCode('HR_REQUIRED_MIN'))
-          toast.error(translateZodCode('HR_REQUIRED_MIN'))
-          return
-        }
         if (isJoinDropTeam && !value.dropTeamId) {
           toast.error(translateZodCode('DROP_TEAM_ID_REQUIRED'))
           return
@@ -371,6 +372,8 @@ export function UserDialog(props: UserDialogProps) {
     props.onClose()
   }
 
+  // From the moment the create is sent, not answered: a change in between would be lost.
+  const createSent = createdUserId !== null || createMutation.isPending
   const isPending =
     createMutation.isPending ||
     updateMutation.isPending ||
@@ -452,6 +455,7 @@ export function UserDialog(props: UserDialogProps) {
               <IdentitySection
                 form={form}
                 isCreate={isCreate}
+                locked={createSent}
                 accountCreated={createdUserId !== null}
                 isEdit={isEdit}
                 editingUser={editingUser}
@@ -493,7 +497,7 @@ export function UserDialog(props: UserDialogProps) {
               <TeamSection
                 form={form}
                 isCreate={isCreate}
-                accountCreated={createdUserId !== null}
+                locked={createSent}
                 isEdit={isEdit}
                 hrUsers={hrUsers}
                 selectedHrIds={selectedHrIds}

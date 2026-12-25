@@ -34,7 +34,9 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface IdentitySectionProps {
   form: Pick<AnyForm, 'Field'>
   isCreate: boolean
-  /** The create wizard has saved the account: its later saves send no email, role or language. */
+  /** The create is sent: later saves of the wizard carry no email, role or language. */
+  locked?: boolean | undefined
+  /** The create is answered: the note says why the fields are locked. */
   accountCreated?: boolean | undefined
   isEdit: boolean
   editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
@@ -60,6 +62,7 @@ interface IdentitySectionProps {
 export function IdentitySection({
   form,
   isCreate,
+  locked,
   accountCreated,
   isEdit,
   editingUser,
@@ -144,7 +147,7 @@ export function IdentitySection({
                 }}
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 autoComplete="off"
-                disabled={accountCreated}
+                disabled={locked}
                 data-testid="user-dialog-email"
               />
             </Field>
@@ -237,7 +240,7 @@ export function IdentitySection({
                   onBlur={field.handleBlur}
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                   autoComplete="off"
-                  disabled={accountCreated}
+                  disabled={locked}
                   data-testid="user-dialog-personal-email"
                 />
               </Field>
@@ -311,7 +314,7 @@ export function IdentitySection({
                 <Select
                   value={field.state.value}
                   onValueChange={(v) => field.handleChange(v as Role)}
-                  disabled={isSelfAdminEdit || managerLocked || accountCreated}
+                  disabled={isSelfAdminEdit || managerLocked || locked}
                 >
                   <SelectTrigger
                     data-testid="user-dialog-role-trigger"
@@ -360,7 +363,7 @@ export function IdentitySection({
               <Select
                 value={field.state.value}
                 onValueChange={(v) => field.handleChange(v as Locale)}
-                disabled={accountCreated}
+                disabled={locked}
               >
                 <SelectTrigger
                   data-testid="user-locale-select"
