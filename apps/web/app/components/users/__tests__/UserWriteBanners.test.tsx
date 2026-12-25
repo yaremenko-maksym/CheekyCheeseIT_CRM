@@ -271,7 +271,7 @@ describe('the one action', () => {
   })
 
   it('a found user without a known e-mail: the list opens with an empty search', () => {
-    put({ kind: 'create', state: 'exists', userId: null, email: undefined })
+    put({ kind: 'create', state: 'exists', userId: null })
     const { onShowInList } = show()
     fireEvent.click(act$())
     expect(onShowInList).toHaveBeenCalledExactlyOnceWith('')
@@ -322,7 +322,7 @@ describe('«Перевірити»', () => {
 
   it('an archived user whose name is not known is said without a name', async () => {
     get.mockResolvedValue(row('2026-12-23T10:00:00Z'))
-    put({ kind: 'archive', state: 'unknown', name: undefined })
+    put({ kind: 'archive', state: 'unknown', name: '' })
     show([])
     fireEvent.click(act$())
     await waitFor(() => expect(findWrite('w')).toBeUndefined())

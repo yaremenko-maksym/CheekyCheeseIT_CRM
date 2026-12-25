@@ -1,6 +1,6 @@
 /** «Змінити» of a profile section: which form it opens, and where the user form starts. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
@@ -135,6 +135,24 @@ describe('SectionEdit', () => {
     frame.mockRestore()
     expect(() => later.forEach((run) => run(0))).not.toThrow()
     expect(scrolled).not.toHaveBeenCalled()
+  })
+
+  it('typed before the whole profile came: the form stays where the person types', async () => {
+    let answer!: (value: unknown) => void
+    const soon = http.get.getMockImplementation() as (url: string) => Promise<unknown>
+    http.get.mockImplementation((url: string) =>
+      url === '/users/u1' ? new Promise((resolve) => (answer = resolve)) : soon(url),
+    )
+    show(<SectionEdit user={OLEH} group="money" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Змінити умови оплати' }))
+    const name = await screen.findByTestId('user-dialog-name')
+    await userEvent.type(name, 'енко')
+    await act(async () => answer({ data: { user: OLEH } }))
+    await screen.findByLabelText(/^Сума/)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(scrolled).not.toHaveBeenCalled()
+    expect(name).toHaveFocus()
+    expect(name).toHaveValue('Олег Ткаченко')
   })
 
   it('on a phone the form scrolls there and opens no keyboard', async () => {

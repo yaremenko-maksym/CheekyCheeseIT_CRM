@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { SAVED_VIEW_ERROR } from '@/test/saved-view-error'
 import { clearSnackbars } from '@/lib/undo-toast'
 import {
   checkWrite,
@@ -1380,6 +1381,53 @@ describe('edit', () => {
       ])
     },
   )
+
+  // #1880: the profile is saved, but neither the answer nor a new look at it shows what is stored.
+  describe.each([
+    ['saved', null, []],
+    ['refused', WORDLESS, [['/users/u1/manager-share', { managerSharePercent: 45 }]]],
+  ])('a saved profile that cannot be shown, its share %s', (_, refusal, shareAgain) => {
+    const saveUnseen = async () => {
+      const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
+      profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })
+      http.patch.mockRejectedValueOnce(SAVED_VIEW_ERROR)
+      if (refusal) http.patch.mockRejectedValueOnce(refusal)
+      openEdit({ user: { ...OLEH, role: 'MANAGER' } } as Partial<UserDialogProps>)
+      await ready()
+      profileAnswer = () => Promise.reject(NO_ANSWER)
+      type('user-dialog-name', 'Олег Ткаченко')
+      const share = screen.getByRole('spinbutton', { name: 'Частка менеджера у відсотках' })
+      fireEvent.change(share, { target: { value: '45' } })
+      fireEvent.blur(share)
+      press('user-dialog-submit')
+      fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+      await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+      await settle()
+      expect(screen.getByTestId('user-dialog-name')).toHaveValue('Олег Ткаченко')
+      expect(share).toHaveValue(45)
+      http.patch.mockClear()
+    }
+
+    it('a later save sends only what is not stored', async () => {
+      await saveUnseen()
+      type('user-dialog-email', 'tkach@example.com')
+      press('user-dialog-submit')
+      fireEvent.click(await screen.findByTestId('email-change-warning-act'))
+      if (refusal) fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+      await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1 + shareAgain.length))
+      await settle()
+      expect(http.patch.mock.calls).toEqual([
+        ['/users/u1', { email: 'tkach@example.com' }],
+        ...shareAgain,
+      ])
+    })
+
+    it('closing asks only about a share that is not stored', async () => {
+      await saveUnseen()
+      press('user-dialog-cancel')
+      expect(screen.queryByTestId('user-dialog-leave') !== null).toBe(refusal !== null)
+    })
+  })
 
   it('a share that may have landed is sent again when its old value is put back', async () => {
     const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
