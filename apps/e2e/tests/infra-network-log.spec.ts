@@ -84,6 +84,7 @@ test.describe('E2E infra — network log', () => {
 
     expect(summary).toEqual({
       requests: 1,
+      calls: [`GET ${ORIGIN}/api/items`],
       duplicates: [],
       waterfallDepth: 1,
       bytes: API_BODY.length,
