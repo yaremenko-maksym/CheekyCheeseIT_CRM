@@ -467,7 +467,7 @@ function buildHarness(state: HarnessState) {
       insert: insertHandler,
       update: (_t: unknown) => ({
         set: (v: Record<string, unknown>) => ({
-          where: async (_p: unknown) => {
+          where: (_p: unknown) => {
             // task-aggregate-invoice-per-payout. When `updateTargetTxId` is
             // set, prefer that as the update target — aggregated PAYOUT
             // flow patches the PAYOUT row, not the row matched by
@@ -478,6 +478,8 @@ function buildHarness(state: HarnessState) {
             if (target && 'invoiceDocumentId' in v) {
               target.invoiceDocumentId = v['invoiceDocumentId'] as string | null
             }
+            const returning = async () => (target ? [{ id: target.id }] : [])
+            return Object.assign(Promise.resolve(), { returning })
           },
         }),
       }),
