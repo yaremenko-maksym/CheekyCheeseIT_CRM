@@ -564,6 +564,19 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
       expect(d.invoices.autoCreateForSeniorPayout).not.toHaveBeenCalled()
     })
 
+    it('a failed invoice leaves the settle done and is logged by id and error name only', async () => {
+      const s = build()
+      s.invoices.autoCreateForSeniorPayout.mockRejectedValueOnce(
+        new TypeError('text that may quote a row'),
+      )
+      const res = await s.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      expect(res.created[0]?.id).toBe(SRC_ID)
+      expect(s.inserts).toHaveLength(1)
+      expect(Logger.prototype.error).toHaveBeenCalledExactlyOnceWith(
+        `settleByAdmin: tx=${SRC_ID} is paid, its invoice failed (TypeError)`,
+      )
+    })
+
     it('the PAY entry records the receipt the flipped row carries (fix round 6, SO-4)', async () => {
       const url = 'https://etherscan.io/tx/0xabc123'
       const s = build({

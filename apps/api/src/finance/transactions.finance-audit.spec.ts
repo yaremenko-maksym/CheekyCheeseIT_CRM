@@ -1161,7 +1161,7 @@ describe('adminUpdateTransaction — L3/L11: pending_obligations sync + salaryMo
                   set: (setArg: Record<string, unknown>) => ({
                     where: (whereArg: unknown) => {
                       obligationCalls.push({ setArg, whereArg })
-                      return Promise.resolve(undefined)
+                      return { returning: () => Promise.resolve([]) }
                     },
                   }),
                 }
