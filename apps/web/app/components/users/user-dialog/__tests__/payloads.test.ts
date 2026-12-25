@@ -1382,6 +1382,22 @@ describe('buildEditUpdatePayload', () => {
     expect(p.salaryCurrency).toBe('USD')
   })
 
+  // The API never shows an ADMIN's salary, so an empty field does not mean that there is none.
+  it('stored ADMIN: an empty salary stays off the wire, a typed one is sent', () => {
+    const deps = {
+      ...EDIT_DEPS,
+      editingUser: { ...EDIT_DEPS.editingUser!, role: 'ADMIN' as const },
+    }
+    const untouched = buildEditUpdatePayload(makeEditValue({ role: 'ADMIN' }), deps)
+    expect(untouched).not.toHaveProperty('monthlySalary')
+    expect(untouched).not.toHaveProperty('salaryCurrency')
+    const typed = makeEditValue({ role: 'ADMIN', monthlySalary: '10' })
+    expect(buildEditUpdatePayload(typed, deps)).toMatchObject({
+      monthlySalary: 10,
+      salaryCurrency: 'USD',
+    })
+  })
+
   it('SENIOR never carries salary fields', () => {
     const p = buildEditUpdatePayload(makeEditValue({ monthlySalary: '100' }), EDIT_DEPS)
     expect('monthlySalary' in p).toBe(false)

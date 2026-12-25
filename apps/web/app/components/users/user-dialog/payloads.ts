@@ -444,7 +444,9 @@ export function buildEditUpdatePayload(
     ...(!isSenior &&
       value.role !== 'DROP' &&
       // the PATCH sends no role, so the stored role decides (a MANAGER has no salary)
-      (editingUser?.role ?? value.role) !== 'MANAGER' && {
+      (editingUser?.role ?? value.role) !== 'MANAGER' &&
+      // The API never shows an ADMIN's salary: empty means "not known" here, not "none".
+      (editingUser?.role !== 'ADMIN' || !!value.monthlySalary) && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,
