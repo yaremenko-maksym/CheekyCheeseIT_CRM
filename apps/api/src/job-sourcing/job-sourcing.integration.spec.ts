@@ -56,6 +56,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 /** Works at "EPAM Systems Inc." — the feed spells the same company «ЕПАМ». */
 const SENIOR_A: SessionUser = {
@@ -66,6 +67,7 @@ const SENIOR_A: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 /** No projects — sees everything. In a different team from HR_A. */
 const SENIOR_B: SessionUser = {
@@ -76,6 +78,7 @@ const SENIOR_B: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR_A: SessionUser = {
   id: 'd5e6f7a8-1b2c-4d3e-aa00-000000000004',
@@ -85,6 +88,7 @@ const HR_A: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**

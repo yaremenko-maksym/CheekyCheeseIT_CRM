@@ -267,7 +267,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     expect(postingRows[0]).toMatchObject({ status: 'DONE', outcome: 'CREATED' })
     const sugRows = await bridgeRows(s, 'LEGACY_SUGGESTION')
     expect(sugRows).toHaveLength(1)
-    expect(sugRows[0]).toMatchObject({ status: 'PENDING', posting_id: postingRows[0].posting_id })
+    expect(sugRows[0]).toMatchObject({ status: 'PENDING', posting_id: postingRows[0]!.posting_id })
 
     // Re-drain: the DONE posting row is skipped, no second job_postings row.
     const r2 = await drainPostings(db, run, () => undefined)
@@ -392,7 +392,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     expect(await suggestionCount(s)).toBe(0)
     const pendingSug = await bridgeRows(s, 'LEGACY_SUGGESTION')
     expect(pendingSug).toHaveLength(1)
-    expect(pendingSug[0].status).toBe('PENDING')
+    expect(pendingSug[0]!.status).toBe('PENDING')
 
     const next = await claimRun(s)
     const pr = await drainPostings(db, next, () => undefined) // nothing new: DONE row skipped
@@ -413,7 +413,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     // row is forced back to PENDING with its suggestions already in place.
     await session.admin.query(
       `INSERT INTO job_suggestions (posting_id, senior_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-      [sugRow.posting_id, seniorId],
+      [sugRow!.posting_id, seniorId],
     )
     await session.admin.query(
       `UPDATE job_bridge_deliveries SET status = 'PENDING', delivered_at = NULL WHERE id IN
@@ -425,7 +425,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     const n = await drainSuggestions(db, run, roster())
     expect(n).toBe(0) // the unique (posting_id, senior_id) index makes the re-insert a no-op
     expect(await suggestionCount(s)).toBe(1) // no duplicate suggestion
-    expect((await bridgeRows(s, 'LEGACY_SUGGESTION'))[0].status).toBe('DONE')
+    expect((await bridgeRows(s, 'LEGACY_SUGGESTION'))[0]!.status).toBe('DONE')
   })
 
   it('a reporting (non-LEGACY) source is refused by claimLegacyRun and produces no LEGACY_* rows', async () => {
@@ -453,13 +453,13 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
 
     await expect(drainPostings(flaky, run, () => undefined)).rejects.toThrow(/deadlock/)
     // Re-thrown, NOT marked INVALID: the row is still PENDING and no posting was created.
-    expect((await bridgeRows(s, 'LEGACY_POSTING'))[0].status).toBe('PENDING')
+    expect((await bridgeRows(s, 'LEGACY_POSTING'))[0]!.status).toBe('PENDING')
     expect(await postingCount(s)).toBe(0)
 
     // The next run drains it cleanly.
     const r = await drainPostings(db, run, () => undefined)
     expect(r).toMatchObject({ created: 1, invalid: 0 })
-    expect((await bridgeRows(s, 'LEGACY_POSTING'))[0].status).toBe('DONE')
+    expect((await bridgeRows(s, 'LEGACY_POSTING'))[0]!.status).toBe('DONE')
   })
 
   it('CR-M-4: markCollected is fenced — a lost-lease executor writes no last_collected_at', async () => {
@@ -607,7 +607,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     await session.admin.query(
       `UPDATE job_suggestions SET status = 'APPLIED', status_changed_at = now()
          WHERE posting_id = $1 AND senior_id = $2`,
-      [sug.posting_id, seniorId],
+      [sug!.posting_id, seniorId],
     )
     await session.admin.query(
       `UPDATE job_bridge_deliveries SET status = 'PENDING', delivered_at = NULL WHERE id IN
@@ -618,7 +618,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     expect(await drainSuggestions(db, run, roster())).toBe(0) // the unique index refuses the re-insert
     const answered = await session.admin.query(
       `SELECT status FROM job_suggestions WHERE posting_id = $1 AND senior_id = $2`,
-      [sug.posting_id, seniorId],
+      [sug!.posting_id, seniorId],
     )
     expect(answered.rows[0].status).toBe('APPLIED') // NOT rewritten to NEW
   })
@@ -632,13 +632,13 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     // T3 under a fenced run: assertOwned rejects (RunFencedError re-thrown, not INVALID), nothing written.
     await expect(drainPostings(db, fenced, () => undefined)).rejects.toThrow()
     expect(await postingCount(s)).toBe(0)
-    expect((await bridgeRows(s, 'LEGACY_POSTING'))[0].status).toBe('PENDING')
+    expect((await bridgeRows(s, 'LEGACY_POSTING'))[0]!.status).toBe('PENDING')
 
     // Drain T3 as the real owner, then T4 under the fenced run: no suggestions written.
     await drainPostings(db, run, () => undefined)
     await expect(drainSuggestions(db, fenced, roster())).rejects.toThrow()
     expect(await suggestionCount(s)).toBe(0)
-    expect((await bridgeRows(s, 'LEGACY_SUGGESTION'))[0].status).toBe('PENDING')
+    expect((await bridgeRows(s, 'LEGACY_SUGGESTION'))[0]!.status).toBe('PENDING')
   })
 
   it('SR-M-1: the table boundary refuses a non-LEGACY run even with a valid run lease (no service gate)', async () => {

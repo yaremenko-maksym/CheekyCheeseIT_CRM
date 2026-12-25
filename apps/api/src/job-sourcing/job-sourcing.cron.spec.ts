@@ -25,7 +25,7 @@ import * as collectionWindowMod from './runtime/collection-window'
  * real-Postgres cases are in `job-sourcing.cron.integration.spec.ts`.
  */
 // `cron` is @nestjs/schedule's own dependency: resolved from there, not added to this package.
-const { CronTime } = createRequire(createRequire(import.meta.url).resolve('@nestjs/schedule'))(
+const { CronTime } = createRequire(createRequire(__filename).resolve('@nestjs/schedule'))(
   'cron',
 ) as {
   CronTime: new (
@@ -227,7 +227,7 @@ function build(over: {
 
 const errorsOf = (svc: JobSourcingCronService) =>
   vi
-    .spyOn((svc as unknown as { logger: { error: () => void } }).logger, 'error')
+    .spyOn((svc as unknown as { logger: { error: (message: unknown) => void } }).logger, 'error')
     .mockImplementation(() => undefined)
 
 describe('the 05:00 handler (narrowed by U3)', () => {
@@ -373,7 +373,10 @@ describe('the 08:00 sweep (U3)', () => {
   it('a throwing step never rejects the sweep, and is named in the log', async () => {
     const b = build({ openCycle: () => Promise.reject(new Error('boom')) })
     const errors = vi
-      .spyOn((b.svc as unknown as { logger: { error: () => void } }).logger, 'error')
+      .spyOn(
+        (b.svc as unknown as { logger: { error: (message: unknown) => void } }).logger,
+        'error',
+      )
       .mockImplementation(() => undefined)
     await expect(b.svc.handleSweep()).resolves.toBeUndefined()
     expect(errors.mock.calls.map((c) => String(c[0]))).toContainEqual(
@@ -422,7 +425,10 @@ describe('the 08:30 detail pass (U10)', () => {
   it('a throwing step never rejects the detail pass, and is named in the log', async () => {
     const b = build({ openCycle: () => Promise.reject(new Error('boom')) })
     const errors = vi
-      .spyOn((b.svc as unknown as { logger: { error: () => void } }).logger, 'error')
+      .spyOn(
+        (b.svc as unknown as { logger: { error: (message: unknown) => void } }).logger,
+        'error',
+      )
       .mockImplementation(() => undefined)
     await expect(b.svc.handleDetailPass()).resolves.toBeUndefined()
     expect(errors.mock.calls.map((c) => String(c[0]))).toContainEqual(

@@ -91,7 +91,9 @@ function harness(scope: JobQueueViewScope, ...answers: Rows[]) {
     resolveWrite: vi.fn((u?: unknown, t?: unknown, d?: unknown) => scopes.resolve(u, t, d)),
     assertVisible: vi.fn(async () => undefined),
     dismissalOwner: vi.fn(async (): Promise<JobQueueScope> => team2Scope),
-    liveVersions: vi.fn(async () => versions),
+    liveVersions: vi.fn(
+      async (_scope?: unknown): Promise<readonly LiveSeniorVersion[]> => versions,
+    ),
     policy: vi.fn(<T>(fn: () => Promise<T>) => fn()),
     triagePolicyVersion: vi.fn(async () => 7),
   }
