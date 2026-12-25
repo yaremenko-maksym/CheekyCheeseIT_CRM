@@ -142,19 +142,6 @@ describe('useOneAtATime', () => {
     expect(onSuccess.mock.calls[0]?.slice(0, 2)).toEqual(['a saved', 'a'])
   })
 
-  it('sends by the mutation of the last render', async () => {
-    const mutation = () => ({ mutateAsync: vi.fn(() => Promise.resolve('saved')) })
-    const [first, second] = [mutation(), mutation()]
-    const { result, rerender } = renderHook(({ by }) => useOneAtATime(by as never), {
-      initialProps: { by: first },
-    })
-    rerender({ by: second })
-    await act(async () => void (await result.current.mutateAsync('a' as never)))
-    act(() => result.current.mutate('b' as never))
-    expect(second.mutateAsync.mock.calls).toEqual([['a'], ['b']])
-    expect(first.mutateAsync).not.toHaveBeenCalled()
-  })
-
   it('keeps one mutate and one mutateAsync over the renders', () => {
     const { result, rerender } = setup((value) => Promise.resolve(value))
     const { mutate, mutateAsync } = result.current

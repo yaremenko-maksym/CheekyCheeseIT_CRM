@@ -240,7 +240,7 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   (`VacancyRetentionCronService`, daily at 04:43; `VACANCY_RETENTION_ENABLED` unset means on, and
   production leaves it unset, read 2026-12-23). It removes
   sourced opportunities over 60 days old (publication date, else first seen) and those `CLOSED` or `EXPIRED`;
-  one with logged queue actions or a tailored resume is emptied, not deleted. `false` stops the sweep.
+  one with logged queue actions or a tailored resume is emptied, not deleted. One an ADMIN suppressed is left as it is. `false` stops the sweep.
   The same run purges closed tick cycles after 30 days, whatever the switch says, and unclaimed availability
   work after 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off.
 - **Generations** (immutable browsing snapshots): `GENERATION_POLICY` ttl 15 min, 5000 entries; purge flag

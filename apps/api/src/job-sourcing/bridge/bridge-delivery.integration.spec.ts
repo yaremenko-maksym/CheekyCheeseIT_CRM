@@ -12,6 +12,7 @@ import { LedgerFixtures, SpecCatalog, specRegistry } from '../../test/ledger-fix
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import { JobRunLedger } from '../ownership/job-run-ledger'
 import type { ClaimedRun } from '../ownership/job-run-ledger'
+import { MAX_DESCRIPTION_CHARS, htmlToMarkdown } from '../html-to-markdown'
 import type { NormalizedPosting } from '../job-source.provider'
 import {
   type BridgeRun,
@@ -189,7 +190,7 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     expect((await bridgeRows(s, 'LEGACY_POSTING')).length).toBe(3)
   })
 
-  it('T1 (CR-M-1): a within-feed twin (one fingerprint, two content versions) enqueues ONLY the first occurrence, not the raw array', async () => {
+  it('T1 + T3 (CR-M-1): of two copies of one posting in a feed the FIRST is created, the second is a duplicate', async () => {
     const s = await fx.source({ type: 'DOU_RSS', manifestId: null, hostKey: null })
     const run = await claimRun(s)
     const fp = `fp-${TAG}-twin`
@@ -209,17 +210,48 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     })
     expect(contentVersion(first)).not.toBe(contentVersion(second)) // two distinct versions
 
-    await enqueueLegacyPostings(db, run, [first, second])
+    // The third element is the first one again, same version: no third row.
+    await enqueueLegacyPostings(db, run, [first, second, first])
+    // One transaction, so only the feed position tells the rows apart: strictly increasing.
+    const { rows: positions } = await session.admin.query(
+      `SELECT content_version, (extract(epoch FROM created_at - min(created_at) OVER ()) * 1000000)::int AS us
+         FROM job_bridge_deliveries WHERE source_id = $1 ORDER BY created_at`,
+      [s],
+    )
+    expect(positions).toEqual([
+      { content_version: contentVersion(first), us: 0 },
+      { content_version: contentVersion(second), us: 1 },
+    ])
 
-    // The deduped set, not the raw array: exactly ONE row, carrying the FIRST occurrence's version.
-    // (Enqueuing the raw array would insert two LEGACY_POSTING rows — the mutant this kills.)
-    const rows = await bridgeRows(s, 'LEGACY_POSTING')
-    expect(rows).toHaveLength(1)
-    expect(rows[0].content_version).toBe(contentVersion(first))
-    expect(rows[0].content_version).not.toBe(contentVersion(second))
+    const r = await drainPostings(db, run, () => {})
 
-    // T2/observation is NOT deduped — the mapper sees the complete array (both twin elements).
+    expect(r).toMatchObject({ created: 1, duplicate: 1, invalid: 0 })
+    expect((await bridgeRows(s, 'LEGACY_POSTING')).map((x) => x.outcome)).toEqual([
+      'CREATED',
+      'DUPLICATE',
+    ])
+    const { rows: stored } = await session.admin.query(
+      `SELECT description_md FROM job_postings WHERE fingerprint = $1`,
+      [fp],
+    )
+    expect(stored).toEqual([{ description_md: 'FIRST — kept' }])
+
+    // The observation mapper sees the complete array too.
     expect(mapDouObservations([first, second]).observations).toHaveLength(2)
+  })
+
+  it('T1: a second copy whose description was cut on an emoji does not fail the feed', async () => {
+    const s = await fx.source({ type: 'DOU_RSS', manifestId: null, hostKey: null })
+    const run = await claimRun(s)
+    const first = douPosting()
+    const cut = {
+      ...first,
+      descriptionMd: htmlToMarkdown(`<p>${'a'.repeat(MAX_DESCRIPTION_CHARS - 1)}😀 tail</p>`),
+    }
+
+    await enqueueLegacyPostings(db, run, [first, cut, douPosting()])
+
+    expect(await drainPostings(db, run, () => {})).toEqual({ created: 2, duplicate: 1, invalid: 0 })
   })
 
   it('T3: a CREATED posting inserts job_postings + a PENDING suggestion row; a re-drain skips the DONE row', async () => {
@@ -294,6 +326,24 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
     const bad = rows.find((x) => x.content_version === 'v-raw')
     expect(bad?.status).toBe('INVALID')
     expect(rows.filter((x) => x.status === 'DONE')).toHaveLength(1)
+  })
+
+  it('T3: when the database refuses the FIRST copy of a posting, the valid second copy is still delivered', async () => {
+    const s = await fx.source({ type: 'DOU_RSS', manifestId: null, hostKey: null })
+    const run = await claimRun(s)
+    const good = douPosting()
+    // The same vacancy (one fingerprint), refused by the database: company_name is NOT NULL.
+    const refused = { ...good, companyName: null } as unknown as NormalizedPosting
+
+    await enqueueLegacyPostings(db, run, [refused, good])
+    const r = await drainPostings(db, run, () => {})
+
+    const { rows } = await session.admin.query(
+      `SELECT company_name FROM job_postings WHERE fingerprint = $1`,
+      [good.fingerprint],
+    )
+    expect(rows).toEqual([{ company_name: good.companyName }])
+    expect(r).toMatchObject({ created: 1, duplicate: 0, invalid: 1 })
   })
 
   it('T4: creates suggestions for the roster and is idempotent on a second drain', async () => {

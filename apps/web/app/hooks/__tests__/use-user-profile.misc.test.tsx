@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -157,6 +158,104 @@ describe('useUnarchiveUser', () => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),
     )
   })
+})
+
+describe('saved, but the answer is unavailable (#1880)', () => {
+  const REQUISITES = {
+    paymentMethod: 'USDT_ERC20',
+    walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
+  } as const
+  const ARCHIVE_KEYS = [['user-profile', 'user-1'], ['users'], ['users-admin']]
+
+  it.each([
+    [
+      'useUpdateMe',
+      'patch',
+      () => useUpdateMe(),
+      { displayName: 'New Name' },
+      [
+        ['user-profile', 'me'],
+        ['auth', 'me'],
+      ],
+    ],
+    [
+      'useUpdateMeRequisites',
+      'patch',
+      () => useUpdateMeRequisites(),
+      REQUISITES,
+      [['user-profile', 'me']],
+    ],
+    [
+      'useAdminSetNote',
+      'patch',
+      () => useAdminSetNote('user-1'),
+      { note: 'n' },
+      [['user-profile', 'user-1']],
+    ],
+    ['useArchiveUser', 'delete', () => useArchiveUser('user-1'), undefined, ARCHIVE_KEYS],
+    [
+      'useUnarchiveUser HR',
+      'post',
+      () => useUnarchiveUser('user-1', 'HR'),
+      undefined,
+      ARCHIVE_KEYS,
+    ],
+    [
+      'useUnarchiveUser DROP',
+      'post',
+      () => useUnarchiveUser('user-1', 'DROP'),
+      undefined,
+      [...ARCHIVE_KEYS, ['teams']],
+    ],
+  ] as const)('%s: shows the catalog text and refetches', async (_name, method, hook, arg, keys) => {
+    ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
+    const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
+    refresh.mockRestore()
+    expect(refreshed).toEqual(keys)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+})
+
+// TanStack Query waits for a promise that `onSettled` returns, so a returned refetch keeps the form busy.
+describe('a refetch that is still running does not hold the mutation', () => {
+  it.each([
+    ['useUpdateMe', () => useUpdateMe()],
+    ['useUpdateMeRequisites', () => useUpdateMeRequisites()],
+    ['useAdminSetNote', () => useAdminSetNote('user-1')],
+  ] as const)('%s', async (_name, hook) => {
+    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const refresh = vi
+      .spyOn(QueryClient.prototype, 'invalidateQueries')
+      .mockReturnValue(new Promise(() => undefined))
+    const settled = vi.fn()
+    const useProbe = () => {
+      const { mutateAsync } = (hook as () => { mutateAsync: (v: unknown) => Promise<unknown> })()
+      return { mutate: (v: unknown) => void mutateAsync(v).then(settled) }
+    }
+    renderProbe(useProbe, {})
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(settled).toHaveBeenCalledOnce())
+    expect(refresh).toHaveBeenCalled()
+    refresh.mockRestore()
+  })
+})
+
+it('useUnarchiveUser: two presses before the next render send one request', async () => {
+  ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+  renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
+  const button = screen.getByTestId('fire')
+  act(() => {
+    button.click()
+    button.click()
+  })
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  expect(api.post).toHaveBeenCalledTimes(1)
+  expect(toast.success).toHaveBeenCalledTimes(1)
 })
 
 describe('offline', () => {
