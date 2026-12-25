@@ -257,7 +257,9 @@ describe('backlog 298 — quarantine the offending entry, refuse the page only a
 
     expect(batch.outcome).not.toBe('FAILED')
     expect(batch.observations).toHaveLength(8)
-    expect(batch.observations.every((o) => o.url !== 'https://example.com/j/same')).toBe(true)
+    expect(
+      batch.observations.every((o) => o.sourcePostingUrl !== 'https://example.com/j/same'),
+    ).toBe(true)
     expect(batch.counts).toMatchObject({ raw: 10, normalized: 8, quarantined: 2 })
     const logged = warn.mock.calls.filter(
       ([m]) => (m as { event?: string }).event === 'feed_entry_quarantined',
