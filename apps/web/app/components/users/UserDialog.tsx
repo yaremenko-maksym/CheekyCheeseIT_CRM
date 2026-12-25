@@ -388,7 +388,9 @@ export function UserDialog(props: UserDialogProps) {
     : updateMutation.isPending
       ? t`Зберігаємо…`
       : profileMissing && !loadFailed
-        ? t`Завантаження…`
+        ? // Without the context the same word is the English "Uploading…".
+          // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's t() macro must read this descriptor as a literal at compile time; an instrumented literal misses the en entry and the dry run fails before any mutant
+          t({ message: 'Завантаження…', context: 'job source list' })
         : t`Зберегти`
 
   // ── Render ───────────────────────────────────────────────────────────────

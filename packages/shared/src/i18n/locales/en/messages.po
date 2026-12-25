@@ -6110,7 +6110,6 @@ msgstr "Recognize the text"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/components/users/UserDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
@@ -16570,6 +16569,7 @@ msgid "Звичайний"
 msgstr "Normal"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
+#: apps/web/app/components/users/UserDialog.tsx
 msgctxt "job source list"
 msgid "Завантаження…"
 msgstr "Loading…"

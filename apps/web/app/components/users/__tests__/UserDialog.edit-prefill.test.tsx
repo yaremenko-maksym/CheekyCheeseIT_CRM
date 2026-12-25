@@ -297,6 +297,13 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(Object.keys(sent).filter((k) => /^(bank|wallet|payment)/.test(k))).toEqual([])
   })
 
+  it('in English the waiting Save says that it loads, not that it uploads', async () => {
+    await loadCatalog('en')
+    mockUseUser.mockReturnValue(pending)
+    render(dialog(slimListItem))
+    expect(save()).toHaveTextContent('Loading…')
+  })
+
   it('a failed load is said with a retry, and Save opens only after it succeeds', () => {
     const refetch = vi.fn()
     const failed = { ...pending, isLoading: false, isError: true, refetch }
