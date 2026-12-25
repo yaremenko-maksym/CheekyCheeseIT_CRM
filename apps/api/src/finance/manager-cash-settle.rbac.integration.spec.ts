@@ -210,6 +210,33 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
     await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
   })
 
+  // SR-L-1 of #1617: the DROP rows go through the same scope as the SENIOR ones, over HTTP too.
+  it("DROP_PENDING_PAYOUT: he reads and settles his own; another manager's is absent and refused", async () => {
+    const own = await seedIou(POST_CUTOFF, app.manager.id, PROJECT_ID, 'DROP_PENDING_PAYOUT')
+    const foreign = await seedIou(
+      POST_CUTOFF,
+      app.otherManager.id,
+      PROJECT_ID,
+      'DROP_PENDING_PAYOUT',
+    )
+
+    const list = await app.call(app.manager, 'GET', '/api/transactions')
+    expect(list.status, JSON.stringify(list.body)).toBe(200)
+    const listed = (list.body as { id: string; type: string }[]).filter((r) =>
+      [own, foreign].includes(r.id),
+    )
+    expect(listed).toEqual([expect.objectContaining({ id: own, type: 'DROP_PENDING_PAYOUT' })])
+
+    const refused = await settle(app.manager, foreign)
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403)
+    expect(codeOf(refused)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+    expect(await stateOf(foreign)).toMatchObject({ status: 'PENDING_PAYMENT', ob: 'PENDING' })
+
+    const res = await settle(app.manager, own)
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(await stateOf(own)).toEqual({ status: 'PAID', sender_id: app.manager.id, ob: 'PAID' })
+  })
+
   // #1721: "pay" is offered exactly where the settle accepts it.
   it('the list and the detail tell him which pending payouts the settle accepts', async () => {
     type Row = { id: string; canSettlePendingPayout?: boolean | null }
