@@ -43,10 +43,9 @@ name: Deploy
 # Double-trigger impossible: auto-merge squash -> push-trigger silent
 # (GITHUB_TOKEN), dispatch fires; human merge -> push fires, no dispatch.
 # Race condition handled by concurrency group `deploy-production` below —
-# if the weekly run happens to overlap a push/dispatch-triggered deploy,
-# `cancel-in-progress` cancels whichever started first (last-trigger-wins,
-# same behavior as any other overlapping deploy; the weekly run is cheap
-# enough to simply fire again next Sunday if it ever gets cancelled).
+# if the weekly run happens to overlap a push/dispatch-triggered deploy, the
+# later one waits for the running one. Only one run can wait: a newer trigger
+# replaces it (the weekly run is cheap enough to fire again next Sunday).
 #
 # Emergency: to disable auto-deploy, comment out `push:` below AND remove
 # the dispatch step in auto-merge-on-label.yml. To disable ONLY the weekly
@@ -83,10 +82,14 @@ on:
     - cron: '0 3 * * 0'
 
 concurrency:
-  # One deploy at a time. If a new push arrives while deploying, cancel the
-  # in-progress run so the latest image lands (not an intermediate one).
+  # One deploy at a time, and a running deploy is never cancelled by the next one
+  # (backlog 580): cancelling stops the runner, not the script on the server, so a
+  # merge could stop a deploy between two DDL files or start a second one beside it.
+  # The next run waits, and of several waiting runs only the newest one lands. To put
+  # a rollback in front, cancel the running deploy by hand; the lock in
+  # deploy-stack-on-vps.sh still keeps the two scripts apart.
   group: deploy-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -329,6 +332,12 @@ jobs:
       # relying on whatever the runner image happens to ship by default.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        # Docker Hub mirror, same settings as ci.yml (backlog 581).
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # ── Rollback path: verify the requested tag actually exists ─────────
       # task-infra-rollback-deploys-not-rebuilds: when INPUT_TAG is set (see
@@ -2098,8 +2107,8 @@ jobs:
   #   - least privilege: no environment, no secrets, contents: read only.
   # No automatic rollback: a red smoke is a signal for a human
   # (docs/runbooks/deployment.md, "Post-deploy smoke and restore drill").
-  # A cancelled run skips this job (cancel-in-progress). deploy-alert.yml stays
-  # silent on a run superseded by the next one, and alerts when a job was cut by
+  # A cancelled run skips this job. deploy-alert.yml stays silent on a waiting
+  # run replaced by the next one, and alerts when a job was cut by
   # its own timeout-minutes (scripts/devops/deploy-alert-decide.py).
   smoke:
     name: Post-deploy smoke

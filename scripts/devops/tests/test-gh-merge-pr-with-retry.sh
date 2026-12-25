@@ -1,34 +1,21 @@
 #!/usr/bin/env bash
 # test-gh-merge-pr-with-retry.sh — proves
-# scripts/devops/gh-merge-pr-with-retry.sh retries ONLY the harmless
-# "Base branch was modified" race and fails FAST (no retry) on the
-# unrelated "the base branch policy prohibits the merge" refusal, telling
-# them apart by error TEXT, not exit code (backlog #103,
-# task-infra-honest-ci-verdicts, 2026-08-18).
+# scripts/devops/gh-merge-pr-with-retry.sh retries the harmless "Base branch
+# was modified" race up to its budget, and the "the base branch policy
+# prohibits the merge" refusal exactly ONCE, telling them apart by error
+# TEXT, not exit code (backlog #103, #336).
 #
-# THE TWO HEADLINE CASES reproduce the exact shapes named in the backlog
-# item:
-#   - `race-recovers-on-retry`: 2026-08-17's six-PR pile-up — the FIRST
-#     attempt hits "Base branch was modified", the SECOND succeeds. Must
-#     end up merged.
-#   - `policy-refusal-fails-fast`: backlog #40 / PR #503's failure mode —
-#     "the base branch policy prohibits the merge". Must fail on the FIRST
-#     attempt, with NO retry (proven by asserting the fake only ever saw
-#     one call).
+# THE HEADLINE CASES reproduce the shapes named in the backlog items:
+#   - 2026-08-17's six-PR pile-up: the FIRST attempt hits "Base branch was
+#     modified", the SECOND succeeds. Must end up merged.
+#   - PR #1127: the policy refusal was stale and cleared by itself. Must end
+#     up merged on the one retry.
+#   - backlog #40 / PR #503: the policy refusal is real and stays. Must fail
+#     after two calls, not after the whole budget.
 #
 # CASE-INSENSITIVITY (PR #558 review, MED): the script matches error text
-# lower-cased on purpose, because the two ways a casing drift can go wrong
-# are NOT symmetric. The `*-different-casing` cases below prove BOTH
-# directions, not just the safe one:
-#   - a re-cased RACE message must still retry and recover (if this regresses
-#     to case-sensitive, the failure mode is "occasionally needs a manual
-#     re-label" — annoying but visible, today's actual starting bug).
-#   - a re-cased POLICY message must still fail fast on the FIRST call, not
-#     fall through to the retry branch (if THIS regresses, the script starts
-#     blindly retrying a merge branch protection will never allow — the
-#     retry mechanism stays in place and does nothing, exactly the silent
-#     failure this whole task exists to close). The call-count assertion is
-#     what actually proves "fast", not just "eventually failed".
+# lower-cased on purpose; the `*-different-casing` cases below prove it for
+# both messages.
 #
 # HUNG-CALL TIMEOUT (PR #558 review, round 3): before this round, a hung
 # `gh pr merge` had NO cap at all — the script would sit inside the caller's
@@ -65,6 +52,7 @@ run_merge() {
     FAKE_GH_MERGE_MSG_SEQUENCE="$msg_seq" \
     FAKE_GH_MERGE_CALL_COUNTER="$counter" \
     RETRY_SLEEP_SECONDS="0" \
+    POLICY_RETRY_SLEEP_SECONDS="0" \
     ${extra_env[@]+"${extra_env[@]}"} \
     bash "$SCRIPT"
 }
@@ -101,50 +89,43 @@ assert_red "the race is retried up to MAX_ATTEMPTS, then reported by name, not s
        "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)|GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)" \
        "$COUNTER3" MAX_ATTEMPTS=2
 
-# ── RED: THE #40/#503 SHAPE — policy refusal fails FAST, no retry at all ───
+# ── GREEN: THE PR #1127 SHAPE — a stale policy refusal clears on its one retry ─
+POLICY_MSG="GraphQL: the base branch policy prohibits the merge (mergePullRequest)"
+COUNTER4A="$WS/counter-policy-recovers"
+assert_green "THE PR #1127 SHAPE: a policy refusal that clears merges on the one retry" \
+  --contains "refused by branch protection policy — retrying ONCE" \
+  --contains "Merged PR #551 on attempt 2/4" \
+  -- run_merge "1:0" "$POLICY_MSG|merged ok" "$COUNTER4A" MAX_ATTEMPTS=4
+
+# ── RED: THE #40/#503 SHAPE — a lasting refusal gets one retry, not four ───
+# The call COUNT is what proves the budget is not burnt; the text alone would
+# not. Both casings must land in the policy branch, not in the unrecognized
+# one, which prints other text and makes one call.
+assert_policy_calls() {
+  local label="$1" counter="$2" calls
+  calls="$(cat "$counter" || echo '?')"
+  if [ "$calls" = "2" ]; then
+    GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
+    printf 'PASS  [RED  ] %s made exactly TWO gh calls\n' "$label"
+  else
+    GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
+    printf 'FAIL  [RED  ] %s made exactly TWO gh calls\n      reason: got %s\n' "$label" "$calls"
+  fi
+}
+
 COUNTER4="$WS/counter-policy"
-assert_red "THE #40/#503 SHAPE: branch-protection policy refusal is not retried" \
-  --contains "refused by branch protection policy (not a transient error) — not retrying" \
-  -- run_merge "1" "GraphQL: the base branch policy prohibits the merge (mergePullRequest)" "$COUNTER4" MAX_ATTEMPTS=4
+assert_red "THE #40/#503 SHAPE: a lasting policy refusal is reported by name after one retry" \
+  --contains "refused by branch protection policy — giving up after 2 attempt(s)" \
+  --not-contains "not a transient error" \
+  -- run_merge "1:1:0" "$POLICY_MSG|$POLICY_MSG|merged ok" "$COUNTER4" MAX_ATTEMPTS=4
+assert_policy_calls "a lasting policy refusal" "$COUNTER4"
 
-# Prove it FAILED FAST — exactly one call, not four. A guard that merely
-# prints the right words while still burning the whole retry budget would
-# still be masking the real cause behind a manufactured "gave up" delay.
-CALLS4="$(cat "$COUNTER4" 2>/dev/null || echo '?')"
-if [ "$CALLS4" = "1" ]; then
-  GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [RED  ] policy refusal made exactly ONE gh call, not %s (no wasted retries)\n' "4"
-else
-  GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [RED  ] policy refusal made exactly ONE gh call, not 4\n'
-  printf '      reason: expected call count 1, got %s\n' "$CALLS4"
-fi
-
-# ── RED: a re-cased policy refusal STILL fails fast — the case that matters ─
-# THE HEADLINE CASE FOR THIS REVIEW ROUND: if this match were still
-# case-sensitive, a re-cased policy message would fall through to the
-# `*)` catch-all below... which also fails fast today, so a naive test
-# could pass here for the WRONG reason (matching the unrecognized-error
-# branch, not the policy branch) and hide a real regression. The
-# `--contains "refused by branch protection policy"` assertion pins it to
-# the RIGHT branch specifically — the unrecognized-error branch prints
-# different text ("neither the known base-branch-moved race..."). The call
-# count on top of that is what would actually catch a future regression
-# where the policy pattern silently moved into the RETRY branch instead.
 COUNTER4B="$WS/counter-policy-different-casing"
-assert_red "a DIFFERENTLY-CASED policy refusal is still refused by name (not just 'failed'), fast, not retried" \
-  --contains "refused by branch protection policy (not a transient error) — not retrying" \
-  -- run_merge "1" "GraphQL: The Base Branch Policy Prohibits The Merge (mergePullRequest)" "$COUNTER4B" MAX_ATTEMPTS=4
-
-CALLS4B="$(cat "$COUNTER4B" 2>/dev/null || echo '?')"
-if [ "$CALLS4B" = "1" ]; then
-  GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [RED  ] differently-cased policy refusal ALSO made exactly ONE gh call (did not silently start retrying)\n'
-else
-  GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [RED  ] differently-cased policy refusal made exactly ONE gh call\n'
-  printf '      reason: expected call count 1, got %s — a case-sensitivity regression would show up EXACTLY as this: the script silently retrying a merge branch protection will never allow.\n' "$CALLS4B"
-fi
+RECASED_MSG="GraphQL: The Base Branch Policy Prohibits The Merge (mergePullRequest)"
+assert_red "a DIFFERENTLY-CASED policy refusal is still refused by name after one retry" \
+  --contains "refused by branch protection policy — giving up after 2 attempt(s)" \
+  -- run_merge "1:1:0" "$RECASED_MSG|$RECASED_MSG|merged ok" "$COUNTER4B" MAX_ATTEMPTS=4
+assert_policy_calls "a differently-cased policy refusal" "$COUNTER4B"
 
 # ── RED: an unrecognized error also fails fast (unknown != blindly retried) ─
 COUNTER5="$WS/counter-unknown"
