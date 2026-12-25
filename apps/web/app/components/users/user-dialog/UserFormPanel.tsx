@@ -49,7 +49,7 @@ function focusFirstField(event: Event): void {
 
 const isBlocked = (action: PanelAction) => Boolean(action.pending || action.disabled)
 
-function ActionButton({
+export function ActionButton({
   action,
   variant,
   className,
@@ -78,6 +78,14 @@ function ActionButton({
       {children}
     </Button>
   )
+}
+
+/** The save keys of a form: Cmd or Ctrl with Enter, anywhere in it. */
+export const savesOnKeys = (primary: PanelAction) => (e: React.KeyboardEvent) => {
+  if (e.key !== 'Enter' || !(IS_APPLE ? e.metaKey : e.ctrlKey)) return
+  if (e.defaultPrevented || isImeKey(e.nativeEvent) || isBlocked(primary)) return
+  e.preventDefault()
+  primary.onClick()
 }
 
 export interface UserFormPanelProps {
@@ -133,12 +141,7 @@ export function UserFormPanel({
   }
   const closeState = closeDisabled && 'cursor-default opacity-45'
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Enter' || !(IS_APPLE ? e.metaKey : e.ctrlKey)) return
-    if (e.defaultPrevented || isImeKey(e.nativeEvent) || isBlocked(primary)) return
-    e.preventDefault()
-    primary.onClick()
-  }
+  const onKeyDown = savesOnKeys(primary)
 
   const title = (
     <>

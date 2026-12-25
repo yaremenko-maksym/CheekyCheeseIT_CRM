@@ -1,18 +1,9 @@
-import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { getInitialsBySpaceSplit } from '@/lib/initials'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/crm-dialog'
-import { Label } from '@/components/ui/label'
+import { SectionEditPanel } from '@/components/user-profile/SectionEditPanel'
+import { SectionFailed } from '@/components/user-profile/ProfileStates'
+import { Field } from '@/components/users/section'
 import {
   Select,
   SelectContent,
@@ -20,100 +11,113 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/axios'
 import type { UserOption } from '../api'
 
 /**
- * Presentational "Rotate senior" dialog. SECURITY-SENSITIVE: submitting it
- * reassigns the SENIOR role / team ownership. The vacant-senior eligibility
- * computation (`vacantSeniors`), the `allTeamsForRotate` query and the rotate
- * mutation all stay in the page root; this component only lists the
- * candidates it is handed and forwards selection / submit through callbacks.
+ * «Змінити сеньйора» of a drop team. SECURITY-SENSITIVE: it takes the team from one senior and
+ * gives it to another. The list it is handed has only seniors without an active team; the API
+ * checks that again. Mounted while it is open.
  */
 export function RotateSeniorDialog({
-  open,
-  onOpenChange,
+  teamId,
   activeSenior,
   vacantSeniors,
-  newSeniorId,
-  onSelect,
-  onSubmit,
-  isPending,
+  query,
+  onClose,
 }: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  teamId: string
   activeSenior: { displayName: string } | null
-  vacantSeniors: UserOption[]
-  newSeniorId: string
-  onSelect: (id: string) => void
-  onSubmit: () => void
-  isPending: boolean
+  /** `undefined`: the users or the teams did not come yet. */
+  vacantSeniors: readonly UserOption[] | undefined
+  /** What to ask again when they did not come. */
+  query: { isError: boolean; refetch: () => Promise<unknown> }
+  onClose: () => void
 }) {
   const { t } = useLingui()
+  // Who was there when it opened: a reload under it must not rewrite «Було».
+  const [before] = useState(activeSenior?.displayName ?? null)
+  const [newSeniorId, setNewSeniorId] = useState('')
+  const next = vacantSeniors?.find((senior) => senior.id === newSeniorId)
+  const title = before ? t`Змінити сеньйора` : t`Призначити сеньйора`
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <CrmDialogContent data-testid="team-rotate-senior-dialog">
-        <CrmDialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <RefreshCw className="h-4 w-4" />
-            {activeSenior ? t`Змінити сеньйора` : t`Призначити сеньйора`}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>Оберіть сеньйора для команди.</Trans>
-          </DialogDescription>
-          <p className="text-xs text-muted-foreground mt-1">
-            {activeSenior
-              ? t`Поточного сеньйора «${activeSenior.displayName}» буде знято з команди. Новий сеньйор має бути без активної команди.`
-              : t`Оберіть сеньйора без активної команди. Дроп та інші учасники команди залишаються.`}
-          </p>
-        </CrmDialogHeader>
-        <CrmDialogBody className="space-y-3">
-          <div className="grid gap-1.5">
-            <Label>
-              <Trans>Новий сеньйор</Trans>
-            </Label>
-            {vacantSeniors.length === 0 ? (
-              <p className="text-xs text-muted-foreground italic">
-                <Trans>Немає сеньйорів без активної команди</Trans>
-              </p>
-            ) : (
-              <Select value={newSeniorId} onValueChange={onSelect}>
-                <SelectTrigger data-testid="team-rotate-senior-select">
-                  <SelectValue placeholder={t`— оберіть сеньйора —`} />
+    <SectionEditPanel
+      title={title}
+      name={title}
+      dialog={{
+        description: before ? (
+          <Trans>Поточного сеньйора буде знято з команди. Дроп та інші учасники залишаються.</Trans>
+        ) : (
+          <Trans>Дроп та інші учасники команди залишаються.</Trans>
+        ),
+        testId: 'team-rotate-senior',
+        save: before ? t`Змінити` : t`Призначити`,
+      }}
+      dirty={next !== undefined}
+      issues={{ senior: next ? undefined : t`Оберіть нового сеньйора` }}
+      prepare={() => ({
+        target: `team ${teamId}`,
+        send: () => api.post(`/teams/${teamId}/rotate-senior`, { newSeniorId }),
+        saved: msg`Сеньйора оновлено`,
+        refresh: [['team', teamId], ['teams'], ['users'], ['users-admin']],
+      })}
+      onClose={onClose}
+    >
+      <div data-testid="team-rotate-senior-dialog">
+        {!vacantSeniors ? (
+          query.isError ? (
+            <SectionFailed query={query} />
+          ) : (
+            <Skeleton className="h-9 w-full" />
+          )
+        ) : (
+          <Field
+            label={t`Новий сеньйор`}
+            name="senior"
+            hint={vacantSeniors.length === 0 ? t`Немає сеньйорів без активної команди` : undefined}
+          >
+            {(control) => (
+              <Select value={newSeniorId} onValueChange={setNewSeniorId}>
+                <SelectTrigger
+                  {...control}
+                  className="h-11 w-full lg:pointer-fine:h-9"
+                  data-testid="team-rotate-senior-select"
+                  disabled={vacantSeniors.length === 0}
+                >
+                  <SelectValue placeholder={t`Оберіть сеньйора`} />
                 </SelectTrigger>
                 <SelectContent>
-                  {vacantSeniors.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-5 w-5">
-                          {s.avatarUrl && <AvatarImage src={s.avatarUrl} alt={s.displayName} />}
-                          <AvatarFallback className="text-[9px]">
-                            {getInitialsBySpaceSplit(s.displayName)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span>{s.displayName}</span>
-                        <span className="text-[10px] text-muted-foreground">{s.email}</span>
-                      </div>
+                  {vacantSeniors.map(({ id, displayName, email }) => (
+                    <SelectItem key={id} value={id} textValue={displayName}>
+                      {displayName}
+                      {/* Two people may have one name. */}
+                      <span className="ml-2 text-xs text-muted-foreground">{email}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
-          </div>
-        </CrmDialogBody>
-        <CrmDialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            <Trans>Скасувати</Trans>
-          </Button>
-          <Button
-            disabled={!newSeniorId || isPending}
-            onClick={onSubmit}
-            data-testid="team-rotate-senior-submit"
-          >
-            {isPending ? t`Зберігаємо…` : activeSenior ? t`Змінити` : t`Призначити`}
-          </Button>
-        </CrmDialogFooter>
-      </CrmDialogContent>
-    </Dialog>
+          </Field>
+        )}
+        <dl className="mt-2 grid grid-cols-[96px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 rounded-lg border border-border p-4 text-[15px] leading-5 [&>dd]:[overflow-wrap:anywhere] [&>dt]:text-[13px] [&>dt]:text-muted-foreground">
+          <dt>
+            <Trans>Було</Trans>
+          </dt>
+          <dd data-testid="rotate-before">{before ?? <Trans>Сеньйора не призначено</Trans>}</dd>
+          <dt>
+            <Trans>Стане</Trans>
+          </dt>
+          <dd data-testid="rotate-after" className="font-semibold">
+            {next?.displayName ?? (
+              <span className="font-normal text-muted-foreground">
+                <Trans>Ще не обрано</Trans>
+              </span>
+            )}
+          </dd>
+        </dl>
+      </div>
+    </SectionEditPanel>
   )
 }

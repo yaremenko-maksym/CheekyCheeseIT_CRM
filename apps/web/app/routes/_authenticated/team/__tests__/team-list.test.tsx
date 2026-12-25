@@ -42,6 +42,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   return {
     ...real,
     useNavigate: () => navigateMock,
+    useParams: () => ({}),
     Link: ({ to, params, children, ...rest }: Record<string, unknown>) => (
       <a
         href={String(to).replace('$teamId', (params as { teamId?: string })?.teamId ?? '')}
@@ -77,7 +78,7 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
-import { Route as TeamsRoute } from '../index'
+import { Route as TeamsRoute } from '../route'
 import { Route as TeamDetailRoute } from '../$teamId'
 
 const TEAM = {

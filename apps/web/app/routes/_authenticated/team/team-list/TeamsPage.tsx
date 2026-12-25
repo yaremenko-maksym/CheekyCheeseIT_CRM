@@ -61,9 +61,12 @@ const GUTTER = 'px-4 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)]'
 export function TeamsPage({
   search,
   onSearchChange,
+  selectedId,
 }: {
   search: TeamsSearch
   onSearchChange: (patch: TeamsSearchPatch, opts?: { replace?: boolean }) => void
+  /** The team that is open beside the list. */
+  selectedId?: string | undefined
 }) {
   const locale = useLocale()
   const { denied } = useRoleGuard(TEAM_PAGE_ROLES)
@@ -93,7 +96,7 @@ export function TeamsPage({
 
   // One team and no list to choose from: they land on it. JUNIOR is shut out by the route map.
   const onlyTeam =
-    user?.role === 'SENIOR' || user?.role === 'JUNIOR' || user?.role === 'DROP'
+    !selectedId && (user?.role === 'SENIOR' || user?.role === 'JUNIOR' || user?.role === 'DROP')
       ? teamsQuery.data?.length === 1
         ? teamsQuery.data[0]?.id
         : undefined
@@ -220,10 +223,15 @@ export function TeamsPage({
         ) : rows || showSkeleton ? (
           desktop ? (
             <div className="min-h-0 flex-1">
-              <TeamsDeskTable teams={rows} counts={counts} busy={isFetching} />
+              <TeamsDeskTable
+                teams={rows}
+                counts={counts}
+                busy={isFetching}
+                selectedId={selectedId}
+              />
             </div>
           ) : (
-            <TeamsTouchList teams={rows} busy={isFetching} />
+            <TeamsTouchList teams={rows} busy={isFetching} selectedId={selectedId} />
           )
         ) : null}
       </div>

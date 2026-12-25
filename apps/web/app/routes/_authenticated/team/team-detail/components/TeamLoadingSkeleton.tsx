@@ -1,31 +1,59 @@
+import { Trans } from '@lingui/react/macro'
+import {
+  RecordField,
+  RecordFields,
+  RecordList,
+  RecordSection,
+} from '@/components/user-profile/RecordSection'
 import { Skeleton } from '@/components/ui/skeleton'
 
-/** Loading placeholder for the team detail page (mirrors the real layout grid). */
+/** Rows of people or projects that are on their way, on the height of the real ones. */
+export function TeamRowsSkeleton({ rows }: { rows: number }) {
+  return (
+    <RecordList>
+      {Array.from({ length: rows }, (_, at) => (
+        <li key={at} data-testid="team-skeleton-row">
+          <div className="grid h-[84px] grid-cols-[36px_1fr] content-start gap-x-2 px-4 py-3">
+            <Skeleton className="row-span-3 size-9 rounded-full" />
+            <Skeleton className="my-1 h-4 w-2/5" />
+            <Skeleton className="my-1 h-2.5 w-1/5" />
+            <Skeleton className="my-1 h-2.5 w-3/5" />
+          </div>
+        </li>
+      ))}
+    </RecordList>
+  )
+}
+
+const Value = () => <Skeleton className="my-1 h-3.5 w-40 max-w-full" />
+
+/** The sections of a team before it is there: the real titles, keys and tracks, empty values. */
 export function TeamLoadingSkeleton() {
   return (
-    <div className="space-y-6 px-6 pt-4 pb-6" data-testid="team-loading-skeleton">
-      <div className="flex items-center gap-3">
-        <Skeleton className="h-9 w-9 rounded-md" />
-        <div className="space-y-1.5">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      </div>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-4">
-          {/* Members card skeleton — matches real grid gap-2 sm:grid-cols-2 */}
-          <div className="rounded-xl border border-border p-4 space-y-3">
-            <Skeleton className="h-5 w-36" />
-            <div className="grid gap-2 sm:grid-cols-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-14 rounded-lg" />
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="space-y-4">
-          <Skeleton className="h-32 rounded-xl" />
-        </div>
+    <div data-testid="team-loading">
+      <p role="status" className="sr-only">
+        <Trans>Завантажуємо команду</Trans>
+      </p>
+      <div aria-hidden className="space-y-4">
+        <RecordSection title={<Trans>Про команду</Trans>}>
+          <RecordFields>
+            <RecordField label={<Trans>Сеньйор</Trans>}>
+              <Value />
+            </RecordField>
+            <RecordField label={<Trans>HR</Trans>}>
+              <Value />
+            </RecordField>
+            <RecordField label={<Trans>Статус</Trans>}>
+              <Value />
+            </RecordField>
+            <RecordField label={<Trans>Створено</Trans>}>
+              <Value />
+            </RecordField>
+          </RecordFields>
+        </RecordSection>
+        <RecordSection title={<Trans>Учасники</Trans>}>
+          <TeamRowsSkeleton rows={3} />
+        </RecordSection>
       </div>
     </div>
   )

@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { extractBackendMessage } from '@/lib/axios-utils'
+import { assertOnline, extractBackendMessage, hasNoAnswer, OfflineError } from '@/lib/axios-utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 
 export type EntityType = 'user' | 'team' | 'project'
@@ -70,6 +70,34 @@ export function isPlainUserArchive(impact: Extract<ArchiveImpact, { type: 'user'
   return impact.role === 'SENIOR' && impact.teamName === null && impact.projectsCount === 0
 }
 
+// ── Writes ────────────────────────────────────────────────────────────────────
+
+/** A team write is refused at the press while there is no connection: nothing is sent. */
+const assertMaySend = (entityType: EntityType) => {
+  if (entityType === 'team') assertOnline()
+}
+
+/** What a failed write of a team says; `undefined`: the answer names no reason. */
+function useTeamWriteFailure() {
+  const qc = useQueryClient()
+  const { t } = useLingui()
+  /** `true`: told here. The write may have gone through, so the server is asked, not told again. */
+  return (entityType: EntityType, entityId: string, err: unknown): boolean => {
+    if (entityType !== 'team') return false
+    if (err instanceof OfflineError) {
+      toast.error(err.message)
+      return true
+    }
+    if (!hasNoAnswer(err)) return false
+    void qc.invalidateQueries({ queryKey: ['team', entityId] })
+    void qc.invalidateQueries({ queryKey: ['teams'] })
+    toast.error(t`Невідомо, чи зміни збережено`, {
+      description: t`Запит ще може виконуватися. Зачекайте хвилину і перевірте статус команди.`,
+    })
+    return true
+  }
+}
+
 // ── Archive mutation ──────────────────────────────────────────────────────────
 
 /** `pair`: who goes to the archive with a team, `null` for nobody; only the toast differs. */
@@ -80,10 +108,14 @@ export function useArchiveEntity(
 ) {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const toldForTeam = useTeamWriteFailure()
   return useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
-    mutationFn: () => api.delete(`/${ENDPOINTS[entityType]}/${entityId}`).then((r) => r.data),
+    mutationFn: async () => {
+      assertMaySend(entityType)
+      return (await api.delete(`/${ENDPOINTS[entityType]}/${entityId}`)).data
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
       qc.invalidateQueries({ queryKey: [entityType, entityId] })
@@ -109,6 +141,7 @@ export function useArchiveEntity(
       toast.success(labels[entityType])
     },
     onError: (err: unknown) => {
+      if (toldForTeam(entityType, entityId, err)) return
       toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
   })
@@ -134,13 +167,15 @@ export function cascadeEntitiesOf(err: unknown): UnarchiveCascadeEntity[] | unde
 export function useUnarchiveEntity(entityType: EntityType, entityId: string, isDropTeam = false) {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const toldForTeam = useTeamWriteFailure()
   const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
-    mutationFn: ({ cascade }: { cascade?: boolean } = {}) =>
-      api
-        .post(`/${ENDPOINTS[entityType]}/${entityId}/unarchive${cascade ? '?cascade=true' : ''}`)
-        .then((r) => r.data),
+    mutationFn: async ({ cascade }: { cascade?: boolean } = {}) => {
+      assertMaySend(entityType)
+      const suffix = cascade ? '?cascade=true' : ''
+      return (await api.post(`/${ENDPOINTS[entityType]}/${entityId}/unarchive${suffix}`)).data
+    },
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
       qc.invalidateQueries({ queryKey: [entityType, entityId] })
@@ -167,6 +202,7 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
     onError: (err: unknown) => {
       // The caller opens the cascade modal for this one; any other 409 has a text to show.
       if (cascadeEntitiesOf(err)) return
+      if (toldForTeam(entityType, entityId, err)) return
       toast.error(extractBackendMessage(err) ?? t`Не вдалося відновити. Спробуйте ще раз`)
     },
   })

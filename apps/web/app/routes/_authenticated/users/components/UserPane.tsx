@@ -19,6 +19,7 @@ import { ContactFields, WorkFields } from '@/components/user-profile/tabs/Overvi
 import { RequisitesTab } from '@/components/user-profile/tabs/RequisitesTab'
 import { PendingLabel } from '@/components/users/PendingLabel'
 import { UserAvatar } from '@/components/users/UserAvatar'
+import { useHeldFocus } from '@/hooks/use-held-focus'
 import { useGuardedUnarchive, useUser } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -84,13 +85,7 @@ export function UserPane({
   const pane = useRef<HTMLElement>(null)
   // Archived or brought back, the user gets other actions: when the pressed one goes away, the pane
   // takes the focus.
-  const held = useRef<Element | null>(null)
-  const actionSet = `${actions.edit} ${actions.archive} ${actions.restore}`
-  useLayoutEffect(() => {
-    if (!held.current || held.current.isConnected) return
-    held.current = null
-    pane.current!.focus({ preventScroll: true })
-  }, [actionSet])
+  const held = useHeldFocus(pane)
 
   // «Зняти вибір» goes away with the pane, and so does «Архівувати»: the focus goes to the list.
   // A layout effect: its cleanup runs while the pane is still in the document.
@@ -111,12 +106,7 @@ export function UserPane({
       ref={pane}
       tabIndex={-1}
       data-focus-holder
-      onFocus={(e) => {
-        held.current = e.target
-      }}
-      onBlur={() => {
-        held.current = null
-      }}
+      {...held}
       aria-label={name}
       data-testid="user-pane"
       className="flex h-full min-h-0 flex-col outline-none"

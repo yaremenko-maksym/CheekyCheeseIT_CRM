@@ -20,6 +20,7 @@ function ArchivedPill() {
   return (
     <Badge
       variant="outline"
+      data-testid="team-archived-badge"
       // Stryker disable next-line StringLiteral: colours only, the word says it
       className="border-amber-500/30 bg-amber-500/10 text-amber-500"
     >
@@ -28,12 +29,18 @@ function ArchivedPill() {
   )
 }
 
-function NoLead({ team }: { team: TeamDto }) {
-  return team.type === 'DROP' ? (
-    <Trans>Дропа не призначено</Trans>
+export function TeamStatusPill({ archived }: { archived: boolean }) {
+  return archived ? (
+    <ArchivedPill />
   ) : (
-    <Trans>Сеньйора не призначено</Trans>
+    <Badge variant="status-active">
+      <Trans>Активна</Trans>
+    </Badge>
   )
+}
+
+export function NoLead({ of }: { of: TeamDto['type'] }) {
+  return of === 'DROP' ? <Trans>Дропа не призначено</Trans> : <Trans>Сеньйора не призначено</Trans>
 }
 
 const hrNames = (team: TeamDto): string =>
@@ -43,10 +50,14 @@ const hrNames = (team: TeamDto): string =>
     .join(', ')
 
 /** The first two letters of the name: a team is one name, not a first and a last one. */
-const teamInitials = (name: string): string =>
+export const teamInitials = (name: string): string =>
   Array.from(name.trim()).slice(0, 2).join('').toUpperCase()
 
-function TouchRow({ team }: { team: TeamDto }) {
+/** The one selection cue of a list beside its record; the link in the row says `aria-current`. */
+const SELECTED =
+  'data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]'
+
+function TouchRow({ team, selected }: { team: TeamDto; selected: boolean }) {
   const { i18n } = useLingui()
   const lead = teamLead(team)?.displayName
   const hrs = hrNames(team)
@@ -55,14 +66,21 @@ function TouchRow({ team }: { team: TeamDto }) {
     <li
       data-testid={`team-card-${team.id}`}
       data-archived={archived}
-      className="group relative [&+li]:before:absolute [&+li]:before:left-15 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border"
+      data-selected={selected}
+      className={cn(
+        SELECTED,
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        'group relative [&+li]:before:absolute [&+li]:before:left-15 [&+li]:before:right-0 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border',
+      )}
     >
       <Link
         to="/team/$teamId"
         params={{ teamId: team.id }}
+        search
+        aria-current={selected || undefined}
         className={cn(
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-          'grid min-h-[84px] grid-cols-[36px_minmax(0,1fr)_minmax(88px,auto)] content-start gap-x-2 rounded-2xl px-4 py-3 text-[13px] leading-5 text-muted-foreground active:bg-accent',
+          'grid min-h-[88px] grid-cols-[36px_minmax(0,1fr)_minmax(88px,auto)] content-start gap-x-2 rounded-2xl px-4 py-3 text-[13px] leading-5 text-muted-foreground active:bg-accent',
           FOCUS_RING,
           'focus-visible:ring-inset',
         )}
@@ -88,7 +106,7 @@ function TouchRow({ team }: { team: TeamDto }) {
         </span>
         <span className="[overflow-wrap:anywhere]">
           {lead === undefined ? (
-            <NoLead team={team} />
+            <NoLead of={team.type} />
           ) : team.type === 'DROP' ? (
             <Trans>Дроп: {lead}</Trans>
           ) : (
@@ -113,10 +131,13 @@ const CARD = 'overflow-hidden rounded-2xl border border-border bg-card'
 export function TeamsTouchList({
   teams,
   busy,
+  selectedId,
 }: {
   /** `null`: the skeleton. */
   teams: readonly TeamDto[] | null
   busy: boolean
+  /** The team shown beside the list. */
+  selectedId?: string | undefined
 }) {
   if (!teams) {
     return (
@@ -124,7 +145,7 @@ export function TeamsTouchList({
         {Array.from({ length: SKELETON_ROWS }, (_, at) => (
           <div
             key={at}
-            className="grid h-[84px] grid-cols-[36px_1fr] content-start gap-x-2 border-b border-border px-4 py-3 last:border-b-0"
+            className="grid h-[88px] grid-cols-[36px_1fr] content-start gap-x-2 border-b border-border px-4 py-3 last:border-b-0"
           >
             <Skeleton className="row-span-3 size-9 rounded-[10px]" />
             <Skeleton className="my-1 h-4 w-2/5" />
@@ -138,7 +159,7 @@ export function TeamsTouchList({
   return (
     <ul data-testid="teams-list" aria-busy={busy || undefined} className={CARD}>
       {teams.map((team) => (
-        <TouchRow key={team.id} team={team} />
+        <TouchRow key={team.id} team={team} selected={team.id === selectedId} />
       ))}
     </ul>
   )
@@ -159,8 +180,10 @@ function DeskRow({
   team,
   columns,
   counts,
+  selected,
 }: {
   team: TeamDto
+  selected: boolean
   columns: readonly TeamColumn[]
   counts: ReadonlyMap<string, number> | undefined
 }) {
@@ -178,7 +201,7 @@ function DeskRow({
       </>
     ) : (
       <span className="text-muted-foreground">
-        <NoLead team={team} />
+        <NoLead of={team.type} />
       </span>
     ),
     hr: hrNames(team) || (
@@ -189,29 +212,30 @@ function DeskRow({
     members: team.members.length,
     // Empty until the projects are loaded: a zero would be a claim.
     projects: counts && teamProjects(team, counts),
-    status: archived ? (
-      <ArchivedPill />
-    ) : (
-      <Badge variant="status-active">
-        <Trans>Активна</Trans>
-      </Badge>
-    ),
+    status: <TeamStatusPill archived={archived} />,
   }
   return (
     <tr
       data-testid={`team-card-${team.id}`}
       data-archived={archived}
+      data-selected={selected}
       // The link in the name is the way in for the keyboard; a mouse may press anywhere in the row.
       onClick={(event) => {
         if ((event.target as Element).closest('a')) return
-        void navigate({ to: '/team/$teamId', params: { teamId: team.id } })
+        void navigate({ to: '/team/$teamId', params: { teamId: team.id }, search: true })
       }}
-      className="group cursor-pointer border-b border-border/80 last:border-b-0 hover:bg-accent"
+      className={cn(
+        SELECTED,
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        'group cursor-pointer border-b border-border/80 last:border-b-0 hover:bg-accent',
+      )}
     >
       <td className={TD}>
         <Link
           to="/team/$teamId"
           params={{ teamId: team.id }}
+          search
+          aria-current={selected || undefined}
           data-testid="team-name"
           className={cn(
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
@@ -244,12 +268,15 @@ export function TeamsDeskTable({
   teams,
   counts,
   busy,
+  selectedId,
 }: {
   /** `null`: the skeleton. */
   teams: readonly TeamDto[] | null
   /** Active projects by senior; `undefined` until they are loaded. */
   counts: ReadonlyMap<string, number> | undefined
   busy: boolean
+  /** The team shown in the panel beside the table. */
+  selectedId?: string | undefined
 }) {
   const { i18n } = useLingui()
   const card = useRef<HTMLDivElement>(null)
@@ -295,7 +322,13 @@ export function TeamsDeskTable({
         <tbody aria-hidden={teams ? undefined : true}>
           {teams
             ? teams.map((team) => (
-                <DeskRow key={team.id} team={team} columns={columns} counts={counts} />
+                <DeskRow
+                  key={team.id}
+                  team={team}
+                  columns={columns}
+                  counts={counts}
+                  selected={team.id === selectedId}
+                />
               ))
             : Array.from({ length: SKELETON_ROWS }, (_, at) => (
                 <tr key={at} className="border-b border-border/80 last:border-b-0">

@@ -10,6 +10,7 @@ import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
 import { useDoublePress } from '@/hooks/use-double-press'
 import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
 import { HeldFieldset } from '@/components/users/HeldFieldset'
+import { UserFormDialog } from '@/components/users/user-dialog/UserFormDialog'
 import { UserFormPanel } from '@/components/users/user-dialog/UserFormPanel'
 import {
   isUnknownOutcome,
@@ -96,7 +97,8 @@ export function useSectionSave() {
 
 /**
  * The panel that edits one section of a profile: leaving asks when something was typed, «Зберегти»
- * sends one request, a failure stays in the form. Mounted while it is open.
+ * sends one request, a failure stays in the form. Mounted while it is open. With `dialog` it is a
+ * short form over its record (a team), not a side panel.
  */
 export function SectionEditPanel({
   title,
@@ -107,6 +109,7 @@ export function SectionEditPanel({
   issues,
   prepare,
   onClose,
+  dialog,
   children,
 }: {
   title: string
@@ -120,6 +123,8 @@ export function SectionEditPanel({
   /** `null`: nothing changed, the form just closes. */
   prepare: () => SectionSave | null
   onClose: () => void
+  /** The words of the dialog; its button is `{testId}-submit`. */
+  dialog?: { description?: ReactNode; testId: string; save?: ReactNode }
   children: ReactNode
 }) {
   const { t } = useLingui()
@@ -167,51 +172,59 @@ export function SectionEditPanel({
     else send(one)
   }
 
+  const frame = {
+    open: true,
+    onRequestClose: () => (dirty ? setAsksToLeave(true) : onClose()),
+    title,
+    closeLabel: mutation.isIdle ? t`Скасувати` : t`Закрити`,
+    status: mutation.isPending ? t`Зберігаємо` : null,
+    primary: {
+      label: dialog?.save ?? <Trans>Зберегти</Trans>,
+      onClick: press,
+      testId: dialog ? `${dialog.testId}-submit` : 'section-edit-save',
+      pending: mutation.isPending,
+    },
+  }
+  const form = (
+    <div ref={body}>
+      {held > 0 || (mutation.isError && isUnknownOutcome(mutation.error)) ? (
+        <FormAlert
+          // Every press says why again.
+          key={held}
+          tone="unknown"
+          testId="section-edit-unknown"
+          title={<Trans>Невідомо, чи зміни збережено</Trans>}
+        >
+          <Trans>Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.</Trans>
+        </FormAlert>
+      ) : mutation.isError ? (
+        <FormAlert testId="section-edit-error" title={<Trans>Не вдалося зберегти зміни</Trans>}>
+          {getApiErrorMessage(mutation.error, t`Дані залишилися у формі, спробуйте ще раз.`)}
+        </FormAlert>
+      ) : null}
+      <FormIssuesContext value={pressed ? issues : {}}>
+        <HeldFieldset held={mutation.isPending} className="space-y-6">
+          {children}
+        </HeldFieldset>
+      </FormIssuesContext>
+    </div>
+  )
+
   return (
     <>
-      <UserFormPanel
-        open
-        docked={false}
-        dirty={dirty}
-        onRequestClose={() => (dirty ? setAsksToLeave(true) : onClose())}
-        title={title}
-        name={name}
-        closeLabel={mutation.isIdle ? t`Скасувати` : t`Закрити`}
-        status={mutation.isPending ? t`Зберігаємо` : null}
-        primary={{
-          label: <Trans>Зберегти</Trans>,
-          onClick: press,
-          testId: 'section-edit-save',
-          pending: mutation.isPending,
-        }}
-      >
-        <div ref={body}>
-          {held > 0 || (mutation.isError && isUnknownOutcome(mutation.error)) ? (
-            <FormAlert
-              // Every press says why again.
-              key={held}
-              tone="unknown"
-              testId="section-edit-unknown"
-              title={<Trans>Невідомо, чи зміни збережено</Trans>}
-            >
-              <Trans>Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.</Trans>
-            </FormAlert>
-          ) : mutation.isError ? (
-            <FormAlert testId="section-edit-error" title={<Trans>Не вдалося зберегти зміни</Trans>}>
-              {getApiErrorMessage(mutation.error, t`Дані залишилися у формі, спробуйте ще раз.`)}
-            </FormAlert>
-          ) : null}
-          <FormIssuesContext value={pressed ? issues : {}}>
-            <HeldFieldset held={mutation.isPending} className="space-y-6">
-              {children}
-            </HeldFieldset>
-          </FormIssuesContext>
-        </div>
-      </UserFormPanel>
+      {dialog ? (
+        <UserFormDialog {...frame} description={dialog.description} testId={dialog.testId}>
+          {form}
+        </UserFormDialog>
+      ) : (
+        <UserFormPanel {...frame} docked={false} dirty={dirty} name={name}>
+          {form}
+        </UserFormPanel>
+      )}
       <LeaveConfirm
         open={asksToLeave || leaving.status === 'blocked'}
         // Stryker disable next-line StringLiteral: equivalent, 'edit' is the card's default text; a test reads the text of 'saving'
-        reason={mutation.isPending ? 'saving' : 'edit'}
+        reason={mutation.isPending ? (dialog ? 'writing' : 'saving') : 'edit'}
         email=""
         onStay={() => {
           leaving.reset?.()

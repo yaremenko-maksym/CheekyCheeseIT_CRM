@@ -32,6 +32,7 @@ vi.mock('@tanstack/react-router', async (orig) => {
   return {
     ...real,
     useNavigate: () => navigateMock,
+    useParams: () => ({}),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
     createFileRoute: () => (options: unknown) => ({
       options,
@@ -55,7 +56,7 @@ import { Route as DocumentsRoute } from '../documents'
 import { Route as ProjectDetailRoute } from '../projects/$projectId'
 import { Route as ProjectsRoute } from '../projects/index'
 import { Route as TeamDetailRoute } from '../team/$teamId'
-import { Route as TeamsRoute } from '../team/index'
+import { Route as TeamsRoute } from '../team/route'
 import { Route as UsersRoute } from '../users/index'
 
 type Role = SessionUser['role']

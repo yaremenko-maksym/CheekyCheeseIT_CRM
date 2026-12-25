@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
 
-function Notice({
+export function Notice({
   icon: Icon,
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   tone = 'text-muted-foreground',
@@ -85,7 +85,7 @@ export function ProfileNotFound() {
   )
 }
 
-function RetryButton({
+export function RetryButton({
   retrying,
   onRetry,
   ref,

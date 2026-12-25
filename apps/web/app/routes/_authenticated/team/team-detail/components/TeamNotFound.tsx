@@ -1,31 +1,60 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Users } from 'lucide-react'
+import { CircleAlert, UsersRound, WifiOff } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
+import { Notice, RetryButton } from '@/components/user-profile/ProfileStates'
 import { Button } from '@/components/ui/button'
 
-/** Not-found / no-access state for the team detail page. */
+/** Not found or no access: the two are not told apart. */
 export function TeamNotFound({ userRole }: { userRole: string | undefined }) {
   return (
-    <div
-      className="flex flex-col items-center justify-center py-24 text-center"
-      data-testid="team-not-found"
+    <Notice
+      testId="team-not-found"
+      icon={UsersRound}
+      title={<Trans>Команду не знайдено</Trans>}
+      action={
+        // A DROP has no list to go back to.
+        userRole === 'DROP' ? null : (
+          <Button asChild variant="secondary" className="h-11 px-5">
+            <Link to="/team" search>
+              <Trans>До списку команд</Trans>
+            </Link>
+          </Button>
+        )
+      }
     >
-      <Users className="h-10 w-10 text-muted-foreground/30" />
-      <p className="mt-4 text-sm font-medium">
-        <Trans>Команду не знайдено</Trans>
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        <Trans>Можливо, у вас немає доступу до цієї команди</Trans>
-      </p>
-      {/* the back-to-list button is hidden for DROP: nowhere to go back to. */}
-      {userRole !== 'DROP' && (
-        <Button asChild variant="outline" size="sm" className="mt-4">
-          <Link to="/team">
-            <ArrowLeft className="h-4 w-4 mr-1.5" />
-            <Trans>Повернутися до списку</Trans>
-          </Link>
-        </Button>
-      )}
+      <Trans>Можливо, її архівували або у вас немає доступу.</Trans>
+    </Notice>
+  )
+}
+
+/** The team did not come: that is not the same as there being none. */
+export function TeamLoadFailed({
+  online,
+  retrying,
+  onRetry,
+}: {
+  online: boolean
+  retrying: boolean
+  onRetry: () => void
+}) {
+  return (
+    <div role="alert">
+      <Notice
+        testId="team-load-failed"
+        icon={online ? CircleAlert : WifiOff}
+        // Stryker disable next-line StringLiteral: colour only
+        tone={online ? 'text-destructive' : 'text-amber-300'}
+        title={
+          online ? <Trans>Не вдалося завантажити команду</Trans> : <Trans>Немає з’єднання</Trans>
+        }
+        action={<RetryButton retrying={retrying} onRetry={onRetry} />}
+      >
+        {online ? (
+          <Trans>Спробуйте ще раз трохи пізніше.</Trans>
+        ) : (
+          <Trans>Перевірте з’єднання і спробуйте ще раз.</Trans>
+        )}
+      </Notice>
     </div>
   )
 }
