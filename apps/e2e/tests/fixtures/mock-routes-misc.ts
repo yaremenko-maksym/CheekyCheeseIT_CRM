@@ -26,7 +26,7 @@ import { onboardingStatusSchema } from '../../../../packages/shared/src/schemas/
 const NEW_DOCUMENT_ID = 'd5000000-0000-4000-8000-000000000001'
 
 // The DocumentDto shape document-mapping.util builds (no s3Key; uploadedByDisplayName joined in).
-function mockDocument(ownerId: string, id: string | undefined, name: string) {
+export function mockDocument(ownerId: string, id: string | undefined, name: string) {
   return {
     id,
     ownerId,
