@@ -10,8 +10,8 @@ import { HOSTED_PROVIDERS, ownCapOf, type HostedProvider } from './config'
 export const MAX_STATE_ENTRIES = 300
 export const MAX_STATE_BYTES = 64 * 1024
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-const day = z.string().regex(DAY)
+/** Any text: `settleDays` alone says which day is real, so a bad one never rejects the file. */
+const day = z.string()
 export const DAY_MS = 86_400_000
 const provider = z.enum(HOSTED_PROVIDERS)
 
@@ -85,7 +85,7 @@ export type ModelJob = 'daily' | 'chain'
 /**
  * The document as loaded: `spent` and `retired` entries are checked one by one, so one bad entry
  * drops only itself. The self-heal lists hold promotion evidence, so one bad entry rejects the file;
- * only a well-formed stamp that is no real day, or a future one, drops its entry alone (`settleDays`).
+ * only a stamp that is no real day, or a future one, drops its entry alone (`settleDays`).
  */
 const routeStateDocument = z
   .object({

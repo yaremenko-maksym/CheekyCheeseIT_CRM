@@ -76,7 +76,18 @@ const JWT_PATTERN = /(?<=^|[^\w-]|%[\dA-F]{2}|\\[nrt])eyJ[\w-]+\.[\w-]+\.[\w-]*/
 const TOKEN_PAIR_PATTERN =
   /(?:token|secret|(?:api|access)[_ -]?key)(?:%22%3A(?:%20)*%22|\\*["']?(?:=|%3D|\s*[=:]\s*(?:\\*["']|(?=[\w.+/-]{20}|[\w.+/-]*\d)(?=[\w.+/-]{8}))))(?!(?:undefined|null|true|false)(?![^\s"'&,;\\)}\]]))[^\s"'&,;\\=<>()[\]{}][^\s"'&,;\\]*/gi
 
+/**
+ * The piece of the parsed text that `JSON.parse` quotes in its own error: V8 (`Unexpected token 'I',
+ * ..."ame":Ivan Petre"... is not valid JSON`, up to 40 characters) and Safari (`Unexpected identifier
+ * "Ivan"`). It starts at the first quote, so a text with quotes in it goes whole.
+ * Three fixed texts stay: they name the cause and hold no value.
+ */
+const JSON_PARSE_SNIPPET_PATTERN =
+  /(?!"(?:undefined|\[object Object\]|<!DOCTYPE )")"[^]{0,60}?"(?:\.\.\.)? is not valid JSON|(?<=JSON Parse error: Unexpected identifier )"[^"\n]*"/g
+
 const REDACTION_PATTERNS: RegExp[] = [
+  // First: the others can take one quote of the snippet and leave the rest of it.
+  JSON_PARSE_SNIPPET_PATTERN,
   BEARER_PATTERN,
   COOKIE_HEADER_PATTERN,
   // Before Basic: of `Basic: <jwt>` that one takes only the first part.
