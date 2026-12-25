@@ -21,6 +21,7 @@ import {
   assertCashWriterRole,
   assertManagerCashPartyAllowed,
   assertManagerPayoutInScope,
+  lockCashParty,
   managerClaimPredicates,
 } from './manager-cash-write.policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
@@ -376,6 +377,7 @@ export class PayoutConfirmationService {
       const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
         // party that is not allowed. ADMIN: no read.
+        if (currentUser.role === 'MANAGER') await lockCashParty(dbtx, recipientAdminId)
         await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
         // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
         // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).

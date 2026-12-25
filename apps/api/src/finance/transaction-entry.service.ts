@@ -35,6 +35,7 @@ import {
   assertManagerPeriodOpen,
   assertManagerProjectLive,
   assertManagerSalaryReceiver,
+  lockCashParty,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
@@ -174,8 +175,8 @@ export class TransactionEntryService {
     try {
       created = await this.db.db.transaction(async (dbtx) => {
         // D-EXP: a named payer is the caller or an allowed ADMIN (an ADMIN can name only himself).
-        // A plain read on the write transaction.
         if (data.payerAdminId !== undefined) {
+          await lockCashParty(dbtx, data.payerAdminId)
           await assertCashPartyAllowed(dbtx, currentUser.id, data.payerAdminId)
         }
         // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before

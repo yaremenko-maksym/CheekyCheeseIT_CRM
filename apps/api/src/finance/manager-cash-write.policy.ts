@@ -103,7 +103,8 @@ export function allowedCashPartySql(actorId: string, partyId: string | SQL): SQL
 /**
  * D-ASSERT: role-agnostic. The party must be allowed for this actor (`allowedCashPartySql`), else
  * 403 `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`; an unknown party is refused the same way. Pass the
- * write transaction when one exists. Plain read, no row lock.
+ * write transaction when one exists. Plain read, no row lock: a write that does not repeat the
+ * predicate in its own `UPDATE` calls `lockCashParty` first.
  */
 export async function assertCashPartyAllowed(
   conn: Pick<DrizzleTx, 'select'>,
@@ -119,6 +120,19 @@ export async function assertCashPartyAllowed(
   if (rows[0]?.allowed !== true) {
     throw apiError('FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED', HttpStatus.FORBIDDEN)
   }
+}
+
+/**
+ * Holds the party's row until the write commits: an archive or an `admin_until` waits for the write,
+ * or the check after this call sees it. A statement of its own, because a check that waited inside
+ * the locking statement would still answer from the snapshot it took before the wait. The first lock
+ * of the transaction (users before projects), `FOR SHARE` like the income receiver's.
+ */
+export async function lockCashParty(
+  dbtx: Pick<DrizzleTx, 'select'>,
+  partyId: string,
+): Promise<void> {
+  await dbtx.select({ id: users.id }).from(users).where(eq(users.id, partyId)).for('share')
 }
 
 /** D-ASSERT: `assertCashPartyAllowed` for a MANAGER actor; every other role returns at once. */
