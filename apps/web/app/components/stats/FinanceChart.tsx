@@ -290,7 +290,7 @@ export function FinanceChart({
               {title}
             </h2>
             {/* The caption drops under the total on a phone; the row is two lines there. */}
-            <p className="flex min-h-[52px] flex-wrap content-start items-baseline gap-x-2 sm:min-h-[30px]">
+            <div className="flex min-h-[52px] flex-wrap content-start items-baseline gap-x-2 sm:min-h-[30px]">
               {months ? (
                 <>
                   <span
@@ -304,7 +304,7 @@ export function FinanceChart({
               ) : (
                 <Skeleton className="h-[30px] w-44" data-slot="value-skeleton" />
               )}
-            </p>
+            </div>
           </div>
         </div>
       </div>

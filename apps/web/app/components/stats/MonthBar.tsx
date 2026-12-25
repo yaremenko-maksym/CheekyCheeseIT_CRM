@@ -1,8 +1,5 @@
 import { CHART_THEME } from './chart-theme'
 
-/** Bar width a value label needs per character, so that it stays clear of its neighbours. */
-const LABEL_CHAR = 6
-
 interface MonthBarProps {
   x: number
   y: number
@@ -12,6 +9,8 @@ interface MonthBarProps {
   value: number
   /** The value as shown at the bar. */
   label: string
+  /** The labels of all bars fit, or none is shown but that of the selected bar. */
+  labelled: boolean
   /** Fill of a loss: the hatch pattern's `url(#id)`. */
   lossFill: string
   /** Undefined while no month is selected. */
@@ -19,7 +18,17 @@ interface MonthBarProps {
 }
 
 /** One month: solid for a gain, hatched for a loss; the selected one keeps full ink and a ring. */
-export function MonthBar({ x, y, width, height, value, label, lossFill, state }: MonthBarProps) {
+export function MonthBar({
+  x,
+  y,
+  width,
+  height,
+  value,
+  label,
+  labelled,
+  lossFill,
+  state,
+}: MonthBarProps) {
   const top = Math.min(y, y + height)
   const size = Math.abs(height)
   const loss = value < 0
@@ -37,7 +46,7 @@ export function MonthBar({ x, y, width, height, value, label, lossFill, state }:
         strokeWidth={selected ? 2 : 1}
         opacity={state === 'dimmed' ? 0.45 : 1}
       />
-      {(selected || width >= label.length * LABEL_CHAR) && (
+      {(selected || labelled) && (
         <text
           x={x + width / 2}
           y={loss ? top + size + 14 : top - 6}

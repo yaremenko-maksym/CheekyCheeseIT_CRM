@@ -399,6 +399,16 @@ describe('FinanceChart — text equivalent', () => {
 })
 
 describe('FinanceChart — loading', () => {
+  it('no paragraph holds a placeholder, which is a block', () => {
+    const { container } = render(
+      <FinanceChart months={undefined} period="12" onPeriodChange={() => {}} />,
+    )
+    /* eslint-disable testing-library/no-container, testing-library/no-node-access -- a placeholder has no role or text */
+    expect(container.querySelector('[data-slot="value-skeleton"]')).toBeInTheDocument()
+    expect(container.querySelector('p div')).toBeNull()
+    /* eslint-enable testing-library/no-container, testing-library/no-node-access */
+  })
+
   it('keeps the controls and holds the total and the plot empty; keys and presses do nothing', () => {
     render(<FinanceChart months={undefined} period="12" onPeriodChange={() => {}} />)
     expect(screen.getAllByRole('radio')).toHaveLength(7)

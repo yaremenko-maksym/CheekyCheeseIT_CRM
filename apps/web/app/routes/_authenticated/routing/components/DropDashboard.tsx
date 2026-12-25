@@ -2,6 +2,7 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMoney } from '@crm/shared'
 
+import { formatPercent } from '@/components/stats/format-percent'
 import { useDropProjects } from '@/hooks/use-drop-incomes'
 import { DROP_SUMMARY_QUERY_KEY, useDropSummary } from '@/hooks/use-drop-summary'
 import { usePendingItems } from '@/hooks/use-pending-items'
@@ -84,7 +85,7 @@ export function DropDashboard() {
           {
             label: t`Мій баланс (частка)`,
             value: shown ? usd(shown.balance) : missing,
-            sub: shown ? t`Частка ${shown.dropSharePercent}%` : null,
+            sub: shown ? t`Частка ${formatPercent(shown.dropSharePercent, locale)}` : null,
             testId: 'drop-kpi-balance',
           },
           {

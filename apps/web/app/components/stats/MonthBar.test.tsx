@@ -15,6 +15,7 @@ function draw(over: Partial<Props> = {}) {
         height={60}
         value={1500}
         label="+1,5"
+        labelled
         lossFill="url(#h)"
         state={undefined}
         {...over}
@@ -62,19 +63,10 @@ describe('MonthBar', () => {
     expect(draw({ state: 'dimmed' })).toHaveAttribute('opacity', '0.45')
   })
 
-  it('a narrow bar has a label only while it is selected', () => {
-    draw({ width: 23 })
+  it('where the labels do not fit, only the selected bar has one', () => {
+    draw({ labelled: false })
     expect(screen.queryByText('+1,5')).not.toBeInTheDocument()
-    draw({ width: 23, state: 'selected' })
+    draw({ labelled: false, state: 'selected' })
     expect(screen.getByText('+1,5')).toBeInTheDocument()
-  })
-
-  it('a bar needs 6 px per character of its label', () => {
-    draw({ width: 24 })
-    expect(screen.getByText('+1,5')).toBeInTheDocument()
-    draw({ width: 29, label: '+12,5' })
-    expect(screen.queryByText('+12,5')).not.toBeInTheDocument()
-    draw({ width: 30, label: '+12,5' })
-    expect(screen.getByText('+12,5')).toBeInTheDocument()
   })
 })

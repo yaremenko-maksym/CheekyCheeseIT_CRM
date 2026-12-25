@@ -134,17 +134,25 @@ export function StateCard({
   iconClass,
   title,
   text,
+  centred = false,
   children,
 }: {
   icon: LucideIcon
   iconClass: string
   title: ReactNode
   text: ReactNode
+  /** Home centres its cards, `/stats` starts them at the left edge. */
+  centred?: boolean
   children?: ReactNode
 }) {
   return (
-    <Card className="p-5">
-      <div className="mb-3 flex size-12 items-center justify-center rounded-xl border border-border bg-muted">
+    <Card className={cn('p-5', centred && 'text-center')}>
+      <div
+        className={cn(
+          'mb-3 flex size-12 items-center justify-center rounded-xl border border-border bg-muted',
+          centred && 'mx-auto',
+        )}
+      >
         <Icon className={iconClass} aria-hidden="true" />
       </div>
       <h2 className="text-[17px] leading-6 font-semibold">{title}</h2>

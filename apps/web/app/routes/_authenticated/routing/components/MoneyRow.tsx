@@ -19,7 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { RowGrid } from '@/components/ui/list-row'
+import { DATE_LINE, RowGrid } from '@/components/ui/list-row'
 import { RowSkeleton } from '@/components/ui/skeletons'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { cn } from '@/lib/utils'
@@ -50,15 +50,12 @@ export interface MoneyRowAction {
 /** The row and the column of its action, the same on every row, so the amounts end on one edge. */
 const ROW_CLASS =
   // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-  'grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_13.5rem]'
-
-/** Under it the action column needs the room of the tile. */
-const LEAD_FROM = 640
+  '@container grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_13.5rem]'
 
 export function MoneyRowSkeleton() {
   return (
     <div className={ROW_CLASS}>
-      <RowSkeleton lead leadFrom={LEAD_FROM} />
+      <RowSkeleton lead besideAction />
     </div>
   )
 }
@@ -102,6 +99,8 @@ export function MoneyRow({
   const type = i18n._(typeLabelMessage(tx.type))
   const status = i18n._(STATUS_LABEL_MESSAGES[tx.status])
   const amount = fmtAmount(tx.amount, tx.currency)
+  // An old status of 246 px, the only one that does not fit beside the type.
+  const longStatus = tx.status === 'PENDING_CASH_CONFIRM'
   // Short types and a date alone fit side by side on a tablet; a project needs more room.
   const [typeTrack, factsTrack] =
     project === undefined
@@ -115,12 +114,12 @@ export function MoneyRow({
       // A payment that takes this row away moves the focus to the next one (`useReturnFocus`).
       data-list-row
       data-testid={testId}
-      // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
-      className={`@container ${ROW_CLASS}`}
+      className={ROW_CLASS}
     >
       <RowGrid
         leadFromWide
-        leadFrom={LEAD_FROM}
+        besideAction
+        trailingWraps={longStatus}
         twoLine
         leading={
           <span className="flex size-9 items-center justify-center rounded-lg bg-muted">
@@ -151,7 +150,7 @@ export function MoneyRow({
               )}
             >
               {project}
-              <span className="tabular-nums">{date}</span>
+              <span className={cn('tabular-nums', DATE_LINE)}>{date}</span>
               {note}
             </span>
           </>
@@ -159,7 +158,14 @@ export function MoneyRow({
         trailing={
           <Badge
             variant="outline"
-            className={`text-[11px] ${STATUS_COLORS[tx.status]}`}
+            // 18 px, inside the 20 px line: a taller one covers the amount above it.
+            size="compact"
+            className={cn(
+              'text-[11px]',
+              longStatus &&
+                'h-auto min-h-[18px] text-right whitespace-normal @min-[540px]:max-w-36 @min-[864px]:max-w-none',
+              STATUS_COLORS[tx.status],
+            )}
             data-testid={statusTestId}
           >
             {status}

@@ -95,15 +95,15 @@ describe('IncomeComplianceSection — figures', () => {
       within(kpis)
         .getAllByRole('definition')
         .map((e) => e.textContent),
-    ).toEqual(['8 з 13', 'покриття 62%', '2', 'отримувачі', '4', 'отримувачі', '1', 'проєкт'])
+    ).toEqual(['8 з 13', 'покриття 62\u00a0%', '2', 'отримувачі', '4', 'отримувачі', '1', 'проєкт'])
     expect(screen.getByText('листопад 2026 р.')).toBeInTheDocument()
   })
 
   // The same results the previous screen gave: 2/5, 1/3, and nothing expected counts as covered.
   it.each([
-    [2, 5, '40%'],
-    [1, 3, '33%'],
-    [0, 0, '100%'],
+    [2, 5, '40 %'],
+    [1, 3, '33 %'],
+    [0, 0, '100 %'],
   ])('coverage of %d of %d is %s', (submittedProjects, expectedProjects, coverage) => {
     renderWith({ data: overview([receiver('a')], { submittedProjects, expectedProjects }) })
     expect(screen.getByText(`${submittedProjects} з ${expectedProjects}`)).toBeInTheDocument()

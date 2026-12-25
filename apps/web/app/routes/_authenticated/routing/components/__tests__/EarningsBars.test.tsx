@@ -28,11 +28,11 @@ describe('EarningsBars', () => {
   it('only the newest month has the full colour', () => {
     const { container } = draw([500, 1000, 700])
     const full = [...container.querySelectorAll('[data-slot="earnings-bar"]')].map((b) =>
-      b.classList.contains('bg-chart-1'),
+      b.classList.contains('bg-primary'),
     )
     expect(full).toEqual([false, false, true])
     // 3.57:1 on the card (WCAG 1.4.11 asks 3:1)
-    expect(container.querySelector('[data-slot="earnings-bar"]')).toHaveClass('bg-chart-1/50')
+    expect(container.querySelector('[data-slot="earnings-bar"]')).toHaveClass('bg-primary/50')
     expect(screen.getByText('черв')).toHaveClass('text-foreground')
     expect(screen.getByText('трав')).toHaveClass('text-muted-foreground')
   })

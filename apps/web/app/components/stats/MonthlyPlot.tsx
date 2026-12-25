@@ -18,6 +18,11 @@ import { formatBarValue, formatTick, type ChartScale } from './chart-scale'
 import { CHART_THEME } from './chart-theme'
 import { MonthBar } from './MonthBar'
 
+/** The share of a month's band that stays free at each side of its bar. */
+const BAND_GAP = 0.2
+/** The band a value label needs per character, so that it stays clear of its neighbours. */
+const LABEL_CHAR = 7
+
 const TICK = { fontSize: 11, fill: CHART_THEME.axis }
 
 export interface MonthlyPlotProps {
@@ -33,13 +38,15 @@ export interface MonthlyPlotProps {
 export function MonthlyPlot({ data, selectedIndex, scale, signed }: MonthlyPlotProps) {
   const locale = useLocale()
   const hatchId = useId()
+  const labels = data.map((d) => formatBarValue(d.value, scale.unit, locale, signed))
+  const longest = Math.max(...labels.map((label) => label.length))
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
         data={data}
         accessibilityLayer={false}
         margin={{ top: 20, right: PLOT_RIGHT, bottom: 0, left: 0 }}
-        barCategoryGap="20%"
+        barCategoryGap={`${BAND_GAP * 100}%`}
       >
         <defs>
           <pattern
@@ -87,7 +94,8 @@ export function MonthlyPlot({ data, selectedIndex, scale, signed }: MonthlyPlotP
                 width={width}
                 height={height}
                 value={value}
-                label={formatBarValue(value, scale.unit, locale, signed)}
+                label={labels[index] ?? ''}
+                labelled={width / (1 - 2 * BAND_GAP) >= longest * LABEL_CHAR}
                 lossFill={`url(#${hatchId})`}
                 state={
                   selectedIndex < 0 ? undefined : index === selectedIndex ? 'selected' : 'dimmed'

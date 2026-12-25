@@ -711,7 +711,7 @@ describe('Home of DROP', () => {
   it('the figures; what the company owes is never added to the balance', async () => {
     show(DropDashboard)
     expect(await tile('drop-kpi-active-projects')).toBe('Активні проєкти3Проєкти, де ви дроп')
-    expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)3 200,00 USDЧастка 30%')
+    expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)3 200,00 USDЧастка 30 %')
     expect(await tile('drop-kpi-pending-obligation')).toBe('Очікує виплати800,48 USD2 зобов’язання')
     expect(await tile('drop-kpi-pending')).toBe('Доходи в роботі8Очікують валідації')
   })

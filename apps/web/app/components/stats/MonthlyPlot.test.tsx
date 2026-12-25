@@ -73,6 +73,25 @@ describe('MonthlyPlot', () => {
     expect(screen.getByText('−1,1', { selector: 'text' })).toBeInTheDocument()
   })
 
+  // 600 px for all bands. The longest label, "+13,7", needs 35 of them: 17 months have 35.3, 18 have 33.3.
+  it.each([
+    [17, 17],
+    [18, 0],
+  ])(
+    '%i months, one of them with a longer value: %i labels, never all but the best',
+    (count, shown) => {
+      const data = Array.from({ length: count }, (_, i) => ({
+        month: new Date(Date.UTC(2025, i, 1)).toISOString().slice(0, 7),
+        value: i === 3 ? 13_700 : 2_000,
+      }))
+      const { container } = render(
+        <MonthlyPlot data={data} selectedIndex={-1} scale={chartScale([13_700])} signed />,
+        { wrapper: I18nTestProvider },
+      )
+      expect(container.querySelectorAll('.recharts-bar-rectangle text')).toHaveLength(shown)
+    },
+  )
+
   it('the selected month keeps full ink with a ring, the others dim; none dims at rest', () => {
     const { container, rerender } = draw([100, 200, 300], 1)
     expect(bars(container).map((b) => b.getAttribute('opacity'))).toEqual(['0.45', '1', '0.45'])

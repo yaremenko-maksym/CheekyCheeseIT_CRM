@@ -1,4 +1,4 @@
-import { ROW_ROOT_CLASS, RowGrid, type LeadFrom } from './list-row'
+import { DATE_LINE, ROW_ROOT_CLASS, RowGrid } from './list-row'
 import { Skeleton } from './skeleton'
 
 /**
@@ -15,29 +15,46 @@ function Bar({ width }: { width: string }) {
 
 /**
  * A money row's placeholder: the loaded row's own grid (OD-4), so the height and every track match.
- * `lead` adds the 36 px tile the loaded list shows from 552 px, or from `leadFrom`; under it there is none.
+ * `lead` adds the 36 px tile of a wide list. `besideAction` is for a row with an action column beside the
+ * grid: that row is the size container, so the placeholder brings none of its own.
  */
 export function RowSkeleton({
   lead = false,
-  leadFrom = 552,
+  besideAction = false,
 }: {
   lead?: boolean
-  leadFrom?: LeadFrom
+  besideAction?: boolean
 }) {
   return (
-    <div aria-hidden="true" data-slot="skeleton-row" className={ROW_ROOT_CLASS}>
+    <div
+      aria-hidden="true"
+      data-slot="skeleton-row"
+      className={besideAction ? undefined : ROW_ROOT_CLASS}
+    >
       <RowGrid
         leading={lead ? <Skeleton className={`size-9 rounded-lg ${PULSE_CLASS}`} /> : undefined}
         leadFromWide
-        leadFrom={leadFrom}
+        besideAction={besideAction}
         twoLine
         title={<Bar width="w-3/5" />}
         amount={<Bar width="w-24" />}
         line2={
-          <>
-            <Bar width="w-14" />
-            <Bar width="w-28" />
-          </>
+          besideAction ? (
+            // Boxes of a whole line each: in a narrow list the date stands under the type.
+            <>
+              <span className="flex h-5 items-center">
+                <Bar width="w-14" />
+              </span>
+              <span className={`flex h-5 items-center ${DATE_LINE}`}>
+                <Bar width="w-14" />
+              </span>
+            </>
+          ) : (
+            <>
+              <Bar width="w-14" />
+              <Bar width="w-28" />
+            </>
+          )
         }
         trailing={<Bar width="w-10" />}
       />

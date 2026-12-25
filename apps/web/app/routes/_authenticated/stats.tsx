@@ -1,10 +1,11 @@
+import { formatPercent } from '@/components/stats/format-percent'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 
-import { formatMonthLabel } from '@crm/shared'
+import { formatMonthLabel, type Locale } from '@crm/shared'
 import { monthsInPeriod, type ChartPeriod } from '@/components/stats/chart-months'
 import { FinanceChart } from '@/components/stats/FinanceChart'
 import { formatUsd, isNegativeAmount } from '@/components/stats/format-usd'
@@ -34,10 +35,17 @@ export const Route = createFileRoute('/_authenticated/stats')({
   component: StatsPage,
 })
 
-/** «+50.0% проти травня 2026»; null when there is no earlier month to compare with. */
-function trendLabel(trend: number | null | undefined, suffix: string): string | null {
+/** One decimal, also a zero: the figures of one tile keep one form. */
+const ONE_DECIMAL = { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+
+/** «+50,0 % проти травня 2026»; null when there is no earlier month to compare with. */
+function trendLabel(
+  trend: number | null | undefined,
+  locale: Locale,
+  suffix: string,
+): string | null {
   if (typeof trend !== 'number') return null
-  return `${trend >= 0 ? '+' : '−'}${Math.abs(trend).toFixed(1)}% ${suffix}`
+  return `${formatPercent(trend, locale, { ...ONE_DECIMAL, signDisplay: 'exceptZero' })} ${suffix}`
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────────
@@ -139,7 +147,7 @@ export function StatsPage() {
                   {
                     label: t`Загальний дохід`,
                     value: usd(summary?.totalIncome),
-                    sub: trendLabel(extra?.incomeTrend, t`проти ${comparedMonth}`),
+                    sub: trendLabel(extra?.incomeTrend, locale, t`проти ${comparedMonth}`),
                     // Stryker disable next-line BooleanLiteral: reserves a line at 1024 px; measured by the E2E «nothing moves».
                     longSub: true,
                   },
@@ -185,7 +193,7 @@ export function StatsPage() {
                       value: usd(extra?.lastMonth.profit, true),
                       sub:
                         typeof extra?.profitMargin === 'number'
-                          ? t`Маржа: ${extra.profitMargin.toFixed(1)}%`
+                          ? t`Маржа: ${formatPercent(extra.profitMargin, locale, ONE_DECIMAL)}`
                           : null,
                       negative: !!extra && isNegativeAmount(extra.lastMonth.profit),
                     },

@@ -19,6 +19,10 @@ export interface Kpi {
   testId?: string
 }
 
+/** The small capitals over a block. */
+export const OVERLINE =
+  'text-xs leading-4 font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase'
+
 /** One heading of the page with an optional value at the trailing edge. */
 export function StatsHeading({
   children,
@@ -29,9 +33,7 @@ export function StatsHeading({
 }) {
   return (
     <div className="flex min-h-5 items-center justify-between gap-3">
-      <h2 className="text-xs leading-4 font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase">
-        {children}
-      </h2>
+      <h2 className={OVERLINE}>{children}</h2>
       {trailing && <span className="text-[13px] text-muted-foreground">{trailing}</span>}
     </div>
   )
@@ -41,7 +43,16 @@ export function StatsHeading({
  * Key / value rows in one box on the phone, tiles from 640 px: four stand 2 x 2 and in one row from
  * 1024 px, three always in one row. One DOM for all of them.
  */
-export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
+export function KpiGroup({
+  items,
+  testId,
+  counts = false,
+}: {
+  items: Kpi[]
+  testId: string
+  /** No money in the group: on the phone the labels take the room a money figure would need. */
+  counts?: boolean
+}) {
   // Over 15 characters (a 7-digit amount) the whole group steps its size up later.
   const long = items.some((item) => (item.value ?? '').length > 15)
   return (
@@ -58,9 +69,10 @@ export function KpiGroup({ items, testId }: { items: Kpi[]; testId: string }) {
           key={item.label}
           data-slot="kpi"
           data-testid={item.testId}
+          data-counts={counts || undefined}
           // The one box a pair may have inside a `dl`. With a third line the label takes the slack:
           // beside wrapped labels a one-line label still leaves the figures of the row on one line.
-          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] lg:max-xl:px-3"
+          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] data-counts:grid-cols-[minmax(0,1fr)_minmax(24px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] lg:max-xl:px-3"
         >
           <dt className="text-[15px] leading-[22px] text-foreground sm:text-[13px] sm:leading-5 sm:text-muted-foreground">
             {item.label}

@@ -1,4 +1,4 @@
-/* eslint-disable testing-library/no-node-access -- an icon has no role or label to query by */
+/* eslint-disable testing-library/no-node-access, testing-library/no-container -- an icon and a placeholder have no role or label to query by */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -93,15 +93,41 @@ describe('MoneyRow', () => {
     expect(type('never')).toHaveClass('@min-[552px]:basis-28')
   })
 
-  it('the row and its skeleton show the icon tile from the same list width, 640 px', () => {
-    const { container } = row()
-    const skeleton = render(<MoneyRowSkeleton />).container
-    const grid = (root: HTMLElement) => root.querySelector('[data-slot="list-row-grid"]')!
+  it('the tile of the row and of its skeleton measure one box, as wide as the list', () => {
+    const list = row().container.firstElementChild!
+    const box = render(<MoneyRowSkeleton />).container
+    const grid = (root: Element) => root.querySelector('[data-slot="list-row-grid"]')!
+    const tile = (root: Element) => grid(root).firstElementChild!
 
-    expect(grid(container)).toHaveClass('@min-[640px]:grid-cols-[36px_minmax(0,1fr)_max-content]')
-    expect(grid(container).firstElementChild).toHaveClass('hidden', '@min-[640px]:flex')
-    expect(grid(skeleton).className).toBe(grid(container).className)
-    expect(grid(skeleton).firstElementChild).toHaveClass('hidden', '@min-[640px]:flex')
+    for (const root of [list, box]) {
+      expect(tile(root)).toHaveClass('hidden', '@min-[640px]:flex')
+      // The width in the class is the width of the nearest container, not of the list.
+      expect(tile(root).closest('.\\@container')).toBe(root.firstElementChild)
+    }
+    expect(grid(box).className).toBe(grid(list).className)
+  })
+
+  it('narrow list: the date has its own line, and the skeleton has that line too', () => {
+    row()
+    const own = ['@max-[540px]:order-last', '@max-[540px]:basis-full']
+    expect(screen.getByText('01.06.26')).toHaveClass(...own)
+
+    const { container } = render(<MoneyRowSkeleton />)
+    const lines = container.querySelector('.flex-wrap')!.children
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toHaveClass(...own)
+  })
+
+  it('only the long old status may break into lines', () => {
+    row({ status: 'PENDING_CASH_CONFIRM' })
+    expect(screen.getByTestId('status')).toHaveClass('whitespace-normal')
+    expect(screen.getByTestId('status').parentElement).not.toHaveClass('h-5')
+  })
+
+  it('every other status keeps the height of its line', () => {
+    row()
+    expect(screen.getByTestId('status')).not.toHaveClass('whitespace-normal')
+    expect(screen.getByTestId('status').parentElement).toHaveClass('h-5')
   })
 
   it.each<[TransactionDto['type'], string]>([

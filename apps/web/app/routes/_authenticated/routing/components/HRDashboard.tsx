@@ -30,6 +30,7 @@ export function HRDashboard() {
             }
           >
             <KpiGroup
+              counts
               testId={summary ? 'hr-kpi-grid' : 'hr-kpi-loading'}
               items={[
                 {

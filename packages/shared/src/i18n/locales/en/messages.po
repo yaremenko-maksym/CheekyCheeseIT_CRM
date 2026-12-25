@@ -1338,6 +1338,11 @@ msgstr "Edited by hand"
 msgid "Попередній перегляд персонального контракту"
 msgstr "Personal contract preview"
 
+#. placeholder {0}: formatPercent(coverage, locale)
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "покриття {0}"
+msgstr "coverage {0}"
+
 #: apps/web/app/components/job-queue/ExternalSourcesBlock.tsx
 msgid "{seniorName}: фільтри за роллю «{roleLabel}»"
 msgstr "{seniorName}: filtered by the role “{roleLabel}”"
@@ -5996,10 +6001,6 @@ msgstr "Release the hash"
 msgid "Класичний"
 msgstr "Classic"
 
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "покриття {coverage}%"
-msgstr "coverage {coverage}%"
-
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "— виберіть сеньйора —"
 msgstr "— select a senior —"
@@ -6478,6 +6479,11 @@ msgstr "USDT payout (confirmed manually)"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
 msgstr "Use an https:// link without a login or password."
+
+#. placeholder {0}: formatPercent(shown.dropSharePercent, locale)
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Частка {0}"
+msgstr "Share {0}"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -10731,11 +10737,6 @@ msgstr "Loading statistics"
 msgid "Документ відновлено"
 msgstr "Document restored"
 
-#. placeholder {0}: extra.profitMargin.toFixed(1)
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "Маржа: {0}%"
-msgstr "Margin: {0}%"
-
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Оновіть сторінку або спробуйте пізніше"
 msgstr "Refresh the page or try again later"
@@ -13971,11 +13972,6 @@ msgstr "The transcript is still being processed."
 msgid "назву проєкту"
 msgstr "project name"
 
-#. placeholder {0}: shown.dropSharePercent
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Частка {0}%"
-msgstr "Share {0}%"
-
 #: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
@@ -14469,6 +14465,11 @@ msgstr "This token is shown only once. Copy it to the CRM destination settings i
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Наприклад: помилилися з розрахунком"
 msgstr "For example: the calculation was wrong"
+
+#. placeholder {0}: formatPercent(extra.profitMargin, locale, ONE_DECIMAL)
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "Маржа: {0}"
+msgstr "Margin: {0}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/TypeSelector.tsx
 msgid "Тип операції"

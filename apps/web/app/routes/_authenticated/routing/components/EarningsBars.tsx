@@ -40,7 +40,7 @@ export function EarningsBars({ data }: { data: readonly SeniorMonthlyEarningDto[
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
                 'min-h-0.5 w-full rounded',
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-                d === last ? 'bg-chart-1' : 'bg-chart-1/50',
+                d === last ? 'bg-primary' : 'bg-primary/50',
               )}
             />
           </div>

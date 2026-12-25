@@ -477,7 +477,7 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       isError: false,
     }
     renderPanel()
-    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^9%$/)
+    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^9\s%$/)
     expect(screen.getByText('Сеньйор').nextElementSibling).toHaveTextContent('Олексій Коваленко')
   })
 
@@ -488,7 +488,7 @@ describe('PendingProjectApprovalsPanel — viewer share line', () => {
       isError: false,
     }
     renderPanel()
-    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^26%$/)
+    expect(screen.getByText('Ваша частка').nextElementSibling).toHaveTextContent(/^26\s%$/)
     expect(screen.queryByText('Сеньйор')).not.toBeInTheDocument()
   })
 

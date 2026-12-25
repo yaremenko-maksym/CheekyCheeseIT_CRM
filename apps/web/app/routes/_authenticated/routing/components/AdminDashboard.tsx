@@ -55,6 +55,7 @@ export function AdminDashboard() {
               }
             >
               <KpiGroup
+                counts
                 testId={summary ? 'admin-kpi-grid' : 'admin-kpi-loading'}
                 items={[
                   {

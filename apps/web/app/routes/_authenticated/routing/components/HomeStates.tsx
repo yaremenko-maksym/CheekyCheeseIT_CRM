@@ -87,6 +87,7 @@ export function HomeError({
   return (
     <div role="alert" data-testid={testId}>
       <StateCard
+        centred
         icon={CloudAlert}
         iconClass="size-5 text-red-400"
         title={<Trans>Не вдалося завантажити зведення</Trans>}

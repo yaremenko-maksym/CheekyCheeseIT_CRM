@@ -3,6 +3,8 @@ import { Clock } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 
+import { formatPercent } from '@/components/stats/format-percent'
+import { useLocale } from '@/lib/i18n'
 import { resolveProposer } from '@/components/pending/pending-title'
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
 import type { usePendingItems } from '@/hooks/use-pending-items'
@@ -18,9 +20,20 @@ import { isWaiting } from './HomeStates'
 /** The card stands on the tracks of the tiles beside it; `wide` is a cell that takes all but the last. */
 const TRACKS = {
   // Stryker disable next-line StringLiteral,ObjectLiteral: layout only, no test can tell these classes from none.
-  3: { card: 'sm:grid-cols-3', wide: 'sm:max-lg:col-span-2', actions: '' },
+  3: {
+    card: 'sm:grid-cols-3',
+    wide: 'sm:max-lg:col-span-2',
+    actions:
+      'max-lg:mt-1 sm:max-lg:col-span-full lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-center',
+  },
   // Stryker disable next-line StringLiteral,ObjectLiteral: layout only, no test can tell these classes from none.
-  4: { card: 'sm:grid-cols-2 lg:grid-cols-4', wide: '', actions: 'lg:col-span-2' },
+  4: {
+    // Two columns up to 1279 px: a quarter of the row has no room for a name beside its label.
+    card: 'sm:grid-cols-2 xl:grid-cols-4',
+    wide: '',
+    actions:
+      'max-xl:mt-1 sm:max-xl:col-span-full xl:col-span-2 xl:col-start-3 xl:row-span-2 xl:row-start-1 xl:self-center',
+  },
 }
 
 function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -50,6 +63,7 @@ export function PendingProjectApprovalsPanel({
   columns: 3 | 4
 }) {
   const { i18n, t } = useLingui()
+  const locale = useLocale()
   const { mine, isError, isFetching, refetch } = items
   const online = useOnline()
   const pending = mine.filter((item) => item.kind === 'PROJECT_APPROVAL')
@@ -141,7 +155,7 @@ export function PendingProjectApprovalsPanel({
                       <Trans>Ваша частка</Trans>
                     </p>
                     <p className="text-[22px] leading-7 font-semibold tabular-nums">
-                      {`${item.viewerSharePercent}%`}
+                      {formatPercent(item.viewerSharePercent, locale)}
                     </p>
                   </>
                 )}
@@ -166,11 +180,7 @@ export function PendingProjectApprovalsPanel({
                   // A late answer for another card must not forget the form that is open now.
                   else if (openForm.current?.approvalId === item.approvalId) openForm.current = null
                 }}
-                className={cn(
-                  // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-                  'max-lg:mt-1 sm:max-lg:col-span-full lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-center',
-                  tracks.actions,
-                )}
+                className={tracks.actions}
               />
             </li>
           )

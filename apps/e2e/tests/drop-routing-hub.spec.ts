@@ -37,13 +37,15 @@
  */
 
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, API_GLOB, API_RE } from './fixtures'
+import { test, expect, mockAuthAs, USERS, API_GLOB, API_RE } from './fixtures'
 import { MOCK_TRANSACTION } from './fixtures/mock-routes-finance'
 import { jsonValid } from './fixtures/route-helpers'
 import { adminSummarySchema } from '../../../packages/shared/src/schemas/admin'
 import { dropProjectDtoSchema } from '../../../packages/shared/src/schemas/finance/reports'
+import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { brokenWords } from '../fixtures/broken-words'
 import { settled } from '../fixtures/settled'
 
 // CRM root, anchored on the WHOLE url — matches `/` (and `/?x`) but NOT `/team` etc.
@@ -229,7 +231,7 @@ test.describe('A. DROP hub — / root render', () => {
     // separator is a non-breaking space, \s matches it).
     const balance = page.getByTestId('drop-kpi-balance')
     await expect(balance).toContainText(/1\s250,50/, { timeout: 8_000 })
-    await expect(balance).toContainText(/Частка 7%/)
+    await expect(balance).toContainText(/Частка 7\s%/)
 
     // Pending obligation amount (800.48) + «2 obligations» sub-label.
     await expect(page.getByTestId('drop-kpi-pending-obligation')).toContainText(/800,48/)
@@ -565,6 +567,21 @@ test.describe('F. /routing redirect — permanent redirect to /', () => {
 
 // ── The money rows of the ADMIN Home ───────────────────────────────────────────
 
+/** Where the name of every row begins. The placeholder has a bar in the same cell. */
+const titleStarts = (list: Locator) =>
+  list
+    .locator('[class*="grid-area:title"]')
+    .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().x))
+
+/** From the bottom of the amount to the top of the status under it. */
+const pillGap = (row: Locator) =>
+  row.evaluate((li) => {
+    const amount = li.querySelector('[class*="grid-area:amount"]')!.getBoundingClientRect()
+    return (
+      li.querySelector('[class*="rounded-md border"]')!.getBoundingClientRect().y - amount.bottom
+    )
+  })
+
 test.describe('Home of ADMIN: the money rows', () => {
   const id = (n: number) => `b4000000-0000-4000-8000-00000000000${n}`
   const moneyRow = (n: number, type: string, status: string, over: object = {}) => ({
@@ -586,6 +603,11 @@ test.describe('Home of ADMIN: the money rows', () => {
     canPay: true,
     ...over,
   })
+  const KPIS = { activeProjects: 8, employees: 21, projectsUnpaidThisMonth: 3, activeInterviews: 2 }
+  const mockSummary = (page: Page, rows: ReturnType<typeof moneyRow>[]) =>
+    page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
+      jsonValid(r, adminSummarySchema, { kpis: KPIS, activeTransactions: rows }),
+    )
   const ROWS = [
     moneyRow(1, 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT'),
     moneyRow(2, 'SALARY', 'PENDING', { projectName: 'E-Commerce Platform for Two Markets' }),
@@ -597,17 +619,7 @@ test.describe('Home of ADMIN: the money rows', () => {
     test(`${width}px: one line for the projects of all rows; 44 px for a finger, and no row grows for it`, async ({
       asAdmin: page,
     }) => {
-      await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
-        jsonValid(r, adminSummarySchema, {
-          kpis: {
-            activeProjects: 8,
-            employees: 21,
-            projectsUnpaidThisMonth: 3,
-            activeInterviews: 2,
-          },
-          activeTransactions: ROWS,
-        }),
-      )
+      await mockSummary(page, ROWS)
       await page.setViewportSize({ width, height: 1000 })
       await page.goto('/')
       const table = page.getByTestId('admin-active-tx-table')
@@ -622,7 +634,8 @@ test.describe('Home of ADMIN: the money rows', () => {
             words.currentNode = type.lastChild!
             const range = document.createRange()
             range.selectNodeContents(words.nextNode()!)
-            return range.getBoundingClientRect().x
+            // Layout works in 1/64 px.
+            return Math.round(range.getBoundingClientRect().x * 10) / 10
           }),
           typeLines: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) =>
             Math.round(
@@ -678,6 +691,88 @@ test.describe('Home of ADMIN: the money rows', () => {
       await expect(page).toHaveURL(new RegExp(`/projects/${id(7)}`))
     })
   }
+
+  // 1024 has the narrowest list of a desktop, 678 the narrowest one with the action column beside it.
+  for (const locale of ['uk', 'en'] as const)
+    for (const width of [320, 375, 678, 1024]) {
+      test(`${width}px, ${locale}: the long old status breaks no word and stays in its row`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, { ...USERS.admin, locale })
+        await mockSummary(page, [
+          moneyRow(1, 'SALARY', 'PENDING'),
+          moneyRow(2, 'SALARY', 'PENDING_CASH_CONFIRM'),
+        ])
+        await page.setViewportSize({ width, height: 1000 })
+        await page.goto('/')
+        const rows = page.getByTestId('admin-active-tx-table').getByRole('listitem')
+        await expect(rows).toHaveCount(2)
+        await page.evaluate(() => document.fonts.ready)
+        const old = await rows.nth(1).evaluate((li) => {
+          const grid = li.querySelector('[data-slot="list-row-grid"]')!
+          const cells = [
+            ...grid.querySelectorAll('[class*="grid-area:title"], [class*="grid-area:amount"]'),
+            ...grid.querySelectorAll('[data-slot="money-row-type"]'),
+            ...grid.querySelectorAll('[data-testid^="tx-status-"], [class*="rounded-md border"]'),
+          ]
+            .filter((cell) => cell.getClientRects().length > 0)
+            .map((cell) => {
+              const box = cell.getBoundingClientRect()
+              const text = document.createRange()
+              text.selectNodeContents(cell)
+              return { box, ink: text.getBoundingClientRect() }
+            })
+          const outer = grid.getBoundingClientRect()
+          return {
+            outside: cells.filter(({ ink }) => ink.left < outer.left || ink.right > outer.right)
+              .length,
+            // The chip is as high as its words: nothing of the row lies under it.
+            overlaps: cells.flatMap(({ ink: a }, i) =>
+              cells
+                .slice(i + 1)
+                .filter(
+                  ({ ink: b }) =>
+                    a.left < b.right - 1 &&
+                    b.left < a.right - 1 &&
+                    a.top < b.bottom - 0.5 &&
+                    b.top < a.bottom - 0.5,
+                ),
+            ).length,
+          }
+        })
+        expect(old).toEqual({ outside: 0, overlaps: 0 })
+        expect(await brokenWords(rows.nth(1))).toEqual([])
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+        ).toBeLessThanOrEqual(0)
+      })
+    }
+
+  for (const locale of ['uk', 'en'] as const)
+    for (const width of [320, 360, 375]) {
+      test(`${width}px, ${locale}: a name breaks only between its words, the pill is clear of the amount`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, { ...USERS.admin, locale })
+        await mockSummary(page, [
+          moneyRow(1, 'SALARY', 'PENDING', { receiverName: 'Nazar Ponomarenko' }),
+          moneyRow(2, 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', {
+            receiverName: 'Sofia Bondarenko',
+            amount: '123456.780000',
+          }),
+        ])
+        await page.setViewportSize({ width, height: 1000 })
+        await page.goto('/')
+        const rows = page.getByTestId('admin-active-tx-table').getByRole('listitem')
+        await expect(rows).toHaveCount(2)
+        await page.evaluate(() => document.fonts.ready)
+        for (const row of await rows.all()) {
+          expect(await brokenWords(row)).toEqual([])
+          expect(await pillGap(row)).toBeGreaterThanOrEqual(0)
+          await expect(row.locator('[class*="grid-area:amount"]')).toHaveCSS('font-weight', '600')
+        }
+      })
+    }
 })
 
 test.describe('Home of SENIOR and DROP: the list in work', () => {
@@ -695,15 +790,20 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
         const date = type
           .nextElementSibling!.querySelector('.tabular-nums')!
           .getBoundingClientRect()
-        const status = root
-          .querySelectorAll('[data-testid*="-in-progress-status-"]')[0]!
+        // The status of the same row: the statuses differ in width.
+        const status = type
+          .closest('li')!
+          .querySelector('[data-testid*="-in-progress-status-"]')!
           .getBoundingClientRect()
-        return { sameLine: Math.abs(date.y - box.y) < 2, clear: box.right <= status.x }
+        return {
+          sameLine: Math.abs(date.y - box.y) < 2,
+          clear: box.right <= status.x || box.bottom <= status.y,
+        }
       }),
     }))
 
   /** The list while it loads and when it is there. */
-  const load = async (page: Page, role: 'senior' | 'drop', width: number) => {
+  const load = async (page: Page, role: 'senior' | 'drop', width: number, amount = '5000.00') => {
     const income = role === 'senior' ? 'SENIOR_INCOME' : 'DROP_INCOME'
     let open = () => {}
     const held = new Promise<void>((resolve) => (open = resolve))
@@ -715,7 +815,7 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
           ...MOCK_TRANSACTION,
           type: income,
           status: 'VALIDATED',
-          amount: '5000.00',
+          amount,
           projectId: PROJ1_ID,
           projectName: 'AI',
         },
@@ -724,7 +824,7 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
           id: 'b4000000-0000-4000-8000-000000000001',
           type: 'PAYOUT',
           status: 'PENDING_PAYMENT',
-          amount: '5000.00',
+          amount,
           payoutRequestId: 'b5000000-0000-4000-8000-000000000001',
         },
       ])
@@ -736,10 +836,18 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
     await expect(box.locator('> div')).toHaveCount(3)
     await page.evaluate(() => document.fonts.ready)
     const before = await measure(box)
+    const barStarts = await titleStarts(box)
+    expect(barStarts).toHaveLength(3)
     open()
     const list = page.getByTestId(`${role}-in-progress-list`)
     await expect(list.getByRole('listitem')).toHaveCount(2)
     await settled(page)
+    // Nothing moves sideways when the data arrives: one line for the bars and the names.
+    const starts = await titleStarts(list)
+    expect(starts).toHaveLength(2)
+    expect([...new Set([...barStarts, ...starts])]).toEqual([barStarts[0]])
+    for (const row of await list.getByRole('listitem').all())
+      expect(await pillGap(row)).toBeGreaterThanOrEqual(0)
     return { before, after: await measure(list) }
   }
 
@@ -764,4 +872,129 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
       expect(after).toEqual(expected)
     })
   }
+
+  // Where the type and the date do not fit beside the status, the date has its own line in every row.
+  for (const locale of ['uk', 'en'] as const)
+    for (const [role, user] of [
+      ['senior', USERS.senior],
+      ['drop', USERS.drop],
+    ] as const)
+      for (const width of [320, 375, 640, 655, 678]) {
+        test(`${role}, ${width}px, ${locale}, a large amount: every row is as high as its placeholder`, async ({
+          page,
+        }) => {
+          await mockAuthAs(page, { ...user, locale })
+          // Beside six digits a name of two words takes two lines at 375 px with a classic scrollbar.
+          const amount = width === 375 ? '5000.00' : '500000.00'
+          const { before, after } = await load(page, role, width, amount)
+          const beside = width === 678
+          // The date and, at 320, the amount too have lines of their own, 20 px each.
+          const height = beside ? 65 : width === 320 ? 105 : 85
+          expect(before.heights).toEqual([height, height])
+          expect(after).toEqual({
+            heights: [height],
+            cut: [],
+            types: [
+              { sameLine: beside, clear: true },
+              { sameLine: beside, clear: true },
+            ],
+          })
+        })
+      }
+})
+
+test.describe('Home: the other blocks', () => {
+  test('ADMIN, a phone: the label of a count takes one line', async ({ asAdmin: page }) => {
+    // With a classic scrollbar 375 px are left of it.
+    await page.setViewportSize({ width: 390, height: 1000 })
+    await page.goto('/')
+    const labels = page.getByTestId('admin-kpi-grid').locator('dt')
+    await expect(labels).toHaveCount(4)
+    await page.evaluate(() => document.fonts.ready)
+    expect(
+      await labels.evaluateAll((all) => all.map((label) => label.getBoundingClientRect().height)),
+    ).toEqual([22, 22, 22, 22])
+  })
+
+  test('ADMIN, 1440px: the error card is centred', async ({ asAdmin: page }) => {
+    await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
+      r.fulfill({ status: 500, json: {} }),
+    )
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.goto('/')
+    const card = page.getByRole('alert').filter({ has: page.getByRole('heading') })
+    const button = card.getByRole('button')
+    await expect(button).toBeVisible({ timeout: 15_000 })
+    const middle = async (part: Locator) => {
+      const box = (await part.boundingBox())!
+      return box.x + box.width / 2
+    }
+    const centre = await middle(card)
+    expect(Math.abs((await middle(button)) - centre)).toBeLessThanOrEqual(1)
+    expect(Math.abs((await middle(card.locator('svg').first())) - centre)).toBeLessThanOrEqual(1)
+  })
+
+  test('SENIOR: the headings of the project list are over-lines', async ({ asSenior: page }) => {
+    await page.goto('/')
+    const row = page.getByTestId(/^senior-project-row-/).first()
+    await expect(row).toBeVisible()
+    const heading = page.getByRole('heading', { level: 3 }).filter({ hasText: 'Мої проєкти' })
+    const styles = await heading.evaluate((h3) =>
+      [h3, h3.nextElementSibling!].map((el) => {
+        const style = getComputedStyle(el)
+        return `${style.textTransform} ${style.fontSize}`
+      }),
+    )
+    expect(styles).toEqual(['uppercase 12px', 'uppercase 12px'])
+  })
+
+  for (const width of [320, 1440])
+    test(`SENIOR, ${width}px: the bars of the earnings are painted`, async ({ asSenior: page }) => {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto('/')
+      const bars = page.getByTestId('earnings-chart').locator('[data-slot="earnings-bar"]')
+      await expect(bars.first()).toBeVisible()
+      // The class alone proves nothing: a colour the theme does not know makes no rule.
+      const colours = await bars.evaluateAll((all) =>
+        all.map((bar) => getComputedStyle(bar).backgroundColor),
+      )
+      expect(colours.filter((c) => c === 'transparent' || /[,/] ?0\)$/.test(c))).toEqual([])
+      // The current month stands out.
+      expect(colours.at(-1)).not.toBe(colours[0])
+    })
+
+  for (const locale of ['uk', 'en'] as const)
+    for (const width of [1024, 1100, 1180, 1280])
+      test(`DROP, ${width}px, ${locale}: the names of a decision break only between words`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, { ...USERS.drop, locale })
+        await page.route(new RegExp(`${API_RE}/pending$`), (r) =>
+          jsonValid(r, pendingResponseSchema, {
+            mine: [
+              {
+                kind: 'PROJECT_APPROVAL',
+                titleKind: 'PROJECT_APPROVAL',
+                titleParams: { projectName: 'Atlas Shop' },
+                subjectType: 'PROJECT',
+                subjectId: PROJ1_ID,
+                viewerSharePercent: 5,
+                seniorName: 'Oleksiy Kovalenko',
+                approvalId: 'e1000000-0000-4000-8000-000000000001',
+                proposedBy: 'Maksym Yaremenko',
+                createdAt: '2026-05-05T10:00:00.000Z',
+                actions: ['approve', 'reject', 'open'],
+                link: `/projects/${PROJ1_ID}`,
+              },
+            ],
+            proposedByMe: [],
+          }),
+        )
+        await page.setViewportSize({ width, height: 1000 })
+        await page.goto('/')
+        const card = page.getByTestId(`pending-project-approval-${PROJ1_ID}`)
+        await expect(card.getByText('Maksym Yaremenko')).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        expect(await brokenWords(card)).toEqual([])
+      })
 })

@@ -18,6 +18,7 @@
 import { test, expect, USERS, API_GLOB, API_RE, mockAuthAs } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 import type { Locator, Page, Route } from '@playwright/test'
+import { brokenWords } from '../fixtures/broken-words'
 import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
 import { jsonValid } from './fixtures/route-helpers'
 import { partnerAccountsListSchema } from '../../../packages/shared/src/schemas/finance/partner-accounts'
@@ -363,9 +364,10 @@ async function openStats(
   page: Page,
   width: number,
   summary: Record<string, unknown> = { monthly: MONTHLY },
+  compliance = COMPLIANCE,
 ) {
   await page.setViewportSize({ width, height: 900 })
-  await mockAdminStats(page, summary, COMPLIANCE)
+  await mockAdminStats(page, summary, compliance)
   await mockPartnerList(page, [account()])
   await page.goto('/stats')
   const view = page.getByTestId('stats-page-admin')
@@ -401,6 +403,35 @@ function sidewaysScrollers(view: Locator) {
 }
 
 test.describe('Statistics — ADMIN /stats screen', () => {
+  for (const locale of ['uk', 'en'] as const)
+    for (const width of [320, 360, 375])
+      test(`${width}px, ${locale}: names in the income control break only between words`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, { ...USERS.admin, locale })
+        const names = ['Nazar Ponomarenko', 'Sofia Bondarenko']
+        const view = await openStats(page, width, undefined, {
+          ...COMPLIANCE,
+          receivers: COMPLIANCE.receivers.map((r, i) => ({ ...r, displayName: names[i]! })),
+        })
+        expect(await brokenWords(view.getByTestId('compliance-list'))).toEqual([])
+      })
+
+  // The value of one bar may not be missing: it was always the highest one.
+  for (const width of [375, 768, 1024, 1440])
+    test(`${width}px, all months: every bar has its value, or none has`, async ({ asAdmin }) => {
+      // A best month of two digits: its label is the longest one.
+      const monthly = MONTHLY.map((m, i) =>
+        i === 3 ? { ...m, income: m.income + 10_000, profit: m.profit + 10_000 } : m,
+      )
+      const view = await openStats(asAdmin, width, { monthly })
+      const plot = view.getByTestId('finance-chart-plot')
+      await view.getByRole('radio', { name: 'Усі', exact: true }).click()
+      await expect(plot.locator('.recharts-bar-rectangle')).toHaveCount(MONTHLY.length)
+      const labels = await plot.locator('.recharts-bar-rectangle text').count()
+      expect(labels).toBe(width < 768 ? 0 : MONTHLY.length)
+    })
+
   for (const width of WIDTHS) {
     test(`${width}px: 8-digit figures stay on one line inside their boxes`, async ({ asAdmin }) => {
       const view = await openStats(asAdmin, width, {

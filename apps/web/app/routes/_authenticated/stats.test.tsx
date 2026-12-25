@@ -175,7 +175,7 @@ describe('StatsPage — the same figures as before the redesign', () => {
   it('all time', () => {
     setup('ADMIN', FOURTEEN_MONTHS_SUMMARY)
     expect(kpis('stats-kpis-all-time')).toEqual([
-      ['Загальний дохід', '252 601,64 USD', '−8.0% проти жовтня 2026'],
+      ['Загальний дохід', '252 601,64 USD', '−8,0 % проти жовтня 2026'],
       ['Витрати', '77 201,34 USD'],
       ['Зарплати', '95 900,20 USD'],
       ['Чистий баланс', '79 500,10 USD'],
@@ -187,7 +187,7 @@ describe('StatsPage — the same figures as before the redesign', () => {
     await userEvent.click(screen.getByRole('button', { name: 'all' }))
     expect(kpis('stats-kpis-months')).toEqual([
       ['Дохід за останній місяць', '19 600,40 USD', 'листопад 2026 р.'],
-      ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33.2%'],
+      ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33,2 %'],
       ['Середній дохід на місяць', '18 042,97 USD', '14 місяців з даними'],
       ['Найкращий місяць', '24 123,45 USD', 'жовтень 2025 р.'],
     ])
@@ -207,13 +207,13 @@ describe('StatsPage — the chart period', () => {
       expect(screen.getByTestId('chart-stub')).toHaveAttribute('data-months', period)
       expect(kpis('stats-kpis-months')).toEqual([
         ['Дохід за останній місяць', '19 600,40 USD', 'листопад 2026 р.'],
-        ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33.2%'],
+        ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33,2 %'],
         ['Середній дохід на місяць', avg, caption],
         ['Найкращий місяць', '21 300,00 USD', 'жовтень 2026 р.'],
       ])
       expect(screen.getByTestId('stats-months-section')).toHaveTextContent(scope)
       expect(kpis('stats-kpis-all-time')).toEqual([
-        ['Загальний дохід', '252 601,64 USD', '−8.0% проти жовтня 2026'],
+        ['Загальний дохід', '252 601,64 USD', '−8,0 % проти жовтня 2026'],
         ['Витрати', '77 201,34 USD'],
         ['Зарплати', '95 900,20 USD'],
         ['Чистий баланс', '79 500,10 USD'],
@@ -285,7 +285,7 @@ describe('StatsPage — signs and missing captions', () => {
   it('growth has a plus; no previous month and no income leave the line empty, not missing', () => {
     const { unmount } = setup('ADMIN')
     // (6000 - 4000) / 4000
-    expect(screen.getByText('+50.0% проти травня 2026')).toBeInTheDocument()
+    expect(screen.getByText('+50,0 % проти травня 2026')).toBeInTheDocument()
     unmount()
     setup('ADMIN', {
       monthly: [{ month: '2026-06', income: 0, expenses: 5, salaries: 0, profit: -5 }],
@@ -301,7 +301,7 @@ describe('StatsPage — signs and missing captions', () => {
       { month: '2026-06', income: 150, ...month },
     ]
     const { unmount } = setup('ADMIN', { monthly })
-    expect(screen.getByText('+50.0% проти листопада 2025')).toBeInTheDocument()
+    expect(screen.getByText('+50,0 % проти листопада 2025')).toBeInTheDocument()
     unmount()
     await loadCatalog('en')
     setup('ADMIN', { monthly })
@@ -309,7 +309,7 @@ describe('StatsPage — signs and missing captions', () => {
     await loadCatalog('uk')
   })
 
-  it('an unchanged income counts as growth (+0.0%)', () => {
+  it('an unchanged income is a zero without a sign', () => {
     const month = { income: 10, expenses: 0, salaries: 0, profit: 10 }
     setup('ADMIN', {
       monthly: [
@@ -317,7 +317,7 @@ describe('StatsPage — signs and missing captions', () => {
         { month: '2026-06', ...month },
       ],
     })
-    expect(screen.getByText('+0.0% проти травня 2026')).toBeInTheDocument()
+    expect(screen.getByText('0,0 % проти травня 2026')).toBeInTheDocument()
   })
 })
 

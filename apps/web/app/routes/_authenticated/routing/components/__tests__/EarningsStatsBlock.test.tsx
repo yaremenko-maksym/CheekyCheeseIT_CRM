@@ -63,7 +63,7 @@ describe('EarningsStatsBlock', () => {
         { id: 'b', name: 'Бета', companyName: 'Захід', sharePercent: 26 },
       ],
     })
-    expect(screen.getAllByRole('listitem').map(plain)).toEqual(['Альфа40%Схід', 'Бета26%Захід'])
+    expect(screen.getAllByRole('listitem').map(plain)).toEqual(['Альфа40 %Схід', 'Бета26 %Захід'])
     expect(screen.getByText('Ваша частка')).toBeInTheDocument()
     expect(screen.queryByTestId('senior-projects-empty')).not.toBeInTheDocument()
   })

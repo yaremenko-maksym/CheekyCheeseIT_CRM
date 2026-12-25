@@ -12,6 +12,7 @@ import type {
   IncomeComplianceReceiverDto,
 } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
+import { formatPercent } from '@/components/stats/format-percent'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -297,7 +298,10 @@ function ToggleButton({
   )
 }
 
-/** Phone and tablet: one grid in every row, so the pills and the toggles line up. */
+/**
+ * Phone and tablet: one grid in every row, so the pills and the toggles line up. On the phone the pill
+ * stands under the name, and the initials wait for 375 px: the name needs that room.
+ */
 function ReceiverRows({ receivers, openIds, onToggle }: ReceiverListProps) {
   return (
     <ul className="divide-y divide-border" data-testid="compliance-list">
@@ -305,8 +309,11 @@ function ReceiverRows({ receivers, openIds, onToggle }: ReceiverListProps) {
         const open = openIds.includes(r.userId)
         return (
           <li key={r.userId} data-testid={`compliance-row-${r.userId}`}>
-            <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_112px_44px] items-center gap-x-2 py-2.5 pr-1 pl-4 min-[360px]:grid-cols-[36px_minmax(0,1fr)_112px_44px]">
-              <Initials name={r.displayName} className="hidden size-9 text-sm min-[360px]:flex" />
+            <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_44px] items-center gap-x-2 py-2.5 pr-1 pl-4 min-[375px]:grid-cols-[36px_minmax(0,1fr)_44px] sm:grid-cols-[36px_minmax(0,1fr)_112px_44px]">
+              <Initials
+                name={r.displayName}
+                className="row-span-2 hidden size-9 text-sm min-[375px]:flex sm:row-span-1"
+              />
               <div className="min-w-0">
                 <p className="text-[15px] leading-[22px] font-medium break-words">
                   {r.displayName}
@@ -315,7 +322,7 @@ function ReceiverRows({ receivers, openIds, onToggle }: ReceiverListProps) {
                   {i18n._(ROLE_LABEL_MESSAGES[r.role])}
                 </p>
               </div>
-              <div className="flex flex-col items-end gap-0.5 text-right">
+              <div className="row-start-2 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-[375px]:col-start-2 sm:col-start-3 sm:row-start-1 sm:mt-0 sm:flex-col sm:items-end sm:text-right">
                 <ReceiverPill receiver={r} />
                 <span className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">
                   <Trans>
@@ -323,11 +330,16 @@ function ReceiverRows({ receivers, openIds, onToggle }: ReceiverListProps) {
                   </Trans>
                 </span>
               </div>
-              <ToggleButton receiver={r} open={open} onToggle={onToggle} className="size-11" />
+              <ToggleButton
+                receiver={r}
+                open={open}
+                onToggle={onToggle}
+                className="row-span-2 row-start-1 -col-end-1 size-11 sm:row-span-1"
+              />
             </div>
             {open && (
               <div
-                className="border-t border-border bg-muted/40 px-4 py-3 text-sm min-[360px]:pl-15"
+                className="border-t border-border bg-muted/40 px-4 py-3 text-sm min-[375px]:pl-15"
                 data-testid={`compliance-detail-${r.userId}`}
               >
                 <p className="mb-2 text-[13px] text-muted-foreground">
@@ -533,6 +545,7 @@ function ComplianceBody({ data }: { data: IncomeComplianceOverviewDto | undefine
       ids.includes(userId) ? ids.filter((id) => id !== userId) : [...ids, userId],
     )
 
+  const locale = useLocale()
   const totals = data?.totals
   const counted = totals?.submittedProjects ?? 0
   const expected = totals?.expectedProjects ?? 0
@@ -543,11 +556,12 @@ function ComplianceBody({ data }: { data: IncomeComplianceOverviewDto | undefine
     <>
       <KpiGroup
         testId="compliance-kpis"
+        counts
         items={[
           {
             label: t`Проєкти з доходом`,
             value: totals && t`${counted} з ${expected}`,
-            sub: totals ? t`покриття ${coverage}%` : null,
+            sub: totals ? t`покриття ${formatPercent(coverage, locale)}` : null,
           },
           count(t`Закриті повністю`, totals?.completeReceivers, RECEIVERS),
           count(t`Відстають`, totals?.laggingReceivers, RECEIVERS),

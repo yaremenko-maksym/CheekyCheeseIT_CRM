@@ -55,7 +55,7 @@ describe('skeletons', () => {
     expect(skeletonGrid(container).className).toBe(
       loaded.container.querySelector('[data-slot="list-row-grid"]')?.className,
     )
-    // The default of `leadFrom`: 552 px, for the areas and for the tile.
+    // Without `besideAction`: 552 px, for the areas and for the tile.
     expect(skeletonGrid(container)).toHaveClass(
       "@min-[552px]:[grid-template-areas:'lead_title_amount'_'lead_line2_trail']",
       '@min-[552px]:grid-cols-[36px_minmax(0,1fr)_max-content]',
