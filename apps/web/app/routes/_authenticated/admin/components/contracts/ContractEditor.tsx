@@ -2,12 +2,14 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Braces, ChevronLeft, Eye, Monitor } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { EditorView } from '@uiw/react-codemirror'
 import type { ContractTargetRole } from '@crm/shared'
 import {
   buildTokenHighlightExtension,
   injectTokenHighlightStyles,
 } from '@/components/contracts/contractTokenHighlight'
+import { AddCustomVariableDialog } from '@/components/contracts/AddCustomVariableDialog'
 import { VariablesPanel } from '@/components/contracts/VariablesPanel'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
@@ -41,6 +43,10 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
   const page = useTemplatePublish(role)
   const { query, current: template, content, dirty, conflict, unknown, pending } = page
   const [open, setOpen] = useState<'preview' | 'publish' | 'variables' | null>(null)
+  // Held here, not in the panel: each width draws the panel in another place, a phone draws none.
+  const [addOpen, setAddOpen] = useState(false)
+  // Stryker disable next-line StringLiteral: read only while the dialog is open, and what opens it sets the key
+  const [prefillKey, setPrefillKey] = useState('')
   const leaving = useLeaveGuard(dirty || pending || unknown)
   const close = () => setOpen(null)
   const { pending: loading, showSkeleton } = useRoutePending(
@@ -186,8 +192,23 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
           beside={device === 'desktop'}
           variablesOpen={open === 'variables'}
           onVariablesClose={close}
+          onAddVariable={(key) => {
+            setPrefillKey(key)
+            setAddOpen(true)
+          }}
         />
       )}
+
+      <AddCustomVariableDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        existingCustomKeys={content.variables.map(({ key }) => key)}
+        prefillKey={prefillKey}
+        onAdd={(variable) => {
+          page.edit({ variables: [...content.variables, variable] })
+          toast.success(t`Змінну {{${variable.key}}} додано`)
+        }}
+      />
 
       <PreviewDialog
         open={open === 'preview'}
@@ -257,11 +278,13 @@ function SourceEditor({
   beside,
   variablesOpen,
   onVariablesClose,
+  onAddVariable,
 }: {
   page: TemplatePublish
   beside: boolean
   variablesOpen: boolean
   onVariablesClose: () => void
+  onAddVariable: (prefillKey: string) => void
 }) {
   const { t } = useLingui()
   const { content } = page
@@ -286,6 +309,7 @@ function SourceEditor({
       body={content.body}
       customVariables={content.variables}
       onCustomVariablesChange={(next) => page.edit({ variables: next })}
+      onAddVariable={onAddVariable}
       onInsertToken={insert}
       companyDetails={companyDetails}
     />

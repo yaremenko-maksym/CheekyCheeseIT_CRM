@@ -254,8 +254,7 @@ test.describe('requests', () => {
     page.on('request', (r) => {
       if (/^\/api\/(documents|users|projects)/.test(new URL(r.url()).pathname)) calls.push(r.url())
     })
-    // The old layout has three rows too. Without its frame the new one is not there yet, and the
-    // search field would be replaced while `fill` types into it.
+    // The old layout has three rows too: without its frame the new one is not there yet.
     for (const [width, frame] of [
       [900, 'tablet-rail'],
       [375, 'mobile-tab-bar'],

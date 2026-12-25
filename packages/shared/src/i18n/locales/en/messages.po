@@ -552,7 +552,7 @@ msgstr "No earnings in the last months yet"
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 msgid "Не вдалося відкрити файл. Спробуйте ще раз"
-msgstr "Couldn’t open the file. Please try again"
+msgstr "Couldn’t open the file. Try again"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Підтвердження HR"
@@ -1642,7 +1642,7 @@ msgid "Інший формат"
 msgstr "Other format"
 
 #. placeholder {0}: variable.key
-#: apps/web/app/components/contracts/VariablesPanel.tsx
+#: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
 msgid "Змінну {{{0}}} додано"
 msgstr "Variable {{{0}}} added"
 

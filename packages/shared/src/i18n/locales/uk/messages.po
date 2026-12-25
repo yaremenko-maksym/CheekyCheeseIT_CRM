@@ -1642,7 +1642,7 @@ msgid "Інший формат"
 msgstr "Інший формат"
 
 #. placeholder {0}: variable.key
-#: apps/web/app/components/contracts/VariablesPanel.tsx
+#: apps/web/app/routes/_authenticated/admin/components/contracts/ContractEditor.tsx
 msgid "Змінну {{{0}}} додано"
 msgstr "Змінну {{{0}}} додано"
 
