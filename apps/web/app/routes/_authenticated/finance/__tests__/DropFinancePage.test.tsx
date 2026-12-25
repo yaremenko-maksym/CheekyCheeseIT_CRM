@@ -195,11 +195,8 @@ describe('DropFinancePage — incomes table model discriminator (§AC3)', () => 
     const row = screen.getByTestId('drop-income-row-obligation-1')
     expect(row).toHaveTextContent('Нарахування')
     expect(row).not.toHaveTextContent('Дохід')
-    // task-i18n-stage3d-pr2: `fmtUsd` is now locale-aware (`formatNumber`
-    // with the active catalog locale) — the `I18nTestProvider` default (`uk`)
-    // groups digits with a comma decimal separator, not the old hardcoded
-    // `en-US` period.
-    expect(row).toHaveTextContent('$800,48')
+    // An accrual is booked in USDT, and the active catalog locale sets the separators.
+    expect(row).toHaveTextContent('800,48 USDT')
   })
 
   it('BOTH models render together in the same table, each with its own badge', () => {
@@ -504,7 +501,7 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
   it('fmtUsd formats with exactly two fraction digits even for a whole number', () => {
     useDropIncomesMock.mockReturnValue({
       data: {
-        items: [makeIncome({ id: 'declared-1', amount: 800 })],
+        items: [makeIncome({ id: 'declared-1', amount: 800, currency: 'USD' })],
         total: 1,
         page: 1,
         limit: 20,

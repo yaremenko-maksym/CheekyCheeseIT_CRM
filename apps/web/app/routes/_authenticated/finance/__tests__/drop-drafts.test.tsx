@@ -239,6 +239,38 @@ describe('an income on its way in his list', () => {
     expect(waiting()).toHaveLength(n)
   })
 
+  it.each(
+    (['mobile', 'tablet', 'desktop'] as const).flatMap((kind) =>
+      (
+        [
+          ['uk', 'USD', '+$100,00'],
+          ['uk', 'USDT', '+100,00 USDT'],
+          ['uk', 'EUR', '+100,00 EUR'],
+          ['uk', 'UAH', '+100,00 UAH'],
+          ['en', 'USD', '+$100.00'],
+          ['en', 'UAH', '+100.00 UAH'],
+        ] as const
+      ).map((row) => [kind, ...row] as const),
+    ),
+  )(
+    'on %s in %s an income in %s reads «%s», on its way and booked',
+    async (kind, locale, currency, text) => {
+      await loadCatalog(locale)
+      device.current = kind
+      serve([income({ id: OLD, amount: 7 })])
+      const client = new QueryClient()
+      page({}, client)
+      await screen.findByTestId(`drop-income-row-${OLD}`)
+      const server = send({ currency })
+      expect(plain(waiting()[0]!)).toContain(text)
+      serve([income({ currency }), income({ id: OLD, amount: 7 })])
+      await server.ok(0, { id: INC })
+      act(() => void client.invalidateQueries())
+      expect(plain(await screen.findByTestId(`drop-income-row-${INC}`))).toContain(text)
+      expect(waiting()).toHaveLength(0)
+    },
+  )
+
   it('by touch a backdated one stands under its own day, and leaves it once it is booked', async () => {
     device.current = 'mobile'
     const today = income({ id: OLD, amount: 7 })

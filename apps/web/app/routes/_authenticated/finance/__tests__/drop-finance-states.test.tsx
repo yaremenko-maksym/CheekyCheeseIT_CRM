@@ -235,6 +235,34 @@ describe('a transfer', () => {
   })
 })
 
+describe.each(['mobile', 'tablet', 'desktop'])('the currency of an amount on %s', (kind) => {
+  it.each([
+    ['uk', 'USD', '$1 000,00'],
+    ['uk', 'USDT', '1 000,00 USDT'],
+    ['uk', 'EUR', '1 000,00 EUR'],
+    ['uk', 'UAH', '1 000,00 UAH'],
+    ['en', 'USD', '$1,000.00'],
+    ['en', 'USDT', '1,000.00 USDT'],
+    ['en', 'EUR', '1,000.00 EUR'],
+    ['en', 'UAH', '1,000.00 UAH'],
+  ] as const)('%s: 1000 %s reads «%s»', async (locale, currency, text) => {
+    await loadCatalog(locale)
+    device.current = kind
+    incomes.mockReturnValue(page([income('a', '2026-12-20', { currency })]))
+    payments.mockReturnValue(read([payment('p', { amount: 1000, currency })]))
+    show()
+    const amount = (id: string, sign: string) =>
+      within(screen.getByTestId(id)).getByText(
+        (_, el) => plain(el as HTMLElement) === sign + text,
+        {
+          selector: 'span, p, div',
+        },
+      )
+    expect(plain(screen.getByTestId('drop-income-row-a'))).toContain(`+${text}`)
+    expect(amount('drop-payment-row-p', '−')).toBeInTheDocument()
+  })
+})
+
 describe('the parts of an income by touch', () => {
   const at = (id: string) => screen.getByTestId(`drop-income-row-${id}`)
   const PARTS = 'drop-income-parts'

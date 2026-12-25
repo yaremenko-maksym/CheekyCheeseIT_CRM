@@ -1,6 +1,6 @@
 /**
  * finance-widths.spec.ts: widths and heights no unit test can see. The company name of a DROP income
- * takes two lines at most and its row is as high as its skeleton; the status filter shows its longest
+ * takes two lines at most, its row is as high as its skeleton and its amount is whole; the status filter shows its longest
  * label whole. Each is asked with an overlay scrollbar and with a classic one of 15 px. Mocked.
  */
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
@@ -43,16 +43,20 @@ test.describe('the incomes of a DROP by touch', () => {
         await page.setViewportSize({ width, height: 812 })
         await page.clock.setFixedTime(NOW)
         await mockRolePages(page, 'DROP')
-        const items = [
-          ['Atlas Shop', 'pending'],
-          [NAME, 'pending'],
-          [NAME, 'paid'],
-          ['Atlas Shop', 'paid'],
-        ].map(([companyName, status], i) => ({
+        // Amounts that leave the type its one line even at 320 with a scrollbar. A wider one is not
+        // cut either, but puts the type on a second line.
+        const items = (
+          [
+            ['Atlas Shop', 'pending', 'USD', 1_234_567.89],
+            [NAME, 'pending', 'UAH', 12_345.67],
+            [NAME, 'paid', 'USDT', 1000],
+            ['Atlas Shop', 'paid', 'UAH', 12_345.67],
+          ] as const
+        ).map(([companyName, status, currency, amount], i) => ({
           id: `e5000000-0000-4000-8000-00000000000${i}`,
           companyName,
-          amount: 1000,
-          currency: 'USDT',
+          amount,
+          currency,
           txDate: null,
           status,
           model: 'declared',
@@ -115,6 +119,21 @@ test.describe('the incomes of a DROP by touch', () => {
           }),
         )
         expect(names).toHaveLength(2)
+        // An amount with its currency stands on one line, whole and inside its row.
+        const amounts = await rows.evaluateAll((els) =>
+          els.map((row) => {
+            const el = [...row.querySelectorAll('span')].find((x) =>
+              x.textContent!.startsWith('+'),
+            )!
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            const text = range.getBoundingClientRect()
+            const box = el.parentElement!.getBoundingClientRect()
+            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+            return { lines, cut: text.right - box.right > 1 }
+          }),
+        )
+        expect(amounts).toEqual(items.map(() => ({ lines: 1, cut: false })))
         for (const lines of names) {
           expect(lines.length).toBeLessThanOrEqual(width === 768 ? 1 : 2)
           // A line ends at a space, never inside a word.

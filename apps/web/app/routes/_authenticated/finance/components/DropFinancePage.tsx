@@ -58,6 +58,7 @@ import { optimisticRows } from '../optimistic-rows'
 import { LostSendsDialog } from './LostSendsDialog'
 import { DraftsBadge, PinnedDrafts } from './PinnedDrafts'
 import { CreateTransactionDialog } from './dialogs/CreateTransactionDialog'
+import type { Currency } from './dialogs/create-transaction/shared'
 // COPY-M-fin-8: this file used to carry its OWN `fmtDate` — a `ru-RU`-locked
 // shadow of the one `finance/constants.ts` used to export before task-i18n-
 // stage3d-pr4 deleted the deprecated wrapper. Both shadows are gone now;
@@ -67,17 +68,19 @@ import { CreateTransactionDialog } from './dialogs/CreateTransactionDialog'
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 /**
- * task-i18n-stage3d-pr2 (template L-fin). `$<amount>` — the SAME shape
- * `constants.ts`'s own `fmtUsd` renders for the transaction table/detail
- * dialog (`$7 777,00`, not `formatMoney`'s "<amount> USD" suffix form) — kept
- * distinct from that function rather than imported because its signature
- * takes `(amount, currency, rates)` for cross-currency conversion, and every
- * value here is ALREADY a USD number (drop income/payment amounts have no
- * other currency in this flow). Locale-aware via `formatNumber` instead of
- * the hardcoded `en-US` this function used to carry.
+ * `$<amount>`, the shape `fmtUsd` of `constants.ts` gives the transaction table and detail
+ * (`$7 777,00`, not `formatMoney`'s "<amount> USD"). It converts nothing, so it is for an amount that
+ * is in USD already: rows of another currency go through `fmtOwn`.
  */
 function fmtUsd(value: number, locale: Locale): string {
   return `$${formatNumber(value, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+/** An amount in its own currency, never converted. The saved rows and the waiting one read alike. */
+function fmtOwn(amount: number | string, currency: string, locale: Locale): string {
+  return currency === 'USD'
+    ? fmtUsd(Number(amount), locale)
+    : formatMoney(amount, currency as Currency, locale)
 }
 
 // ── Status Badge ───────────────────────────────────────────────────────────────
@@ -296,7 +299,11 @@ function DropIncomeRows({
           <li key={income.id} data-testid={`drop-income-row-${income.id}`}>
             {row({
               name: income.companyName,
-              amount: <span className="text-emerald-400">+{fmtUsd(income.amount, locale)}</span>,
+              amount: (
+                <span className="text-emerald-400">
+                  +{fmtOwn(income.amount, income.currency, locale)}
+                </span>
+              ),
               type: (
                 <span data-testid={`drop-income-amount-kind-${income.id}`}>
                   {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}
@@ -309,7 +316,7 @@ function DropIncomeRows({
           <li key={waits.id} aria-busy data-testid="drop-income-waiting">
             {row({
               name: companyOf(waits.projectId) ?? waits.projectName,
-              amount: waitingAmount(waits, locale),
+              amount: `+${fmtOwn(waits.amount, waits.currency, locale)}`,
               type: t`Валовий дохід`,
               status: <span className="text-muted-foreground">{t`Зберігаємо`}</span>,
             })}
@@ -319,13 +326,6 @@ function DropIncomeRows({
     </DayGroups>
   )
 }
-
-const waitingAmount = (row: WaitingIncome, locale: Locale): string =>
-  `+${
-    row.currency === 'USD'
-      ? fmtUsd(Number(row.amount), locale)
-      : formatMoney(row.amount, row.currency, locale)
-  }`
 
 /** A finger gets the rows in the full width of the page, as in the main list; a mouse gets the card. */
 function ListCard({
@@ -581,7 +581,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
                       {companyOf(row.projectId) ?? row.projectName}
                     </TableCell>
                     <TableCell className="text-right text-sm font-semibold tabular-nums">
-                      {waitingAmount(row, locale)}
+                      +{fmtOwn(row.amount, row.currency, locale)}
                       <span className="block text-[10px] font-normal text-muted-foreground">
                         {t`Валовий дохід`}
                       </span>
@@ -600,7 +600,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
                     </TableCell>
                     <TableCell className="text-sm">{income.companyName}</TableCell>
                     <TableCell className="text-right text-sm font-semibold tabular-nums">
-                      +{fmtUsd(income.amount, locale)}
+                      +{fmtOwn(income.amount, income.currency, locale)}
                       {/* task-drop-sees-own-obligations (security-review PR #523
                           round 1, MED-5): `amount` means TWO DIFFERENT things
                           depending on `model` — a declared row's amount is the
@@ -718,7 +718,7 @@ function DropPaymentsHistory() {
               <li key={p.id} data-testid={`drop-payment-row-${p.id}`}>
                 <ListRow
                   title={t`Переказ`}
-                  meta={`−${fmtUsd(p.amount, locale)}`}
+                  meta={`−${fmtOwn(p.amount, p.currency, locale)}`}
                   trailing={<PaymentStatusBadge status={p.status} />}
                 />
                 {(p.txHash || p.status === 'failed') && (
@@ -742,7 +742,7 @@ function DropPaymentsHistory() {
                   {formatTxOrCreated(p.txDate, p.createdAt, locale)}
                 </span>
                 <span className="text-sm font-semibold tabular-nums">
-                  −{fmtUsd(p.amount, locale)}
+                  −{fmtOwn(p.amount, p.currency, locale)}
                 </span>
                 {p.txHash ? (
                   hash(p.txHash)
