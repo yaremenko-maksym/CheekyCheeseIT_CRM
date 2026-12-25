@@ -4,7 +4,7 @@
  *
  * The retro review of PR #795 found the automatic-component predicate
  * (`salary_origin IS NULL OR salary_origin = 'CRON'`) re-stated in four places:
- * the cron closure in `salary-payment.service`, the gap resolver in
+ * the cron closure in `salary-accrual.service`, the gap resolver in
  * `salary.service`, the month-correction evidence query in `admin-edit.service`
  * and the SQL backfill. Its conclusion is worth keeping in one sentence: one
  * predicate in four copies is how the two defects FIXED by that task could

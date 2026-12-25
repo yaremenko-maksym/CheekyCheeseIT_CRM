@@ -5,6 +5,7 @@ import { UsersController } from './users.controller'
 import { AUDIT_LOG_KEY } from '../common/decorators/audit-log.decorator'
 import type { User } from '../database/schema'
 import { captureRejection } from '../common/testing/capture-rejection'
+import { profileResponseStubs } from '../test/__test-helpers__/profile-response-stubs'
 
 /**
  * Unit tests focused on the RBAC guard added to GET /users/:id/team
@@ -189,7 +190,7 @@ describe('UsersController.createUser — personalEmail (§4.4)', () => {
   } {
     const usersService = { createUser: vi.fn().mockResolvedValue({ id: 'new-user' }) }
     const controller = new UsersController(
-      usersService as never,
+      { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
       undefined,
@@ -256,7 +257,7 @@ describe('UsersController — role ACCOUNTANT is refused on every write path (pl
       changeRole: vi.fn().mockResolvedValue({ id: 'u1' }),
     }
     const controller = new UsersController(
-      usersService as never,
+      { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
       undefined,
@@ -315,7 +316,7 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
   function makeController() {
     const usersService = { createUser: vi.fn().mockResolvedValue({ id: 'new-user' }) }
     const controller = new UsersController(
-      usersService as never,
+      { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
       undefined,
@@ -394,7 +395,7 @@ describe('UsersController.createUser — locale (task-i18n-stage2)', () => {
   } {
     const usersService = { createUser: vi.fn().mockResolvedValue({ id: 'new-user' }) }
     const controller = new UsersController(
-      usersService as never,
+      { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
       undefined,
@@ -673,19 +674,19 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
     )
   }
 
-  it('approveSeniorShareChange: calls the service with (id, currentUser) and returns its result verbatim', async () => {
-    const resolved = { user: { seniorSharePercent: 55 } }
+  it('approveSeniorShareChange: calls the service with (id, currentUser), returns its view with the user cut to the schema (audit §K)', async () => {
+    const resolved = { user: { seniorSharePercent: 55, updatedAt: new Date(0) }, permissions: {} }
     const usersService = { approveSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
     const result = await controller.approveSeniorShareChange('senior-1', senior)
 
     expect(usersService.approveSeniorShareChange).toHaveBeenCalledWith('senior-1', senior)
-    expect(result).toBe(resolved)
+    expect(result).toEqual({ user: { seniorSharePercent: 55 }, permissions: {} })
   })
 
-  it('rejectSeniorShareChange: parses the body, calls the service with (id, reason, currentUser), returns its result verbatim', async () => {
-    const resolved = { user: { seniorSharePercent: 26 } }
+  it('rejectSeniorShareChange: parses the body, calls the service with (id, reason, currentUser), returns its view with the user cut to the schema (audit §K)', async () => {
+    const resolved = { user: { seniorSharePercent: 26, updatedAt: new Date(0) }, permissions: {} }
     const usersService = { rejectSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
@@ -700,7 +701,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
       'не согласовано',
       senior,
     )
-    expect(result).toBe(resolved)
+    expect(result).toEqual({ user: { seniorSharePercent: 26 }, permissions: {} })
   })
 
   it('rejectSeniorShareChange: an empty reason never reaches the service (schema-level 400)', () => {
@@ -713,15 +714,15 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
     expect(usersService.rejectSeniorShareChange).not.toHaveBeenCalled()
   })
 
-  it('cancelSeniorShareChange: calls the service with (id, currentUser) and returns its result verbatim', async () => {
-    const resolved = { user: { pendingSeniorSharePercent: null } }
+  it('cancelSeniorShareChange: calls the service with (id, currentUser), returns its view with the user cut to the schema (audit §K)', async () => {
+    const resolved = { user: { pendingSeniorShare: null, updatedAt: new Date(0) }, permissions: {} }
     const usersService = { cancelSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
     const result = await controller.cancelSeniorShareChange('senior-1', admin)
 
     expect(usersService.cancelSeniorShareChange).toHaveBeenCalledWith('senior-1', admin)
-    expect(result).toBe(resolved)
+    expect(result).toEqual({ user: { pendingSeniorShare: null }, permissions: {} })
   })
 
   // task-648-fix-round-2 (SR-M-7 / CR-M-2): withdrawing a proposal moves

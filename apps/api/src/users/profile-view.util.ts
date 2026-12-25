@@ -1,4 +1,4 @@
-import type { PendingSeniorShare, ViewPermissions } from '@crm/shared'
+import { userProfileSchema, type PendingSeniorShare, type ViewPermissions } from '@crm/shared'
 import type { User, UserEmail } from '../database/schema'
 
 /**
@@ -90,15 +90,22 @@ export type FilteredUser = Omit<
   pendingSeniorShare: PendingSeniorShare | null
 }
 
+type ProfileKey = keyof typeof userProfileSchema.shape
+const PROFILE_KEYS: ReadonlySet<string> = new Set(Object.keys(userProfileSchema.shape))
+
 /**
- * #1578 SR-H-1: drops the ADMIN-only manager share from a whole `users` row that a non-ADMIN
- * response returns as-is (HR create, `PATCH /users/me`, `PATCH /users/me/requisites`).
+ * Audit hardening §K: a user-returning write answers the caller's own read of the target
+ * (`projectProfileUser`, already masked per viewer) cut to the `userProfileSchema` keys. Picks
+ * keys instead of `.parse()`: a masked read carries nulls the schema does not accept, and a
+ * throw after the write committed would turn a done write into a 500.
  */
-export function withoutManagerShare<T extends { managerSharePercent: unknown }>(
-  row: T,
-): Omit<T, 'managerSharePercent'> {
-  const { managerSharePercent: _adminOnly, ...rest } = row
-  return rest
+export function toProfileResponse<T extends object>(
+  user: T,
+): Pick<T, Extract<keyof T, ProfileKey>> {
+  return Object.fromEntries(Object.entries(user).filter(([key]) => PROFILE_KEYS.has(key))) as Pick<
+    T,
+    Extract<keyof T, ProfileKey>
+  >
 }
 
 export function projectProfileUser(
