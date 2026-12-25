@@ -1074,6 +1074,8 @@ infrastructure and dependency chain. Run via the `codebase-audit` skill (read-on
     total, or a breakdown by currency — is a product and legal decision, not a coder's. It needs the owner's
     verdict, possibly with a lawyer. Until then #600 must only **not make it worse**: the snapshot stores exactly
     what was printed, however defective it is.
+    **Also (2026-12-25):** `autoCreateForPayout` reads the linked incomes without an `orderBy`, so the row whose
+    currency goes on the act can differ between two runs.
 
 84. **Mixed currencies in a batch are an intentional configuration, not an edge case.** Important to remember on any
     change to this path: the previous hard guard was removed **as a bug** —
@@ -2933,7 +2935,11 @@ On the integrator's stand `notifications-bell-trigger` was not found even on `or
 
 ## 186. The legacy producer of `INVOICE_SIGNED` can give a 500 on an already-signed invoice (security r3 on #664, outside the diff)
 
-**Partly done (2026-12-24).** The INVOICE_SIGNED title is now the constant NOTIFICATION_TITLES.INVOICE_SIGNED and the name moved to `data`, so a long name cannot overflow the title. **Left:** `signInvoice` still calls notificationsService.create after the signature is stored, not through the emitInTx seam, so another notification error still fails the request.
+**Partly done (2026-12-25).** The INVOICE_SIGNED title is now the constant NOTIFICATION_TITLES.INVOICE_SIGNED and the
+name moved to `data`, so a long name cannot overflow the title. **Left:** `signInvoice` still calls
+`notificationsService.create` after the signature is stored, not through the `emitInTx` seam. When that call fails the
+request answers 500 although the invoice is signed, and a retry answers `INVOICE_ALREADY_SIGNED` (LOW-5 of the gate on
+#1869).
 
 (security r3 on #664, outside the diff): the title is assembled as `<displayName> подписал инвойс`; `display_name` is `varchar(255)`, the `notifications.title` column is also `varchar(255)`, a long name overflows the title, `create()` throws after the signature has been recorded and the document redirected — the client gets a 500 on a successful operation. Behavior: the producer through the `emitInTx` seam (savepoint, like the ten new types) and truncation of the title by code points. Check: signing an invoice by a counterparty with a 255-character name → 200, the notification is either truncated or skipped with an ERROR in the log.
 
@@ -3043,7 +3049,9 @@ The tests share one seed SENIOR, neighboring cases create/delete his projects be
 
 ## 204. Integration specs assemble services by hand and break when a constructor changes in a neighbouring PR
 
-**Partly done (2026-12-24).** PR #1704: Shared builders `buildApprovalsService` and build-projects-service.ts exist in `__test-helpers__`. **Left:** The project-finance-settings-race and project-write-race realdb specs still call `new ApprovalsService(` directly; no rule found that the merge coder runs the full integration suite.
+**Partly done (2026-12-25).** PR #1704: Shared builders `buildApprovalsService` and build-projects-service.ts exist in
+`__test-helpers__`. **Left:** only `project-write-race.realdb.integration.spec.ts` still calls `new ApprovalsService(`
+directly; no written rule says that the merge coder runs the full integration suite.
 
 (2026-09-12: `pending.integration.spec.ts` from #667 failed on the merged branch of #664 with `Cannot read properties of undefined (reading 'emitInTx')` — #664 added `NotificationsService` to the `ApprovalsService` constructor; seven other specs already carry `makeNotificationsStub()` — i.e. the same fix is repeated file by file). Neither pre-push (scoped by diff) nor the merge coder (ran only the `notifications` specs) saw this — CI caught it. Behaviour: one test-service factory (`buildApprovalsService(db)` / `buildProjectsService(db)` in `__test-helpers__`) imported by all integration specs, so that a new dependency is added in one place; plus a rule for the merge coder — run the full `integration.spec` on a scratch database, not just the module of their own PR. Check: `git grep -n 'new ApprovalsService(' apps/api/src --include='*.spec.ts'` yields one place — the factory.
 
@@ -3144,6 +3152,9 @@ terms of use and invoice (share and project were closed earlier). Below is what 
 (copy r2 on #680, LOW): the share/contract/terms/invoice texts explain "why not", but not «выйдите из режима «войти как» — и сделайте от себя». The fix pulls in all four literals at once and the shape of the family; owner's decision. Check: each of the four texts ends with an action.
 
 ## 219. The "not allowed" banner at 320 leaves «сам.» as a single word; take 320 screenshots as a full page (COPY-L-3 on #680)
+
+**Closed (2026-12-25).** PR #1693 changed the banner text, and `responsive-design.md` now asks for a full-page
+screenshot at 320.
 
 (copy r3 on #680, LOW): at 320 the last line of the invoice banner is a single word; in viewport screenshots the banner is out of frame, and the review checked against the previous round's screenshot. Behaviour: (a) when editing the literal family (218), check the line wraps at 320; (b) in the coder's task — "320 screenshot as a full page (`fullPage: true`)". Check: the 320 screenshot contains the whole banner, the last line is not a single word.
 
@@ -6301,6 +6312,11 @@ testid, and fails when its control is removed.
 
 ## 329. The transaction-date policy is wired into 9 of 13 writers; the remainder needs a committed address (2026-10-24)
 
+**Partly done (2026-12-25).** PR #1603 and PR #1606: `createExpense`, `createSalary`, `createAdminTransfer`,
+`createManagerPayout` and `paySalary` resolve the date with `resolveCashWriteTxDate`, which sets bounds for every role
+except ADMIN. **Left:** an ADMIN date has no bounds on these paths, the on-chain flows store the date the client sent,
+and CR-809-M-5 is still a product decision.
+
 PR #1113 ships the server-side transaction-date policy (retro of #809) wired into **9 of 13** writers,
 by a deliberate owner-ratified scope decision: ship what can take the policy now, document the rest as
 not done, split the remainder rather than hold a finance fix for a spec-harness rewrite. This is that
@@ -7670,7 +7686,9 @@ Source: gardener audit 2026-11-07.
 
 ## 369. Missing indexes on finance and membership tables (2026-11-07, human-planned)
 
-**Partly done (2026-12-24).** PR #1691: The membership indexes exist in 2026-12-15_membership_indexes.sql. **Left:** There is no index on payout_requests.senior_id in the schema or in drizzle/manual.
+**Partly done (2026-12-25).** PR #1691: The membership indexes exist in 2026-12-15_membership_indexes.sql. **Left:**
+`payout_requests.senior_id` has no index, and `transactions.payout_request_id` has only a partial one for
+`PAYOUT_CONFIRMED` rows, so the other lookups by payout request scan the table (CR-L-1 of #1895).
 
 `payout_requests.senior_id` has no index, so the owner filter in `findPayoutRequests` is a sequential scan (CR-M-1 on
 PR #1284). `team_members` and `project_members` have only a primary key on `id`, and they are filtered by team, project and
@@ -9144,6 +9162,8 @@ Sources: PR #1360 security review (SR2-L-2, SR3-L-2, SR4-L-1) and review on the 
 
 ## 460. Worker `/resume-write` does not check the keys inside `payload` (2026-11-18)
 
+**Closed (2026-12-25).** PR #1414: the worker parses `payload` with a strict schema, so an unknown key is refused.
+
 **Symptoms.** `resumeWriteBodySchema` is strict for the body, but it accepts any JSON object as `payload`. A key the API
 never builds (a name, an email, a link), at the top level of `payload` or in an experience item, is sent on to the
 provider. Nothing in the shipped flow builds such a payload: `writingPayload` is its only producer and passes every
@@ -9208,6 +9228,10 @@ reason.
 Sources: CI runs of PR #1396 and PR #1399.
 
 **Status 2026-11-18: RESOLVED** by PR #1403, merged before this item was filed. The WebKit shard sets `DEPS_VERIFY_BROWSER=webkit`; when the install is skipped for the apt lock, a launch probe runs, and a missing shared library (`libwoff2dec`) ends the step red with `::error::` naming it. Chromium shards stay warning-only. The failing runs of #1396 and #1399 predate #1403. Reopen if a WebKit run with a held apt lock fails in the test step, not the install step.
+
+**Open again (2026-12-25, low, DevOps).** The WebKit shard was red twice on 2026-12-23 (PR #1787 and PR #1796) before
+any test ran: a slow apt mirror used up the whole time budget of `install-playwright-system-deps.sh`. A rerun was
+green. Idea: run the shard in the Playwright container image, which has the libraries.
 
 ## 463. Resume redaction matches the owner's name only in the script it is stored in (2026-11-18)
 
@@ -9805,7 +9829,8 @@ Sources: PR #1559 review rounds 10-11.
 
 ## 502. Lock-order exceptions accepted under the stop rule on the MANAGER write paths (2026-12-02)
 
-**Partly done (2026-12-24).** PR #1620, #1732, #1744: `rotateSenior` and `archiveDropTeam` take ordered locks, project create takes the dirty mark last, and the `enqueueDerivedDirty` docblock lists the accepted exceptions. **Left:** `reconcileSeniorTeamTx` (HR list edit) still locks the team row before the HR user rows and is not named in the docblock.
+**Closed (2026-12-25).** The last exception, `reconcileSeniorTeamTx`, is named in the `enqueueDerivedDirty` docblock
+together with the hire path (PR #1744). The others were fixed in PR #1620, #1732 and #1744.
 
 **Open (low, Coder; no data loss in any case).** Accepted under the owner stop rule (2026-12-01) and the
 2026-12-02 decision (LOW/MED lock-order findings without data loss go to the backlog). The documented order is
@@ -9967,6 +9992,9 @@ it as a UUID before the read (the way other `:id` routes parse their params) and
 validation error envelope.
 **Verify:** `GET /transactions/not-a-uuid` answers 400 for ADMIN and for MANAGER; a well-formed unknown UUID still
 answers 404; a unit test covers the parse.
+
+**Cause (2026-12-25):** the `:id` params of `TransactionsController` have no `ParseUUIDPipe`. Item 371 lists the same
+gap for the other finance controllers; fix both together.
 
 Sources: PR #1601 QA review round 3 (pre-existing, both roles).
 
@@ -10328,7 +10356,8 @@ Source: PR #1640 review (security 6346948017 SR-L-1, code 6347079023 CR-L-3), en
 
 ## 539. Decompose three finance files over 800 lines (2026-12-15)
 
-**Partly done (2026-12-24).** `CreateTransactionDialog.tsx` is down to 747 lines. **Left:** `salary-payment.service.ts` (813 lines) and `transactions.service.ts` (809 lines) are still over 800.
+**Closed (2026-12-25).** PR #1881 and PR #1884 split `salary-payment.service.ts` and `transactions.service.ts`; all
+three files are under 800 lines.
 
 **Open (low, Coder).** `salary-payment.service.ts`, `transactions.service.ts` (API) and
 `CreateTransactionDialog.tsx` (web) are each over 800 lines and grew in PR #1640. Split each along a seam
@@ -10375,7 +10404,8 @@ Source: PR #1640 manual QA MQA-4.
 
 ## 543. Deploy copies each DDL file to the server in its own step (2026-12-19)
 
-**Partly done (2026-12-24).** PR #1768: The deploy workflow copies all files in one scp step, fails first when a required file is missing, and `check-prod-ddl-wiring.py` reads the list. **Left:** Confirm in a deploy log that the job takes under 3 minutes.
+**Closed (2026-12-25).** PR #1768: one step copies all files. In the deploy after it the copy job took 35 s and the
+whole deploy 11 min.
 
 **Open (medium, DevOps).** `deploy.yml` holds about 100 `appleboy/scp-action` steps, one per SQL file. Each opens
 its own connection and takes about 12 seconds, so the job "Copy compose files to VPS" alone runs for about 20
@@ -10429,7 +10459,12 @@ Source: gardener run 2026-12-19, audit finding 12.
 
 ## 547. Source files over 800 lines that still wait for a split (2026-12-19)
 
-**Partly done (2026-12-24).** Most of the 33 files were split; `api-json.provider.ts`, `job-sourcing.service.ts` and `reporting-provider.ts` are no longer over 800 lines. **Left:** Ten files besides the two data files are still over 800 lines, among them `job-run-ledger.ts`, `nbu-currency.service.ts`, `job-queue.ts`, `integrations.index.tsx` and `resumes.service.ts`.
+**Partly done (2026-12-25).** Most of the 33 files were split; `api-json.provider.ts`, `job-sourcing.service.ts` and
+`reporting-provider.ts` are no longer over 800 lines. **Left:** without the two data files these are still over 800
+lines: `prerender.mjs` (landing), `job-run-ledger.ts`, `database/schema/job-queue.ts`, `manager-cash-write.policy.ts`,
+`integrations.index.tsx`, `OverviewTab.tsx`, `pending-settlement.service.ts`, `TransactionDetailDialog.tsx` and
+`api-errors/auth-users-projects.ts`. Open redesign PRs change three of them: `integrations.index.tsx` (#1856),
+`OverviewTab.tsx` (#1857) and `TransactionDetailDialog.tsx` (#1859).
 
 **Blocked (medium, gardener).** On 2026-12-19 the repository had 34 non-test files over 800 lines. That run split
 `packages/shared/src/schemas/job-sourcing.ts` (PR #1703), so 33 remain. Two are data and stay whole (`ledger-catalog.snapshot.ts`,
@@ -10516,3 +10551,562 @@ global user list to SENIOR.
 is preselected, no request answers 403, and `GET /api/users` still answers 403 to a SENIOR.
 
 Source: manual QA finding QA-LOW-1 of the second pass on PR #1840 (pre-existing).
+
+## 555. Signing an invoice: a leftover file, one untested order, a link written early (2026-12-25)
+
+**Open (low, Coder).** PR #1869 made the signature and the stored link one step. What is left around `signInvoice` and
+the invoice issue path:
+
+- After a crash, a database error or an unclear upload failure a signed PDF can stay in storage under
+  `documents/INVOICE/` without a row. Only the ADMIN endpoint `POST /api/documents/reconcile-orphans` finds it (48 h
+  grace, dry run by default); no scheduled job does (CD-1 of #1869).
+- No test holds the upload outside the transaction: moving it in, before the row lock, keeps both specs green. The
+  effect would be a database connection held during the upload, not wrong data (LOW-3 of the gate on #1869).
+- The invoice issue path seemed to write the document link before the company signature. Read in code only. Reproduce
+  a failure between the two writes first; fix it like #1869, or drop this point.
+
+**Verify:** A scheduled job reports an orphan under that prefix; a test turns red when the upload moves into the
+transaction; a forced failure between link and company signature leaves the invoice as it was.
+
+Source: gate review of PR #1869.
+
+## 556. The first receipt of a payment settled again can be deleted (2026-12-25)
+
+**Open (medium, Coder + security-reviewer).** After a cascade revert and a new settle, or after a top-up, the earlier
+receipt file is linked only from `transaction_audit_log`. The delete guard for documents looks at live links, so the
+owner of the file or an ADMIN can delete the proof of a payment that was made. Read in code by two sessions, not run.
+
+- The guard needs a lookup in the journal (a JSON column without an index: measure it).
+- Decide first what happens to a receipt a person replaced on purpose: it is in the journal too, and must stay
+  deletable or not by an explicit rule. The safe default is to keep both.
+
+**Verify:** On a scratch database settle, revert and settle a payment with two different receipts, then delete the
+first file as its owner: the API refuses with the same code as for a linked file.
+
+Source: finding SPEC-L-4 on PR #1851, confirmed while working on #1863.
+
+## 557. Restoring a transaction whose document is in the archive (2026-12-25)
+
+**Open (low, Coder + copy-reviewer).** Two gaps with one new error code and one text (uk and en):
+
+- A transaction whose INVOICE document was archived meanwhile is restored with a link to an archived document, so
+  opening it answers 404 until an ADMIN restores the document. The receipt side refuses the restore since #1883.
+- When the receipt document is archived, the refusal says that the receipt document was not found. It should say that
+  the document is in the archive and must be restored first (CR-L-3 of #1883).
+
+**Verify:** Archive the invoice document while its transaction is in the trash, then restore the transaction: 409 with
+the new code, and the text names the archive. The same text for a receipt.
+
+Source: reviews of PR #1851 and PR #1883.
+
+## 558. A click made offline is sent by itself after the network returns (2026-12-25)
+
+**Open (medium, Coder).** Mutations use the default `networkMode` of TanStack Query (`online`): without a network the
+request waits with no error and goes out later by itself, money actions included. Archive, restore and document
+download already set `networkMode: 'always'`; the shared client in `apps/web/app/lib/query-client.ts` sets nothing.
+
+- Set the default once for all mutations and pass over the money forms: each must show an error at once and keep what
+  was typed.
+- The preview of a PDF opened offline and the terms step of the onboarding wait in the same way, but those are reads:
+  see the onboarding item below.
+
+**Verify:** In the browser go offline, press save in the expense form, go online: an error is shown at once and no
+request is sent later.
+
+Source: found while working on PR #1849; QA of PR #1846.
+
+## 559. Project finance settings: a stale form can overwrite a newer change (2026-12-25)
+
+**Open (low, Coder).** No form calls the finance settings endpoint of a project yet. Before one does:
+
+- The request has no `expectedUpdatedAt`, so two people can overwrite each other without a message. Add an optional
+  nullable field, compared at millisecond precision (FS-2).
+- The lock order of #1722 is held only by a unit test with a mocked transaction.
+
+**Verify:** Two updates that started from the same `updatedAt`: the second answers 409; an integration test turns red
+when the two locks change places.
+
+Source: second-opinion review of stage S5; PR #1722.
+
+## 560. Payouts and obligations: a button that can only fail (2026-12-25)
+
+**Open (low, Coder).** Small gaps of the finance page. The first two were seen on PR #1895 and existed before it.
+
+- After a 403 on "Confirm payment" or settle the transactions list is not read again, so the button stays until a
+  reload (QA-LOW-1).
+- A pending payout whose share was kept back at income is refused as closed, but its row still shows as waiting for
+  payment, with a settle button (QA-LOW-2, seen on a fixture row).
+- The obligations list answers an unknown `status` with the unfiltered list and reads an unknown currency as USD. No
+  screen sends either (SPEC-L-1 of #1883).
+- No unit test holds "role check before the query is parsed" for `balances/*` in `BalanceController` (CR-L-1 of
+  #1883).
+- The income dates of the payout dialog are cut at 320 px (QA of #1733, not looked at again).
+- The card «Доходи в роботі» on the DROP dashboard counts pending and validated incomes, its caption names only the
+  pending ones (QA-LOW-12 of #1733).
+
+**Verify:** Per point; for the first, answer 403 to the settle request in a component test and expect the list query
+to be invalidated.
+
+Source: PR #1895, PR #1883 and PR #1733.
+
+## 561. Monthly salary accrual: three cases nobody is told about (2026-12-25)
+
+**Open (medium, Coder).** Left over from PR #1695. Reported by the author, not run again:
+
+- A failed accrual writes a log line; there is no notification type for it.
+- If the invoice or the notification fails after the salary row was inserted, that step is not tried again.
+- A person hired between two runs of the job gets the salary of the previous month. Check the rule for the first month
+  before changing it.
+- The log of a failed JUNIOR accrual has no test against the raw error object as an extra argument (it could carry
+  bound values); the HR log has one (CR-L-2 of #1896). The scan of PENDING inserts does not see a row object built
+  before the insert, or a literal more than 25 lines below it: name both limits in the header of the spec (CR-L-1 of
+  #1896).
+
+**Verify:** An accrual with a forced invoice failure is completed by the next run and an ADMIN is notified; a person
+hired after the last run of a month gets no row for that month.
+
+Source: reports on PR #1694, PR #1695 and PR #1896.
+
+## 562. Manual DDL for finance: what a replay does not repair or limit (2026-12-25)
+
+**Open (low, Coder + DevOps).** The files in `apps/api/drizzle/manual` run on every deploy. Known limits after #1745,
+#1763 and #1819:
+
+- `VALIDATE CONSTRAINT` in the multiple salary prepare file runs without a time limit, because the limit ends with its
+  DO block. It does not stop readers or writers, but the deploy can wait behind a long vacuum or index build (CR-L-2
+  of #1819).
+- A disabled immutability trigger stays disabled on a replay; the old file enabled it again. No code disables it
+  (SR-L-1 of #1819).
+- The view `non_deleted_transactions` is no longer repaired when somebody edited it by hand (SR-L-2 of #1819).
+- The index files skip an index by its name; they do not compare the definition or `indisvalid` (SR-L-1 of #1745). The
+  runbook does not say so, and no test covers the failure after the tenth attempt (CR-L-2, CR-L-3).
+- `manual-ddl-lock-timeout.spec.ts` misses `EXECUTE`, a limit set inside a DO block and followed by DDL after it,
+  `RESET lock_timeout`, and DDL hidden between a `/*` inside a `--` comment and a later `*/`. No file has these forms
+  today.
+
+**Verify:** Replay the files on a scratch database with the trigger disabled, the view edited and one index invalid:
+each is repaired or reported; the spec turns red on a probe file per form.
+
+Source: reviews of PR #1745, PR #1763 and PR #1819.
+
+## 563. Documents: actions offered that cannot work, no progress (2026-12-25)
+
+**Open (low, Coder).** Seen on main by the QA of the named PRs:
+
+- "Delete permanently" is offered for a document that a transaction still holds, and the API refuses. The list answer
+  should say that it is held (QA-LOW-1 of #1851).
+- A permanent delete started in the details shows no progress while the storage does not answer (QA-LOW-2 of #1851).
+- If the browser blocks the new tab of a document link, the person sees nothing: `use-document-download.ts` ignores
+  the result of `window.open`.
+- A mouse double click on a busy download button moves the focus to the page container (QA-LOW-2 of #1846).
+
+**Verify:** Open the archive as ADMIN with a document held by a transaction: no delete action, or a disabled one with
+the reason.
+
+Source: QA of PR #1846 and PR #1851, gate review of PR #1846.
+
+## 564. Navigation: lost scroll position, lost filter, wrong error page (2026-12-25)
+
+**Open (low, Coder).** All were seen on main before the router update of #1848:
+
+- "Back" from an opened item returns to the top of the list (vacancies, projects, teams, users). The router sets no
+  `scrollRestoration`.
+- `/profile?tab=` with an unknown tab shows the general error page; it should open the overview tab. The search schema
+  has a default, but no fallback for a wrong value.
+- The filter of the vacancies list is not in the address, so a reload drops it. The finance filter has the same
+  defect; PR #1859 fixes that one.
+- A page that is forbidden for the role mounts for a moment before the guard redirects. The API refuses its data.
+
+**Verify:** Open `/profile?tab=nope`: the overview tab; scroll a list, open an item, press Back: the same row is in
+view.
+
+Source: QA and gate review of PR #1848.
+
+## 565. User forms and the profile: small gaps in errors and focus (2026-12-25)
+
+**Open (low, Coder).** Seen by QA on the named PRs; those without a symbol were not looked at again:
+
+- In the profile, a rejected share answer: `use-user-profile.ts` turns any 404 or 409 into "already decided" and
+  refreshes only on that or on success (SPEC-L-3 and CR-L-7 of #1731).
+- The own name replaced by spaces gives only the general toast; the admin forms show the error at the field (QA-LOW-1
+  of #1863).
+- An email over 255 characters has no error at the field in the user dialog; the sole proprietor tab shows the same
+  "too long" sentence twice (#1731).
+- The create dialog moves by 22 px when a wrong Telegram name is corrected, so the next click on "add role" is lost
+  (QA-L-2 of #1732). A click on "Edit" within 100 ms of Escape is ignored (QA-L-4 of #1732).
+- After "Show password" on a credential the focus is on `body` (QA of #1813).
+- A share proposal on a project whose senior gets no cut reads "0% → 0%" in the notification and in the confirmation
+  (COPY-L-1 of #1834); when the team shares cannot be read it still reads as a real change (CR-L-1 of #1834).
+- No shared test fails when `locale` in `managerCreateDropSchema` accepts null (CR-L-2 of #1872).
+
+**Verify:** Per point; for the first, answer 404 to the approve request in a hook test and expect the real reason.
+
+Source: PR #1731, PR #1732, PR #1813, PR #1834, PR #1863 and PR #1872.
+
+## 566. Archive and restore dialogs: wording and three missing tests (2026-12-25)
+
+**Open (low, Coder + copy-reviewer).** Left after #1807, #1826, #1849 and #1892:
+
+- A MANAGER who opens the archive dialog of a team or a senior outside the scope gets an empty grey box, and the team
+  dialog asks for "the senior's name" while it expects the team name. The server refuses the archive itself (QA-L-3 of
+  #1732, QA-LOW-4 of #1826).
+- The toast after restoring a drop names only the user, though the team comes back too (QA-LOW-2 of #1826). Archiving
+  from the profile says the same about the user only (QA-LOW-14 of #1733).
+- A long name without a break is cut or scrolls the dialog sideways; a name with quotes gives nested quotes; «команда
+  Команда …» when the name starts with the word; the project prompt uses «назва» where the sentence needs «назву».
+- When the consequences cannot be read, the hidden description still asks for the name although the field is gone.
+- No test holds the Enter guard of `ArchiveUserConfirmDialog` or the role that `UnarchiveButton` passes (CR-L-1,
+  CR-L-2 of #1849).
+- An archived drop who also has another active drop team gets advice that points at the refused team. No normal way to
+  this state is known (CR-L-2 of #1807).
+
+**Verify:** As a MANAGER open the archive dialog of a team outside the scope: a reason is shown and no name is asked
+for.
+
+Source: PR #1732, PR #1733, PR #1807, PR #1826 and PR #1849.
+
+## 567. Team page: cut content on a phone and unhandled refusals (2026-12-25)
+
+**Open (low, Coder).** The redesign PRs open today do not change the team pages.
+
+- At 320 and 375 px the content is wider than the screen: header buttons and member cards are cut, senior team names
+  are 0 px wide and drop team names one letter (QA of #1732 and QA-LOW-13 of #1733).
+- In `$teamId.tsx` adding and editing a member awaits `mutateAsync` without a catch, so a refusal ends as an unhandled
+  rejection. A member who is already gone stays on the page after the 404 until a reload (#1731).
+- A double click on "Rename" sends two requests and shows two toasts; "Unlink" behaves the same (QA-LOW-2, QA-LOW-4 of
+  #1731).
+- The change from `mutateAsync` to `mutate` for the rename has no test that was seen to fail without it (#1732).
+
+**Verify:** A screenshot of `/team/$teamId` at 320 px has no sideways scroll; a component test answers 404 to the
+member request and expects the list to be read again.
+
+Source: QA of PR #1731, PR #1732 and PR #1733.
+
+## 568. Teams and users API: five small gaps (2026-12-25)
+
+**Open (low, Coder + security-reviewer).** All fail closed or are cosmetic. The first was read in code, not run.
+
+- An HR whose own id comes in uppercase is refused in `user-creation.service.ts` (403), and
+  `team-notifications.util.ts` compares the raw added id as text, so an uppercase id is not recognised as the added
+  member. Normalise the id at the boundary.
+- The loser of two concurrent re-adds of a SENIOR gets `TEAM_ALREADY_HAS_SENIOR` instead of an answer that the person
+  is already in the team (#1718).
+- Creating a JUNIOR with a project sends no `PROJECT_MEMBER_ADDED`; the members service does (CD-2 of #1720).
+- `senior-share-change.service.ts` opens proposals in the way that #1719 fixed elsewhere. The user lock seems to
+  protect it: add the race test or note why it is not needed.
+- Deleting a senior user cascades and leaves meeting transcripts without a link to an interview (#1698).
+
+**Verify:** Per point; send the id in uppercase in the two API tests and expect the normal answer.
+
+Source: PR #1698, PR #1718, PR #1719, PR #1720 and PR #1756.
+
+## 569. Project pages: a share shown as certain, cut names, lost focus (2026-12-25)
+
+**Open (low, Coder).**
+
+- When the team shares cannot be read, the approval banner and the distribution card (`$projectId.tsx`,
+  `ProjectTeamCards.tsx`) show the stored share as if it were final (CR-L-4 of #1726). After the own share of a
+  project is cleared the page shows the general default although the share of the team applies (LOW-7 of #1733).
+- Long names are cut without a tooltip, and a SENIOR's list has a profile link that is 0 px wide and has no name
+  (QA-L-4, QA-L-6 of #1726).
+- After a corrected field error the next click or Tab lands on the dialog; when Tab wraps in a scrolled dialog the
+  focused control is off the screen (QA-L-31, QA-L-33 of #1724).
+- A company name of only spaces passes the check on blur, and Save keeps the old value without a word (#1731).
+- A junior who is busy on another project can be picked in the dialog; the toast does not say why the person was not
+  added (QA of #1746).
+
+**Verify:** Answer 500 to the team shares in a component test: the card says the share is not confirmed.
+
+Source: PR #1724, PR #1726, PR #1731, PR #1733 and PR #1746.
+
+## 570. A logo uploaded in the create-project form is not bound to the project (2026-12-25)
+
+**Open (low, Coder).** The logo is uploaded before the project exists. `assertLogoDocument` refuses the logo of
+another project, but the uploaded document keeps no project id after the create, so another new project can take the
+same file. The hire path uses the same check.
+**Verify:** Create a project with an uploaded logo, then create a second one with the same `logoDocumentId`: refused
+with the code used for the logo of another project.
+
+Source: finding SPEC-L-1 on PR #1799 (older than that PR).
+
+## 571. Interviews: board leftovers (2026-12-25)
+
+**Open (low, Coder).**
+
+- The `createdAt` and `updatedAt` of a card made or restored by a submission show that moment to the HR of another
+  team (#1725). Masking only; no name is shown.
+- After Cancel or Escape in the hire dialog opened from the board the focus is on `body` (QA of #1746).
+  `/interviews?seniorId=` with an empty value shows zeros (CR-L-4 of #1728).
+- After a reload within a second of a move the board can show the old column for up to 60 s (QA-LOW-5 of #1731).
+- On the hire path the "to recompute" mark is not the last write of the transaction; #1744 fixed this order only for
+  `create()` (CR-L-2 of #1746).
+- Recordings: in `retryPendingPurges` a failed count query leaves that batch for the next full pass; `complete` reads
+  the clock before it waits for the lock, so the lease can start slightly old (CR-L-1, CR-L-2 of #1822).
+- A late webhook delivery together with a provider clock that runs ahead is not handled (rest of item 291); the
+  receipt row is written in its own transaction, and the upload `create` of a recording holds its database connection
+  during the calls to the provider (#1698).
+- At 768 px a card that is dropped high in an empty column goes back to its old one (QA-L-6 of #1725, not looked at
+  again).
+
+**Verify:** Per point; for the first, read the card as an HR of another team and compare the time with the time of the
+submission.
+
+Source: PR #1698, PR #1725, PR #1728, PR #1731, PR #1746 and PR #1822.
+
+## 572. Job queue and vacancies screens: small gaps (2026-12-25)
+
+**Open (low, Coder).**
+
+- The browser logs a 404 for `/tailored` when that feature is off (QA-L-8 of #1726). The "?" button in the HR queue is
+  2 px past the edge at 320 px (QA-L-7).
+- A wrong filter value says only "check the fields" and does not name the field (CR-L-2, CR-L-3 of #1731).
+- `expectedSubmissionId` sent without `expectedVersion` is ignored without a message, and its comparison is
+  case-sensitive (#1725).
+- The cold load of the queue announces its loading line twice (CR-L-4 of #1686). The count of stopped sources is
+  missing from the summary of `SourceBudgetPanel`. The stall factor of 4 in `use-source-health-labels.ts` repeats the
+  API value without a contract test (CR-L-3 of #1686).
+- Keywords are made unique before they get their canonical spelling, so «TypeScript TypeScript» can appear (QA-L-1 of
+  #1686). Wording: "Judge it manually", "jobs" against "vacancies" in English, and the Ukrainian plural of
+  `SENIORS_TRUNCATED` (COPY-L-1 to COPY-L-3 of #1686).
+
+**Verify:** Per point; load the queue with a screen reader and count the announcements.
+
+Source: PR #1686, PR #1725, PR #1726 and PR #1731.
+
+## 573. Vacancy collection: code without a caller, unbounded statements, egress ranges (2026-12-25)
+
+**Open (low, Coder).**
+
+- `settleDeadAttemptReservations` has no production caller, so a reservation of an attempt that died without a run is
+  never released; the function also does not check that the attempt is dead (SR-L-1, SR-L-2 of #1681).
+- `UNCLAIMED_AVAILABILITY_PURGE_SQL` is one DELETE without a batch size; `alertsTodaySql` has no lower bound on the
+  moment of the alert.
+- A 410 of a Greenhouse detail page is read as a server fault; the comment of `listGoneCode` does not say that it is
+  meant for list calls only.
+- The "gone" rule also parks XML and RSS feeds, wider than the job boards the owner named; an enable after a disable
+  skips the gone check once; the reason drops out of the health view after 14 days (reviews of #1680).
+- The subscription branch of the queue visibility rule has the expiry gap that the grant branch had in item 350
+  (#1682, reported by the author, not checked again).
+- Egress: `64:ff9b::/96` and `2002::/16` are not refused addresses; `smartrecruiters.provider.ts` uses its own cache
+  key and skips the slot check of item 297; `dou.provider.ts` calls fetch directly (#1679).
+- The integration specs of the triage writes catch 2 of 9 hand-made faults; the unit spec catches the others (CR-L-1
+  of #1821). A comment in `job-sourcing.suggestions.ts` should say that the suppression also hides a mutant that tests
+  catch (CR-L-5 of #1810).
+
+**Verify:** Per point; for egress, a unit test per range that expects `EGRESS_FORBIDDEN_ADDRESS`.
+
+Source: PR #1679, PR #1680, PR #1681, PR #1682, PR #1810 and PR #1821.
+
+## 574. Onboarding: focus, offline, long addresses (2026-12-25)
+
+**Open (low, Coder).** PR #1856 rebuilds these screens. Look at each point again on that branch.
+
+- After the wizard of a new account replaces the old one, after a signature, and when newer terms bring the person
+  back, the focus is on `body` (QA-LOW-1 of #1825, QA-LOW-4 of #1885).
+- At 320 px the toast covers the address in the header and the log-out button for about 7 s, and a long address is cut
+  (QA-LOW-2, QA-LOW-3 of #1825).
+- The terms step opened offline shows only the spinner, with no reason and no "Try again" (QA-LOW-5 of #1885). While
+  the status request fails the wizard sends about 119 calls a minute (QA-L-7 of #1730).
+- A second tab stays in the wizard after it was finished in the first one, and signing answers 409 until a reload
+  (QA-L-8 of #1730). An old tab whose preview is refused tells the person to call an administrator, not to reload (QA
+  of #1870).
+- In the web step `sent` stays true after a success, so the button can stay dead if the status asks for the same step
+  again; `confirmOnboardingStep` waits for `auth/me` without a limit (CR-L-1, CR-L-2 of #1825, read in code).
+- `tosVersionId` is optional in the accept request so that an old web client still works. Require it when old tabs are
+  gone (follow-up of #1885).
+
+**Verify:** Walk the wizard with the keyboard at 320 px: the focus is on the heading of each new step.
+
+Source: PR #1730, PR #1825, PR #1870 and PR #1885.
+
+## 575. Texts: one term per meaning in contracts and statistics (2026-12-25)
+
+**Open (low, copy-reviewer + Coder).**
+
+- The heading «Документ верифіковано», and the dialog that says "confirmed" twice (SPEC-L-2, F-1 of #1733). The API
+  text of the conflict differs from the note on the screen (F-2).
+- The last wizard step mixes «Контракт» with «договору» and «профіль користувача» with «профіль співробітника» (F-3).
+  The seed contract templates say «Переважний метод оплати» (F-4). The hint on `/stats` reads like a label (F-5).
+- `CONTEXT.md` and the Ukrainian catalog use different words for "senior". Choose one and note it in the glossary.
+- Russian comments are left in `apps/web/app/__tests__/support/mobile-keyboard-registry.ts`.
+
+**Verify:** The copy review of the changed keys passes for uk and en.
+
+Source: copy review of PR #1733, PR #1732.
+
+## 576. Landing: form errors, one untranslated page, a font without Cyrillic (2026-12-25)
+
+**Open (low, Coder + copy-reviewer).**
+
+- `NotFoundPage` in `__root.tsx` is always in English.
+- The application form does not focus the first wrong field and offers no email address when sending fails. Both forms
+  check the fields as typed but send them trimmed (CR-L-2 of #1727).
+- The placeholder `you@domain.com` is cut at 1024 px. The self-hosted Inter file has Latin letters only.
+- The Spanish heading `vacancy.relatedHeading` says "Puestos similares", other Spanish texts say "vacantes".
+- `apps/landing/vitest.config.ts` still sets `poolOptions`, which Vitest 4 removed (SPEC-L-2 of #1729).
+
+**Verify:** Open an unknown address in each of the five languages; send the form with one wrong field and read
+`document.activeElement`.
+
+Source: PR #1727 and PR #1729.
+
+## 577. Contracts: suppressions that hide caught mutants, an empty seed contract (2026-12-25)
+
+**Open (low, Coder).**
+
+- Four `Stryker disable` comments in `contract-variables.util.ts` also silence five mutants that tests catch today.
+  Delete or narrow them (CR-L-1 of #1868).
+- The comment of `readContractVariables` does not say that the caller must check first who may read the contract. It
+  has one caller, which does (SR-L-1 of #1868).
+- The seeded JUNIOR contract has ten empty fields, so a seeded junior cannot sign (`CONTRACT_NOT_READY`, QA of #1870).
+
+**Verify:** The mutation run of the file reports the five mutants as killed; a seeded junior can finish the
+onboarding.
+
+Source: gate review of PR #1868, QA of PR #1870.
+
+## 578. Resumes: waits, a wrong comment, missing tests (2026-12-25)
+
+**Open (low, Coder).**
+
+- The answer to an upload waits for the clean-up of older source files. The wait for a free sandbox may count towards
+  the limit of 600 s after which a run is taken as stuck (risk, not reproduced).
+- The comment above the delete route in `resumes.controller.ts` says that a SENIOR may erase the own resume; the code
+  refuses it (gate of #1877).
+- The suppression reasons in `resume-erase.ts` name a spec that does not cover the guarded delete, and no test pins
+  `BASE_ERASE_TIMEOUT_MS` (gate of #1866). No unit test covers `describeDbError` in the error line of
+  `verification-sweep.ts` (LOW-1 of #1824). The checks of the tailored sweep log a failure and alert nobody (SR-L-1 of
+  #1818).
+- Model router: retries of a model that comes and goes have no cap, `restNonAlive` is counted while the model list
+  cannot be read, and a stamp that is not a date resets the state file (CR-L-1, CR-L-3, SPEC-L-3 of #1755).
+- The name check lets some separators through between the parts of a name (a bullet, an ampersand, a star, a
+  backslash, an ideographic comma) and a short surname joined to digits, because `RUN_GAP` is a closed list (gate of
+  #1748). Same contract as items 463 and 464.
+
+**Verify:** Per point; for the last, one test per separator with an invented name.
+
+Source: PR #1748, PR #1755, PR #1818, PR #1824, PR #1866 and PR #1877.
+
+## 579. Test gates: three ways to look at nothing and pass (2026-12-25)
+
+**Open (medium, DevOps).**
+
+- `mutation-gate.mjs` accepts an unknown package name in `MUTATION_PACKAGES` (`web` instead of `@crm/web`), prints
+  "nothing to mutate" and exits 0.
+- `check-mutation-suppressions.mjs` accepts a directive that binds to nothing, for example a comment after the last
+  statement of a block. It checks only the form and the reason (found on #1903; the same family as item 315).
+- `check-spec-typecheck-ratchet.mjs`: swapping one error for another in the same file passes, and that is not written
+  down (CR-L-4 of #1743).
+- `test-mutation-gate-node-pin.sh` was seen to fail on a machine whose Node differs from `.nvmrc`; not looked at
+  again.
+
+**Verify:** Run the gate with an unknown name: it exits non-zero and lists the known packages; put a directive on the
+last line of a block: the checker refuses it.
+
+Source: work on PR #1743, PR #1877 and PR #1903.
+
+## 580. Two deploy scripts can overlap on the server (2026-12-25)
+
+**Open (medium, DevOps).** `deploy.yml` has `cancel-in-progress: true`. Cancelling stops the runner, not the script
+that already runs on the server over SSH, and no `flock` guards that script. A merge in the wrong moment can stop a
+deploy between two DDL files or start a second one beside it. Seen in the review of #1819, not reproduced.
+
+- Smallest fix: the server script takes a lock file at its start and the second one waits or fails loudly; or the
+  deploy job is queued instead of cancelled.
+
+**Verify:** Start the server script twice in a test container: the second one waits or exits with a clear message, and
+the DDL steps of the two never mix.
+
+Source: review of PR #1819; stage S5.
+
+## 581. CI and image builds still depend on Docker Hub limits (2026-12-25)
+
+**Open (low, DevOps).**
+
+- Image builds pull their base images and buildkit from Docker Hub without a login (SPEC-L-1 of #1740); so do a few
+  images in the end-to-end and nightly workflows (CR-L-1 of #1714). The mirror can answer 429 for an image it has not
+  cached, and `docker run` is not repeated (CR-L-1 of #1740).
+- The `follow-redirects` override in the root `package.json` can go: axios asks for a safe version itself since #1848.
+- A case of `test-install-playwright-system-deps.sh` depends on the speed of the runner.
+
+**Verify:** A build with Docker Hub blocked succeeds, or the workflow says in one line why it cannot; `pnpm audit` is
+unchanged without the override.
+
+Source: PR #1714, PR #1740 and PR #1848.
+
+## 582. Local hooks: false refusals and blind spots (2026-12-25)
+
+**Open (low, DevOps + Architect).**
+
+- False refusals: `OWNER-SWEEP` on a long compound command, `pre:bash:safety` on the word "alias",
+  `pre:bash:cross-agent-blast` on a `sed` pattern read as a path. The live-database guard and `DEVSERVER-TTL`
+  contradict each other for a built API started with `node dist/main`.
+- Blind spots: the edit hook does not see a redirect or `sed` that writes to `apps/**` in a clone;
+  `pre-bash-prettier-gate.sh` does not check `.mjs` files.
+- The i18n commit hook reads the working tree, not the index, and its guard test misses four breakages, for example
+  `pnpm i18n:extract || true`; the ESLint rule has gaps and false positives (CR-L-1 to CR-L-4 of #1729).
+- Rules: `zone-of-write.md` has no exception for a coder who registers a new spec in an end-to-end shard of `ci.yml`,
+  and the step table of `contracts.md` does not name the rule that #1739 added.
+
+**Verify:** The guard test of each hook has a case for the point; the two rule files name the cases.
+
+Source: work of stages S6 and S7, PR #1729 and PR #1739.
+
+## 583. Integration specs: shared data and one call limit (2026-12-25)
+
+**Open (low, AutoTest/Coder).**
+
+- `users.manager-drops.rbac.integration.spec.ts` makes exactly 5 calls to `POST /users/drops` as one MANAGER, the
+  limit of the endpoint for a minute. The next case added there gets 429 (CR-L-1 of #1872).
+- `project-write-race.realdb.integration.spec.ts` reads the whole notifications table; the
+  `notification-email.cron.crm-app` spec fails when older mail rows are in the queue.
+- `manager-share-profile.spec.ts` and `manager-share-create.spec.ts` leave one archived MANAGER per run (#1759).
+- No unit test notices when the project list also loads team overrides for hidden rows (CR-L-1 of #1828).
+- No test pins the first interview schema in `manual-index-lock-wait.integration.spec.ts` against a dropped schema
+  prefix; the deadlock branch is tested in the interviews file only (CR-L-2 of #1763, not looked at again).
+
+**Verify:** Run each spec twice on the same scratch database, and once with foreign rows in the two tables: green.
+
+Source: PR #1759, PR #1763, PR #1828 and PR #1872.
+
+## 584. Critical path lists miss five places (2026-12-25)
+
+**Open (medium, DevOps + security-reviewer).** A PR that changes only these files is not asked for a security review.
+The lists are `CRITICAL_PATH_GLOBS` in `scripts/architect/flow-gate.mjs` and `scripts/devops/owner-verdict-zones.json`
+(it must contain the first; a unit test checks that).
+
+- RBAC: `apps/api/src/contracts/**` and `apps/api/src/users/user-create-input.util.ts`.
+- Credentials: `api-json.page-attempt.ts` and `api-json.collect-pages.ts` (they hold what `api-json.provider.ts` held
+  when it was listed) and `packages/shared/src/schemas/resume-contact-text.ts` (the redaction uses it, CR-L-2 of
+  #1788).
+
+**Verify:** The unit test of the two lists passes, and the gate asks for `Security-Review` on a diff that changes only
+one of the files.
+
+Source: reviews of PR #1774, PR #1788 and PR #1868.
+
+## 585. Accepted limits of the backlog closeout (2026-12-25)
+
+**Accepted (low).** Written down so that nobody files them again. None of them loses money or data or shows a person
+what the role may not see.
+
+- A permanent delete that stops half way: the thumbnail goes first, so a restored document can lack its preview. The
+  file is whole and the card shows its icon (CD-1 of #1882).
+- A resume removed by another request during the last try of a delete still answers 409; the next request gets 404
+  (CD-1 of #1877).
+- Newer terms published while a person works are asked for after the 5 minutes for which the status is reused (QA of
+  #1870).
+- Two sources that enqueue the same postings in opposite order can deadlock in the bridge. The run fails and the next
+  one delivers everything; seen only in a forced race (gate of #1901).
+- An emoji written as two numeric references in a feed stays as that text; display only (CR-L-3 of #1901).
+- The salary note limit counts UTF-16 units, the column counts characters. The request schema lets no longer note in
+  (CR-L-2 of #1883).
+- A share of random texts keeps a piece that the old redaction of telemetry removed; they are not real secrets (SR-L-3
+  of #1811). A hung query stops the purge job until the pool frees it (CR-L-1 of #1717, see item 367).
+- The 400 of the money list repeats an unknown query name, only to the ADMIN who sent it (SR-L-3 of #1819).
+- No test covers an offline refresh of a profile that is already loaded in the edit form (CR-L-4 of #1892), and
+  "Loading…" there shares its message context with the source list (COPY-L-2 of #1892).
+
+**Status.** Act on a point only when somebody meets it.
+
+Source: gate reviews of PR #1717, #1811, #1819, #1870, #1877, #1882, #1883, #1892 and #1901.
