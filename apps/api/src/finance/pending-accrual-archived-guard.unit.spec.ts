@@ -40,8 +40,8 @@
  * TWO PARTS BELOW:
  *   1. An ENUMERATING completeness scan (same technique as
  *      `archived-entitlement.unit.spec.ts`'s `collectUsersWriters`) — proves
- *      the FULL SET of `status='PENDING'` accrual sites in
- *      transactions.service.ts is exactly the 7 this task audited (5 INSERT
+ *      the FULL SET of `status='PENDING'` accrual sites in the finance
+ *      services of `SCANNED_FILES` is exactly the 7 audited ones (5 INSERT
  *      + 2 resubmit-UPDATE), so a new unguarded 8th site fails this test by
  *      name instead of silently shipping.
  *   2. Behavioural red/green specs for the two create-methods round 1
@@ -98,7 +98,7 @@ function whereParams(callArg: unknown): unknown[] {
 // ── Part 1: enumerating completeness ────────────────────────────────────────
 
 /**
- * Every method in transactions.service.ts that inserts a `transactions` row
+ * Every method in `SCANNED_FILES` that writes a `transactions` row
  * with a literal `status: 'PENDING'`, and why it is (or is not) an accrual
  * this task's rule applies to. Adding a row here is a deliberate act.
  */
@@ -121,7 +121,7 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
 }
 
 /**
- * Scans the file for `status: 'PENDING'` (or `'PENDING' as const`) literals
+ * Scans one source text for `status: 'PENDING'` (or `'PENDING' as const`) literals
  * that belong to a `transactions` row write, and classifies each by its
  * ACTUAL WRITE TARGET rather than a co-occurring `type:` literal.
  *
@@ -136,7 +136,8 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
  * deliberately excluded through. Reproduced on a synthetic file by security
  * review before this fix.
  *
- * Now: search BACKWARD from the `status: 'PENDING'` line for the nearest
+ * Now: search BACKWARD from the `status: 'PENDING'` literal (the text before it
+ * on its own line first, so a one-line insert is seen too) for the nearest
  * enclosing write call —
  *   - `.insert(transactions)`            → a new row (round 1's two sites +
  *                                           createSalary + createMonthlySalaries).
@@ -153,7 +154,7 @@ const KNOWN_PENDING_ACCRUAL_SITES: Record<string, string> = {
  * Tracks the enclosing method the same way `archived-entitlement.unit.spec.ts`
  * does: 2-space class-member indentation, skip comments.
  */
-function scanPendingAccrualSites(): Array<{ method: string; line: number }> {
+function scanSource(source: string): Array<{ method: string; line: number }> {
   const METHOD =
     /^ {2}(?:private |public |protected |readonly |static )*(?:async )?([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\(/
   // backlog 73/A-3: widened from an EXACT-match anchor
@@ -172,66 +173,73 @@ function scanPendingAccrualSites(): Array<{ method: string; line: number }> {
   // failed with "the test suite itself is red before any mutation is
   // applied" (mutation-gate's own documented category — see
   // scripts/devops/mutation-gate-runbook.md), not a real regression. `status:`
-  // still anchors the line (so an unrelated PENDING elsewhere on the same
-  // line can't false-positive), but what comes between `status:` and the
-  // `'PENDING'`/trailing `,` is now permissive — matches the plain form AND
+  // must still be an object key (first on its line, or after `{` / `,` in a
+  // one-line object), so a read such as `eq(transactions.status, 'PENDING')`
+  // is not a match, but what comes between `status:` and the
+  // `'PENDING'` is now permissive — matches the plain form AND
   // the Stryker-wrapped ternary form identically. task-salary-month-gap-and-
   // status (mutation-gate AC6) hit the SAME phenomenon independently on a
   // DIFFERENT pair of sites (the new resolver methods further down this
   // file) and confirms this single permissive regex is sufficient — no
   // separate "unwrap the ternary first" preprocessing pass is needed.
-  const STATUS_PENDING = /^\s*status:.*'PENDING'.*,\s*$/
+  const STATUS_PENDING = /(?:^|[{,])\s*status:.*'PENDING'/
   const INSERT_TRANSACTIONS = /\.insert\(\s*transactions\s*\)/
   const INSERT_OTHER_TABLE = /\.insert\(\s*(?:pendingObligations|payoutRequests)\s*\)/
   const RESUBMIT_UPDATE_CALL = /replaceReceiptAtomic\(/
 
   const out: Array<{ method: string; line: number }> = []
 
-  for (const file of SCANNED_FILES) {
-    const lines = readFileSync(file, 'utf8').split('\n')
-    let method: string | null = null
-    let inBlockComment = false
+  const lines = source.split('\n')
+  let method: string | null = null
+  let inBlockComment = false
 
-    lines.forEach((line, index) => {
-      const trimmed = line.trim()
-      if (inBlockComment) {
-        if (trimmed.includes('*/')) inBlockComment = false
-        return
-      }
-      if (trimmed.startsWith('/*')) {
-        if (!trimmed.includes('*/')) inBlockComment = true
-        return
-      }
-      if (trimmed.startsWith('//') || trimmed.startsWith('*')) return
+  lines.forEach((line, index) => {
+    const trimmed = line.trim()
+    if (inBlockComment) {
+      if (trimmed.includes('*/')) inBlockComment = false
+      return
+    }
+    if (trimmed.startsWith('/*')) {
+      if (!trimmed.includes('*/')) inBlockComment = true
+      return
+    }
+    if (trimmed.startsWith('//') || trimmed.startsWith('*')) return
 
-      const methodMatch = METHOD.exec(line)
-      if (methodMatch?.[1]) method = methodMatch[1]
+    const methodMatch = METHOD.exec(line)
+    if (methodMatch?.[1]) method = methodMatch[1]
 
-      if (STATUS_PENDING.test(line)) {
-        // 25 lines is generous for every site actually in this file (the
-        // farthest is ~7 lines) while staying bounded.
-        const window = lines.slice(Math.max(0, index - 25), index).reverse()
-        let isAccrualSite = false
-        for (const l of window) {
-          if (INSERT_TRANSACTIONS.test(l) || RESUBMIT_UPDATE_CALL.test(l)) {
-            isAccrualSite = true
-            break
-          }
-          if (INSERT_OTHER_TABLE.test(l)) {
-            isAccrualSite = false
-            break
-          }
+    const statusMatch = STATUS_PENDING.exec(line)
+    if (statusMatch) {
+      // 25 lines is generous for every site actually in this file (the
+      // farthest is ~7 lines) while staying bounded.
+      const window = [
+        line.slice(0, statusMatch.index),
+        ...lines.slice(Math.max(0, index - 25), index).reverse(),
+      ]
+      let isAccrualSite = false
+      for (const l of window) {
+        if (INSERT_TRANSACTIONS.test(l) || RESUBMIT_UPDATE_CALL.test(l)) {
+          isAccrualSite = true
+          break
         }
-        if (isAccrualSite) {
-          out.push({ method: method ?? '<top-level>', line: index + 1 })
+        if (INSERT_OTHER_TABLE.test(l)) {
+          isAccrualSite = false
+          break
         }
       }
-    })
-  }
+      if (isAccrualSite) {
+        out.push({ method: method ?? '<top-level>', line: index + 1 })
+      }
+    }
+  })
   return out
 }
 
-describe('transactions.service.ts — every PENDING-accrual site is accounted for (AC1)', () => {
+function scanPendingAccrualSites(): Array<{ method: string; line: number }> {
+  return SCANNED_FILES.flatMap((file) => scanSource(readFileSync(file, 'utf8')))
+}
+
+describe('finance services — every PENDING-accrual site is accounted for (AC1)', () => {
   it('the discovered set of methods matches the inventory exactly', () => {
     const sites = scanPendingAccrualSites()
     const methodsFound = new Set(sites.map((s) => s.method))
@@ -269,6 +277,41 @@ describe('transactions.service.ts — every PENDING-accrual site is accounted fo
     const sites = scanPendingAccrualSites()
     expect(sites.some((s) => s.method === 'updateSeniorIncome')).toBe(true)
     expect(sites.some((s) => s.method === 'updateDropIncome')).toBe(true)
+  })
+
+  it('positive control: the scan sees a one-line insert, and still skips other tables and reads', () => {
+    const source = [
+      'class Synthetic {',
+      '  async wholeWriteOnOneLine() {',
+      "    await tx.insert(transactions).values({ type, status: 'PENDING' })",
+      '  }',
+      '  async statusFirst() {',
+      "    await tx.insert(transactions).values({ status: 'PENDING', type })",
+      '  }',
+      '  async valuesOnTheNextLine() {',
+      '    await tx',
+      '      .insert(transactions)',
+      "      .values({ type, status: 'PENDING' as const })",
+      '  }',
+      '  async instrumentedByStryker() {',
+      "    await tx.insert(transactions).values(stryMutAct_1('1') ? {} : (stryCov_1('1'), { type, status: stryMutAct_1('2') ? '' : (stryCov_1('2'), 'PENDING') }))",
+      '  }',
+      '  async otherTable() {',
+      "    await tx.insert(pendingObligations).values({ type, status: 'PENDING' })",
+      '  }',
+      '  async readAfterAnInsert() {',
+      "    await tx.insert(transactions).values({ type, status: 'PAID' })",
+      "    await tx.select().from(transactions).where(eq(transactions.status, 'PENDING'))",
+      '  }',
+      '}',
+    ].join('\n')
+
+    expect(scanSource(source)).toEqual([
+      { method: 'wholeWriteOnOneLine', line: 3 },
+      { method: 'statusFirst', line: 6 },
+      { method: 'valuesOnTheNextLine', line: 11 },
+      { method: 'instrumentedByStryker', line: 14 },
+    ])
   })
 })
 
