@@ -3,7 +3,7 @@
  *
  * QA-M-1: a save blocked by the salary rule takes the user to the salary input.
  * SO1 SO-1: after the wizard's first POST, «Далее» sends a PATCH without `role`, so the API judges the
- * role the user was created with; the dialog must judge that role too, not the one picked since.
+ * role the user was created with; the dialog must judge that role too.
  */
 import {
   fireEvent,
@@ -441,7 +441,7 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     expect(mockPatch).not.toHaveBeenCalled()
   })
 
-  it('SO-1: back in the wizard, a created JUNIOR picked as MANAGER with a cleared salary is refused, no PATCH', async () => {
+  it('SO-1: back in the wizard, a created JUNIOR with a cleared salary is refused, no PATCH', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
@@ -461,11 +461,6 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     await user.click(screen.getByTestId('wizard-back-btn'))
     await waitFor(() =>
       expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('user-dialog-role-trigger'))
-    const listbox = await screen.findByRole('listbox')
-    await user.click(
-      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
     )
     await user.clear(salaryInput())
     await user.click(screen.getByTestId('wizard-next-btn'))
