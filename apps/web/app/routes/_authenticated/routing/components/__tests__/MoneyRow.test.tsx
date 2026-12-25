@@ -10,7 +10,7 @@ import type { DeviceClass } from '@/hooks/use-device-class'
 const device = vi.hoisted(() => ({ value: 'desktop' as DeviceClass }))
 vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
 
-import { MoneyRow } from '../MoneyRow'
+import { MoneyRow, MoneyRowSkeleton } from '../MoneyRow'
 
 const run = vi.fn()
 const row = (over: Partial<TransactionDto> = {}, withAction = true, project?: string) =>
@@ -87,8 +87,19 @@ describe('MoneyRow', () => {
       expect(track(date)).toHaveClass('basis-28')
       expect(type(date)).toHaveClass('@min-[552px]:basis-32')
     }
-    expect(track('never')).toHaveClass('basis-14')
+    expect(track('never')).toHaveClass('basis-15')
     expect(type('never')).toHaveClass('@min-[552px]:basis-28')
+  })
+
+  it('the row and its skeleton show the icon tile from the same list width, 640 px', () => {
+    const { container } = row()
+    const skeleton = render(<MoneyRowSkeleton />).container
+    const grid = (root: HTMLElement) => root.querySelector('[data-slot="list-row-grid"]')!
+
+    expect(grid(container)).toHaveClass('@min-[640px]:grid-cols-[36px_minmax(0,1fr)_max-content]')
+    expect(grid(container).firstElementChild).toHaveClass('hidden', '@min-[640px]:flex')
+    expect(grid(skeleton).className).toBe(grid(container).className)
+    expect(grid(skeleton).firstElementChild).toHaveClass('hidden', '@min-[640px]:flex')
   })
 
   it.each<[TransactionDto['type'], string]>([

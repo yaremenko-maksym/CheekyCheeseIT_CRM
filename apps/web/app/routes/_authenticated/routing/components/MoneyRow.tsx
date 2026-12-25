@@ -50,12 +50,15 @@ export interface MoneyRowAction {
 /** The row and the column of its action, the same on every row, so the amounts end on one edge. */
 const ROW_CLASS =
   // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-  'grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_15rem]'
+  'grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_13rem]'
+
+/** Under it the action column needs the room of the tile. */
+const LEAD_FROM = 640
 
 export function MoneyRowSkeleton() {
   return (
     <div className={ROW_CLASS}>
-      <RowSkeleton lead />
+      <RowSkeleton lead leadFrom={LEAD_FROM} />
     </div>
   )
 }
@@ -102,7 +105,7 @@ export function MoneyRow({
   // Short types and a date alone fit side by side on a tablet; a project needs more room.
   const [typeTrack, factsTrack] =
     project === undefined
-      ? ['@min-[552px]:basis-28', 'basis-14']
+      ? ['@min-[552px]:basis-28', 'basis-15']
       : ['@min-[552px]:basis-32', 'basis-28']
   return (
     <li
@@ -117,6 +120,7 @@ export function MoneyRow({
     >
       <RowGrid
         leadFromWide
+        leadFrom={LEAD_FROM}
         twoLine
         leading={
           <span className="flex size-9 items-center justify-center rounded-lg bg-muted">

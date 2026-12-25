@@ -1,4 +1,4 @@
-import { ROW_ROOT_CLASS, RowGrid } from './list-row'
+import { ROW_ROOT_CLASS, RowGrid, type LeadFrom } from './list-row'
 import { Skeleton } from './skeleton'
 
 /**
@@ -15,14 +15,15 @@ function Bar({ width }: { width: string }) {
 
 /**
  * A money row's placeholder: the loaded row's own grid (OD-4), so the height and every track match.
- * `lead` adds the 36 px tile the loaded list shows from 552 px; under 552 there is none.
+ * `lead` adds the 36 px tile the loaded list shows from 552 px, or from `leadFrom`; under it there is none.
  */
-export function RowSkeleton({ lead = false }: { lead?: boolean }) {
+export function RowSkeleton({ lead = false, leadFrom }: { lead?: boolean; leadFrom?: LeadFrom }) {
   return (
     <div aria-hidden="true" data-slot="skeleton-row" className={ROW_ROOT_CLASS}>
       <RowGrid
         leading={lead ? <Skeleton className={`size-9 rounded-lg ${PULSE_CLASS}`} /> : undefined}
         leadFromWide
+        leadFrom={leadFrom}
         twoLine
         title={<Bar width="w-3/5" />}
         amount={<Bar width="w-24" />}

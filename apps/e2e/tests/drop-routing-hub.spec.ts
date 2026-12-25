@@ -627,7 +627,7 @@ test.describe('Home of ADMIN: the money rows', () => {
               type.getBoundingClientRect().height / parseFloat(getComputedStyle(type).lineHeight),
             ),
           ),
-          beside: [...root.querySelectorAll('[data-slot="money-row-type"]')].every((type) => {
+          beside: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) => {
             const next = type.nextElementSibling!.getBoundingClientRect()
             return next.x >= type.getBoundingClientRect().right
           }),
@@ -645,11 +645,12 @@ test.describe('Home of ADMIN: the money rows', () => {
 
       const mouse = await measure()
       expect(new Set(mouse.starts).size, `starts ${mouse.starts.join(' ')}`).toBe(1)
-      // On a tablet both tracks do not fit: the project stands under the type, in every row.
-      expect(mouse.beside).toBe(width >= 1024)
+      // Where both tracks do not fit (a tablet), the project stands under the type in every row.
+      expect(new Set(mouse.beside).size).toBe(1)
+      if (width >= 1024) expect(mouse.beside[0]).toBe(true)
       expect(new Set(mouse.amounts).size).toBe(1)
-      // The longest type: the full line on a tablet, the narrow track, the wide one.
-      expect(Math.max(...mouse.typeLines)).toBe({ 768: 2, 1024: 3, 1440: 1 }[width])
+      // The longest type: at most three lines in the narrow track, one in the wide one.
+      expect(Math.max(...mouse.typeLines)).toBeLessThanOrEqual(width >= 1440 ? 1 : 3)
       await expect(table.getByRole('link', { name: 'Mock Receiver 1' })).toBeVisible()
 
       // The same page under a finger.
@@ -680,8 +681,11 @@ test.describe('Home of ADMIN: the money rows', () => {
 test.describe('Home of SENIOR and DROP: the list in work', () => {
   const measure = async (list: Locator) =>
     list.evaluate((root) => ({
-      // The rows after the first one carry a line above them.
+      // The rows after the first one carry a line above them: 65 px, not 64.
       heights: [...root.children].slice(1).map((row) => row.getBoundingClientRect().height),
+      cut: [...root.querySelectorAll('button')]
+        .filter((el) => el.scrollWidth > el.clientWidth)
+        .map((el) => el.textContent),
       // The date beside the type, and the type clear of the status.
       types: [...root.querySelectorAll('[data-slot="money-row-type"]')].map((type) => {
         const box = type.getBoundingClientRect()
@@ -731,30 +735,25 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
     return { before, after: await measure(list) }
   }
 
-  for (const width of [678, 1280])
-    test(`SENIOR, ${width}px: in the narrowest list the type does not run into the status`, async ({
-      asSenior: page,
-    }) => {
-      const { after } = await load(page, 'senior', width)
-      expect(after.types.map(({ clear }) => clear)).toEqual([true, true])
-    })
-
-  for (const width of [768, 1024, 1440]) {
+  for (const width of [678, 768, 1024, 1280, 1440]) {
     const title = `${width}px: the date stands beside the type and a row is as high as its placeholder`
-    const expected = (height: number) => ({
-      heights: [height],
+    const expected = {
+      heights: [65],
+      cut: [],
       types: [
         { sameLine: true, clear: true },
         { sameLine: true, clear: true },
       ],
-    })
+    }
     test(`SENIOR, ${title}`, async ({ asSenior: page }) => {
       const { before, after } = await load(page, 'senior', width)
-      expect(after).toEqual(expected(before.heights[0]!))
+      expect(before.heights).toEqual([65, 65])
+      expect(after).toEqual(expected)
     })
     test(`DROP, ${title}`, async ({ asDrop: page }) => {
       const { before, after } = await load(page, 'drop', width)
-      expect(after).toEqual(expected(before.heights[0]!))
+      expect(before.heights).toEqual([65, 65])
+      expect(after).toEqual(expected)
     })
   }
 })

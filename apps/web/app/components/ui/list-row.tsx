@@ -44,8 +44,20 @@ const AREAS =
   "[grid-template-areas:'title_amount'_'line2_trail'] grid-cols-[minmax(0,1fr)_max-content]"
 const LEAD_AREAS =
   "[grid-template-areas:'lead_title_amount'_'lead_line2_trail'] grid-cols-[auto_minmax(0,1fr)_max-content]"
-const WIDE_LEAD_AREAS =
-  "@min-[552px]:[grid-template-areas:'lead_title_amount'_'lead_line2_trail'] @min-[552px]:grid-cols-[36px_minmax(0,1fr)_max-content]"
+/** The tile and its column, by the list width from which they show. */
+const WIDE_LEAD = {
+  552: {
+    areas:
+      "@min-[552px]:[grid-template-areas:'lead_title_amount'_'lead_line2_trail'] @min-[552px]:grid-cols-[36px_minmax(0,1fr)_max-content]",
+    tile: 'hidden @min-[552px]:flex',
+  },
+  640: {
+    areas:
+      "@min-[640px]:[grid-template-areas:'lead_title_amount'_'lead_line2_trail'] @min-[640px]:grid-cols-[36px_minmax(0,1fr)_max-content]",
+    tile: 'hidden @min-[640px]:flex',
+  },
+}
+export type LeadFrom = keyof typeof WIDE_LEAD
 
 /** Line-1 text: 15 / 20 under 552 px (title and amount the same size), 16 from 552 px. */
 const LINE1_TEXT = 'min-h-5 text-[15px] leading-5 @min-[552px]:text-base'
@@ -58,8 +70,10 @@ interface RowGridProps {
   line2?: ReactNode
   trailing?: ReactNode
   leading?: ReactNode
-  /** The lead tile shows only in a list ≥ 552 px (under it the type label names the kind). */
+  /** The lead tile shows only in a list ≥ `leadFrom` px (under it the type label names the kind). */
   leadFromWide: boolean
+  /** 640 where a column beside the grid takes the room of the tile. */
+  leadFrom?: LeadFrom
   /** Reserve line 2 even when it is empty, so the row is 64 px. */
   twoLine: boolean
 }
@@ -75,9 +89,11 @@ export function RowGrid({
   trailing,
   leading,
   leadFromWide,
+  leadFrom = 552,
   twoLine,
 }: RowGridProps) {
-  const areas = leading == null ? AREAS : leadFromWide ? `${AREAS} ${WIDE_LEAD_AREAS}` : LEAD_AREAS
+  const wideLead = WIDE_LEAD[leadFrom]
+  const areas = leading == null ? AREAS : leadFromWide ? `${AREAS} ${wideLead.areas}` : LEAD_AREAS
   return (
     <span
       data-slot="list-row-grid"
@@ -91,7 +107,7 @@ export function RowGrid({
         <span
           className={cn(
             'mr-1 items-center self-center [grid-area:lead]',
-            leadFromWide ? 'hidden @min-[552px]:flex' : 'flex',
+            leadFromWide ? wideLead.tile : 'flex',
           )}
         >
           {leading}
