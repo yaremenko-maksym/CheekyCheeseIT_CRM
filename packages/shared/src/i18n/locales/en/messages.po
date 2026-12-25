@@ -2883,12 +2883,12 @@ msgstr "You don't have access to this user's passwords"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_TYPE_MISMATCH"
-msgstr "The file’s content doesn’t match its extension. Re-save it and try again"
+msgstr "The file's content doesn't match its extension. Re-save it and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Couldn’t process this file. It may be damaged, try a different one"
+msgstr "Couldn't process this file. It may be damaged, try a different one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3078,7 +3078,7 @@ msgstr "This section is not available for your role"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ADMIN_NO_SALARY"
-msgstr "An admin doesn’t get a salary. Admin income comes through shares"
+msgstr "An admin doesn't get a salary. Admin income comes through shares"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3158,17 +3158,17 @@ msgstr "One of the shares has no saved percentage. It can only be recalculated m
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH"
-msgstr "The obligation for one of the shares is in another currency. It can’t be recalculated"
+msgstr "The obligation for one of the shares is in another currency. It can't be recalculated"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN"
-msgstr "How much was already paid on one of the shares isn’t recorded, so a manual reconciliation is needed"
+msgstr "How much was already paid on one of the shares isn't recorded, so a manual reconciliation is needed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_TYPE_MISMATCH_FOR_REOPEN"
-msgstr "One of the shares was closed by an unusual transaction type. It can’t return to pending payout"
+msgstr "One of the shares was closed by an unusual transaction type. It can't return to pending payout"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3178,7 +3178,7 @@ msgstr "Only a drop can see drop income"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY"
-msgstr "The drop’s obligation isn’t recorded in USDT. It can’t be closed with conversion and needs a manual reconciliation"
+msgstr "The drop's obligation isn't recorded in USDT. It can't be closed with conversion and needs a manual reconciliation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3203,7 +3203,7 @@ msgstr "Only drop income can be edited"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "Settlements have already been made against the admin’s obligations for this income. The income date can’t be moved across the November / December 2026 boundary"
+msgstr "Settlements have already been made against the admin's obligations for this income. The income date can't be moved across the November / December 2026 boundary"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3248,7 +3248,7 @@ msgstr "You can only declare income for your own project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived. Income can’t be declared"
+msgstr "The recipient is archived. Income can't be declared"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3348,7 +3348,7 @@ msgstr "The on-chain transaction amount must exactly match the payout amount"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED"
-msgstr "The deposit amount has been matched against the blockchain. It can’t be changed, record any discrepancy as a separate transaction"
+msgstr "The deposit amount has been matched against the blockchain. It can't be changed, record any discrepancy as a separate transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3363,12 +3363,12 @@ msgstr "Changing a paid transaction's amount recalculates shares and obligations
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAID_ROW_CURRENCY_LOCKED"
-msgstr "The currency of a paid row can’t be changed. The payment already went through in this currency, correct it with a reversing transaction"
+msgstr "The currency of a paid row can't be changed. The payment already went through in this currency, correct it with a reversing transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAID_ROW_SALARY_MONTH_LOCKED"
-msgstr "The salary month of a paid row can’t be changed. Monthly totals are already calculated for it, correct it with a reversing transaction"
+msgstr "The salary month of a paid row can't be changed. Monthly totals are already calculated for it, correct it with a reversing transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3388,7 +3388,7 @@ msgstr "The paying admin is archived. Choose another one"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYMENT_FACT_AMOUNT_LOCKED"
-msgstr "This payment’s amount is recorded together with the transfer rate. It can’t be changed here, correct it with a reversing transaction"
+msgstr "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3403,17 +3403,17 @@ msgstr "The payout date can't be earlier than the obligation's creation date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS"
-msgstr "Income from November 2026 or earlier can’t be paid out together with income from December 2026 or later. Split the payout"
+msgstr "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later. Split the payout"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Incomes with different share settings and in different currencies can’t be paid out together. Split the payout by currency"
+msgstr "Incomes with different share settings and in different currencies can't be paid out together. Split the payout by currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_NOT_PENDING_PAYMENT"
-msgstr "The payout isn’t pending payment. It may already be confirmed"
+msgstr "The payout isn't pending payment. It may already be confirmed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3518,7 +3518,7 @@ msgstr "This record can't be restored: its transaction hash is already recorded 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO"
-msgstr "After rounding, the payout amount became zero even though the obligation isn’t zero. Choose a different payout currency"
+msgstr "After rounding, the payout amount became zero even though the obligation isn't zero. Choose a different payout currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3668,7 +3668,7 @@ msgstr "The transaction is deleted. Restore it first"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSACTION_NOT_DELETED"
-msgstr "The transaction isn’t deleted. There’s nothing to restore"
+msgstr "The transaction isn't deleted. There's nothing to restore"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3688,7 +3688,7 @@ msgstr "Give a reason for restoring the transaction. It goes into the audit log"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSFER_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived. The transfer can’t be made"
+msgstr "The recipient is archived. The transfer can't be made"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3708,7 +3708,7 @@ msgstr "The sender must be an admin"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED"
-msgstr "This date is too far back and needs a documented reason. It can’t be recorded from this screen"
+msgstr "This date is too far back and needs a documented reason. It can't be recorded from this screen"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3778,7 +3778,7 @@ msgstr "This transaction hash has already been used for another payout"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_NOT_CONFIRMED_ONCHAIN"
-msgstr "The transaction isn’t confirmed on-chain yet. Try again later"
+msgstr "The transaction isn't confirmed on-chain yet. Try again later"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3818,7 +3818,7 @@ msgstr "USDT income can only be declared for a USDT project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED"
-msgstr "A USDT obligation can’t be closed in {currency}. Choose USD or USDT"
+msgstr "A USDT obligation can't be closed in {currency}. Choose USD or USDT"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3983,12 +3983,12 @@ msgstr "The invoice is already signed"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_AMOUNT_VERIFICATION_FAILED"
-msgstr "Couldn’t verify this invoice’s amount. Contact an admin"
+msgstr "Couldn't verify this invoice's amount. Contact an admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_COMPANY_SIGNATURE_MISSING"
-msgstr "The company hasn’t signed the invoice yet. Contact an admin"
+msgstr "The company hasn't signed the invoice yet. Contact an admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4013,7 +4013,7 @@ msgstr "Invoice not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_NOT_GENERATED_YET"
-msgstr "The invoice hasn’t been generated yet. Try again later"
+msgstr "The invoice hasn't been generated yet. Try again later"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4028,7 +4028,7 @@ msgstr "You're signed in as another employee — only they can sign their invoic
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_USER_DATA_FETCH_FAILED"
-msgstr "Couldn’t fetch user data. Try again"
+msgstr "Couldn't fetch user data. Try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -5713,12 +5713,12 @@ msgstr "This vacancy was not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.NO_SHARE_SNAPSHOT"
-msgstr "No share percentage is stored for this row. It can’t be recalculated, a manual decision is needed"
+msgstr "No share percentage is stored for this row. It can't be recalculated, a manual decision is needed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.NON_USDT_CURRENCY"
-msgstr "{settledCurrencyKnown, select, no {The currency of the amount already paid out ({settledAmount}) isn’t recorded. It can’t be compared with the new share in {sourceCurrency}} other {The payout on this row is recorded in {settledCurrency}, not in {sourceCurrency}. “Already paid out” and “new share” are not in the same currency}}"
+msgstr "{settledCurrencyKnown, select, no {The currency of the amount already paid out ({settledAmount}) isn't recorded. It can't be compared with the new share in {sourceCurrency}} other {The payout on this row is recorded in {settledCurrency}, not in {sourceCurrency}. “Already paid out” and “new share” are not in the same currency}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
@@ -5728,17 +5728,17 @@ msgstr "The obligation is recorded in {obligationCurrency} while the source amou
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.OVERPAYMENT"
-msgstr "{paid, select, yes {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the row stays paid, the difference won’t come back on its own} other {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the amount stays at the paid-out level, the difference won’t come back on its own}}"
+msgstr "{paid, select, yes {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the row stays paid, the difference won't come back on its own} other {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the amount stays at the paid-out level, the difference won't come back on its own}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.SIGNED_INVOICE"
-msgstr "The invoice for this row is already signed by the counterparty. The edit won’t show in the signed document"
+msgstr "The invoice for this row is already signed by the counterparty. The edit won't show in the signed document"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.SOURCE_SIGNED_INVOICE"
-msgstr "This row already has an invoice signed by the counterparty. The amount edit won’t show in the signed document"
+msgstr "This row already has an invoice signed by the counterparty. The amount edit won't show in the signed document"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySeoFields.tsx
 msgid "40 годин на тиждень"
