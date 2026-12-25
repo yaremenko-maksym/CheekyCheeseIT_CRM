@@ -12,6 +12,8 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 const env = vi.hoisted(() => ({
   me: { id: 'adm', role: 'ADMIN', displayName: 'Віктор' },
   device: 'desktop',
+  /** The payment type of «Бета», which its admin can change at any time. */
+  paymentType: 'FOP',
 }))
 vi.mock('@tanstack/react-router', async (orig) => ({
   ...(await orig<object>()),
@@ -39,7 +41,7 @@ vi.mock('@/lib/axios', () => ({
                 seniorId: 'adm',
                 dropId: 'adm',
                 managerId: 'mgr',
-                paymentType: 'FOP',
+                paymentType: env.paymentType,
                 status: 'ACTIVE',
               },
               {
@@ -73,7 +75,8 @@ vi.mock('../../../api', () => ({
   financeApi: {
     createSalary: write,
     createExpense: write,
-    createAdminIncome: write,
+    createAdminIncome: (data: unknown) => write(data, 'plain'),
+    declareUsdtProjectIncome: (data: unknown) => write(data, 'usdt'),
     createSeniorIncome: write,
     createDropIncome: write,
     createManagerPayout: write,
@@ -153,6 +156,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   env.me = { id: 'adm', role: 'ADMIN', displayName: 'Віктор' }
   env.device = 'desktop'
+  env.paymentType = 'FOP'
   server = answers()
   write.mockImplementation(server.send)
   setSessionCheck({ confirmUserId: () => Promise.resolve(env.me.id), knownUserId: () => env.me.id })
@@ -623,6 +627,42 @@ describe('a draft with an unknown result, opened', () => {
     expect(write.mock.calls[1]).toEqual(write.mock.calls[0])
     await waitFor(() => expect(queryId('dialog')).not.toBeInTheDocument())
   })
+
+  // #1912: the server knows both routes of a project income by one key.
+  it.each([
+    ['plain', 'FOP', 'USDT'],
+    ['usdt', 'USDT', 'FOP'],
+  ])(
+    'a project income sent as %s keeps its key when the project turns from %s to %s',
+    async (route, before, after) => {
+      env.paymentType = before
+      open()
+      pickKind('admin_income')
+      // The list opens once the projects are there.
+      await checked()
+      fireEvent.click(byId('project-trigger'))
+      fireEvent.click(await within(screen.getByRole('listbox')).findByText('Бета'))
+      fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
+      fireEvent.click(await within(screen.getByRole('listbox')).findByText(/Віктор/))
+      type('5')
+      // A USDT project takes a link only, so its field is there at once.
+      if (route === 'plain') fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+      fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+        target: { value: `https://etherscan.io/tx/0x${'a'.repeat(64)}` },
+      })
+      submit()
+      expect(write.mock.calls).toEqual([
+        [expect.objectContaining({ projectId: 'p0', idempotencyKey: expect.any(String) }), route],
+      ])
+      env.paymentType = after
+      await server.fail(noAnswer())
+      reopenDraft()
+      fireEvent.click(byId('submit'))
+      await checked()
+      expect(write).toHaveBeenCalledTimes(2)
+      expect(write.mock.calls[1]).toEqual(write.mock.calls[0])
+    },
+  )
 
   it('⌘Enter from anywhere on the sheet sends it again (M-4)', async () => {
     await unknown()

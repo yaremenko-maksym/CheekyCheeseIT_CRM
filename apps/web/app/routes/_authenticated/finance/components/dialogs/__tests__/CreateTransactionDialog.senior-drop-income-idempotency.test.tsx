@@ -2,9 +2,8 @@
  * task-senior-drop-income-idempotency (backlog 73/A-3, security) — mutation-
  * gate coverage for the per-open idempotency-key state
  * (`seniorIncomeIdempotencyKey`/`dropIncomeIdempotencyKey`) added to
- * `CreateTransactionDialog`. Mirrors the SAME contract `usdtIncomeIdempotencyKey`
- * (task-drop-share-override-and-receiver) and `dividendIdempotencyKey` (BIZ-19)
- * already use — a fresh `crypto.randomUUID()` generated once at mount, sent
+ * `CreateTransactionDialog`. Mirrors the SAME contract `dividendIdempotencyKey` (BIZ-19)
+ * already uses — a fresh `crypto.randomUUID()` generated once at mount, sent
  * unchanged on every submit within that open session.
  *
  * Backend proof that the SAME key survives sequential double-submit / a
