@@ -12,10 +12,9 @@ import {
   PAID_ROW_LOCKED_FIELD_ERROR_CODES,
   amountsDiffer,
   computeCascadeVersion,
-  floorAmountAtAccumulator,
+  floorAmountInCurrency,
   isCascadeAmountEdit,
   resolveEditCascade,
-  settledCurrencyMismatch,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -165,17 +164,7 @@ export class AdminEditService {
     const requestedFloored =
       amountInEdit === undefined
         ? undefined
-        : floorAmountAtAccumulator(
-            // The accumulator is a floor only for an amount in its own currency.
-            settledCurrencyMismatch(
-              Number(tx.settledAmount),
-              tx.settledCurrency,
-              data.currency ?? tx.currency,
-            )
-              ? null
-              : tx.settledAmount,
-            amountInEdit,
-          )
+        : floorAmountInCurrency(tx, data.currency ?? tx.currency, amountInEdit)
     const amountChanged =
       requestedFloored !== undefined && amountsDiffer(requestedFloored, Number(tx.amount))
     const salaryMonthChanged = data.salaryMonth !== undefined && data.salaryMonth !== tx.salaryMonth
@@ -283,7 +272,7 @@ export class AdminEditService {
     //
     // On the CASCADE path this is the identity by construction: AC13 refuses
     // the edit outright when the edited row carries an accumulator, so
-    // `tx.settledAmount` is NULL there and `floorAmountAtAccumulator` returns
+    // `tx.settledAmount` is NULL there and `floorAmountInCurrency` returns
     // the request untouched. Same for the overwhelmingly common never-settled
     // row.
     // ONE value with ONE meaning: the figure to store, or nothing to store.

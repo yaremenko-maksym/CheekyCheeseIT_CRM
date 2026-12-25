@@ -389,6 +389,7 @@ function snapshotFrom(cfg: {
         source.settledAmount === null || source.settledAmount === undefined
           ? null
           : Number(source.settledAmount),
+      settledCurrency: (source.settledCurrency ?? null) as 'USDT' | null,
       hasClosedObligation: (cfg.obligations ?? []).some(
         (o) =>
           o.status === 'PAID' &&
@@ -1246,13 +1247,14 @@ describe('SR-M-1: the floor, the second copy and the journal share one condition
 })
 
 describe('SR-M-2: the preview shows the number the write will store', () => {
-  function belowAccumulatorRow() {
+  function belowAccumulatorRow(overrides: Record<string, unknown> = {}) {
     return sourceRow({
       type: 'SENIOR_PENDING_PAYOUT',
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
       settledCurrency: 'USDT',
+      ...overrides,
     })
   }
 
@@ -1264,8 +1266,11 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
     expect(preview.plan!.newSourceAmount).toBe(260)
   })
 
-  it('the shown figure equals the stored figure — compared as numbers, not as flags', async () => {
-    const source = belowAccumulatorRow()
+  it.each([
+    ['its own currency', 'USDT', '260'],
+    ['another currency', 'UAH', '50'],
+  ])('the shown figure equals the stored figure, settled in %s', async (_label, cur, figure) => {
+    const source = belowAccumulatorRow({ settledCurrency: cur })
     const previewDouble = makeDouble({ source })
     const previewSvc = makeTransactionsService({ db: previewDouble.db })
     const preview = await previewSvc.getEditCascadePreview(SOURCE_ID, 50, ADMIN)
@@ -1279,6 +1284,7 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
         o.kind === 'update' && o.table === 'transactions',
     )!.set['amount']
 
+    expect(stored).toBe(figure)
     expect(String(preview.plan!.newSourceAmount)).toBe(stored)
   })
 

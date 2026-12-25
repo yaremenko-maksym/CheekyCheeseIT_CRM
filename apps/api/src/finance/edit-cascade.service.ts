@@ -402,6 +402,7 @@ export class EditCascadeService {
         // failure would point here.
         settledAmount:
           (source.settledAmount ?? null) === null ? null : Number(source.settledAmount),
+        settledCurrency: source.settledCurrency ?? null,
         hasClosedObligation: sourceHasClosedObligation,
       },
       derivatives,
