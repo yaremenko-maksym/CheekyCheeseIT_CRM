@@ -232,6 +232,7 @@ _PLAIN_GLOB = re.compile(r"[\w.*?/-]+")
 
 def glob_matches(glob, path):
     """The absolute `path` against a plain glob, the way Playwright's minimatch call reads it."""
+    glob = re.sub("/{2,}", "/", glob)  # minimatch reads `//` as `/`
     regex = "".join(
         "(?:[^/]*/)*" if part == "**" else re.escape(part).replace(r"\*", "[^/]*").replace(r"\?", "[^/]") + "/"
         for part in glob.split("/")
@@ -300,6 +301,10 @@ def project_problems(all_specs):
         return problems
     # Up to the next project, so another project's `testIgnore` is never read as this one's.
     block = re.split(r"^\s*name:", config[chromium.end() :], maxsplit=1, flags=re.MULTILINE)[0]
+    # of two equal keys the last one wins at run time, and only the first is read below
+    if len(re.findall(r"\btestIgnore\b", block)) > 1:
+        problems.append("the `chromium` project names `testIgnore` more than once: keep one key.")
+        return problems
     ignore = re.search(r"testIgnore:\s*\[", block)
     if not ignore:
         problems.append("no `testIgnore: [...]` found in the `chromium` project of playwright.config.ts.")

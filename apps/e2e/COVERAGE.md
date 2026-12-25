@@ -126,7 +126,7 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | iPhone (WebKit): every shell destination of each role opens with its content, without sideways scroll or an uncaught error                                                          | `role-flows-phone.spec.ts` (mock)     | ✅            |
 | iPhone (WebKit): the main write of each role — ADMIN expense, MANAGER salary payment, SENIOR and DROP payout, HR job submission, JUNIOR invoice signature                           | same                                  | ⚠️ mock-based |
 
-The pages come from `fixtures/shell-destinations.ts`, checked against the menu that the app renders. After an accessibility fix, rewrite the baseline with `pnpm --filter @crm/e2e a11y:baseline` (it refuses to run in CI). The command refuses to raise a count or add a rule unless it gets `--allow-growth`; no check stops that flag or an edit by hand, so the reader of the diff looks for numbers that went up.
+The pages come from `fixtures/shell-destinations.ts`, checked against the menu that the app renders. The axe spec also walks five pages that no shell menu entry points at (`UNLINKED` in `tests/a11y-pages.spec.ts`), as ADMIN, at 1440 and 375: `/admin/integrations`, `/admin/login-as`, `/interviews/unmatched`, `/profile/$userId` (a SENIOR's) and `/projects/$projectId`. After an accessibility fix, rewrite the baseline with `pnpm --filter @crm/e2e a11y:baseline` (it refuses to run in CI). The command refuses to raise a count or add a rule unless it gets `--allow-growth`; no check stops that flag or an edit by hand, so the reader of the diff looks for numbers that went up.
 
 Page routes that the axe spec does not open are listed with their reasons in `NOT_WALKED` in `tests/a11y-pages.spec.ts`. A test there reads the generated route tree and fails for a page route that is neither walked nor listed.
 
@@ -134,7 +134,7 @@ Page routes that the axe spec does not open are listed with their reasons in `NO
 
 ## N. Screenshot comparison
 
-`tests/visual-pages.spec.ts` compares six pages at 1440 and 375 with committed images (CI leg `misc`, mocked API). The images are made by the CI browser, so the spec skips on a system that is not Linux.
+`tests/visual-pages.spec.ts` compares six pages at 1440 and 375 with committed images (CI leg `misc`, mocked API). The images are made by the CI browser, so outside CI the spec skips on a system that is not Linux; in CI it always runs.
 
 After a deliberate UI change the leg fails and uploads the new pictures. Copy them over the old ones with the run id of that leg. Take only a run of your own branch, then look at each picture and check `git status` before you commit:
 

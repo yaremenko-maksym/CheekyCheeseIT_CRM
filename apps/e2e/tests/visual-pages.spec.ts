@@ -1,8 +1,8 @@
 /**
  * A picture of a few stable pages at 1440 and 375, compared with the committed image.
  *
- * The images are made by the CI browser on Linux, so this spec runs on Linux only. In CI a
- * missing image fails (`updateSnapshots` in `playwright.config.ts`), and every failed comparison
+ * The images are made by the CI browser on Linux, so outside CI this spec is skipped on other
+ * systems; in CI it always runs. There a missing image fails (`updateSnapshots` in `playwright.config.ts`), and every failed comparison
  * leaves the new picture in `test-results/visual-new/`, which the CI job uploads. How to update
  * the images: `apps/e2e/COVERAGE.md`.
  */
@@ -14,7 +14,7 @@ import { expect, mockAuthAs, PROJECTS, test } from './fixtures'
 import { mockRolePages, openRolePage, PROJECT_ID, ROLE_USERS } from './fixtures/role-pages'
 
 test.skip(
-  process.platform !== 'linux',
+  !process.env['CI'] && process.platform !== 'linux',
   'visual-pages: the images are Linux images made by CI, so on this system nothing is compared',
 )
 
@@ -120,7 +120,7 @@ async function compare(target: Page | Locator, name: string, info: TestInfo): Pr
   } catch (error) {
     // with updates off Playwright writes no picture for a missing image, and CI has to upload one
     const file = basename(info.snapshotPath(name))
-    await writeShot(target, resolve(info.project.outputDir, 'visual-new', file))
+    await writeShot(target, resolve(info.project.outputDir, 'visual-new', file)).catch(() => {})
     throw error
   }
 }

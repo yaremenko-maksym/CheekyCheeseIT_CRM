@@ -297,7 +297,7 @@ function contentOf(app: Locator, role: ShellRole, path: string): Locator {
     '/admin/integrations': app.getByText('Підключень Meeting Recorder поки немає'),
     '/admin/login-as': app.getByTestId(`login-as-row-${USERS.senior.id}`),
     '/interviews/unmatched': app.getByText('Неприв’язаних записів немає'),
-    [`/profile/${USERS.senior.id}`]: app.getByTestId('senior-availability-section'),
+    [`/profile/${USERS.senior.id}`]: app.getByTestId('senior-availability-save'),
     [`/projects/${PROJECT_ID}`]: app.getByRole('heading', {
       level: 1,
       name: PROJECTS[0]!.companyName,

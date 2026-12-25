@@ -427,4 +427,19 @@ assert_red "something after the closing bracket of testIgnore -> red" \
   -- run_guard "$(make_config_case concat "      name: 'chromium',
       testIgnore: ['**/cache/**'].concat(['**/$SPEC']),")"
 
+i=0
+for entry in "'/tests/$SPEC'" "'tests//$SPEC'"; do
+  i=$((i + 1))
+  assert_red "a testIgnore glob with an empty segment ($entry) is read as Playwright reads it -> red" \
+    --contains "which the \`chromium\` project ignores" \
+    -- run_guard "$(make_config_case "empty-segment-$i" "      name: 'chromium',
+      testIgnore: [$entry],")"
+done
+
+assert_red "a second testIgnore key, which wins at run time -> red" \
+  --contains "more than once" \
+  -- run_guard "$(make_config_case duplicate-key "      name: 'chromium',
+      testIgnore: ['**/cache/**'],
+      testIgnore: ['**/$SPEC'],")"
+
 guard_test_summary "test-check-e2e-shard-coverage.sh"

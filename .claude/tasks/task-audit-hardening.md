@@ -892,6 +892,7 @@ built after the write by the same read the caller would issue next.
 - A1 (I2): a call that no mock answers is aborted, so no picture depends on the seeded API of the CI leg.
 - A1 (I2): with updates off Playwright writes nothing for a missing image, so the spec writes each failed
   picture into `test-results/visual-new/` under the name of the committed one, and the leg uploads it.
+- A1 (I2): the pages that no shell menu entry points at are walked by the axe spec as ADMIN.
 
 ## Follow-up #1862
 
