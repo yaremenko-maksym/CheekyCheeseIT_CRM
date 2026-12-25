@@ -510,7 +510,7 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            ...(data.currency !== undefined && {
+            ...(currencyChanged && {
               currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
             }),
             ...(data.notes !== undefined && { notes: data.notes }),

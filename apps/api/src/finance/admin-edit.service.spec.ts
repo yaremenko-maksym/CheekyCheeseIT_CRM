@@ -284,6 +284,12 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
     expect(set.salaryMonth).toBe('2026-09')
   })
 
+  it('does not write a currency that was sent unchanged: it may have moved since the read', async () => {
+    const ctx = makeCtx()
+    await ctx.svc.adminUpdateTransaction(TX_ID, { currency: 'USDT', notes: 'x' }, ADMIN)
+    expect(Object.keys(txUpdate(ctx).set).sort()).toEqual(['notes', 'updatedAt'])
+  })
+
   it('writes an explicit null note', async () => {
     const ctx = makeCtx()
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: null }, ADMIN)
