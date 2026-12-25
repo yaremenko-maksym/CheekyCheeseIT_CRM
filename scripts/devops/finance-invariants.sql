@@ -8,9 +8,11 @@
 --   READ_ONLY=on
 --   ROLE=pg_read_all_data              the session runs as the built-in read role
 --   HAS_ROWS=true                      transactions holds rows (an empty
---                                      payout_requests table is a legitimate state)
+--                                      payout_requests table is a legitimate state
+--                                      until the first payout is confirmed)
 --   PAYOUT_ROWS=true|false             payout_requests holds rows; `false` keeps `ok`
---                                      and names the table whose invariants judged nothing
+--                                      and names the table whose invariants judged nothing;
+--                                      payout_requests_lost judges the empty table itself
 --   INV|<name>|<violation count>     one line per `-- invariant: <name>` marker
 --   END
 -- The interpreter reads the invariant names from the markers in THIS file, so
@@ -133,6 +135,18 @@ SELECT 'INV|payable_outside_income|' || count(*)
  WHERE payable_amount < 0
     OR income_amount < 0
     OR payable_amount - income_amount > 0.000001;
+
+-- invariant: payout_requests_lost
+-- A confirmed payout proves a payout request: only the payout settlement writes a
+-- PAYOUT_CONFIRMED row, and no code deletes a request. The link from transactions is
+-- ON DELETE SET NULL, so a lost table leaves these rows behind. While payout_requests
+-- is empty, each of them is one violation; a table with rows is never one, and neither
+-- is an empty table before the first confirmed payout. A deleted transaction proves
+-- the request as well, so deleted_at is not looked at. No cut-off.
+SELECT 'INV|payout_requests_lost|' || count(*)
+  FROM transactions t
+ WHERE t.type = 'PAYOUT_CONFIRMED'
+   AND NOT EXISTS (SELECT 1 FROM payout_requests);
 
 SELECT 'END';
 ROLLBACK;
