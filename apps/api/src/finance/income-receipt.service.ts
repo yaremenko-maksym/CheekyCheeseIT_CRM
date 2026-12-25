@@ -14,6 +14,7 @@ import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { documents, transactions, transactionAuditLog, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { isEarlierReceipt } from '../documents/document-delete-guard.util'
 import { DocumentsService } from '../documents/documents.service'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
@@ -59,7 +60,8 @@ export class IncomeReceiptService {
    * Ordering (an S3 failure must never corrupt DB state):
    *   STEP A (inside db.transaction): UPDATE the tx row (`set` MUST already carry
    *     the new receipt columns + updatedAt), re-pointing the FK; then DELETE the
-   *     OLD documents row (safe — the FK no longer points at it). `runInTx` runs
+   *     OLD documents row (safe — the FK no longer points at it), unless the
+   *     journal names it as the proof of an earlier payment. `runInTx` runs
    *     here too (e.g. the audit-log write) so it commits atomically.
    *   STEP B (post-commit): best-effort S3 delete of the old key. On failure →
    *     warn-log only; a dangling S3 object is acceptable, an orphan FK is not.
@@ -116,7 +118,9 @@ export class IncomeReceiptService {
       }
       if (nextDocId !== oldDocId) await assertReceiptDocumentLive(dbtx, nextDocId)
       if (oldDocId && oldDocId !== nextDocId) {
-        await dbtx.delete(documents).where(eq(documents.id, oldDocId))
+        // A reopened share still holds the receipt of its first payment: that file stays.
+        if (await isEarlierReceipt(dbtx, oldDocId)) oldS3Key = null
+        else await dbtx.delete(documents).where(eq(documents.id, oldDocId))
       }
       if (runInTx) await runInTx(dbtx)
     })

@@ -1,9 +1,15 @@
 import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { SessionUser, TransactionAuditLogEntryDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { pendingObligations, transactionAuditLog, transactions, users } from '../database/schema'
+import {
+  documents,
+  pendingObligations,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { isRegistryConflict } from './finance-predicates.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
@@ -15,7 +21,6 @@ import {
   normalizeOnChainTxHash,
   settlementConsumesTransfer,
 } from './onchain-tx'
-import { assertReceiptDocumentLive } from './receipt.util'
 import { assertTransactionVisible } from './transaction-visibility.util'
 
 /** The settlement a restored row is again; null for a type that never claims under its own id. */
@@ -204,14 +209,27 @@ export class TransactionTrashService {
           txHash: transactions.txHash,
           receiptExternalUrl: transactions.receiptExternalUrl,
           receiptDocumentId: transactions.receiptDocumentId,
+          invoiceDocumentId: transactions.invoiceDocumentId,
         })
       const restored = updated[0]
       if (!restored) {
         throw apiError('FINANCE_TRANSACTION_NOT_DELETED', HttpStatus.BAD_REQUEST)
       }
-      // The receipt can be archived while its transaction is in the trash. Locked after the row,
-      // the order of every receipt write.
-      await assertReceiptDocumentLive(dbtx, restored.receiptDocumentId)
+      // The receipt and the invoice can be archived while their transaction is in the trash. Locked
+      // after the row, the order of every receipt write.
+      const documentIds = [restored.receiptDocumentId, restored.invoiceDocumentId].filter(
+        (docId) => docId != null,
+      )
+      if (documentIds.length > 0) {
+        const linked = await dbtx
+          .select({ deletedAt: documents.deletedAt })
+          .from(documents)
+          .where(inArray(documents.id, documentIds))
+          .for('share')
+        if (linked.some((doc) => doc.deletedAt)) {
+          throw apiError('FINANCE_RESTORE_DOCUMENT_ARCHIVED', HttpStatus.CONFLICT)
+        }
+      }
       const settlement = restoredSettlement(restored)
       // Legacy rows carry the hash only in the receipt link (#1688).
       const recordedHash = normalizeOnChainTxHash(restored.txHash)
