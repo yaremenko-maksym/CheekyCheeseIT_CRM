@@ -47,6 +47,8 @@
  */
 import { test, expect, USERS, PROJECTS, API_GLOB, API_RE, buildAdminViewingUser } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
 
 // Pin the BROWSER language. Without it Playwright's Chromium reports `en-US`
 // and `readPreLoginLocale()` (apps/web/app/lib/i18n.ts) activates **en** on
@@ -1123,6 +1125,28 @@ function mockSeniorSelfProfileWithPending(page: import('@playwright/test').Page)
         body: JSON.stringify(view),
       })
     }),
+    // The approval reads the proposal again before it goes.
+    page.route(new RegExp(`${API_RE}/pending$`), (r) =>
+      jsonValid(r, pendingResponseSchema, {
+        mine: [
+          {
+            kind: 'SHARE_APPROVAL',
+            subjectType: 'USER',
+            subjectId: USERS.senior.id,
+            approvalId: 'c0000000-0000-4000-8000-000000000001',
+            titleKind: 'SHARE_BASE_MINE',
+            titleParams: {},
+            proposedBy: USERS.admin.displayName,
+            createdAt: '2026-12-01T10:00:00.000Z',
+            actions: ['approve', 'reject'],
+            link: '/profile',
+            currentPercent: 26,
+            pendingPercent: PENDING_PERCENT,
+          },
+        ],
+        proposedByMe: [],
+      }),
+    ),
     // `/profile` (the self route) and `/profile/$userId` reach the SAME
     // profile through DIFFERENT endpoints — `useMyProfile` calls `/users/me`,
     // the other calls `/users/:id`. Mocking only the second is what made the
@@ -1713,7 +1737,7 @@ test.describe('Y - withdrawing asks first', () => {
     await expect(dialog).toContainText(`Скасувати пропозицію ${PENDING_PERCENT}%?`)
     await expect(dialog).toContainText('Діюча частка не зміниться')
 
-    await page.getByTestId('cancel-pending-share-keep-project').click()
+    await dialog.getByRole('button', { name: 'Залишити' }).click()
     await expect(dialog).toBeHidden()
     // The proposal is still there, and nothing was posted.
     await expect(page.getByTestId('project-senior-share-pending-badge')).toBeVisible()
