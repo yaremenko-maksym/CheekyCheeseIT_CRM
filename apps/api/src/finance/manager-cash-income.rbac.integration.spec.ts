@@ -393,13 +393,18 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
       expect(first.res.status, JSON.stringify(first.res.body)).toBe(201)
       const stolen = await usdtIncome(app.manager, { idempotencyKey: first.body.idempotencyKey })
       expect(deniedReason(stolen.res)).toBeNull()
-      expect(codeOf(stolen.res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+      // The plain 403 of `createAdminIncome`: it says nothing about the row under the key.
+      expect(JSON.stringify(stolen.res.body)).not.toContain((first.res.body as { id: string }).id)
 
       const mine = await usdtIncome(app.manager, {})
       expect(mine.res.status).toBe(201)
-      const again = await usdtIncome(app.manager, { idempotencyKey: mine.body.idempotencyKey })
+      const again = await usdtIncome(app.manager, mine.body)
       expect(again.res.status).toBe(201)
       expect((again.res.body as { id: string }).id).toBe((mine.res.body as { id: string }).id)
+      // His key with another submission (a new note and link here) is refused (backlog 530).
+      const other = await usdtIncome(app.manager, { idempotencyKey: mine.body.idempotencyKey })
+      expect(other.res.status).toBe(409)
+      expect(codeOf(other.res)).toBe('FINANCE_CREATE_IDEMPOTENCY_CONFLICT')
     })
   })
 
