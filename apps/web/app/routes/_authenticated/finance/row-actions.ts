@@ -57,9 +57,13 @@ export function getRowActions(
       !!tx.payoutRequestId &&
       !!currentUserId &&
       tx.senderId === currentUserId,
-    // Owner decision 2026-12-15: a MANAGER confirms too; the server decides the write scope (403).
+    // Owner decision 2026-12-15: a MANAGER confirms too, except where the server says it would refuse
+    // him (#1721, `canConfirmPayout: false`); a row without that answer keeps it, the API decides.
     confirmPayout:
-      live && (isAdmin || isManager) && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT',
+      live &&
+      (isAdmin || (isManager && tx.canConfirmPayout !== false)) &&
+      tx.type === 'PAYOUT' &&
+      tx.status === 'PENDING_PAYMENT',
     // Only the receiver may correct a rejected income: the API refuses anyone else with 403.
     editRejected:
       live &&
@@ -77,10 +81,11 @@ export function getRowActions(
       tx.status === 'PENDING',
     addSalaryPart: live && isAdmin && tx.type === 'SALARY',
     // The drop IOU has the same shape and endpoint as the senior one (ADR D5), so the same gate.
-    // Manager-role plan PR 7b: a MANAGER settles a company IOU too; the server decides the scope.
+    // Manager-role plan PR 7b: a MANAGER settles a company IOU too, except where the server says it
+    // would refuse him (#1721, `canSettlePendingPayout: false`).
     settle:
       live &&
-      (isAdmin || isManager) &&
+      (isAdmin || (isManager && tx.canSettlePendingPayout !== false)) &&
       (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
       tx.status === 'PENDING_PAYMENT',
     adminEdit,

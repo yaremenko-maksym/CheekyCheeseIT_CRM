@@ -7,7 +7,7 @@ import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { isFormerPartner, managerReadScope } from './manager-money-scope.util'
-import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
+import { mapTx, mapTxsForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 import {
   assertTransactionReadAccess,
   assertTransactionVisible,
@@ -57,7 +57,7 @@ export async function loadTransactionForViewer(
   // money, the PENDING salaries he may pay, the salaries he paid), stripped (item 11); any other
   // row is 403.
   // Former partner history (design 2026-12-12 §5.1): a former partner also reads every pre-cutoff
-  // row (`managerReadScope`), read-only, through the history allowlist (`mapTxForManagerRead`).
+  // row (`managerReadScope`), read-only, through the history allowlist (`mapTxsForManagerRead`).
   if (currentUser.role === 'MANAGER') {
     const formerPartner = await isFormerPartner(db, currentUser.id)
     const inScope = await db
@@ -67,7 +67,8 @@ export async function loadTransactionForViewer(
       .limit(1)
     if (inScope.length === 0) throw new ForbiddenException()
     // Both projections null `payoutRequest`, so neither needs `enrichPayoutRequest`.
-    return mapTxForManagerRead(tx, currentUser, formerPartner)
+    const [row] = await mapTxsForManagerRead(db, [tx], currentUser, formerPartner)
+    return row!
   }
   assertTransactionReadAccess(tx, currentUser)
   // (masking of the internal counterparty happens in mapTx below via `currentUser`)

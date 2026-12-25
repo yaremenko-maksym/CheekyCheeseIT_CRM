@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Query } from 'pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import {
@@ -25,6 +26,7 @@ import {
 const NS = 'b2a1007b-0e05'
 const SENIOR_ID = nsId(NS, 0x10)
 const PROJECT_ID = nsId(NS, 0x20)
+const ARCHIVED_PROJECT_ID = nsId(NS, 0x21)
 const POST_CUTOFF = '2026-12'
 const LEGACY = '2026-11'
 const FILE_RECEIPT = { receiptExternalUrl: 'https://drive.google.com/file/pm7b-settle-receipt' }
@@ -55,17 +57,18 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
   }
 
   async function cleanup() {
-    const txs = `SELECT id FROM transactions WHERE project_id = $1`
+    const PROJECT_IDS = [PROJECT_ID, ARCHIVED_PROJECT_ID]
+    const txs = `SELECT id FROM transactions WHERE project_id = ANY($1)`
     await q(`DELETE FROM pending_obligations WHERE creditor_user_id = $1`, [SENIOR_ID])
-    await q(`DELETE FROM invoice_signatures WHERE transaction_id IN (${txs})`, [PROJECT_ID])
-    await q(`DELETE FROM transaction_audit_log WHERE target_id IN (${txs})`, [PROJECT_ID])
+    await q(`DELETE FROM invoice_signatures WHERE transaction_id IN (${txs})`, [PROJECT_IDS])
+    await q(`DELETE FROM transaction_audit_log WHERE target_id IN (${txs})`, [PROJECT_IDS])
     await q(
       `DELETE FROM notifications WHERE subject_type = 'TRANSACTION' AND subject_id IN (${txs})`,
-      [PROJECT_ID],
+      [PROJECT_IDS],
     )
-    await q(`DELETE FROM transactions WHERE project_id = $1`, [PROJECT_ID])
+    await q(`DELETE FROM transactions WHERE project_id = ANY($1)`, [PROJECT_IDS])
     await q(`DELETE FROM documents WHERE owner_id = $1`, [SENIOR_ID])
-    await q(`DELETE FROM projects WHERE id = $1`, [PROJECT_ID])
+    await q(`DELETE FROM projects WHERE id = ANY($1)`, [PROJECT_IDS])
     await q(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
 
@@ -81,9 +84,11 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
       [SENIOR_ID, `senior-${NS}@pm7b.spec`],
     )
     await q(
-      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
-       VALUES ($1, 'PM7b settle', 'PM7b Co', 'Other', now(), $2, 1000, 'ACTIVE', $3)`,
-      [PROJECT_ID, SENIOR_ID, app.manager.id],
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id,
+         archived_at)
+       VALUES ($1, 'PM7b settle', 'PM7b Co', 'Other', now(), $2, 1000, 'ACTIVE', $3, NULL),
+         ($4, 'PM7b settle archived', 'PM7b Co', 'Other', now(), $2, 1000, 'ACTIVE', $3, now())`,
+      [PROJECT_ID, SENIOR_ID, app.manager.id, ARCHIVED_PROJECT_ID],
     )
   }, 300_000)
 
@@ -94,18 +99,23 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
   })
 
   /** A senior IOU the company owes, booked 60 days ago with the snapshot PR 7a stamps on it. */
-  async function seedIou(periodMonth: string, managerId: string | null) {
+  async function seedIou(
+    periodMonth: string,
+    managerId: string | null,
+    projectId: string = PROJECT_ID,
+    type: 'SENIOR_PENDING_PAYOUT' | 'DROP_PENDING_PAYOUT' = 'SENIOR_PENDING_PAYOUT',
+  ) {
     const id = randomUUID()
     const amount = 200 + ++seq
     await q(
       `INSERT INTO transactions (id, type, status, amount, currency, sender_label, receiver_id, recipient_id,
          project_id, period_month, tx_date, created_by, manager_id, manager_share_percent,
          manager_share_percent_source)
-       VALUES ($1, 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', $2, 'USDT', 'COMPANY', $3, $3, $4, $5,
+       VALUES ($1, $8, 'PENDING_PAYMENT', $2, 'USDT', 'COMPANY', $3, $3, $4, $5,
          now() - interval '60 days', $6, $7,
          CASE WHEN $7::uuid IS NULL THEN NULL ELSE 10 END,
          CASE WHEN $7::uuid IS NULL THEN NULL ELSE 'USER_DEFAULT' END)`,
-      [id, amount, SENIOR_ID, PROJECT_ID, periodMonth, app.admin.id, managerId],
+      [id, amount, SENIOR_ID, projectId, periodMonth, app.admin.id, managerId, type],
     )
     await q(
       `INSERT INTO pending_obligations (creditor_user_id, debtor_type, source_transaction_id, amount,
@@ -198,6 +208,58 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
   it("AC 4: another manager's IOU is refused by the service", async () => {
     const id = await seedIou(POST_CUTOFF, app.otherManager.id)
     await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+  })
+
+  // #1721: "pay" is offered exactly where the settle accepts it.
+  it('the list and the detail tell him which pending payouts the settle accepts', async () => {
+    type Row = { id: string; canSettlePendingPayout?: boolean | null }
+    const DROP = 'DROP_PENDING_PAYOUT'
+    const me = app.manager.id
+    const cases = [
+      { id: await seedIou(POST_CUTOFF, me), accepted: true },
+      { id: await seedIou(POST_CUTOFF, me, PROJECT_ID, DROP), accepted: true },
+      { id: await seedIou(POST_CUTOFF, me, ARCHIVED_PROJECT_ID), accepted: false },
+      { id: await seedIou(POST_CUTOFF, me, ARCHIVED_PROJECT_ID, DROP), accepted: false },
+    ]
+    const expected = Object.fromEntries(cases.map((c) => [c.id, c.accepted]))
+    const flags = (rows: Row[]) =>
+      Object.fromEntries(
+        rows.filter((r) => r.id in expected).map((r) => [r.id, r.canSettlePendingPayout]),
+      )
+
+    // Not `Client.query`: the privilege reporter wraps it per client. Every statement passes `submit`.
+    const submit = vi.spyOn(Query.prototype, 'submit')
+    const list = await app.call(app.manager, 'GET', '/api/transactions')
+    const sqls = submit.mock.contexts.map((sent) => String((sent as { text?: string }).text))
+    submit.mockRestore()
+    expect(list.status, JSON.stringify(list.body)).toBe(200)
+    expect(flags(list.body as Row[])).toEqual(expected)
+    // One read of the live projects for all four rows, never one per row.
+    expect(sqls.filter((text) => /^select "id" from "projects" where/.test(text))).toHaveLength(1)
+
+    const details = await Promise.all(
+      cases.map(({ id }) => app.call(app.manager, 'GET', `/api/transactions/${id}`)),
+    )
+    expect(flags(details.map((res) => res.body as Row))).toEqual(expected)
+
+    // An ADMIN reads the field nowhere: his button does not depend on it.
+    const admin = await app.call(app.admin, 'GET', `/api/transactions/${cases[0]!.id}`)
+    expect(admin.status).toBe(200)
+    expect(admin.body).not.toHaveProperty('canSettlePendingPayout')
+
+    // The write agrees with the flag on every one of them.
+    for (const { id, accepted } of cases) {
+      if (!accepted) {
+        await expectSettleRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+        continue
+      }
+      // In upper case: the scope check must not depend on how the id was written.
+      const res = await settle(app.manager, id.toUpperCase())
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      // Settled: nothing left to offer.
+      const after = await app.call(app.manager, 'GET', `/api/transactions/${id}`)
+      expect(after.body).toMatchObject({ canSettlePendingPayout: false })
+    }
   })
 
   it('SR-H-1: his own IOU on an archived project is refused by the service', async () => {
