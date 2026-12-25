@@ -19,7 +19,7 @@ export interface NbuRateResponse {
    * (16.08.2026 Sun → rate 44.6988, calcdate 13.08.2026).
    * Only `exchange_site` publishes it — used for provenance logging, never
    * for the freshness gate (which measures the APPLIES-TO date; see
-   * `MAX_CACHED_RATE_AGE_DAYS` in nbu-currency.service.ts).
+   * `MAX_CACHED_RATE_AGE_DAYS` in nbu-rate-day.util.ts).
    */
   calcdate?: string
 }

@@ -27,7 +27,7 @@ function profileExtras(user: MockUser) {
  * it does send `updatedAt`, which `userProfileSchema` does not declare, so the typed client cannot
  * read it. Both are left out so the body passes `userWithPermissionsResponseSchema` key for key.
  */
-function profileUser(user: MockUser) {
+export function profileUser(user: MockUser) {
   const { locale: _locale, updatedAt: _updatedAt, ...rest } = user
   return { ...rest, ...profileExtras(user) }
 }
