@@ -421,6 +421,17 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(paySalaryMock.mock.calls[0]![1]).not.toHaveProperty('backdateReason')
   })
 
+  it('forgets the missing reason when the day changes', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    pickDay(daysAgo(3))
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toHaveAttribute('aria-invalid')
+  })
+
   it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
     await openOldRow()
     pickDay(daysAgo(40))

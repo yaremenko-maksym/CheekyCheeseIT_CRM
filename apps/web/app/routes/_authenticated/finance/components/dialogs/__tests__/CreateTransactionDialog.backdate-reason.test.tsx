@@ -137,6 +137,17 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     expect(createSalary.mock.lastCall![0]).not.toHaveProperty('backdateReason')
   })
 
+  it('forgets the missing reason when the day changes', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(await screen.findByTestId('create-transaction-field-error-summary')).toBeInTheDocument()
+    pickDay(daysAgo(0))
+    expect(screen.queryByTestId('create-transaction-field-error-summary')).not.toBeInTheDocument()
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toHaveAttribute('aria-invalid')
+  })
+
   it('never asks a MANAGER: the server refuses that day from them in any case', () => {
     role = 'MANAGER'
     open()

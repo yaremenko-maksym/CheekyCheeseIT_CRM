@@ -647,7 +647,14 @@ export function CreateTransactionDialog({
             <Label className="text-xs text-muted-foreground">
               <Trans>Дата транзакції</Trans>
             </Label>
-            <DatePickerField value={txDate} onChange={setTxDate} className="h-9 text-sm" />
+            <DatePickerField
+              value={txDate}
+              onChange={(day) => {
+                setTxDate(day)
+                clearFieldError('backdateReason')
+              }}
+              className="h-9 text-sm"
+            />
           </div>
           {needsBackdateReason && (
             <BackdateReasonField

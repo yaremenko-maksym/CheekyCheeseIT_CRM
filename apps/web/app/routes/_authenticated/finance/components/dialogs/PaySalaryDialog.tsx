@@ -351,7 +351,10 @@ export function PaySalaryDialog({
             <DatePickerField
               id="pay-salary-date"
               value={payoutDate}
-              onChange={setPayoutDate}
+              onChange={(day) => {
+                setPayoutDate(day)
+                setBackdateReasonError(null)
+              }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
               className="w-full h-9 text-sm max-sm:min-h-11"
