@@ -158,6 +158,7 @@ describe('the counts projection satisfies the store`s report', () => {
       unchanged: 1,
       duplicates: 0,
       invalid: projected.invalid,
+      quarantined: projected.quarantined,
       persistenceErrors: 0,
     })
     expect(report.received).toBe(10)
@@ -166,7 +167,7 @@ describe('the counts projection satisfies the store`s report', () => {
   /**
    * The other side, and the reason this test is not our own arithmetic restated: the STORE's
    * "exactly one disposition per received item" refine is what refuses a completion that drops our
-   * `quarantined` bucket. If `toStoredReportCounts` folded only `invalid`, this report would not
+   * `quarantined` bucket. If `toStoredReportCounts` left it out, this report would not
    * parse — which is exactly the failure a reviewer would otherwise have to spot by eye.
    */
   it('is refused by the store when the quarantined bucket is dropped', () => {
