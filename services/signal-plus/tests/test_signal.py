@@ -8,7 +8,11 @@ suite-wide by tests/conftest.py's empty-PATH + blocked-socket fixtures).
 """
 from __future__ import annotations
 
+import mmap
+import os
 import subprocess
+import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -27,11 +31,13 @@ from signal_plus.updater import OUTDATED_CLIENT_MESSAGE  # module-level: see
 # `ssl` during collection, before any fixture runs) -- not a bug in the code
 # under test, so it is worked around here rather than "fixed" anywhere real.
 from signal_plus.signal import (
+    _LEFTOVER_MIN_AGE_SECONDS,
     SignalResult,
     find_group_id_by_name,
     list_groups,
     list_groups_json,
     receive,
+    remove_stale_leftovers,
     send_direct_message,
     send_group_message,
 )
@@ -412,3 +418,135 @@ def test_find_group_id_by_name_returns_none_on_non_list_json():
 def test_find_group_id_by_name_tolerates_missing_name_field():
     listing = '[{"id":"g=="},{"id":"t==","name":"тест"}]'
     assert find_group_id_by_name(listing, "тест") == "t=="
+
+
+def _age(path: Path, seconds: float) -> Path:
+    stamp = time.time() - seconds
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def _unpacked(tmpdir: Path, name: str, *, age: float) -> Path:
+    directory = tmpdir / name
+    directory.mkdir(parents=True)
+    (directory / "libsignal_jni_amd64.so").write_bytes(b"x")
+    return _age(directory, age)
+
+
+def test_a_call_removes_the_leftovers_of_earlier_runs_first(config, tmp_path):
+    old = [_unpacked(tmp_path, f"libsignal{n}", age=7200) for n in range(3)]
+    for name in ("sqlite-3.49-libsqlitejdbc.so", "sqlite-3.49-libsqlitejdbc.so.lck"):
+        (tmp_path / name).touch()
+        old.append(_age(tmp_path / name, 7200))
+    seen_by_the_call = []
+
+    def run(argv, **kwargs):
+        seen_by_the_call.extend(tmp_path.iterdir())
+        return subprocess.CompletedProcess(argv, 0, "ok", "")
+
+    assert receive(replace(config, signal_tmpdir=tmp_path), run=run).ok
+    assert len(old) == 5
+    assert seen_by_the_call == []
+
+
+def test_the_cleanup_leaves_everything_else_alone(tmp_path, caplog):
+    tmpdir = tmp_path / "tmp"
+    kept = [
+        _unpacked(tmpdir, "libsignal-notes", age=7200),
+        _unpacked(tmpdir, "keep-libsignal2", age=7200),
+        _unpacked(tmpdir, "libsignal6-notes", age=7200),
+        _unpacked(tmpdir, "sqlite-backups", age=7200),
+        _unpacked(tmpdir / "other", "libsignal3", age=7200),
+        _unpacked(tmp_path, "libsignal4", age=7200),  # next to the directory, not in it
+    ]
+    for name in ("libsignal5", "notes.txt", "etilqs_abc"):
+        (tmpdir / name).touch()
+        kept.append(_age(tmpdir / name, 7200))
+    remove_stale_leftovers(tmpdir)
+    assert [path.name for path in kept if not path.exists()] == []
+    assert caplog.text == ""
+
+
+def test_two_calls_at_once_keep_each_others_library(config, tmp_path):
+    config = replace(config, signal_tmpdir=tmp_path)
+    seen = []
+
+    def second(argv, **kwargs):
+        seen.extend(path.name for path in tmp_path.iterdir())
+        return subprocess.CompletedProcess(argv, 0, "ok", "")
+
+    def first(argv, **kwargs):
+        # Its library is as old as a call of the service can get when the second call cleans up.
+        _unpacked(tmp_path, "libsignal1", age=kwargs["timeout"])
+        list_groups(config, run=second)
+        return subprocess.CompletedProcess(argv, 0, "ok", "")
+
+    receive(config, run=first)
+    assert seen == ["libsignal1"]
+
+
+def test_every_call_is_killed_long_before_its_library_counts_as_a_leftover(config):
+    timeouts = []
+
+    def run(argv, **kwargs):
+        timeouts.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(argv, 0, "ok", "")
+
+    receive(config, run=run)
+    send_group_message(config, "+", run=run)
+    send_direct_message(config, "+380501234568", "x", run=run)
+    list_groups(config, run=run)
+    list_groups_json(config, run=run)
+    assert len(timeouts) == 5
+    assert max(timeouts) * 10 <= _LEFTOVER_MIN_AGE_SECONDS
+
+
+def test_a_process_that_outlives_the_age_keeps_its_loaded_library(tmp_path):
+    # `signal-cli link` by hand can wait for hours; a loaded library is a mapped file.
+    old = _unpacked(tmp_path, "libsignal1", age=7200)
+    with open(old / "libsignal_jni_amd64.so", "rb") as library:
+        loaded = mmap.mmap(library.fileno(), 0, access=mmap.ACCESS_READ)
+    remove_stale_leftovers(tmp_path)
+    assert not old.exists()
+    assert loaded[:] == b"x"
+
+
+def test_the_cleanup_never_follows_a_symlink(tmp_path, caplog):
+    outside = _unpacked(tmp_path, "outside", age=7200)
+    tmpdir = tmp_path / "tmp"
+    old = _unpacked(tmpdir, "libsignal1", age=7200)
+    (old / "link").symlink_to(outside)
+    _age(old, 7200)
+    link = tmpdir / "libsignal2"
+    link.symlink_to(outside)
+    stamp = time.time() - 7200
+    os.utime(link, (stamp, stamp), follow_symlinks=False)
+
+    remove_stale_leftovers(tmpdir)
+
+    assert not old.exists()
+    assert link.is_symlink()
+    assert (outside / "libsignal_jni_amd64.so").exists()
+    assert caplog.text == ""
+
+
+def test_a_failed_cleanup_is_logged_and_the_call_still_runs(config, tmp_path, monkeypatch, caplog):
+    stuck = _unpacked(tmp_path, "libsignal1", age=7200)
+
+    def refuse(path):
+        raise PermissionError(f"no: {path}")
+
+    monkeypatch.setattr("signal_plus.signal.shutil.rmtree", refuse)
+    fake = RecordingRun()
+    assert receive(replace(config, signal_tmpdir=tmp_path), run=fake).ok
+    assert len(fake.calls) == 1
+    assert f"leftover cleanup: cannot remove {stuck}" in caplog.text
+
+
+def test_an_unreadable_tmpdir_is_logged_and_a_missing_one_is_silent(tmp_path, caplog):
+    remove_stale_leftovers(tmp_path / "missing")
+    assert caplog.text == ""
+    not_a_directory = tmp_path / "file"
+    not_a_directory.touch()
+    remove_stale_leftovers(not_a_directory)
+    assert "leftover cleanup: cannot read" in caplog.text
