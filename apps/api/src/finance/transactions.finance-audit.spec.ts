@@ -811,7 +811,10 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
           },
         },
         transaction: (cb: (tx: unknown) => Promise<unknown>) =>
-          cb({ update: () => ({ set: setSpy }) }),
+          cb({
+            update: () => ({ set: setSpy }),
+            insert: () => ({ values: () => Promise.resolve() }),
+          }),
         // CR-M-1: the post-claim re-read that names WHY the flip matched zero
         // rows. This describe's zero-row case is the documented "already PAID"
         // race, so that is what the row reads back as.
@@ -945,7 +948,11 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
       createdAt: new Date('2026-10-01T10:00:00.000Z'),
     })
 
-    await svc.paySalary('sal-1', { ...payData, txDate: '2026-10-04' }, admin())
+    await svc.paySalary(
+      'sal-1',
+      { ...payData, txDate: '2026-10-04', backdateReason: 'late' },
+      admin(),
+    )
 
     const paidSet = setSpy.mock.calls[0]?.[0] as Record<string, unknown>
     expect((paidSet.txDate as Date).toISOString().slice(0, 10)).toBe('2026-10-04')
@@ -965,7 +972,7 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
     })
 
     await expect(
-      svc.paySalary('sal-1', { ...payData, txDate: '2026-10-02' }, admin()),
+      svc.paySalary('sal-1', { ...payData, txDate: '2026-10-02', backdateReason: 'late' }, admin()),
     ).rejects.toMatchObject({
       response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', statusCode: 400 },
     })
@@ -1011,7 +1018,7 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
     })
 
     await expect(
-      svc.paySalary('sal-1', { ...payData, txDate: '2026-10-03' }, admin()),
+      svc.paySalary('sal-1', { ...payData, txDate: '2026-10-03', backdateReason: 'late' }, admin()),
     ).resolves.toBeDefined()
     expect(setSpy).toHaveBeenCalled()
   })
