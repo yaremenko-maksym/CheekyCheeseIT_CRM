@@ -794,3 +794,21 @@ describe('MANAGER', () => {
     expect(screen.queryByTestId('documents-archive')).toBeNull()
   })
 })
+
+describe('a width that changes while somebody types', () => {
+  it('keeps the search field, its focus and its text', async () => {
+    screenState.device = 'tablet'
+    const { refresh } = renderPage(DocumentsPage, 'ADMIN')
+    await list()
+    const field = screen.getByTestId('documents-search')
+    await userEvent.type(field, 'дог')
+    for (const device of ['desktop', 'mobile', 'desktop', 'tablet'] as const) {
+      screenState.device = device
+      refresh()
+      expect(screen.getByTestId('documents-search')).toHaveFocus()
+      expect(screen.getByTestId('documents-search')).toHaveValue('дог')
+      // The very same field: a new one loses the place of the cursor and the keyboard of a tablet.
+      expect(screen.getByTestId('documents-search')).toBe(field)
+    }
+  })
+})
