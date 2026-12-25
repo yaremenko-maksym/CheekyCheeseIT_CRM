@@ -122,7 +122,25 @@ and the 3 slowest jobs); routing and `second-opinion` lines.
    skill `decomposing-large-code`; characterization tests first; behaviour unchanged; one seam = one
    PR; security-reviewer when the file is in a critical zone. Generated or data files (snapshots,
    manifest definitions, `routeTree.gen.ts`) are measured but not split. Re-measure the list each run
-   (`git ls-files` + `wc -l`, non-test `.ts/.tsx` >800 lines).
+   (`git ls-files` + `wc -l`, non-test `.ts/.tsx/.mjs` >800 lines).
+
+   **Over 800 and whole on purpose** (assessed 2026-12-25; reopen one only when its reason stops being true):
+   - `ledger-catalog.snapshot.ts`: generated data, a spec fails when it drifts.
+   - `job-run-ledger.ts`: the only writer of the run ledger, enforced by `ownership/write-gate.spec.ts`;
+     taking the reads out still leaves it over the limit.
+   - `manifest.definitions.ts`: declarative source list, and the review gates name this path as a
+     credentials file.
+   - `schema/job-queue.ts`: table declarations under one header that states their access, append-only and
+     retention contract.
+   - `pending-settlement.service.ts`: one money flow (settle) that reads top to bottom.
+   - `api-errors/auth-users-projects.ts`: declarative error codes, params and texts.
+
+   **Do not split, a redesign PR drops or replaces it:** `integrations.index.tsx`, `OverviewTab.tsx`,
+   `TransactionDetailDialog.tsx`. If the redesign is closed unmerged, they are ordinary giants again.
+
+   **To split:** `apps/landing/scripts/prerender.mjs`. Its build checks (the `assert…` functions) and its
+   sitemap/robots builders are pure, already exported and already tested; `main`, capture and the rate
+   limiter stay. `prerender.mjs` keeps re-exporting them, so the specs do not change.
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on
    critical paths (the signal is surviving mutants).
