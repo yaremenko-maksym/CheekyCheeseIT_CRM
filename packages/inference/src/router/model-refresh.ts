@@ -436,6 +436,9 @@ async function refreshProvider(
       list: next.length === 0 ? current : next,
       held: day.held,
       probation: written ? day.probation : withheldPromotions(day.probation, day.promotedNow),
+      probationBefore: after.probation,
+      // The reader hands back the very list it was given when it has no usable entry of its own.
+      pinnedOnly: managed === route.models,
       today,
     })
     recorded = await deps.state.update(
