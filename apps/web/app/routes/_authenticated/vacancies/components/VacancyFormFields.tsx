@@ -130,9 +130,9 @@ export function VacancyFormFields({
   useEffect(() => {
     if (!walked.current) return
     walked.current = false
-    const now = (step === 'main' ? mainStep : moreStep).current
-    now?.focus({ preventScroll: true })
-    now?.scrollIntoView({ block: 'start' })
+    const now = (step === 'main' ? mainStep : moreStep).current!
+    now.focus({ preventScroll: true })
+    now.scrollIntoView({ block: 'start' })
   }, [step])
   /** A list field reports the item («skills.2»); the message belongs to the field. */
   const errorOf = (path: string) =>

@@ -43,6 +43,7 @@ export function ApplicationsSkeleton({
           <ApplicationsDeskTable
             applications={null}
             actions={actions}
+            // Stryker disable next-line BooleanLiteral: equivalent, `applications={null}` draws no row that could be deleted
             canDelete={false}
             onOpen={() => {}}
             selectedId={undefined}

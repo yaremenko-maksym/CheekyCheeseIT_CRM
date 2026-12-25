@@ -141,7 +141,7 @@ export function ApplicationsTouchList({ applications, onOpen, ...rest }: RowsPro
         return (
           <li key={id} data-list-row data-testid={`candidate-card-${id}`} className={TOUCH_ROW}>
             <span aria-hidden className={TILE}>
-              {getInitials(fullName).slice(0, 2)}
+              {getInitials(fullName)}
             </span>
             <button
               type="button"

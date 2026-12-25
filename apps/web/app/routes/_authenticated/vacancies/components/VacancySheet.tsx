@@ -86,7 +86,7 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
 
   // It is drawn above the fields, and the button that led to it is under them.
   useEffect(() => {
-    if (conflict) conflictNotice.current?.focus()
+    if (conflict) conflictNotice.current!.focus()
   }, [conflict])
 
   const form = useForm({
@@ -196,7 +196,7 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
     setBase(current)
     setConflict(null)
     // The pressed button goes with the notice.
-    submitButton.current?.focus()
+    submitButton.current!.focus()
     if (keepMine) void save(values, current)
   }
 

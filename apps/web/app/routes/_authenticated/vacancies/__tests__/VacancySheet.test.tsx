@@ -92,12 +92,16 @@ describe('the address of a new vacancy', () => {
 
   it('stays empty for a Cyrillic title', () => {
     open(null)
+    expect(field('slug')).toHaveAccessibleDescription('Латиниця, цифри, дефіс.')
     type('title', 'Старший розробник')
     expect(field('slug')).toHaveValue('')
   })
 
   it('a stored one never follows the title', () => {
     open(makeVacancy({ slug: 'stored' }))
+    expect(field('slug')).toHaveAccessibleDescription(
+      /старі посилання на вакансію не працюватимуть/,
+    )
     type('title', 'Renamed')
     expect(field('slug')).toHaveValue('stored')
   })
@@ -313,6 +317,16 @@ describe('translations', () => {
     expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
   })
 
+  it('a salary that is only missed at the press brings back the first step too', async () => {
+    open(null)
+    fillNew()
+    type('salary-min', '')
+    more()
+    submit()
+    await waitFor(() => expect(field('salary-min')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
+  })
+
   it('one wrong field of the first step is enough to come back to it, and the language stays', async () => {
     open(null)
     fillNew()
@@ -393,6 +407,8 @@ describe('edit', () => {
         [closes, 1 - closes],
       ),
     )
+    await act(async () => {})
+    expect(onClose).toHaveBeenCalledTimes(closes)
   })
 
   it('nothing changed: closes without a request', async () => {
@@ -444,6 +460,7 @@ describe('edit', () => {
     expect(conflict).toHaveTextContent('Назва')
     // It stands above the fields, out of sight of the button that was pressed.
     expect(conflict).toHaveFocus()
+    expect(conflict).toHaveAttribute('tabindex', '-1')
     expect(api.patch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('vacancy-conflict-mine'))
     expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
@@ -468,6 +485,13 @@ describe('edit', () => {
     type('salary-min', '3100')
     type('skills', 'Rust')
     type('experience-months', '24')
+    for (const [name, option] of [
+      ['domain', 'FinTech'],
+      ['employment-type', 'Часткова зайнятість'],
+    ] as const) {
+      await userEvent.click(field(name))
+      await userEvent.click(await screen.findByRole('option', { name: option }))
+    }
     for (const name of ['qualifications', 'responsibilities', 'job-benefits', 'work-hours'])
       type(name, 'Changed')
     fireEvent.click(screen.getByTestId('vacancy-form-more'))
@@ -484,6 +508,8 @@ describe('edit', () => {
         salaryMin: '3200.00',
         skills: ['Java'],
         experienceMonths: 6,
+        domain: 'EDTECH',
+        employmentType: 'CONTRACT',
         qualifications: 'Theirs',
         responsibilities: 'Theirs',
         jobBenefits: 'Theirs',
@@ -494,7 +520,7 @@ describe('edit', () => {
     submit()
     expect(await screen.findByTestId('vacancy-conflict')).toHaveTextContent(
       'Поки ви редагували, вакансію змінили. Відрізняється: ' +
-        'Назва, Адреса на сайті, Опис, Навички, Необхідний досвід, Кваліфікація, Обов’язки, ' +
+        'Назва, Адреса на сайті, Опис, Напрям, Зайнятість, Навички, Необхідний досвід, Кваліфікація, Обов’язки, ' +
         'Бенефіти, Робочі години, Зарплата, Переклад: Українська',
     )
   })
@@ -577,6 +603,10 @@ describe('edit', () => {
     expect(screen.getByTestId('vacancy-sheet-submit')).toHaveTextContent('Зберегти')
     expect(screen.getByTestId('vacancy-sheet-submit')).toHaveAttribute('aria-busy', 'true')
     submit()
+    // The keys send the form past the button.
+    fireEvent.keyDown(field('title'), { key: 'Enter', ctrlKey: true, metaKey: true })
+    await act(async () => {})
+    expect(api.get).toHaveBeenCalledTimes(1)
     await act(async () => read.release())
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.patch).toHaveBeenCalledTimes(1)

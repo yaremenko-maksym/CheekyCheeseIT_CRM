@@ -98,6 +98,7 @@ describe('VacancyFormFields', () => {
 
   it('the way to the other step and back starts at its top, with the focus in it', () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    const focused = vi.spyOn(HTMLElement.prototype, 'focus')
     open()
     expect(scrolled).not.toHaveBeenCalled()
     const more = field('more')
@@ -105,12 +106,18 @@ describe('VacancyFormFields', () => {
     fireEvent.click(more)
     const next = screen.getByRole('group', { name: 'Переклади та SEO' })
     expect(next).toHaveFocus()
+    expect(next).toHaveAttribute('tabindex', '-1')
+    // The focus alone would scroll the step to the middle.
+    expect(focused).toHaveBeenLastCalledWith({ preventScroll: true })
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'start' })
     expect(scrolled.mock.contexts.at(-1)).toBe(next)
     fireEvent.click(field('back'))
     const main = screen.getByRole('group', { name: 'Вакансія' })
     expect(main).toHaveFocus()
+    expect(main).toHaveAttribute('tabindex', '-1')
     expect(scrolled.mock.contexts.at(-1)).toBe(main)
     scrolled.mockRestore()
+    focused.mockRestore()
   })
 
   it('a step that a failed submit turned leaves the focus to the error', () => {
@@ -153,6 +160,7 @@ describe('VacancyFormFields', () => {
     }
     expect(field('work-hours')).toHaveAttribute('placeholder', '40 годин на тиждень')
     expect(field('title')).toHaveAttribute('placeholder', 'Наприклад, Senior Go Engineer')
+    expect(field('slug')).toHaveAttribute('spellcheck', 'false')
   })
 
   it.each([

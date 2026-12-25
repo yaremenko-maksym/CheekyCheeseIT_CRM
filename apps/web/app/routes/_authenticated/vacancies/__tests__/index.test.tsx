@@ -317,10 +317,12 @@ describe('rows', () => {
       { ...PUBLISHED, applicationsCount: 0 },
       { ...DRAFT, salaryMin: null },
     ])
+    expect(screen.getByTestId('vacancy-more-v-pub')).toHaveAccessibleName(`Дії: ${PUBLISHED.title}`)
     await openMenu('v-pub')
     expect(await screen.findByTestId('vacancy-delete-disabled-v-pub')).toHaveTextContent(
       'Опубліковану вакансію потрібно спочатку закрити',
     )
+    expect(screen.getByTestId('vacancy-edit-v-pub')).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByTestId('vacancy-publish-v-pub')).toBeNull()
     expect(screen.queryByTestId('vacancy-reopen-v-pub')).toBeNull()
     await userEvent.keyboard('{Escape}')
