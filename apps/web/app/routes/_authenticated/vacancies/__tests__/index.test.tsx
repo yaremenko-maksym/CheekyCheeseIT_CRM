@@ -154,6 +154,8 @@ describe('loading and failures', () => {
     await waitFor(() => expect(again).toHaveAttribute('aria-busy', 'true'))
     expect(failure).toBeInTheDocument()
     expect(screen.getByTestId('vacancies-page')).toHaveAttribute('aria-busy', 'false')
+    // a script can put the focus on it, and Tab passes it by
+    expect(screen.getByTestId('vacancies-page')).toHaveAttribute('tabindex', '-1')
     list.release()
     expect(await screen.findByTestId('vacancies-list')).toBeInTheDocument()
   })

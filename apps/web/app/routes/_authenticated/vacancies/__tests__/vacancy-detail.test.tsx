@@ -210,6 +210,8 @@ describe('loading and failures', () => {
     expect(await screen.findByTestId('vacancy-detail')).toBeInTheDocument()
     expect(env.navigate).not.toHaveBeenCalled()
     expect(screen.getByTestId('vacancy-page')).toHaveAttribute('aria-busy', 'false')
+    // a script can put the focus on it, and Tab passes it by
+    expect(screen.getByTestId('vacancy-page')).toHaveAttribute('tabindex', '-1')
     expect(screen.queryByText('Завантаження вакансії')).toBeNull()
   })
 

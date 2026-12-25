@@ -86,6 +86,26 @@ describe('the vacancies', () => {
   const row = (one: Vacancy, status = one.status) => [one.id, status, one.updatedAt]
   const saved = (status: string) => ['vac-1', status, '2026-01-02T00:00:00.000Z']
 
+  it('a list that was being read before a close does not land over it; another list goes on', async () => {
+    const { client, list } = show({ status: 'PUBLISHED' })
+    const stale = client.getQueryData<Vacancy[]>(VACANCIES_QUERY_KEY)!
+    const reads = [held(async () => stale), held(async () => [])] as const
+    const reading = [VACANCIES_QUERY_KEY, OTHER_LIST].map((queryKey, i) =>
+      client.fetchQuery({ queryKey, queryFn: reads[i]!.answer }).catch(() => 'stopped'),
+    )
+    const answer = held(async () => ({ data: { ...makeVacancy(), status: 'CLOSED' } }))
+    api.patch.mockImplementationOnce(answer.answer)
+    press('close')
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    for (const read of reads) read.release()
+    await act(async () => void (await Promise.all(reading)))
+    expect(list()).toEqual([row(other), row(makeVacancy(), 'CLOSED')])
+    // never read a moment ago, so its own answer is what it carries now
+    expect(client.getQueryState(OTHER_LIST)?.dataUpdateCount).toBe(2)
+    answer.release()
+    await waitFor(() => expect(undoToast).toHaveBeenCalled())
+  })
+
   it('a close shows at once, then the answer; the way back publishes again', async () => {
     const { client, list } = show({ status: 'PUBLISHED' })
     const asksAgain = vi.spyOn(client, 'invalidateQueries')
