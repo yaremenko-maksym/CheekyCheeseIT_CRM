@@ -148,9 +148,9 @@ const vendorOf = (id: string): string => id.split('/')[0] ?? id
 
 /**
  * The free models the canary may use, in order. A model OpenRouter lists as keeping no data
- * (`noRetention`) comes first, the others after: production sends `data_collection: deny`, and
- * OpenRouter answers 404 to a model that has no endpoint accepting it, so the listed ones are the
- * ones that can answer. Inside each group: production's selector over the listed catalog, restricted
+ * (`noRetention`) comes first, the others after: production sends `data_collection: deny`, and a
+ * model with no endpoint that accepts it may answer 404. The list covers zero-retention endpoints, a
+ * stricter control, so it is an order hint, not a proof. Inside each group: production's selector over the listed catalog, restricted
  * to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`) over both
  * groups, because a vendor throttles its models together and the attempts must not share one limit.
  * At most MAX_FREE_MODELS. Fails closed: no free model means no chat call.
@@ -187,9 +187,10 @@ export function pickFreeModels(
 /**
  * The models OpenRouter lists as keeping no data, whose endpoint is up (status 0 or more; negative is
  * down). No key is sent: the list is public. A malformed entry is skipped; the read fails only when
- * the body is not JSON, `data` is not an array, or no entry of a non-empty list fits the shape. A
- * failure gives an empty set and the status it failed with (0 for a timeout or a network error), for
- * the log only.
+ * the body is not JSON, `data` is not an array, no entry of a non-empty list fits the shape, or the
+ * body is over NO_RETENTION_MAX_BYTES (boundedRequest's `tooLarge`, which arrives with the 2xx status).
+ * A failure gives an empty set and the status it failed with (0 for a timeout or a network error), for
+ * the log only: a list over the cap is logged as `zdr` with 200.
  */
 async function readNoRetentionModels(
   send: FetchLike,
@@ -227,8 +228,8 @@ async function readNoRetentionModels(
  * and reply schema, on free models only. One catalog read, then one read of OpenRouter's list of
  * endpoints that keep no data (its failure only goes to the log), then up to two chat calls a model
  * (the client asks again once when the reply does not fit the schema). The listed models go first:
- * production sends `data_collection: deny`, and a model with no endpoint that accepts it answers 404,
- * so the canary asks the ones that can answer. Production does not use these models, so one that is
+ * production sends `data_collection: deny`, and a model with no endpoint that accepts it may answer 404,
+ * so the listed models are asked first. Production does not use these models, so one that is
  * gone, answers 5xx or is rate limited gives way to the next. A refused key (401, 402, 403) is
  * `rejected` at once, on the catalog read or a chat call: no other model is asked.
  */

@@ -60,7 +60,7 @@ provider=openrouter step=<catalog | zdr | model id> status=<HTTP status>
 only changes the order of the models, so its line never changes the result by itself.
 
 The table below is for `catalog` and model steps. For `step=zdr` read this instead: `200` means the list
-came back malformed (not JSON, `data` not an array, or no entry of a non-empty list fits the shape), not a
+came back unusable: not JSON, `data` not an array, no entry of a non-empty list fits the shape, or a body over the 4 MiB cap (the list is about 1.3 MB today), not a
 refused key and not a missing model. `401`, `402` and `403` are not a refused key either: the list is read
 without a key, so the chat calls still run in their usual order. `404` means the list read itself was not
 found, again not a refused key and not a missing model. `429`, `5xx` and `0` (no answer in 15 s) mean the
@@ -75,7 +75,7 @@ Verdict step are unchanged.
 
 | Step line            | Usually means                                                                                                                                                                                                                                             |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status=404`         | For a model step: no endpoint accepts `data_collection: deny`, which every canary call sends (check this first), or the model is gone. Not a refused key                                                                                                  |
+| `status=404`         | For a model step: the model may have no endpoint that accepts `data_collection: deny`, which every canary call sends, or the model is gone (both are candidates). Not a refused key                                                                       |
 | `status=400`         | The request was refused. A 400 that names the model means the model is gone; otherwise the request shape or a model parameter changed                                                                                                                     |
 | `status=429`         | Rate limit of the free tier                                                                                                                                                                                                                               |
 | `status=5xx`         | OpenRouter or the model's host is failing                                                                                                                                                                                                                 |
@@ -83,11 +83,11 @@ Verdict step are unchanged.
 | `status=200`         | HTTP answered, but the reply was not usable. The class on the result line says why: `schema_mismatch` (a wrong answer inside a valid reply), `provider_error` (broken outer shape, not JSON, or too large) or `timeout` (the body did not arrive in time) |
 | `status=0`           | No answer: network error or timeout                                                                                                                                                                                                                       |
 
-On an all-404 run, check in this order. First, look for a `zdr` line, and whether the models the run asked
-are on the public list of endpoints that keep no data: a model that is not on it has no endpoint that
-accepts `data_collection: deny`, the first cause to check, because every canary call sends it. Second, a
-model that is gone (a 400 naming it, or no longer in the catalogue). Third, the OpenRouter account's privacy
-settings: check them when a listed model also answers 404.
+On an all-404 run, look first for a `zdr` line. Then two candidates stand equal. (a) The model may have no
+endpoint that accepts `data_collection: deny`, which every canary call sends. The public list covers
+zero-retention endpoints, a stricter control, so not being on the list does not settle (a) either way.
+(b) The model is gone (a 400 naming it, or no longer in the catalogue). Third, the OpenRouter account's
+privacy settings: check them when a listed model also answers 404.
 
 ## How a red run reaches someone
 
@@ -125,8 +125,8 @@ doubles them:
 - OpenRouter: 1 catalog read, 1 read of OpenRouter's public list of the endpoints that keep no data
   (`/endpoints/zdr`, no key, 15 s at most), and usually 1 chat call, only on models whose id ends in
   `:free` and whose prompt price is zero. The models on that list are asked first: production sends
-  `data_collection: deny`, and OpenRouter answers 404 to a model that has no endpoint accepting it, so
-  the canary asks the ones that can answer. A model that is gone, answers 5xx or is rate limited gives
+  `data_collection: deny`, and a model with no endpoint that accepts it may answer 404, so the listed
+  models are asked first. A model that is gone, answers 5xx or is rate limited gives
   way to the next one, three models at most, with up to 2 chat calls each: 6 chat calls at worst. A
   failed list read changes only the order (the catalogue's order is used) and adds a `zdr` line when the
   check fails.
