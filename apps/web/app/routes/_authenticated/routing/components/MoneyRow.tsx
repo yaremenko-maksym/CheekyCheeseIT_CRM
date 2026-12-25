@@ -99,6 +99,11 @@ export function MoneyRow({
   const type = i18n._(typeLabelMessage(tx.type))
   const status = i18n._(STATUS_LABEL_MESSAGES[tx.status])
   const amount = fmtAmount(tx.amount, tx.currency)
+  // Short types and a date alone fit side by side on a tablet; a project needs more room.
+  const [typeTrack, factsTrack] =
+    project === undefined
+      ? ['@min-[552px]:basis-28', 'basis-14']
+      : ['@min-[552px]:basis-32', 'basis-28']
   return (
     <li
       aria-label={[name, type, project && tx.projectName, amount, status]
@@ -126,7 +131,11 @@ export function MoneyRow({
                 not depend on the words: where both do not fit, the second goes under in every row. */}
             <span
               data-slot="money-row-type"
-              className="font-medium @min-[552px]:grow @min-[552px]:basis-32 @min-[864px]:basis-64"
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout only; the browser spec drop-routing-hub measures it.
+                'font-medium @min-[552px]:grow @min-[864px]:basis-64',
+                typeTrack,
+              )}
             >
               {type}
             </span>
@@ -134,8 +143,7 @@ export function MoneyRow({
               className={cn(
                 // Stryker disable next-line StringLiteral: layout only; the browser spec drop-routing-hub measures it.
                 'contents min-w-0 grow-[9999] flex-wrap gap-x-2 @min-[552px]:flex',
-                // A date alone needs less room than a project.
-                project === undefined ? 'basis-14' : 'basis-28',
+                factsTrack,
               )}
             >
               {project}

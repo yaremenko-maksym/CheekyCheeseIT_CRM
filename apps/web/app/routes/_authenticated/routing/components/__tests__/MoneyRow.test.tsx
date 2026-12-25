@@ -81,9 +81,14 @@ describe('MoneyRow', () => {
     )
 
     const track = (date: string) => screen.getByText(date).parentElement
-    expect(track('with')).toHaveClass('basis-28')
-    expect(track('none')).toHaveClass('basis-28')
+
+    const type = (date: string) => track(date)!.previousElementSibling
+    for (const date of ['with', 'none']) {
+      expect(track(date)).toHaveClass('basis-28')
+      expect(type(date)).toHaveClass('@min-[552px]:basis-32')
+    }
     expect(track('never')).toHaveClass('basis-14')
+    expect(type('never')).toHaveClass('@min-[552px]:basis-28')
   })
 
   it.each<[TransactionDto['type'], string]>([
