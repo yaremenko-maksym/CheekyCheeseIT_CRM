@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { kyivToday, type UserProfileDto } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -326,6 +326,25 @@ describe('useUserDialogData', () => {
       )
       act(() => answer.resolve({ data: [] }))
       await waitFor(() => expect(result.current.teamsWait).toBeNull())
+    })
+
+    it('offline the teams are parked: that is a failure at once, not a wait', () => {
+      onlineManager.setOnline(false)
+      try {
+        setup({})
+        const senior = {
+          ...base,
+          isCreate: false,
+          isEdit: true,
+          editingUser: user({ role: 'SENIOR' }),
+        }
+        expect(render(senior).result.current.teamsWait).toMatchObject({
+          failed: true,
+          pending: false,
+        })
+      } finally {
+        onlineManager.setOnline(true)
+      }
     })
 
     it('nobody waits for teams that are not asked: a create, and an edit of a JUNIOR', () => {

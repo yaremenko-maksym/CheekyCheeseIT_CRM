@@ -105,6 +105,24 @@ it('the other fields come back with «Скасувати»', async () => {
   expect(http.patch).toHaveBeenLastCalledWith(URL_, { login: 'danylo', notes: null })
 })
 
+it('a login and a URL that are not stored are empty fields', async () => {
+  http.get.mockResolvedValue({ data: [{ ...CREDENTIAL, login: null, url: null }] })
+  await show()
+  await edit()
+  for (const label of [/^Логін/, /^URL/, /^Примітки/])
+    expect(screen.getByLabelText(label)).toHaveValue('')
+})
+
+it('a password that could not be copied says what to do', async () => {
+  await show()
+  await userEvent.click(screen.getByRole('button', { name: 'Показати пароль' }))
+  await screen.findByText('old-one')
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+  await userEvent.click(screen.getByRole('button', { name: /копіювати/i }))
+  expect(await screen.findByText('Не вдалося скопіювати. Скопіюйте вручну')).toBeInTheDocument()
+  copy.mockRestore()
+})
+
 it('an empty name stays in the form; an untouched form sends nothing', async () => {
   await show()
   await edit()

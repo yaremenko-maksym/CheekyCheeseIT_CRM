@@ -27,7 +27,7 @@ const FUTURE = '2099-11-01'
 
 function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit = true) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <I18nProvider i18n={i18nInstance}>
         {userIds.map((id) => (
@@ -36,6 +36,7 @@ function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit 
       </I18nProvider>
     </QueryClientProvider>,
   )
+  return { client: qc }
 }
 
 beforeEach(() => {
@@ -164,7 +165,8 @@ describe('SeniorAvailabilitySection', () => {
   it('a save without an answer: nobody knows, the value is asked again, and the next one waits', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
     vi.mocked(api.put).mockRejectedValue(new Error('Network Error'))
-    renderSection(i18n, ['lost-1'])
+    const { client } = renderSection(i18n, ['lost-1'])
+    const asked = vi.spyOn(client, 'invalidateQueries')
     const save = await screen.findByTestId('senior-availability-save')
     await userEvent.click(save)
     const UNKNOWN = [
@@ -173,6 +175,8 @@ describe('SeniorAvailabilitySection', () => {
     ]
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN]))
     await waitFor(() => expect(vi.mocked(api.get)).toHaveBeenCalledTimes(2))
+    // This senior's value alone.
+    expect(asked.mock.calls).toContainEqual([{ queryKey: ['senior-availability', 'lost-1'] }])
     await userEvent.click(save)
     await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN, UNKNOWN]))
     expect(vi.mocked(api.put)).toHaveBeenCalledOnce()
@@ -210,6 +214,32 @@ describe('SeniorAvailabilitySection', () => {
     resolve({ data: { status: 'BUSY' } })
     expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
     expect(screen.queryByRole('status', { name: 'Завантаження' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['whoever may set it', true, 5],
+    ['a reader', false, 1],
+  ])('while it loads the room is kept for %s', (_, canEdit, blocks) => {
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderSection(i18n, [USER], canEdit)
+    const loading = screen.getByTestId('senior-availability-loading')
+    // eslint-disable-next-line testing-library/no-node-access -- the grey blocks have no role or test id
+    expect(loading.querySelectorAll('.animate-pulse')).toHaveLength(blocks)
+  })
+
+  it('a failed refresh keeps the value and its form, with no alert', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    const { client } = renderSection()
+    await screen.findByTestId('senior-availability-save')
+    vi.mocked(api.get).mockRejectedValue(new Error('500'))
+    await act(async () => {
+      await client.invalidateQueries()
+      // The query tells its readers in a later task.
+      await new Promise((done) => setTimeout(done, 20))
+    })
+    expect(client.getQueryCache().getAll()[0]?.state.status).toBe('error')
+    expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

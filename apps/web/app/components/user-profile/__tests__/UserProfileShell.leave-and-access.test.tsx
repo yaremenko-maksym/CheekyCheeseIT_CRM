@@ -175,6 +175,7 @@ describe('a refresh of a profile that did load', () => {
     expect(screen.getByText('Олег Ткач')).toBeInTheDocument()
 
     profile = () => Promise.resolve({ data: PROFILE })
+    const focus = vi.spyOn(screen.getByTestId('profile-page'), 'focus')
     await userEvent.click(
       within(screen.getByTestId('profile-stale')).getByRole('button', {
         name: 'Повторити',
@@ -184,6 +185,26 @@ describe('a refresh of a profile that did load', () => {
     expect(screen.getByText('Олег Ткач')).toBeInTheDocument()
     // DS-M-4: the button went away with the notice.
     await waitFor(() => expect(screen.getByTestId('profile-page')).toHaveFocus())
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]])
+  })
+
+  it('a retry that helped leaves the focus where the person moved it meanwhile', async () => {
+    await show()
+    await screen.findByText('Олег Ткач')
+    profile = () => Promise.reject(refusal(500))
+    await refetch()
+    let answer = (_: { data: typeof PROFILE }) => {}
+    profile = () => new Promise((resolve) => (answer = resolve))
+    const notice = within(await screen.findByTestId('profile-stale'))
+    await userEvent.click(notice.getByRole('button', { name: 'Повторити' }))
+    const elsewhere = screen.getAllByRole('link')[0]!
+    elsewhere.focus()
+    const page = vi.spyOn(screen.getByTestId('profile-page'), 'focus')
+    await act(async () => answer({ data: PROFILE }))
+    await waitFor(() => expect(screen.queryByTestId('profile-stale')).toBeNull())
+    expect(elsewhere).toHaveFocus()
+    // React would give the focus back, but a field that loses it for a moment closes the keyboard.
+    expect(page).not.toHaveBeenCalled()
   })
 
   it('a first load the server failed does not blame the connection', async () => {

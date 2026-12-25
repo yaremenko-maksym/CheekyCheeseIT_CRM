@@ -117,11 +117,14 @@ function ActButton({
   children: React.ReactNode
 }) {
   const [early, setEarly] = useState(DOUBLE_PRESS_MS > 0)
-  useEffect(() => {
-    const timer = setTimeout(() => setEarly(false), DOUBLE_PRESS_MS)
-    return () => clearTimeout(timer)
+  useEffect(
+    () => {
+      const timer = setTimeout(() => setEarly(false), DOUBLE_PRESS_MS)
+      return () => clearTimeout(timer)
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent, any list that never changes runs it once
-  }, [])
+    [],
+  )
   return (
     <AlertDialogAction
       aria-disabled={early || undefined}

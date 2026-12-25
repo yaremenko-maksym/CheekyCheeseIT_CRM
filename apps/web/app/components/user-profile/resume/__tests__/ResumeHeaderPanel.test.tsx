@@ -224,6 +224,13 @@ describe('ResumeHeaderPanel', () => {
     })
   })
 
+  it.each([
+    [true, 'true'],
+    [false, null],
+  ])('a save that runs says so: %s', (isSaving, busy) => {
+    expect(setup({ isSaving }).save.getAttribute('aria-busy')).toBe(busy)
+  })
+
   it('no staged result, no warning', () => {
     setup()
     expect(screen.queryByTestId('resume-header-discards-staged')).toBeNull()

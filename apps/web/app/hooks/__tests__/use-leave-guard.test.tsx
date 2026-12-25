@@ -17,9 +17,11 @@ vi.mock('../use-reload-guard', () => ({ useReloadGuard: reloadGuard }))
 
 let ofSection: boolean | undefined
 let isActiveNow: (() => boolean) | undefined
+let statuses: string[] = []
 function Page() {
   const [active, setActive] = useState(false)
   const leaving = useLeaveGuard(active, ofSection, isActiveNow)
+  statuses.push(leaving.status)
   return (
     <>
       <h1>form</h1>
@@ -58,6 +60,7 @@ const reload = () => {
 beforeEach(() => {
   ofSection = undefined
   isActiveNow = undefined
+  statuses = []
   window.scrollTo = vi.fn() as never
 })
 
@@ -125,6 +128,8 @@ describe('useLeaveGuard', () => {
     typed = true
     act(() => void router.navigate({ to: '/form', search: { tab: 'b', q: 'x' } } as never))
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'b', q: 'x' }))
+    // A question nobody needs would answer itself, so it must not even flash.
+    expect(statuses).not.toContain('blocked')
     act(() => {
       press('toggle')
       toHome(router)

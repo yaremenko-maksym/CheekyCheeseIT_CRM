@@ -74,6 +74,7 @@ describe('MoneyConfirm', () => {
           },
           // A stored value is shown as it is, never read as a message.
           { field: 'bankUahRecipient', label: msg`IBAN`, was: SHARE.id, now: 'Ткач Олег' },
+          { field: 'walletUsdtLabel', label: msg`Мітка гаманця`, was: 'Binance', now: null },
         ]}
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
@@ -92,10 +93,12 @@ describe('MoneyConfirm', () => {
       'Спосіб виплатиБулоНе вказаноСтанеФОП (UAH)',
       'Частка дропаБуло5%Стане7%Різниця+2%',
       `IBANБуло${SHARE.id}СтанеТкач Олег`,
+      'Мітка гаманцяБулоBinanceСтанеНе вказано',
     ])
     // SP-M-3: the old value is struck out; where there was none, nothing is.
     expect(within(card).getByText('5%')).toHaveClass('line-through')
     expect(within(card).getByText('7%')).not.toHaveClass('line-through')
-    expect(within(card).getByText('Не вказано')).not.toHaveClass('line-through')
+    for (const none of within(card).getAllByText('Не вказано'))
+      expect(none).not.toHaveClass('line-through')
   })
 })

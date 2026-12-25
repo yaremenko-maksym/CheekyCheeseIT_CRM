@@ -298,6 +298,7 @@ describe('save button text follows isSaving, exactly', () => {
     renderPanel()
     fireEvent.click(screen.getByTestId('resume-layout-toggle-summary'))
     expect(screen.getByTestId('resume-layout-save')).toHaveTextContent('Застосувати')
+    expect(screen.getByTestId('resume-layout-save')).not.toHaveAttribute('aria-busy')
   })
 
   it('keeps its label (CP-M-2) while isSaving is true', () => {

@@ -483,6 +483,40 @@ describe('moneyChanges', () => {
     expect(bank.map((c) => i18n._(c.label))).toEqual(['ПІБ отримувача (ФОП)', 'IBAN', 'РНОКПП'])
   })
 
+  // A difference is shown only between two known numbers that are not the same.
+  it.each([
+    ['nothing stored', { seniorSharePercent: null }, { seniorSharePercent: 30 }, null, '30%'],
+    ['nothing any more', { dropSharePercent: 5 }, { dropSharePercent: null }, '5%', null],
+    ['two numbers', { dropSharePercent: 5 }, { dropSharePercent: 7 }, '5%', '7%', '+2%'],
+    ['two numbers', { dropSharePercent: 7 }, { dropSharePercent: 5 }, '7%', '5%', '-2%'],
+  ] as const)('a share, %s: %o to %o', (_, of, request, was, now, diff?: string) => {
+    const { value } = edit(stored(), { monthlySalary: '1500' })
+    const [row] = moneyChanges(request as never, value, stored(of as never))
+    expect(row).toMatchObject({ was, now })
+    expect(row?.diff).toBe(diff)
+  })
+
+  it('a salary with the same USD amount in another currency, or with none stored, has no difference', () => {
+    const typed = edit(stored(), { monthlySalary: '40000', salaryCurrency: 'UAH' }).value
+    for (const monthlySalary of ['1000.00', null]) {
+      const rows = moneyChanges({ monthlySalary: 1000 } as never, typed, stored({ monthlySalary }))
+      expect(rows.map((row) => [row.field, row.diff])).toEqual([['monthlySalary', undefined]])
+    }
+  })
+
+  it('the wallet label and the bank name can change alone, each under its own name', () => {
+    const { value } = edit(stored(), { monthlySalary: '1500' })
+    const rows = moneyChanges(
+      { walletUsdtLabel: 'Binance', bankUahBankName: 'Монобанк' } as never,
+      value,
+      stored(),
+    )
+    expect(rows.map((row) => [i18n._(row.label), row.now])).toEqual([
+      ['Мітка гаманця', 'Binance'],
+      ['Банк', 'Монобанк'],
+    ])
+  })
+
   it('money that is not in the request is not a question', () => {
     const { value } = edit(stored(), { monthlySalary: '1500' })
     const user = stored({ dropSharePercent: 5, managerSharePercent: 30 })

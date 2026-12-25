@@ -80,10 +80,8 @@ export function moneyChanges(
       salaryText(value.monthlySalary, value.salaryCurrency, request.monthlySalary),
       // The request is in USD; an amount stored in another currency has nothing to compare with.
       user.salaryCurrency === 'USD'
-        ? signed(
-            parseStrictAmount(String(user.monthlySalary ?? '')),
-            request.monthlySalary,
-            (value) => formatAmount(value, 'USD'),
+        ? signed(parseStrictAmount(String(user.monthlySalary)), request.monthlySalary, (value) =>
+            formatAmount(value, 'USD'),
           )
         : undefined,
     )
