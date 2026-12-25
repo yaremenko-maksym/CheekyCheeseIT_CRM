@@ -48,7 +48,10 @@ function UserChip({ user, onRemove }: { user: UserOption; onRemove: () => void }
         </AvatarFallback>
       </Avatar>
       <span className="text-xs font-medium">{user.displayName}</span>
-      <button onClick={onRemove} className="text-muted-foreground hover:text-foreground ml-0.5">
+      <button
+        onClick={onRemove}
+        className="ml-0.5 inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
+      >
         <X className="h-3 w-3" />
       </button>
     </div>
@@ -220,8 +223,13 @@ export function CreateProjectFromHiredDialog({
         if (!v && !isPending) onClose()
       }}
     >
-      <CrmDialogContent data-testid="create-project-from-hired-dialog" busy={isPending}>
-        <CrmDialogHeader>
+      <CrmDialogContent
+        data-testid="create-project-from-hired-dialog"
+        busy={isPending}
+        // 44 px targets on touch widths, the shared close button included
+        className="max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11"
+      >
+        <CrmDialogHeader className="max-lg:pr-14">
           <DialogTitle>
             <Trans>Створити проєкт — {seniorName}</Trans>
           </DialogTitle>

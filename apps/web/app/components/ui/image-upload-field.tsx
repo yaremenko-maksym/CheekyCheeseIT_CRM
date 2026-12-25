@@ -251,7 +251,7 @@ export function ImageUploadField({
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="absolute top-1 right-1 rounded-full bg-background/80 p-0.5 hover:bg-background border border-border"
+                className="absolute top-1 right-1 grid place-items-center rounded-full bg-background/80 p-0.5 hover:bg-background border border-border"
                 aria-label={t`Очистити зображення`}
                 data-testid="image-upload-field-clear"
                 disabled={disabled}

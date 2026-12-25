@@ -341,7 +341,11 @@ Depth comes from surface steps and borders, not shadows. Each step is +0.03–0.
 
 Why `--muted-foreground` moves: at 0.58 it measured below 4.5:1 on the raised step, and v2 puts
 secondary text on raised rows and sheets. Why `--input-border` is new: `--border` (0.22) is under
-3:1 against every surface, so input outlines failed SC 1.4.11 (non-text contrast).
+3:1 against every surface, so input outlines failed SC 1.4.11 (non-text contrast). `Input`,
+`Textarea` and the `outline` button use `--input-border`; `--border` stays decorative.
+
+`text-muted-foreground` on `bg-secondary` is the tightest text pair: 4.59:1 at `oklch(0.6 0 0)`,
+the value in `globals.css`. At 0.58 it was 4.23:1, under the 4.5:1 of SC 1.4.3, so do not go below 0.6.
 
 ### 7.3 Semantic status
 
