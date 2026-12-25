@@ -7,7 +7,7 @@ import {
   forwardRef,
 } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import type { CascadePlan, SessionUser } from '@crm/shared'
+import type { CascadePlan, CurrencyEnum, SessionUser } from '@crm/shared'
 import {
   PAID_ROW_LOCKED_FIELD_ERROR_CODES,
   amountsDiffer,
@@ -81,7 +81,7 @@ export class AdminEditService {
     id: string,
     data: {
       amount?: number | undefined
-      currency?: string | undefined
+      currency?: CurrencyEnum | undefined
       notes?: string | null | undefined
       receiptDocumentId?: string | null | undefined
       receiptExternalUrl?: string | null | undefined
@@ -511,7 +511,7 @@ export class AdminEditService {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
             ...(currencyChanged && {
-              currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+              currency: data.currency,
             }),
             ...(data.notes !== undefined && { notes: data.notes }),
             ...receiptPatch,
