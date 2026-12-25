@@ -20,3 +20,15 @@ it('a valid description list: one box per pair right under the list, the term an
     ['DIV', 'DT', 'DD'],
   ])
 })
+
+it('only a group of counts gives the room of a money figure to its labels', () => {
+  const items = [{ label: 'Проєкти', value: '3' }]
+  const { container } = render(
+    <>
+      <KpiGroup testId="counts" counts items={items} />
+      <KpiGroup testId="money" items={items} />
+    </>,
+  )
+  const boxes = [...container.querySelectorAll('[data-slot="kpi"]')]
+  expect(boxes.map((box) => box.hasAttribute('data-counts'))).toEqual([true, false])
+})

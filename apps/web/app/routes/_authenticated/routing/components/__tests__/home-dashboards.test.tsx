@@ -253,6 +253,8 @@ describe.each(ROLES)('Home of %s: the states of a load', (_role, Dashboard, pref
       answers[summary] = FAIL
       show(Dashboard)
       const card = await screen.findByTestId(`${prefix}-kpi-error`)
+      // eslint-disable-next-line testing-library/no-node-access -- the look of the card has no role
+      expect(card.firstElementChild).toHaveClass('text-center')
       expect(card).toHaveAttribute('role', 'alert')
       expect(card).toHaveTextContent(
         /^Не вдалося завантажити зведенняСпробуйте ще раз трохи пізніше\.Повторити$/,

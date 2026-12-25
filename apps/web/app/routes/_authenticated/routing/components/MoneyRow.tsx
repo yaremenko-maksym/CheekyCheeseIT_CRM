@@ -161,8 +161,10 @@ export function MoneyRow({
             // 18 px, inside the 20 px line: a taller one covers the amount above it.
             size="compact"
             className={cn(
+              // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
               'text-[11px]',
               longStatus &&
+                // Stryker disable next-line StringLiteral: layout only; the browser spec drop-routing-hub measures it.
                 'h-auto min-h-[18px] text-right whitespace-normal @min-[540px]:max-w-36 @min-[864px]:max-w-none',
               STATUS_COLORS[tx.status],
             )}

@@ -122,6 +122,31 @@ describe('MoneyRow', () => {
     row({ status: 'PENDING_CASH_CONFIRM' })
     expect(screen.getByTestId('status')).toHaveClass('whitespace-normal')
     expect(screen.getByTestId('status').parentElement).not.toHaveClass('h-5')
+    expect(screen.getByTestId('status').parentElement).toHaveClass('min-h-5')
+    expect(screen.getByTestId('status').parentElement).not.toHaveClass('@max-[540px]:self-end')
+  })
+
+  it('the status shares the cell of line 2, so a wide amount takes no room from it', () => {
+    const grid = row().container.querySelector('[data-slot="list-row-grid"]')!
+    expect(grid).toHaveClass(
+      "[grid-template-areas:'title_amount'_'line2_line2']",
+      "@max-[320px]:[grid-template-areas:'title_title'_'amount_amount'_'line2_line2']",
+    )
+    expect(grid.querySelector('[class*="grid-area:amount"]')).toHaveClass(
+      'font-semibold',
+      '@max-[320px]:text-left',
+    )
+    const cell = grid.querySelector('[class~="[grid-area:line2]"]')!
+    expect(cell).toHaveClass('items-start')
+    expect(cell.children).toHaveLength(2)
+    expect(cell.firstElementChild).toHaveClass('min-w-0', 'flex-1', 'items-start')
+    expect(cell.lastElementChild).toContainElement(screen.getByTestId('status'))
+    expect(cell.lastElementChild).toHaveClass('shrink-0', 'justify-self-end')
+  })
+
+  it('narrow list: the status stands beside the date, the long old one under it', () => {
+    row()
+    expect(screen.getByTestId('status').parentElement).toHaveClass('@max-[540px]:self-end')
   })
 
   it('every other status keeps the height of its line', () => {

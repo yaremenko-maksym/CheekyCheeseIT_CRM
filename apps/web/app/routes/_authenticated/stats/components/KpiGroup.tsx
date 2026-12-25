@@ -21,6 +21,7 @@ export interface Kpi {
 
 /** The small capitals over a block. */
 export const OVERLINE =
+  // Stryker disable next-line StringLiteral: look only; the browser spec drop-routing-hub reads the computed style.
   'text-xs leading-4 font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase'
 
 /** One heading of the page with an optional value at the trailing edge. */

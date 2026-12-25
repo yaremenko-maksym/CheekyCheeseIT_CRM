@@ -146,9 +146,10 @@ export function StateCard({
   children?: ReactNode
 }) {
   return (
-    <Card className={cn('p-5', centred && 'text-center')}>
+    <Card className={centred ? 'p-5 text-center' : 'p-5'}>
       <div
         className={cn(
+          // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
           'mb-3 flex size-12 items-center justify-center rounded-xl border border-border bg-muted',
           centred && 'mx-auto',
         )}

@@ -38,8 +38,9 @@ export interface MonthlyPlotProps {
 export function MonthlyPlot({ data, selectedIndex, scale, signed }: MonthlyPlotProps) {
   const locale = useLocale()
   const hatchId = useId()
-  const labels = data.map((d) => formatBarValue(d.value, scale.unit, locale, signed))
-  const longest = Math.max(...labels.map((label) => label.length))
+  const longest = Math.max(
+    ...data.map((d) => formatBarValue(d.value, scale.unit, locale, signed).length),
+  )
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
@@ -94,7 +95,7 @@ export function MonthlyPlot({ data, selectedIndex, scale, signed }: MonthlyPlotP
                 width={width}
                 height={height}
                 value={value}
-                label={labels[index] ?? ''}
+                label={formatBarValue(value, scale.unit, locale, signed)}
                 labelled={width / (1 - 2 * BAND_GAP) >= longest * LABEL_CHAR}
                 lossFill={`url(#${hatchId})`}
                 state={

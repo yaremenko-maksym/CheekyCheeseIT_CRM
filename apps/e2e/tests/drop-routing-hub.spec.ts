@@ -36,7 +36,7 @@
  * `PLAYWRIGHT_BASE_URL`.
  */
 
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect, mockAuthAs, USERS, API_GLOB, API_RE } from './fixtures'
 import { MOCK_TRANSACTION } from './fixtures/mock-routes-finance'
 import { jsonValid } from './fixtures/route-helpers'
@@ -75,6 +75,10 @@ const DROP_SUMMARY = {
 const INCOME_V1_ID = 'b1000000-0000-4000-8000-000000000001'
 const INCOME_P1_ID = 'b1000000-0000-4000-8000-000000000003'
 const INCOME_PAID1_ID = 'b1000000-0000-4000-8000-000000000004'
+/** The answer of a server that broke down: no schema describes it. */
+const serverFails = (route: Route) =>
+  route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' })
+
 const PROJ1_ID = 'b2000000-0000-4000-8000-000000000001'
 const PROJ2_ID = 'b2000000-0000-4000-8000-000000000002'
 const PAYMENT1_ID = 'b3000000-0000-4000-8000-000000000001'
@@ -246,9 +250,7 @@ test.describe('A. DROP hub — / root render', () => {
   test('a failed summary takes only its figures: the count of projects and the transactions stay', async ({
     asDrop: page,
   }) => {
-    await page.route(`${API_GLOB}/finance/drop/me/summary`, (r) =>
-      r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
-    )
+    await page.route(`${API_GLOB}/finance/drop/me/summary`, serverFails)
     await page.route(`${API_GLOB}/projects/drop/me`, (r) =>
       jsonValid(r, dropProjectDtoSchema.array(), DROP_PROJECTS),
     )
@@ -917,9 +919,7 @@ test.describe('Home: the other blocks', () => {
   })
 
   test('ADMIN, 1440px: the error card is centred', async ({ asAdmin: page }) => {
-    await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), (r) =>
-      r.fulfill({ status: 500, json: {} }),
-    )
+    await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), serverFails)
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.goto('/')
     const card = page.getByRole('alert').filter({ has: page.getByRole('heading') })

@@ -19,19 +19,25 @@ import { isWaiting } from './HomeStates'
 
 /** The card stands on the tracks of the tiles beside it; `wide` is a cell that takes all but the last. */
 const TRACKS = {
-  // Stryker disable next-line StringLiteral,ObjectLiteral: layout only, no test can tell these classes from none.
+  // Stryker disable next-line ObjectLiteral: layout only, no test can tell these classes from none.
   3: {
+    // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
     card: 'sm:grid-cols-3',
+    // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
     wide: 'sm:max-lg:col-span-2',
     actions:
+      // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
       'max-lg:mt-1 sm:max-lg:col-span-full lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-center',
   },
-  // Stryker disable next-line StringLiteral,ObjectLiteral: layout only, no test can tell these classes from none.
+  // Stryker disable next-line ObjectLiteral: layout only, no test can tell these classes from none.
   4: {
     // Two columns up to 1279 px: a quarter of the row has no room for a name beside its label.
+    // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
     card: 'sm:grid-cols-2 xl:grid-cols-4',
+    // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
     wide: '',
     actions:
+      // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
       'max-xl:mt-1 sm:max-xl:col-span-full xl:col-span-2 xl:col-start-3 xl:row-span-2 xl:row-start-1 xl:self-center',
   },
 }

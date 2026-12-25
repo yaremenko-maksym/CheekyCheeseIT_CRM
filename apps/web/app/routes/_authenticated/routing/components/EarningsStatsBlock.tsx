@@ -2,7 +2,6 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMoney, type SeniorEarningsStatsDto } from '@crm/shared'
 
 import { formatPercent } from '@/components/stats/format-percent'
-import { cn } from '@/lib/utils'
 import { OVERLINE } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
@@ -115,7 +114,7 @@ export function EarningsStatsBlock({
         </div>
 
         <div className="border-t border-border p-4">
-          <div className={cn('flex justify-between gap-3', OVERLINE)}>
+          <div className={`flex justify-between gap-3 ${OVERLINE}`}>
             <h3>
               <Trans>Мої проєкти</Trans>
             </h3>

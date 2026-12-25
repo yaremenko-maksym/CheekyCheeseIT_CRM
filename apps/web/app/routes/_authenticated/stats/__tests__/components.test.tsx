@@ -6,6 +6,7 @@
  * the extraction stays coverage-neutral under the mutation gate.
  */
 import { describe, expect, it, beforeAll } from 'vitest'
+import { CloudAlert } from 'lucide-react'
 import { render as rtlRender, screen, waitFor, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import type { FinanceSummaryDto } from '@crm/shared'
@@ -21,7 +22,7 @@ function render(ui: ReactElement): RenderResult {
 }
 
 import { KpiGroup, StatsHeading } from '../components/KpiGroup'
-import { NoteLine, RetryButton } from '../components/StatsStates'
+import { NoteLine, RetryButton, StateCard } from '../components/StatsStates'
 import { StatCard } from '../components/StatCard'
 import { receiverInitials } from '../components/IncomeComplianceSection'
 import { computeExtraStats } from '../utils/computeExtraStats'
@@ -275,5 +276,24 @@ describe('RetryButton and NoteLine', () => {
     rerender(<NoteLine warning={<b>warning</b>}>note</NoteLine>)
     expect(screen.getByText('note')).toHaveClass('leading-[18px]', 'invisible')
     expect(screen.getByText('warning')).toBeInTheDocument()
+  })
+})
+
+describe('StateCard', () => {
+  it.each([
+    [true, 'centred'],
+    [false, 'at the left edge'],
+  ])('centred=%s: the text and the icon stand %s', (centred, _where) => {
+    const { container } = rtlRender(
+      <StateCard
+        icon={CloudAlert}
+        iconClass="size-5"
+        title="Збій"
+        text="Пізніше"
+        {...(centred && { centred })}
+      />,
+    )
+    expect(container.querySelectorAll('.text-center')).toHaveLength(centred ? 1 : 0)
+    expect(container.querySelectorAll('.mx-auto')).toHaveLength(centred ? 1 : 0)
   })
 })
