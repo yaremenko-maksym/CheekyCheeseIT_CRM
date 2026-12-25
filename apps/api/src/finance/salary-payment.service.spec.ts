@@ -1395,6 +1395,8 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       )
     }
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('params: 300')
+    // The error object itself carries the values in `params`, so no argument may be an object.
+    expect(errorSpy.mock.calls.flat().filter((arg: unknown) => typeof arg !== 'string')).toEqual([])
   })
 
   const CRON_DAY = new Date(2026, 10, 1)

@@ -21,6 +21,7 @@ import { ageRun } from '../../test/run-aging'
 import { recordHostBan } from '../scheduling/host-state'
 import { saveObservationPage } from '../store/source-record.store'
 import { type ClaimedRun, JobRunLedger } from './job-run-ledger'
+import { isRunFenced } from './run-ownership'
 
 /**
  * r5 Task 2.5 T3 AC 6 (SR-M-10) — EVERY row of the ADR's lock-acquisition table, at once, for 1,000
@@ -109,18 +110,14 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
     const onAccount = { claimed: 0, conflicts: 0 }
 
     const errors = new Map<string, number>()
-    // Keyed by the code, plus the first message line for anything unexpected, so a failure names
-    // its statement.
+    // Keyed by the code plus the first message line, so a failure names its statement.
     const deadlocks: string[] = []
     const note = (err: unknown) => {
       const code = codeOf(err)
       if (code === '40P01') deadlocks.push(String((err as Error).message))
-      const k =
-        code === 'RunFencedError'
-          ? code
-          : `${code}: ${String((err as Error).message)
-              .split('\n')[0]
-              ?.slice(0, 160)}`
+      const k = `${code}: ${String((err as Error).message)
+        .split('\n')[0]
+        ?.slice(0, 160)}`
       errors.set(k, (errors.get(k) ?? 0) + 1)
     }
     const settle = async (p: Promise<unknown>) => {
@@ -130,6 +127,14 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
         note(err)
       }
     }
+    // A and B are finished in the same block. An operation of theirs that comes after its run's
+    // finish is refused by the fence, by design. Everywhere else a fence is a defect.
+    const settleRacingFinish = (p: Promise<unknown>) =>
+      settle(
+        p.catch((err: unknown) => {
+          if (!isRunFenced(err)) throw err
+        }),
+      )
     const ids = Array.from({ length: 6 }, (_, i) => `cc-${i}`)
 
     for (let i = 0; i < ITERATIONS; i += 1) {
@@ -198,15 +203,15 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
             }),
         ),
         settle(ledger.heartbeat(handleOf(runA))),
-        settle(meterA.reserve('REQUEST', 1)),
-        settle(meterA.markSent(r1).then(() => meterA.reconcile(r1, 'USED'))),
-        settle(
+        settleRacingFinish(meterA.reserve('REQUEST', 1)),
+        settleRacingFinish(meterA.markSent(r1).then(() => meterA.reconcile(r1, 'USED'))),
+        settleRacingFinish(
           saveObservationPage(db, handleOf(runA), {
             observations: observed(ids, 'JSEARCH_API'),
             checkpoint: specCheckpoint(i + 1, 'jsearch_api-1'),
           }),
         ),
-        settle(
+        settleRacingFinish(
           saveObservationPage(db, handleOf(runB), {
             observations: observed([...ids].reverse(), 'REMOTIVE_API'),
             checkpoint: specCheckpoint(i + 1),
@@ -242,9 +247,8 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
       )
     }
 
-    const unexpected = [...errors.entries()].filter(([k]) => k !== 'RunFencedError')
     expect(deadlocks).toEqual([])
-    expect(unexpected).toEqual([])
+    expect([...errors.entries()]).toEqual([])
     // CR-M-2: A's account was claimed again inside the contended block, by exactly one of H1 / H2
     // every iteration (single flight per account) ...
     expect(onAccount.claimed).toBe(ITERATIONS)
