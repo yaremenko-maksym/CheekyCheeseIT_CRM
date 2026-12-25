@@ -1920,6 +1920,17 @@ jobs:
         with:
           node-version: '22'
 
+      # TEMPORARY, revert before review: the web chunks mutate the diff of PR 1857 (its head
+      # against its base on main), with the gate script of this branch.
+      - name: TEMP real-size proof (the tree of PR 1857, the gate of this branch)
+        if: github.event_name == 'pull_request' && matrix.package.chunk
+        run: |
+          git fetch --no-tags origin 390770722391cc207b509865a26daa6273b733bc
+          git checkout --detach 390770722391cc207b509865a26daa6273b733bc
+          git checkout "$GITHUB_SHA" -- scripts/devops/mutation-gate.mjs scripts/devops/lib
+          echo "MUTATION_BASE_SHA=a18ac8d25e54568491be7f51c820ad079f345cdb" >> "$GITHUB_ENV"
+          echo "tree: $(git rev-parse HEAD), gate script: $(git rev-parse "$GITHUB_SHA:scripts/devops/mutation-gate.mjs")"
+
       - name: Plan this chunk
         id: plan
         if: steps.scope.outputs.code == 'true' && matrix.package.chunk
