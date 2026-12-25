@@ -202,6 +202,15 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/telemetry/session-hash.ts',
   'apps/api/src/telemetry/telemetry-errors.service.ts',
   'apps/api/src/telemetry/telemetry-exception.filter.ts',
+  // personal data and outside messages the first pass missed (SR-L-1 of #1914)
+  'apps/api/src/job-sourcing/safe-failure-message.ts',
+  'apps/api/src/contact/contact.service.ts',
+  'apps/api/src/csp-reports/csp-reports.service.ts',
+  'apps/api/src/csp-reports/origin-check.ts',
+  'apps/api/src/resumes/resume-header-extraction.ts',
+  'apps/api/src/resumes/verification/resume-verification.service.ts',
+  'apps/api/src/tailored-resumes/tailor-writer.client.ts',
+  'services/signal-plus/**',
   // the request to a provider itself, and signing or encryption (backlog 584b)
   'apps/api/src/job-sourcing/http/**',
   'apps/api/src/job-sourcing/queue/queue-cursor.ts',
