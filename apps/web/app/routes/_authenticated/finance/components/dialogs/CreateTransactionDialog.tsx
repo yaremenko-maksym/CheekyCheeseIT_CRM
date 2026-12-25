@@ -129,21 +129,12 @@ export function CreateTransactionDialog({
     ADMIN_INCOME: newCreateKey(),
     MANAGER_PAYOUT: newCreateKey(),
   })
-  // MED-1 (security-review PR #367): one UUID per dialog open for the admin
-  // USDT-income declaration (Surface C). Generated at mount, refreshed on reset —
-  // a double-submit with the SAME key returns the existing ADMIN_INCOME (no
-  // duplicated income / obligations). Each intent owns its own idempotency namespace.
-  const [usdtIncomeIdempotencyKey, setUsdtIncomeIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  )
-  // task-senior-drop-income-idempotency (backlog 73/A-3): same per-open-UUID
-  // contract as usdtIncomeIdempotencyKey above, one key
+  // task-senior-drop-income-idempotency (backlog 73/A-3): one UUID per dialog open, one key
   // per intent. SENIOR_INCOME and DROP_INCOME are mutually exclusive within a
   // single dialog session (a caller is either SENIOR or DROP — `availableTypes`
   // above never offers both), so only one of these two is ever actually sent,
-  // but both are generated up front for the same reason usdtIncomeIdempotencyKey
-  // is: stable for the WHOLE open session, so a double-click / retry on submit
-  // reuses the SAME key and the backend's replay guard returns the existing row
+  // but both are generated up front: stable for the WHOLE open session, so a
+  // double-click / retry on submit reuses the SAME key and the backend's replay guard returns the existing row
   // instead of creating a second income + a second company obligation.
   const [seniorIncomeIdempotencyKey, setSeniorIncomeIdempotencyKey] = useState(() =>
     crypto.randomUUID(),
@@ -362,7 +353,6 @@ export function CreateTransactionDialog({
     projectId,
     receiverId,
     createKeys,
-    usdtIncomeIdempotencyKey,
     notes,
     txDate,
     isUsdtLocked,
@@ -419,9 +409,7 @@ export function CreateTransactionDialog({
         createKeys.current[keyType] = newCreateKey()
       }
     }
-    // MED-1 (PR #367): refresh the USDT-income key (new open = new intent).
-    setUsdtIncomeIdempotencyKey(crypto.randomUUID())
-    // backlog 73/A-3: likewise refresh the SENIOR/DROP income keys (new open =
+    // backlog 73/A-3: refresh the SENIOR/DROP income keys (new open =
     // new intent).
     setSeniorIncomeIdempotencyKey(crypto.randomUUID())
     setDropIncomeIdempotencyKey(crypto.randomUUID())
