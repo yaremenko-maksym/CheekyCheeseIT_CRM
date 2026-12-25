@@ -16,7 +16,7 @@ import { modelReplySchema } from '../../job-sourcing/structuring/extraction-resu
 import { buildExtractionPrompt } from '../../job-sourcing/structuring/prompt-envelope'
 import { ResumeAiDailyBudget } from '../../resumes/resume-ai-daily-budget'
 import { ResumeAiService, type ResumeExtractionResult } from '../../resumes/resume-ai.service'
-import { failed, ok, type CheckResult, type FailureClass } from './canary-result'
+import { failed, ok, type CheckResult, type FailureClass, type StepStatus } from './canary-result'
 import type { CanaryCheck, CanaryEnv } from './run-checks'
 
 /** Synthetic, non-personal inputs: no name, no contact, no real employer. */
@@ -168,6 +168,8 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
       const send: FetchLike = deps.fetchImpl ?? ((url, init) => fetch(url, init))
       // The catalog result carries no status: record the last one, as the chat calls do below.
       let catalogStatus = 0
+      // Every failed step, for the log only: it changes neither the class nor the verdict.
+      const steps: StepStatus[] = []
       const catalog = await fetchOpenRouterCatalog({
         ...(apiKey !== undefined && { apiKey }),
         fetchImpl: async (url, init) => {
@@ -177,13 +179,15 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         },
       })
       if (!catalog.ok) {
-        if (REFUSED_KEY_STATUS.has(catalogStatus)) return failed('rejected')
+        steps.push({ step: 'catalog', status: catalogStatus })
+        if (REFUSED_KEY_STATUS.has(catalogStatus)) return failed('rejected', steps)
         return failed(
           catalog.code === 'RATE_LIMITED'
             ? 'rate_limited'
             : catalog.code === 'TIMEOUT'
               ? 'timeout'
               : 'provider_error',
+          steps,
         )
       }
       const gate = assertModelAllowed('yes', { onUnspecified: 'block' })
@@ -206,6 +210,8 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
             return null
           },
           fetchImpl: async (url, init) => {
+            // The client may ask a model twice: a call with no answer must not keep the first one's status.
+            seen.status = 0
             const response = await send(url, init)
             seen.status = response.status
             return response
@@ -217,8 +223,11 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
           schema: modelReplySchema,
         })
         if (res.ok) return ok(1)
-        last = failed(classOfInferenceCode(res.code))
-        if (!seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)) return failed('rejected')
+        steps.push({ step: modelId, status: seen.status })
+        last = failed(classOfInferenceCode(res.code), steps)
+        if (!seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)) {
+          return failed('rejected', steps)
+        }
         if (!seen.modelGone && seen.status !== 429 && seen.status < 500) return last
       }
       return last

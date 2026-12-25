@@ -253,9 +253,13 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // branching on the source transaction's type (ADR D5). The RBAC condition
     // below is intentionally IDENTICAL to the senior branch — no additional
     // restriction is introduced for the drop mirror.
+    //
+    // #1721: a MANAGER does not get it where the server says it would refuse him
+    // (`canSettlePendingPayout: false`); a row without that answer keeps the button, the API decides.
     const canSettleSeniorPayout =
       !locked &&
       isCashWriter &&
+      (isAdmin || tx.canSettlePendingPayout !== false) &&
       (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
       tx.status === 'PENDING_PAYMENT'
     const canAdminEdit =
@@ -285,10 +289,13 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // sees «Подтвердить оплату» on every PAYOUT row in
     // PENDING_PAYMENT. The action records which admin actually received the
     // off-platform money and flips the PAYOUT to PAID (see ConfirmPayoutDialog).
-    // Owner decision 2026-12-15: a MANAGER gets it too. His masked row carries no snapshot or
-    // period, so the button follows his read scope and the API decides the write scope (403).
+    // Owner decision 2026-12-15: a MANAGER gets it too, except where the server says it would refuse
+    // him (`canConfirmPayout: false`); a row without that answer keeps the button, the API decides.
     const showConfirmPayout =
-      !locked && isCashWriter && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
+      !locked &&
+      (isAdmin || (role === 'MANAGER' && tx.canConfirmPayout !== false)) &&
+      tx.type === 'PAYOUT' &&
+      tx.status === 'PENDING_PAYMENT'
     // task-receipts-frontend. Compact row entry for attach/replace-receipt —
     // visible from ≥768px only (see `onAttachReceipt` doc above). Gated on
     // BOTH the shared RBAC/status rule AND the handler actually being wired

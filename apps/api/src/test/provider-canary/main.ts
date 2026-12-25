@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { formatResult, parseResult, verdictOf, type CheckResult } from './canary-result'
+import { formatResult, parseResult, stepLines, verdictOf, type CheckResult } from './canary-result'
 import { runChecks, type CanaryCheck, type CanaryEnv } from './run-checks'
 
 /**
@@ -12,7 +12,8 @@ import { runChecks, type CanaryCheck, type CanaryEnv } from './run-checks'
  *   main.ts verdict <result-dir> <provider-id>... print every result; exit 1 unless every provider
  *                                                 was checked and is ok
  *
- * Its logs are public. Nothing but the fixed vocabulary of `canary-result.ts` is ever written.
+ * Its logs are public. Nothing but the fixed vocabulary of `canary-result.ts` is ever written: the
+ * result line (also the result file), then one `step=… status=…` log line per failed step.
  */
 
 export interface CanaryIo {
@@ -41,6 +42,7 @@ export async function main(argv: readonly string[], io: CanaryIo): Promise<numbe
       const line = formatResult(id, result)
       io.writeFile(join(dir, `${id}.result`), `${line}\n`)
       io.write(line)
+      for (const extra of stepLines(id, result)) io.write(extra)
     }
     return 0
   }
