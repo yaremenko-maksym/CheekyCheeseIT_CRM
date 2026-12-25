@@ -6,7 +6,6 @@ import { alertContractPattern, alertPattern } from './__test-helpers__/alert-pat
 import { DatabaseModule } from './database.module'
 import {
   PRIVILEGE_JOURNAL_MAX_LINES,
-  PRIVILEGE_JOURNAL_PATH,
   PrivilegeDeniedReporter,
   installPrivilegeDeniedReporter,
   privilegeDeniedLine,
@@ -119,7 +118,8 @@ describe('PrivilegeDeniedReporter journal', () => {
 
   it('creates an empty journal at bootstrap, so the deploy can tell "clean" from "not there"', () => {
     boot('production')
-    expect(append.mock.calls).toEqual([[PRIVILEGE_JOURNAL_PATH, '', { mode: 0o600 }]])
+    // The literal: the deploy script reads this very path.
+    expect(append.mock.calls).toEqual([['/tmp/crm-db-privilege-denied.jsonl', '', { mode: 0o600 }]])
   })
 
   it('appends one record per 42501: the time first, then the contract line, no parameter value', async () => {
@@ -148,6 +148,8 @@ describe('PrivilegeDeniedReporter journal', () => {
     const query = boot('production')
     await expect(query()).rejects.toThrow('Failed query')
     expect(append).toHaveBeenCalledTimes(1)
+    const said = vi.mocked(process.stdout.write).mock.calls.map(([text]) => String(text))
+    expect(said.join('')).toContain('privilege journal not writable: EROFS')
   })
 
   it('stops at the cap', async () => {
