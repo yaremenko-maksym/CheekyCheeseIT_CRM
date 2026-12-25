@@ -11,7 +11,7 @@
  * REAL, untouched `resolveSeniorShare` (a pure function), not against a
  * mock echoing back whatever the test configured.
  */
-import { ForbiddenException, HttpException } from '@nestjs/common'
+import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { UsersService } from './users.service'
@@ -516,12 +516,13 @@ describe('UsersService.approveSeniorShareChange / rejectSeniorShareChange — ex
   // (`findById(currentUser.id)` failing right after that same caller's
   // write just succeeded is an edge case, not a normal path) but still a
   // real branch the mutation gate expects a reason for, not a shrug.
-  it('approve: throws (generic) ForbiddenException if the post-write viewer re-fetch comes back empty', async () => {
+  it('approve: answers USER_SAVED_VIEW_UNAVAILABLE if the post-write viewer re-fetch comes back empty', async () => {
     const h = buildHarness()
     vi.mocked(loadUserById).mockResolvedValueOnce(undefined)
-    await expect(h.service.approveSeniorShareChange('senior-1', seniorUser)).rejects.toThrow(
-      ForbiddenException,
-    )
+    await expect(h.service.approveSeniorShareChange('senior-1', seniorUser)).rejects.toMatchObject({
+      status: 500,
+      response: { code: 'USER_SAVED_VIEW_UNAVAILABLE' },
+    })
   })
 
   it('reject: SHARE_DECISION_IMPERSONATION envelope code (task-i18n-stage2-task5)', async () => {
@@ -545,12 +546,15 @@ describe('UsersService.approveSeniorShareChange / rejectSeniorShareChange — ex
 
   // task-648-fix-round-1 (SR-M-3, AC9 mutation-gate gap-fill): same
   // reasoning as approve's identical test above.
-  it('reject: throws (generic) ForbiddenException if the post-write viewer re-fetch comes back empty', async () => {
+  it('reject: answers USER_SAVED_VIEW_UNAVAILABLE if the post-write viewer re-fetch comes back empty', async () => {
     const h = buildHarness()
     vi.mocked(loadUserById).mockResolvedValueOnce(undefined)
     await expect(
       h.service.rejectSeniorShareChange('senior-1', 'причина', seniorUser),
-    ).rejects.toThrow(ForbiddenException)
+    ).rejects.toMatchObject({
+      status: 500,
+      response: { code: 'USER_SAVED_VIEW_UNAVAILABLE' },
+    })
   })
 })
 
@@ -767,11 +771,12 @@ describe('UsersService.cancelSeniorShareChange — RBAC + actual effect', () => 
   // approve's/reject's identical tests above. Missed when
   // `cancelSeniorShareChange`'s own describe block was first written this
   // round — the sibling methods already had this test, this one didn't.
-  it('throws (generic) ForbiddenException if the post-write viewer re-fetch comes back empty', async () => {
+  it('answers USER_SAVED_VIEW_UNAVAILABLE if the post-write viewer re-fetch comes back empty', async () => {
     const h = buildHarness({ pendingSeniorSharePercent: 55 })
     vi.mocked(loadUserById).mockResolvedValueOnce(undefined)
-    await expect(h.service.cancelSeniorShareChange('senior-1', adminUser)).rejects.toThrow(
-      ForbiddenException,
-    )
+    await expect(h.service.cancelSeniorShareChange('senior-1', adminUser)).rejects.toMatchObject({
+      status: 500,
+      response: { code: 'USER_SAVED_VIEW_UNAVAILABLE' },
+    })
   })
 })

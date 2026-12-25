@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import type {
   CreateJobExclusionDto,
   JobCollectionFailureDto,
@@ -29,7 +29,6 @@ import { DEFAULT_JOB_MATCH_THRESHOLD, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
 import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
 import {
-  type JobPosting,
   jobExclusionFilters,
   jobPostings,
   jobSources,
@@ -761,11 +760,5 @@ export class JobSourcingService {
       .where(eq(jobSuggestions.seniorId, seniorId))
       .groupBy(jobSuggestions.status)
     return Object.fromEntries(rows.map((r) => [r.status, r.count]))
-  }
-
-  /** Narrow helper kept for symmetry with `inArray` usage above. */
-  protected async postingsByIds(ids: string[]): Promise<JobPosting[]> {
-    if (ids.length === 0) return []
-    return await this.db.db.select().from(jobPostings).where(inArray(jobPostings.id, ids))
   }
 }

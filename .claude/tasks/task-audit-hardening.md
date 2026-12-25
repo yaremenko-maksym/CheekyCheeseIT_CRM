@@ -142,6 +142,39 @@ Goal: a mock that the real API could not return fails the test.
   interpreter needs one distinct verdict line, the env reader does not hold the lock, the backup credentials
   reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
+### F2 follow-up: the HTTP status behind a failed OpenRouter check
+
+Goal: the canary log says why the OpenRouter check failed. Run 51703184130 on `main` printed only
+`openrouter: provider_error`, which does not tell a 404 (the account's privacy settings hide the free
+models), a 400, a 5xx and a network error apart. Code: `openRouterCheck` in
+`apps/api/src/test/provider-canary/ai-checks.ts`, `canary-result.ts`, `run-checks.ts`, `main.ts`.
+
+Acceptance criteria:
+
+1. A failed OpenRouter check logs, after its unchanged result line, one line per failed step
+   (`provider=openrouter step=<catalog | model id> status=<n>`): the step and the last HTTP status that
+   call saw, `0` meaning no HTTP answer. A call that got no answer never shows the status of an earlier
+   call. A check that succeeds prints nothing extra. All failed steps are shown, both attempts of a retried
+   check included.
+2. Nothing else reaches the line: no key, header, URL, response body or error text. A model id is printed
+   only if it is letters, digits and `._:/-` (at most 80 characters, no `::`, no `://`), otherwise the
+   fixed word `invalid`, which also keeps a workflow command out of the log.
+3. No change to when the check passes or fails, nor to its result class, result line or result file.
+4. Unit specs next to the code: catalog 500, chat 404 on three models, chat 400, a network error (status 0),
+   a successful check, a model id with a newline, `::` or `://`, the key, a 200 followed by a call with no
+   answer, the retry merge and `main`; each assertion proven red by a named mutation.
+5. `docs/runbooks/provider-canary.md` says how to read the line and what 404, 400, 0 and the other
+   statuses usually mean (404 on every free model usually means the OpenRouter account's privacy settings
+   do not allow free models). The header comment of `provider-canary.yml` matches the new output.
+
+Assumptions:
+
+- A1: the extra lines go to the log only, not into the result file, so the result-line vocabulary and its
+  parser stay untouched.
+- A1: a 200 on a step that still failed is printed (`status=200`): HTTP answered, and the class on the
+  result line says why the reply was unusable.
+- A1: a retried check repeats its lines (no attempt number); the runbook says so.
+
 ## G. Money writes: replay and concurrency
 
 - G1. `POST /transactions/manager-payout` takes an idempotency key like its siblings (backlog 529): replay
@@ -234,9 +267,42 @@ is allowed; its figures never appear in public logs.
 
 ## I. New kinds of UI tests
 
-- I1. `axe` on the main CRM pages by role; new violations fail, existing ones go to a ratchet.
+I1. `axe` on the CRM pages by role; new violations fail, existing ones go to a ratchet.
+
+1. `@axe-core/playwright` is an exact-pinned dev dependency of `apps/e2e` only; no other dependency is added.
+2. `apps/e2e/tests/a11y-pages.spec.ts` runs in the `chromium` project on a mocked API, with no database.
+3. It checks every destination the shell offers each of the six roles. The list is shared with
+   `shell-v2.spec.ts`, and a destination that the menu shows and the list lacks fails a test.
+4. Every role and page at 1440; every page once at 375. One test per page, so a failure names it.
+5. Rules: tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`.
+6. The route's own content is visible, nothing is still loading, motion is reduced, and axe reported
+   passes; a page without its content fails.
+7. `apps/e2e/a11y-baseline.json` holds page, width and rule -> node count (and role, where counts differ),
+   with no HTML or page text. A new rule, a higher count, a lower count and a rule that is gone all fail;
+   the message names the page, rule, help URL and first selectors.
+8. `pnpm --filter @crm/e2e a11y:baseline` rewrites the baseline, is safe with parallel workers, and refuses
+   to run in CI.
+9. Negative controls: a button without a name injected into a real page is reported, and so is a count that
+   went down.
+10. Three runs in a row give the same counts.
+11. The spec sits in the chromium leg with the least measured spec time and adds at most 3 minutes to it.
+
 - I2. Screenshot comparison for a small set of stable pages in the pinned CI browser.
-- I3. The `webkit-iphone` project covers the main flows of each role, not three specs.
+
+I3. The `webkit-iphone` project covers the main flows of each role, not three specs.
+
+1. `apps/e2e/tests/role-flows-phone.spec.ts` runs in the `webkit-iphone` project on a mocked API, with the
+   project's device settings and taps.
+2. Every destination of each of the six roles opens, shows its content, has no sideways page scroll and
+   throws no uncaught error.
+3. Each role completes its main write from opening the page to the changed page, and the test asserts the
+   method, path and fields of the request: ADMIN records an expense, MANAGER pays a salary, SENIOR pays the
+   company its payout share, HR submits a vacancy for a senior, JUNIOR signs an invoice, DROP requests its
+   payout.
+4. A flow that a phone spec already covers in WebKit is not duplicated.
+5. New mocks are parsed by the shared schemas; the mock-contract check passes with no new baseline entry.
+6. The spec is in the `files` list of the `webkit-iphone` leg, the comments of that leg match what it runs,
+   the shard-coverage check passes, and the leg grows by at most 4 minutes.
 
 ## J. Process rules
 
@@ -791,6 +857,16 @@ built after the write by the same read the caller would issue next.
 - A1 (K): every user write reads the user once more after it commits, to answer the caller's read.
 - A1 (K): two existing real-database specs that build `UsersService` by hand now pass the real
   `UsersAccessService` and `TosService`, because a user write now builds the caller's read.
+- A1 (I1): the baseline keeps the counts of one page together for all roles and adds a role key only where
+  the roles differ, so one fix does not touch six entries.
+- A1 (I1): the axe spec fixes the clock, the font and the scrollbar. Dates change the text; the web font and
+  the Linux scrollbar change its width, and `target-size` then counts differently on macOS and in CI.
+- A1 (I1): a page counts as loaded when an element that only the mocked data can render is visible and no
+  loading placeholder is left. The mocks of all roles live in `apps/e2e/tests/fixtures/role-pages.ts`, and
+  the phone spec uses the same ones.
+- A1 (I3): SENIOR and DROP do not confirm a payout; only ADMIN and MANAGER can. SENIOR pays a payout request
+  with a transaction hash, and DROP requests its payout from the home page, so those are the writes tested.
+- A1 (I3): `role-flows-phone.spec.ts` is excluded from the `chromium` project, whose desktop device has no touch.
 
 ## Follow-up #1862
 
@@ -817,8 +893,10 @@ Review set 1 of PR #1867 added to these criteria:
 
 - To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
   status is the outcome of the step.
-- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
-  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 1 (SR-M-2, CR-L-2): a line that holds the adjacent words `gh pr merge`, or names
+  `gh-merge-pr-with-retry.sh` in another form than `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
+  line, is refused in every job. Any other way to merge (`gh api`, an option between the words) is not
+  recognised (#1873).
 - To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
   empty item elsewhere is refused.
 

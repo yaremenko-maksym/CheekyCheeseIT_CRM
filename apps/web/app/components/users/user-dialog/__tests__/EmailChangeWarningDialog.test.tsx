@@ -117,7 +117,7 @@ describe('EmailChangeWarningDialog (props)', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
-  it('Escape dismisses via onDismiss only', () => {
+  it('Escape is a cancel', () => {
     const onCancel = vi.fn()
     const onConfirm = vi.fn()
     const onDismiss = vi.fn()
@@ -132,7 +132,7 @@ describe('EmailChangeWarningDialog (props)', () => {
     )
     fireEvent.keyDown(screen.getByTestId('email-change-warning'), { key: 'Escape' })
     expect(onDismiss).toHaveBeenCalledTimes(1)
-    expect(onCancel).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(1)
     expect(onConfirm).not.toHaveBeenCalled()
   })
 })

@@ -10,7 +10,7 @@ import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { isFormerPartner, managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
-import { mapTx, mapTxForManagerRead, type TxWithRelations } from './transaction-mapper.util'
+import { mapTx, mapTxsForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 
 export interface TransactionListFilters {
   type?: string
@@ -191,7 +191,7 @@ export async function listTransactionsForViewer(
   if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 
   if (isManager) {
-    const rows = result.map((tx) => mapTxForManagerRead(tx, currentUser, formerPartner))
+    const rows = await mapTxsForManagerRead(db, result, currentUser, formerPartner)
     // Filtered again on the mapped rows: a project his row hides never matches.
     return projectId ? rows.filter((tx) => tx.projectId === projectId) : rows
   }

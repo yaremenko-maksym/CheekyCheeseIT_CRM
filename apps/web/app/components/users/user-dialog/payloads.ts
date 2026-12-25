@@ -259,6 +259,7 @@ export function buildCreateDropPayload(
 /** The slice of the form's values the wizard createdUserId-PATCH payload reads. */
 export type WizardUpdateFormValue = {
   role: Role
+  teamMode: TeamMode
   displayName: string
   telegram: string
   phone: string
@@ -308,7 +309,8 @@ export function buildWizardUpdatePayload(
     }),
     ...(isSenior && {
       seniorSharePercent: value.seniorSharePercent,
-      hrIds,
+      // A joined drop team keeps its own HRs; the form shows no picker for them.
+      ...(value.teamMode === 'CREATE_NEW' && { hrIds }),
     }),
     ...(!isSenior && {
       monthlySalary: value.monthlySalary
@@ -323,9 +325,7 @@ export function buildWizardUpdatePayload(
     ...(value.legalFullName.trim() && {
       legalFullName: value.legalFullName.trim(),
     }),
-    ...(value.registrationAddress.trim() && {
-      registrationAddress: value.registrationAddress.trim(),
-    }),
+    registrationAddress: value.registrationAddress.trim() || null,
   }
   return updatePayload
 }
@@ -444,7 +444,9 @@ export function buildEditUpdatePayload(
     ...(!isSenior &&
       value.role !== 'DROP' &&
       // the PATCH sends no role, so the stored role decides (a MANAGER has no salary)
-      (editingUser?.role ?? value.role) !== 'MANAGER' && {
+      (editingUser?.role ?? value.role) !== 'MANAGER' &&
+      // The API never shows an ADMIN's salary: empty means "not known" here, not "none".
+      (editingUser?.role !== 'ADMIN' || !!value.monthlySalary) && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,

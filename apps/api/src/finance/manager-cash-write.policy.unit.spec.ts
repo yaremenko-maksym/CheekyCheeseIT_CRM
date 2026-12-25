@@ -15,7 +15,7 @@ import {
   assertManagerCashScope,
   assertManagerIouScope,
   assertManagerOwnReplay,
-  assertManagerBatchProjectsLive,
+  assertManagerPayoutInScope,
   assertManagerPeriodOpen,
   assertManagerProjectInScope,
   assertManagerProjectLive,
@@ -27,8 +27,12 @@ import {
   loadManagerRowFacts,
   type ManagerRowFacts,
   managerClaimPredicates,
+  managerConfirmablePayoutIds,
+  managerIouIdsInScope,
   managerPaidRowSql,
+  managerPayoutIdsInScope,
   managerReceiptWriteGuard,
+  managerSettleableIouIds,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { managerWriteScope } from './manager-money-scope.util'
@@ -315,50 +319,117 @@ describe('loadManagerRowFacts', () => {
   })
 })
 
-describe('assertManagerIouScope', () => {
-  const mine = { managerId: MANAGER.id, periodMonth: '2026-12' }
-
-  it('never reads for ADMIN', async () => {
-    const { conn, findFirst } = connWith('transactions', undefined)
-    expect(await asyncCodeOf(assertManagerIouScope(conn, ADMIN, 'tx-1'))).toBeNull()
-    expect(findFirst).not.toHaveBeenCalled()
+describe('managerIouIdsInScope (SR-H-1: the project of the IOU)', () => {
+  /** `row`: the source row the settle reads; `live`: the live projects the scope read finds. */
+  const iouDb = (row: unknown, live: string[] = []) => {
+    const wheres: unknown[] = []
+    const findFirst = vi.fn().mockResolvedValue(row)
+    const select = vi.fn((_fields: unknown) => ({
+      from: () => ({
+        where: async (w: unknown) => {
+          wheres.push(w)
+          return live.map((id) => ({ id }))
+        },
+      }),
+    }))
+    const conn = { select, query: { transactions: { findFirst } } } as never
+    return { conn, select, findFirst, wheres }
+  }
+  const iou = (id: string, projectId: string | null, over: object = {}) => ({
+    id,
+    projectId,
+    managerId: MANAGER.id,
+    periodMonth: '2026-12',
+    ...over,
   })
 
-  it('passes a MANAGER on an IOU of his own post-cutoff snapshot, reading only its snapshot', async () => {
-    const { conn, findFirst } = connWith('transactions', mine)
-    expect(await asyncCodeOf(assertManagerIouScope(conn, MANAGER, 'tx-1'))).toBeNull()
-    const read = whereOf(findFirst)
-    expect(read.params).toEqual(['tx-1'])
-    expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
-    expect(read.columns).toEqual({ managerId: true, periodMonth: true, projectId: true })
+  it('reads the projects of all IOUs in one query and keeps the live ones', async () => {
+    const h = iouDb(undefined, ['p-live'])
+    const rows = [iou('a', 'p-live'), iou('b', 'p-archived'), iou('c', null), iou('d', 'p-live')]
+    expect([...(await managerIouIdsInScope(h.conn, MANAGER, rows))]).toEqual(['a', 'c', 'd'])
+    expect(h.select).toHaveBeenCalledTimes(1)
+    expect(h.select).toHaveBeenCalledWith({ id: projects.id })
+    const q = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(q.sql).toBe('("projects"."id" in ($1, $2, $3) and "projects"."archived_at" is null)')
+    expect(q.params).toEqual(['p-live', 'p-archived', 'p-live'])
   })
 
-  it('passes an IOU on a live project and refuses one on an archived project (SR-H-1)', async () => {
-    const both = (archivedAt: Date | null) => {
-      const txFind = vi.fn().mockResolvedValue({ ...mine, projectId: 'p1' })
-      const projFind = vi.fn().mockResolvedValue({ archivedAt })
-      const conn = {
-        query: { transactions: { findFirst: txFind }, projects: { findFirst: projFind } },
-      }
-      return { conn: conn as never, projFind }
-    }
-    const live = both(null)
-    expect(await asyncCodeOf(assertManagerIouScope(live.conn, MANAGER, 'tx-1'))).toBeNull()
-    expect(whereOf(live.projFind).params).toEqual(['p1'])
-    expect(
-      await asyncCodeOf(assertManagerIouScope(both(new Date()).conn, MANAGER, 'tx-1')),
-    ).toEqual(OUT_OF_SCOPE)
+  it('leaves out an IOU outside his write scope, and never reads its project', async () => {
+    const h = iouDb(undefined, ['p-1', 'p-2', 'p-3'])
+    const rows = [
+      iou('a', 'p-1'),
+      iou('b', 'p-2', { managerId: 'manager-2' }),
+      iou('c', 'p-3', { periodMonth: '2026-11' }),
+      iou('d', null, { managerId: null }),
+    ]
+    expect([...(await managerIouIdsInScope(h.conn, MANAGER, rows))]).toEqual(['a'])
+    expect(new PgDialect().sqlToQuery(h.wheres[0] as never).params).toEqual(['p-1'])
   })
 
   it.each([
-    ['another manager', { ...mine, managerId: 'manager-2' }],
-    ['a legacy month', { ...mine, periodMonth: '2026-11' }],
-    ['no snapshot', { managerId: null, periodMonth: '2026-12' }],
-    ['an unknown row', undefined],
-  ])('refuses a MANAGER on %s (403)', async (_label, row) => {
-    expect(
-      await asyncCodeOf(assertManagerIouScope(connWith('transactions', row).conn, MANAGER, 'tx-1')),
-    ).toEqual(OUT_OF_SCOPE)
+    ['no IOU at all', [], []],
+    ['only another manager’s IOU', [iou('a', 'p-1', { managerId: 'manager-2' })], []],
+    ['his IOU with no project', [iou('a', null)], ['a']],
+  ])('reads nothing for %s', async (_label, rows, expected) => {
+    const h = iouDb(undefined)
+    expect([...(await managerIouIdsInScope(h.conn, MANAGER, rows))]).toEqual(expected)
+    expect(h.select).not.toHaveBeenCalled()
+  })
+
+  describe('assertManagerIouScope, the check of the settle', () => {
+    it('never reads for ADMIN', async () => {
+      const h = iouDb(undefined)
+      expect(await asyncCodeOf(assertManagerIouScope(h.conn, ADMIN, 'tx-1'))).toBeNull()
+      expect(h.findFirst).not.toHaveBeenCalled()
+      expect(h.select).not.toHaveBeenCalled()
+    })
+
+    it('passes a MANAGER on his IOU of a live project, reading only its snapshot', async () => {
+      const h = iouDb(iou('tx-1', 'p-1'), ['p-1'])
+      expect(await asyncCodeOf(assertManagerIouScope(h.conn, MANAGER, 'tx-1'))).toBeNull()
+      const read = whereOf(h.findFirst)
+      expect(read.params).toEqual(['tx-1'])
+      expect(read.sql).toContain(`"${transactions.id.name}" = $1`)
+      expect(read.columns).toEqual({
+        id: true,
+        managerId: true,
+        periodMonth: true,
+        projectId: true,
+      })
+    })
+
+    // PostgreSQL finds a uuid in any case; the row then carries it in lower case.
+    it('passes him when the id came in upper case', async () => {
+      const h = iouDb(iou('tx-1', 'p-1'), ['p-1'])
+      expect(await asyncCodeOf(assertManagerIouScope(h.conn, MANAGER, 'TX-1'))).toBeNull()
+    })
+
+    it.each([
+      ['an archived project', iou('tx-1', 'p-archived')],
+      ['another manager, no project', iou('tx-1', null, { managerId: 'manager-2' })],
+      ['another manager', iou('tx-1', 'p-1', { managerId: 'manager-2' })],
+      ['a legacy month', iou('tx-1', 'p-1', { periodMonth: '2026-11' })],
+      ['no snapshot', iou('tx-1', 'p-1', { managerId: null })],
+      ['an unknown row', undefined],
+    ])('refuses a MANAGER on %s (403)', async (_label, row) => {
+      const h = iouDb(row, ['p-1'])
+      expect(await asyncCodeOf(assertManagerIouScope(h.conn, MANAGER, 'tx-1'))).toEqual(
+        OUT_OF_SCOPE,
+      )
+    })
+  })
+
+  it('managerSettleableIouIds, the flag of the reads, asks only for open IOUs', async () => {
+    const open = { status: 'PENDING_PAYMENT' } as const
+    const h = iouDb(undefined, ['p-1', 'p-2', 'p-3', 'p-4'])
+    const rows = [
+      { ...iou('senior', 'p-1'), ...open, type: 'SENIOR_PENDING_PAYOUT' as const },
+      { ...iou('drop', 'p-2'), ...open, type: 'DROP_PENDING_PAYOUT' as const },
+      { ...iou('paid', 'p-3'), status: 'PAID' as const, type: 'SENIOR_PENDING_PAYOUT' as const },
+      { ...iou('payout', 'p-4'), ...open, type: 'PAYOUT' as const },
+    ]
+    expect([...(await managerSettleableIouIds(h.conn, MANAGER, rows))]).toEqual(['senior', 'drop'])
+    expect(new PgDialect().sqlToQuery(h.wheres[0] as never).params).toEqual(['p-1', 'p-2'])
   })
 })
 
@@ -582,55 +653,122 @@ describe('assertManagerPeriodOpen (SO-1)', () => {
   })
 })
 
-describe('assertManagerBatchProjectsLive, SR-H-1: every project of the batch', () => {
+describe('managerPayoutIdsInScope (SR-H-1: every project of the batch)', () => {
   const selectWith = (rows: unknown[]) => {
     const wheres: unknown[] = []
-    const limit = vi.fn().mockResolvedValue(rows)
     const chain = {
       from: () => chain,
       innerJoin: () => chain,
-      where: (w: unknown) => {
+      where: async (w: unknown) => {
         wheres.push(w)
-        return { limit }
+        return rows
       },
     }
     const select = vi.fn((_fields: unknown) => chain)
-    return { conn: { select } as never, select, wheres, limit }
+    return { conn: { select } as never, select, wheres }
   }
+  const payout = (id: string, payoutRequestId: string | null, over: object = {}) => ({
+    id,
+    payoutRequestId,
+    managerId: MANAGER.id,
+    periodMonth: '2026-12',
+    ...over,
+  })
 
-  it('never reads for ADMIN', async () => {
-    const h = selectWith([{ id: 'p1' }])
-    const payout = { id: 'po-1', payoutRequestId: 'req-1' }
-    expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, ADMIN, payout))).toBeNull()
+  it('reads the batches of all payouts in one query and drops only the archived ones', async () => {
+    // `req-1` holds an income of an archived project; `po-3` has no request and is archived itself.
+    const h = selectWith([
+      { id: 'income-9', payoutRequestId: 'req-1' },
+      { id: 'po-3', payoutRequestId: null },
+    ])
+    const rows = [
+      payout('po-1', 'req-1'),
+      payout('po-2', 'req-2'),
+      payout('po-3', null),
+      payout('po-4', null),
+    ]
+    expect([...(await managerPayoutIdsInScope(h.conn, MANAGER, rows))]).toEqual(['po-2', 'po-4'])
+    expect(h.select).toHaveBeenCalledTimes(1)
+    expect(h.select).toHaveBeenCalledWith({
+      id: transactions.id,
+      payoutRequestId: transactions.payoutRequestId,
+    })
+    const q = new PgDialect().sqlToQuery(h.wheres[0] as never)
+    expect(q.sql).toBe(
+      '(("transactions"."payout_request_id" in ($1, $2, $3, $4) or "transactions"."id" in ($5, $6, $7, $8)) and "projects"."archived_at" is not null)',
+    )
+    const batches = ['req-1', 'req-2', 'po-3', 'po-4']
+    expect(q.params).toEqual([...batches, ...batches])
+  })
+
+  it('leaves out a payout outside his write scope, and never reads its batch', async () => {
+    const h = selectWith([])
+    const rows = [
+      payout('po-1', 'req-1'),
+      payout('po-2', 'req-2', { managerId: 'manager-2' }),
+      payout('po-3', 'req-3', { periodMonth: '2026-11' }),
+    ]
+    expect([...(await managerPayoutIdsInScope(h.conn, MANAGER, rows))]).toEqual(['po-1'])
+    expect(new PgDialect().sqlToQuery(h.wheres[0] as never).params).toEqual(['req-1', 'req-1'])
+  })
+
+  it.each([
+    ['no payout at all', []],
+    ['only another manager’s payout', [payout('po-1', 'req-1', { managerId: 'manager-2' })]],
+  ])('reads nothing for %s', async (_label, rows) => {
+    const h = selectWith([])
+    expect((await managerPayoutIdsInScope(h.conn, MANAGER, rows)).size).toBe(0)
     expect(h.select).not.toHaveBeenCalled()
   })
 
-  it('reads the whole batch by its request and passes when no project is archived', async () => {
-    const h = selectWith([])
-    const payout = { id: 'po-1', payoutRequestId: 'req-1' }
-    expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, MANAGER, payout))).toBeNull()
-    const q = new PgDialect().sqlToQuery(h.wheres[0] as never)
-    expect(q.params).toEqual(['req-1'])
-    expect(q.sql).toContain(`"${transactions.payoutRequestId.name}" = $1`)
-    expect(q.sql).toContain(`"${projects.archivedAt.name}" is not null`)
-    expect(h.limit).toHaveBeenCalledWith(1)
-    expect(h.select).toHaveBeenCalledWith({ id: projects.id })
+  describe('assertManagerPayoutInScope, the check of the confirmation', () => {
+    it.each([
+      ['a payout of no manager', payout('po-1', 'req-1', { managerId: null })],
+      ['a missing row', undefined],
+    ])('never reads or refuses for ADMIN: %s', async (_label, row) => {
+      const h = selectWith([])
+      expect(await asyncCodeOf(assertManagerPayoutInScope(h.conn, ADMIN, row))).toBeNull()
+      expect(h.select).not.toHaveBeenCalled()
+    })
+
+    it('passes a MANAGER on his payout of a live batch', async () => {
+      const h = selectWith([])
+      const row = payout('po-1', 'req-1')
+      expect(await asyncCodeOf(assertManagerPayoutInScope(h.conn, MANAGER, row))).toBeNull()
+      expect(h.select).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['an archived project in the batch', payout('po-1', 'req-1')],
+      ['another manager’s payout', payout('po-1', 'req-2', { managerId: 'manager-2' })],
+      ['a missing row', undefined],
+    ])('answers a MANAGER the scope 403 on %s', async (_label, row) => {
+      const h = selectWith([{ id: 'income-9', payoutRequestId: 'req-1' }])
+      expect(await asyncCodeOf(assertManagerPayoutInScope(h.conn, MANAGER, row))).toEqual(
+        OUT_OF_SCOPE,
+      )
+    })
   })
 
-  it('reads the payout row alone when it has no request', async () => {
-    const h = selectWith([])
-    await assertManagerBatchProjectsLive(h.conn, MANAGER, { id: 'po-1', payoutRequestId: null })
-    const q = new PgDialect().sqlToQuery(h.wheres[0] as never)
-    expect(q.params).toEqual(['po-1'])
-    expect(q.sql).toContain(`"transactions"."${transactions.id.name}" = $1`)
-  })
+  describe('managerConfirmablePayoutIds, the flag of the reads', () => {
+    const awaiting = { type: 'PAYOUT', status: 'PENDING_PAYMENT' } as const
 
-  it('refuses a MANAGER when any project of the batch is archived', async () => {
-    const h = selectWith([{ id: 'p2' }])
-    const payout = { id: 'po-1', payoutRequestId: 'req-1' }
-    expect(await asyncCodeOf(assertManagerBatchProjectsLive(h.conn, MANAGER, payout))).toEqual(
-      OUT_OF_SCOPE,
-    )
+    it('asks the scope only for payouts that await the payment', async () => {
+      const h = selectWith([{ id: 'income-9', payoutRequestId: 'req-2' }])
+      const rows = [
+        { ...payout('po-1', 'req-1'), ...awaiting },
+        { ...payout('po-2', 'req-2'), ...awaiting },
+        { ...payout('po-3', 'req-3'), ...awaiting, status: 'PAID' as const },
+        { ...payout('po-4', 'req-4'), ...awaiting, type: 'SENIOR_PENDING_PAYOUT' as const },
+      ]
+      expect([...(await managerConfirmablePayoutIds(h.conn, MANAGER, rows))]).toEqual(['po-1'])
+      expect(new PgDialect().sqlToQuery(h.wheres[0] as never).params).toEqual([
+        'req-1',
+        'req-2',
+        'req-1',
+        'req-2',
+      ])
+    })
   })
 })
 

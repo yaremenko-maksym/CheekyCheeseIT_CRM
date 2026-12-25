@@ -105,14 +105,14 @@ const DELETE = ['owner: delete', 'admin: delete']
 const FROM_THE_BIN = ['admin: restore', 'admin: hard-delete']
 
 describe.each([
-  { surface: 'card', Surface: DocumentCard, ready: 'document-download' },
+  { surface: 'card', Surface: DocumentCard, ready: 'document-card' },
   { surface: 'row', Surface: DocumentRow, ready: 'document-row' },
   {
     surface: 'dialog',
     Surface: (props: Props) => (
       <DocumentDetailDialog open onOpenChange={() => undefined} {...props} />
     ),
-    ready: 'document-detail-download',
+    ready: 'document-detail-close',
   },
 ])('actions of a document in the $surface', ({ Surface, ready }) => {
   it.each([

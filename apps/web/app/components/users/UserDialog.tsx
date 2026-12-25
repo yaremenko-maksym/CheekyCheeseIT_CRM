@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { CreateWizardStepper } from './CreateWizardStepper'
 import { WizardStep2 } from './user-dialog/WizardStep2'
 import { WizardStep3 } from './user-dialog/WizardStep3'
@@ -45,6 +46,7 @@ import { useTeamSelection } from './user-dialog/useTeamSelection'
 export { WizardStep2 }
 import { buildUserDialogDefaults } from './user-dialog/form-defaults'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { hasRealPhone } from '@/lib/format-phone'
 import { convertAmount } from '@/routes/_authenticated/finance/constants'
 import {
   buildCreateDropPayload,
@@ -91,9 +93,16 @@ export function UserDialog(props: UserDialogProps) {
   const open = isCreate ? props.open : !!props.user
   const listUser = isEdit ? props.user : null
 
-  const { editingUser, fullProfileLoadedId } = useEditingUser({ isEdit, open, listUser })
+  const { editingUser, fullProfileLoadedId, loadFailed, retryLoad } = useEditingUser({
+    isEdit,
+    open,
+    listUser,
+  })
+  // The list row lacks the address, the salary and the requisites: a save from it would clear them.
+  const profileMissing = isEdit && fullProfileLoadedId === null
 
   const hrOnly = isCreate ? !!props.hrOnly : false
+  const defaultsOf = (user: typeof editingUser) => buildUserDialogDefaults(user, { hrOnly })
   // manager-role plan PR 3: a MANAGER creates through the MANAGER create API — §5 roles, no payout
   // requisites or personal email, and no contract wizard (its endpoints are ADMIN-only).
   const managerViewer = isCreate && me?.role === 'MANAGER'
@@ -132,7 +141,7 @@ export function UserDialog(props: UserDialogProps) {
     vacantDropTeams,
     juniorActiveProjects,
     availableJuniorProjects,
-  } = useUserDialogData({ open, isCreate, isEdit, editingUser })
+  } = useUserDialogData({ open, isCreate, isEdit, editingUser, createdUserId })
 
   // ── Mutations ────────────────────────────────────────────────────────────
   const {
@@ -167,7 +176,7 @@ export function UserDialog(props: UserDialogProps) {
   const lacksRate = (currency: string) => convertAmount(1, currency, 'USD', exchangeRates) === null
 
   const form = useForm({
-    defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
+    defaultValues: defaultsOf(editingUser),
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: ({ value }) => {
       // The salary may be refused for want of a rate: ask for it again before the next try.
@@ -208,6 +217,19 @@ export function UserDialog(props: UserDialogProps) {
       }
 
       if (isCreate) {
+        // Drop role - phase 1 (AC3): when JOIN_DROP_TEAM, HR is
+        // sourced from the existing drop-team — local pickers stay hidden
+        // and we skip the «HR required» guard. CREATE_NEW retains the
+        // legacy validation 1:1.
+        const isJoinDropTeam = isSenior && value.teamMode === 'JOIN_DROP_TEAM'
+        if (isSenior && !isJoinDropTeam && hrIds.length === 0) {
+          // Same inline + toast pair as the DROP branch — see comment above.
+          // Toast names the field so the user knows what blocked submit.
+          setHrError(translateZodCode('HR_REQUIRED_MIN'))
+          toast.error(translateZodCode('HR_REQUIRED_MIN'))
+          return
+        }
+
         // A3-3 AC6: if user was already created (createdUserId set after first
         // successful POST), «Далее» from step 1 must PATCH — not POST again.
         // This handles the «Назад» → edit → «Далее» flow without 409 duplicate.
@@ -225,18 +247,6 @@ export function UserDialog(props: UserDialogProps) {
           return
         }
 
-        // Drop role - phase 1 (AC3): when JOIN_DROP_TEAM, HR is
-        // sourced from the existing drop-team — local pickers stay hidden
-        // and we skip the «HR required» guard. CREATE_NEW retains the
-        // legacy validation 1:1.
-        const isJoinDropTeam = isSenior && value.teamMode === 'JOIN_DROP_TEAM'
-        if (isSenior && !isJoinDropTeam && hrIds.length === 0) {
-          // Same inline + toast pair as the DROP branch — see comment above.
-          // Toast names the field so the user knows what blocked submit.
-          setHrError(translateZodCode('HR_REQUIRED_MIN'))
-          toast.error(translateZodCode('HR_REQUIRED_MIN'))
-          return
-        }
         if (isJoinDropTeam && !value.dropTeamId) {
           toast.error(translateZodCode('DROP_TEAM_ID_REQUIRED'))
           return
@@ -285,12 +295,9 @@ export function UserDialog(props: UserDialogProps) {
     },
   })
 
-  // A MANAGER has no contract: his create is one step, like a create by a MANAGER viewer. Once the
-  // wizard has created the row, its stored role decides (the wizard PATCH sends no role).
+  // A MANAGER has no contract: his create is one step, like a create by a MANAGER viewer.
   const formRole = useStore(form.store, (s) => s.values.role)
-  const oneStepCreate =
-    // Stryker disable next-line OptionalChaining: createdRow is set by the same submit before createdUserId (set only on that create's success), so it is never null here; `?.` only satisfies the type
-    managerViewer || ((createdUserId && createdRow?.role) || formRole) === 'MANAGER'
+  const oneStepCreate = managerViewer || formRole === 'MANAGER'
 
   // ── Team selection (SENIOR/DROP HR) ─────────────────────────
   // Must stay after `useUserDialogData` (reads its lists).
@@ -315,13 +322,26 @@ export function UserDialog(props: UserDialogProps) {
   // state between edit sessions, unlike per-field setFieldValue which preserves them.
   // Deps are intentionally limited to `editingUser?.id` + `isEdit`: `form` is
   // stable and re-running on every prop change would clobber user edits in-flight.
+  const seededId = useRef<string>(undefined)
   useEffect(() => {
     if (isEdit && editingUser) {
+      const slim = defaultsOf(listUser)
+      const { values } = form.state
+      // The full profile of the user already on the screen: what was typed until now stays.
+      const typed = (Object.keys(slim) as (keyof typeof slim)[]).filter(
+        (name) =>
+          seededId.current === editingUser.id &&
+          form.getFieldMeta(name)?.isDirty &&
+          values[name] !== slim[name] &&
+          // An empty phone field writes the bare dial code into the form by itself.
+          (name !== 'phone' || hasRealPhone(values.phone)),
+      )
       // QA-M-1 (#1571): the same values as the `useForm` defaults above — a reset that disagrees with
       // them is undone by the next render of the untouched form.
-      // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
-      form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
+      form.reset(defaultsOf(editingUser))
+      for (const name of typed) form.setFieldValue(name, values[name])
     }
+    seededId.current = editingUser?.id
     // Re-seed when the edited user changes AND when the full profile finishes
     // loading (slim list → full /:id). `fullProfileLoadedId` flips from null to
     // the user id once GET /api/users/:id resolves, so the requisite / salary /
@@ -352,6 +372,8 @@ export function UserDialog(props: UserDialogProps) {
     props.onClose()
   }
 
+  // From the moment the create is sent, not answered: a change in between would be lost.
+  const createSent = createdUserId !== null || createMutation.isPending
   const isPending =
     createMutation.isPending ||
     updateMutation.isPending ||
@@ -365,7 +387,11 @@ export function UserDialog(props: UserDialogProps) {
         t`Створити`
     : updateMutation.isPending
       ? t`Зберігаємо…`
-      : t`Зберегти`
+      : profileMissing && !loadFailed
+        ? // Without the context the same word is the English "Uploading…".
+          // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's t() macro must read this descriptor as a literal at compile time; an instrumented literal misses the en entry and the dry run fails before any mutant
+          t({ message: 'Завантаження…', context: 'job source list' })
+        : t`Зберегти`
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -431,6 +457,8 @@ export function UserDialog(props: UserDialogProps) {
               <IdentitySection
                 form={form}
                 isCreate={isCreate}
+                locked={createSent}
+                accountCreated={createdUserId !== null}
                 isEdit={isEdit}
                 editingUser={editingUser}
                 hrOnly={hrOnly}
@@ -471,6 +499,7 @@ export function UserDialog(props: UserDialogProps) {
               <TeamSection
                 form={form}
                 isCreate={isCreate}
+                locked={createSent}
                 isEdit={isEdit}
                 hrUsers={hrUsers}
                 selectedHrIds={selectedHrIds}
@@ -485,13 +514,32 @@ export function UserDialog(props: UserDialogProps) {
             {/* end step-1 form grid */}
           </CrmDialogBody>
 
+          {loadFailed && (
+            <div
+              role="alert"
+              className="mx-6 mt-3 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+            >
+              <div>
+                <p className="font-medium text-destructive">
+                  <Trans>Не вдалося завантажити профіль</Trans>
+                </p>
+                <p>
+                  <Trans>Показано лише дані зі списку. Зберегти можна після завантаження.</Trans>
+                </p>
+              </div>
+              <Button size="sm" variant="outline" onClick={retryLoad}>
+                <Trans>Повторити</Trans>
+              </Button>
+            </div>
+          )}
+
           <UserDialogFooter
             form={form}
             // A MANAGER create is one step: the footer shows the plain submit button.
             isCreate={isCreate && !oneStepCreate}
             currentStep={currentStep}
             setCurrentStep={setCurrentStep}
-            isPending={isPending}
+            isPending={isPending || profileMissing}
             submitLabel={submitLabel}
             createPending={createMutation.isPending}
             onClose={handleClose}

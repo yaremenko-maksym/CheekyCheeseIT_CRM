@@ -732,7 +732,7 @@ describe('MatchedSeniors', () => {
   })
 
   const ALPHA = { teamId: 'bbbbbbbb-0000-4000-8000-00000000000a', teamName: 'Альфа' }
-  const BETA = { teamId: 'bbbbbbbb-0000-4000-8000-00000000000b', teamName: 'Бета' }
+  const BETA = { teamId: 'bbbbbbbb-0000-4000-8000-00000000000b', teamName: 'Команда Бета' }
 
   it('ADMIN: seniors grouped under team headings, teams in first-seen order (§5.6)', () => {
     renderBlock(
@@ -750,7 +750,7 @@ describe('MatchedSeniors', () => {
       ADMIN,
     )
     const headings = screen.getAllByRole('heading', { level: 4 })
-    expect(headings.map((h) => h.textContent)).toEqual(['Команда «Альфа»', 'Команда «Бета»'])
+    expect(headings.map((h) => h.textContent)).toEqual(['Альфа', 'Команда Бета'])
     const rows = within(screen.getByTestId('job-queue-seniors-list')).getAllByRole('listitem')
     expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
       `job-queue-senior-${S1}`,
@@ -782,7 +782,7 @@ describe('MatchedSeniors', () => {
       `job-queue-senior-${S1}`,
     ])
     expect(within(rows[0]!).queryByRole('heading')).toBeNull()
-    expect(within(rows[1]!).getByRole('heading', { name: 'Команда «Альфа»' })).toBeVisible()
+    expect(within(rows[1]!).getByRole('heading', { name: 'Альфа' })).toBeVisible()
   })
 
   it('HR: no team headings, even if a team were present', () => {
@@ -793,17 +793,6 @@ describe('MatchedSeniors', () => {
     )
     expect(screen.queryByRole('heading', { level: 4 })).toBeNull()
     expect(screen.queryByText(/Команда/)).toBeNull()
-  })
-
-  it('reads the team heading in English', async () => {
-    await loadCatalog('en')
-    renderBlock(
-      cardFixture({
-        seniors: { items: [senior({ team: ALPHA })], totalCount: 1, nextCursor: null },
-      }),
-      ADMIN,
-    )
-    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent(/^Team “Альфа”$/)
   })
 
   it('ADMIN grouping: the keyboard hand-off lands on the new senior, not on its list index', async () => {

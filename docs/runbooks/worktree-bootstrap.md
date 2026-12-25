@@ -81,11 +81,6 @@ rules are in `.claude/rules/common/live-db-access.md`; the short form:
 `crm_qa` stays a valid name for one-off reads and for docs that use it as an example; it is not kept
 in sync with the schema.
 
-## Not covered
-
-- 435(a), the TanStack Router `_nonReactive` dev error: the router pair is EXACT-pinned
-  (`.claude/rules/common/version-pins.md`); nothing changes here.
-
 ## Related files
 
 - `scripts/devops/provision-worktree.sh` and its test `scripts/devops/tests/test-provision-worktree.sh`

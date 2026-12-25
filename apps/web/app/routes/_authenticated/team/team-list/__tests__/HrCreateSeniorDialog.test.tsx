@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -356,6 +357,17 @@ describe('HrCreateSeniorDialog submit', () => {
     expect(screen.getByTestId('share-value').textContent).toBe('40')
   })
 
+  it('a double click on the create button sends one request', async () => {
+    mockedPost.mockResolvedValue({ data: {} } as never)
+    renderDialog()
+    await fillRequired(userEvent.setup())
+    const submit = screen.getByRole('button', { name: 'Створити' })
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(mockedPost).toHaveBeenCalledOnce()
+  })
+
   it('REGRESSION: a pristine form (phone widget untouched, seeded "+380") submits without a phone', async () => {
     const user = userEvent.setup()
     const view = renderDialog()
@@ -460,6 +472,20 @@ describe('HrCreateSeniorDialog submit', () => {
     expect((screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement).value).toBe(
       'sen@cheeky.dev',
     )
+  })
+
+  it('created without an answer: the catalog text, and the lists refetch (#1880)', async () => {
+    const user = userEvent.setup()
+    const view = renderDialog()
+    await fillRequired(user)
+    mockedPost.mockRejectedValue(SAVED_VIEW_ERROR)
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
+    expect(view.invalidate.mock.calls).toEqual([
+      [{ queryKey: ['teams'] }],
+      [{ queryKey: ['users'] }],
+    ])
+    expect(view.onClose).not.toHaveBeenCalled()
   })
 
   it('shows the pending label and disables submit while the request is in flight', async () => {

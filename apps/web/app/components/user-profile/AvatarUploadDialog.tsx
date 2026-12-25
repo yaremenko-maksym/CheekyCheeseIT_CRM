@@ -31,6 +31,7 @@ import { UploadProgress } from '@/components/ui/upload-progress'
 import { useUpdateMe } from '@/hooks/use-user-profile'
 import { useUploadDocument } from '@/hooks/use-documents'
 import { useUploadProgressState } from '@/hooks/use-upload-progress-state'
+import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { formatBytes } from '@/lib/format-bytes'
 import { useLocale } from '@/lib/i18n'
@@ -279,10 +280,14 @@ export function AvatarUploadDialog({
             progress.success()
             handleClose()
           },
-          onError: () => {
+          onError: (err) => {
             if (!current()) return
             setSaving(false)
-            progress.error(t`Не вдалося зберегти аватар`)
+            progress.error(
+              isUserSavedViewUnavailable(err)
+                ? getApiErrorMessage(err)
+                : t`Не вдалося зберегти аватар`,
+            )
           },
         },
       )
@@ -309,8 +314,13 @@ export function AvatarUploadDialog({
           toast.success(t`Повернуто стандартний аватар`) // the avatar did change, even if stale
           if (current()) handleClose()
         },
-        onError: () => {
-          if (current()) setError(t`Не вдалося очистити аватар`)
+        onError: (err) => {
+          if (!current()) return
+          setError(
+            isUserSavedViewUnavailable(err)
+              ? getApiErrorMessage(err)
+              : t`Не вдалося очистити аватар`,
+          )
         },
       },
     )
