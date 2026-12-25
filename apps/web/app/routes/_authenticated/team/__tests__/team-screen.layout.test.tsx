@@ -349,18 +349,20 @@ describe('before the team is there, and when it does not come', () => {
     expect(screen.queryByText('Немає активних проєктів')).toBeNull()
   })
 
-  it('HR sees the projects of the team', async () => {
+  it('HR sees the projects of the team and the internal notes', async () => {
     as('HR', 'oksana')
     renderTeams('/team/alpha')
     expect(await screen.findByText('Портал для клієнтів')).toBeTruthy()
+    expect(screen.getByText('Щопонеділка о 10:00')).toBeTruthy()
     expect(reads('/projects')).toBe(1)
   })
 
-  it('SENIOR does not see them', async () => {
+  it('SENIOR sees neither', async () => {
     as('SENIOR', 'oleksii')
     renderTeams('/team/alpha')
     await screen.findByText('Про команду')
     await waitFor(() => expect(reads('/projects')).toBe(1))
     expect(screen.queryByText('Активні проєкти')).toBeNull()
+    expect(screen.queryByText('Щопонеділка о 10:00')).toBeNull()
   })
 })

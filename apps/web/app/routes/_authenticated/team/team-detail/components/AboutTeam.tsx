@@ -12,10 +12,13 @@ import { activeMember, type TeamMember } from '../roster'
 export function AboutTeam({
   team,
   viewerRole,
+  showNotes,
   action,
 }: {
   team: TeamDto
   viewerRole: Role | undefined
+  /** The notes are internal: only for those who may write them. */
+  showNotes: boolean
   /** «Редагувати», for those who may. */
   action?: ReactNode
 }) {
@@ -75,7 +78,7 @@ export function AboutTeam({
         <RecordField label={<Trans>Створено</Trans>}>
           {formatDate(team.createdAt, locale, 'long')}
         </RecordField>
-        {team.notes ? (
+        {showNotes && team.notes ? (
           <RecordField label={<Trans>Нотатки</Trans>} testId="team-notes">
             <span className="whitespace-pre-wrap">{team.notes}</span>
           </RecordField>

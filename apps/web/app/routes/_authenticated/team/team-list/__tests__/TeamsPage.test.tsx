@@ -227,7 +227,9 @@ describe('the desktop table', () => {
     await user.click(link)
     expect(navigate).not.toHaveBeenCalled()
     await user.click(within(row).getByText('Оксана Бойко'))
-    expect(navigate.mock.calls).toEqual([[{ to: '/team/$teamId', params: { teamId: 'alpha' } }]])
+    expect(navigate.mock.calls).toEqual([
+      [{ to: '/team/$teamId', params: { teamId: 'alpha' }, search: true }],
+    ])
   })
 })
 

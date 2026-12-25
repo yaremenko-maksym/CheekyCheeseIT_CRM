@@ -85,7 +85,8 @@ export function TeamActionsMenu({
             className={ITEM}
             data-testid="team-unarchive-button"
             disabled={restore.isPending}
-            onClick={() => restore.mutate({})}
+            // `onSelect`, not `onClick`: Radix keeps it from a disabled item.
+            onSelect={() => restore.mutate({})}
           >
             <ArchiveRestore aria-hidden className="mr-2 size-4" />
             <Trans>Відновити з архіву</Trans>

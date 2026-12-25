@@ -136,7 +136,8 @@ describe('legacy pages paint without an entrance fade', () => {
   it('/team: the list', async () => {
     renderPage(TeamsRoute, 'ADMIN')
     await expectRoutePendingPhases()
-    expect(firstPaintOpacity(firstSkeletonBlock(), 1)).toBe('1')
+    // No motion wrapper above the skeleton either.
+    expect(fadingOpacities(firstSkeletonBlock())).toEqual([])
   })
 
   it('/documents: the ADMIN status filter', () => {

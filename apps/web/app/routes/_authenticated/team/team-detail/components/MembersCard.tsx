@@ -98,7 +98,18 @@ export function MembersCard({
                   </span>
                   <span className="block">{i18n._(ROLE_LABEL_MESSAGES[member.role])}</span>
                   <span className="block">
-                    <EmailText>{member.email}</EmailText>
+                    {plain ? (
+                      // No way to the profile for them, so the address itself is the way to write.
+                      <a
+                        href={`mailto:${member.email}`}
+                        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                        className="rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
+                      >
+                        <EmailText>{member.email}</EmailText>
+                      </a>
+                    ) : (
+                      <EmailText>{member.email}</EmailText>
+                    )}
                   </span>
                 </span>
               </ProfileNameLink>

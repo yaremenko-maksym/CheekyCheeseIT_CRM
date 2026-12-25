@@ -33,7 +33,7 @@ const member = (userId: string, role: Role, leftAt: string | null = null) =>
     leftAt,
   }) as TeamDto['members'][number]
 
-function show(more: Partial<TeamDto>, viewerRole?: Role) {
+function show(more: Partial<TeamDto>, viewerRole?: Role, showNotes = true) {
   const team = {
     id: 't1',
     type: 'SENIOR',
@@ -43,9 +43,17 @@ function show(more: Partial<TeamDto>, viewerRole?: Role) {
     members: [],
     ...more,
   } as unknown as TeamDto
-  render(<AboutTeam team={team} viewerRole={viewerRole} action={<button>act</button>} />, {
-    wrapper: I18nTestProvider,
-  })
+  render(
+    <AboutTeam
+      team={team}
+      viewerRole={viewerRole}
+      showNotes={showNotes}
+      action={<button>act</button>}
+    />,
+    {
+      wrapper: I18nTestProvider,
+    },
+  )
 }
 const value = (testId: string) => within(screen.getByTestId(testId)).getByRole('definition')
 const links = () =>
@@ -104,11 +112,12 @@ describe('AboutTeam', () => {
   })
 
   it.each([
-    [null, false],
-    ['', false],
-    ['Синк о 10:00', true],
-  ])('the notes %j have a row: %s', (notes, shown) => {
-    show({ notes })
+    [null, true, false],
+    ['', true, false],
+    ['Синк о 10:00', true, true],
+    ['Синк о 10:00', false, false],
+  ])('the notes %j, open to the viewer: %s, have a row: %s', (notes, open, shown) => {
+    show({ notes }, undefined, open)
     expect(screen.queryByTestId('team-notes') !== null).toBe(shown)
   })
 })

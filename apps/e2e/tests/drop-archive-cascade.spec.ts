@@ -54,6 +54,7 @@ test.describe('Drop archive cascade — AC6', () => {
   }) => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
+    await page.getByTestId('team-actions').click()
     await expect(page.getByTestId('team-archive-button')).toBeVisible({ timeout: 8_000 })
   })
 
@@ -63,6 +64,7 @@ test.describe('Drop archive cascade — AC6', () => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-archive-button').click()
     // The team-archive variant uses the shared archive ArchiveConfirmDialog
     // (apps/web/app/components/archive/ArchiveConfirmDialog.tsx) which
@@ -93,7 +95,8 @@ test.describe('Drop archive cascade — AC6', () => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
     // Senior should still see the read-only page but no archive controls.
-    await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
+    await expect(page.getByTestId('team-members')).toBeVisible()
+    await expect(page.getByTestId('team-actions')).toHaveCount(0)
   })
 
   test('Cancel on the archive confirm dialog leaves the drop-team active', async ({
@@ -102,6 +105,7 @@ test.describe('Drop archive cascade — AC6', () => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-archive-button').click()
     // The shared archive dialog doesn't expose a dialog-level testid; gate
     // on the confirm-input + confirm-submit which it always renders.

@@ -110,6 +110,17 @@ describe('MembersCard rendering', () => {
     expect(screen.queryByText('Немає учасників')).toBeNull()
   })
 
+  it.each([
+    ['SENIOR', true],
+    ['DROP', true],
+    ['HR', false],
+  ] as const)('%s, who has no way to the profile, writes from the row: %s', (viewerRole, link) => {
+    renderCard([member('h1', 'HR')], { viewerRole })
+    const address = screen.queryByRole('link', { name: 'h1@test.dev' })
+    expect(address?.getAttribute('href')).toBe(link ? 'mailto:h1@test.dev' : undefined)
+    expect(row('h1').textContent).toContain('h1@test.dev')
+  })
+
   it('«Ви» stands on the row of the viewer alone', () => {
     renderCard([member('h1', 'HR'), member('h2', 'HR')], { viewerId: 'h2' })
     expect(within(row('h2')).getByTestId('member-you').textContent).toBe('Ви')

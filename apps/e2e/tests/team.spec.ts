@@ -1,6 +1,10 @@
+import type { Locator, Page } from '@playwright/test'
 import { test, expect, TEAMS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
+import { jsonValid } from './fixtures/route-helpers'
+import { stickingOut } from './fixtures/screen-check'
+import { teamSchema } from '../../../packages/shared/src/schemas/teams'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -29,7 +33,7 @@ test.describe('Team page', () => {
       await expect(page.getByTestId('team-detail-page')).toBeVisible()
       await expect(page.getByTestId('team-edit-button')).toHaveCount(0)
       await expect(page.getByTestId('team-add-member-button')).toHaveCount(0)
-      await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
+      await expect(page.getByTestId('team-actions')).toHaveCount(0)
     })
 
     test('HR sees management buttons but not delete', async ({ asHr: page }) => {
@@ -50,11 +54,12 @@ test.describe('Team page', () => {
 
     test('ADMIN sees all buttons including delete', async ({ asAdmin: page }) => {
       // ut-39a + ut-39b: list cards no longer carry mutation controls. Detail
-      // page header exposes Add / Edit / Archive (no «Действия» dropdown).
+      // sections carry Add and Edit; Archive is in the menu of the team.
       await page.goto('/team')
       await page.locator('a[href^="/team/"]').first().click()
       await expect(page.getByTestId('team-add-member-button')).toBeVisible()
       await expect(page.getByTestId('team-edit-button')).toBeVisible()
+      await page.getByTestId('team-actions').click()
       await expect(page.getByTestId('team-archive-button')).toBeVisible()
     })
   })
@@ -120,7 +125,7 @@ test.describe('Team page', () => {
       await page.getByTestId('team-edit-button').click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
-      await expect(page.getByRole('dialog')).not.toBeVisible()
+      await expect(page.getByTestId('team-edit-dialog')).toHaveCount(0)
     })
   })
 
@@ -170,7 +175,7 @@ test.describe('Team page', () => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
       await page.getByRole('button', { name: assertInCatalog(uk, 'Додати') }).click()
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
-      await expect(page.getByRole('dialog')).not.toBeVisible()
+      await expect(page.getByTestId('team-add-member-dialog')).toHaveCount(0)
       expect(postCalled).toBe(false)
     })
   })
@@ -181,7 +186,7 @@ test.describe('Team page', () => {
 
   test.describe('Remove member', () => {
     test('ADMIN can remove a non-protected member', async ({ asAdmin: page }) => {
-      // Two HRs: neither is the last HR, so both carry a remove button
+      // Two HRs: neither is the last HR, so both carry a menu
       // (SENIOR / JUNIOR / the last HR are protected).
       const secondHr = {
         ...TEAMS[0]!.members[0]!,
@@ -205,7 +210,8 @@ test.describe('Team page', () => {
         (req) => req.url().includes('/members/') && req.method() === 'DELETE',
       )
 
-      await page.getByTitle(assertInCatalog(uk, 'Виключити')).first().click()
+      await page.getByRole('button', { name: 'Інші дії: HR Two' }).click()
+      await page.getByTestId('team-remove-member').click()
       expect((await deleteReq).method()).toBe('DELETE')
     })
   })
@@ -218,15 +224,15 @@ test.describe('Team page', () => {
     test('renders team detail page with all sections', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Header with team name and back button
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Alpha Team')
-      await expect(page.locator('a[href="/team"]').first()).toBeVisible()
-      await expect(page.getByText('Створено', { exact: false })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Alpha Team' })).toBeVisible()
+      await expect(page.getByTestId('team-close')).toBeVisible()
+      await expect(page.getByTestId('team-about')).toContainText('10 січня 2024')
 
-      // Main content - team members section
-      await expect(page.getByText(assertInCatalog(uk, 'Учасники команди'))).toBeVisible()
-      await expect(page.getByText('HR Manager')).toBeVisible()
-      await expect(page.getByText('Senior Dev')).toBeVisible()
+      const members = page.getByTestId('team-members')
+      await expect(
+        members.getByRole('heading', { name: assertInCatalog(uk, 'Учасники'), exact: true }),
+      ).toBeVisible()
+      await expect(members.getByTestId('member-name')).toHaveText(['HR Manager', 'Senior Dev'])
 
       // Active Projects section (replaces statistics in redesign)
       await expect(
@@ -239,19 +245,22 @@ test.describe('Team page', () => {
     test('shows members in flat list without role grouping', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Members should be in flat list - check presence of team members by name
-      await expect(page.getByText('Senior Dev')).toBeVisible()
-      await expect(page.getByText('HR Manager')).toBeVisible()
-
-      // Flat list verified by member name presence above — no role section headers
+      const members = page.getByTestId('team-members')
+      await expect(members.getByTestId('member-name')).toHaveText(['HR Manager', 'Senior Dev'])
+      // The title of the section is its only heading: no headings of roles.
+      await expect(members.getByRole('heading')).toHaveCount(1)
     })
 
-    test('back button navigates to team list', async ({ asAdmin: page }) => {
+    test('closing the team gives the list and the focus back to its row', async ({
+      asAdmin: page,
+    }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Click back button (use link navigation)
-      await page.locator('a[href="/team"]').first().click()
+      await page.getByTestId('team-close').click()
       await expect(page).toHaveURL('/team')
+      await expect(
+        page.getByTestId(`team-card-${TEAMS[0]!.id}`).getByTestId('team-name'),
+      ).toBeFocused()
     })
 
     test('ADMIN sees management buttons on detail page', async ({ asAdmin: page }) => {
@@ -267,7 +276,7 @@ test.describe('Team page', () => {
 
       await page.goto('/team/non-existent-id')
       await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
-      await expect(page.getByText(assertInCatalog(uk, 'Повернутися до списку'))).toBeVisible()
+      await expect(page.getByText(assertInCatalog(uk, 'До списку команд'))).toBeVisible()
     })
   })
 
@@ -431,19 +440,20 @@ test.describe('Team page', () => {
       await expect(page).toHaveURL(`/team/${TEAMS[0]!.id}`)
     })
 
-    test('shows avatar cluster preview in team cards', async ({ asAdmin: page }) => {
+    test('a row names the lead and the HR of the team', async ({ asAdmin: page }) => {
       await page.goto('/team')
-
-      // Check for avatar cluster with negative space classes
-      await expect(page.locator('.flex.-space-x-2, .flex.\\-space-x-2').first()).toBeVisible()
+      const row = page.getByTestId(`team-card-${TEAMS[0]!.id}`)
+      await expect(row).toContainText('Senior Dev')
+      await expect(row).toContainText('HR Manager')
     })
 
-    test('shows member count badge in team cards', async ({ asAdmin: page }) => {
+    test('a row says how many members the team has', async ({ asAdmin: page }) => {
       await page.goto('/team')
-
-      // Member count badge — full plural word (COPY-H-4 fix round A), not
-      // the truncated "уч." abbreviation.
-      await expect(page.getByText(/учасник/i).first()).toBeVisible()
+      const row = page.getByTestId(`team-card-${TEAMS[0]!.id}`)
+      await expect(row.locator('[data-column="members"]')).toHaveText('2')
+      // Without columns the number has its word, the full one and not «уч.».
+      await page.setViewportSize({ width: 768, height: 900 })
+      await expect(row.getByText(/^2 учасники$/)).toBeVisible()
     })
   })
 
@@ -494,8 +504,8 @@ test.describe('Team page', () => {
       await nameInput.fill('New Name')
       await page.getByRole('button', { name: new RegExp(assertInCatalog(uk, 'Зберегти')) }).click()
       await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible()
-      // Page h1 still visible — no crash, and the failed save leaves no uncaught error.
-      await expect(page.locator('main').locator('h1')).toBeVisible()
+      // The form keeps what was typed, and the failed save leaves no uncaught error.
+      await expect(nameInput).toHaveValue('New Name')
       expect(pageErrors).toEqual([])
     })
   })
@@ -537,7 +547,7 @@ test.describe('Team page', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
 
       // Fill the notes field
-      await page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…')).fill('Test team notes')
+      await page.getByLabel(assertInCatalog(uk, 'Нотатки')).fill('Test team notes')
 
       // Submit form
       await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
@@ -616,7 +626,7 @@ test.describe('Team page', () => {
       expect([...asked].sort()).toEqual(['/api/projects', '/api/teams'])
     })
 
-    for (const width of [320, 768, 1024, 1440]) {
+    for (const width of [320, 375, 768, 1024, 1440]) {
       test(`nothing is wider than the page at ${width}`, async ({ asAdmin: page }) => {
         await page.setViewportSize({ width, height: 900 })
         await page.goto('/team')
@@ -649,6 +659,191 @@ test.describe('Team page', () => {
     })
   })
 
+  test.describe('The team beside the list', () => {
+    const TEAM = TEAMS[0]!
+    const row = (page: Page) => page.getByTestId(`team-card-${TEAM.id}`)
+    const frame = (page: Page) => page.getByTestId('team-detail-page')
+
+    test('each width has its own container for the team', async ({ asAdmin: page }) => {
+      await page.goto(`/team/${TEAM.id}`)
+      for (const [width, kind, beside] of [
+        [375, 'page', false],
+        [768, 'page', false],
+        [960, 'pane', true],
+        [1280, 'modal', true],
+        [1440, 'panel', true],
+      ] as const) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(frame(page)).toHaveAttribute('data-frame', kind)
+        await expect(page.getByTestId('teams-pane')).toHaveCount(beside ? 1 : 0)
+        await settled(page)
+        const team = (await frame(page).boundingBox())!
+        expect(team.x + team.width).toBeLessThanOrEqual(width)
+        if (kind !== 'pane' && kind !== 'panel') continue
+        const list = (await page.getByTestId('teams-pane').boundingBox())!
+        expect(list.x + list.width, `the list ends where the team starts at ${width}`).toBeLessThan(
+          team.x + 1,
+        )
+      }
+    })
+
+    test('two panes: a row opens the team, the search stays, the list does not move', async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width: 960, height: 900 })
+      await page.goto('/team?q=Alpha')
+      await expect(page.getByTestId('team-pane-empty')).toBeVisible()
+      await settled(page)
+      const before = (await row(page).boundingBox())!
+
+      await row(page).getByRole('link').click()
+      await expect(page).toHaveURL(`/team/${TEAM.id}?q=Alpha`)
+      await expect(frame(page).getByRole('heading', { name: TEAM.name })).toBeVisible()
+      await expect(row(page)).toHaveAttribute('data-selected', 'true')
+      await settled(page)
+      expect(await row(page).boundingBox()).toEqual(before)
+    })
+
+    test('the side panel: Escape closes it and the row has the focus', async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto('/team?q=Alpha')
+      await row(page).getByTestId('team-name').click()
+      await expect(frame(page)).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(page).toHaveURL('/team?q=Alpha')
+      await expect(row(page).getByTestId('team-name')).toBeFocused()
+    })
+
+    test('a load asks once, another width asks nothing, two fast presses give one request', async ({
+      asAdmin: page,
+    }) => {
+      const asked: string[] = []
+      page.on('request', (req) => {
+        const { pathname } = new URL(req.url())
+        if (/\/api\/(teams|projects|users)(\/|$)/.test(pathname))
+          asked.push(`${req.method()} ${pathname.replace(/^.*\/api/, '')}`)
+      })
+      const load = ['GET /projects', 'GET /teams', `GET /teams/${TEAM.id}`]
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`/team/${TEAM.id}`)
+      await expect(page.getByTestId('team-members')).toBeVisible()
+      await expect.poll(() => [...asked].sort()).toEqual(load)
+
+      for (const width of [1280, 960, 375, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(page.getByTestId('team-members')).toBeVisible()
+        await settled(page)
+      }
+      expect([...asked].sort()).toEqual(load)
+
+      await page.getByTestId('team-edit-button').click()
+      await page.getByPlaceholder(assertInCatalog(uk, 'Назва команди')).fill('Omega')
+      await page.getByTestId('team-edit-dialog-submit').dblclick()
+      await expect(page.getByTestId('team-edit-dialog')).toHaveCount(0)
+      expect(asked.filter((one) => one.startsWith('PATCH'))).toEqual([`PATCH /teams/${TEAM.id}`])
+    })
+
+    for (const width of [375, 960, 1280, 1440]) {
+      test(`the loading sections and rows stand where the loaded ones do at ${width}`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 })
+        let land = () => {}
+        const held = new Promise<void>((resolve) => {
+          land = resolve
+        })
+        await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}$`), async (r) => {
+          await held
+          await jsonValid(r, teamSchema, TEAM)
+        })
+        await page.goto(`/team/${TEAM.id}`)
+        const loading = page.getByTestId('team-loading')
+        await expect(loading).toBeVisible()
+        await settled(page)
+        const title = (root: Locator) =>
+          root.locator('h2', { hasText: assertInCatalog(uk, 'Учасники') })
+        const waiting = {
+          title: (await title(loading).boundingBox())!,
+          row: (await loading.getByTestId('team-skeleton-row').first().boundingBox())!,
+        }
+
+        land()
+        const members = page.getByTestId('team-members')
+        await expect(members).toBeVisible()
+        await settled(page)
+        const there = {
+          title: (await title(members).boundingBox())!,
+          row: (await members.getByRole('listitem').first().boundingBox())!,
+        }
+        for (const part of ['title', 'row'] as const) {
+          expect(Math.abs(there[part].x - waiting[part].x), `${part}: left`).toBeLessThanOrEqual(1)
+          expect(Math.abs(there[part].y - waiting[part].y), `${part}: top`).toBeLessThanOrEqual(1)
+        }
+        expect(Math.abs(there.row.height - waiting.row.height)).toBeLessThanOrEqual(1)
+      })
+    }
+
+    test('the fullest team: long names wrap whole, nothing sticks out on any width', async ({
+      asAdmin: page,
+    }) => {
+      const long = 'Верховодоперекидниченко-Старокостянтинівська Олександра-Єлизавета'
+      const full = {
+        ...TEAM,
+        name: `Команда ${long}`,
+        notes: `${long} `.repeat(4).trim(),
+        members: TEAM.members.map((member) => ({
+          ...member,
+          displayName: long,
+          email: 'oleksandra-yelyzaveta.verkhovodoperekydnychenko@example-company.dev',
+        })),
+      }
+      await page.route(new RegExp(`${API_RE}/teams(\\?.*)?$`), (r) =>
+        jsonValid(r, teamSchema.array(), [full]),
+      )
+      await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}$`), (r) =>
+        jsonValid(r, teamSchema, full),
+      )
+      await page.goto(`/team/${TEAM.id}`)
+      for (const width of [320, 375, 768, 960, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(page.getByTestId('team-members')).toBeVisible()
+        await settled(page)
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+          `sideways scroll at ${width}`,
+        ).toBe(0)
+        expect(await stickingOut(frame(page)), `at ${width}`).toEqual([])
+        const cut = await page.getByTestId('member-name').evaluateAll(
+          (names) =>
+            names.filter((name) => {
+              const { overflowX, webkitLineClamp } = getComputedStyle(name)
+              return overflowX !== 'visible' || webkitLineClamp !== 'none'
+            }).length,
+        )
+        expect(cut, `cut names at ${width}`).toBe(0)
+      }
+    })
+
+    test('on a phone every button and row link of the team is 44 px high', async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 720 })
+      await page.goto(`/team/${TEAM.id}`)
+      await expect(page.getByTestId('team-members')).toBeVisible()
+      const low = await frame(page).evaluate((el) =>
+        [...el.querySelectorAll('button, li a')].flatMap((one) => {
+          const { height } = one.getBoundingClientRect()
+          return height < 44 ? [`${one.textContent} ${height}`] : []
+        }),
+      )
+      expect(low).toEqual([])
+    })
+  })
+
   // Frontend Detail Page - Edit dialog and Active Projects
   test.describe('Team Detail — Edit Dialog and Active Projects', () => {
     test('edit dialog contains the notes field and no telegram field', async ({
@@ -664,38 +859,38 @@ test.describe('Team page', () => {
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
       await expect(page.getByLabel(assertInCatalog(uk, 'Нотатки'))).toBeVisible()
       await expect(page.getByLabel('Telegram')).toHaveCount(0)
-
-      // Check placeholders
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…'))).toBeVisible()
     })
 
-    test('displays Active Projects section with count badge', async ({ asAdmin: page }) => {
+    test('displays Active Projects section', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Check Active Projects section is present (CardTitle renders as h3)
       await expect(
         page.getByRole('heading', {
           name: new RegExp(assertInCatalog(uk, 'Активні проєкти'), 'i'),
         }),
       ).toBeVisible()
-
-      // Badge may or may not be visible depending on whether team has active projects
-      const projectsBadge = page.locator('[data-testid="active-projects-count"]')
-      // Badge presence is optional — just checking section header
     })
 
     test('single-column layout without sidebar statistics', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Members and active projects are the only sections: no statistics or activity cards.
-      await expect(page.getByTestId('team-detail-page').locator('h3')).toHaveText([
-        new RegExp(assertInCatalog(uk, 'Учасники команди')),
-        new RegExp(assertInCatalog(uk, 'Активні проєкти')),
+      // About, members and active projects are the only sections: no statistics or activity cards.
+      const frame = page.getByTestId('team-detail-page')
+      const sections = [
+        frame.getByTestId('team-about'),
+        frame.getByTestId('team-members'),
+        frame.getByTestId('team-projects'),
+      ]
+      await expect(frame.getByRole('heading')).toHaveText([
+        'Alpha Team',
+        assertInCatalog(uk, 'Про команду'),
+        assertInCatalog(uk, 'Учасники'),
+        assertInCatalog(uk, 'Активні проєкти'),
       ])
 
-      // Main content should be in single column
-      const mainContent = page.locator('main > div').first()
-      await expect(mainContent).not.toHaveClass(/grid-cols-3/)
+      // One column: every section starts at the same edge.
+      const edges = await Promise.all(sections.map(async (s) => (await s.boundingBox())!.x))
+      expect(new Set(edges).size).toBe(1)
     })
 
     test('JUNIOR accessing team detail gets redirected to /project — no content leak', async ({
@@ -786,46 +981,21 @@ test.describe('Team page', () => {
   // ---------------------------------------------------------------------------
 
   test.describe('UI Improvements — PR #18', () => {
-    test('displays member contact information: phone, telegram, email', async ({
-      asAdmin: page,
-    }) => {
+    test('a member row says the name, the role and the email', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Check member card shows contact info with appropriate icons
-      const memberCards = page.locator('[class*="border border-border/60"]')
-      const firstCard = memberCards.first()
-
-      // Email should be visible
-      await expect(
-        firstCard.locator('[class*="flex items-center gap-1"] >> text=/.*@.*/'),
-      ).toBeVisible()
-
-      // Phone and Telegram are optional but should appear with icons if present
-      // (Test will pass regardless of whether data exists in seed)
+      const row = page.getByTestId(`team-member-${USERS.senior.id}`)
+      await expect(row).toContainText(USERS.senior.displayName)
+      await expect(row).toContainText('Сеньйор')
+      await expect(row).toContainText(USERS.senior.email)
     })
 
     test('member list shows flat structure without role grouping', async ({ asAdmin: page }) => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Verify flat list structure by checking member names are visible (not role headers)
-      await expect(page.getByText('Senior Dev')).toBeVisible()
-      await expect(page.getByText('HR Manager')).toBeVisible()
-
-      // Members should be in grid layout
-      const memberGrid = page
-        .locator('[data-testid="team-members-grid"]')
-        .or(
-          page
-            .locator('main')
-            .getByText(assertInCatalog(uk, 'Учасники команди'))
-            .locator('..')
-            .locator('..')
-            .locator('.grid'),
-        )
-      await expect(memberGrid).toBeVisible()
-
-      // Role badges should be visible as inline badges, not section headers
-      await expect(page.locator('[class*="bg-"]').first()).toBeVisible() // role badge
+      const members = page.getByTestId('team-members')
+      await expect(members.getByRole('list')).toHaveCount(1)
+      await expect(members.getByRole('listitem')).toHaveCount(TEAMS[0]!.members.length)
     })
 
     // task-i18n-stage3b (Task 2 / PR2): this test used to guard against
@@ -844,16 +1014,17 @@ test.describe('Team page', () => {
 
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      await expect(page.getByText(assertInCatalog(uk, 'Учасники команди'))).toBeVisible()
-      await expect(page.getByText('Створено', { exact: false })).toBeVisible()
-      await expect(page.getByText(assertInCatalog(uk, 'Активні проєкти'))).toBeVisible()
+      const team = page.getByTestId('team-detail-page')
+      await expect(team.getByText(assertInCatalog(uk, 'Учасники'), { exact: true })).toBeVisible()
+      await expect(team.getByText('Створено', { exact: true })).toBeVisible()
+      await expect(team.getByText(assertInCatalog(uk, 'Активні проєкти'))).toBeVisible()
       await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Додати') })).toBeVisible()
       await expect(
         page.getByRole('button', { name: assertInCatalog(uk, 'Редагувати') }),
       ).toBeVisible()
 
       // ы, э, ъ and ё do not exist in Ukrainian, so one of them means leftover Russian.
-      await expect(page.locator('main')).not.toContainText(/[ыэъё]/i)
+      await expect(team).not.toContainText(/[ыэъё]/i)
     })
 
     test('edit dialog contains updated Ukrainian labels and hints', async ({ asAdmin: page }) => {
@@ -863,7 +1034,7 @@ test.describe('Team page', () => {
       await expect(page.getByRole('dialog')).toBeVisible()
 
       await expect(page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))).toBeVisible()
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Внутрішні нотатки…'))).toBeVisible()
+      await expect(page.getByLabel(assertInCatalog(uk, 'Нотатки'))).toBeVisible()
       await expect(
         page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }),
       ).toBeVisible()
@@ -881,111 +1052,26 @@ test.describe('Team page', () => {
   // ---------------------------------------------------------------------------
 
   test.describe('Teams UI Polish — PR #22', () => {
-    test('member contacts are clickable links with proper protocols', async ({ asAdmin: page }) => {
-      // Mock team with contact information
-      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
-        const teamWithContacts = {
-          ...TEAMS[0],
-          members: TEAMS[0]!.members.map((m) => ({
-            ...m,
-            email: `${m.displayName.toLowerCase().replace(' ', '.')}@example.com`,
-            phone: '+380123456789',
-            telegram: 'https://t.me/testuser',
-          })),
-        }
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(teamWithContacts),
-        })
-      })
-
-      await page.goto(`/team/${TEAMS[0]!.id}`)
-
-      const memberCard = page.locator('main').locator('[class*="border border-border/60"]').first()
-
-      // Check email link with mailto protocol
-      const emailLink = memberCard.locator('a[href^="mailto:"]')
-      await expect(emailLink).toBeVisible()
-      await expect(emailLink).toHaveAttribute('href', /^mailto:/)
-
-      // Check phone link with tel protocol
-      const phoneLink = memberCard.locator('a[href^="tel:"]')
-      await expect(phoneLink).toBeVisible()
-      await expect(phoneLink).toHaveAttribute('href', 'tel:+380123456789')
-
-      // Check telegram link with target="_blank"
-      const telegramLink = memberCard.locator('a[href="https://t.me/testuser"]')
-      await expect(telegramLink).toBeVisible()
-      await expect(telegramLink).toHaveAttribute('target', '_blank')
-      await expect(telegramLink).toHaveAttribute('rel', 'noopener noreferrer')
-    })
-
-    test('telegram in member card displays as @username format', async ({ asAdmin: page }) => {
-      // Mock team member with telegram
-      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
-        const teamWithTelegram = {
-          ...TEAMS[0],
-          members: TEAMS[0]!.members.map((m) => ({
-            ...m,
-            telegram: 'https://t.me/john_doe',
-          })),
-        }
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(teamWithTelegram),
-        })
-      })
-
-      await page.goto(`/team/${TEAMS[0]!.id}`)
-
-      // Check that telegram displays as @username, not full URL
-      const memberCard = page.locator('main').locator('[class*="border border-border/60"]').first()
-      const telegramLink = memberCard.locator('a[href="https://t.me/john_doe"]')
-
-      await expect(telegramLink).toBeVisible()
-      await expect(telegramLink).toContainText('@john_doe')
-      await expect(telegramLink).not.toContainText('https://t.me/')
-    })
-
-    test('member telegram links use the Send icon; a team telegram value is not shown', async ({
-      asAdmin: page,
+    test('SENIOR, who cannot open a profile, writes from the row; a team telegram is not shown', async ({
+      asSenior: page,
     }) => {
-      // Mock member telegram links, and a team value that only an old API still sends
-      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) => {
-        const teamWithTelegram = {
-          ...TEAMS[0],
-          telegram: 'https://t.me/header_team',
-          members: TEAMS[0]!.members.map((m) => ({
-            ...m,
-            telegram: 'https://t.me/member_user',
-          })),
-        }
+      // A team value that only an old API still sends.
+      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) =>
         route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify(teamWithTelegram),
-        })
-      })
+          body: JSON.stringify({ ...TEAMS[0], telegram: 'https://t.me/header_team' }),
+        }),
+      )
 
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
-      // Member telegram uses Send icon — scope to first member card to avoid
-      // strict mode violation since all members share the same mock TG URL
-      const firstMemberCard = page
-        .locator('main')
-        .locator('[class*="border border-border/60"]')
-        .first()
-      const memberTelegramIcon = firstMemberCard
-        .locator('a[href="https://t.me/member_user"]')
-        .locator('.lucide-send')
-      await expect(memberTelegramIcon).toBeVisible()
+      const row = page.getByTestId(`team-member-${USERS.hr.id}`)
+      await expect(row.getByRole('link', { name: USERS.hr.email })).toHaveAttribute(
+        'href',
+        `mailto:${USERS.hr.email}`,
+      )
       await expect(page.locator('a[href="https://t.me/header_team"]')).toHaveCount(0)
-
-      // Ensure NO other message-related icons are used (MessageCircle, MessageSquare, etc.)
-      await expect(page.locator('.lucide-message-circle')).not.toBeVisible()
-      await expect(page.locator('.lucide-message-square')).not.toBeVisible()
     })
   })
 
@@ -1009,7 +1095,7 @@ test.describe('Team page', () => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
       // Verify page loads successfully
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Alpha Team')
+      await expect(page.getByRole('heading', { name: 'Alpha Team' })).toBeVisible()
 
       // React logs these warnings while it renders
       await settled(page)
@@ -1044,7 +1130,7 @@ test.describe('Team page', () => {
       await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
 
       // Form should close without errors
-      await expect(page.getByRole('dialog')).not.toBeVisible()
+      await expect(page.getByTestId('team-edit-dialog')).toHaveCount(0)
     })
 
     test('add member functionality works correctly after hooks repositioning', async ({
@@ -1064,7 +1150,7 @@ test.describe('Team page', () => {
         .click()
 
       // Should work without hooks-related errors
-      await expect(page.getByRole('dialog')).not.toBeVisible()
+      await expect(page.getByTestId('team-add-member-dialog')).toHaveCount(0)
     })
 
     test('team not found error state renders without hooks warnings', async ({ page }) => {
@@ -1089,7 +1175,7 @@ test.describe('Team page', () => {
 
       // Even with early return (error state), hooks should be compliant
       await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
-      await expect(page.getByText(assertInCatalog(uk, 'Повернутися до списку'))).toBeVisible()
+      await expect(page.getByText(assertInCatalog(uk, 'До списку команд'))).toBeVisible()
 
       await settled(page)
 
@@ -1133,7 +1219,7 @@ test.describe('Team page', () => {
       await expect(page.locator('[class*="animate-pulse"]').first()).toBeVisible()
 
       // Wait for actual content to load
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Alpha Team', {
+      await expect(page.getByRole('heading', { name: 'Alpha Team' })).toBeVisible({
         timeout: 8000,
       })
 
@@ -1159,7 +1245,7 @@ test.describe('Team page', () => {
       })
 
       await page.goto(`/team/${TEAMS[0]!.id}`)
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Alpha Team')
+      await expect(page.getByRole('heading', { name: 'Alpha Team' })).toBeVisible()
 
       // Trigger multiple re-renders that could expose hooks order issues
       // 1. Open edit dialog (triggers form hooks)
@@ -1170,9 +1256,10 @@ test.describe('Team page', () => {
       await page.getByPlaceholder(assertInCatalog(uk, 'Назва команди')).fill('Test Name')
       await page.getByLabel(assertInCatalog(uk, 'Нотатки')).fill('Test notes')
 
-      // 3. Close without saving
+      // 3. Close without saving: the typed text is asked about first
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
-      await expect(page.getByRole('dialog')).not.toBeVisible()
+      await page.getByRole('button', { name: 'Вийти', exact: true }).click()
+      await expect(page.getByTestId('team-edit-dialog')).toHaveCount(0)
 
       // 4. Open add member dialog (triggers different hooks)
       await page.getByRole('button', { name: assertInCatalog(uk, 'Додати') }).click()
@@ -1180,7 +1267,7 @@ test.describe('Team page', () => {
 
       // 5. Close add member dialog
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
-      await expect(page.getByRole('dialog')).not.toBeVisible()
+      await expect(page.getByTestId('team-add-member-dialog')).toHaveCount(0)
 
       await settled(page)
 

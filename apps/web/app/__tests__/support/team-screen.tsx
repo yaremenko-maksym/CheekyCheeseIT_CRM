@@ -13,11 +13,11 @@ import {
 } from '@tanstack/react-router'
 import { act, render } from '@testing-library/react'
 import type { Role, TeamDto } from '@crm/shared'
-import { SnackbarViewport } from '@/components/feedback/SnackbarViewport'
+import { Toaster } from '@/components/ui/sonner'
 import { I18nTestProvider } from '@/test/i18n'
-import { Route as TeamsRoute } from '../route'
-import { Route as IndexRoute } from '../index'
-import { Route as TeamRoute } from '../$teamId'
+import { Route as TeamsRoute } from '@/routes/_authenticated/team/route'
+import { Route as IndexRoute } from '@/routes/_authenticated/team/index'
+import { Route as TeamRoute } from '@/routes/_authenticated/team/$teamId'
 
 export const T0 = '2026-01-14T10:00:00.000Z'
 
@@ -193,7 +193,7 @@ export function renderTeams(at: string) {
   const view = render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router as never} />
-      <SnackbarViewport />
+      <Toaster />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )

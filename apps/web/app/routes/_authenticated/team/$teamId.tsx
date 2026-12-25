@@ -155,6 +155,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
             <AboutTeam
               team={shown}
               viewerRole={user?.role}
+              showNotes={canManage}
               action={
                 canEdit ? (
                   <SectionAction

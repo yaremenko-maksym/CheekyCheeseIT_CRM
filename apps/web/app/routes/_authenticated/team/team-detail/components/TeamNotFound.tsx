@@ -42,7 +42,7 @@ export function TeamLoadFailed({
       <Notice
         testId="team-load-failed"
         icon={online ? CircleAlert : WifiOff}
-        // Stryker disable next-line StringLiteral: colour only
+        // Stryker disable next-line StringLiteral: colour only; happy-dom computes no styles
         tone={online ? 'text-destructive' : 'text-amber-300'}
         title={
           online ? <Trans>Не вдалося завантажити команду</Trans> : <Trans>Немає з’єднання</Trans>

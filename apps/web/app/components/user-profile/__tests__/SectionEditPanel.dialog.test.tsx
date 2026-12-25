@@ -57,6 +57,12 @@ describe.each([375, 768, 1280])('the section form as a dialog at %i px', (width)
   beforeEach(() => setWidth(width))
 
   it('says its own words and sends one request', async () => {
+    let answer = (_: object) => {}
+    send.mockReturnValue(
+      new Promise<object>((resolve) => {
+        answer = resolve
+      }),
+    )
     show()
     const dialog = await screen.findByRole('dialog', { name: 'Змінити сеньйора' })
     expect(within(dialog).getByText('Поточний піде')).toBeTruthy()
@@ -65,6 +71,8 @@ describe.each([375, 768, 1280])('the section form as a dialog at %i px', (width)
     await user.type(screen.getByLabelText('Поле'), 'а')
     await user.dblClick(screen.getByTestId('the-form-submit'))
     expect(screen.getByTestId('the-form-submit').textContent).toBe('Змінити')
+    expect(send).toHaveBeenCalledOnce()
+    answer({})
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(send).toHaveBeenCalledOnce()
   })

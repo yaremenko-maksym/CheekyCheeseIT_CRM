@@ -282,8 +282,8 @@ describe('/team — skeleton and rows are exclusive', () => {
 })
 
 describe('/team/$teamId — after loading', () => {
-  it('a team that cannot be loaded leaves the skeleton for the not-found state', async () => {
-    const failed = Promise.reject(new Error('404'))
+  it('a team that is not there leaves the skeleton for the not-found state', async () => {
+    const failed = Promise.reject(Object.assign(new Error('404'), { response: { status: 404 } }))
     failed.catch(() => {})
     teamsReply.current = failed
     renderPage(TeamDetailRoute)
