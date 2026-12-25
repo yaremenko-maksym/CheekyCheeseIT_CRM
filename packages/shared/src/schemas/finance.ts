@@ -226,6 +226,7 @@ export {
   legacyBreakdownSchema,
   partnerAccountSchema,
   ownerHoldingSchema,
+  uncountedProfitRowSchema,
   partnerAccountsListSchema,
   managerFinanceSummarySchema,
 } from './finance/partner-accounts'
@@ -235,6 +236,7 @@ export type {
   LegacyBreakdown,
   PartnerAccountDto,
   OwnerHoldingDto,
+  UncountedProfitRow,
   PartnerAccountsListDto,
   ManagerFinanceSummaryDto,
 } from './finance/partner-accounts'

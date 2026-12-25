@@ -3,11 +3,11 @@
  * states, the table vs card layouts, the unknown row, the stale footnote and the drill-down sheet.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ComponentProps, ReactNode } from 'react'
-import type { PartnerAccountDto, PartnerAccountsListDto } from '@crm/shared'
+import type { PartnerAccountDto, PartnerAccountsListDto, UncountedProfitRow } from '@crm/shared'
 import { DEVICE_QUERIES, type DeviceClass } from '@/hooks/use-device-class'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { ResponsiveSheet as RealSheet } from '@/components/ui/responsive-sheet'
@@ -80,9 +80,13 @@ function account(over: Partial<PartnerAccountDto> = {}): PartnerAccountDto {
   }
 }
 
-function list(accounts: PartnerAccountDto[]): PartnerAccountsListDto {
+function list(
+  accounts: PartnerAccountDto[],
+  uncountedRows: PartnerAccountsListDto['uncountedRows'] = [],
+): PartnerAccountsListDto {
   return {
     accounts,
+    uncountedRows,
     owners: [{ userId: OWNER, displayName: 'Owner', holdingAfterCutoff: 10, stale: false }],
   }
 }
@@ -96,6 +100,68 @@ function renderSection() {
   )
   return render(<PartnerAccountsSection />, { wrapper })
 }
+
+describe('PartnerAccountsSection — rows no figure counts (backlog 509)', () => {
+  const row = (n: number, over: Partial<UncountedProfitRow> = {}): UncountedProfitRow => ({
+    transactionId: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
+    type: 'EXPENSE',
+    managerId: A,
+    projectName: `P${n}`,
+    periodMonth: '2026-12',
+    amount: '100.000000',
+    currency: 'USD',
+    reason: 'NO_MANAGER_SHARE',
+    ...over,
+  })
+
+  it('shows nothing when every profit row is counted', async () => {
+    listMock.mockResolvedValue(list([account()]))
+    renderSection()
+    await screen.findByTestId('stats-owner-holdings')
+    expect(screen.queryByTestId('partner-accounts-uncounted-rows')).toBeNull()
+  })
+
+  it('counts the rows and names the project, the reason and the manager of each', async () => {
+    listMock.mockResolvedValue(
+      list(
+        [account()],
+        [
+          row(1),
+          row(2, { type: 'DROP_INCOME', managerId: null, projectName: null, reason: 'NO_SHARES' }),
+          row(3, { type: 'NEW_TYPE', managerId: B }),
+        ],
+      ),
+    )
+    renderSection()
+    const block = await screen.findByTestId('partner-accounts-uncounted-rows')
+    expect(block).toHaveTextContent('Not counted in the figures (3 entries)')
+    const items = within(block).getAllByRole('listitem')
+    // `\s` also matches the no-break space of the formatted amount.
+    expect(items.map((i) => i.textContent?.replace(/\s/g, ' '))).toEqual([
+      'December 2026 · P1100.00 USDExpense · no manager share was recorded · Kostya',
+      'December 2026 · —100.00 USDDrop income · no senior or drop share was recorded',
+      'December 2026 · P3100.00 USDNEW_TYPE · no manager share was recorded · —',
+    ])
+    expect(within(block).queryByRole('button')).toBeNull()
+  })
+
+  it('shows the first 5 rows until «Show all» is pressed', async () => {
+    listMock.mockResolvedValue(
+      list(
+        [account()],
+        [1, 2, 3, 4, 5, 6].map((n) => row(n)),
+      ),
+    )
+    renderSection()
+    const block = await screen.findByTestId('partner-accounts-uncounted-rows')
+    expect(within(block).getAllByRole('listitem')).toHaveLength(5)
+    const toggle = within(block).getByRole('button', { name: 'Show all (6)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(within(block).getAllByRole('listitem')).toHaveLength(6)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+})
 
 describe('PartnerAccountsSection — states (§3.3)', () => {
   it('shows the skeleton while loading, hidden from assistive tech', () => {

@@ -377,6 +377,10 @@ msgstr "Ім’я в шапці резюме має бути латиницею.
 msgid "Борг перед компанією"
 msgstr "Борг перед компанією"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» може бути неточним."
+msgstr "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» може бути неточним."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Увімкнути"
 msgstr "Увімкнути"
@@ -792,6 +796,10 @@ msgstr "Я ознайомлений і згоден зі змістом раху
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 msgid "Не вдалося завантажити ще"
 msgstr "Не вдалося завантажити ще"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку менеджера"
+msgstr "не збережено частку менеджера"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -7249,6 +7257,10 @@ msgstr "Нотатки"
 msgid "ФОП / гіг-контракт / USDT"
 msgstr "ФОП / гіг-контракт / USDT"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку сеньйора або дропа"
+msgstr "не збережено частку сеньйора або дропа"
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Немає сеньйорів"
@@ -8437,6 +8449,10 @@ msgstr "{n, plural, one {Не вдалося завантажити # файл} 
 msgid "Мій баланс (частка)"
 msgstr "Мій баланс (частка)"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+msgstr "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Додати учасника"
@@ -8562,6 +8578,7 @@ msgid "Транзакції у виплаті ({0})"
 msgstr "Транзакції у виплаті ({0})"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
 msgid "Показати всі ({count})"
 msgstr "Показати всі ({count})"
 
