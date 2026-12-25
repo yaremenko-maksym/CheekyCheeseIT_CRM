@@ -254,24 +254,6 @@ describe('a direct edit leaves the share open', () => {
   >([
     ['one minor unit is left to pay', {}, openObligation(), { amount: 260.000001 }],
     ['nothing was ever paid', { settledAmount: null }, openObligation(), { amount: 260 }],
-    [
-      'the paid amount is in another currency',
-      { settledCurrency: 'USD' },
-      openObligation(),
-      { amount: 260 },
-    ],
-    [
-      'the obligation is in another currency',
-      {},
-      openObligation({ currency: 'USD' }),
-      { amount: 260 },
-    ],
-    [
-      'the same edit moves the row to another currency',
-      {},
-      openObligation(),
-      { amount: 260, currency: 'USD' },
-    ],
   ])('when %s', async (_label, row, obligation, data) => {
     const { edit, updates, closes, voidAndReissue } = setup(reopenedShare(row), obligation)
     await edit(data)
@@ -299,6 +281,80 @@ describe('a direct edit leaves the share open', () => {
     await edit(data)
     expect(updates.map(({ table }) => table)).toEqual(['transactions'])
     expect(closes()).toEqual([])
+  })
+})
+
+type Edit = Parameters<ReturnType<typeof setup>['edit']>[0]
+
+describe('a direct edit of a share whose currencies differ', () => {
+  const pair = (settledCurrency: string, currency: string) => ({
+    code: 'FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE',
+    params: { settledCurrency, currency },
+  })
+
+  it.each<[string, Record<string, unknown>, Edit, Record<string, unknown>]>([
+    ['the amount moves', { settledCurrency: 'USD' }, { amount: 300 }, pair('USD', 'USDT')],
+    [
+      'the paid currency is unknown',
+      { settledCurrency: null },
+      { amount: 260 },
+      pair('UNKNOWN', 'USDT'),
+    ],
+    ['only the currency moves', {}, { currency: 'USD' }, pair('USDT', 'USD')],
+    ['both move', {}, { amount: 260, currency: 'USD' }, pair('USDT', 'USD')],
+  ])(
+    'paid in another currency is refused before any write: %s',
+    async (_l, row, data, response) => {
+      const { edit, updates, journal } = setup(reopenedShare(row))
+      await expect(edit(data)).rejects.toMatchObject({ status: 400, response })
+      expect(updates).toEqual([])
+      expect(journal).toEqual([])
+    },
+  )
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, Edit]>([
+    ['the amount moves', {}, { currency: 'USD' }, { amount: 260 }],
+    ['the currency moves', { settledAmount: null }, {}, { currency: 'USD' }],
+  ])(
+    'an obligation in another currency is refused before the row is written: %s',
+    async (_l, row, obligation, data) => {
+      const { edit, updates, journal } = setup(reopenedShare(row), openObligation(obligation))
+      await expect(edit(data)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH' },
+      })
+      expect(updates.map(({ table }) => table)).toEqual(['pending_obligations'])
+      expect(journal).toEqual([])
+    },
+  )
+
+  it('locks the obligation without touching its amount when only the currency goes back', async () => {
+    const { edit, updates, closes } = setup(
+      reopenedShare({ currency: 'USD', amount: '260.000000' }),
+    )
+    await edit({ currency: 'USDT', amount: 260 })
+    expect(updates.map(({ table, set }) => [table, Object.keys(set)])).toEqual([
+      ['pending_obligations', ['updatedAt']],
+      ['transactions', ['currency', 'updatedAt']],
+    ])
+    expect(closes()).toEqual([])
+  })
+
+  it('writes only the note when the stored amount and currency come back with it', async () => {
+    const { edit, updates, journal } = setup(
+      reopenedShare({ settledCurrency: 'USD', amount: '100.000000' }),
+    )
+    await edit({ amount: 100, currency: 'USDT', notes: 'a note' })
+    expect(updates.map(({ table, set }) => [table, Object.keys(set)])).toEqual([
+      ['transactions', ['notes', 'updatedAt']],
+    ])
+    expect(journal).toEqual([])
+  })
+
+  it('leaves a row with no open obligation free to change its currency', async () => {
+    const { edit, updates } = setup(reopenedShare({ settledAmount: null }), null)
+    await edit({ currency: 'USD' })
+    expect(updates[1]!.set).toMatchObject({ currency: 'USD' })
   })
 })
 

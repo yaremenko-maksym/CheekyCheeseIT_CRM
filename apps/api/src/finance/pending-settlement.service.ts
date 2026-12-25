@@ -50,6 +50,7 @@ import type {
   SettleObligationResponseDto,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { errorName } from '../common/error-name'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -715,7 +716,7 @@ export class PendingSettlementService {
         // The settlement is committed and stands. Id and the error's name only:
         // its message may quote row data.
         this.logger.error(
-          `settleByAdmin: tx=${seniorIncomeId} is paid, its invoice failed (${(err as Error).name})`,
+          `settleByAdmin: tx=${seniorIncomeId} is paid, its invoice or the notification about it failed (${errorName(err)})`,
         )
       }
     }

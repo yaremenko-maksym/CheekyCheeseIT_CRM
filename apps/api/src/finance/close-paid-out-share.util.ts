@@ -149,15 +149,18 @@ export async function closePaidOutShare(dbtx: DrizzleTx, close: PaidOutShareClos
  *
  * Returns the open obligation, now locked by this transaction; `undefined` when
  * the row has none. At most one: `source_transaction_id` is unique among PENDING.
+ * No `amount` (an edit of the currency alone): locked and returned, the amount kept.
+ * As in the cascade, a share and its open debt stay in one currency: an edit that leaves them
+ * apart is refused, and the caller's transaction rolls back.
  */
-export async function syncOpenObligationAmount(
+export async function syncOpenObligation(
   dbtx: DrizzleTx,
   sourceTransactionId: string,
-  amount: number,
+  { amount, rowCurrency }: { amount: number | undefined; rowCurrency: CurrencyEnum },
 ): Promise<OpenObligation | undefined> {
   const [obligation] = await dbtx
     .update(pendingObligations)
-    .set({ amount: String(amount), updatedAt: new Date() })
+    .set({ ...(amount !== undefined && { amount: String(amount) }), updatedAt: new Date() })
     .where(
       and(
         eq(pendingObligations.sourceTransactionId, sourceTransactionId),
@@ -169,6 +172,9 @@ export async function syncOpenObligationAmount(
       status: pendingObligations.status,
       currency: pendingObligations.currency,
     })
+  if (obligation && obligation.currency !== rowCurrency) {
+    throw apiError('FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH', HttpStatus.BAD_REQUEST)
+  }
   return obligation
 }
 

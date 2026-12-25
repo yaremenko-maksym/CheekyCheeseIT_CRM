@@ -107,7 +107,8 @@ function makeCtx(
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
           updates.push({ table: tableOf(t), set, where })
-          const rows = [{ id: TX_ID }]
+          // The default row is an EXPENSE: no open obligation stands behind it.
+          const rows = tableOf(t) === 'pending_obligations' ? [] : [{ id: TX_ID }]
           return Object.assign(Promise.resolve(rows), {
             returning: () => Promise.resolve(rows),
           })
