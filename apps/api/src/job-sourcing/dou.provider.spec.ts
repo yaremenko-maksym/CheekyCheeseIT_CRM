@@ -9,7 +9,10 @@ import {
 } from './dou.provider'
 import { canonicalizePostingUrl, computePostingFingerprint } from './job-source.provider'
 import { MAX_FEED_BYTES, parseRssItems } from './rss'
+import { assertEgressAllowed } from './http/egress-lookup'
 import { SourceBlockedError } from './http/source-errors'
+
+vi.mock('./http/egress-lookup', () => ({ assertEgressAllowed: vi.fn(async () => undefined) }))
 
 const provider = new DouRssProvider()
 
@@ -230,6 +233,19 @@ describe('fetchFeed size cap (MED-1)', () => {
     )
 
     await expect(new DouRssProvider().collect({})).rejects.toThrow(/content-length/)
+    fetchMock.mockRestore()
+  })
+
+  it('asks the egress guard about the host before the request, and a refusal sends none (573)', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    vi.mocked(assertEgressAllowed).mockRejectedValueOnce(new Error('EGRESS_FORBIDDEN_ADDRESS'))
+
+    await expect(new DouRssProvider().collect({})).rejects.toThrow('EGRESS_FORBIDDEN_ADDRESS')
+    expect(vi.mocked(assertEgressAllowed)).toHaveBeenLastCalledWith(
+      'jobs.dou.ua',
+      expect.any(AbortSignal),
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
     fetchMock.mockRestore()
   })
 

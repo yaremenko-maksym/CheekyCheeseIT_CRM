@@ -3927,8 +3927,8 @@ fi
 # fail the deploy (REPORT-ONLY, decided in the PR #1041 review): a log line is not a
 # channel a stranger cannot write to, and a gate a stranger can trip blocks releases on
 # demand and teaches people to disable it. The owner is reached by the standing watch
-# (api-permission-denied-watch.yml). Gating comes back when the signal moves to a
-# channel a request cannot write (the planned journal, see the runbook).
+# (api-permission-denied-watch.yml). What gates is the journal read at the end of this
+# block: a channel a request cannot write (see the runbook).
 # What STAYS fatal is our own tooling failing to LOOK: an unreadable log, no python3, a
 # filter that fails its canary. "Could not look" must not read as "nothing there", and
 # no request can cause any of them.
@@ -4056,7 +4056,7 @@ API_LOGS_FILTERED="$(printf '%s\n' "$API_LOGS_FILTERED_ALL" | grep -vxF "$LOGSCA
 if [ "$LOGSCAN_UNPARSED" -gt 0 ]; then
   echo "::warning::${LOGSCAN_UNPARSED} pino-looking api log record(s) could not be parsed and were dropped from the 42501 scan (not shown)"
 fi
-# NOTHING BELOW FAILS THE DEPLOY (SR-H-10). Both the unanchored text patterns and the
+# NO LOG LINE BELOW FAILS THE DEPLOY (SR-H-10). Both the unanchored text patterns and the
 # contract line are forgeable by an anonymous request: a Nest text log line is NOT filtered
 # and carries decoded request data (Drizzle puts the query `params:` into its error message,
 # and Nest logs that message as a text line). The contract's `[DatabasePrivilege]` anchor
@@ -4073,7 +4073,35 @@ fi
 if [ "${PERMISSION_DENIED_HITS:-0}" -gt 0 ]; then
   echo "::warning::[DatabasePrivilege] db_privilege_denied sqlstate=42501 appeared ${PERMISSION_DENIED_HITS} time(s) in the api logs during this deploy: reported, NOT gating (a log line can be forged by a request; the standing watch reports it to the owner). If it is real, a grant is missing or a table is misclassified: read the container logs on the VPS (docker compose logs api); this log deliberately does not repeat them."
 fi
-echo "No permission denied / 42501 gate: this scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
+# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file inside its
+# own container (privilege-denied-reporter.ts). A request can write a log line but not a file, so
+# an entry is genuine and fails the deploy. The time filter covers a container this deploy did not
+# recreate. No file = an image older than the journal (a rollback), or the API could not create it:
+# said out loud, not fatal, so a rollback cannot go red on it. A failed read IS fatal: "could not look" is not "nothing there".
+if ! PRIVILEGE_JOURNAL="$(docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T api \
+  sh -c 'if [ -e /tmp/crm-db-privilege-denied.jsonl ]; then echo present; cat /tmp/crm-db-privilege-denied.jsonl; else echo absent; fi' </dev/null)"; then
+  echo "ERROR: could not read the api container's privilege journal; refusing to pass the 42501 check unread"
+  exit 1
+fi
+case "$PRIVILEGE_JOURNAL" in
+  present*) ;;
+  absent) echo "::warning::the api container has no privilege journal (an image older than the journal, or the file could not be created: see "privilege journal not writable" in the api logs): the 42501 gate did not run" ;;
+  *)
+    echo "ERROR: unexpected answer while reading the privilege journal; refusing to pass the 42501 check unread"
+    exit 1 ;;
+esac
+# A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
+# start and an older time is skipped; any other line, an empty or cut-off one too, counts.
+PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="${DEPLOY_STARTED_AT%Z}" 'NR > 1 && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
+if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
+  echo "::error::the API was refused by Postgres (sqlstate 42501) ${PRIVILEGE_JOURNAL_HITS} time(s) since this deploy started, per its privilege journal. A grant is missing or a table is misclassified. The new containers are already running; read /tmp/crm-db-privilege-denied.jsonl in the api container for the tables."
+  exit 1
+fi
+echo "No permission denied / 42501 gate passed: no journal entry since the deploy started (unless a warning above says there is no journal). The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
 
 # task-infra-locale-edge (security-review round 1, HIGH-2 follow-up;
 # hardened in round 2, LOW-3): unlike the CRM API check above (kept
