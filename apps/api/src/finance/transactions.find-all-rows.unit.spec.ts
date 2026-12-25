@@ -144,11 +144,10 @@ describe('TransactionsService.findAll: the query', () => {
     const { args } = await list('ADMIN', [])
     expect(args.with).toEqual(RELATIONS)
     expect(args).not.toHaveProperty('extras')
-    const [order, ...rest] = args.orderBy as unknown[]
-    expect(rest).toEqual([])
-    expect(compileWhere(order).sql).toBe(
+    expect((args.orderBy as unknown[]).map((key) => compileWhere(key).sql)).toEqual([
       'coalesce("transactions"."tx_date", "transactions"."created_at") desc',
-    )
+      '"transactions"."id" desc',
+    ])
   })
 
   const party = '("transactions"."sender_id" = $ or "transactions"."receiver_id" = $)'
@@ -159,13 +158,27 @@ describe('TransactionsService.findAll: the query', () => {
     ['his own rows', 'SENIOR', { includeDeleted: true }, `(${live} and ${party})`, [ME, ME]],
     ['the party', 'ADMIN', { partyUserId: OTHER }, `(${live} and ${party})`, [OTHER, OTHER]],
     [
-      'the other filters, compared as text so that a bad value fails no cast',
+      'the other filters, ids by their own type so that an index can serve them',
       'ADMIN',
-      { seniorId: 'no-uuid', projectId: 'P', type: 'T', status: 'S', month: '2026-11' },
-      `(${live} and ("transactions"."sender_id"::text = $ or "transactions"."receiver_id"::text = $)` +
-        ' and "transactions"."project_id"::text = $ and "transactions"."type"::text = $' +
+      { seniorId: OTHER, projectId: PROJECT, type: 'T', status: 'S', month: '2026-11' },
+      `(${live} and ${party}` +
+        ' and "transactions"."project_id" = $ and "transactions"."type"::text = $' +
         ' and "transactions"."status"::text = $ and "transactions"."salary_month" = $)',
-      ['no-uuid', 'no-uuid', 'p', 'T', 'S', '2026-11'],
+      [OTHER, OTHER, PROJECT, 'T', 'S', '2026-11'],
+    ],
+    [
+      'nothing for a senior id that is no uuid',
+      'ADMIN',
+      { seniorId: 'no-uuid' },
+      `(${live} and (false or false))`,
+      [],
+    ],
+    [
+      'nothing for a project id that is no uuid',
+      'ADMIN',
+      { projectId: `${PROJECT}0` },
+      `(${live} and false)`,
+      [],
     ],
   ])('asks the database for %s', async (_name, role, filters, sql, params) => {
     const { where } = (await list(role, [], filters)).args

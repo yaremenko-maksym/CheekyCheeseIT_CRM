@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool, type PoolClient } from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import type { DatabaseService } from '../database/database.service'
@@ -126,7 +126,8 @@ function ledgerRow(i: number): typeof transactions.$inferInsert {
     random() < 0.3
       ? pick(MONTH_EDGES)
       : new Date(Date.UTC(2026, Math.floor(random() * 12), 1 + Math.floor(random() * 28)))
-  const salaryMonth = type === 'SALARY' && random() < 0.8 ? pick(['2026-05', '2026-11']) : null
+  const salaryMonth =
+    type === 'SALARY' && random() < 0.8 ? pick(['2026-05', '2026-11', '2026-12']) : null
   const settled = random() < 0.2
   return {
     id: randomUUID(),
@@ -268,6 +269,7 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       ['a status', { status: 'PAID' }],
       ['a status that does not exist', { status: 'NO_SUCH_STATUS' }],
       ['a month', { month: '2026-05' }],
+      ['a month a MANAGER reads', { month: '2026-12' }],
       ['a project', { projectId: PROJECT_ID.toUpperCase() }],
       ['a project id that is no uuid', { projectId: 'not-a-uuid' }],
       ['a senior', { seniorId: SENIORS[0]!.id.toUpperCase() }],
@@ -295,21 +297,44 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       return listTransactionsForViewer(all as unknown as DatabaseService['db'], who, filters)
     }
 
-    const byId = (rows: Array<{ id: string }>) =>
-      [...rows].sort((a, b) => a.id.localeCompare(b.id, 'en'))
-
-    // A MANAGER's WHERE did not change.
     const viewers = PEOPLE.filter((who) => who.role !== 'MANAGER')
     it.each(viewers.map((who) => [who.displayName, who] as const))(
-      'answers %s the same rows for each filter',
+      'answers %s the same rows in the same order for each filter',
       async (_, who) => {
         for (const [name, filters] of FILTERS) {
           const now = await listTransactionsForViewer(service.db, session(who), filters)
-          expect(byId(now), name).toEqual(byId(await listBefore(session(who), filters)))
+          expect(now, name).toEqual(await listBefore(session(who), filters))
         }
       },
       60_000,
     )
+
+    // His rows come from his own scope, so the reference is his whole list, narrowed here.
+    it.each([
+      ['a MANAGER', MANAGER],
+      ['a former partner', FORMER_PARTNER],
+    ])('answers %s his whole list, narrowed by each filter', async (_, who) => {
+      const read = (filters: TransactionListFilters) =>
+        listTransactionsForViewer(service.db, session(who), filters)
+      const whole = await read({})
+      const parts: string[] = []
+      for (const [name, filters] of FILTERS.filter(([, f]) => !f.partyUserId)) {
+        const { type, status, month, projectId } = filters
+        const expected = whole.filter(
+          (tx) =>
+            (!type || tx.type === type) &&
+            (!status || tx.status === status) &&
+            (!month || tx.salaryMonth === month) &&
+            (!projectId || tx.projectId === projectId.toLowerCase()),
+        )
+        expect(await read(filters), name).toEqual(expected)
+        if (expected.length > 0 && expected.length < whole.length) parts.push(name)
+      }
+      // These four leave a part of it, not all or nothing.
+      expect(parts).toEqual(
+        expect.arrayContaining(['a type', 'a status', 'a month a MANAGER reads', 'a project']),
+      )
+    })
 
     it('reads only the rows it answers with', async () => {
       const read: number[] = []
@@ -331,6 +356,65 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       const junior = PEOPLE.find((who) => who.role === 'JUNIOR')!
       await listTransactionsForViewer(counting, session(junior))
       expect(read.at(-1)).toBeLessThan(ROWS / 4)
+    })
+  })
+
+  describe('a ledger of its own', () => {
+    // Temporary relations hide the real ones from this connection until the savepoint ends.
+    beforeEach(async () => {
+      await client.query('SAVEPOINT own_ledger')
+      await client.query(
+        'CREATE TEMP TABLE transactions (LIKE public.transactions INCLUDING DEFAULTS)',
+      )
+      await client.query(
+        'CREATE TEMP VIEW non_deleted_transactions AS SELECT * FROM transactions WHERE deleted_at IS NULL',
+      )
+    })
+    afterEach(async () => {
+      await client.query('ROLLBACK TO SAVEPOINT own_ledger')
+    })
+
+    const viewers = PEOPLE.map((who) => session(who))
+    const compareReads = async () => {
+      const now = await summary.getSummary(viewers[0]!)
+      expect(now).toEqual(await before.getSummary())
+      for (const who of PEOPLE) {
+        expect(await balances.getAdminBalance(who.id, 'USD')).toEqual(
+          await before.getAdminBalance(who.id, 'USD'),
+        )
+        expect(await balances.getSeniorBalance(who.id, 'USD')).toEqual(
+          await before.getSeniorBalance(who.id, 'USD'),
+        )
+        expect(await balances.getTotalEarned(who.id, 'USD')).toEqual(
+          await before.getTotalEarned(who.id, 'USD'),
+        )
+      }
+      return now
+    }
+
+    it('empty: the same zeros, and an empty list', async () => {
+      const now = await compareReads()
+      expect(now).toMatchObject({ totalIncome: 0, monthly: [] })
+      expect(now.adminBalances.map((a) => a.userId)).toContain(ADMIN.id)
+      for (const who of viewers) {
+        expect(await listTransactionsForViewer(service.db, who)).toEqual([])
+      }
+    })
+
+    // `ck_transactions_sender_ne_receiver` refuses such a row today, so only this table can hold it.
+    it('self-transfers only: the same balances, and one list row for each', async () => {
+      const own = ledger
+        .filter((tx) => tx.senderId && !tx.deletedAt)
+        .slice(0, 400)
+        .map((tx) => ({ ...tx, receiverId: tx.senderId }))
+      await service.db.insert(transactions).values(own)
+      const now = await compareReads()
+      expect(now.monthly.length).toBeGreaterThan(0)
+      const listed = await listTransactionsForViewer(service.db, viewers[0]!)
+      expect(listed.map((tx) => tx.id).sort()).toEqual(own.map((tx) => tx.id).sort())
+      const junior = viewers.find((who) => who.role === 'JUNIOR')!
+      const his = await listTransactionsForViewer(service.db, junior)
+      expect(his).toHaveLength(own.filter((tx) => tx.senderId === junior.id).length)
     })
   })
 })
