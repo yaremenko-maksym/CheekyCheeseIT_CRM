@@ -17,19 +17,14 @@ import { resolveTransactionDate } from './transaction-date.util'
  * stamps onto the invoice — a legal document — with no check against the
  * on-chain transfer time the flow had already verified.
  *
- * Owner decision D-2 (RESOLVED 2026-10-22). Three of its four clauses are
- * implemented here; the fourth is NOT implemented anywhere yet:
- *   - future dates only for PENDING/planned rows — implemented;
- *   - SENIOR/DROP may backdate at most 31 days — implemented;
+ * Owner decision D-2 (RESOLVED 2026-10-22), four clauses:
+ *   - future dates only for PENDING/planned rows;
+ *   - SENIOR/DROP may backdate at most 31 days;
  *   - ADMIN may go beyond 31 days only with a mandatory reason,
- *     which is written to the audit log — implemented;
- *   - on-chain-verified flows take the date from the block timestamp —
- *     **NOT implemented**. `submitDeposit` and the payout cascade both pass the
- *     CLIENT's date to this function and persist what it returns. They are
- *     bounded by the rules above, which is strictly better than the unbounded
- *     value #809 shipped, but a bounded client value is still a client value:
- *     on a verified transfer it can misstate the real on-chain settlement day,
- *     and that day is printed on an invoice. See the on-chain section below.
+ *     which is written to the audit log;
+ *   - on-chain-verified flows take the date from the block timestamp. That one
+ *     is not here: `payPayoutRequest` reads the day of the verified block and
+ *     never asks this function about it.
  *
  * ── WHY HERE AND NOT IN THE ZOD SCHEMA ──────────────────────────────────────
  * Two of the three rules depend on the CALLER (which role) and on the FLOW
@@ -49,32 +44,11 @@ import { resolveTransactionDate } from './transaction-date.util'
  */
 
 /**
- * ⚠ THIS POLICY IS NOT YET UNIVERSAL. Read this before assuming a transaction's
- * business date is bounded.
- *
- * Adding a writer? Call this function. Four existing writers still call the
- * unguarded `resolveTransactionDate` directly, so their dates are bounded by
- * nothing but the shared calendar/year schema:
- *
- *   - `transaction-entry.service.ts` — `createExpense`, `createSalary`,
- *     `createAdminTransfer`
- *   - `salary-payment.service.ts`    — `paySalary`
- *
- * Why they are not wired yet (a seam problem, not a design one): both specs mock
- * the `transaction-date.util` MODULE (`vi.mock('./transaction-date.util')`), so
- * moving the seam to this module means rewriting them — including replacing
- * time-relative fixtures with pinned clocks. `createSalary` is additionally the
- * only `PLANNED` flow in the codebase and needs its own future-date case.
- * Tracked as a follow-up task; do not infer from this module's existence that
- * every writer is covered.
- *
- * Covered today (9 call sites): `createSeniorIncome`, `createDropIncome`,
- * `createAdminIncome`, `declareUsdtProjectIncome`, `createPayoutRequest`,
- * `confirmPayout`, `applyPayoutPaidCascade` (both `payPayoutRequest` and
- * `manualConfirmPayout`), `submitDeposit`, `createDividend`.
+ * Every writer of an operator-chosen business date calls this function (the cash writers through
+ * `resolveCashWriteTxDate`), with one exception. Adding a writer? Call it too.
  *
  * ── THE ONE WRITER THAT DELIBERATELY DOES NOT CALL THIS (CR-M-4) ────────────
- * `PendingSettlementService.settleByAdmin` is a 14th writer of
+ * `PendingSettlementService.settleByAdmin` is another writer of
  * `transactions.tx_date` and does NOT route through this function, because its
  * rule is a different rule: a settlement is bounded RELATIVE TO THE ROW IT
  * SETTLES (`sourceDate <= selected <= max(kyivToday(), sourceDate)`), which
@@ -88,17 +62,9 @@ import { resolveTransactionDate } from './transaction-date.util'
  * duplicated-predicate defect (CR-795-M-7) reappearing inside the change meant
  * to end it.
  *
- * Its residual gap is narrower than the four above: it has no backdating window
+ * Its residual gap: it has no backdating window
  * and no audit reason, so an ADMIN can date a settlement anywhere
  * between the source day and today without stating why.
- *
- * ── THE ON-CHAIN CLAUSE OF D-2 IS NOT MET ───────────────────────────────────
- * D-2 says an on-chain-verified flow should take its date FROM the verified
- * block timestamp, not merely have a client-supplied date bounded.
- * `payPayoutRequest` and `submitDeposit` are BOUNDED here but still persist the
- * client's value: `DepositVerification` exposes no timestamp and the Etherscan
- * adapter makes no `eth_getBlockByNumber` call. The bound is the floor, not the
- * finished article.
  */
 
 // Owner decision D-2 — the window lives in `@crm/shared` so UI hints cannot drift from it.

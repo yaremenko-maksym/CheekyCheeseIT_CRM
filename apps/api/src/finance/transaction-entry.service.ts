@@ -39,6 +39,7 @@ import {
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
 import { findTransactionCreateReplay } from './transaction-create-replay'
+import { recordBackdate } from './transaction-date-audit.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
@@ -64,6 +65,7 @@ export class TransactionEntryService {
       receiptDocumentId?: string | null | undefined
       receiptExternalUrl?: string | null | undefined
       txDate?: string | null | undefined
+      backdateReason?: string | null | undefined
       // Company-account removal S2: only ADMIN_PERSONAL parses, and it changes nothing (the row
       // stores NULL, the payer pays, currency as given) — same as an absent one.
       fundingSource?: 'ADMIN_PERSONAL' | undefined
@@ -122,6 +124,7 @@ export class TransactionEntryService {
     const currency = data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH'
     const senderId = data.payerAdminId ?? currentUser.id
 
+    const dateDecision = resolveCashWriteTxDate(currentUser, data)
     const values = withPeriodMonth({
       type: 'EXPENSE' as const,
       idempotencyKey: data.idempotencyKey,
@@ -135,7 +138,7 @@ export class TransactionEntryService {
       receiptDocumentId: data.receiptDocumentId ?? null,
       receiptExternalUrl: data.receiptExternalUrl ?? null,
       fundingSource: null,
-      txDate: resolveCashWriteTxDate(currentUser, data.txDate),
+      txDate: dateDecision.txDate,
       createdBy: currentUser.id,
     })
 
@@ -196,6 +199,7 @@ export class TransactionEntryService {
         }
         const [tx] = await dbtx.insert(transactions).values(expenseRow).returning()
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
+        await recordBackdate(dbtx, tx!.id, currentUser, dateDecision)
         return { txId: tx!.id, row: expenseRow }
       })
     } catch (err) {
@@ -227,6 +231,7 @@ export class TransactionEntryService {
       idempotencyKey: string
       notes?: string | null | undefined
       txDate?: string | null | undefined
+      backdateReason?: string | null | undefined
     },
     currentUser: SessionUser,
   ) {
@@ -244,8 +249,11 @@ export class TransactionEntryService {
     }
 
     const creationIntent = buildSalaryCreationIntent(data)
-    // PR 7b, AC 6: resolved before any write so a refused date leaves nothing behind.
-    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
+    // PR 7b, AC 6: resolved before any write so a refused date leaves nothing behind. The row is a
+    // PENDING reminder, so an ADMIN may date it ahead (D-2); a MANAGER keeps the executed rule.
+    const dateDecision = resolveCashWriteTxDate(currentUser, data, {
+      flow: currentUser.role === 'ADMIN' ? 'PLANNED' : 'EXECUTED',
+    })
 
     // One key represents one manual salary-part intent. The public schema
     // requires it, and the DB CHECK below rejects any MANUAL SALARY write that
@@ -426,12 +434,13 @@ export class TransactionEntryService {
               idempotencyKey: data.idempotencyKey,
               notes: data.notes ?? null,
               fundingSource: null,
-              txDate,
+              txDate: dateDecision.txDate,
               createdBy: currentUser.id,
               ...attribution,
             }),
           )
           .returning()
+        await recordBackdate(dbtx, created!.id, currentUser, dateDecision)
         return created!
       })
     } catch (err) {
@@ -472,6 +481,7 @@ export class TransactionEntryService {
       receiptExternalUrl?: string | null | undefined
       notes?: string | null | undefined
       txDate?: string | null | undefined
+      backdateReason?: string | null | undefined
     },
     currentUser: SessionUser,
   ) {
@@ -550,7 +560,8 @@ export class TransactionEntryService {
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
-    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
+    const dateDecision = resolveCashWriteTxDate(currentUser, data)
+    const { txDate } = dateDecision
     // SO-1: a MANAGER handover dated in a legacy period is refused before the insert.
     assertManagerPeriodOpen(currentUser, kyivPeriodMonth(txDate))
 
@@ -592,6 +603,7 @@ export class TransactionEntryService {
           )
           .returning()
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
+        await recordBackdate(dbtx, rows[0]!.id, currentUser, dateDecision)
         return rows
       })
     } catch (err) {
@@ -631,6 +643,7 @@ export class TransactionEntryService {
       receiptExternalUrl?: string | null | undefined
       notes?: string | null | undefined
       txDate?: string | null | undefined
+      backdateReason?: string | null | undefined
     },
     currentUser: SessionUser,
   ): Promise<{ id: string }> {
@@ -641,7 +654,8 @@ export class TransactionEntryService {
       currency,
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
-    const txDate = resolveCashWriteTxDate(currentUser, data.txDate)
+    const dateDecision = resolveCashWriteTxDate(currentUser, data)
+    const { txDate } = dateDecision
     // `in hand` starts in December 2026: a payout dated earlier would land in the legacy HOLDING.
     if (kyivPeriodMonth(txDate) <= LEGACY_LAST_PERIOD_MONTH) {
       throw apiError('FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD', HttpStatus.BAD_REQUEST)
@@ -699,6 +713,7 @@ export class TransactionEntryService {
           )
           .returning()
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
+        await recordBackdate(dbtx, row!.id, currentUser, dateDecision)
         return row!
       })
     } catch (err) {

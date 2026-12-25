@@ -1,5 +1,6 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { MANAGER_SALARY_RECEIVER_ROLES } from '@crm/shared'
+import type { SessionUser } from '@crm/shared'
 import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
@@ -10,8 +11,11 @@ import type { DrizzleTx } from '../database/types'
 import { canWriteBatchCash } from './cash-manager-snapshot.util'
 import { managerWriteScope, projectNotArchived } from './manager-money-scope.util'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
-import { resolveTransactionDate } from './transaction-date.util'
-import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
+import {
+  resolveTransactionDateWithPolicy,
+  type ResolvedTransactionDate,
+  type TransactionDateFlow,
+} from './transaction-date-policy'
 
 /**
  * Manager-role plan PR 7b (design §4.6): the cash write paths are "ADMIN, or the MANAGER of that
@@ -290,21 +294,22 @@ export function managerConfirmablePayoutIds(
 }
 
 /**
- * The `txDate` of a manual cash row. ADMIN keeps the legacy resolver of these paths unchanged; a
- * MANAGER is held to the backdating window and refused a future date, as any non-exempt role
- * (`BACKDATE_EXEMPT_ROLES` stays ADMIN only).
+ * The date of a manual cash row, through the one server-side policy (owner decision D-2). An ADMIN
+ * needs a reason beyond the backdating window, returned for the audit row (`backdateAuditRow`); a
+ * MANAGER is refused there (`BACKDATE_EXEMPT_ROLES` stays ADMIN only). `flow` is `EXECUTED` unless
+ * the row is only planned.
  */
 export function resolveCashWriteTxDate(
   user: CashActor,
-  rawTxDate: string | null | undefined,
-  now: Date = new Date(),
-): Date {
-  if (user.role === 'ADMIN') return resolveTransactionDate(rawTxDate, now)
-  return resolveTransactionDateWithPolicy(rawTxDate, {
-    role: user.role as Parameters<typeof resolveTransactionDateWithPolicy>[1]['role'],
-    flow: 'EXECUTED',
+  data: { txDate?: string | null | undefined; backdateReason?: string | null | undefined },
+  { flow = 'EXECUTED', now }: { flow?: TransactionDateFlow; now?: Date } = {},
+): ResolvedTransactionDate {
+  return resolveTransactionDateWithPolicy(data.txDate, {
+    role: user.role as SessionUser['role'],
+    flow,
+    backdateReason: data.backdateReason,
     now,
-  }).txDate
+  })
 }
 
 /** What the settle scope check reads of an IOU's source row. */
@@ -389,7 +394,7 @@ export function assertManagerSettleRequest(
   if (funding?.fundingSource !== 'ADMIN_PERSONAL') {
     throw apiError('FINANCE_MANAGER_CASH_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
-  resolveCashWriteTxDate(user, funding.txDate, now)
+  resolveCashWriteTxDate(user, { txDate: funding.txDate }, { now })
 }
 
 /**

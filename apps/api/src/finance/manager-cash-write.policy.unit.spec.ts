@@ -168,37 +168,58 @@ describe('resolveCashWriteTxDate', () => {
   // 2026-12-20 12:00 Kyiv: the 31-day window reaches back to 2026-11-19.
   const now = new Date('2026-12-20T10:00:00.000Z')
 
-  it('keeps the legacy resolver for ADMIN: an old date passes with no reason', () => {
-    expect(resolveCashWriteTxDate(ADMIN, '2025-01-15', now).toISOString().slice(0, 10)).toBe(
-      '2025-01-15',
-    )
+  const dayOf = (
+    user: typeof ADMIN | typeof MANAGER,
+    txDate: string,
+    backdateReason?: string,
+    flow: 'EXECUTED' | 'PLANNED' = 'EXECUTED',
+  ) =>
+    resolveCashWriteTxDate(user, { txDate, backdateReason }, { now, flow })
+      .txDate.toISOString()
+      .slice(0, 10)
+
+  it('asks an ADMIN for a reason when the date is older than the window', () => {
+    expect(codeOf(() => dayOf(ADMIN, '2025-01-15'))).toEqual({
+      status: 400,
+      code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED',
+    })
+    expect(
+      resolveCashWriteTxDate(
+        ADMIN,
+        { txDate: '2025-01-15', backdateReason: 'late invoice' },
+        { now },
+      ),
+    ).toEqual({ txDate: new Date('2025-01-15T00:00:00.000Z'), backdateReason: 'late invoice' })
   })
 
-  it('keeps the legacy resolver for ADMIN: a future date passes', () => {
-    expect(resolveCashWriteTxDate(ADMIN, '2026-12-25', now).toISOString().slice(0, 10)).toBe(
-      '2026-12-25',
-    )
+  it('refuses an ADMIN future date, except on a planned row', () => {
+    expect(codeOf(() => dayOf(ADMIN, '2026-12-25'))).toEqual({
+      status: 400,
+      code: 'FINANCE_TX_DATE_IN_FUTURE',
+    })
+    expect(dayOf(ADMIN, '2026-12-25', undefined, 'PLANNED')).toBe('2026-12-25')
   })
 
-  it('lets a MANAGER date a row inside the window', () => {
-    expect(resolveCashWriteTxDate(MANAGER, '2026-12-10', now).toISOString().slice(0, 10)).toBe(
-      '2026-12-10',
-    )
+  it.each([ADMIN, MANAGER])('lets a $role date a row inside the window, with no reason', (user) => {
+    expect(dayOf(user, '2026-12-10')).toBe('2026-12-10')
   })
 
   it('stamps today for a MANAGER who sends no date', () => {
-    expect(resolveCashWriteTxDate(MANAGER, undefined, now)).toEqual(now)
+    expect(resolveCashWriteTxDate(MANAGER, {}, { now })).toEqual({
+      txDate: now,
+      backdateReason: null,
+    })
   })
 
   it('refuses a MANAGER date older than the window, as for any non-exempt role', () => {
-    expect(codeOf(() => resolveCashWriteTxDate(MANAGER, '2026-10-01', now))).toEqual({
+    expect(codeOf(() => dayOf(MANAGER, '2026-10-01', 'a reason does not help'))).toEqual({
       status: 400,
       code: 'FINANCE_TX_DATE_TOO_OLD',
     })
   })
 
   it('refuses a MANAGER date in the future', () => {
-    expect(codeOf(() => resolveCashWriteTxDate(MANAGER, '2026-12-25', now))).toEqual({
+    expect(codeOf(() => dayOf(MANAGER, '2026-12-25'))).toEqual({
       status: 400,
       code: 'FINANCE_TX_DATE_IN_FUTURE',
     })
