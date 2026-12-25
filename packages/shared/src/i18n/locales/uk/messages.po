@@ -3436,6 +3436,11 @@ msgstr "Вкажіть причину відмови"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RESTORE_DOCUMENT_ARCHIVED"
+msgstr "Відновити транзакцію не можна: її чек або рахунок в архіві. Спершу відновіть цей документ"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED"
 msgstr "Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу"
 
@@ -7024,6 +7029,7 @@ msgstr "{n, plural, one {Почалося завантаження # файлу}
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentConfirms.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
@@ -7907,6 +7913,7 @@ msgstr "Користувача створено"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentConfirms.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsDeskTable.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
 msgid "Власник"
 msgstr "Власник"

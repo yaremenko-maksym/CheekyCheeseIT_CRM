@@ -28,6 +28,10 @@ with open(os.path.join(d, "calls.log"), "a", encoding="utf-8") as log:
 path = sys.argv[2] if sys.argv[1:2] == ["api"] else ""
 m = re.search(r"check-runs/(\d+)/annotations(\?|$)", path)
 name, fail = ("ann-%s.json" % m.group(1), "fail-ann-" + m.group(1)) if m else ("jobs.json", "fail-jobs")
+if path.endswith("/actions/workflows/7/runs?per_page=100"):
+    name, fail = "runs.json", "fail-runs"
+elif path.endswith("/actions/runs/42"):
+    name, fail = "run.json", "fail-run"
 if os.path.exists(os.path.join(d, fail)):
     sys.stderr.write("HTTP 403: Resource not accessible by integration\n")
     sys.exit(1)
@@ -116,9 +120,29 @@ assert_green "a superseded run with a really failed job -> failure, the job name
   --contains "result=failure" --contains "failed_legs=Deploy Stack on VPS" -- decide cancelled
 assert_green "annotations are read with per_page=100" --contains "check-runs/5/annotations?per_page=100" -- \
   cat "$CASE/calls.log"
-new_case zero-jobs "[]"
-assert_green "cancelled with zero jobs -> failure (supersession unproven)" \
-  --contains "result=failure" --contains "not superseded by a newer run" -- decide cancelled
+# A run replaced while it waited has no jobs (run 51761818303 shape): only a newer run proves it.
+waited() { # waited <case> <run_started_at of the other run>; run 42 waited 10:00 to 10:05
+  new_case "$1" "[]"
+  printf '{"id":42,"workflow_id":7,"run_started_at":"2026-12-25T10:00:00Z","updated_at":"2026-12-25T10:05:00Z"}' >"$CASE/run.json"
+  printf '{"workflow_runs":[{"id":42,"run_started_at":"2026-12-25T10:00:00Z"},{"id":43,"run_started_at":"%s"}]}' "$2" >"$CASE/runs.json"
+}
+waited zero-jobs 2026-12-25T09:59:00Z
+assert_green "cancelled with zero jobs, no newer run -> failure (supersession unproven)" \
+  --contains "result=failure" --contains "not superseded by a newer run" --not-contains "::warning::" -- decide cancelled
+waited zero-jobs-later 2026-12-25T10:20:00Z
+assert_green "cancelled with zero jobs, the newer run came after the cancel -> failure" \
+  --contains "result=failure" --not-contains "::warning::" -- decide cancelled
+waited zero-jobs-replaced 2026-12-25T10:04:58Z
+assert_green "cancelled with zero jobs, a newer run started while it waited -> skip" \
+  --contains "result=skip" --contains "EXIT=0" --not-contains "result=failure" -- decide cancelled
+assert_green "a FAILED run with zero jobs still alerts beside a newer run" --contains "result=failure" -- decide failure
+for part in run runs; do
+  waited "zero-jobs-lookup-$part" 2026-12-25T10:04:58Z
+  touch "$CASE/fail-$part"
+  assert_green "cancelled with zero jobs, the $part lookup failed -> failure, the gh error printed" \
+    --contains "result=failure" --contains "::warning::" \
+    --contains "Resource not accessible by integration" -- decide cancelled
+done
 new_case ann-not-object "$ALL_CANCELLED"
 ann 1 '["Canceling since a higher priority waiting request for deploy-production exists"]'
 assert_green "an annotation that is not a JSON object -> failure, read as unreadable" \
