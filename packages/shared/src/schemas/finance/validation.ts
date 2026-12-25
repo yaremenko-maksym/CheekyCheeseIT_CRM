@@ -27,7 +27,7 @@ export const MAX_TRANSACTION_BUSINESS_YEAR = 2100
 
 /**
  * Owner decision D-2: how far back (in days) a non-privileged role may date a
- * row; beyond it ADMIN needs a reason. Enforced by the server policy
+ * row; beyond it ADMIN/ACCOUNTANT need a reason. Enforced by the server policy
  * (`transaction-date-policy.ts`); shared so UI hints cannot drift from it.
  */
 export const BACKDATE_LIMIT_DAYS = 31
@@ -53,7 +53,7 @@ export const transactionBusinessDateSchema = z
  *
  * `backdateReason` is optional here because it is conditionally required: the
  * server-side policy (`transaction-date-policy.ts`) demands it only when an
- * ADMIN dates a row beyond the 31-day backdating window, and ignores
+ * ADMIN/ACCOUNTANT dates a row beyond the 31-day backdating window, and ignores
  * it otherwise. That condition depends on the caller's role and so cannot be
  * expressed in this schema — which is exactly why the requirement is enforced
  * server-side and this field is merely the transport for it.
@@ -94,7 +94,7 @@ export const transactionBusinessDateFields = {
  * (same `numeric(10,2)` scale), was reachable via THREE more unguarded write
  * paths outside this file (`createUserSchema`/`adminUpdateUserSchema` in
  * `users.ts`, `changeSalarySchema` in `admin-actions.ts`) and a SECOND direct
- * cron insert (`amount: emp.monthlySalary`, HR) that bypasses
+ * cron insert (`amount: emp.monthlySalary`, HR/ACCOUNTANT) that bypasses
  * `createSalarySchema` exactly like the JUNIOR one does. All four now run the
  * SAME shared `withSalaryFloor`/`salaryAmountFloorError` in `./money` — see
  * that file's module comment for the full write-path map, AND for exactly
@@ -225,7 +225,7 @@ export const receiptXorMessage = {
 
 /**
  * Blockchain-explorer host allowlist — the SINGLE source of truth for both the
- * frontend hint and the backend validation. A USDT-currency
+ * frontend hint and the backend validation (pm-brief §5). A USDT-currency
  * transaction's receipt MUST be a link to one of these explorers (a file is NOT
  * accepted); partners often send TRC-20 from Tron because of the cheap fees, so
  * the list spans the networks where USDT realistically moves. The owner may
@@ -296,7 +296,7 @@ type ReceiptShape = {
  * itself delegates to `zodErrorFallbackText` — the ONE place that owns the
  * `code → EN fallback` mapping (fix-round 2, CR-M-2) — instead of getting a literal
  * for free — see each call site), or `null` when the receipt is valid for the
- * given EFFECTIVE currency. Rules:
+ * given EFFECTIVE currency. Rules (pm-brief §4/§6):
  *   - exactly ONE of receiptDocumentId / receiptExternalUrl (mandatory — neither
  *     present → error; both present → error);
  *   - effective currency === 'USDT' → receiptExternalUrl REQUIRED and MUST pass
@@ -379,9 +379,9 @@ export function mandatoryReceiptRefine<T extends ReceiptShape>(
  * would not: it treats them as different and lets the INSERT/UPDATE through
  * to fail on the constraint with an opaque 500, defeating the entire point
  * of this function (AC4 — a friendly 400 BEFORE the DB). Reachable in
- * practice where one side is a raw client-supplied UUID string (case not
- * normalised by Zod's `.uuid()`,
- * which is format-only) compared against a stored id, always
+ * practice on `createAdminTransfer`'s ACCOUNTANT path, where `senderId` is a
+ * raw client-supplied UUID string (case not normalised by Zod's `.uuid()`,
+ * which is format-only) compared against `receiver.id`, always
  * lower-case as returned by Postgres.
  */
 export function selfPayError(

@@ -101,7 +101,7 @@ import {
  *
  * task-remove-settle-currency (2026-07): `currency` is OPTIONAL — a SENIOR
  * settle still never sends one (every senior obligation is denominated in
- * USDT; see transactions.service.ts createIous). When omitted,
+ * USDT; see `bookAdminObligations` in admin-obligations.util.ts). When omitted,
  * `settleByAdmin` defaults it to `obligation.currency` (always USDT in
  * practice). It stays on the type (not removed) so a defensive/legacy caller
  * that still passes an explicit currency keeps working — the BIZ-03 guard

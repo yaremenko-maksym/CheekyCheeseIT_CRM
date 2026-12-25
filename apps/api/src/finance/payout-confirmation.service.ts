@@ -336,7 +336,7 @@ export class PayoutConfirmationService {
     if (confirmSelfPayErr) throw zodErrorBadRequest(confirmSelfPayErr)
 
     // security-review PR #456 round 2 (MED-3): under impersonation, attribute
-    // `validatedBy` (and the note) to the REAL admin/accountant operator, never
+    // `validatedBy` (and the note) to the REAL operator, never
     // the impersonated target — same rule `adminDeleteTransaction` and
     // `validateTransaction` already apply to their own `*By` columns. This was
     // the second of the two raw-`currentUser.id` sites the review found

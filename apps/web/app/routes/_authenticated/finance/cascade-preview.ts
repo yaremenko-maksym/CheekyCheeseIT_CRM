@@ -128,7 +128,7 @@ export function canSaveCascadeEdit(preview: CascadeEditPreviewResponse | undefin
 // instruction rather than a quote of the button's own label («Обновити
 // перегляд») — quoting a UI label duplicates it outside the button, and the
 // two copies can drift the moment either one's wording changes independently
-// (the same reasoning the preview messages below already follow for the
+// (the same reasoning `CASCADE_PREVIEW_LEAD_IN` below already follows for the
 // register, not the specific words).
 const CASCADE_STALE_FALLBACK = msg`Дані змінилися з моменту перегляду — оновіть перегляд`
 
@@ -184,7 +184,7 @@ export const CASCADE_PREVIEW_LEAD_IN_MESSAGE: MessageDescriptor = msg`Перег
  * FALLBACK: full sentences with a closing period, sometimes two of them,
  * first person plural ("Мы уже знаем о проблеме") — a different register
  * from the rest of this screen. `constants.ts`, above
- * `CASCADE_BLOCKED_REASON_OWN_MESSAGES`, states the house rule in words: one
+ * `CASCADE_BLOCKED_REASON_MESSAGES`, states the house rule in words: one
  * sentence, no closing period, because these renderings share ONE banner and
  * a register change reads as a different system talking. The general
  * fallback breaks that rule the moment it lands in THIS banner

@@ -253,7 +253,7 @@ function ProjectsPage() {
   const { data: boardSeniors } = useBoardSeniors(showCreate, 0)
   const seniorUsers = boardSeniors?.filter((s) => s.canWrite)
 
-  // Build the owner list for the senior/admin filter dropdown.
+  // ut-accountant-filter: build owner list for the senior/admin filter dropdown.
   // Includes SENIOR users + ADMIN users who own at least one visible project.
   // This ensures admins-as-seniors (e.g. Maksym on NeuroEdge AI / EduFlow) appear.
   const ownerUsers = useMemo(() => {

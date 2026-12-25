@@ -81,7 +81,7 @@ const dayOf = (iso: string | null | undefined): number => Math.floor(toTime(iso)
  * obligation's OWN `createdAt.slice(0, 10)` — see `pending-settlement.
  * service.ts`'s `txDateToWrite`), truncated to day-only (midnight UTC) like
  * every other `txDate` in this system (the «Дата» column itself only ever
- * renders a day — see `formatTxOrCreated`, no time-of-day). Comparing that coarse
+ * renders a day — see `fmtDate`, no time-of-day). Comparing that coarse
  * midnight instant against ANOTHER row's still-undated, millisecond-precise
  * `createdAt` fallback compares two different granularities: a row settled
  * moments after midnight on a busy day could rank BELOW dozens of same-day
