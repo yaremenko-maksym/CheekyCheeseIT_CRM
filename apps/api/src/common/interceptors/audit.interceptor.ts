@@ -1,8 +1,10 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
-import { from, Observable, switchMap } from 'rxjs'
+import { catchError, Observable, switchMap } from 'rxjs'
 import type { AuditAction, AuditChange, JwtPayload } from '@crm/shared'
+import { dbErrorLogSuffix, strictErrorStack } from '../../database/pg-errors'
 import { AuditLogService } from '../../users/audit-log.service'
+import { isUserSavedViewUnavailable } from '../../users/saved-view.util'
 import { UsersService } from '../../users/users.service'
 import { AUDIT_LOG_KEY } from '../decorators/audit-log.decorator'
 
@@ -55,79 +57,91 @@ export class AuditInterceptor implements NestInterceptor {
 
     const before = await this.usersService.findById(targetId)
 
-    return next.handle().pipe(
-      switchMap((response) =>
-        from(
-          (async () => {
-            const after = await this.usersService.findById(targetId)
-            if (!before || !after) return response
-            const changes = this.auditLogService.diff(
-              before as unknown as Record<string, unknown>,
-              after as unknown as Record<string, unknown>,
-            )
+    const recordEdit = async (): Promise<void> => {
+      const after = await this.usersService.findById(targetId)
+      if (!before || !after) return
+      const changes = this.auditLogService.diff(
+        before as unknown as Record<string, unknown>,
+        after as unknown as Record<string, unknown>,
+      )
 
-            // Guard: do nothing when there are no field changes at all. This
-            // check runs on the REAL field diff, before the impersonation
-            // flag (below) is added, so an impersonated no-op edit still
-            // skips the audit write exactly like a normal one.
-            // This must live in the interceptor (not delegated to record())
-            // because record() is mocked in tests and its internal early-return
-            // is bypassed by the spy.
-            if (Object.keys(changes).length === 0) return response
+      // Guard: do nothing when there are no field changes at all. This
+      // check runs on the REAL field diff, before the impersonation
+      // flag (below) is added, so an impersonated no-op edit still
+      // skips the audit write exactly like a normal one.
+      // This must live in the interceptor (not delegated to record())
+      // because record() is mocked in tests and its internal early-return
+      // is bypassed by the spy.
+      if (Object.keys(changes).length === 0) return
 
-            // MED (security-audit authz-hardening): under impersonation, tag
-            // the row so it is distinguishable from a real self-edit by the
-            // target — the corrected actorId above already identifies WHO
-            // did it; this is just the "was it impersonation" marker. Added
-            // to `changes` (no schema migration) since `changes` is already a
-            // free-form JSONB diff map — `__impersonation` cannot collide
-            // with a real column name.
-            const changesToRecord: Record<string, AuditChange> = actor?.impersonatorId
-              ? { ...changes, __impersonation: { before: null, after: true } }
-              : changes
+      // MED (security-audit authz-hardening): under impersonation, tag
+      // the row so it is distinguishable from a real self-edit by the
+      // target — the corrected actorId above already identifies WHO
+      // did it; this is just the "was it impersonation" marker. Added
+      // to `changes` (no schema migration) since `changes` is already a
+      // free-form JSONB diff map — `__impersonation` cannot collide
+      // with a real column name.
+      const changesToRecord: Record<string, AuditChange> = actor?.impersonatorId
+        ? { ...changes, __impersonation: { before: null, after: true } }
+        : changes
 
-            // MED-3: audit record() is best-effort — a DB failure while writing
-            // the audit row must NOT propagate to the client as a 500, because
-            // the primary mutation has already been committed. We log loudly so
-            // ops teams are alerted, but the HTTP response is still returned.
-            //
-            // п.2: if legalFullName changed, emit an additional dedicated action
-            // BEFORE the generic one so the audit trail reads chronologically as
-            // "legal name changed" → "profile edited".
-            try {
-              if ('legalFullName' in changes) {
-                const legalNameChanges: Record<string, AuditChange> = actor?.impersonatorId
-                  ? {
-                      legalFullName: changes['legalFullName']!,
-                      __impersonation: { before: null, after: true },
-                    }
-                  : { legalFullName: changes['legalFullName']! }
-                await this.auditLogService.record({
-                  actorId: effectiveActorId,
-                  targetId,
-                  action: 'legal_name_change',
-                  changes: legalNameChanges,
-                })
+      // MED-3: audit record() is best-effort — a DB failure while writing
+      // the audit row must NOT propagate to the client as a 500, because
+      // the primary mutation has already been committed. We log loudly so
+      // ops teams are alerted, but the HTTP response is still returned.
+      //
+      // п.2: if legalFullName changed, emit an additional dedicated action
+      // BEFORE the generic one so the audit trail reads chronologically as
+      // "legal name changed" → "profile edited".
+      try {
+        if ('legalFullName' in changes) {
+          const legalNameChanges: Record<string, AuditChange> = actor?.impersonatorId
+            ? {
+                legalFullName: changes['legalFullName']!,
+                __impersonation: { before: null, after: true },
               }
+            : { legalFullName: changes['legalFullName']! }
+          await this.auditLogService.record({
+            actorId: effectiveActorId,
+            targetId,
+            action: 'legal_name_change',
+            changes: legalNameChanges,
+          })
+        }
 
-              await this.auditLogService.record({
-                actorId: effectiveActorId,
-                targetId,
-                action,
-                changes: changesToRecord,
-              })
-            } catch (auditErr) {
-              // Audit is best-effort: log loudly but don't break the response.
-              this.logger.error(
-                `[AuditInterceptor] Failed to persist audit record for target=${targetId} action=${action}: ${(auditErr as Error).message}`,
-                (auditErr as Error).stack,
-              )
-            }
+        await this.auditLogService.record({
+          actorId: effectiveActorId,
+          targetId,
+          action,
+          changes: changesToRecord,
+        })
+      } catch (auditErr) {
+        // Audit is best-effort: log loudly but don't break the response.
+        this.logger.error(
+          `[AuditInterceptor] Failed to persist audit record for target=${targetId} action=${action}: ${(auditErr as Error).message}`,
+          (auditErr as Error).stack,
+        )
+      }
+    }
 
-            return response
-          })(),
-        ),
-      ),
+    return next.handle().pipe(
+      // Before `switchMap`, so it sees only the handler's own error. The edit behind this code is
+      // saved, so the interceptor also records the row for this code; the error goes on unchanged.
+      catchError(async (err: unknown) => {
+        if (isUserSavedViewUnavailable(err)) {
+          await recordEdit().catch((readErr: unknown) =>
+            this.logger.error(
+              `[AuditInterceptor] Failed to read target=${targetId} for action=${action}${dbErrorLogSuffix(readErr)}`,
+              strictErrorStack(readErr),
+            ),
+          )
+        }
+        throw err
+      }),
+      switchMap(async (response) => {
+        await recordEdit()
+        return response
+      }),
     )
   }
 }

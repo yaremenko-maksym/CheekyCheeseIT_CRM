@@ -26,6 +26,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -620,6 +621,33 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     expect(invalidatedKeys).not.toContainEqual(['projects'])
     expect(invalidatedKeys).toContainEqual(['users-admin'])
   })
+
+  it.each([
+    ['SENIOR', [['users-admin'], ['teams'], ['projects']]],
+    ['DROP', [['users-admin'], ['teams'], ['projects']]],
+    ['JUNIOR', [['users-admin']]],
+  ] as const)(
+    '%s archived without an answer: the catalog text, the lists refetch, the dialog stays (#1880)',
+    async (role, keys) => {
+      ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+        data: { type: 'user', role, pendingTransactions: [] },
+      })
+      ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
+      const user = userEvent.setup()
+      const { queryClient, onClose } = renderDialog(
+        makeUser({ role, displayName: 'Oleksiy Kovalenko' }),
+      )
+      const refresh = vi.spyOn(queryClient, 'invalidateQueries')
+
+      await screen.findByRole('dialog')
+      await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+      await user.click(screen.getByTestId('archive-confirm-submit'))
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
+      expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(keys)
+      expect(onClose).not.toHaveBeenCalled()
+    },
+  )
 
   it('Скасувати is disabled while the DELETE is pending, and does not close the dialog if clicked', async () => {
     // security-review PR #584 round 3: this is what makes `user` provably

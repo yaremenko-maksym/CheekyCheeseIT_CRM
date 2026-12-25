@@ -83,6 +83,14 @@ export function useUserDialogMutations({
     fallback: string,
   ): string => getApiErrorMessage(err, fallback)
 
+  // Also called on an error: it can follow a saved write (USER_SAVED_VIEW_UNAVAILABLE).
+  const refreshLists = () => {
+    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    void queryClient.invalidateQueries({ queryKey: ['users'] })
+    void queryClient.invalidateQueries({ queryKey: ['teams'] })
+    void queryClient.invalidateQueries({ queryKey: ['projects'] })
+  }
+
   const createMutation = useMutation({
     mutationFn: (data: CreateUserDto | z.output<typeof managerCreateUserSchema>) =>
       api.post<UserProfileDto>('/users', data),
@@ -91,10 +99,7 @@ export function useUserDialogMutations({
       // task-manager-share-slider AC 8: a MANAGER signs no contract, so his create ends at step 1 too.
       if (closeOnCreate || variables.role === 'MANAGER') {
         // The contract endpoints are ADMIN-only, so a MANAGER's create ends at step 1.
-        void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-        void queryClient.invalidateQueries({ queryKey: ['users'] })
-        void queryClient.invalidateQueries({ queryKey: ['teams'] })
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+        refreshLists()
         toast.success(isJoinDrop ? t`Сеньйора додано до команди дропа` : t`Користувача створено`, {
           duration: 4500,
         })
@@ -114,6 +119,7 @@ export function useUserDialogMutations({
       }
     },
     onError: (err: AxiosError<{ message?: string }>) => {
+      refreshLists()
       // 409 → duplicate email toast, dialog stays open. See `explainUserMutationError`.
       toast.error(
         explainUserMutationError(
@@ -131,11 +137,8 @@ export function useUserDialogMutations({
   const createDropMutation = useMutation({
     mutationFn: (data: CreateDropDto | z.output<typeof managerCreateDropSchema>) =>
       api.post<CreateDropResponseDto>('/users/drops', data),
+    onSettled: refreshLists,
     onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
       // Drop role - phase 1 fix (AC8): explicit duration so the toast lives
       // through the team-detail navigation (sonner defaults to 4s, but we
       // close the dialog + navigate in the same tick — the previous render
@@ -166,6 +169,7 @@ export function useUserDialogMutations({
       setCurrentStep(2)
     },
     onError: (err: AxiosError<{ message?: string }>) => {
+      refreshLists()
       toast.error(
         explainUserMutationError(
           err,

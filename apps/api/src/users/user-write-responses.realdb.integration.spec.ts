@@ -13,7 +13,7 @@
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())` — SKIPPED without DATABASE_URL; a
  * set-but-unusable DATABASE_URL fails `beforeAll` loudly.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   createDropResponseSchema,
   ROLES,
@@ -24,6 +24,7 @@ import {
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
 import { readRolesPin } from '../test/__test-helpers__/app-handlers'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
   bootManagerDenyApp,
   ensureActiveTos,
@@ -419,6 +420,42 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
       expect(res.body).toEqual({ ...readBody, user: withoutUpdatedAt(readBody['user']) })
       record(key, role)
     }
+  })
+
+  it('PATCH /users/:id/role: the save stands and its row is recorded when the follow-up read fails', async () => {
+    // The app runs the compiled build, so the provider token is the compiled class.
+    const { UsersService: ServiceToken } = requireCompiled<{
+      UsersService: abstract new (...a: never[]) => object
+    }>('users/users.service')
+    const service = t.get(ServiceToken) as { buildProfileView: () => Promise<unknown> }
+    const id = nsId(NS, 0x30)
+    await t.pool.query(
+      `INSERT INTO users (id, email, display_name, role, monthly_salary, salary_currency)
+       VALUES ($1, $2, 'K write view', 'JUNIOR', 900, 'USD')`,
+      [id, `view${DOMAIN}`],
+    )
+
+    const read = vi.spyOn(service, 'buildProfileView').mockRejectedValueOnce(new Error('read down'))
+    const res = await send('ADMIN', 'PATCH', `/api/users/${id}/role`, { role: 'HR' })
+    expect(res.status, show(res)).toBe(500)
+    expect(read).toHaveBeenCalledTimes(1)
+    read.mockRestore()
+
+    expect(obj(res.body)['code']).toBe('USER_SAVED_VIEW_UNAVAILABLE')
+    expect(JSON.stringify(res.body)).not.toContain(id)
+    const user = await t.pool.query(`SELECT role FROM users WHERE id = $1`, [id])
+    expect(user.rows).toEqual([{ role: 'HR' }])
+    const audit = await t.pool.query(
+      `SELECT actor_id, action, changes FROM user_audit_log WHERE target_id = $1`,
+      [id],
+    )
+    expect(audit.rows).toEqual([
+      {
+        actor_id: who('ADMIN').id,
+        action: 'role_change',
+        changes: { role: { before: 'JUNIOR', after: 'HR' } },
+      },
+    ])
   })
 
   it('every listed user write was driven by every role allowed to call it', () => {

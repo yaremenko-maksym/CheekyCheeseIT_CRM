@@ -8,9 +8,11 @@
  * the redacted token (п.1 enforced by the real AuditLogService.diff).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { of, lastValueFrom } from 'rxjs'
-import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import { of, lastValueFrom, throwError } from 'rxjs'
+import { HttpException, HttpStatus, type CallHandler, type ExecutionContext } from '@nestjs/common'
 import type { Reflector } from '@nestjs/core'
+import { apiError } from '../api-error'
+import { captureRejection } from '../testing/capture-rejection'
 import { AuditInterceptor } from './audit.interceptor'
 import { AuditLogService, REDACTED_TOKEN } from '../../users/audit-log.service'
 import type { AuditChange } from '@crm/shared'
@@ -296,5 +298,73 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
     }
     expect(call.actorId).toBe('actor-uuid')
     expect(call.changes).not.toHaveProperty('__impersonation')
+  })
+
+  describe('the handler answers USER_SAVED_VIEW_UNAVAILABLE (#1880)', () => {
+    const saved = apiError('USER_SAVED_VIEW_UNAVAILABLE', HttpStatus.INTERNAL_SERVER_ERROR)
+    const run = async (err: unknown, user?: Record<string, unknown>) => {
+      const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+      if (user) ctx.switchToHttp().getRequest<{ user: unknown }>().user = user
+      const observable = await interceptor.intercept(ctx, { handle: () => throwError(() => err) })
+      return captureRejection(() => lastValueFrom(observable))
+    }
+    const edited = () =>
+      usersService.findById
+        .mockResolvedValueOnce(makeUser({ role: 'JUNIOR' }))
+        .mockResolvedValueOnce(makeUser({ role: 'HR' }))
+
+    it('the interceptor also records the row for this code and rethrows it unchanged', async () => {
+      edited()
+      expect(await run(saved)).toBe(saved)
+      expect(recordSpy).toHaveBeenCalledExactlyOnceWith({
+        actorId: 'actor-uuid',
+        targetId: 'user-uuid',
+        action: 'profile_edit',
+        changes: { role: { before: 'JUNIOR', after: 'HR' } },
+      })
+    })
+
+    it('the row carries the original admin and the flag under impersonation', async () => {
+      edited()
+      const user = { id: 'user-uuid', role: 'SENIOR', impersonatorId: 'admin-uuid' }
+      expect(await run(saved, user)).toBe(saved)
+      expect(recordSpy).toHaveBeenCalledExactlyOnceWith({
+        actorId: 'admin-uuid',
+        targetId: 'user-uuid',
+        action: 'profile_edit',
+        changes: {
+          role: { before: 'JUNIOR', after: 'HR' },
+          __impersonation: { before: null, after: true },
+        },
+      })
+    })
+
+    it.each([
+      ['another code', apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)],
+      ['a text response', new HttpException('USER_SAVED_VIEW_UNAVAILABLE', 500)],
+      ['a plain error', new Error('boom')],
+      ['a foreign value with the same code', { code: 'USER_SAVED_VIEW_UNAVAILABLE' }],
+    ])('%s: rethrown, no second read and no row', async (_name, err) => {
+      edited()
+      expect(await run(err)).toBe(err)
+      expect(usersService.findById).toHaveBeenCalledOnce()
+      expect(recordSpy).not.toHaveBeenCalled()
+    })
+
+    it('a failed read of the changed row is logged and does not replace the error', async () => {
+      usersService.findById
+        .mockResolvedValueOnce(makeUser())
+        .mockRejectedValueOnce(new Error('private-value'))
+      const logged = vi.spyOn(interceptor['logger'], 'error').mockImplementation(() => undefined)
+      expect(await run(saved)).toBe(saved)
+      expect(recordSpy).not.toHaveBeenCalled()
+      expect(logged).toHaveBeenCalledOnce()
+      const [message, stack] = logged.mock.calls[0]! as [string, string]
+      expect(message).toBe(
+        '[AuditInterceptor] Failed to read target=user-uuid for action=profile_edit',
+      )
+      expect(stack).toMatch(/^Error\n\s+at /)
+      expect(stack).not.toContain('private-value')
+    })
   })
 })
