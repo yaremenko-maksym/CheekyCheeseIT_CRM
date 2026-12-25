@@ -105,7 +105,7 @@ function layer1Rejections(layer1: Layer1Result): Reason[] {
 }
 
 function excludedBy(
-  base: Pick<Excluded, 'recordKey' | 'opportunityId' | 'revisionId' | 'evaluatedAt' | 'roleFamily'>,
+  base: Omit<Excluded, 'kind' | 'reasons' | 'trace' | 'audit'>,
   trace: TraceEntry[],
   entry: ExcludedEntry,
   audit: Omit<EvaluationAudit, 'excluded'> = { noTeamAccess: [], ignoredExclusionIds: [] },
@@ -257,7 +257,11 @@ export function evaluate(input: EvaluateInput): EvaluationResult {
     evaluationTime: input.evaluationTime,
   })
   enter('CLASSIFICATION', layer1.ruleVersion)
-  const excludedBase = { ...base, roleFamily: layer1.roleFamily.value }
+  const excludedBase = {
+    ...base,
+    roleFamily: layer1.roleFamily.value,
+    seniority: layer1.seniority.value,
+  }
   const roleGate = ROLE_GATE[input.roles.status]
   const hard = [
     ...(CLOSED.has(revision.availability)

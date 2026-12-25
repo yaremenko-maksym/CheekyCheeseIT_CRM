@@ -29,7 +29,7 @@ import {
 } from '../../database/schema'
 import type { DrizzleTx } from '../../database/types'
 import { productionLedgerCatalog } from '../runtime/production-catalog'
-import { MAX_CONSECUTIVE_FAILURES } from '../scheduling/due-policy'
+import { MAX_CONSECUTIVE_FAILURES, SOURCE_GONE_ERROR_CODE } from '../scheduling/due-policy'
 import { classifyHealth } from './classify-health'
 import { runDetectors } from './detectors'
 import { alertStateOf, type StateRef } from './health-alert-policy'
@@ -90,6 +90,7 @@ export class JobSourceHealthService {
         consecutiveFailures: jobSources.consecutiveFailures,
         hostKey: jobSources.hostKey,
         manifestId: jobSources.manifestId,
+        lastErrorCode: jobSources.lastErrorCode,
       })
       .from(jobSources)
       .where(inArray(jobSources.type, REPORTING_TYPES))
@@ -200,7 +201,11 @@ export class JobSourceHealthService {
         atFailureCap: source.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES,
         hostPaused: source.hostKey !== null && pausedHosts.has(source.hostKey),
         consecutiveFailures: source.consecutiveFailures,
-        reasons: runDetectors(snapshot),
+        // A gone source is never due, so its 410 run leaves the window; its code stays (backlog 573).
+        reasons:
+          source.lastErrorCode === SOURCE_GONE_ERROR_CODE
+            ? ['BOARD_GONE', ...runDetectors(snapshot)]
+            : runDetectors(snapshot),
       }
       // Only near-cap PAYLOAD_GROWTH alerts (`alertStateOf`); growth over the median is recorded only.
       // A run older than one cadence (after a long 304 streak) is not near-cap evidence any more.

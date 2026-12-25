@@ -65,6 +65,11 @@ export const WORKER_REQUEST_TIMEOUT_MS = CALL_CEILING_MS + MARGIN_MS
  * client (`WORKER_ADAPTER_TIMEOUT_MS`, the ceiling plus two margins), or it would cut a live answer.
  */
 export const WORKER_CONNECTION_TIMEOUT_MS = CALL_CEILING_MS + 3 * MARGIN_MS
+/**
+ * Requests served at once; one more is refused with 503 before its body is read (backlog 354). Far
+ * above what the API and the collection worker send, so only a faulty or compromised peer meets it.
+ */
+export const MAX_WORKER_REQUESTS_IN_FLIGHT = 32
 
 const digest = (value: string) => createHash('sha256').update(value).digest()
 
@@ -115,12 +120,17 @@ export function buildExtractionWorker(opts: ExtractionWorkerOptions): FastifyIns
     body === '' ? done(null, undefined) : json(req, body.toString(), done),
   )
 
+  let inFlight = 0
   // Before the body is read: an unauthenticated caller costs nothing and reaches nothing.
   app.addHook('onRequest', async (req, reply) => {
     const given = req.headers.authorization
     if (given === undefined || !timingSafeEqual(digest(given), expected)) {
       return refuse(reply, 401, 'UNAUTHORIZED')
     }
+    if (inFlight >= MAX_WORKER_REQUESTS_IN_FLIGHT) return refuse(reply, 503, 'BUSY')
+    inFlight += 1
+    // 'close' follows a sent reply and a lost client alike, once.
+    reply.raw.once('close', () => (inFlight -= 1))
   })
 
   app.setNotFoundHandler((_req, reply) => refuse(reply, 404, 'NOT_FOUND'))
