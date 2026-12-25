@@ -138,9 +138,32 @@ describe('openRouterCheck', () => {
       expect(asked).toEqual([free('a'), free('b'), free('c')])
     })
 
+    it('a refused key after a dead model is rejected, on the second model', async () => {
+      const { asked, result } = await attempt((model) =>
+        model === free('a') ? reply(503, {}) : reply(401, {}),
+      )
+      expect(result).toEqual({ outcome: 'failed', failure: 'rejected' })
+      expect(asked).toEqual([free('a'), free('b')])
+    })
+
+    it('a network error on the first model is provider_error after one call', async () => {
+      const { asked, result } = await attempt(() => {
+        throw new TypeError('fetch failed')
+      })
+      expect(result).toEqual({ outcome: 'failed', failure: 'provider_error' })
+      expect(asked).toEqual([free('a')])
+    })
+
     it.each([
-      ['401', reply(401, {}), 'provider_error', 1],
-      ['403', reply(403, {}), 'provider_error', 1],
+      ['401', reply(401, {}), 'rejected', 1],
+      ['402', reply(402, {}), 'rejected', 1],
+      ['403', reply(403, {}), 'rejected', 1],
+      [
+        '403 whose body names the model (only a 404 or a 400 marks a model gone)',
+        reply(403, { error: { message: `${free('a')} is not available` } }),
+        'rejected',
+        1,
+      ],
       ['a 400 that does not name the model', reply(400, {}), 'provider_error', 1],
       [
         'an answer outside the schema',
@@ -162,6 +185,18 @@ describe('openRouterCheck', () => {
       failure: 'rate_limited',
     })
   })
+
+  it.each([401, 402, 403])(
+    'a catalog read refused with %i is rejected, with no chat call',
+    async (status) => {
+      const fetchImpl = vi.fn<FetchLike>(async () => reply(status, {}))
+      expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
+        outcome: 'failed',
+        failure: 'rejected',
+      })
+      expect(fetchImpl).toHaveBeenCalledTimes(1)
+    },
+  )
 })
 
 describe('jevCheck', () => {

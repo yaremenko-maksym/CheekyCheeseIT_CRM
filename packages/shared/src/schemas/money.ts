@@ -6,14 +6,13 @@ import { z } from 'zod'
  *
  * Shared money-floor primitives — factored out into their own module once
  * the "obligation recorded as zero" bug (PR #485) turned out to have a
- * SECOND, cross-file home. `TransactionsService.createMonthlySalaries`
- * resolves the JUNIOR salary reminder as
- * `salaryAmount = project.financeSettings?.juniorSalaryOverride ??
- * user.monthlySalary` and inserts WHICHEVER operand is set directly into
+ * SECOND, cross-file home. `SalaryAccrualService.createMonthlySalaries`
+ * inserts a JUNIOR salary from `juniorSalaryOverride` or `monthlySalary`,
+ * WHICHEVER `resolveJuniorSalaryAmount` picks, directly into
  * `transactions.amount` — bypassing `createSalarySchema` entirely. Flooring
  * only `juniorSalaryOverride` (in `finance.ts`) left the exact same bug
  * reachable through `monthlySalary` (defined in `users.ts`, read by the SAME
- * expression, written via `createUserSchema` / `adminUpdateUserSchema` /
+ * rule, written via `createUserSchema` / `adminUpdateUserSchema` /
  * `changeSalarySchema` in `admin-actions.ts`) — three more unguarded write
  * paths for the identical column scale. Living here (not in `finance.ts` or
  * `users.ts`) avoids an arbitrary cross-file dependency between two schema
