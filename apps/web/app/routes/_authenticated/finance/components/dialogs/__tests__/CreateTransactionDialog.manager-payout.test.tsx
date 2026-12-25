@@ -95,9 +95,9 @@ beforeEach(async () => {
     .mockReset()
     .mockImplementation(((opts: { mutationFn: (variables: unknown) => Promise<unknown> }) => ({
       // Each hook call keeps its own `mutationFn` (the receipt upload has one too).
-      mutate: (variables: unknown) => {
+      mutateAsync: (variables: unknown) => {
         mutate()
-        void opts.mutationFn(variables).catch(() => {})
+        return opts.mutationFn(variables)
       },
       isPending: false,
       error: null,

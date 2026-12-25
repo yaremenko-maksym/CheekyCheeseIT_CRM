@@ -181,6 +181,22 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     expect(claim.sql).toContain('"manager_id" = ')
   })
 
+  // He reads `notes: null` on a salary, so neither a refusal nor its limit may speak of the note.
+  it.each([
+    { was: 900, sent: 97, row: `${'a'.repeat(900)} / ${'b'.repeat(97)}`, journal: undefined },
+    { was: 900, sent: 98, row: 'a'.repeat(900), journal: 'b'.repeat(98) },
+    { was: 1000, sent: 1000, row: 'a'.repeat(1000), journal: 'b'.repeat(1000) },
+  ])('salary note of $was, his of $sent: both are kept', async ({ was, sent, row, journal }) => {
+    const h = make(
+      { notes: 'a'.repeat(was) },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+    )
+    await h.svc.paySalary('salary-1', { ...personal, notes: 'b'.repeat(sent) }, MANAGER)
+    expect(h.sets[0]).toMatchObject({ notes: row })
+    expect((h.audit[0]!.metadata as { paymentNote?: string }).paymentNote).toBe(journal)
+    expect(h.auditInTx).toEqual([true])
+  })
+
   it('claims only a row still after the cutoff (CR-H-2)', async () => {
     const h = make({}, { id: MANAGER.id, role: 'MANAGER', displayName: 'M' })
     await h.svc.paySalary('salary-1', personal, MANAGER)
