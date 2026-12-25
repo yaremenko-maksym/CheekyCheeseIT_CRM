@@ -53,6 +53,7 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
           queryKey: [...queryKey, 'download'],
           staleTime: 0,
           // Offline it fails and says so at once; the default waits and opens the file much later.
+          // Stryker disable next-line StringLiteral: any value but 'online' starts offline, and 'always' differs only between retries, which are off
           networkMode: 'always',
           // A retry waits while the tab is hidden, and the file would open when the user is back.
           retry: false,
