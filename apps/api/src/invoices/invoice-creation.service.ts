@@ -50,6 +50,9 @@ export interface InvoiceCreationDeps {
   buildVerifyUrl: (transactionId: string) => string
 }
 
+/** Prints one run may make while the row keeps changing under it. */
+const MAX_INVOICE_PRINTS = 3
+
 export class InvoiceCreationService {
   // Same log context as before the extraction (the facade's name).
   private readonly logger = new Logger('InvoicesService')
@@ -287,20 +290,12 @@ export class InvoiceCreationService {
       uploadedById: adminId,
     })
 
-    await this.db.db
-      .update(transactions)
-      .set({ invoiceDocumentId: doc.id, updatedAt: new Date() })
-      .where(eq(transactions.id, payoutTx.id))
-
-    await this.db.db.insert(invoiceSignatures).values({
-      transactionId: payoutTx.id,
-      signerRole: 'COMPANY',
-      signerId: adminId,
-      pdfHash: sha256Hash,
-      method: 'AUTO_COMPANY',
-      ipAddress: null,
-      userAgent: null,
-    })
+    if (!(await this.linkOrDiscard(payoutTx, doc.id, adminId, sha256Hash))) {
+      this.logger.warn(
+        `autoCreateForPayout: PAYOUT ${payoutTxId} changed while its invoice was rendering`,
+      )
+      return
+    }
 
     // task-i18n-stage4-task6, Step 5: neutral legacy title (still required —
     // NOT NULL column, `NotificationsService`'s doc comment), amount/currency
@@ -342,16 +337,21 @@ export class InvoiceCreationService {
    * Shared implementation. Idempotent: skips if `invoice_document_id` is
    * already populated (a previous trigger already generated the document).
    * The PDF and the S3 upload run outside any transaction, so the row can change
-   * under them: the document is linked only while the row is still what the PDF
-   * prints and has no other invoice, together with its COMPANY signature. A row
-   * that moved on gets its upload discarded, and a fresh print only if an
-   * invoice is still due. A failure before the link leaves the row without an
-   * invoice, so a later run issues it.
+   * under them; see `linkOrDiscard`. A row that moved on gets a fresh print only
+   * if an invoice is still due, at most `MAX_INVOICE_PRINTS` in one run. Past
+   * that, as after a failure before the link, the row stays without an invoice:
+   * a re-issue reports it for a manual check, and a later run can issue it.
    */
-  private async autoCreate(tx: Transaction): Promise<void> {
+  private async autoCreate(tx: Transaction, printsDone = 0): Promise<void> {
     // ---- Idempotency guard ----
     if (tx.invoiceDocumentId) {
       this.logger.debug(`autoCreate: tx ${tx.id} already has invoiceDocumentId, skipping`)
+      return
+    }
+    if (printsDone >= MAX_INVOICE_PRINTS) {
+      this.logger.error(
+        `autoCreate: tx ${tx.id} changed during each of ${printsDone} prints, left without an invoice`,
+      )
       return
     }
 
@@ -427,44 +427,14 @@ export class InvoiceCreationService {
     })
 
     // ---- 3. Link the document and insert the COMPANY auto-signature ----
-    const linked = await this.db.db.transaction(async (dbtx) => {
-      const [row] = await dbtx
-        .update(transactions)
-        .set({ invoiceDocumentId: doc.id, updatedAt: new Date() })
-        .where(
-          and(
-            eq(transactions.id, tx.id),
-            isNull(transactions.invoiceDocumentId),
-            eq(transactions.status, tx.status),
-            eq(transactions.amount, tx.amount),
-            eq(transactions.currency, tx.currency),
-            sameStoredTxDate(tx.txDate),
-          ),
-        )
-        .returning({ id: transactions.id })
-      if (!row) return false
-      await dbtx.insert(invoiceSignatures).values({
-        transactionId: tx.id,
-        signerRole: 'COMPANY',
-        signerId: adminId,
-        pdfHash: sha256Hash,
-        method: 'AUTO_COMPANY',
-        // ip/user-agent NULL for auto-sign — recorded explicitly so a future
-        // query "show only manual signatures" stays trivial.
-        ipAddress: null,
-        userAgent: null,
-      })
-      return true
-    })
-    if (!linked) {
+    if (!(await this.linkOrDiscard(tx, doc.id, adminId, sha256Hash))) {
       this.logger.warn(`autoCreate: tx ${tx.id} changed while its invoice was rendering`)
-      await this.documentsService.softDeleteInternal(doc.id, adminId)
       const [current] = await this.db.db
         .select()
         .from(nonDeletedTransactions)
         .where(eq(nonDeletedTransactions.id, tx.id))
         .limit(1)
-      if (current?.status === tx.status) await this.autoCreate(current)
+      if (current?.status === tx.status) await this.autoCreate(current, printsDone + 1)
       return
     }
 
@@ -484,5 +454,60 @@ export class InvoiceCreationService {
     this.logger.log(
       `autoCreate: tx=${tx.id} type=${tx.type} counterparty=${counterpartyRow.id} doc=${doc.id} hash=${sha256Hash.slice(0, 8)}`,
     )
+  }
+
+  /**
+   * Links the uploaded invoice, with its COMPANY signature, only while the row is
+   * still what the PDF prints and has no other invoice. Otherwise the document is
+   * discarded and its signature is stored already voided: a row that is paid again
+   * later must show that an invoice is due, even if none was ever linked to it.
+   */
+  private linkOrDiscard(
+    tx: Transaction,
+    documentId: string,
+    adminId: string,
+    pdfHash: string,
+  ): Promise<boolean> {
+    return this.db.db.transaction(async (dbtx) => {
+      const [linked] = await dbtx
+        .update(transactions)
+        .set({ invoiceDocumentId: documentId, updatedAt: new Date() })
+        .where(
+          and(
+            eq(transactions.id, tx.id),
+            isNull(transactions.invoiceDocumentId),
+            eq(transactions.status, tx.status),
+            eq(transactions.amount, tx.amount),
+            eq(transactions.currency, tx.currency),
+            sameStoredTxDate(tx.txDate),
+          ),
+        )
+        .returning({ id: transactions.id })
+      await dbtx.insert(invoiceSignatures).values({
+        transactionId: tx.id,
+        signerRole: 'COMPANY',
+        signerId: adminId,
+        pdfHash,
+        method: 'AUTO_COMPANY',
+        // ip/user-agent NULL for auto-sign — recorded explicitly so a future
+        // query "show only manual signatures" stays trivial.
+        ipAddress: null,
+        userAgent: null,
+        voidedAt: linked ? null : new Date(),
+      })
+      if (linked) return true
+      try {
+        // A savepoint: a failure here must not take the voided signature with it.
+        await dbtx.transaction((savepoint) =>
+          this.documentsService.softDeleteInternal(documentId, adminId, savepoint),
+        )
+      } catch (err) {
+        // Ids and the error's name only: its message may quote row data.
+        this.logger.error(
+          `invoice doc=${documentId} of tx=${tx.id} was not linked and could not be discarded (${(err as Error).name})`,
+        )
+      }
+      return false
+    })
   }
 }

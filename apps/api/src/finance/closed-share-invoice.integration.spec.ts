@@ -216,9 +216,9 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       ),
     })
 
-  /** Declare the income with both shares and pay both; the settle issues the senior's invoice. */
-  async function settleBoth() {
-    await svc.declareUsdtProjectIncome(
+  /** Declare the income with both shares, neither paid yet. */
+  const declareIncome = () =>
+    svc.declareUsdtProjectIncome(
       {
         projectId: PROJECT,
         amount: SETTLED_INCOME,
@@ -228,9 +228,14 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       },
       ADMIN,
     )
-    for (const creditor of OWN_USER_IDS) {
-      await settleSvc.settleByAdmin((await shareOf(creditor)).obligation.id, ADMIN)
-    }
+
+  const settle = async (creditorId: string) =>
+    settleSvc.settleByAdmin((await shareOf(creditorId)).obligation.id, ADMIN)
+
+  /** Declare the income and pay both shares; the settle issues the senior's invoice. */
+  async function settleBoth() {
+    await declareIncome()
+    for (const creditor of OWN_USER_IDS) await settle(creditor)
   }
 
   /** settle -> invoice; reopen -> voided. Returns the id of the voided document. */
@@ -394,6 +399,24 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       expect(result).not.toHaveProperty('invoiceReissueIncomplete')
     })
 
+    it('a share reopened while its first invoice was uploading gets one when it closes', async () => {
+      await declareIncome()
+      await settle(DROP.id)
+      const upload = s3.holdNextUpload()
+      const slowSettle = settle(SENIOR.id)
+      await Promise.race([upload.entered, slowSettle])
+      await editIncome(REOPENED_INCOME)
+      expect((await shareOf(SENIOR.id)).row.status).toBe('PENDING_PAYMENT')
+      upload.release()
+      await slowSettle
+      await expectNoCurrentInvoice()
+
+      const result = await close()
+
+      await expectOneCurrentInvoice(PAID)
+      expect(result).not.toHaveProperty('invoiceReissueIncomplete')
+    })
+
     it('a failing upload leaves the save done and is reported', async () => {
       await reopenedWithVoidedInvoice()
       s3.failUploads = true
@@ -443,7 +466,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
   // ── parallel saves ───────────────────────────────────────────────────────
 
   describe('parallel saves', () => {
-    it('two closing saves at once make one invoice', async () => {
+    it('two closing saves sent together run one after the other on the row lock: one invoice', async () => {
       await reopenedWithVoidedInvoice()
 
       const outcomes = await Promise.all([
@@ -482,7 +505,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       await slowClose
       await expectNoCurrentInvoice()
 
-      await settleSvc.settleByAdmin((await shareOf(SENIOR.id)).obligation.id, ADMIN)
+      await settle(SENIOR.id)
       await expectOneCurrentInvoice(3 * PAID)
     })
   })
