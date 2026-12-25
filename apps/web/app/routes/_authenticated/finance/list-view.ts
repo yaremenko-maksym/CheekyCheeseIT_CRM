@@ -7,6 +7,9 @@ import { safeToUsd, type ExchangeRates } from './constants'
 /** U+2212 and «+»: the glyph is spoken as a word («мінус» / «плюс»), never a hyphen-minus. */
 export type AmountSign = '−' | '+'
 
+/** What the sign of a record depends on. */
+export type SignedRow = Pick<TransactionDto, 'type' | 'senderId' | 'receiverId' | 'senderLabel'>
+
 // The company account as a receiver: the code, or the brand the API writes on a payout request.
 const COMPANY_SIDE = new Set([COMPANY_ACCOUNT_LABEL, 'CheekyCheeseIT'])
 
@@ -30,7 +33,7 @@ const SETTLED_IOU = new Set<TransactionDto['type']>(['SENIOR_INCOME', 'PAYOUT_DR
  * sender). A person's side is themselves. Money leaving the side is «−»; arriving, or no side at all, is «+».
  */
 export function amountSign(
-  tx: TransactionDto,
+  tx: SignedRow,
   role: string,
   currentUserId: string | null | undefined,
 ): AmountSign {
@@ -43,6 +46,20 @@ export function amountSign(
   if (role === 'ADMIN' && tx.senderId && SETTLED_IOU.has(tx.type)) return '−'
   return '+'
 }
+
+/** Who looks at a saved record: the sign of its amount depends on them. */
+export interface Viewer {
+  id: string | null | undefined
+  role: string | null | undefined
+}
+
+/**
+ * The one sign of a saved record, in the list, the sheets, the pill and the messages alike.
+ * SR-M-2: a MANAGER's rows arrive without parties, so a sign would be a guess by type; he reads the
+ * amount unsigned, as on main.
+ */
+export const viewerSign = (tx: SignedRow, viewer: Viewer): AmountSign | '' =>
+  !viewer.role || viewer.role === 'MANAGER' ? '' : amountSign(tx, viewer.role, viewer.id)
 
 /**
  * The row title («Опис»): one function for the cell and for `sort=description`, so the order
@@ -92,7 +109,7 @@ export function amountFigure(
   currentUserId: string | null | undefined,
   rates: ExchangeRates | undefined,
 ): AmountFigure {
-  const sign = role === 'MANAGER' ? '' : amountSign(tx, role, currentUserId)
+  const sign = viewerSign(tx, { id: currentUserId, role })
   // A missing or broken rate shows the stored currency (SOL-M-1), never «≈ +Infinity USD».
   const usd =
     tx.currency !== 'USD' && tx.currency !== 'USDT'

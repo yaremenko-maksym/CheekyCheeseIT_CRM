@@ -10,9 +10,12 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { signedAmount, signedMoney } from '../../../draft-view'
+import { signedMoney } from '../../../draft-view'
+import { viewerSign } from '../../../list-view'
 import type { Currency } from '../create-transaction/shared'
 import { storedTxDate } from '../changed-tx-date'
+import { rowMoney } from './edit-saved'
+import { useViewer } from './use-viewer'
 
 // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal [@media(pointer:fine)]:min-h-9'
@@ -47,14 +50,11 @@ export function MoneyEditConfirm({
   onSave: () => void
 }) {
   const locale = useLocale()
-  const difference = signedAmount(tx.type, amount) - signedAmount(tx.type, was.amount)
+  const viewer = useViewer()
+  const change = amount - was.amount
+  const difference = viewerSign(tx, viewer) === '−' ? -change : change
   const decimals = decimalsToTellApart(was.amount, amount)
-  const stored = signedMoney(
-    signedAmount(tx.type, was.amount),
-    was.currency as Currency,
-    locale,
-    decimals,
-  )
+  const stored = rowMoney(tx, viewer, locale, was, decimals)
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onBack()}>
       <AlertDialogContent
@@ -83,7 +83,7 @@ export function MoneyEditConfirm({
           </Line>
           <Line label={<Trans>Стане</Trans>}>
             <span className="text-xl font-bold">
-              {signedMoney(signedAmount(tx.type, amount), currency, locale, decimals)}
+              {rowMoney(tx, viewer, locale, { amount, currency }, decimals)}
             </span>
           </Line>
           {/* Two currencies have no difference. */}

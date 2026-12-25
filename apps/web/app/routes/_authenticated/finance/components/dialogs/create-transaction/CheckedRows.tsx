@@ -4,8 +4,10 @@ import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { signedAmountOf, type CheckedRow, type useCheckedList } from '../../../check-list'
-import { clock, signedMoney } from '../../../draft-view'
+import { type CheckedRow, type useCheckedList } from '../../../check-list'
+import { clock } from '../../../draft-view'
+import { rowMoney } from '../edit/edit-saved'
+import { useViewer } from '../edit/use-viewer'
 import { typeLabel } from './shared'
 
 /** The time of day, with its date when that is not today. */
@@ -82,6 +84,7 @@ export function CheckedRows({
 function Row({ row: { tx, tag } }: { row: CheckedRow }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const viewer = useViewer()
   const tagText = { similar: t`Схожа`, earlier: t`Раніше`, new: t`Нова` }[tag]
   const kind = typeLabel(tx.type, i18n)
   const title = tx.notes || (tx.type === 'EXPENSE' ? tx.receiverLabel : null) || kind
@@ -90,7 +93,7 @@ function Row({ row: { tx, tag } }: { row: CheckedRow }) {
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{title}</span>
         <span className="shrink-0 text-sm font-semibold tabular-nums">
-          {signedMoney(signedAmountOf(tx), tx.currency, locale)}
+          {rowMoney(tx, viewer, locale)}
         </span>
       </div>
       <p className="text-[13px] text-muted-foreground">

@@ -92,8 +92,9 @@ export function useEditForm({
       run,
       isFirstSend: true,
       refresh,
-      onSaved: (now) => tellSaved({ kind, before: base, request, now, userId, refresh, locale }),
-      onGone: (isRefused) => tellGone(base, isRefused, locale),
+      onSaved: (now) =>
+        tellSaved({ kind, before: base, request, now, viewer: user, refresh, locale }),
+      onGone: (isRefused) => tellGone(base, isRefused, user, locale),
     })
     if ((result === 'saved' || result === 'unknown') && isOnScreen.current) onClose()
   }

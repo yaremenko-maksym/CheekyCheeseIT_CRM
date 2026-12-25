@@ -5,6 +5,8 @@ import type { TransactionDto } from '@crm/shared'
 import { formatDate } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { tx } from '../../../../__tests__/draft-fixtures'
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm', role: 'ADMIN' } }) }))
+
 import { CheckedRows, moment } from '../CheckedRows'
 
 const NOW = new Date(2026, 11, 20, 13, 5, 9)

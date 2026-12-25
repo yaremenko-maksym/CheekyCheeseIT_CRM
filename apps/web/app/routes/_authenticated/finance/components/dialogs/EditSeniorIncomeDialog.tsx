@@ -2,6 +2,7 @@ import { useState, type Ref } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto, UpdateSeniorIncomeDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
+import { useViewer } from './edit/use-viewer'
 import { parseStrictAmount } from '@/lib/utils'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
@@ -41,6 +42,7 @@ function SeniorEditForm({
 }: EditSeniorIncomeDialogProps & { tx: TransactionDto; open: boolean }) {
   const { i18n } = useLingui()
   const locale = useLocale()
+  const viewer = useViewer()
   const failureText = useFailureText()
   const state = useEditForm({ kind: 'senior', tx, open, onClose })
   const { base, form, write, patch } = state
@@ -64,7 +66,7 @@ function SeniorEditForm({
           <span className="flex flex-wrap gap-x-3">
             <span>{i18n._(typeLabelMessage(base.type))}</span>
             <span>
-              <Trans>було {rowMoney(base, locale)}</Trans>
+              <Trans>було {rowMoney(base, viewer, locale)}</Trans>
             </span>
           </span>
         }

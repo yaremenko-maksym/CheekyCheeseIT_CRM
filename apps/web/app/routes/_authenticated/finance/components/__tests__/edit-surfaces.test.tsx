@@ -8,7 +8,7 @@ import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const route = vi.hoisted(() => ({ path: '/finance', navigate: vi.fn(() => Promise.resolve()) }))
-const viewer = vi.hoisted(() => ({ current: { id: 'adm' } }))
+const viewer = vi.hoisted(() => ({ current: { id: 'adm', role: 'ADMIN' } }))
 const getTransaction = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => route.navigate,
@@ -78,7 +78,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   await loadCatalog('uk')
   localStorage.clear()
-  viewer.current = { id: 'adm' }
+  viewer.current = { id: 'adm', role: 'ADMIN' }
   resetCreateDrafts()
   resetEdits()
   resetRowWrites()
@@ -159,7 +159,7 @@ describe('the pill of an edit', () => {
     expect(screen.queryByTestId('edit-pill')).not.toBeInTheDocument()
     rerender(<MoneyPill />)
     expect(pill()).toBeInTheDocument()
-    viewer.current = { id: 'other' }
+    viewer.current = { id: 'other', role: 'ADMIN' }
     rerender(<MoneyPill key="other" />)
     expect(screen.queryByTestId('edit-pill')).not.toBeInTheDocument()
   })

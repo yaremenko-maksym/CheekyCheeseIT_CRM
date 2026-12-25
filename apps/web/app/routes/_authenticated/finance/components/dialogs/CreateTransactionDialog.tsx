@@ -34,6 +34,7 @@ import {
   type CreateDraft,
 } from '../../create-drafts'
 import { draftMoney, optimisticRowId, txRowControl } from '../../draft-view'
+import { rowMoney } from './edit/edit-saved'
 import { openSavedRow } from '../../open-saved-row'
 import {
   computeObligationPreviews,
@@ -527,7 +528,13 @@ function CreateTransactionForm({
           ].map((queryKey) => qc.invalidateQueries({ queryKey })),
         ),
       onSaved: (savedId) => {
-        const saved = draftMoney(body, locale)
+        // The answer gives only the id. No kind of this form needs its parties for the sign.
+        const row = { type, senderId: null, receiverId: null, senderLabel: null }
+        const saved = rowMoney(
+          { ...row, amount: String(amtNum), currency: effectiveCurrency },
+          { id: userId, role: user?.role },
+          locale,
+        )
         snackbar({
           message: msg`Збережено ${saved}`,
           ...(savedId &&

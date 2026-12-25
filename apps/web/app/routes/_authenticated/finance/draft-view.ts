@@ -2,7 +2,7 @@ import { formatMoney, transactionBusinessDay, type Locale, type TransactionDto }
 import type { Currency, DialogTxType } from './components/dialogs/create-transaction/shared'
 import type { CreateDraft } from './create-drafts'
 
-/** The sign the list row shows: incomes come in, every other created kind goes out. */
+/** The sign of a draft, which has no parties yet: incomes come in, every other created kind goes out. */
 export const signedAmount = (type: DialogTxType, amount: number): number =>
   type.endsWith('_INCOME') ? amount : -amount
 

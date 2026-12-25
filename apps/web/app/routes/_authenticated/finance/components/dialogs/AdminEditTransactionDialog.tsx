@@ -7,6 +7,7 @@ import {
 } from '@crm/shared'
 import { translateApiError } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
+import { useViewer } from './edit/use-viewer'
 import { amountFieldText, parseStrictAmount } from '@/lib/utils'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Label } from '@/components/ui/label'
@@ -66,6 +67,7 @@ function AdminEditForm({
 }: AdminEditTransactionDialogProps & { tx: TransactionDto; open: boolean }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const viewer = useViewer()
   const failureText = useFailureText()
   const state = useEditForm({ kind: 'admin', tx, open, onClose })
   const { base, form, write, patch } = state
@@ -128,7 +130,7 @@ function AdminEditForm({
           <span className="flex flex-wrap gap-x-3">
             <span>{i18n._(typeLabelMessage(base.type))}</span>
             <span>
-              <Trans>було {rowMoney(base, locale)}</Trans>
+              <Trans>було {rowMoney(base, viewer, locale)}</Trans>
             </span>
           </span>
         }

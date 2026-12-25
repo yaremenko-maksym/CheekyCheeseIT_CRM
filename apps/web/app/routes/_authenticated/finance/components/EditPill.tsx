@@ -4,19 +4,21 @@ import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { typeLabelMessage } from '../constants'
-import { clock, signedAmount, signedMoney } from '../draft-view'
+import { clock } from '../draft-view'
 import { checkEdit, isConflict, isUnread, openEdit, type EditWrite } from '../edit-writes'
-import type { Currency } from './dialogs/create-transaction/shared'
+import { rowMoney } from './dialogs/edit/edit-saved'
+import { useViewer } from './dialogs/edit/use-viewer'
 
 /** «Дохід +1 250,50 USD»: the kind, and the amount the row has or would have. */
 export function useEditedRowName({ tx, request }: EditWrite): string {
   const { i18n } = useLingui()
   const locale = useLocale()
+  const viewer = useViewer()
   const { amount = tx.amount, currency = tx.currency } = request as {
     amount?: number
     currency?: string
   }
-  const money = signedMoney(signedAmount(tx.type, Number(amount)), currency as Currency, locale)
+  const money = rowMoney(tx, viewer, locale, { amount, currency })
   return `${i18n._(typeLabelMessage(tx.type))} ${money}`
 }
 

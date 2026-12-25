@@ -2,6 +2,7 @@ import { useState, type Ref } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, type AttachReceiptDto, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
+import { useViewer } from './edit/use-viewer'
 import { financeApi } from '../../api'
 import { typeLabelMessage } from '../../constants'
 import { hasStoredReceipt, receiptPatch } from '../../edit-request'
@@ -41,6 +42,7 @@ function AttachReceiptForm({
 }: AttachReceiptSheetProps & { tx: TransactionDto; open: boolean }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const viewer = useViewer()
   const failureText = useFailureText()
   const state = useEditForm({ kind: 'receipt', tx, open, onClose })
   const { base, form, write, patch } = state
@@ -70,7 +72,7 @@ function AttachReceiptForm({
         description={
           <span className="flex flex-wrap gap-x-3">
             <span>{i18n._(typeLabelMessage(base.type))}</span>
-            <span>{rowMoney(base, locale)}</span>
+            <span>{rowMoney(base, viewer, locale)}</span>
           </span>
         }
         submit={{

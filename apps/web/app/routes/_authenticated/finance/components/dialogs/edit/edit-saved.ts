@@ -1,12 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { toast } from 'sonner'
-import type { AdminUpdateTransactionDto, Locale, TransactionDto } from '@crm/shared'
+import {
+  formatMoney,
+  type AdminUpdateTransactionDto,
+  type Locale,
+  type TransactionDto,
+} from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { snackbar, undoToast } from '@/lib/undo-toast'
 import { financeApi } from '../../../api'
 import { typeLabelMessage } from '../../../constants'
-import { signedAmount, signedMoney } from '../../../draft-view'
 import {
   asSent,
   editFormOf,
@@ -17,15 +21,20 @@ import {
   type EditRequest,
 } from '../../../edit-request'
 import { sendEdit } from '../../../edit-writes'
+import { viewerSign, type SignedRow, type Viewer } from '../../../list-view'
 import { RowChangedError } from '../../../row-writes'
 import { openSavedRow } from '../../../open-saved-row'
 import type { Currency } from '../create-transaction/shared'
 
-/** «+1 250,50 USD» of a stored row. */
+/** «+1 250,50 USD» of a stored row, with the sign the list row shows this viewer. */
 export const rowMoney = (
-  tx: Pick<TransactionDto, 'type' | 'amount' | 'currency'>,
+  tx: SignedRow & Pick<TransactionDto, 'amount' | 'currency'>,
+  viewer: Viewer,
   locale: Locale,
-): string => signedMoney(signedAmount(tx.type, Number(tx.amount)), tx.currency as Currency, locale)
+  { amount, currency }: { amount: number | string; currency: string } = tx,
+  decimals?: number,
+): string =>
+  `${viewerSign(tx, viewer)}${formatMoney(Number(amount), currency as Currency, locale, decimals)}`
 
 const KEYS: Record<EditKind, string[][]> = {
   admin: [['finance-summary'], ['invoices'], ['documents'], ['admin', 'summary']],
@@ -57,17 +66,22 @@ interface Saved {
   before: TransactionDto
   request: EditRequest
   now: TransactionDto
-  userId: string
+  viewer: Viewer & { id: string }
   refresh: (now: TransactionDto | null) => void
   locale: Locale
 }
 
-const nameOf = (tx: TransactionDto, locale: Locale): string =>
-  `${i18n._(typeLabelMessage(tx.type))} ${rowMoney(tx, locale)}`
+const nameOf = (tx: TransactionDto, viewer: Viewer, locale: Locale): string =>
+  `${i18n._(typeLabelMessage(tx.type))} ${rowMoney(tx, viewer, locale)}`
 
 /** Says what is known of an edit whose row the person can no longer read. */
-export function tellGone(tx: TransactionDto, isRefused: boolean, locale: Locale): void {
-  const what = nameOf(tx, locale)
+export function tellGone(
+  tx: TransactionDto,
+  isRefused: boolean,
+  viewer: Viewer,
+  locale: Locale,
+): void {
+  const what = nameOf(tx, viewer, locale)
   toast.warning(
     i18n._(
       isRefused
@@ -79,14 +93,14 @@ export function tellGone(tx: TransactionDto, isRefused: boolean, locale: Locale)
 }
 
 /** Says that an edit is saved, with the way back where there is one. */
-export function tellSaved({ kind, before, request, now, userId, refresh, locale }: Saved): void {
+export function tellSaved({ kind, before, request, now, viewer, refresh, locale }: Saved): void {
   // The edit is saved, but its invoice is not in step with it: the server says which way out there is.
   if (now.invoiceReissueIncomplete === 'SELF_REPAIRABLE')
     toast.warning(i18n._(msg`Рахунок не перевипущено. Збережіть транзакцію ще раз.`))
   else if (now.invoiceReissueIncomplete === 'MANUAL_CHECK')
     toast.warning(i18n._(msg`Рахунок розійшовся із сумою. Потрібна ручна звірка.`))
 
-  const what = nameOf(now, locale)
+  const what = nameOf(now, viewer, locale)
   const undo = kind === 'admin' ? undoRequest(before, request as AdminUpdateTransactionDto) : null
   if (undo) {
     const ours = asSent(now, request as AdminUpdateTransactionDto)
@@ -94,7 +108,7 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
       message: msg`Зміни збережено. ${what}`,
       undo: async () => {
         // A failed undo stays with the pill and the row, like every edit that did not land.
-        await sendEdit(userId, {
+        await sendEdit(viewer.id, {
           kind,
           tx: ours,
           request: undo,
@@ -108,7 +122,7 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
           isFirstSend: false,
           refresh,
           onSaved: () => snackbar({ message: msg`Зміни скасовано. ${what}` }),
-          onGone: (isRefused) => tellGone(ours, isRefused, locale),
+          onGone: (isRefused) => tellGone(ours, isRefused, viewer, locale),
         })
       },
     })
@@ -121,7 +135,7 @@ export function tellSaved({ kind, before, request, now, userId, refresh, locale 
         : hasStoredReceipt(before)
           ? msg`Чек замінено. ${what}`
           : msg`Чек прикріплено. ${what}`,
-    action: { label: msg`Відкрити`, run: () => openSavedRow(now.id, userId) },
+    action: { label: msg`Відкрити`, run: () => openSavedRow(now.id, viewer.id) },
   })
 }
 
