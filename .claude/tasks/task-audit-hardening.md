@@ -826,7 +826,8 @@ built after the write by the same read the caller would issue next.
   `UsersAccessService` and `TosService`, because a user write now builds the caller's read.
 - A1 (I1): the baseline keeps the counts of one page together for all roles and adds a role key only where
   the roles differ, so one fix does not touch six entries.
-- A1 (I1): the clock is fixed in the axe spec, because dates in the pages change the text and its size.
+- A1 (I1): the axe spec fixes the clock, the font and the scrollbar. Dates change the text; the web font and
+  the Linux scrollbar change its width, and `target-size` then counts differently on macOS and in CI.
 - A1 (I1): a page counts as loaded when an element that only the mocked data can render is visible and no
   loading placeholder is left. The mocks of all roles live in `apps/e2e/tests/fixtures/role-pages.ts`, and
   the phone spec uses the same ones.

@@ -9,6 +9,8 @@
  * A pass does not prove that a page is accessible: axe finds only what a machine can decide, and
  * what it could not decide (`incomplete`) is not counted here.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import {
   BASELINE,
@@ -28,6 +30,18 @@ const ROLES = Object.keys(SHELL) as ShellRole[]
 const DESKTOP = 1440
 const PHONE = 375
 
+/**
+ * The width of a text link decides whether `target-size` reports it, so two things that differ
+ * between macOS and the CI runner are pinned:
+ *   - the font: the app takes Inter from Google Fonts, and without it, or before it arrives, text
+ *     falls back to the font of the machine;
+ *   - the scrollbar: 15px of the scrolled panel on Linux, an overlay on macOS (and on a phone).
+ */
+const SAME_ON_EVERY_OS = `* { scrollbar-width: none; } @font-face { font-family: Inter; font-weight: 100 900; src: url(data:font/ttf;base64,${readFileSync(
+  resolve(__dirname, '../../api/src/assets/fonts/Roboto-Regular.ttf'),
+  'base64',
+)}); }`
+
 /** Every role at 1440; at 375 every page once, as ADMIN if the ADMIN menu has it. */
 const CASES = [
   ...ROLES.flatMap((role) =>
@@ -45,8 +59,11 @@ async function open(page: Page, role: ShellRole, path: string, width: number): P
   await page.emulateMedia({ reducedMotion: 'reduce' })
   // the counts must not depend on the day of the run (overdue marks, month lists, "today")
   await page.clock.setFixedTime('2026-12-15T09:00:00.000Z')
+  await page.route(/fonts\.googleapis\.com/, (r) => r.abort())
   await mockRolePages(page, role)
   await openRolePage(page, role, path)
+  await page.addStyleTag({ content: SAME_ON_EVERY_OS })
+  await page.evaluate(() => document.fonts.load('16px Inter'))
   await settled(page)
 }
 
