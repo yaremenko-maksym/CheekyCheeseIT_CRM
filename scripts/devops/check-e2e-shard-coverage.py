@@ -20,6 +20,10 @@ need no such check: resolve_sharded_specs() only ever adds specs that already
 exist in all_specs for those, so a dangling directory prefix just resolves to
 zero files, not a ghost entry.
 
+Also compares the `webkit-iphone` leg's `files:` with that project's `testMatch` in
+apps/e2e/playwright.config.ts: the leg runs what `testMatch` names, so a spec that is only in
+`files:` would look gated and run nowhere.
+
 Tests: scripts/devops/tests/test-check-e2e-shard-coverage.sh — positive AND
 negative cases, including the two ways a spec can LOOK covered without being run
 (named in a ci.yml comment; named under a key that is not a shard's `files:`).
@@ -38,6 +42,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 E2E_TESTS_DIR = os.path.join(REPO_ROOT, "apps", "e2e", "tests")
 CI_YML = os.path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
+PLAYWRIGHT_CONFIG = os.path.join(REPO_ROOT, "apps", "e2e", "playwright.config.ts")
 
 # ---------------------------------------------------------------------------
 # EXCLUDED_DIRS — structural exclusion (NOT debt): whole directories that are
@@ -194,6 +199,19 @@ def resolve_sharded_specs(sharded_patterns, all_specs):
     return resolved
 
 
+def webkit_drift():
+    """Spec names that only one of the leg's `files:` and the project's `testMatch` has."""
+    with open(CI_YML, encoding="utf-8") as f:
+        leg = re.search(r"- name: webkit-iphone\n(?:\s*#.*\n)*\s+files:\s+(.+)", f.read())
+    if not leg:
+        return []
+    with open(PLAYWRIGHT_CONFIG, encoding="utf-8") as f:
+        match = re.search(r"name: 'webkit-iphone',\s+testMatch: \[(.*?)\]", f.read(), re.DOTALL)
+    # one entry per line, so a commented-out entry does not count
+    matched = re.findall(r"^\s*'\*\*/([^']+)'", match.group(1), re.MULTILINE) if match else []
+    return sorted({os.path.basename(p) for p in leg.group(1).split()} ^ set(matched))
+
+
 def main():
     if not os.path.isdir(E2E_TESTS_DIR):
         print("ERROR: E2E tests directory not found: {}".format(E2E_TESTS_DIR))
@@ -299,6 +317,16 @@ def main():
         print("     (a reason that only defers the work -- 'later', 'todo', 'debt' -- is rejected)")
         print()
         print("Rule: every spec must be either gated in CI or exempted with a real, non-deferral reason.")
+
+    drift = webkit_drift()
+    if drift:
+        failed = True
+        print()
+        print("FAIL: the webkit-iphone leg's `files:` in ci.yml and that project's `testMatch` in")
+        print("apps/e2e/playwright.config.ts name different specs; only one of them has:")
+        for f in drift:
+            print("  {}".format(f))
+        print("The leg runs what `testMatch` names. Add the spec to both, or remove it from both.")
 
     if failed:
         return 1

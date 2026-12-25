@@ -2,9 +2,11 @@
  * axe (WCAG 2.2 A and AA) on every page the shell offers each role, against the committed
  * `a11y-baseline.json`.
  *
- * The baseline is a ratchet: a new rule or a higher count fails, and so does a lower one, so the
- * file only shrinks. After a fix rewrite it with `pnpm --filter @crm/e2e a11y:baseline` (local only,
- * see `scripts/update-a11y-baseline.mjs`) and read the diff: no number may go up.
+ * The baseline is a ratchet: a new rule or a higher count fails, and so does a lower one, so
+ * the file always says what is broken now. After a fix rewrite it with
+ * `pnpm --filter @crm/e2e a11y:baseline` (local only, see `scripts/update-a11y-baseline.mjs`): the
+ * command refuses to raise a number. This spec cannot see a number raised by hand or with
+ * `--allow-growth`, so read the diff of the file.
  *
  * A pass does not prove that a page is accessible: axe finds only what a machine can decide, and
  * what it could not decide (`incomplete`) is not counted here.
@@ -121,7 +123,9 @@ test.describe('a11y: the ratchet itself', () => {
     const problems = compare('/x @1440', found, { 'color-contrast': 2, label: 1 })
     expect(problems).toHaveLength(2)
     expect(problems[0]).toContain('color-contrast on 1 nodes, the baseline lists 2: tighten')
+    expect(problems[0]).toContain('Still there: https://example.test\n    p')
     expect(problems[1]).toContain('label on 0 nodes, the baseline lists 1: tighten')
+    expect(problems[1]).toContain('The rule is gone, so no node is left to list.')
   })
 
   test('every baseline entry belongs to a page that is checked', () => {

@@ -2255,9 +2255,7 @@ jobs:
             # tests/manager-profile-money.spec.ts (manager-role follow-up, PR #1602): MANAGER money tab on another user's profile (scoped list, no total-earned card), mocked API like manager-role.spec.ts
             # tests/manager-share-create.spec.ts (manager-role plan, PR #1611): MANAGER share slider on create, real stack (loginViaApi)
             # tests/junior-hub.spec.ts moved to drop-lifecycle (gardener 2026-12-12): mock-only (asAdmin fixture + page.route), ~40 s of this leg's ~298 s spec time.
-            # tests/a11y-pages.spec.ts (task-audit-hardening I1): axe on every shell page of every role, mock-only (mockAuthAs + page.route).
-            # Here because this was the chromium leg with the least spec time over the last runs (mean ~144 s; drop-finance ~146 s, the rest 161 s and more). It adds ~1.8 min with one worker.
-            files: tests/a11y-pages.spec.ts tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts tests/manager-share-profile.spec.ts
+            files: tests/rbac-hr-on-senior.spec.ts tests/locale-switcher.spec.ts tests/hr-create-senior.spec.ts tests/team-share-override.spec.ts tests/hr-dashboard.spec.ts tests/rbac-senior-junior.spec.ts tests/senior-create-default.spec.ts tests/senior-teamless.spec.ts tests/job-source-admin-rbac-api.spec.ts tests/job-queue.spec.ts tests/senior-roles.spec.ts tests/tailored-resume.spec.ts tests/job-queue-external-submission.spec.ts tests/manager-role.spec.ts tests/manager-profile-money.spec.ts tests/salary-required.spec.ts tests/manager-share-create.spec.ts tests/manager-share-profile.spec.ts
           - name: projects
             # tests/project-status-filter-ui.spec.ts (task-project-status-filter-ui,
             # PR #646, feat/project-status-filter-ui, not yet merged as of this line
@@ -2411,7 +2409,11 @@ jobs:
             # team.spec.ts is mock-only (asAdmin /
             # mockAuthAs + page.route, no loginViaApi), so the drop-* real-API writes here cannot
             # reach it; ~64 s. Predicted leg specs ~151 s.
-            files: tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/payout-admin-wallet.spec.ts
+            # tests/a11y-pages.spec.ts (task-audit-hardening I1): axe on every shell page of every role,
+            # mock-only (mockAuthAs + page.route). Here because this is the chromium leg with the least
+            # spec time: mean 128 s over eight runs in December 2026 (drop-lifecycle 146, misc 147,
+            # roles-jobs 150, finance 155, auth-nav 163, projects 180, cache-docs-money 221). It adds ~107 s.
+            files: tests/a11y-pages.spec.ts tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/payout-admin-wallet.spec.ts
           - name: drop-lifecycle
             # New shard, 2026-08-18 (PR #573, backlog item 139) — the
             # team-lifecycle half of the same 12-file KNOWN_UNSHARDED sweep
@@ -2464,8 +2466,8 @@ jobs:
             files: tests/landing/
           # `webkit-iphone`: the mobile-Safari Playwright project (redesign v2,
           # task 0.14) — see apps/e2e/playwright.config.ts. The leg runs what
-          # that project's `testMatch` names; the `files:` list below repeats it
-          # for the shard-coverage guard, so change the two together:
+          # that project's `testMatch` names; the `files:` list below repeats it,
+          # and the shard-coverage guard fails when the two differ:
           #   * tests/infra-network-log.spec.ts: the measuring fixtures on
           #     static HTML (its INP test self-skips outside Chromium).
           #   * tests/shell-v2.spec.ts, tests/legacy-in-shell.spec.ts: the
@@ -2475,7 +2477,7 @@ jobs:
           #   * tests/role-flows-phone.spec.ts (task-audit-hardening I3): every
           #     page and the main write of each role, mock-only. Only this leg
           #     runs it: it taps, and the `chromium` project has no touch. It
-          #     adds ~1.3 min with one worker.
+          #     adds ~74 s.
           # Two shard-specific branches below are the only extra behaviour:
           #   * Install Playwright browsers (and the cached-run deps step)
           #     install WebKit instead of Chromium. The browser cache key

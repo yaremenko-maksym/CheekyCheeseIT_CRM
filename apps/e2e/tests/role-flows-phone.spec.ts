@@ -284,6 +284,12 @@ test.describe('the main write of the role on an iPhone', () => {
     await mockRolePages(page, 'DROP')
     await mockPayoutRequest(page)
     const write = nextWrite(page, 'POST', '/payout-requests')
+    await rowsChangeAfter(
+      page,
+      write,
+      [income],
+      [{ ...income, payoutRequestId: PAYOUT_REQUEST_ID }],
+    )
     await openRolePage(page, 'DROP', '/')
 
     await page.getByTestId(`drop-in-progress-payout-${income.id}`).tap()
@@ -293,5 +299,9 @@ test.describe('the main write of the role on an iPhone', () => {
     expect((await write).postDataJSON()).toMatchObject({ transactionIds: [income.id] })
     await expect(modal.getByTestId('company-share-created-notice')).toBeVisible()
     await expect(modal.getByTestId('payout-detail-payable')).toContainText('740,00')
+    // The modal stays open and closing it refreshes the page anyway, so look at the page behind it:
+    // the same income is still listed and can no longer be requested.
+    await expect(page.getByTestId(`drop-in-progress-status-${income.id}`)).toBeVisible()
+    await expect(page.getByTestId(`drop-in-progress-payout-${income.id}`)).toHaveCount(0)
   })
 })

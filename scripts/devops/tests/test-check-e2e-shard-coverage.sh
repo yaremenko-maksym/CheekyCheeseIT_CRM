@@ -249,4 +249,37 @@ assert_green "shard files: names a not-yet-created spec that IS in PENDING_SHARD
   --contains "Pending shard files: 1" \
   -- run_guard "$PENDING_ROOT"
 
+# ── the webkit-iphone leg: `files:` against the project's `testMatch` ───────────
+read -r -d '' WEBKIT_YML <<YML || true
+jobs:
+  e2e:
+    strategy:
+      matrix:
+        shard:
+          - name: webkit-iphone
+            files: tests/real.spec.ts tests/$SPEC
+YML
+
+# $1 = case name, $2 = the testMatch line of $SPEC
+make_webkit_case() {
+  local root
+  root="$(make_case "$1" "$WEBKIT_YML" "tests/real.spec.ts" "tests/$SPEC")"
+  printf "      name: 'webkit-iphone',\n      testMatch: [\n        '**/real.spec.ts',\n%s\n      ],\n" "$2" \
+    >"$root/apps/e2e/playwright.config.ts"
+  printf '%s' "$root"
+}
+
+assert_green "webkit-iphone: files: and testMatch name the same specs" \
+  --contains "OK: All spec files" \
+  -- run_guard "$(make_webkit_case webkit-same "        '**/$SPEC',")"
+
+assert_red "webkit-iphone: a spec in files: but not in testMatch runs nowhere -> red" \
+  --contains "name different specs" \
+  --contains "$SPEC" \
+  -- run_guard "$(make_webkit_case webkit-dropped "")"
+
+assert_red "CHEAT: webkit-iphone testMatch entry commented out -> red" \
+  --contains "name different specs" \
+  -- run_guard "$(make_webkit_case webkit-commented "        // '**/$SPEC',")"
+
 guard_test_summary "test-check-e2e-shard-coverage.sh"

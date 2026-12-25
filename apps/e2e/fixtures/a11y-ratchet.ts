@@ -39,19 +39,24 @@ export const BASELINE = JSON.parse(
 
 /** The ratchet: every difference from `allowed`, up or down, as one readable text. */
 export function compare(name: string, found: Violation[], allowed: RuleCounts = {}): string[] {
+  const where = (v: Violation) => `${v.helpUrl}\n    ${v.selectors.slice(0, 5).join('\n    ')}`
   const grown = found
     .filter((v) => v.selectors.length > (allowed[v.id] ?? 0))
     .map(
       (v) =>
         `${name}: ${v.id} on ${v.selectors.length} nodes, the baseline allows ${allowed[v.id] ?? 0}. ` +
-        `${v.helpUrl}\n    ${v.selectors.slice(0, 5).join('\n    ')}`,
+        where(v),
     )
   const shrunk = Object.entries(allowed).flatMap(([id, count]) => {
-    const now = found.find((v) => v.id === id)?.selectors.length ?? 0
+    const left = found.find((v) => v.id === id)
+    const now = left?.selectors.length ?? 0
     return now < count
       ? [
           `${name}: ${id} on ${now} nodes, the baseline lists ${count}: tighten the baseline ` +
-            '(pnpm --filter @crm/e2e a11y:baseline)',
+            '(pnpm --filter @crm/e2e a11y:baseline). ' +
+            (left
+              ? `Still there: ${where(left)}`
+              : 'The rule is gone, so no node is left to list.'),
         ]
       : []
   })
