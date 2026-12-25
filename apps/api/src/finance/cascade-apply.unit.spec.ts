@@ -114,7 +114,7 @@ function pendingDerivativeRow(overrides: Record<string, unknown> = {}) {
     exchangeRate: null,
     receiptDocumentId: null,
     receiptExternalUrl: null,
-    txDate: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     deletedAt: null,
     sourceIncomeTransactionId: SOURCE_ID,
     ...overrides,
