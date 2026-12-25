@@ -19,8 +19,7 @@ test.describe('Team page', () => {
       // Scope to main to avoid header/sidebar duplicates
       const main = page.locator('main')
       await expect(main.getByText('HR Manager').first()).toBeVisible()
-      // Verify avatar cluster is present (members shown as avatars)
-      await expect(main.locator('.flex.-space-x-2').first()).toBeVisible()
+      await expect(main.getByTestId(`team-card-${TEAMS[0]!.id}`)).toContainText('Senior Dev')
     })
 
     test('SENIOR sees team page but no management buttons', async ({ asSenior: page }) => {
@@ -53,7 +52,7 @@ test.describe('Team page', () => {
       // ut-39a + ut-39b: list cards no longer carry mutation controls. Detail
       // page header exposes Add / Edit / Archive (no «Действия» dropdown).
       await page.goto('/team')
-      await page.locator('a[href^="/team/"]').first().click({ force: true })
+      await page.locator('a[href^="/team/"]').first().click()
       await expect(page.getByTestId('team-add-member-button')).toBeVisible()
       await expect(page.getByTestId('team-edit-button')).toBeVisible()
       await expect(page.getByTestId('team-archive-button')).toBeVisible()
@@ -418,7 +417,7 @@ test.describe('Team page', () => {
       await page.goto('/team')
 
       // Click on the team card (use overlay link)
-      await page.locator('a[href^="/team/"]').first().click({ force: true })
+      await page.locator('a[href^="/team/"]').first().click()
       await expect(page).toHaveURL(`/team/${TEAMS[0]!.id}`)
     })
 
@@ -428,7 +427,7 @@ test.describe('Team page', () => {
       // is the expected (and only) action on click — there is nothing left
       // here to assert about "buttons that don't trigger navigation".
       await page.goto('/team')
-      await page.locator('a[href^="/team/"]').first().click({ force: true })
+      await page.locator('a[href^="/team/"]').first().click()
       await expect(page).toHaveURL(`/team/${TEAMS[0]!.id}`)
     })
 
@@ -556,14 +555,16 @@ test.describe('Team page', () => {
 
   // Frontend List Page - New toolbar and row layout
   test.describe('Teams List — Toolbar and Row Layout', () => {
-    test('displays search and sort toolbar (filter removed)', async ({ asAdmin: page }) => {
+    test('displays search and sort toolbar', async ({ asAdmin: page }) => {
       await page.goto('/team')
 
       // Check search input
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Пошук за назвою…'))).toBeVisible()
+      await expect(
+        page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук команд') }),
+      ).toBeVisible()
 
-      // The sort is the only dropdown: the role filter was removed in PR #18.
-      await expect(page.locator('main').getByRole('combobox')).toHaveText([/Назва/])
+      await expect(page.getByTestId('teams-sort')).toBeVisible()
+      await expect(page.getByTestId('team-status-tabs').getByRole('tab')).toHaveCount(3)
     })
 
     test('search filters teams by name', async ({ asAdmin: page }) => {
@@ -583,24 +584,50 @@ test.describe('Team page', () => {
       await expect(page.getByText(firstTeamName)).toBeVisible()
 
       // Search for non-existent team
-      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук за назвою…')).fill('NonExistent')
-      await expect(
-        page.getByText(assertInCatalog(uk, 'Нічого не знайдено — скиньте фільтри')),
-      ).toBeVisible()
+      await page
+        .getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук команд') })
+        .fill('NonExistent')
+      await expect(page.getByText(assertInCatalog(uk, 'Нічого не знайдено'))).toBeVisible()
 
       // Search for existing team by prefix
-      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук за назвою…')).fill(searchPrefix)
+      await page
+        .getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук команд') })
+        .fill(searchPrefix)
       await expect(page.getByText(firstTeamName)).toBeVisible()
     })
 
-    test('displays teams in row layout with correct height', async ({ asAdmin: page }) => {
+    test('a load asks once, search and a breakpoint change ask nothing', async ({
+      asAdmin: page,
+    }) => {
+      const asked: string[] = []
+      page.on('request', (req) => {
+        const { pathname } = new URL(req.url())
+        if (/\/api\/(teams|projects)$/.test(pathname)) asked.push(pathname)
+      })
       await page.goto('/team')
+      await expect(page.getByTestId('teams-table')).toBeVisible()
+      await expect.poll(() => [...asked].sort()).toEqual(['/api/projects', '/api/teams'])
 
-      // Team rows use h-14 class in redesign
-      const teamRow = page.locator('[class*="h-14"][class*="cursor-pointer"]').first()
-      await expect(teamRow).toBeVisible()
-      await expect(teamRow).toHaveClass(/h-14/)
+      await page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук команд') }).fill('Alpha')
+      await expect(page).toHaveURL(/q=Alpha/)
+      await page.setViewportSize({ width: 768, height: 900 })
+      await expect(page.getByTestId('teams-list')).toBeVisible()
+      await settled(page)
+      expect([...asked].sort()).toEqual(['/api/projects', '/api/teams'])
     })
+
+    for (const width of [320, 768, 1024, 1440]) {
+      test(`nothing is wider than the page at ${width}`, async ({ asAdmin: page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/team')
+        await expect(page.getByTestId(`team-card-${TEAMS[0]!.id}`)).toBeVisible()
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBe(0)
+      })
+    }
 
     test('list cards have no inline mutation controls (ut-39a)', async ({ asAdmin: page }) => {
       await page.goto('/team')
@@ -615,9 +642,8 @@ test.describe('Team page', () => {
     test('team rows are clickable and navigate to detail page', async ({ asAdmin: page }) => {
       await page.goto('/team')
 
-      // Click on team row via overlay link
-      const teamRow = page.locator('[class*="h-14"][class*="cursor-pointer"]').first()
-      await teamRow.click()
+      // Beside the link in the name: the whole row is a target for a mouse.
+      await page.getByTestId(`team-card-${TEAMS[0]!.id}`).locator('td').last().click()
 
       await expect(page).toHaveURL(`/team/${TEAMS[0]!.id}`)
     })
@@ -810,10 +836,11 @@ test.describe('Team page', () => {
     test('all UI text is in Ukrainian (no leftover Russian)', async ({ asAdmin: page }) => {
       await page.goto('/team')
 
-      await expect(page.getByPlaceholder(assertInCatalog(uk, 'Пошук за назвою…'))).toBeVisible()
       await expect(
-        page.getByText(assertInCatalog(uk, 'Нічого не знайдено — скиньте фільтри')),
-      ).not.toBeVisible() // Will be visible only if search yields no results
+        page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук команд') }),
+      ).toBeVisible()
+      await expect(page.getByTestId('teams-table')).toBeVisible()
+      await expect(page.locator('main')).not.toContainText(/[ыэъё]/i)
 
       await page.goto(`/team/${TEAMS[0]!.id}`)
 

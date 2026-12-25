@@ -1,43 +1,55 @@
-import { useForm } from '@tanstack/react-form'
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, UserPlus } from 'lucide-react'
+import { Check, Loader2 } from 'lucide-react'
 import { isValidPhoneNumber } from 'react-phone-number-input'
 import type { Value as PhoneValue } from 'react-phone-number-input'
 import { z } from 'zod'
 import type { HrCreateSeniorDto, SeniorSelectableRole, UserProfileDto } from '@crm/shared'
 import { hrCreateSeniorSchema, updateProfileSchema } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { isStillSignedInAs } from '@/context/auth'
+import { useDoublePress } from '@/hooks/use-double-press'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { cn } from '@/lib/utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import {
+  assertOnline,
   getApiErrorMessage,
   isUserSavedViewUnavailable,
   translateZodCode,
   translateZodIssue,
 } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/crm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PhoneInput } from '@/components/ui/phone-input'
+import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { ShareSlider } from '@/components/ui/share-slider'
 import { toast } from 'sonner'
+import { FormAlert } from '@/components/users/user-dialog/FormAlert'
 import { NEW_SENIOR_SHARE_PERCENT } from '@/components/users/user-dialog/form-defaults'
 import { RolesSection } from '@/components/users/user-dialog/RolesSection'
+import { LeaveConfirm } from '@/components/users/user-dialog/UserFormConfirms'
+import {
+  isUnknownOutcome,
+  NotSentError,
+  OtherViewerError,
+} from '@/components/users/user-dialog/useUserDialogMutations'
 import { seniorRolesError } from '@/components/users/user-dialog/validation'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { NEVER_PARKED } from '@/lib/never-parked'
+import { feedbackSession } from '@/lib/undo-toast'
 import { normalizeTelegram } from '@/components/users/constants'
 
 // ── Field wrapper ─────────────────────────────────────────────────────────────
+
+interface FieldControl {
+  id: string
+  'aria-invalid': true | undefined
+  'aria-describedby': string | undefined
+}
 
 function Field({
   label,
@@ -48,16 +60,27 @@ function Field({
   label: string
   error?: string | undefined
   required?: boolean | undefined
-  children: React.ReactNode
+  /** Gets what ties the control to its label and its error. */
+  children: (control: FieldControl) => ReactNode
 }) {
+  const id = useId()
+  const errorId = `${id}-error`
   return (
     <div className="grid gap-1.5">
-      <Label className={cn(error && 'text-destructive')}>
+      <Label htmlFor={id} className={cn(error && 'text-destructive')}>
         {label}
         {required && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
-      {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {children({
+        id,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': error ? errorId : undefined,
+      })}
+      {error && (
+        <p id={errorId} className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   )
 }
@@ -94,30 +117,60 @@ export function HrCreateSeniorDialog({
   const { t } = useLingui()
   const queryClient = useQueryClient()
 
-  const refreshLists = () => {
+  /** One opened form: an answer that comes after its close has nothing to close or to show in. */
+  const opened = useRef({})
+  const [session] = useState(feedbackSession)
+  const body = useRef<HTMLDivElement>(null)
+  const [asksToLeave, setAsksToLeave] = useState(false)
+  const sentBefore = useRef(false)
+  const presses = useDoublePress()
+
+  const mutation = useOneAtATime(
+    useMutation({
+      ...NEVER_PARKED,
+      mutationFn: async (data: HrCreateSeniorDto) => {
+        assertOnline()
+        // Another account may be signed in since the last send (another tab).
+        if (sentBefore.current) {
+          const same = await isStillSignedInAs(queryClient, hrUserId).catch(() => {
+            throw new NotSentError(false)
+          })
+          if (!same) throw new OtherViewerError()
+        }
+        sentBefore.current = true
+        return api.post<UserProfileDto>('/users', data)
+      },
+      onMutate: () => opened.current,
+      onSuccess: (_created, _data, from) => {
+        refresh()
+        if (session === feedbackSession()) toast.success(t`Сеньйора створено, команду сформовано`)
+        if (from === opened.current) close()
+      },
+      onError: (error, _data, from) => {
+        const isSaved = isUserSavedViewUnavailable(error)
+        // With no answer the server may have saved it: the list knows.
+        if (isSaved || isUnknownOutcome(error)) refresh()
+        const here = from === opened.current
+        if (error instanceof OtherViewerError) {
+          if (here) close()
+          return
+        }
+        if ((isSaved || !here) && session === feedbackSession()) toast.error(failure(error))
+        if (!here) mutation.reset()
+      },
+    }),
+  )
+  const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['teams'] })
     void queryClient.invalidateQueries({ queryKey: ['users'] })
   }
-
-  const createMutation = useMutation({
-    mutationFn: (data: HrCreateSeniorDto) => api.post<UserProfileDto>('/users', data),
-    onSuccess: () => {
-      refreshLists()
-      toast.success(t`Сеньйора створено, команду сформовано`)
-      onClose()
-      form.reset()
-    },
-    onError: (err: unknown) => {
-      if (isUserSavedViewUnavailable(err)) refreshLists()
-      toast.error(getApiErrorMessage(err, t`Не вдалося створити команду — спробуйте ще раз`))
-    },
-  })
-  const mutation = useOneAtATime(createMutation)
+  const failure = (error: unknown) =>
+    getApiErrorMessage(error, t`Не вдалося створити команду. Спробуйте ще раз.`)
 
   const form = useForm({
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: () => {
-      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
+      requestAnimationFrame(() => focusFirstInvalid(body.current))
     },
     defaultValues: {
       email: '',
@@ -152,28 +205,94 @@ export function HrCreateSeniorDialog({
     },
   })
 
-  const handleClose = () => {
+  const dirty = useStore(
+    form.store,
+    ({ values }) =>
+      values.email !== '' ||
+      values.displayName !== '' ||
+      values.telegram !== '' ||
+      enteredPhone(values.phone as string) !== undefined ||
+      values.technicalRoles.length > 0 ||
+      values.seniorSharePercent !== NEW_SENIOR_SHARE_PERCENT,
+  )
+  const unknown = mutation.isError && isUnknownOutcome(mutation.error)
+  /** Created, only the answer could not be built: a toast says so, and nothing typed is at stake. */
+  const saved = isUserSavedViewUnavailable(mutation.error)
+  const holds = open && ((dirty && !saved) || mutation.isPending)
+  const leaving = useLeaveGuard(holds)
+
+  function close() {
+    opened.current = {}
+    setAsksToLeave(false)
     form.reset()
+    if (mutation.isError) mutation.reset()
     onClose()
   }
+  const requestClose = () => (holds ? setAsksToLeave(true) : close())
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && handleClose()}>
-      <CrmDialogContent maxWidth="sm:max-w-md">
-        <CrmDialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <UserPlus className="h-4 w-4" />
-            <Trans>Створити сеньйора</Trans>
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>Створіть сеньйора та сформуйте команду.</Trans>
-          </DialogDescription>
-          <p className="text-xs text-muted-foreground mt-1">
-            <Trans>Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.</Trans>
-          </p>
-        </CrmDialogHeader>
-        <CrmDialogBody>
-          <div className="grid gap-4 py-2">
+    <>
+      <ResponsiveSheet
+        open={open}
+        onOpenChange={(next) => !next && requestClose()}
+        side="center"
+        title={<Trans>Створити сеньйора</Trans>}
+        description={
+          <Trans>Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.</Trans>
+        }
+        footer={
+          // Two equal halves, the primary on the right; on the phone under each other, it on top.
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row">
+            <Button
+              variant="secondary"
+              className="h-11 sm:flex-1 lg:pointer-fine:h-9"
+              onClick={requestClose}
+            >
+              <Trans>Скасувати</Trans>
+            </Button>
+            <Button
+              className="h-11 aria-disabled:cursor-default sm:flex-1 lg:pointer-fine:h-9"
+              aria-disabled={mutation.isPending || undefined}
+              aria-busy={mutation.isPending || undefined}
+              onClick={() => {
+                if (!mutation.isPending && !presses.tooSoon()) void form.handleSubmit()
+              }}
+            >
+              <span className="relative">
+                {/* In the button's own padding, so nothing shifts when it appears. */}
+                {mutation.isPending ? (
+                  <Loader2
+                    aria-hidden
+                    className="absolute inset-y-0 right-full my-auto mr-1 size-3.5 animate-spin motion-reduce:animate-none"
+                  />
+                ) : null}
+                <Trans>Створити</Trans>
+              </span>
+            </Button>
+          </div>
+        }
+      >
+        <div ref={body}>
+          {unknown ? (
+            <FormAlert
+              // Another try says it again.
+              key={mutation.submittedAt}
+              tone="unknown"
+              testId="create-senior-unknown"
+              title={<Trans>Невідомо, чи сеньйора створено</Trans>}
+            >
+              <Trans>Запит ще може виконуватися. Перевірте список команд і спробуйте ще раз.</Trans>
+            </FormAlert>
+          ) : mutation.isError && !saved ? (
+            <FormAlert
+              key={mutation.submittedAt}
+              testId="create-senior-error"
+              title={<Trans>Сеньйора не створено</Trans>}
+            >
+              {failure(mutation.error)}
+            </FormAlert>
+          ) : null}
+          <fieldset disabled={mutation.isPending} className="grid gap-4 py-2">
             {/* Email */}
             <form.Field
               name="email"
@@ -190,18 +309,23 @@ export function HrCreateSeniorDialog({
                   : undefined
                 return (
                   <Field label="Email" error={err} required>
-                    <Input
-                      type="email"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      placeholder="senior@cheekycheese.dev"
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      onBlur={field.handleBlur}
-                      className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                      autoComplete="off"
-                    />
+                    {(control) => (
+                      <Input
+                        {...control}
+                        type="email"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        placeholder="senior@cheekycheese.dev"
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        className={cn(
+                          err && 'border-destructive focus-visible:ring-destructive/30',
+                        )}
+                        autoComplete="off"
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -223,15 +347,20 @@ export function HrCreateSeniorDialog({
                   : undefined
                 return (
                   <Field label={t`Ім’я та прізвище`} error={err} required>
-                    <Input
-                      placeholder={t`Іван Іваненко`}
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      onBlur={field.handleBlur}
-                      autoCapitalize="words"
-                      autoComplete="off"
-                      className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                    />
+                    {(control) => (
+                      <Input
+                        {...control}
+                        placeholder={t`Іван Іваненко`}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        autoCapitalize="words"
+                        autoComplete="off"
+                        className={cn(
+                          err && 'border-destructive focus-visible:ring-destructive/30',
+                        )}
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -275,15 +404,20 @@ export function HrCreateSeniorDialog({
                   : undefined
                 return (
                   <Field label="Telegram" error={err}>
-                    <Input
-                      placeholder="@username"
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      onBlur={field.handleBlur}
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-                    />
+                    {(control) => (
+                      <Input
+                        {...control}
+                        placeholder="@username"
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        className={cn(
+                          err && 'border-destructive focus-visible:ring-destructive/30',
+                        )}
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -311,12 +445,15 @@ export function HrCreateSeniorDialog({
                   : undefined
                 return (
                   <Field label={t`Телефон`} error={err}>
-                    <PhoneInput
-                      value={field.state.value as PhoneValue | undefined}
-                      onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
-                      onBlur={field.handleBlur}
-                      className={cn(err && '[&_input]:border-destructive')}
-                    />
+                    {(control) => (
+                      <PhoneInput
+                        {...control}
+                        value={field.state.value as PhoneValue | undefined}
+                        onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
+                        onBlur={field.handleBlur}
+                        className={cn(err && '[&_input]:border-destructive')}
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -347,12 +484,14 @@ export function HrCreateSeniorDialog({
                     : undefined
                   return (
                     <Field label={t`Частка сеньйора (%)`} error={err} required>
-                      <ShareSlider
-                        value={val}
-                        onChange={(v) => field.handleChange(v)}
-                        onBlur={field.handleBlur}
-                        error={!!err}
-                      />
+                      {() => (
+                        <ShareSlider
+                          value={val}
+                          onChange={(v) => field.handleChange(v)}
+                          onBlur={field.handleBlur}
+                          error={!!err}
+                        />
+                      )}
                     </Field>
                   )
                 }}
@@ -360,28 +499,38 @@ export function HrCreateSeniorDialog({
 
               {/* HR — auto (current user) */}
               <Field label={t`HR`}>
-                <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">
-                  <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
-                  <span>
-                    <Trans>Ви</Trans>
-                  </span>
-                  <span className="text-xs text-muted-foreground ml-auto">
-                    <Trans>авто</Trans>
-                  </span>
-                </div>
+                {() => (
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">
+                    <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
+                    <span>
+                      <Trans>Ви</Trans>
+                    </span>
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      <Trans>авто</Trans>
+                    </span>
+                  </div>
+                )}
               </Field>
             </div>
-          </div>
-        </CrmDialogBody>
-        <CrmDialogFooter>
-          <Button variant="ghost" onClick={handleClose}>
-            <Trans>Скасувати</Trans>
-          </Button>
-          <Button onClick={() => void form.handleSubmit()} disabled={mutation.isPending}>
-            {mutation.isPending ? t`Створюємо…` : t`Створити`}
-          </Button>
-        </CrmDialogFooter>
-      </CrmDialogContent>
-    </Dialog>
+          </fieldset>
+        </div>
+      </ResponsiveSheet>
+      <LeaveConfirm
+        open={asksToLeave || leaving.status === 'blocked'}
+        reason={mutation.isPending || unknown ? 'writing' : 'create'}
+        // Stryker disable next-line StringLiteral: these two reasons do not name the email
+        email=""
+        onStay={() => {
+          // «Створити» comes under the pointer that has just pressed «Залишитися».
+          presses.changed()
+          leaving.reset?.()
+          setAsksToLeave(false)
+        }}
+        onLeave={() => {
+          leaving.proceed?.()
+          close()
+        }}
+      />
+    </>
   )
 }
