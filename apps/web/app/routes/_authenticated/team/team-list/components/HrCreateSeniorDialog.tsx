@@ -8,6 +8,7 @@ import type { HrCreateSeniorDto, SeniorSelectableRole, UserProfileDto } from '@c
 import { hrCreateSeniorSchema, updateProfileSchema } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
@@ -88,7 +89,7 @@ export function HrCreateSeniorDialog({
   const { t } = useLingui()
   const queryClient = useQueryClient()
 
-  const mutation = useMutation({
+  const createMutation = useMutation({
     mutationFn: (data: HrCreateSeniorDto) => api.post<UserProfileDto>('/users', data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
@@ -101,6 +102,7 @@ export function HrCreateSeniorDialog({
       toast.error(getApiErrorMessage(err, t`Не вдалося створити команду — спробуйте ще раз`))
     },
   })
+  const mutation = useOneAtATime(createMutation)
 
   const form = useForm({
     // UX-M-2: after a failed submit, take the user to the first invalid control.

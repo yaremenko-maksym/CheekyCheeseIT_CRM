@@ -26,6 +26,7 @@ import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadedProfile } from '@/test/loaded-profile'
 import { i18n } from '@lingui/core'
 import type { TeamDto, UserProfileDto } from '@crm/shared'
 
@@ -95,6 +96,11 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+vi.mock('@/hooks/use-user-profile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-user-profile')>()),
+  useUser: loadedProfile,
+}))
 
 // Flexible per-queryKey `useQuery` mock — lets individual tests supply just
 // the fixture their scenario needs (vacant drop-teams, a junior's active
@@ -524,10 +530,10 @@ describe('UserDialog — email-change confirmation dialog (edit mode)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('Escape dismisses the warning without reverting the email', async () => {
+  it('Escape puts the stored email back, so that the next save cannot send the new one unasked', async () => {
     const { user, emailInput } = await openWarning()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByTestId('email-change-warning')).toBeNull())
-    expect(emailInput).toHaveValue('new@example.dev')
+    expect(emailInput).toHaveValue('old@example.dev')
   })
 })

@@ -1,6 +1,6 @@
 import type { JobSourceType } from '@crm/shared'
 import { stripUnstorableChars } from '../dou.provider'
-import { htmlToMarkdown, MAX_DESCRIPTION_CHARS } from '../html-to-markdown'
+import { htmlToMarkdown, MAX_DESCRIPTION_CHARS, safeSlice } from '../html-to-markdown'
 import {
   canonicalizePostingUrl,
   computePostingFingerprint,
@@ -50,15 +50,6 @@ const BIDI_CHARS = /[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g
 /** Raw JSON from a third party can hold any type; only strings are usable. */
 function asString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
-}
-
-/** `.slice` that never leaves a lone high surrogate at the cut. */
-export function safeSlice(value: string, max: number): string {
-  if (value.length <= max) return value
-  let cut = value.slice(0, max)
-  const last = cut.charCodeAt(cut.length - 1)
-  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1)
-  return cut
 }
 
 /** Single-line field: NUL + bidi stripped, trimmed, surrogate-safe capped. */
@@ -136,7 +127,7 @@ export function buildNormalizedPosting(
     url: canonicalUrl,
     title,
     companyName,
-    companyNameNormalized: normalizedCompany(companyName).slice(0, 255),
+    companyNameNormalized: safeSlice(normalizedCompany(companyName), 255),
     // Only when withheld: a disclosed posting keeps the shape it has always had, so its stored
     // payload and its content hash do not move.
     ...(employerWithheld ? { employerDisclosure: 'WITHHELD_AT_SOURCE' as const } : {}),
