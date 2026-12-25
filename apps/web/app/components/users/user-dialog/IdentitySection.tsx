@@ -34,7 +34,7 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface IdentitySectionProps {
   form: Pick<AnyForm, 'Field'>
   isCreate: boolean
-  /** The create wizard has saved the account: its later saves send no language. */
+  /** The create wizard has saved the account: its later saves send no email, role or language. */
   accountCreated?: boolean | undefined
   isEdit: boolean
   editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
@@ -72,8 +72,17 @@ export function IdentitySection({
   const { t, i18n } = useLingui()
   const roleHintId = useId()
   const localeHintId = useId()
+  const lockedNoteId = useId()
   return (
     <Section title={t`Основне`}>
+      {accountCreated && (
+        <p id={lockedNoteId} className="text-xs text-muted-foreground">
+          <Trans>
+            Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у
+            своєму профілі.
+          </Trans>
+        </p>
+      )}
       <form.Field
         name="email"
         validators={{
@@ -135,6 +144,7 @@ export function IdentitySection({
                 }}
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 autoComplete="off"
+                disabled={accountCreated}
                 data-testid="user-dialog-email"
               />
             </Field>
@@ -210,7 +220,11 @@ export function IdentitySection({
                 // invite email goes out immediately on save
                 // (UsersService.createUser calls sendInvite in the
                 // same request).
-                hint={t`На цю адресу одразу піде запрошення. Увійти з цією адресою співробітник зможе лише після її підтвердження.`}
+                hint={
+                  accountCreated
+                    ? undefined
+                    : t`На цю адресу одразу піде запрошення. Увійти з цією адресою співробітник зможе лише після її підтвердження.`
+                }
               >
                 <Input
                   type="email"
@@ -223,6 +237,7 @@ export function IdentitySection({
                   onBlur={field.handleBlur}
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                   autoComplete="off"
+                  disabled={accountCreated}
                   data-testid="user-dialog-personal-email"
                 />
               </Field>
@@ -296,11 +311,13 @@ export function IdentitySection({
                 <Select
                   value={field.state.value}
                   onValueChange={(v) => field.handleChange(v as Role)}
-                  disabled={isSelfAdminEdit || managerLocked}
+                  disabled={isSelfAdminEdit || managerLocked || accountCreated}
                 >
                   <SelectTrigger
                     data-testid="user-dialog-role-trigger"
-                    aria-describedby={roleHint ? roleHintId : undefined}
+                    aria-describedby={
+                      accountCreated ? lockedNoteId : roleHint ? roleHintId : undefined
+                    }
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -334,7 +351,7 @@ export function IdentitySection({
               label={t`Мова інтерфейсу`}
               hint={
                 accountCreated
-                  ? t`Користувача вже створено — мову він змінює сам у своєму профілі.`
+                  ? undefined
                   : t`Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.`
               }
               hintId={localeHintId}
@@ -345,7 +362,10 @@ export function IdentitySection({
                 onValueChange={(v) => field.handleChange(v as Locale)}
                 disabled={accountCreated}
               >
-                <SelectTrigger data-testid="user-locale-select" aria-describedby={localeHintId}>
+                <SelectTrigger
+                  data-testid="user-locale-select"
+                  aria-describedby={accountCreated ? lockedNoteId : localeHintId}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

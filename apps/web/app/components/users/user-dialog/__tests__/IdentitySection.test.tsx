@@ -227,14 +227,39 @@ describe('IdentitySection — fields and validation', () => {
     expect(screen.getByText('Мова інтерфейсу')).toBeInTheDocument()
   })
 
-  // Issue: row of #1872. After "Back" the wizard saves without a language, so a change was lost.
-  it('the language is locked, with the reason, once the account exists', () => {
+  // After "Back" the wizard saves without these fields, so a change was lost.
+  it('the fields that a later save does not send are locked once the account exists', () => {
     render(<Harness isCreate accountCreated />)
-    const select = screen.getByTestId('user-locale-select')
-    expect(select).toBeDisabled()
-    expect(select).toHaveAccessibleDescription(
-      'Користувача вже створено — мову він змінює сам у своєму профілі.',
-    )
+    const note =
+      'Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі.'
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-email')).toBeDisabled()
+    expect(screen.getByTestId('user-dialog-personal-email')).toBeDisabled()
+    for (const id of ['user-dialog-role-trigger', 'user-locale-select']) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+      expect(screen.getByTestId(id)).toHaveAccessibleDescription(note)
+    }
+    // Saved again after "Back".
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    // The invitation went out with the first save.
+    expect(screen.queryByText(/одразу піде запрошення/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['create, before the first save', { isCreate: true, accountCreated: false }],
+    ['edit', { isCreate: false }],
+  ])('%s: no field is locked and there is no note', (_name, props) => {
+    render(<Harness {...props} />)
+    expect(screen.queryByText(/Користувача вже створено/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-email')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-role-trigger')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-role-trigger')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('the personal email is open, with its hint, before the first save', () => {
+    render(<Harness isCreate accountCreated={false} />)
+    expect(screen.getByTestId('user-dialog-personal-email')).toBeEnabled()
+    expect(screen.getByText(/одразу піде запрошення/)).toBeInTheDocument()
   })
 
   it('the language is open before the first save', () => {

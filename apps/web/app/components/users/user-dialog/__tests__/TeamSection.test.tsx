@@ -74,6 +74,7 @@ interface Overrides {
   role?: string
   teamMode?: string
   isCreate?: boolean
+  accountCreated?: boolean
   hrUsers?: UserProfileDto[]
   selectedHrIds?: string[]
   hrError?: string
@@ -103,6 +104,7 @@ function Harness({ o = {}, spies }: { o?: Overrides; spies: Spies }) {
       <TeamSection
         form={form}
         isCreate={isCreate}
+        accountCreated={o.accountCreated}
         isEdit={!isCreate}
         hrUsers={o.hrUsers ?? [HR_A, HR_B]}
         selectedHrIds={o.selectedHrIds ?? []}
@@ -522,5 +524,39 @@ describe('TeamSection — JUNIOR create select sentinel', () => {
       'aria-selected',
       'true',
     )
+  })
+})
+
+// After "Back" the wizard saves without these fields, so a change was lost.
+describe('TeamSection — once the wizard has created the account', () => {
+  const join = {
+    teamMode: 'JOIN_DROP_TEAM',
+    defaults: { dropTeamId: 't1' },
+    vacantDropTeams: [dropTeam('t1', 'Team One', true, [])],
+  }
+  const junior = { role: 'JUNIOR', availableJuniorProjects: [project('p1', 'Alpha', 'Acme')] }
+
+  it.each([true, false])('team mode and drop team: accountCreated %s', (accountCreated) => {
+    setup({ ...join, accountCreated })
+    for (const id of [
+      'user-dialog-team-mode-create-new',
+      'user-dialog-team-mode-join-drop',
+      'user-dialog-drop-team-trigger',
+    ]) {
+      expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(accountCreated)
+    }
+    expect(screen.getByTestId('user-dialog-drop-team-trigger')).toHaveTextContent('Team One')
+  })
+
+  it.each([true, false])('project of a junior: accountCreated %s', (accountCreated) => {
+    setup({ ...junior, accountCreated })
+    const trigger = screen.getByTestId('user-dialog-junior-project-trigger') as HTMLButtonElement
+    expect(trigger.disabled).toBe(accountCreated)
+  })
+
+  it('the HR chips of an own team stay open: a later save sends them', () => {
+    const spies = setup({ accountCreated: true, selectedHrIds: ['hr-a', 'hr-b'] })
+    fireEvent.click(screen.getByTestId('user-dialog-hr-remove-hr-a'))
+    expect(spies.handleHrChange).toHaveBeenCalledWith(['hr-b'])
   })
 })

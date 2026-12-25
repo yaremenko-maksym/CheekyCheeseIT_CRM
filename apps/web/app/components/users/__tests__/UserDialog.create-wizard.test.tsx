@@ -561,6 +561,16 @@ describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
       expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
     )
 
+    // The PATCH below carries none of these.
+    for (const id of [
+      'user-dialog-email',
+      'user-dialog-personal-email',
+      'user-dialog-role-trigger',
+      'user-locale-select',
+    ]) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+    }
+
     // «Далее» again — should call PATCH not POST
     const patchCallsBefore = mockPatch.mock.calls.length
     const postCallsBefore = mockPost.mock.calls.filter(

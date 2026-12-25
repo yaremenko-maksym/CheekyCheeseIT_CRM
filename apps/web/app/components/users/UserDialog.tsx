@@ -141,7 +141,7 @@ export function UserDialog(props: UserDialogProps) {
     vacantDropTeams,
     juniorActiveProjects,
     availableJuniorProjects,
-  } = useUserDialogData({ open, isCreate, isEdit, editingUser })
+  } = useUserDialogData({ open, isCreate, isEdit, editingUser, createdUserId })
 
   // ── Mutations ────────────────────────────────────────────────────────────
   const {
@@ -496,6 +496,7 @@ export function UserDialog(props: UserDialogProps) {
               <TeamSection
                 form={form}
                 isCreate={isCreate}
+                accountCreated={createdUserId !== null}
                 isEdit={isEdit}
                 hrUsers={hrUsers}
                 selectedHrIds={selectedHrIds}

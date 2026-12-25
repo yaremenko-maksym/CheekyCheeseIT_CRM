@@ -5505,10 +5505,6 @@ msgstr "Відкрити профіль {0}"
 msgid "Пошук дії або розділу"
 msgstr "Пошук дії або розділу"
 
-#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
-msgid "Користувача вже створено — мову він змінює сам у своєму профілі."
-msgstr "Користувача вже створено — мову він змінює сам у своєму профілі."
-
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Цю вакансію не знайдено"
 msgstr "Цю вакансію не знайдено"
@@ -12297,6 +12293,10 @@ msgstr "Моя зарплата"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewList.tsx
 msgid "Завантаження співбесід"
 msgstr "Завантаження співбесід"
+
+#: apps/web/app/components/users/user-dialog/IdentitySection.tsx
+msgid "Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі."
+msgstr "Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі."
 
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Входимо…"
