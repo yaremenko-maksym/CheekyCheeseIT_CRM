@@ -45,12 +45,12 @@ import { describe, expect, it } from 'vitest'
 import * as schema from './schema'
 import { approvals, approvalStatusEnum, users } from './schema'
 
-const MIGRATION_FILE = join(import.meta.dirname, '../../drizzle/manual/2026-09-01_approvals.sql')
+const MIGRATION_FILE = join(__dirname, '../../drizzle/manual/2026-09-01_approvals.sql')
 /** task-648-fix-round-1 (SR-H-1) — adds CANCELLED via `ALTER TYPE … ADD
  * VALUE`, on top of the CREATE TYPE in MIGRATION_FILE above. Two files, one
  * enum: `enumValuesFromMigration` below reads both, in migration order. */
 const CANCELLED_MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-09-04_approval_status_cancelled.sql',
 )
 

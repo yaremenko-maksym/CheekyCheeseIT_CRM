@@ -19,7 +19,7 @@ describe('SEED_USERS — the job-queue E2E users (Task 7.6a)', () => {
   it('seeds U-HR2, U-HR0 and S-SHARED with exactly these fields', () => {
     const ids: string[] = [HR2_ID, HR0_ID, SENIOR_SHARED_ID]
     const created = { createdAt: d(2025, 11, 15), updatedAt: d(2025, 11, 15) }
-    expect(SEED_USERS.filter((u) => ids.includes(u.id))).toEqual([
+    expect(SEED_USERS.filter((u) => ids.includes(u.id!))).toEqual([
       {
         id: HR2_ID,
         email: 'iryna.bondar@cheekycheese.dev',

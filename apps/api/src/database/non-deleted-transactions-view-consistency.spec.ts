@@ -29,7 +29,7 @@ import * as schema from './schema'
 import { NON_DELETED_TRANSACTIONS_PREDICATE, transactions } from './schema'
 
 const MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-08-03_non_deleted_transactions_view.sql',
 )
 

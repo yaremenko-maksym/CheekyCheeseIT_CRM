@@ -50,6 +50,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -156,7 +157,7 @@ describe.skipIf(!hasDatabaseUrl())(
     async function applyMigration(): Promise<string[]> {
       const client = await pool.connect()
       const notices: string[] = []
-      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      const onNotice = (m: { message?: string | undefined }) => void notices.push(m.message ?? '')
       client.on('notice', onNotice)
       try {
         await client.query(migrationSql)
@@ -192,7 +193,9 @@ describe.skipIf(!hasDatabaseUrl())(
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-11-02T12:00:00.000Z'))
       try {
-        return (await summary.getSummary(ADMIN)).monthly
+        const answer = await summary.getSummary(ADMIN)
+        if (!('monthly' in answer)) throw new Error('an ADMIN summary carries the monthly series')
+        return answer.monthly
       } finally {
         vi.useRealTimers()
       }
