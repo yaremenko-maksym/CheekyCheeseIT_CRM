@@ -762,6 +762,8 @@ describe('ConfirmPayoutDialog: a day older than the backdating window', () => {
     )
     fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
     await pickRecipient('admin-b')
+    // The closed list gives the focus back to its button in a later task.
+    await waitFor(() => expect(screen.getByTestId('confirm-payout-admin-select')).toHaveFocus())
   }
 
   it('asks an ADMIN for the reason, confirms only with one and sends it', async () => {
