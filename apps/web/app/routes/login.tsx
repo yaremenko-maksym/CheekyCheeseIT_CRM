@@ -341,8 +341,11 @@ function Note({
       )}
       {...rest}
     >
-      {/* Stryker disable next-line StringLiteral: presentational classes, no browser check */}
-      <Icon className={cn('mt-px size-[18px] shrink-0', iconClassName)} aria-hidden="true" />
+      <Icon
+        // Stryker disable next-line StringLiteral: presentational classes, no browser check
+        className={cn('mt-px size-[18px] shrink-0', iconClassName)}
+        aria-hidden="true"
+      />
       <span className="min-w-0">{children}</span>
     </div>
   )
