@@ -84,7 +84,10 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     const field = reasonField()!
     expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
     expect(field).not.toHaveAttribute('aria-invalid')
-    expect(field).not.toHaveFocus()
+    // The closed select gives its trigger the focus back in a later task.
+    await waitFor(() =>
+      expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveFocus(),
+    )
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
