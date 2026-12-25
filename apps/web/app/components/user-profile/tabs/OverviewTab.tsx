@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '@/context/auth'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import { formatDate } from '@crm/shared'
 import {
   Bitcoin,
@@ -23,6 +24,7 @@ import {
   pendingShareAudience,
 } from '@/components/pending-share/cancel-pending-share'
 import { Label } from '@/components/ui/label'
+import { ShareProposalUnreadError } from '@/components/pending-share/share-proposal'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Dialog,
@@ -168,7 +170,13 @@ function PendingBaseShareBanner({
         <Button
           size="sm"
           className="h-11 sm:h-8"
-          onClick={() => approveMutation.mutate()}
+          onClick={() =>
+            approveMutation.mutate(undefined, {
+              onError: (error) => {
+                if (error instanceof ShareProposalUnreadError) toast.error(error.message)
+              },
+            })
+          }
           disabled={approveMutation.isPending}
           data-testid="pending-base-share-approve-button"
         >

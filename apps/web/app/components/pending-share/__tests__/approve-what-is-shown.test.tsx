@@ -156,6 +156,7 @@ describe.each(Object.entries(PLACES).filter(([name]) => name !== 'the profile'))
       await userEvent.click(approve())
       const block = await screen.findByTestId('share-approve-unread')
       expect(block).toHaveTextContent(UNREAD)
+      expect(toast.error).not.toHaveBeenCalled()
       expect(api.post).not.toHaveBeenCalled()
       expect(screen.queryByTestId('project-write-unanswered')).toBeNull()
 

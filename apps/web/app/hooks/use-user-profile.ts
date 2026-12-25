@@ -28,7 +28,11 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // `cancel-pending-share.tsx` already imported it).
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { PENDING_QUERY_KEY, readPendingItems } from '@/hooks/use-pending-items'
-import { assertShownProposal, notSentText } from '@/components/pending-share/share-proposal'
+import {
+  assertShownProposal,
+  notSentText,
+  ShareProposalUnreadError,
+} from '@/components/pending-share/share-proposal'
 
 /**
  * task-648-fix-round-1 (COPY-H-4). `ApprovalsService.assertRespondable`'s two
@@ -395,7 +399,9 @@ export function useApproveSeniorShareChange(
     // banner/row from a proposal already resolved elsewhere (409/404) must
     // not stay clickable, showing a number that no longer means anything.
     onError: (e: unknown) => {
-      toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
+      // The caller says that one, as a block with a retry where there is room for it.
+      if (!(e instanceof ShareProposalUnreadError))
+        toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
       invalidate()
     },
   })

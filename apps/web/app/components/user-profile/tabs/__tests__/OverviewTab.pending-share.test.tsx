@@ -469,6 +469,18 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('network down'))
   })
 
+  it('approve: the read before it gets no answer, so nothing goes and one toast says it', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('network down'))
+    renderTab(makeUser({ role: 'SENIOR', pendingSeniorShare: PENDING }), 'self')
+    await userEvent.click(screen.getByTestId('pending-base-share-approve-button'))
+    await waitFor(() =>
+      expect(vi.mocked(toast.error).mock.calls).toEqual([
+        ['Не вдалося звірити пропозицію з сервером. Нічого не надіслано.'],
+      ]),
+    )
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   // task-i18n-stage3b (Task 1), mutation-gate coverage — the reject-reason
   // textarea's placeholder had zero unit assertion.
   it('reject dialog: the reason textarea carries the exact example placeholder', async () => {
