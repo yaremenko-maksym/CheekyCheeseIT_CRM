@@ -151,6 +151,8 @@ test.describe('Interviews v2 — desktop board', () => {
 
     await moveFromMenu(page, 'Acme Corp', 'Англійська')
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toBeVisible()
+    // the card that moved keeps the focus, not the page body
+    await expect(column(page, 'Англійська').locator(':focus')).toContainText('Acme Corp')
     const toast = snackbar(page)
     await expect(toast).toContainText(
       L('Перенесено на стадію «label»').replace('label', L('Англійська')),
@@ -228,6 +230,7 @@ test.describe('Interviews v2 — desktop board', () => {
 
     expect((await move).postDataJSON()).toMatchObject({ stage: 'TECH_INTERVIEW' })
     await expect(column(page, 'Технічна').getByText('Acme Corp')).toBeVisible()
+    await expect(column(page, 'Технічна').locator(':focus')).toContainText('Acme Corp')
     expect(board.moves).toHaveLength(1)
   })
 

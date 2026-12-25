@@ -20,6 +20,7 @@ import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ALL_STAGES } from './constants'
 import { currentPosition, dropPosition } from './drop-position'
+import { focusMovedCard } from './focus-moved-card'
 import { pickDefaultStage } from './pick-default-stage'
 import { useBoardSeniors } from './use-board-seniors'
 import { useInterviewMove } from './use-interview-move'
@@ -219,6 +220,7 @@ function InterviewsPage() {
     const at = position !== undefined ? { position } : {}
     const result = move({ interview: card, stage: target, ...at })
     if (result.status === 'needs-hire') setHireState({ id: card.id, snapshot: card, ...at })
+    if (result.status === 'sent') focusMovedCard(card.id, () => headingRef.current)
     return result
   }
 

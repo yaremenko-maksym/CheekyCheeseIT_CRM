@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { STAGE_BADGE_COLORS, isResubmitted } from '../constants'
+import { interviewCardId } from '../focus-moved-card'
 import { formatInterviewWhen } from '../interview-when'
 
 export interface InterviewRowProps {
@@ -68,6 +69,7 @@ export function InterviewRow({
       </span>
       <button
         type="button"
+        id={interviewCardId(interview.id)}
         onClick={() => onOpen(interview)}
         className={cn(
           'col-start-2 row-start-1 text-left text-base font-medium leading-[22px] [overflow-wrap:anywhere]',
