@@ -12,7 +12,12 @@ import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { meetingRecorderApi, useMeetingRecorderConnections } from '@/lib/meeting-recorder-api'
 import { cn } from '@/lib/utils'
-import { type ConnectionAction, ConnectionCard } from './components/integrations/ConnectionCard'
+import { GHOST_FACTS } from './components/facts'
+import {
+  type ConnectionAction,
+  ConnectionCard,
+  ConnectionFacts,
+} from './components/integrations/ConnectionCard'
 import {
   CreateDialog,
   RenameDialog,
@@ -268,11 +273,18 @@ function MeetingRecorderIntegrationsPage() {
   )
 }
 
-/** The row of the webhook address: about 108 characters, on fewer lines where there is more room. */
-// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const ADDRESS = 'h-[197px] min-[360px]:h-[177px] sm:h-[131px] lg:h-[111px]'
-// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const SECRET = 'h-[101px] min-[360px]:h-[81px] sm:h-[63px]'
+const AT = '2026-12-04T16:20:00.000Z'
+/** The words of a usual connection: they decide how high the rows of the placeholder are. */
+const SAMPLE = {
+  webhookPath:
+    '/api/public/integrations/meeting-recorder/00000000-0000-4000-8000-000000000000/events',
+  secretSet: true,
+  signingSecretUpdatedAt: AT,
+  lastVerifiedAt: AT,
+  lastEventAt: null,
+  mediaProvisioned: true,
+  mediaTokenUpdatedAt: AT,
+}
 
 /** Cards of the size of the loaded ones: a name, a status and five rows. */
 function ListLoading() {
@@ -282,30 +294,8 @@ function ListLoading() {
         <div key={card} className="rounded-xl border border-border bg-card px-4 pt-4 pb-1">
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 mb-2 h-[22px] w-24 rounded-full" />
-          <div className="divide-y divide-border border-t border-border">
-            {[
-              ADDRESS,
-              SECRET,
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-              'h-[65px]',
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-              'h-[45px]',
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-              'h-20 sm:h-[62px]',
-            ].map((height, row) => (
-              <div
-                key={row}
-                className={cn(
-                  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-                  'grid content-start gap-x-4 gap-y-1.5 pt-3 sm:grid-cols-[112px_minmax(0,1fr)]',
-                  row > 0 && 'grid-cols-[112px_minmax(0,1fr)]',
-                  height,
-                )}
-              >
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className={row === 0 ? 'h-[46px] w-full rounded-lg' : 'h-4 w-36'} />
-              </div>
-            ))}
+          <div aria-hidden inert className={GHOST_FACTS}>
+            <ConnectionFacts connection={SAMPLE} />
           </div>
         </div>
       ))}

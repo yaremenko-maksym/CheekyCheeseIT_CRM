@@ -5,6 +5,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, test } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { resizeTo, SCROLLBARS, setScrollbar } from '../../../fixtures/viewport'
 import { companyDetailsResponseSchema } from '../../../../../packages/shared/src/schemas/company-details'
 import {
   meetingRecorderConnectionSchema,
@@ -74,73 +75,88 @@ const SIZES = [
   [320, 640],
 ] as const
 
-test('the connections keep their values in one column on every width', async ({
-  asAdmin: page,
-}) => {
-  await serveConnections(page)
-  await page.goto('/admin/integrations')
-  const cards = page.getByTestId('connection-card')
-  await expect(cards).toHaveCount(2)
-  await expect(page.getByTestId('admin-content').getByRole('heading', { level: 2 })).toHaveText(
-    'Інтеграції',
-  )
-  for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
-    await expectNoPageOverflow(page)
-    expect((await box(cards.first())).width).toBeLessThanOrEqual(760)
-    const values = await Promise.all((await cards.getByRole('definition').all()).map(box))
-    expect(values).toHaveLength(10)
-    // On a phone the address stands under its name, over the whole card.
-    const inColumn = values.filter((_, i) => width >= 640 || i % 5 > 0)
-    expect(new Set(inColumn.map(({ x }) => x)).size).toBe(1)
-    expect(values[0]!.width).toBeGreaterThanOrEqual(width < 640 ? width - 80 : 400)
-    // Polled: a button changes its height over 150 ms when the width crosses a breakpoint.
-    const target = width < 1024 ? 44 : 36
-    await expect
-      .poll(async () => {
-        const buttons = await Promise.all((await cards.getByRole('button').all()).map(box))
-        return Math.min(...buttons.flatMap((one) => [one.width, one.height]))
+for (const bar of SCROLLBARS) {
+  test(`the connections keep their values in one column on every width, scrollbar ${bar}`, async ({
+    asAdmin: page,
+  }) => {
+    await serveConnections(page)
+    await page.goto('/admin/integrations')
+    await setScrollbar(page, bar)
+    const cards = page.getByTestId('connection-card')
+    await expect(cards).toHaveCount(2)
+    await expect(page.getByTestId('admin-content').getByRole('heading', { level: 2 })).toHaveText(
+      'Інтеграції',
+    )
+    for (const [width, height] of SIZES) {
+      await resizeTo(page, width, height)
+      await expectNoPageOverflow(page)
+      expect((await box(cards.first())).width).toBeLessThanOrEqual(760)
+      const values = await Promise.all((await cards.getByRole('definition').all()).map(box))
+      expect(values).toHaveLength(10)
+      // On a phone the address stands under its name, over the whole card.
+      const inColumn = values.filter((_, i) => width >= 640 || i % 5 > 0)
+      expect(new Set(inColumn.map(({ x }) => x)).size).toBe(1)
+      // As wide as the inside of the card, in the column less the names (112 px and a gap of 16).
+      const inside = await cards.first().evaluate((card) => {
+        const { paddingLeft, paddingRight } = getComputedStyle(card)
+        return card.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
       })
-      .toBeGreaterThanOrEqual(target)
-    const add = page.getByRole('button', { name: 'Додати підключення' })
-    await expect.poll(async () => (await box(add)).height).toBe(target)
-  }
-})
-
-test('nothing jumps when the connections arrive, with an address as long as the real one', async ({
-  asAdmin: page,
-}) => {
-  let answer = () => {}
-  const held = new Promise<void>((done) => (answer = done))
-  await serveConnections(page)
-  await page.route(CONNECTIONS_URL, async (route) => {
-    await held
-    await route.fallback()
+      const missing = values.map(
+        (value) => inside - value.width - (inColumn.includes(value) ? 128 : 0),
+      )
+      expect(Math.max(...missing.map(Math.abs))).toBeLessThanOrEqual(0.5)
+      // Polled: a button changes its height over 150 ms when the width crosses a breakpoint.
+      const target = width < 1024 ? 44 : 36
+      await expect
+        .poll(async () => {
+          const buttons = await Promise.all((await cards.getByRole('button').all()).map(box))
+          return Math.min(...buttons.flatMap((one) => [one.width, one.height]))
+        })
+        .toBeGreaterThanOrEqual(target)
+      const add = page.getByRole('button', { name: 'Додати підключення' })
+      await expect.poll(async () => (await box(add)).height).toBe(target)
+    }
   })
-  await page.goto('/admin/integrations')
-  const skeleton = page.getByRole('status', { name: 'Завантаження' })
-  await expect(skeleton).toBeVisible()
-  await page.evaluate(() => document.fonts.ready.then(() => null))
-  const heights = (rows: Locator) =>
-    rows.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().height)))
-  const before: number[][] = []
-  for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
-    before.push((await heights(skeleton.locator('.divide-y > div'))).slice(0, 5))
-  }
-  answer()
-  const card = page.getByTestId('connection-card').first()
-  await expect(card).toBeVisible()
-  await card
-    .getByText(CONNECTION.webhookPath)
-    .evaluate((address) => (address.textContent = `https://crm.example.test/${'a'.repeat(83)}`))
-  const after: number[][] = []
-  for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
-    after.push(await heights(card.locator('.divide-y > div')))
-  }
-  expect(after).toEqual(before)
-})
+}
+
+for (const bar of SCROLLBARS) {
+  test(`nothing jumps when the connections arrive, with an address as long as the real one, scrollbar ${bar}`, async ({
+    asAdmin: page,
+  }) => {
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await serveConnections(page)
+    await page.route(CONNECTIONS_URL, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto('/admin/integrations')
+    await setScrollbar(page, bar)
+    const skeleton = page.getByRole('status', { name: 'Завантаження' })
+    await expect(skeleton).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    const heights = (rows: Locator) =>
+      rows.evaluateAll((all) => all.map((row) => Math.round(row.getBoundingClientRect().height)))
+    const before: number[][] = []
+    for (const [width, height] of SIZES) {
+      await resizeTo(page, width, height)
+      before.push((await heights(skeleton.locator('.divide-y > div'))).slice(0, 5))
+    }
+    answer()
+    const card = page.getByTestId('connection-card').first()
+    await expect(card).toBeVisible()
+    await card
+      .getByText(CONNECTION.webhookPath)
+      .evaluate((address) => (address.textContent = `https://crm.example.test/${'a'.repeat(83)}`))
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    const after: number[][] = []
+    for (const [width, height] of SIZES) {
+      await resizeTo(page, width, height)
+      after.push(await heights(card.locator('.divide-y > div')))
+    }
+    expect(after).toEqual(before)
+  })
+}
 
 for (const width of [375, 1440]) {
   test(`${width}: a question opened by keyboard has the focus on its cancel, and gives it back`, async ({
@@ -233,7 +249,7 @@ test('the company form fits every width, its fields in one column', async ({ asA
   const form = page.getByTestId('company-details-form')
   await expect(form).toBeVisible()
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
+    await resizeTo(page, width, height)
     await expectNoPageOverflow(page)
     expect((await box(form)).width).toBeLessThanOrEqual(760)
     const fields = await Promise.all((await form.getByRole('textbox').all()).map(box))
@@ -245,22 +261,27 @@ test('the company form fits every width, its fields in one column', async ({ asA
   }
 })
 
-test('nothing jumps when the company details arrive', async ({ asAdmin: page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((done) => (answer = done))
-  await serveCompany(page)
-  await page.route(`${API_GLOB}/company-details`, async (route) => {
-    await held
-    await route.fallback()
+for (const bar of SCROLLBARS) {
+  test(`nothing jumps when the company details arrive, scrollbar ${bar}`, async ({
+    asAdmin: page,
+  }) => {
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await serveCompany(page)
+    await page.route(`${API_GLOB}/company-details`, async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.goto('/admin/company')
+    await setScrollbar(page, bar)
+    const skeleton = page.getByTestId('company-details-skeleton')
+    await expect(skeleton).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    const before = await box(skeleton)
+    answer()
+    const form = page.getByTestId('company-details-form')
+    await expect(form).toBeVisible()
+    const { x, y, width } = await box(form)
+    expect([x, y, width]).toEqual([before.x, before.y, before.width])
   })
-  await page.goto('/admin/company')
-  const skeleton = page.getByTestId('company-details-skeleton')
-  await expect(skeleton).toBeVisible()
-  await page.evaluate(() => document.fonts.ready.then(() => null))
-  const before = await box(skeleton)
-  answer()
-  const form = page.getByTestId('company-details-form')
-  await expect(form).toBeVisible()
-  const { x, y, width } = await box(form)
-  expect([x, y, width]).toEqual([before.x, before.y, before.width])
-})
+}

@@ -5,6 +5,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, test } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { resizeTo, SCROLLBARS, setScrollbar } from '../../../fixtures/viewport'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 import {
   jobSourceDetailSchema,
@@ -120,7 +121,7 @@ test('the list stands on one grid on every width, with 44 px targets for touch',
   const rows = page.getByTestId('job-source-health-row')
   await expect(rows).toHaveCount(2)
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
+    await resizeTo(page, width, height)
     await expectNoPageOverflow(page)
     const switches = await Promise.all(
       (await rows.getByTestId('job-source-enable-switch').all()).map(box),
@@ -144,7 +145,7 @@ test('one source fits every width and keeps its keys in one column', async ({ as
   await page.goto(`/admin/sources/${ID}`)
   await expect(page.getByRole('heading', { level: 2, name: 'REMOTIVE_API' })).toBeVisible()
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
+    await resizeTo(page, width, height)
     await expectNoPageOverflow(page)
     const values = await page.getByTestId('job-source-facts').getByRole('definition').all()
     const boxes = await Promise.all(values.map(box))
@@ -169,7 +170,7 @@ const PLAIN: JobSourceDetailDto['source'] = {
 async function heightsOnEveryWidth(page: Page, rows: Locator): Promise<number[][]> {
   const all: number[][] = []
   for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height })
+    await resizeTo(page, width, height)
     all.push(
       await rows.evaluateAll((found) =>
         found.map((row) => Math.round(row.getBoundingClientRect().height)),
@@ -179,45 +180,57 @@ async function heightsOnEveryWidth(page: Page, rows: Locator): Promise<number[][
   return all
 }
 
-test('nothing jumps when the list arrives', async ({ asAdmin: page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((done) => (answer = done))
-  await page.route(HEALTH_URL, async (route) => {
-    await held
-    await jsonValid(route, jobSourceOperationalListSchema, {
-      items: [PLAIN, ITEMS[1]!],
-      sourcingNotice: null,
+for (const bar of SCROLLBARS) {
+  test(`nothing jumps when the list arrives, scrollbar ${bar}`, async ({ asAdmin: page }) => {
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    // The age is a word («21 день тому»): a fixed date would give another length every day.
+    const at = new Date(Date.now() - 21 * 24 * 60 * 60_000).toISOString()
+    const aged = { ...PLAIN, lastAttemptAt: at, lastSuccessAt: at, newestItemPublishedAt: at }
+    await page.route(HEALTH_URL, async (route) => {
+      await held
+      await jsonValid(route, jobSourceOperationalListSchema, {
+        items: [aged, ITEMS[1]!],
+        sourcingNotice: null,
+      })
     })
+    await page.goto('/admin/sources')
+    await setScrollbar(page, bar)
+    const skeleton = page.getByTestId('job-source-skeleton-row')
+    await expect(skeleton.first()).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    const before = await heightsOnEveryWidth(page, skeleton.first())
+    answer()
+    const row = page.getByTestId('job-source-health-row')
+    await expect(row).toHaveCount(2)
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    expect(await heightsOnEveryWidth(page, row.first())).toEqual(before)
   })
-  await page.goto('/admin/sources')
-  const skeleton = page.getByTestId('job-source-skeleton-row')
-  await expect(skeleton.first()).toBeVisible()
-  await page.evaluate(() => document.fonts.ready.then(() => null))
-  const before = await heightsOnEveryWidth(page, skeleton.first())
-  answer()
-  const row = page.getByTestId('job-source-health-row')
-  await expect(row).toHaveCount(2)
-  expect(await heightsOnEveryWidth(page, row.first())).toEqual(before)
-})
+}
 
-test('nothing jumps when the facts of a source arrive', async ({ asAdmin: page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((done) => (answer = done))
-  await page.route(DETAIL_URL, async (route) => {
-    await held
-    await jsonValid(route, jobSourceDetailSchema, { ...DETAIL, source: PLAIN })
+for (const bar of SCROLLBARS) {
+  test(`nothing jumps when the facts of a source arrive, scrollbar ${bar}`, async ({
+    asAdmin: page,
+  }) => {
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await page.route(DETAIL_URL, async (route) => {
+      await held
+      await jsonValid(route, jobSourceDetailSchema, { ...DETAIL, source: PLAIN })
+    })
+    await page.goto(`/admin/sources/${ID}`)
+    await setScrollbar(page, bar)
+    const skeleton = page.getByTestId('job-source-skeleton-row')
+    await expect(skeleton.first()).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    const before = (await heightsOnEveryWidth(page, skeleton)).map((one) => one.slice(0, 4))
+    answer()
+    const facts = page.getByTestId('job-source-facts')
+    await expect(facts).toBeVisible()
+    const rows = facts.locator('div:has(> dd)')
+    expect(await heightsOnEveryWidth(page, rows)).toEqual(before)
   })
-  await page.goto(`/admin/sources/${ID}`)
-  const skeleton = page.getByTestId('job-source-skeleton-row')
-  await expect(skeleton.first()).toBeVisible()
-  await page.evaluate(() => document.fonts.ready.then(() => null))
-  const before = (await heightsOnEveryWidth(page, skeleton)).map((one) => one.slice(0, 4))
-  answer()
-  const facts = page.getByTestId('job-source-facts')
-  await expect(facts).toBeVisible()
-  const rows = facts.locator('div:has(> dd)')
-  expect(await heightsOnEveryWidth(page, rows)).toEqual(before)
-})
+}
 
 for (const width of [375, 1440]) {
   test(`${width}: a note is sent once, the button keeps its size, and a lost answer is told`, async ({

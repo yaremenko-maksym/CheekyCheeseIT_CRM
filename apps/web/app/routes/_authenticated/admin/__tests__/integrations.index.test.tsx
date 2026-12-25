@@ -593,13 +593,22 @@ describe('the list', () => {
     const rows = [...(await screen.findByRole('status')).querySelectorAll('.grid')]
     const one = [false, true, true, true, true]
     expect(rows.map((row) => row.classList.contains(BESIDE))).toEqual([...one, ...one])
-    // The address is a field, the rest are lines of text.
-    // eslint-disable-next-line testing-library/no-node-access -- the same
-    const values = rows.map((row) => row.lastElementChild!)
-    expect(values.map((value) => value.classList.contains('h-[46px]'))).toEqual(
-      [...one, ...one].map((beside) => !beside),
-    )
-    expect(values.map((value) => value.classList.contains('h-4'))).toEqual([...one, ...one])
+    // The words of a usual card make their height, so a line breaks where a real one does.
+    const address = `${window.location.origin}/api/public/integrations/meeting-recorder/00000000-0000-4000-8000-000000000000/events`
+    expect(rows.slice(0, 5).map((row) => row.textContent)).toEqual([
+      `Webhook URL${address}`,
+      expect.stringMatching(/^СекретСекрет налаштованоОновлено: 4 груд\. 2026 р\., \d\d:\d\d$/),
+      expect.stringMatching(/^Остання перевірка4 груд\. 2026 р\., \d\d:\d\d$/),
+      'Остання подіяЩе не було',
+      expect.stringMatching(/^Media tokenНалаштованоОновлено: 4 груд\. 2026 р\., \d\d:\d\d$/),
+    ])
+    // Nobody reads, presses or reaches them by keyboard, with or without the styles.
+    expect(screen.queryByRole('term')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Скопіювати Webhook URL' })).toBeNull()
+    // eslint-disable-next-line testing-library/no-node-access -- the box around hidden rows has no role
+    expect(rows[0]!.closest('[aria-hidden]')).toHaveClass('[&_:is(dt,dd)]:invisible')
+    // eslint-disable-next-line testing-library/no-node-access -- the box around hidden rows has no role
+    expect(rows[0]!.closest('[aria-hidden]')).toHaveAttribute('inert')
   })
 
   it.each([

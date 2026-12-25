@@ -145,6 +145,47 @@ function Updated({ at }: { at: string | null }) {
   )
 }
 
+/** The rows of a card; the placeholder of the list draws them too, unseen. */
+export function ConnectionFacts({
+  connection,
+}: {
+  connection: Pick<
+    MeetingRecorderConnectionDto,
+    | 'webhookPath'
+    | 'secretSet'
+    | 'signingSecretUpdatedAt'
+    | 'lastVerifiedAt'
+    | 'lastEventAt'
+    | 'mediaProvisioned'
+    | 'mediaTokenUpdatedAt'
+  >
+}) {
+  const { t } = useLingui()
+  const fmt = useDateTime()
+  const time = (at: string | null): ReactNode => (at ? fmt(at) : <Trans>Ще не було</Trans>)
+  return (
+    <dl className="divide-y divide-border border-t border-border">
+      <Fact wide name={<Trans>Webhook URL</Trans>}>
+        <CopyField
+          value={new URL(connection.webhookPath, window.location.origin).toString()}
+          label={t`Скопіювати Webhook URL`}
+          failure={t`Не вдалося скопіювати Webhook URL`}
+        />
+      </Fact>
+      <Fact name={<Trans>Секрет</Trans>}>
+        {connection.secretSet ? t`Секрет налаштовано` : t`Секрет не налаштовано`}
+        <Updated at={connection.signingSecretUpdatedAt} />
+      </Fact>
+      <Fact name={<Trans>Остання перевірка</Trans>}>{time(connection.lastVerifiedAt)}</Fact>
+      <Fact name={<Trans>Остання подія</Trans>}>{time(connection.lastEventAt)}</Fact>
+      <Fact name={<Trans>Media token</Trans>}>
+        {connection.mediaProvisioned ? t`Налаштовано` : t`Не налаштовано`}
+        <Updated at={connection.mediaTokenUpdatedAt} />
+      </Fact>
+    </dl>
+  )
+}
+
 export function ConnectionCard({
   connection,
   actions,
@@ -158,10 +199,7 @@ export function ConnectionCard({
   /** It is this one. */
   writing: boolean
 }) {
-  const { t } = useLingui()
-  const fmt = useDateTime()
   const status = useStatus(connection)
-  const time = (at: string | null): ReactNode => (at ? fmt(at) : <Trans>Ще не було</Trans>)
   return (
     <li
       data-testid="connection-card"
@@ -179,25 +217,7 @@ export function ConnectionCard({
         </div>
         <ConnectionMenu name={connection.name} actions={actions} busy={busy} writing={writing} />
       </div>
-      <dl className="divide-y divide-border border-t border-border">
-        <Fact wide name={<Trans>Webhook URL</Trans>}>
-          <CopyField
-            value={new URL(connection.webhookPath, window.location.origin).toString()}
-            label={t`Скопіювати Webhook URL`}
-            failure={t`Не вдалося скопіювати Webhook URL`}
-          />
-        </Fact>
-        <Fact name={<Trans>Секрет</Trans>}>
-          {connection.secretSet ? t`Секрет налаштовано` : t`Секрет не налаштовано`}
-          <Updated at={connection.signingSecretUpdatedAt} />
-        </Fact>
-        <Fact name={<Trans>Остання перевірка</Trans>}>{time(connection.lastVerifiedAt)}</Fact>
-        <Fact name={<Trans>Остання подія</Trans>}>{time(connection.lastEventAt)}</Fact>
-        <Fact name={<Trans>Media token</Trans>}>
-          {connection.mediaProvisioned ? t`Налаштовано` : t`Не налаштовано`}
-          <Updated at={connection.mediaTokenUpdatedAt} />
-        </Fact>
-      </dl>
+      <ConnectionFacts connection={connection} />
     </li>
   )
 }

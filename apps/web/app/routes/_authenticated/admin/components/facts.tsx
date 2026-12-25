@@ -17,6 +17,14 @@ export function Pill(props: BadgeProps) {
   return <Badge {...props} className="h-[22px] rounded-full px-2 font-medium" />
 }
 
+/**
+ * A placeholder made of the loaded rows: their words take the room and stay unseen, a grey bar
+ * stands in each cell. Its lines break where the real ones do, whatever the font and the width.
+ */
+export const GHOST_FACTS =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'animate-pulse motion-reduce:animate-none [&_:is(dt,dd)]:invisible [&_:is(dt,dd)]:relative [&_:is(dt,dd)]:after:visible [&_:is(dt,dd)]:after:absolute [&_:is(dt,dd)]:after:top-0.5 [&_:is(dt,dd)]:after:left-0 [&_:is(dt,dd)]:after:h-4 [&_:is(dt,dd)]:after:max-w-full [&_:is(dt,dd)]:after:rounded-md [&_:is(dt,dd)]:after:bg-muted [&_dt]:after:w-20 [&_dd]:after:w-36'
+
 /** One row of a card: every value starts on the same line of the grid; a `wide` one is under its name on a phone. */
 export function Fact({
   name,

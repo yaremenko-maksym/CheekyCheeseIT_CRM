@@ -94,7 +94,19 @@ describe('/admin/sources — loading', () => {
     apiGetMock.mockReturnValue(new Promise(() => {}))
     render(<SourcesHealthPage />)
     await expectRoutePendingPhases()
-    expect(screen.getAllByTestId('job-source-skeleton-row')).toHaveLength(4)
+    const rows = screen.getAllByTestId('job-source-skeleton-row')
+    expect(rows).toHaveLength(4)
+    // The lines of a usual row make the height, so they break where the real ones do. Nobody sees them.
+    for (const row of rows) {
+      expect(row).toHaveAttribute('aria-hidden', 'true')
+      const lines = within(row).getByText('Без розкладу')
+      // eslint-disable-next-line testing-library/no-node-access -- the box of the hidden lines has no role
+      const box = lines.parentElement!
+      expect(box).toHaveClass('*:invisible')
+      expect(box).toHaveTextContent(
+        /^Без розкладуОстання спроба: 21 день томуОстання успішна спроба: 21 день томуОстання вакансія: 21 день тому$/,
+      )
+    }
     expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
     expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
     expect(screen.getByRole('status', { name: 'Завантаження' })).toBeInTheDocument()

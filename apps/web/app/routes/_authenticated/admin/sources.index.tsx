@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight, Rss } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useJobSourceHealth } from '@/hooks/use-job-source-admin'
+import { cn } from '@/lib/utils'
 import {
   stateBadgeVariant,
   useSourceHealthLabels,
@@ -50,6 +51,51 @@ const TRACKS =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'grid grid-cols-[minmax(0,1fr)_20px] items-start gap-x-3 gap-y-2 sm:grid-cols-[220px_minmax(0,1fr)_20px] lg:grid-cols-[220px_176px_minmax(0,1fr)_20px]'
 
+/** What a row says of its schedule and its runs; the placeholder draws the same lines, unseen. */
+function RowFacts({
+  summary,
+  lastAttempt,
+  lastSuccess,
+  newest,
+  className,
+}: {
+  summary: JobSourceOperationalRowDto['profileSummary']
+  /** "Never ran" only when there is no attempt; the runtime stamps `last_attempt_at` on every claim. */
+  lastAttempt: string | null
+  lastSuccess: string | null
+  newest: string | null
+  className?: string
+}) {
+  const { profileSummaryText } = useSourceHealthLabels()
+  return (
+    <span
+      className={cn(
+        'flex min-w-0 flex-col gap-0.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums max-sm:col-start-1 sm:max-lg:col-start-2',
+        className,
+      )}
+    >
+      <span>{profileSummaryText(summary)}</span>
+      <span>
+        {lastAttempt ? (
+          <Trans>Остання спроба: {lastAttempt}</Trans>
+        ) : (
+          <Trans>Ще не запускалося</Trans>
+        )}
+      </span>
+      {lastSuccess && (
+        <span>
+          <Trans>Остання успішна спроба: {lastSuccess}</Trans>
+        </span>
+      )}
+      {newest && (
+        <span>
+          <Trans>Остання вакансія: {newest}</Trans>
+        </span>
+      )}
+    </span>
+  )
+}
+
 function SourceRow({
   source,
   fresh,
@@ -57,11 +103,7 @@ function SourceRow({
   source: JobSourceOperationalRowDto
   fresh: (iso: string | null) => string | null
 }) {
-  const { stateLabel, reasonLabel, profileSummaryText } = useSourceHealthLabels()
-  // "Never ran" only when there is no attempt; the runtime stamps `last_attempt_at` on every claim.
-  const lastAttempt = fresh(source.lastAttemptAt)
-  const lastSuccess = fresh(source.lastSuccessAt)
-  const newest = fresh(source.newestItemPublishedAt)
+  const { stateLabel, reasonLabel } = useSourceHealthLabels()
   const hintId = useId()
 
   return (
@@ -97,26 +139,12 @@ function SourceRow({
             </span>
           )}
         </span>
-        <span className="flex min-w-0 flex-col gap-0.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums max-sm:col-start-1 sm:max-lg:col-start-2">
-          <span>{profileSummaryText(source.profileSummary)}</span>
-          <span>
-            {lastAttempt ? (
-              <Trans>Остання спроба: {lastAttempt}</Trans>
-            ) : (
-              <Trans>Ще не запускалося</Trans>
-            )}
-          </span>
-          {lastSuccess && (
-            <span>
-              <Trans>Остання успішна спроба: {lastSuccess}</Trans>
-            </span>
-          )}
-          {newest && (
-            <span>
-              <Trans>Остання вакансія: {newest}</Trans>
-            </span>
-          )}
-        </span>
+        <RowFacts
+          summary={source.profileSummary}
+          lastAttempt={fresh(source.lastAttemptAt)}
+          lastSuccess={fresh(source.lastSuccessAt)}
+          newest={fresh(source.newestItemPublishedAt)}
+        />
         <ChevronRight
           aria-hidden
           className="col-start-2 row-start-1 mt-0.5 h-[18px] w-[18px] text-muted-foreground sm:col-start-3 lg:col-start-4"
@@ -137,7 +165,16 @@ function SourceRow({
   )
 }
 
-function SkeletonRow() {
+/** The words take the room and stay unseen; a grey bar stands in each line. */
+const GHOST_LINES =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'animate-pulse motion-reduce:animate-none *:invisible *:relative *:after:visible *:after:absolute *:after:inset-y-1 *:after:left-0 *:after:w-44 *:after:max-w-full *:after:rounded-md *:after:bg-muted'
+/** Three weeks: an age whose words are about as long as they get. */
+const SAMPLE_AGE_MS = 21 * 24 * 60 * 60_000
+
+function SkeletonRow({ fresh }: { fresh: (iso: string | null) => string | null }) {
+  const [at] = useState(() => new Date(Date.now() - SAMPLE_AGE_MS).toISOString())
+  const ago = fresh(at)
   return (
     <div aria-hidden data-testid="job-source-skeleton-row">
       <div
@@ -149,12 +186,13 @@ function SkeletonRow() {
           <Skeleton className="h-2.5 w-16" />
         </div>
         <Skeleton className="h-[22px] w-20 rounded-full max-sm:col-start-1" />
-        <div className="flex h-24 min-[360px]:h-[78px] flex-col justify-around max-sm:col-start-1 sm:max-lg:col-start-2">
-          <Skeleton className="h-2.5 w-20" />
-          <Skeleton className="h-2.5 w-44 max-w-full" />
-          <Skeleton className="h-2.5 w-52 max-w-full" />
-          <Skeleton className="h-2.5 w-40 max-w-full" />
-        </div>
+        <RowFacts
+          summary={null}
+          lastAttempt={ago}
+          lastSuccess={ago}
+          newest={ago}
+          className={GHOST_LINES}
+        />
       </div>
       <div className="flex h-14 items-center px-4 pb-3 lg:pointer-fine:h-12">
         <Skeleton className="h-5 w-9 rounded-full" />
@@ -189,7 +227,7 @@ function SourcesHealthPage() {
         showSkeleton ? (
           <LoadingSkeleton className="animate-none divide-y divide-border rounded-xl border border-border bg-card">
             {[0, 1, 2, 3].map((i) => (
-              <SkeletonRow key={i} />
+              <SkeletonRow key={i} fresh={fresh} />
             ))}
           </LoadingSkeleton>
         ) : null
