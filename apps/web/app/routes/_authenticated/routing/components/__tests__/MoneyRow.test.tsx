@@ -51,6 +51,8 @@ describe('MoneyRow', () => {
       'Ігор Сидоренко1 200,00 USDЗарплатаАльфа01.06.26Очікує валідаціїОплатити',
     )
     expect(screen.getByTestId('status')).toHaveTextContent('Очікує валідації')
+    // The label alone: with an icon the longest one is cut.
+    expect(screen.queryByRole('button', { name: 'Оплатити' }).querySelector('svg')).toBeNull()
   })
 
   it.each([

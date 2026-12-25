@@ -50,7 +50,7 @@ export interface MoneyRowAction {
 /** The row and the column of its action, the same on every row, so the amounts end on one edge. */
 const ROW_CLASS =
   // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-  'grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_13rem]'
+  'grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_13.5rem]'
 
 /** Under it the action column needs the room of the tile. */
 const LEAD_FROM = 640
@@ -65,7 +65,8 @@ export function MoneyRowSkeleton() {
 
 /**
  * One money row of Home. The action has one trailing column, also on a row without one: a button from
- * 640 px, on the phone an item of the menu «Дії». The places a finger cannot press in the row are in
+ * 640 px (without an icon: the longest label needs the whole column), on the phone an item of the menu
+ * «Дії». The places a finger cannot press in the row are in
  * that menu at every width.
  */
 export function MoneyRow({
@@ -174,7 +175,6 @@ export function MoneyRow({
             onClick={action.run}
             data-testid={action.testId}
           >
-            <action.icon className="size-4" aria-hidden="true" />
             {action.label}
           </Button>
         )}
