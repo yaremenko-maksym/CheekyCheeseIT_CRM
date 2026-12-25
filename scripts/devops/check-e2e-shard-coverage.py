@@ -220,10 +220,23 @@ def parse_legs():
     return legs
 
 
-# One item of a `testIgnore` array: blank or comma, comment, quoted string, or the closing bracket.
-_ARRAY_ITEM = re.compile(r"""[\s,]+|//[^\n]*|/\*.*?\*/|'([^'\\\n]*)'(?=\s*[,\]/])|(\])""", re.DOTALL)
-# What fnmatch reads the way Playwright does: no braces, extglobs, negation or character classes.
+# A string (kept) or a comment (dropped). Strings first: the `/*` of '**/cache/**' opens no comment.
+_STRING_OR_COMMENT = re.compile(
+    r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|//[^\n]*|/\*.*?\*/""", re.DOTALL
+)
+# One item of a `testIgnore` array: blank or comma, quoted string, or the closing bracket.
+_ARRAY_ITEM = re.compile(r"""[\s,]+|'([^'\\\n]*)'(?=\s*[,\]])|(\])""")
+# What `glob_matches` reads the way Playwright does: no braces, extglobs, negation or character classes.
 _PLAIN_GLOB = re.compile(r"[\w.*?/-]+")
+
+
+def glob_matches(glob, path):
+    """The absolute `path` against a plain glob, the way Playwright's minimatch call reads it."""
+    regex = "".join(
+        "(?:[^/]*/)*" if part == "**" else re.escape(part).replace(r"\*", "[^/]*").replace(r"\?", "[^/]") + "/"
+        for part in glob.split("/")
+    )
+    return re.fullmatch(regex, path + "/", re.IGNORECASE) is not None
 
 
 def read_globs(array_source):
@@ -232,6 +245,9 @@ def read_globs(array_source):
     while item := _ARRAY_ITEM.match(array_source, pos):
         glob, end = item.groups()
         if end:
+            # `[...].concat(x)` and the like: the array is not the whole value
+            if not re.match(r"\s*[,}]", array_source[item.end() :]):
+                break
             return globs, None
         if glob is not None:
             if not _PLAIN_GLOB.fullmatch(glob):
@@ -247,7 +263,8 @@ def project_problems(all_specs):
     config = ""
     if os.path.isfile(PLAYWRIGHT_CONFIG):
         with open(PLAYWRIGHT_CONFIG, encoding="utf-8") as f:
-            config = f.read()
+            # without its comments, so that a commented-out line is never read
+            config = _STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", f.read())
     legs = parse_legs()
     problems = []
 
@@ -291,13 +308,16 @@ def project_problems(all_specs):
     if globs is None:
         problems.append(
             "the `chromium` project has a `testIgnore` entry the guard cannot read: {}\n"
-            "Write each entry as a single-quoted plain glob (letters, digits, `. - _ / * ?`).".format(unreadable)
+            "Write each entry as a single-quoted plain glob (letters, digits, `. - _ / * ?`), and only\n"
+            "`,` or `}}` after the closing bracket.".format(unreadable)
         )
         return problems
     for leg, tokens in legs.items():
         other = OTHER_PROJECT_GLOB.get(leg, "")
         for spec in sorted(resolve_sharded_specs(tokens, all_specs)):
-            if any(fnmatch(spec, g) for g in globs) and not fnmatch(spec, other):
+            # Playwright matches the absolute path of the file
+            path = os.path.abspath(os.path.join(os.path.dirname(PLAYWRIGHT_CONFIG), spec)).replace(os.sep, "/")
+            if any(glob_matches(g, path) for g in globs) and not fnmatch(spec, other):
                 problems.append(
                     "the leg {} lists {}, which the `chromium` project ignores\n"
                     "(`testIgnore` in playwright.config.ts): the leg does not run it.".format(leg, spec)

@@ -1,6 +1,6 @@
 /**
- * axe (WCAG 2.2 A and AA) on every page the shell offers each role, against the committed
- * `a11y-baseline.json`.
+ * axe (WCAG 2.2 A and AA) on every page the shell offers each role, and on the unlinked pages the
+ * shared mocks answer (`UNLINKED`), against the committed `a11y-baseline.json`.
  *
  * The baseline is a ratchet: a new rule or a higher count fails, and so does a lower one, so
  * the file always says what is broken now. After a fix rewrite it with
@@ -27,16 +27,36 @@ import { DESKTOP, PHONE, pinAfterLoad, pinBeforeLoad } from '../fixtures/pinned-
 import { settled } from '../fixtures/settled'
 import { D, destinationsOf, SHELL, type ShellRole } from '../fixtures/shell-destinations'
 import { expect, test } from './fixtures'
-import { mockRolePages, openRolePage } from './fixtures/role-pages'
+import { mockRolePages, openRolePage, PROJECT_ID, ROLE_USERS } from './fixtures/role-pages'
 
 const ROLES = Object.keys(SHELL) as ShellRole[]
 
-/** Every role at 1440; at 375 every page once, as ADMIN if the ADMIN menu has it. */
+/** Pages that no menu links to and the shared mocks answer in full: route -> the path opened. */
+const UNLINKED: Record<string, string> = {
+  '/admin/integrations': '/admin/integrations',
+  '/admin/login-as': '/admin/login-as',
+  '/interviews/unmatched': '/interviews/unmatched',
+  '/profile/$userId': `/profile/${ROLE_USERS.SENIOR.id}`,
+  '/projects/$projectId': `/projects/${PROJECT_ID}`,
+}
+
+/**
+ * Every role at 1440; at 375 every page once, as ADMIN if the ADMIN menu has it. The `UNLINKED`
+ * pages as ADMIN at both. `route` is what the test and the baseline are named by.
+ */
 const CASES = [
   ...ROLES.flatMap((role) =>
-    destinationsOf(role).map(({ path }) => ({ role, path, width: DESKTOP })),
+    destinationsOf(role).map(({ path }) => ({ role, route: path, path, width: DESKTOP })),
   ),
-  ...Object.values(D).map(({ path }) => ({ role: roleWith(path), path, width: PHONE })),
+  ...Object.values(D).map(({ path }) => ({
+    role: roleWith(path),
+    route: path,
+    path,
+    width: PHONE,
+  })),
+  ...Object.entries(UNLINKED).flatMap(([route, path]) =>
+    [DESKTOP, PHONE].map((width) => ({ role: 'ADMIN' as const, route, path, width })),
+  ),
 ]
 
 function roleWith(path: string): ShellRole {
@@ -46,8 +66,9 @@ function roleWith(path: string): ShellRole {
 }
 
 /**
- * The page routes that no case above opens by their own path, each with its reason. A new route
- * belongs in `shell-destinations.ts` (then it is walked) or here.
+ * The page routes that no case above opens, each with its reason. A new route belongs in
+ * `shell-destinations.ts` or `UNLINKED` (then it is walked), or here. A call that no mock answers
+ * would reach the API of the CI leg, so such a page is not walked.
  */
 const NOT_WALKED: Record<string, string> = {
   '/login': 'signed out, no shell',
@@ -55,19 +76,14 @@ const NOT_WALKED: Record<string, string> = {
   '/onboarding': 'only for a user who has not finished onboarding, no shell',
   '/routing': 'redirects to /',
   '/admin/contracts': 'walked as /admin, which redirects to it',
-  '/admin/contracts/$role': 'contract editor, opened from the list: no mocks yet',
-  '/admin/company': 'admin section behind the admin tabs: no mocks yet',
-  '/admin/integrations': 'admin section behind the admin tabs: no mocks yet',
-  '/admin/login-as': 'admin section behind the admin tabs: no mocks yet',
-  '/admin/sources': 'admin section behind the admin tabs: no mocks yet',
-  '/admin/sources/$sourceId': 'detail page: no mocks yet',
-  '/admin/tos': 'admin section behind the admin tabs: no mocks yet',
-  '/admin/tos/new': 'admin form: no mocks yet',
-  '/interviews/unmatched': 'opened from the interviews page: no mocks yet',
-  '/profile/$userId': 'detail page: no mocks yet',
-  '/projects/$projectId': 'detail page: no mocks yet',
+  '/admin/contracts/$role': 'no shared mock for /company-details and the current template',
+  '/admin/company': 'no shared mock for /company-details',
+  '/admin/sources': 'no shared mock for the sources health read',
+  '/admin/sources/$sourceId': 'no shared mock for the read of one source',
+  '/admin/tos': 'no shared mock for /tos/versions',
+  '/admin/tos/new': 'no shared mock for /tos/current',
   '/team/$teamId': 'detail page: walked only where /team redirects a role to it',
-  '/vacancies/$vacancyId': 'detail page: no mocks yet',
+  '/vacancies/$vacancyId': 'no shared mock for the applications of one vacancy',
 }
 
 /** The page routes of the app, read from the tree that the web build generates. */
@@ -106,15 +122,15 @@ async function expectListedMenu(page: Page, role: ShellRole): Promise<void> {
 }
 
 test.describe('a11y: axe on every shell page', () => {
-  for (const { role, path, width } of CASES) {
-    test(`${role} ${path} at ${width}`, async ({ page }) => {
+  for (const { role, route, path, width } of CASES) {
+    test(`${role} ${route} at ${width}`, async ({ page }) => {
       await open(page, role, path, width)
 
       // The profile is on every role's list, so this check costs no page load of its own.
       if (path === D.profile.path && width === DESKTOP) await expectListedMenu(page, role)
 
       const found = await scanLoaded(page)
-      const key = pageKey(path, width)
+      const key = pageKey(route, width)
       if (PARTS_DIR) return writePart(key, role, found)
       const problems = compare(`${key} ${role}`, found, BASELINE[`${key} ${role}`] ?? BASELINE[key])
       expect(problems, problems.join('\n')).toEqual([])
@@ -124,19 +140,19 @@ test.describe('a11y: axe on every shell page', () => {
 
 test.describe('a11y: the ratchet itself', () => {
   test('every page route is walked here or listed with a reason', () => {
-    const routes = appRoutes()
-    const walked: string[] = CASES.map(({ path }) => path)
+    const routes = new Set(appRoutes())
+    const walked = new Set<string>(CASES.map(({ route }) => route))
     expect(
-      routes.filter((route) => !walked.includes(route) && !(route in NOT_WALKED)),
-      'new page routes: add each to shell-destinations.ts or to NOT_WALKED',
+      [...routes].filter((route) => !walked.has(route) && !(route in NOT_WALKED)),
+      'new page routes: add each to shell-destinations.ts, UNLINKED or NOT_WALKED',
     ).toEqual([])
     expect(
-      Object.keys(NOT_WALKED).filter((route) => !routes.includes(route) || walked.includes(route)),
+      Object.keys(NOT_WALKED).filter((route) => !routes.has(route) || walked.has(route)),
       'NOT_WALKED entries that are no route any more, or are walked now',
     ).toEqual([])
     expect(
-      walked.filter((path) => !routes.includes(path)),
-      'walked paths that the route tree does not have',
+      [...walked].filter((route) => !routes.has(route)),
+      'walked routes that the route tree does not have',
     ).toEqual([])
   })
 
@@ -164,8 +180,8 @@ test.describe('a11y: the ratchet itself', () => {
   })
 
   test('every baseline entry belongs to a page that is checked', () => {
-    const read = CASES.map(({ role, path, width }) => {
-      const key = pageKey(path, width)
+    const read = CASES.map(({ role, route, width }) => {
+      const key = pageKey(route, width)
       return Object.hasOwn(BASELINE, `${key} ${role}`) ? `${key} ${role}` : key
     })
     expect(Object.keys(BASELINE).filter((key) => !read.includes(key))).toEqual([])

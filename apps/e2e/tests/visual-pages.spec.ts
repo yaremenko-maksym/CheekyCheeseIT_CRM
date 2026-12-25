@@ -97,17 +97,30 @@ async function show(page: Page, name: string, width: number): Promise<Page | Loc
   return target
 }
 
+/** The picture to commit, taken as the compared one is: two equal shots in a row. */
+async function writeShot(target: Page | Locator, path: string): Promise<void> {
+  const options = { animations: 'disabled', caret: 'hide', scale: 'css' } as const
+  let previous = await target.screenshot(options)
+  await expect
+    .poll(
+      async () => {
+        const next = await target.screenshot({ ...options, path })
+        const same = next.equals(previous)
+        previous = next
+        return same
+      },
+      { message: 'the page never gave the same picture twice', intervals: [100, 250, 500] },
+    )
+    .toBe(true)
+}
+
 async function compare(target: Page | Locator, name: string, info: TestInfo): Promise<void> {
   try {
     await expect(target as Page).toHaveScreenshot(name, TOLERANCE)
   } catch (error) {
     // with updates off Playwright writes no picture for a missing image, and CI has to upload one
-    await target.screenshot({
-      path: resolve(info.project.outputDir, 'visual-new', basename(info.snapshotPath(name))),
-      animations: 'disabled',
-      caret: 'hide',
-      scale: 'css',
-    })
+    const file = basename(info.snapshotPath(name))
+    await writeShot(target, resolve(info.project.outputDir, 'visual-new', file))
     throw error
   }
 }

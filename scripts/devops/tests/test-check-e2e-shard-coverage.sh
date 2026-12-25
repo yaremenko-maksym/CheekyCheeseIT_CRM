@@ -381,4 +381,50 @@ assert_red "a testIgnore glob without a leading **/ is matched the way Playwrigh
   -- run_guard "$(make_config_case relative-ignore "      name: 'chromium',
       testIgnore: ['$SPEC'],")"
 
+# The forms that name `tests/`: Playwright matches the absolute path, so each of them ignores.
+i=0
+for entry in "'tests/$SPEC'" "'**/tests/$SPEC'" "'**/tests/**'"; do
+  i=$((i + 1))
+  assert_red "a testIgnore entry that names tests/ ($entry) -> red" \
+    --contains "which the \`chromium\` project ignores" \
+    -- run_guard "$(make_config_case "names-tests-$i" "      name: 'chromium',
+      testIgnore: [$entry],")"
+done
+
+NESTED_ROOT="$(make_case nested-glob "$DIR_PREFIX_YML" "tests/crm/$SPEC")"
+printf "      name: 'chromium',\n      testIgnore: ['**/crm/**/%s'],\n" "$SPEC" \
+  > "$NESTED_ROOT/apps/e2e/playwright.config.ts"
+assert_red "a **/ in the middle of a glob also matches no directory -> red" \
+  --contains "which the \`chromium\` project ignores" \
+  -- run_guard "$NESTED_ROOT"
+
+ONE_LEVEL_ROOT="$(make_case one-level "$DIR_PREFIX_YML" "tests/crm/$SPEC")"
+printf "      name: 'chromium',\n      testIgnore: ['**/tests/*.spec.ts'],\n" \
+  > "$ONE_LEVEL_ROOT/apps/e2e/playwright.config.ts"
+assert_green "a * stays inside one directory, as in Playwright" \
+  --contains "OK: All spec files" \
+  -- run_guard "$ONE_LEVEL_ROOT"
+
+i=0
+for comment in "// testIgnore: ['**/cache/**']," "/*
+      testIgnore: ['**/cache/**'],
+      */"; do
+  i=$((i + 1))
+  assert_red "a commented-out testIgnore is not read for the real one below it ($i) -> red" \
+    --contains "which the \`chromium\` project ignores" \
+    -- run_guard "$(make_config_case "old-line-$i" "      name: 'chromium',
+      $comment
+      testIgnore: ['**/$SPEC'],")"
+done
+
+assert_red "a testIgnore that is only commented out counts as none -> red" \
+  --contains "no \`testIgnore: [...]\`" \
+  -- run_guard "$(make_config_case only-comment "      name: 'chromium',
+      // testIgnore: ['**/cache/**'],")"
+
+assert_red "something after the closing bracket of testIgnore -> red" \
+  --contains "cannot read" \
+  -- run_guard "$(make_config_case concat "      name: 'chromium',
+      testIgnore: ['**/cache/**'].concat(['**/$SPEC']),")"
+
 guard_test_summary "test-check-e2e-shard-coverage.sh"
