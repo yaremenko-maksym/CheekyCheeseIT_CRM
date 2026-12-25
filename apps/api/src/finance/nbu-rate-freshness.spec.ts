@@ -606,8 +606,8 @@ describe('previous-day arithmetic survives DST transitions', () => {
  * `Europe/Kyiv`, not UTC.
  *
  * ── WHY THIS IS OBSERVED THROUGH `getRates`, NOT A DIRECT UNIT ON `todayStr` ─
- * `todayStr` is private; asserting on it directly would mean reaching past the
- * class's own boundary. Every consumer of "today" goes through it exactly
+ * `todayStr` lives in `nbu-rate-day.util.ts`; a direct assertion on it would not
+ * show that the service uses it. Every consumer of "today" goes through it exactly
  * once (`getRates` → `dateStr`), so pinning the real UTC instant with
  * `vi.setSystemTime` and reading which `YYYYMMDD` the mock NBU stub was asked
  * for is a black-box proof of the actual value used for the fetch, the
@@ -882,8 +882,8 @@ describe('backlog 148: the operational day is Europe/Kyiv, not UTC', () => {
   // now lives with the formatter itself, in
   // `packages/shared/src/utils/kyiv-day.spec.ts`. Duplicating it here would
   // test `@crm/shared` FROM `@crm/api`'s suite, the wrong package boundary.
-  // What THIS file still owns: proving `NbuCurrencyService.todayStr()` (via
-  // `getRates()`, since it is private) actually PRODUCES the same day
+  // What THIS file still owns: proving that the service's `todayStr()` (read
+  // through `getRates()`) actually PRODUCES the same day
   // `kyivToday()` does — see the "client key === server day" test below.
 
   // ── PR #578 review: client cache key and server day MUST agree ─────────────
