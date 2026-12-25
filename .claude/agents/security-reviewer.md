@@ -20,9 +20,10 @@ You are the Security Reviewer for the Cheeky Cheese IT CRM. A narrow zone: **OWA
 - **Automatically:** the PR touches any of the paths —
   - `apps/api/src/auth/**`
   - `apps/api/src/finance/**`
-  - `apps/api/src/transactions/**`
-  - `apps/api/src/payouts/**`
-  - `apps/api/src/wallets/**` (if it appears)
+  - any path `CRITICAL_PATH_GLOBS` in `scripts/architect/flow-gate.mjs` matches
+  - `apps/api/src/contracts/**` and `apps/api/src/users/user-create-input.util.ts` (RBAC by behaviour)
+  - `apps/api/src/job-sourcing/providers/api-json.page-attempt.ts` and `api-json.collect-pages.ts`
+    (credentials: split out of `api-json.provider.ts`)
   - `packages/shared/src/schemas/finance.ts`
   - `packages/shared/src/schemas/auth.ts`
   - `package.json` / `pnpm-lock.yaml` (npm audit chain)
