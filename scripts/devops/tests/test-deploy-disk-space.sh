@@ -36,9 +36,13 @@ assert_green "enough room: the images of the last two days stay" \
 assert_green "still too little room: all but the last hour go, then the deploy goes on" \
   --contains "PULLED" -- run FREE=5119 FREE_AFTER_1H=5120
 assert_red "too little room stops the deploy" \
-  --contains "Less than 5120 MB free" -- run FREE=5119
+  --contains "needs 5120 MB free on the server, found: 5119" -- run FREE=5119
 assert_red "an unreadable disk stops the deploy" \
-  --contains "Free disk space: unknown" -- run FREE=
+  --contains "found: unknown" -- run FREE=
+assert_green "an unreadable disk: the images of the last two days stay" \
+  -- test "$(grep -c . "$WS/docker.log")" -eq 1
+assert_green "a failed prune is reported" \
+  --contains "This image prune failed" -- run FREE=9000 PRUNE_STATUS=1
 assert_green "a failed prune does not stop a deploy that has room" \
   --contains "PULLED" -- run FREE=9000 PRUNE_STATUS=1
 

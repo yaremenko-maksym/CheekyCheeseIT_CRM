@@ -125,20 +125,21 @@ esac
 # used to be the last step of this script, so a deploy that failed on a full disk never reached it.
 #
 # `-a --filter until=48h` removes the images that no container uses and that were built more than
-# two days ago. On busy days two days of images alone can fill the disk: then all but the last
-# hour go too. Volumes and the images of existing containers are never touched. A rollback to a
-# removed image downloads it from GHCR again.
-# `|| true`: what counts is the free space below, not how the prune ended.
+# two days ago. If that leaves too little room, all but the last hour go too. Volumes and the
+# images of existing containers are never touched. A rollback to a removed image downloads it from
+# GHCR again.
+# A failed prune only warns: what counts is the free space below.
 MIN_FREE_MB=5120 # three pulls of api + nginx
 for AGE in 48h 1h; do
   echo "==> Removing unused images older than ${AGE}"
-  docker image prune -af --filter "until=${AGE}" || true
+  docker image prune -af --filter "until=${AGE}" || echo "::warning::This image prune failed."
   FREE_MB="$(df -Pm / | awk 'NR == 2 { print $4 }')" || FREE_MB=""
   echo "==> Free disk space: ${FREE_MB:-unknown} MB"
-  if [ "${FREE_MB:-0}" -ge "$MIN_FREE_MB" ]; then break; fi
+  # Unreadable is not "too little": the images of the last two days stay.
+  if ! [ "${FREE_MB:-$MIN_FREE_MB}" -lt "$MIN_FREE_MB" ]; then break; fi
 done
 if ! [ "${FREE_MB:-0}" -ge "$MIN_FREE_MB" ]; then
-  echo "::error::Less than ${MIN_FREE_MB} MB free on the server, old images already removed. Nothing was pulled and the running stack was not changed. Free space (docs/runbooks/vps-disk-hygiene.md), then re-run this deploy."
+  echo "::error::A deploy needs ${MIN_FREE_MB} MB free on the server, found: ${FREE_MB:-unknown}. Nothing was pulled and the running stack was not changed. Check the image prune output above, free space (docs/runbooks/vps-disk-hygiene.md), then re-run this deploy."
   exit 1
 fi
 

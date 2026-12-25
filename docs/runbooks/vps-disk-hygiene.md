@@ -3,7 +3,7 @@
 **For:** the owner / DevOps, when the VPS (`ssh crm-vps`) runs out of space.
 **Source:** 2026-10-04 incident — 696 Docker images took up ~60 GB, the disk reached 93%; a manual cleanup freed ~50.9 GB.
 2026-12-25 incident — a week of deploys left 291 images and a full disk; Postgres could not write and was down for
-about two hours. The manual cleanup below left 31 GB free.
+about two hours. Removing the unused images older than 48 hours by hand left 31 GB free.
 
 ## Cause
 
@@ -16,8 +16,9 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
   `docker image prune -af --filter "until=48h"` — removes unused images older than 2 days. Active images
   and volumes are not touched. The `until` filter counts by image **creation** time.
 - **Free space check:** with less than 5 GB free after that, the deploy also removes the unused images
-  older than 1 hour. If that is not enough, it stops: nothing is pulled and the running stack is not
-  changed. Old images are then not the cause: find it with **Diagnostics**, free space, re-run the deploy.
+  older than 1 hour. If that is not enough, or the free space cannot be read, it stops: nothing is
+  pulled and the running stack is not changed. Look at the prune output in the deploy log first. If the
+  prune worked, old images are not the cause: find it with **Diagnostics**, free space, re-run the deploy.
 - After a `docker compose down` no container uses `postgres:16-alpine`, so the next deploy removes that
   image and downloads it from Docker Hub again.
 - **Container logs:** `docker-compose.prod.yml` (postgres, api, nginx) and
