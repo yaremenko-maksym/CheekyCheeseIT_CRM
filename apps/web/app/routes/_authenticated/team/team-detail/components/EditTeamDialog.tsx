@@ -124,6 +124,7 @@ export function EditTeamDialog({
             <Input
               {...control}
               inputMode="numeric"
+              pattern="[0-9]*"
               className="tabular-nums"
               data-testid="team-edit-senior-share-override-input"
               value={shareInput}

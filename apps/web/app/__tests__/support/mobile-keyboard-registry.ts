@@ -232,7 +232,9 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx#id:recording-link-search':
     'SEARCH',
   'app/routes/_authenticated/finance/components/TransactionsTable.tsx#1': 'SEARCH',
-  'app/routes/_authenticated/team/index.tsx#1': 'SEARCH',
+  'app/routes/_authenticated/team/team-list/components/TeamsToolbar.tsx#1': 'SEARCH',
+  'app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx#1': 'SEARCH',
+  'testid:team-edit-senior-share-override-input': 'INTEGER_TEXT', // whole percent, no slider
   'testid:users-desk-search': 'SEARCH',
   'testid:users-touch-search': 'SEARCH',
 
@@ -485,9 +487,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Free-text rejection reason typed by the affected SENIOR declining a pending share change from the /pending screen — same shape as pending-share-reject-reason/pending-base-share-reject-reason above, this is the third mount point for the same action (design spec §5.2 п.1).',
 
   // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
-  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-name':
+  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#1':
     'Free-text team name.',
-  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-notes':
+  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#2':
     'Free-text internal team notes.',
 
   // ---- finance dialogs — free-text notes ----

@@ -93,6 +93,7 @@ export function AddMemberDialog({
           />
           <Input
             type="search"
+            enterKeyHint="search"
             autoComplete="off"
             className="h-11 pl-9 lg:pointer-fine:h-9"
             aria-label={t`Пошук людей`}
