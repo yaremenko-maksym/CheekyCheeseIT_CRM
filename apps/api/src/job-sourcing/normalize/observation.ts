@@ -1,13 +1,8 @@
 import type { JobSourceType } from '@crm/shared'
-import { MAX_DESCRIPTION_CHARS } from '../html-to-markdown'
+import { MAX_DESCRIPTION_CHARS, safeSlice } from '../html-to-markdown'
 import type { NormalizedPosting } from '../job-source.provider'
 import { employerWithheldForItem } from './employer-disclosure'
-import {
-  buildNormalizedPosting,
-  cleanLine,
-  RAW_DESCRIPTION_HEADROOM,
-  safeSlice,
-} from './build-posting'
+import { buildNormalizedPosting, cleanLine, RAW_DESCRIPTION_HEADROOM } from './build-posting'
 import { computeContentHash } from './content-hash'
 import { type DateInput, type ObservedDate, parseSourceDate } from './date-policy'
 import { buildIdentity, type IdentityFailure, type ObservationIdentity } from './identity-key'

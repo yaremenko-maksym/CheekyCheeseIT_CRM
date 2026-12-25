@@ -25,7 +25,7 @@
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import { resetRowWrites } from '../../../row-writes'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { spyOnScroll } from '@/test/scroll-spy'
@@ -251,6 +251,24 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
+  })
+
+  it('two fast presses pay the salary once', async () => {
+    paySalaryMock.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'63'.padEnd(64, '0')}` },
+    })
+    const submit = screen.getByTestId('pay-salary-submit')
+    // Both presses come before the render that disables the button.
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    // The pending button keeps its focus, so it is busy, not `disabled`.
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    expect(paySalaryMock).toHaveBeenCalledTimes(1)
   })
 
   it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {

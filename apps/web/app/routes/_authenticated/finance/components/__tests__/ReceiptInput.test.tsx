@@ -415,6 +415,16 @@ describe('ReceiptInput — the error under the field', () => {
     expect(screen.queryByText(MALFORMED_TEXT)).not.toBeInTheDocument()
   })
 
+  it('a stored malformed link typed away and back shows no error', () => {
+    renderField({ storedUrl: MALFORMED })
+    type(`${MALFORMED}1`)
+    fireEvent.blur(field())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(MALFORMED_TEXT)
+    type(MALFORMED)
+    fireEvent.blur(field())
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+  })
+
   it('the error of the form is shown once, under its own test id, and wins over the own one', () => {
     renderField({ error: 'Додайте чек', errorTestId: 'form-receipt-error' })
     type(MALFORMED)

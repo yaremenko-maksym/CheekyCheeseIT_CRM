@@ -44,6 +44,7 @@ export function EditReceipt({
       finePointer={finePointer}
       error={error}
       transactionId={tx.id}
+      storedUrl={tx.receiptExternalUrl}
     />
   )
   // Each press replaces the pressed control: the focus goes to the main one of the next step.

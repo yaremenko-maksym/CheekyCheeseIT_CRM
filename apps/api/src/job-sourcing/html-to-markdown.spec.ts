@@ -210,6 +210,11 @@ describe('htmlToMarkdown — structure preserved', () => {
     expect(htmlToMarkdown('R&amp;D &mdash; &#1050;&#1080;&#1111;&#1074;')).toBe('R&D — Київ')
   })
 
+  it('leaves a reference to half a surrogate pair as text, and decodes its neighbours', () => {
+    expect(htmlToMarkdown('&#xD800;&#xDFFF;')).toBe('&#xD800;&#xDFFF;')
+    expect(htmlToMarkdown('&#xD7FF;&#xE000;&#x1F600;')).toBe('\ud7ff\ue000😀')
+  })
+
   it('keeps text from unknown tags but drops the tags', () => {
     expect(htmlToMarkdown('<table><tr><td>Salary</td></tr></table>')).toBe('Salary')
   })
@@ -223,6 +228,14 @@ describe('htmlToMarkdown — structure preserved', () => {
   it('truncates an absurdly long description instead of storing it whole', () => {
     const md = htmlToMarkdown(`<p>${'a'.repeat(MAX_DESCRIPTION_CHARS * 2)}</p>`)
     expect(md.length).toBeLessThanOrEqual(MAX_DESCRIPTION_CHARS + 1)
+  })
+
+  it('never cuts an emoji in half: jsonb refuses a lone surrogate', () => {
+    const before = 'a'.repeat(MAX_DESCRIPTION_CHARS - 1)
+    expect(htmlToMarkdown(`<p>${before}😀 tail</p>`)).toBe(`${before}…`)
+    // An emoji that ends exactly at the limit is kept whole.
+    const fits = 'a'.repeat(MAX_DESCRIPTION_CHARS - 2)
+    expect(htmlToMarkdown(`<p>${fits}😀 tail</p>`)).toBe(`${fits}😀…`)
   })
 
   it('collapses runs of blank lines', () => {

@@ -275,10 +275,20 @@ describe('useReturnFocus: the opener is gone', () => {
     expect(el('#row-1 a')).toHaveFocus()
   })
 
-  it('goes to the page after the last row', () => {
+  it('goes to the nearest row before it from the last row', () => {
     document.body.innerHTML = page
     const close = openFrom(inRow(3))
     el('#row-3').remove()
+    close()
+    expect(el('#row-2')).toHaveFocus()
+  })
+
+  it('goes to the page from the only row', () => {
+    document.body.innerHTML = page
+    el('#row-2').remove()
+    el('#row-3').remove()
+    const close = openFrom(inRow(1))
+    el('#row-1').remove()
     close()
     expect(el('main')).toHaveFocus()
   })

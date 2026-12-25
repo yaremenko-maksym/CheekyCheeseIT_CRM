@@ -25,7 +25,7 @@
  * `PaySalaryDialog.test.tsx`). Only the API boundary is mocked.
  */
 import { resetRowWrites } from '../../../row-writes'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -146,6 +146,7 @@ const UAH_DROP_TX = {
 } as never
 
 beforeEach(async () => {
+  resetRowWrites()
   await loadCatalog('uk')
 })
 
@@ -697,6 +698,22 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       receiptDocumentId: null,
       receiptExternalUrl: `https://etherscan.io/tx/0x${'72'.padEnd(64, '0')}`,
     })
+  })
+
+  it('two fast presses settle the payout once', async () => {
+    settleMock.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    await pickPayer()
+    await fillReceipt()
+    const submit = screen.getByTestId('settle-senior-submit')
+    // Both presses come before the render that disables the button.
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    // The pending button keeps its focus, so it is busy, not `disabled`.
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    expect(settleMock).toHaveBeenCalledTimes(1)
   })
 
   // Backlog 338: with no txDate, `settleMinDate` (and so the default and the

@@ -55,6 +55,7 @@ export function ReceiptBlock({
   finePointer,
   error,
   transactionId,
+  storedUrl,
 }: {
   receipt: ReceiptState
   onChange: (next: ReceiptState) => void
@@ -63,6 +64,8 @@ export function ReceiptBlock({
   error: string | undefined
   /** The row the receipt is for, once it exists: the API scopes the upload of a MANAGER by it. */
   transactionId?: string
+  /** The link the row already has: the API keeps it as it is, so it is not judged when typed back. */
+  storedUrl?: string | null | undefined
 }) {
   const { t } = useLingui()
   const { user } = useAuth()
@@ -178,6 +181,7 @@ export function ReceiptBlock({
             }
             onFile={isLinkOnly ? undefined : () => replaceWith(emptyReceiptState)}
             isExplorerOnly={isExplorerOnly}
+            storedUrl={storedUrl}
             error={error}
             errorId={errorId}
           />
@@ -417,6 +421,7 @@ function LinkSlot({
   onChange,
   onFile,
   isExplorerOnly,
+  storedUrl,
   error,
   errorId,
 }: {
@@ -425,14 +430,16 @@ function LinkSlot({
   /** Back to a file; none where only a link is taken. */
   onFile: (() => void) | undefined
   isExplorerOnly: boolean
+  storedUrl: string | null | undefined
   error: string | undefined
   errorId: string
 }) {
-  const link = useCheckedError(url, (value) =>
-    isExplorerOnly && value !== '' && !isExplorerUrl(value)
+  const link = useCheckedError(url, (value) => {
+    if (value === storedUrl) return null
+    return isExplorerOnly && value !== '' && !isExplorerUrl(value)
       ? translateZodCode('RECEIPT_USDT_LINK_REQUIRED')
-      : txLinkError(value),
-  )
+      : txLinkError(value)
+  })
   const shownError = error ?? link.error
   const inputId = useId()
   const slot = cn(

@@ -20,7 +20,7 @@ const handedOver = new WeakMap<Element, HTMLElement[]>()
 /**
  * Where focus may go on close, best first. A menu item leaves with its menu, so the menu's trigger
  * stands in for it; an action may take the opener or its whole row away (delete, archive, pay), so
- * the row, the rows after it and the surface or page around them follow.
+ * the row, the rows after it, those before it and the surface or page around them follow.
  */
 function returnTargets(opener: HTMLElement): HTMLElement[] {
   const menu = opener.closest('[role="menu"]')
@@ -33,7 +33,8 @@ function returnTargets(opener: HTMLElement): HTMLElement[] {
   return [
     opener,
     trigger,
-    ...(row ? rows.slice(rows.indexOf(row)) : []),
+    // Then back from the end: the rows after it are gone by then, so the nearest before it wins.
+    ...(row ? [...rows.slice(rows.indexOf(row)), ...rows.reverse()] : []),
     from.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
       document.getElementById(SHELL_CONTENT_ID),
   ].filter((el) => el !== null)

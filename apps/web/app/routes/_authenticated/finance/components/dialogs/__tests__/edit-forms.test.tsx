@@ -584,6 +584,32 @@ describe('attach a receipt', () => {
 })
 
 describe.each(ALL)('a save of the $name edit', (kind) => {
+  it('two presses before the next render send one request (#1906)', async () => {
+    kind.call.mockReturnValue(pending().promise)
+    open(kind, kind.tx)
+    change(kind)
+    const submit = screen.getByTestId(kind.submit)
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    await tick()
+    expect(kind.call).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a stored link typed away and back shows no error, a changed one does (#1906)', () => {
+    open(kind, { ...kind.tx, receiptExternalUrl: BAD_LINK })
+    if (kind !== RECEIPT) press('current-receipt-replace')
+    typeLink(`${BAD_LINK}34`)
+    fireEvent.blur(link())
+    expect(link()).toHaveAttribute('aria-invalid', 'true')
+    fill(link(), BAD_LINK)
+    fireEvent.blur(link())
+    expect(link()).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('one press is one request; the form keeps its place, locked', async () => {
     const answer = pending()
     kind.call.mockReturnValue(answer.promise)
