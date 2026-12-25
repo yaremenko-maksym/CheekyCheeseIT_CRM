@@ -7,6 +7,7 @@ import {
   type OpenRouterModel,
 } from '@crm/inference'
 import type { ConfigService } from '@nestjs/config'
+import { z } from 'zod'
 import type { Env } from '../../config/env'
 import { buildInferenceConfig } from '../../inference/build-inference-config'
 import { EXTRACTION_MODEL_GUARDRAILS } from '../../inference/extraction-guardrails'
@@ -126,40 +127,108 @@ export function cloudflareCheck(): CanaryCheck {
 }
 
 export const MAX_FREE_MODELS = 3
-/** One attempt holds the catalog read and two chat calls for each model, of 60 s each. */
+/**
+ * One attempt holds the catalog read, the endpoint list read (NO_RETENTION_TIMEOUT_MS) and two chat
+ * calls for each model, of 60 s each.
+ */
 const OPENROUTER_TIMEOUT_MS = 440_000
 /** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
 const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
+/** OpenRouter's public list of the endpoints that keep no data. It takes no key. */
+const NO_RETENTION_URL = 'https://openrouter.ai/api/v1/endpoints/zdr'
+/** A side input: a list read past this gives up, and the check goes on in the catalogue's order. */
+const NO_RETENTION_TIMEOUT_MS = 15_000
+const noRetentionListSchema = z.object({
+  data: z.array(z.object({ model_id: z.string(), status: z.number() })),
+})
+
+const vendorOf = (id: string): string => id.split('/')[0] ?? id
 
 /**
- * The free models the canary may use, in order: production's selector over the listed catalog,
- * restricted to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`),
- * because a vendor throttles its models together and the attempts must not share one limit.
- * Fails closed: no free model means no chat call.
+ * The free models the canary may use, in order. A model OpenRouter lists as keeping no data
+ * (`noRetention`) comes first, the others after: production sends `data_collection: deny`, and
+ * OpenRouter answers 404 to a model that has no endpoint accepting it, so the listed ones are the
+ * ones that can answer. Inside each group: production's selector over the listed catalog, restricted
+ * to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`) over both
+ * groups, because a vendor throttles its models together and the attempts must not share one limit.
+ * At most MAX_FREE_MODELS. Fails closed: no free model means no chat call.
  */
-export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
+export function pickFreeModels(
+  catalog: readonly OpenRouterModel[],
+  noRetention: ReadonlySet<string>,
+): string[] {
+  const free = catalog.filter((m) => m.id.endsWith(':free'))
+  const groups = [
+    free.filter((m) => noRetention.has(m.id)),
+    free.filter((m) => !noRetention.has(m.id)),
+  ]
   const picked: string[] = []
-  let left = catalog.filter((m) => m.id.endsWith(':free'))
-  while (picked.length < MAX_FREE_MODELS) {
-    const next = selectModel(left, {
-      maxPromptPriceUsdPerMTok: 0,
-      minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
-      preferredModelIds: [],
-    })
-    if (next === null) break
-    picked.push(next.id)
-    const vendor = next.id.split('/')[0]
-    left = left.filter((m) => m.id.split('/')[0] !== vendor)
+  const usedVendors = new Set<string>()
+  for (const group of groups) {
+    let left = group.filter((m) => !usedVendors.has(vendorOf(m.id)))
+    while (picked.length < MAX_FREE_MODELS) {
+      const next = selectModel(left, {
+        maxPromptPriceUsdPerMTok: 0,
+        minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
+        preferredModelIds: [],
+      })
+      if (next === null) break
+      const vendor = vendorOf(next.id)
+      picked.push(next.id)
+      usedVendors.add(vendor)
+      left = left.filter((m) => vendorOf(m.id) !== vendor)
+    }
   }
   return picked
 }
 
 /**
+ * The models OpenRouter lists as keeping no data, whose endpoint is up (status 0 or more; negative is
+ * down). No key is sent: the list is public. A failure (network, status, shape, or a read past
+ * NO_RETENTION_TIMEOUT_MS) gives an empty set and the status it failed with, for the log only.
+ */
+async function readNoRetentionModels(
+  send: FetchLike,
+): Promise<{ readonly ids: ReadonlySet<string>; readonly failedStatus?: number }> {
+  const controller = new AbortController()
+  let status = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Raced against each step, so a transport that ignores the abort signal still ends the read.
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error('endpoint list read timed out'))
+    }, NO_RETENTION_TIMEOUT_MS)
+  })
+  try {
+    const response = await Promise.race([
+      send(NO_RETENTION_URL, { method: 'GET', signal: controller.signal }),
+      expired,
+    ])
+    status = response.status
+    if (status !== 200) return { ids: new Set<string>(), failedStatus: status }
+    const body = JSON.parse(await Promise.race([response.text(), expired])) as unknown
+    const parsed = noRetentionListSchema.safeParse(body)
+    if (!parsed.success) return { ids: new Set<string>(), failedStatus: status }
+    return {
+      ids: new Set(parsed.data.data.filter((e) => e.status >= 0).map((e) => e.model_id)),
+    }
+  } catch {
+    return { ids: new Set<string>(), failedStatus: status }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
  * OpenRouter, through the API's production extraction client and the production extraction prompt
- * and reply schema, on free models only. One catalog read, then up to two chat calls a model (the
- * client asks again once when the reply does not fit the schema). Production does not use these
- * models, so one that is gone, answers 5xx or is rate limited gives way to the next. A refused key
- * (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other model is asked.
+ * and reply schema, on free models only. One catalog read, then one read of OpenRouter's list of
+ * endpoints that keep no data (its failure only goes to the log), then up to two chat calls a model
+ * (the client asks again once when the reply does not fit the schema). The listed models go first:
+ * production sends `data_collection: deny`, and a model with no endpoint that accepts it answers 404,
+ * so the canary asks the ones that can answer. Production does not use these models, so one that is
+ * gone, answers 5xx or is rate limited gives way to the next. A refused key (401, 402, 403) is
+ * `rejected` at once, on the catalog read or a chat call: no other model is asked.
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
@@ -197,13 +266,17 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
       if (gate === 'BLOCKED_AI_INPUT_NO' || gate === 'BLOCKED_AI_INPUT_UNSPECIFIED') {
         return failed('unexpected')
       }
+      const noRetention = await readNoRetentionModels(send)
+      if (noRetention.failedStatus !== undefined) {
+        steps.push({ step: 'zdr', status: noRetention.failedStatus })
+      }
       const prompt = buildExtractionPrompt(gate, SYNTHETIC_VACANCY)
       const config = buildInferenceConfig({
         OPENROUTER_API_KEY: apiKey,
         INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
       })
-      let last = failed('empty')
-      for (const modelId of pickFreeModels(catalog.models)) {
+      let last = failed('empty', steps)
+      for (const modelId of pickFreeModels(catalog.models, noRetention.ids)) {
         // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
         const seen = { status: 0, modelGone: false }
         const client = new InferenceClient(config, {

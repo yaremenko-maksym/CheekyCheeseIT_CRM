@@ -14,7 +14,7 @@ Not checked: Gemini and Groq, providers of the extraction worker's router. No Ac
 
 What a green check does not prove:
 
-- OpenRouter proves the key, the catalogue and the free path only: that one of up to three free models, each from a different vendor, answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- OpenRouter proves the key, the catalogue and the free path only: that one of up to three free models, each from a different vendor, answers, not the model production resolves. The free models that OpenRouter lists as keeping no data are tried first, so a green run most likely shows a model that accepts production's no-retention request, though not necessarily the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
 - Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
 
 Each provider runs as its own step, with its own timeout and only its own secrets. One provider
@@ -53,8 +53,11 @@ whose outer shape changed is also `provider_error`; only a wrong answer inside a
 A failed `openrouter` check prints, after its result line, one line per step that failed:
 
 ```
-provider=openrouter step=<catalog | model id> status=<HTTP status>
+provider=openrouter step=<catalog | zdr | model id> status=<HTTP status>
 ```
+
+`zdr` is the read of the endpoint list that keeps no data: a failure of that read only changes the
+order of the models, so its line never changes the result by itself.
 
 `status` is the last HTTP status of that step's last call; `0` means that call got no HTTP answer
 (network error or timeout). A retry (the check is tried twice on `provider_error`, `timeout` and `unreachable`) repeats
@@ -108,9 +111,14 @@ doubles them:
 - Jev: 1 question.
 - Cloudflare Workers AI: 1 prompt, up to 3 calls (two attempts plus one move to the second model).
   Whether they are free depends on the account's plan.
-- OpenRouter: 1 catalog read and usually 1 chat call, only on models whose id ends in `:free` and
-  whose prompt price is zero. A model that is gone, answers 5xx or is rate limited gives way to the
-  next one, three models at most, with up to 2 chat calls each: 6 chat calls at worst.
+- OpenRouter: 1 catalog read, 1 read of OpenRouter's public list of the endpoints that keep no data
+  (`/endpoints/zdr`, no key, 15 s at most), and usually 1 chat call, only on models whose id ends in
+  `:free` and whose prompt price is zero. The models on that list are asked first: production sends
+  `data_collection: deny`, and OpenRouter answers 404 to a model that has no endpoint accepting it, so
+  the canary asks the ones that can answer. A model that is gone, answers 5xx or is rate limited gives
+  way to the next one, three models at most, with up to 2 chat calls each: 6 chat calls at worst. A
+  failed list read changes only the order (the catalogue's order is used) and adds a `zdr` line when the
+  check fails.
 - Daily job sources: 1 request each, against their 50/day budgets.
 - JSearch and TheirStack: 1 request each (TheirStack: 1 record). At most 10 a month each: 5 Mondays,
   each retried. A manual run adds 1 or 2.
