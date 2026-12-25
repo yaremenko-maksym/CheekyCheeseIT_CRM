@@ -586,14 +586,36 @@ describe('voidAndReissueInvoiceForAmountEdit — sequencing and verdict', () => 
     expect(order).toEqual(['void(tx,actor)', 'load(tx)', 'reissue(tx)', 'load(tx)'])
   })
 
-  it.each<[string, Partial<S>]>([
-    ['not a salary', { type: 'SENIOR_INCOME' }],
-    ['not paid', { status: 'PENDING' }],
-    ['payout-linked', { payoutRequestId: 'pr' }],
-    ['a live document is present', { invoiceDocumentId: 'doc-x' }],
-    ['no voided signature on record', { hasVoidedInvoice: false }],
-  ])('no invoice and %s → NOT_NEEDED without re-issuing', async (_l, patch) => {
-    const { svc, order } = make({ hadInvoice: false, states: [{ ...PAID_SALARY, ...patch }] })
+  const PAID_SHARE: S = { ...PAID_SALARY, type: 'SENIOR_INCOME' }
+
+  it('no invoice, but a share closed again after its invoice was voided → re-issued', async () => {
+    const { svc, order } = make({
+      hadInvoice: false,
+      states: [PAID_SHARE, { ...PAID_SHARE, invoiceDocumentId: 'doc-4' }],
+    })
+    await expect(svc.voidAndReissueInvoiceForAmountEdit('tx', 'actor')).resolves.toBe('REISSUED')
+    expect(order).toEqual(['void(tx,actor)', 'load(tx)', 'reissue(tx)', 'load(tx)'])
+  })
+
+  it('…and a re-issue that did not land on the share is reported, never silent', async () => {
+    const { svc } = make({ hadInvoice: false, states: [PAID_SHARE, PAID_SHARE] })
+    await expect(svc.voidAndReissueInvoiceForAmountEdit('tx', 'actor')).resolves.toBe(
+      'REISSUE_FAILED',
+    )
+  })
+
+  it.each<[string, S]>([
+    ['neither a salary nor a senior share', { ...PAID_SALARY, type: 'PAYOUT_DROP' }],
+    ['an unpaid salary', { ...PAID_SALARY, status: 'PENDING' }],
+    ['a payout-linked salary', { ...PAID_SALARY, payoutRequestId: 'pr' }],
+    ['a live document is present', { ...PAID_SALARY, invoiceDocumentId: 'doc-x' }],
+    ['no voided signature on record', { ...PAID_SALARY, hasVoidedInvoice: false }],
+    ['a share still to be paid', { ...PAID_SHARE, status: 'PENDING_PAYMENT' }],
+    ['a payout-linked share', { ...PAID_SHARE, payoutRequestId: 'pr' }],
+    ['a share that keeps its invoice', { ...PAID_SHARE, invoiceDocumentId: 'doc-x' }],
+    ['a share that never had an invoice', { ...PAID_SHARE, hasVoidedInvoice: false }],
+  ])('no invoice and %s → NOT_NEEDED without re-issuing', async (_l, state) => {
+    const { svc, order } = make({ hadInvoice: false, states: [state] })
     await expect(svc.voidAndReissueInvoiceForAmountEdit('tx', 'actor')).resolves.toBe('NOT_NEEDED')
     expect(order).toEqual(['void(tx,actor)', 'load(tx)'])
   })
