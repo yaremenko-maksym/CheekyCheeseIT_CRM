@@ -7,8 +7,8 @@
  *
  * Mocked at the boundaries only (axios, toast); react-query is real.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -75,5 +75,103 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     expect(qc.getQueryData(['teams', 'hr-options'])).toEqual([
       { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' },
     ])
+  })
+})
+
+describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
+  const NO_HR = 'HR ще немає — зверніться до адміністратора'
+  const A = { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' }
+  const B = { id: '22222222-2222-4222-8222-222222222222', displayName: 'Borys HR' }
+  const C = { id: '33333333-3333-4333-8333-333333333333', displayName: 'Vira HR' }
+  const original = vi.mocked(api.get).getMockImplementation()!
+  let hrList: () => Promise<{ data: unknown }>
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.get).mockImplementation(((url: string) =>
+      url === '/teams/hr-options' ? hrList() : Promise.resolve({ data: [] })) as typeof api.get)
+  })
+  afterEach(() => {
+    vi.mocked(api.get).mockImplementation(original)
+  })
+
+  it('says "loading" while the list loads, and "no HR" only after an empty answer', async () => {
+    let answer!: (value: { data: unknown }) => void
+    hrList = () => new Promise((resolve) => (answer = resolve))
+    renderDialog()
+    expect(await screen.findByText('Завантаження…')).toBeInTheDocument()
+    expect(screen.queryByText(NO_HR)).not.toBeInTheDocument()
+
+    answer({ data: [] })
+    expect(await screen.findByText(NO_HR)).toBeInTheDocument()
+    expect(screen.queryByText('Завантаження…')).not.toBeInTheDocument()
+  })
+
+  it('says that the request failed, and the retry button loads the list', async () => {
+    hrList = () => Promise.reject(new Error('offline'))
+    renderDialog()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити список HR.')
+    expect(screen.queryByText(NO_HR)).not.toBeInTheDocument()
+
+    hrList = () => Promise.resolve({ data: [A] })
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await screen.findByText('Olena HR')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps the choice when the number of HRs changes, and drops an HR who has left', async () => {
+    hrList = () => Promise.resolve({ data: [A, B] })
+    const qc = renderDialog()
+    fireEvent.click(await screen.findByTestId('user-dialog-hr-add-trigger'))
+    fireEvent.click(await screen.findByTestId(`user-dialog-hr-option-${B.id}`))
+    expect(screen.getByTestId(`user-dialog-hr-chip-${B.id}`)).toBeInTheDocument()
+
+    hrList = () => Promise.resolve({ data: [A, B, C] })
+    await qc.refetchQueries({ queryKey: ['teams', 'hr-options'] })
+    fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
+    fireEvent.click(await screen.findByTestId(`user-dialog-hr-option-${C.id}`))
+    expect(screen.getByTestId(`user-dialog-hr-chip-${B.id}`)).toBeInTheDocument()
+
+    hrList = () => Promise.resolve({ data: [A, C] })
+    await qc.refetchQueries({ queryKey: ['teams', 'hr-options'] })
+    await waitFor(() =>
+      expect(screen.queryByTestId(`user-dialog-hr-chip-${B.id}`)).not.toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenLastCalledWith('/users/me/rejoin-team', {
+        teamMode: 'CREATE_NEW',
+        hrIds: [C.id],
+      }),
+    )
+  })
+
+  it('a double click on Save sends one request', async () => {
+    hrList = () => Promise.resolve({ data: [A] })
+    renderDialog()
+    await screen.findByText('Olena HR')
+    vi.mocked(api.post).mockClear()
+    const save = screen.getByTestId('rejoin-team-submit')
+    act(() => {
+      save.click()
+      save.click()
+    })
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('after a refusal the list is read again: an archived HR leaves the choice', async () => {
+    hrList = () => Promise.resolve({ data: [A, B, C] })
+    renderDialog()
+    fireEvent.click(await screen.findByTestId('user-dialog-hr-add-trigger'))
+    fireEvent.click(await screen.findByTestId(`user-dialog-hr-option-${B.id}`))
+
+    hrList = () => Promise.resolve({ data: [A, C] })
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('refused'))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.queryByTestId(`user-dialog-hr-chip-${B.id}`)).not.toBeInTheDocument(),
+    )
   })
 })
