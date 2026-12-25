@@ -1,6 +1,7 @@
 import type { FetchLike } from '@crm/inference'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cloudflareCheck, jevCheck, openRouterCheck, pickFreeModels } from './ai-checks'
+import { stepLines } from './canary-result'
 
 // Every transport is stubbed: the production clients run, no provider is called.
 const reply = (status: number, body: unknown): Awaited<ReturnType<FetchLike>> => ({
@@ -90,6 +91,7 @@ describe('openRouterCheck', () => {
     expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
       outcome: 'failed',
       failure: 'schema_mismatch',
+      steps: [{ step: 'vendor/model:free', status: 200 }],
     })
     expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
@@ -134,7 +136,7 @@ describe('openRouterCheck', () => {
       const { asked, result } = await attempt((model) =>
         model === free('c') ? reply(429, {}) : reply(503, {}),
       )
-      expect(result).toEqual({ outcome: 'failed', failure: 'rate_limited' })
+      expect(result).toMatchObject({ outcome: 'failed', failure: 'rate_limited' })
       expect(asked).toEqual([free('a'), free('b'), free('c')])
     })
 
@@ -142,7 +144,7 @@ describe('openRouterCheck', () => {
       const { asked, result } = await attempt((model) =>
         model === free('a') ? reply(503, {}) : reply(401, {}),
       )
-      expect(result).toEqual({ outcome: 'failed', failure: 'rejected' })
+      expect(result).toMatchObject({ outcome: 'failed', failure: 'rejected' })
       expect(asked).toEqual([free('a'), free('b')])
     })
 
@@ -150,7 +152,7 @@ describe('openRouterCheck', () => {
       const { asked, result } = await attempt(() => {
         throw new TypeError('fetch failed')
       })
-      expect(result).toEqual({ outcome: 'failed', failure: 'provider_error' })
+      expect(result).toMatchObject({ outcome: 'failed', failure: 'provider_error' })
       expect(asked).toEqual([free('a')])
     })
 
@@ -173,14 +175,14 @@ describe('openRouterCheck', () => {
       ],
     ])('%s never moves on to another model', async (_, answer, failure, calls) => {
       const { asked, result } = await attempt(() => answer)
-      expect(result).toEqual({ outcome: 'failed', failure })
+      expect(result).toMatchObject({ outcome: 'failed', failure })
       expect(asked).toEqual(Array.from({ length: calls }, () => free('a')))
     })
   })
 
   it('a rate-limited catalog read is rate_limited', async () => {
     const fetchImpl: FetchLike = async () => reply(429, {})
-    expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
+    expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toMatchObject({
       outcome: 'failed',
       failure: 'rate_limited',
     })
@@ -190,13 +192,87 @@ describe('openRouterCheck', () => {
     'a catalog read refused with %i is rejected, with no chat call',
     async (status) => {
       const fetchImpl = vi.fn<FetchLike>(async () => reply(status, {}))
-      expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
+      expect(
+        await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' }),
+      ).toMatchObject({
         outcome: 'failed',
         failure: 'rejected',
       })
       expect(fetchImpl).toHaveBeenCalledTimes(1)
     },
   )
+
+  describe('the log lines of a failed check (step and last HTTP status, nothing else)', () => {
+    const KEY = 'sk-or-v1-should-never-print'
+    const modelsOf = (ids: string[]) => ({
+      data: ids.map((id) => ({ id, context_length: 200_000, pricing: { prompt: '0' } })),
+    })
+    /** Runs the check; `chatReply` answers each chat call by model id. Returns the log lines. */
+    const linesOf = async (
+      list: unknown,
+      chatReply: (model: string) => Awaited<ReturnType<FetchLike>>,
+      catalogReply: Awaited<ReturnType<FetchLike>> = reply(200, list),
+    ) => {
+      const fetchImpl: FetchLike = async (url, init) => {
+        if (url.includes('/models')) return catalogReply
+        return chatReply((JSON.parse(init?.body ?? '{}') as { model: string }).model)
+      }
+      const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
+      return stepLines('openrouter', result)
+    }
+    const three = modelsOf(['vendor/a:free', 'vendor/b:free', 'vendor/c:free'])
+
+    it('a catalog 500 prints the catalog step with 500', async () => {
+      expect(await linesOf(three, () => reply(200, {}), reply(500, {}))).toEqual([
+        'provider=openrouter step=catalog status=500',
+      ])
+    })
+
+    it('a 404 on all three models prints three lines', async () => {
+      expect(await linesOf(three, () => reply(404, {}))).toEqual([
+        'provider=openrouter step=vendor/a:free status=404',
+        'provider=openrouter step=vendor/b:free status=404',
+        'provider=openrouter step=vendor/c:free status=404',
+      ])
+    })
+
+    it('a chat 400 prints the model with 400', async () => {
+      expect(await linesOf(three, () => reply(400, {}))).toEqual([
+        'provider=openrouter step=vendor/a:free status=400',
+      ])
+    })
+
+    it('a network error prints status 0', async () => {
+      expect(
+        await linesOf(three, () => {
+          throw new TypeError('fetch failed')
+        }),
+      ).toEqual(['provider=openrouter step=vendor/a:free status=0'])
+    })
+
+    it('a model that failed before a model that passed prints nothing: the check is ok', async () => {
+      const good = reply(200, chat(JSON.stringify({ extractionVersion: '1', records: [record] })))
+      expect(await linesOf(three, (m) => (m === 'vendor/a:free' ? reply(503, {}) : good))).toEqual(
+        [],
+      )
+    })
+
+    it.each([
+      ['a newline', 'vendor/a\n::error::x:free'],
+      ['a double colon', 'vendor/a::free'],
+      ['a space', 'vendor/a :free'],
+      ['more than 80 characters', `vendor/${'a'.repeat(80)}:free`],
+    ])('a model id with %s is not printed', async (_, id) => {
+      const lines = await linesOf(modelsOf([id]), () => reply(404, {}))
+      expect(lines).toEqual(['provider=openrouter step=invalid status=404'])
+    })
+
+    it('the key never appears in the lines', async () => {
+      const lines = await linesOf(three, () => reply(401, { error: { message: KEY } }))
+      expect(lines).toHaveLength(1)
+      expect(lines.join('\n')).not.toContain(KEY)
+    })
+  })
 })
 
 describe('jevCheck', () => {

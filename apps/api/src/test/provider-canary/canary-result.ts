@@ -21,15 +21,26 @@ export const FAILURE_CLASSES = [
 ] as const
 export type FailureClass = (typeof FAILURE_CLASSES)[number]
 
+/** One step of a failed check (`catalog`, or a model id) and the last HTTP status it saw; 0 = no answer. */
+export interface StepStatus {
+  readonly step: string
+  readonly status: number
+}
+
 export type CheckResult =
   | { readonly outcome: 'ok'; readonly count: number }
-  | { readonly outcome: 'failed'; readonly failure: FailureClass }
+  | {
+      readonly outcome: 'failed'
+      readonly failure: FailureClass
+      /** Log-only detail (`stepLines`); never part of the result line or the result file. */
+      readonly steps?: readonly StepStatus[]
+    }
   | { readonly outcome: 'not_checked' }
 
 export const NOT_CHECKED: CheckResult = Object.freeze({ outcome: 'not_checked' })
 
-export function failed(failure: FailureClass): CheckResult {
-  return { outcome: 'failed', failure }
+export function failed(failure: FailureClass, steps: readonly StepStatus[] = []): CheckResult {
+  return steps.length === 0 ? { outcome: 'failed', failure } : { outcome: 'failed', failure, steps }
 }
 
 /**
@@ -62,6 +73,27 @@ export function formatResult(provider: string, result: CheckResult): string {
   const line = lineOf(provider, result)
   if (!RESULT_LINE.test(line)) throw new RangeError('result line outside the canary vocabulary')
   return line
+}
+
+/** A step label from a remote catalog is printed only in this shape; a `::` would start a workflow command. */
+const STEP_LABEL = /^(?:[A-Za-z0-9._/-]|:(?!:))+$/
+const MAX_STEP_LABEL = 80
+const STEP_LINE = /^provider=[a-z0-9-]{1,40} step=\S{1,80} status=\d{1,3}$/
+
+/**
+ * The extra log lines of a failed check, one per failed step: the step and its last HTTP status
+ * (0: no HTTP answer). Nothing else: a step outside `STEP_LABEL` is printed as `invalid`.
+ * A check that passed, or failed without steps, has none.
+ */
+export function stepLines(provider: string, result: CheckResult): string[] {
+  if (result.outcome !== 'failed') return []
+  return (result.steps ?? []).map(({ step, status }) => {
+    const label = step.length <= MAX_STEP_LABEL && STEP_LABEL.test(step) ? step : 'invalid'
+    const code = Number.isInteger(status) && status >= 0 && status <= 999 ? status : 0
+    const line = `provider=${provider} step=${label} status=${code}`
+    if (!STEP_LINE.test(line)) throw new RangeError('step line outside the canary vocabulary')
+    return line
+  })
 }
 
 /** Reads one result line back. Anything that is not exactly a line for `provider` is `no_result`. */
