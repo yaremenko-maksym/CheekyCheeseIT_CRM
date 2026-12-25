@@ -14,7 +14,7 @@
  *
  * But a suppression with no stated reason IS the disease, one level up: it is a
  * check switched off silently. StrykerJS makes the reason OPTIONAL — write
- * `// Stryker disable next-line ArrowFunction` with nothing after it and the
+ * `Stryker disable next-line ArrowFunction` with nothing after it and the
  * mutant is ignored, no complaint. Worse for anyone trying to detect that
  * afterwards: Stryker fills the empty reason in with its own placeholder string
  * `'Ignored using a comment'` (@stryker-mutator/instrumenter,
@@ -72,14 +72,14 @@ const MIN_REASON_LENGTH = 12
 const STRYKER_DEFAULT_IGNORE_REASON = 'Ignored using a comment'
 
 /**
- * Mirrors @stryker-mutator/instrumenter's own directive regex, applied to a
- * whole source line rather than to a parsed comment body. Deliberately a
- * superset: it also matches a directive written inside a `/* *\/` block or after
- * code on the same line — forms Stryker itself may or may not honour. Flagging a
- * malformed directive that does nothing is a cheap false positive; missing a
+ * STRYKER_RE is the regex of @stryker-mutator/instrumenter 9.6.1 for a directive directly after
+ * `//` or `/*`. Like Stryker's, it has no `$`: text after the mutator names does not disarm it.
+ * LOOSE_RE takes the other places (a JSDoc line, the middle of a comment), which Stryker may not
+ * honour. Flagging a malformed directive that does nothing is a cheap false positive; missing a
  * real one is not.
  */
-const DIRECTIVE_RE = /Stryker\s+(disable|restore)(\s+next-line)?\s+([a-zA-Z, ]+?)\s*(?::(.*))?$/
+const STRYKER_RE = /^Stryker\s+disable(\s+next-line)?(?!\s+next-line)\s+([a-zA-Z, ]+)(?::(.*))?/
+const LOOSE_RE = /^Stryker\s+disable(\s+next-line)?\s+([a-zA-Z, ]+?)\s*(?::(.*))?$/
 
 function listFiles(root) {
   if (!USING_FIXTURE) {
@@ -125,14 +125,15 @@ function listFiles(root) {
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
 const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
-function directiveBinding(lines, index, inBlock) {
+function directiveBinding(lines, index, at, inBlock) {
   let start = index + 1
   let rest = ''
   if (inBlock) {
-    const end = lines.findIndex((l, i) => i >= index && l.includes('*/'))
+    const closes = (i) => lines[i].indexOf('*/', i === index ? at : 0)
+    const end = lines.findIndex((_, i) => i >= index && closes(i) !== -1)
     if (end === -1) return 'unbound'
     start = end + 1
-    rest = lines[end].slice(lines[end].indexOf('*/') + 2)
+    rest = lines[end].slice(closes(end) + 2)
   }
   for (let j = start - 1; j < lines.length; j++) {
     const code = (j < start ? rest : lines[j]).trim()
@@ -172,22 +173,29 @@ for (const file of listFiles(SCAN_ROOT)) {
   fileCount++
 
   const lines = content.split('\n')
-  lines.forEach((line, index) => {
+  const directives = lines.flatMap((line, index) =>
+    [...line.matchAll(/Stryker\s+disable\b/g)].map((m, nth) => ({ line, index, at: m.index, nth })),
+  )
+  directives.forEach(({ line, index, at, nth }) => {
+    const before = line.slice(0, at)
+    // Stryker allows one whitespace after the opener, and that can be the line break.
+    const openedAbove = before.trim() === '' && /\/\*+\s*$/.test(lines[index - 1] ?? '')
+    const opened = openedAbove || /\/[/*]\s*$/.test(before)
+    // A later directive on the line counts only with its own opener: else it is part of a reason.
+    if (nth > 0 && !opened) return
     // Code after a block comment is not part of its reason. The comment is a block only when
     // `/*` or a JSDoc `*` stands directly before the directive.
-    const at = Math.max(line.search(/Stryker\s+disable\b/), 0)
-    const inBlock = /(\/\*+|^\s*\*)\s*$/.test(line.slice(0, at))
-    const text = line.slice(at)
-    const match = DIRECTIVE_RE.exec(inBlock ? text.replace(/\*\/.*/, '') : text)
+    const inBlock = openedAbove || /(\/\*+|^\s*\*)\s*$/.test(before)
+    const text = inBlock ? line.slice(at).replace(/\*\/.*/, '') : line.slice(at)
+    const match = (opened ? STRYKER_RE : LOOSE_RE).exec(text)
     if (!match) return
-    const [, kind, nextLine, mutators, rawReason] = match
-    if (kind === 'restore') return
+    const [, nextLine, mutators, rawReason] = match
 
     directiveCount++
     const rel = path.relative(SCAN_ROOT, file)
     const where = `${rel}:${index + 1}`
     const reason = (rawReason ?? '').trim()
-    const binding = nextLine ? directiveBinding(lines, index, inBlock) : null
+    const binding = nextLine ? directiveBinding(lines, index, at, inBlock) : null
     if (binding === 'head') {
       chainWarnings.push(
         `${where} — above a chain head: it also suppresses the method mutants of every link below`,

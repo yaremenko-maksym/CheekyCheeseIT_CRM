@@ -1481,7 +1481,7 @@ const MIN_REASON_LENGTH = 12
  * exact value, not by length: it is 22 alphanumerics long, so a plain
  * "the reason must be at least N characters" check passes it happily. That was
  * not a hypothetical — the first version of this file had exactly that check,
- * and a reasonless `// Stryker disable next-line ArrowFunction` sailed through
+ * and a reasonless `Stryker disable next-line ArrowFunction` sailed through
  * it green. A suppression guard that accepts a reasonless suppression is the
  * very disease this gate exists to treat, reproduced inside the gate.
  */

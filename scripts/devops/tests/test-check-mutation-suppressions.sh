@@ -244,6 +244,30 @@ assert_red "a directive in a comment that never closes binds to nothing" \
   --contains "binds to nothing" \
   -- node "$GUARD" "$(new_line_case unclosed "/* $REASON\nconst a = b > c\n")"
 
+# Every directive that Stryker would honour is checked, also when it is not the first on its line.
+n=0
+for second in '/* Stryker disable all */' '// Stryker disable all'; do
+  n=$((n + 1))
+  assert_red "a good block directive does not hide \"$second\" after it" \
+    --contains "file-scoped" \
+    -- node "$GUARD" "$(new_line_case "second-$n" "/* $REASON */ $second\nconst a = b > c\n")"
+done
+assert_red "the second block directive on a line binds to the code after its own end" \
+  --contains "binds to nothing" \
+  -- node "$GUARD" "$(new_line_case second-bind "if (a) {\n/* note */ /* $REASON */ }\nconst a = b > c\n")"
+assert_red "a directive on the line after \"/*\" is checked: file-scoped" \
+  --contains "file-scoped" \
+  -- node "$GUARD" "$(new_line_case opened-above "/*\nStryker disable all */ const a = b > c\n")"
+assert_red "...and the code after it is not its reason" \
+  --contains "suppression with no reason" \
+  -- node "$GUARD" "$(new_line_case opened-above-code "/*\nStryker disable next-line all: */ const longEnoughName = b > c\n")"
+assert_red "text after the mutator names does not hide a file-scoped disable" \
+  --contains "file-scoped" \
+  -- node "$GUARD" "$(new_line_case trailing "// Stryker disable all (temporary)\nconst a = b > c\n")"
+assert_green "control: a comment that only quotes the directive is not one" \
+  --contains "0 suppression(s)" \
+  -- node "$GUARD" "$(new_line_case quoted "// a \`// Stryker disable next-line\` comment binds to a node\nconst a = b > c\n")"
+
 # The known list names the comment and excuses it once.
 KNOWN_COMMENT='// Stryker disable next-line ConditionalExpression: fallback only if index is out of bounds'
 new_known_case() { # $1 = case name, the rest = one comment each, all above an `else`
