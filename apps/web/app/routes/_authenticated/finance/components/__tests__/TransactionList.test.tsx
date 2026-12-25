@@ -156,7 +156,7 @@ describe('TransactionList — states', () => {
   it('error with no data: message and retry', () => {
     const { onRetry } = setup({ error: true, transactions: [] })
     expect(screen.getByText('Не вдалося завантажити транзакції')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalled()
   })
 
@@ -230,7 +230,7 @@ describe('TransactionList — offline (§9.3)', () => {
     const { onRetry } = setup({ transactions: [], loading: true })
     expect(screen.getByTestId('finance-offline-cold')).toHaveTextContent('Немає з’єднання')
     expect(screen.queryByText('Не вдалося завантажити транзакції')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 

@@ -61,7 +61,7 @@ describe('StaleDataNotice', () => {
 })
 
 describe('ColdOfflineState', () => {
-  it('is its own state with «Спробувати ще», not the error', () => {
+  it('is its own state with «Повторити», not the error', () => {
     const onRetry = vi.fn()
     wrap(<ColdOfflineState onRetry={onRetry} />)
     const block = screen.getByTestId('finance-offline-cold')
@@ -70,7 +70,7 @@ describe('ColdOfflineState', () => {
       'Транзакції ще не завантажено. Список з’явиться, щойно з’єднання повернеться.',
     )
     expect(block).not.toHaveTextContent('Не вдалося завантажити')
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledOnce()
   })
 })
@@ -119,10 +119,8 @@ describe('ListStateNotices edges (mutation round 2)', () => {
   it('the load error block says nothing changed and offers a retry', () => {
     const onRetry = vi.fn()
     wrap(<LoadErrorState onRetry={onRetry} />)
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Сервер не відповів. Нічого не змінено. Спробуйте ще раз.',
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 })

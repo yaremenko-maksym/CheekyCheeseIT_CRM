@@ -1,13 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
 import { formatMonthLabel, type TransactionDto } from '@crm/shared'
-import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
 import { RowSkeleton } from '@/components/ui/skeletons'
 import { formatAmount } from '@/lib/format-amount'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { STATUS_COLORS, STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../constants'
-import { ColdOfflineState, StaleDataNotice, useOnline } from './ListStateNotices'
+import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 import { LIST_CARD } from './TransactionList'
 
 export interface SalaryListProps {
@@ -62,17 +61,7 @@ export function SalaryList({
       </div>
     )
   } else if (error && !cached) {
-    body = (
-      <div role="alert" className="flex flex-col items-start gap-2 py-6">
-        <p className="text-base font-medium">{t`Не вдалося завантажити виплати`}</p>
-        <p className="text-sm text-muted-foreground">
-          {t`Сервер не відповів. Нічого не змінено. Спробуйте ще раз.`}
-        </p>
-        <Button className="mt-2 h-11" onClick={onRetry}>
-          {t`Спробувати ще`}
-        </Button>
-      </div>
-    )
+    body = <LoadErrorState title={t`Не вдалося завантажити виплати`} onRetry={onRetry} />
   } else if (rows.length === 0) {
     body = <p className="py-6 text-base font-medium">{t`Зарплат ще немає`}</p>
   } else {

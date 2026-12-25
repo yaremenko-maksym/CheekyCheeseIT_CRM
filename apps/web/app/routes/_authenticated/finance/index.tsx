@@ -4,23 +4,18 @@ import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
 import { Hash, Plus, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { formatMonthLabel } from '@crm/shared'
-import { formatTxOrCreated } from './utils/tx-date'
-import { useLocale } from '@/lib/i18n'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { cn } from '@/lib/utils'
 import { DOCK_ROOM } from '@/components/ui/responsive-sheet'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
-import { TooltipProvider } from '@/components/ui/tooltip'
 
 import { api } from '@/lib/axios'
 import { financeApi } from './api'
-import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } from './constants'
+import type { ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
 import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
 import { TransactionList } from './components/TransactionList'
@@ -65,6 +60,7 @@ import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 import { SalaryList } from './components/SalaryList'
+import { SalaryTable } from './components/SalaryTable'
 import { DraftsBadge, useCreateLabel } from './components/PinnedDrafts'
 import { LostSendsDialog } from './components/LostSendsDialog'
 import { draftIdOfRow } from './draft-view'
@@ -112,8 +108,7 @@ function focusAfterDroppedDetail() {
 }
 
 function FinancePage() {
-  const { t, i18n } = useLingui()
-  const locale = useLocale()
+  const { t } = useLingui()
   // Manager-role plan PR 7a (item 9): a MANAGER reads the list the API scopes to him
   // (`managerReadScope`), parties masked; he creates entries, `getRowActions` decides his row actions.
   const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR', 'MANAGER'])
@@ -399,182 +394,27 @@ function FinancePage() {
   }
 
   // HR view
-  if (isHr) {
-    const mySalaries = transactions.filter((t) => t.type === 'SALARY' && t.receiverId === userId)
+  if (isHr || isJunior) {
     return (
       <div className="flex flex-col h-full" data-testid="finance-page">
         <div
           className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
           style={{ scrollbarGutter: 'stable' }}
         >
-          <div className="space-y-6">
-            <Card>
-              <CardContent className="p-0">
-                {pendingTransactions && !showSkeleton ? null : pendingTransactions ? (
-                  <div className="p-6 space-y-3">
-                    {Array.from({ length: 3 }).map((_, i) => (
-                      <Skeleton key={i} className="h-12 rounded-lg" />
-                    ))}
-                  </div>
-                ) : mySalaries.length === 0 ? (
-                  <div className="py-16 text-center text-sm text-muted-foreground">
-                    <Trans>Виплат ще немає</Trans>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead>
-                        <tr className="border-b border-border text-xs text-muted-foreground">
-                          <th className="py-3 px-4 text-left font-medium">{t`Сума`}</th>
-                          <th className="py-3 px-4 text-left font-medium">{t`Місяць`}</th>
-                          <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                          <th className="py-3 px-4 text-left font-medium">{t`Статус`}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {mySalaries.map((salaryTx) => (
-                          <tr
-                            key={salaryTx.id}
-                            className="border-b border-border/50 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                            tabIndex={0}
-                            aria-label={t`Відкрити транзакцію за ${salaryTx.salaryMonth ?? salaryTx.createdAt}`}
-                            onClick={() => setDetailTx(salaryTx)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault()
-                                setDetailTx(salaryTx)
-                              }
-                            }}
-                          >
-                            <td className="py-3 px-4 text-sm tabular-nums font-medium text-green-500">
-                              {fmtAmount(salaryTx.amount, salaryTx.currency)}
-                            </td>
-                            <td className="py-3 px-4 text-sm text-muted-foreground">
-                              {formatMonthLabel(salaryTx.salaryMonth, locale)}
-                            </td>
-                            <td className="py-3 px-4 text-xs text-muted-foreground">
-                              {formatTxOrCreated(salaryTx.txDate, salaryTx.createdAt, locale)}
-                            </td>
-                            <td className="py-3 px-4">
-                              <span
-                                className={cn(
-                                  'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-                                  STATUS_COLORS[salaryTx.status],
-                                )}
-                              >
-                                {i18n._(STATUS_LABEL_MESSAGES[salaryTx.status])}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-            <TransactionDetailDialog tx={detailTx} onClose={() => setDetailTx(null)} />
-          </div>
+          <SalaryTable
+            rows={transactions.filter((t) => t.type === 'SALARY' && t.receiverId === userId)}
+            loading={pendingTransactions}
+            isSkeletonShown={showSkeleton}
+            error={txError}
+            onRetry={() => void refetchTx()}
+            updatedAt={txUpdatedAt}
+            onDetail={setDetailTx}
+            showProject={isJunior}
+            showHash={isJunior}
+          />
+          <TransactionDetailDialog tx={detailTx} onClose={() => setDetailTx(null)} />
         </div>
       </div>
-    )
-  }
-
-  // Junior view
-  if (isJunior) {
-    const mySalaries = transactions.filter((t) => t.type === 'SALARY' && t.receiverId === userId)
-    return (
-      <TooltipProvider>
-        <div className="flex flex-col h-full" data-testid="finance-page">
-          <div
-            className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
-            style={{ scrollbarGutter: 'stable' }}
-          >
-            <div className="space-y-6">
-              <Card>
-                <CardContent className="p-0">
-                  {pendingTransactions && !showSkeleton ? null : pendingTransactions ? (
-                    <div className="p-6 space-y-3">
-                      {Array.from({ length: 3 }).map((_, i) => (
-                        <Skeleton key={i} className="h-12 rounded-lg" />
-                      ))}
-                    </div>
-                  ) : mySalaries.length === 0 ? (
-                    <div className="py-16 text-center text-sm text-muted-foreground">
-                      <Trans>Виплат ще немає</Trans>
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead>
-                          <tr className="border-b border-border text-xs text-muted-foreground">
-                            <th className="py-3 px-4 text-left font-medium">{t`Сума`}</th>
-                            <th className="py-3 px-4 text-left font-medium">{t`Проєкт`}</th>
-                            <th className="py-3 px-4 text-left font-medium">{t`Місяць`}</th>
-                            <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                            <th className="py-3 px-4 text-left font-medium">{t`Статус`}</th>
-                            <th className="py-3 px-4 text-left font-medium">{t`Хеш транзакції`}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {mySalaries.map((salaryTx) => (
-                            <tr
-                              key={salaryTx.id}
-                              className="border-b border-border/50 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                              tabIndex={0}
-                              aria-label={t`Відкрити транзакцію за ${salaryTx.salaryMonth ?? salaryTx.createdAt}`}
-                              onClick={() => setDetailTx(salaryTx)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault()
-                                  setDetailTx(salaryTx)
-                                }
-                              }}
-                            >
-                              <td className="py-3 px-4 text-sm tabular-nums font-medium text-green-500">
-                                {fmtAmount(salaryTx.amount, salaryTx.currency)}
-                              </td>
-                              <td className="py-3 px-4 text-sm text-muted-foreground">
-                                {salaryTx.projectName ?? t`Без проєкту`}
-                              </td>
-                              <td className="py-3 px-4 text-sm text-muted-foreground">
-                                {formatMonthLabel(salaryTx.salaryMonth, locale)}
-                              </td>
-                              <td className="py-3 px-4 text-xs text-muted-foreground">
-                                {formatTxOrCreated(salaryTx.txDate, salaryTx.createdAt, locale)}
-                              </td>
-                              <td className="py-3 px-4">
-                                <span
-                                  className={cn(
-                                    'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-                                    STATUS_COLORS[salaryTx.status],
-                                  )}
-                                >
-                                  {i18n._(STATUS_LABEL_MESSAGES[salaryTx.status])}
-                                </span>
-                              </td>
-                              <td
-                                className="py-3 px-4 text-xs font-mono text-muted-foreground"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {/* SOL-L-1: the hash in full, wrapping; no «…» cut. */}
-                                {salaryTx.txHash ? (
-                                  <span className="break-all">{salaryTx.txHash}</span>
-                                ) : null}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-              <TransactionDetailDialog tx={detailTx} onClose={() => setDetailTx(null)} />
-            </div>
-          </div>
-        </div>
-      </TooltipProvider>
     )
   }
 

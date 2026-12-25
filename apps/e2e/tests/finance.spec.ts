@@ -288,7 +288,7 @@ test.describe('Finance — page load', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asJunior, [])
     await asJunior.goto('/finance')
-    await expect(asJunior.getByText(assertInCatalog(uk, 'Виплат ще немає'))).toBeVisible()
+    await expect(asJunior.getByText(assertInCatalog(uk, 'Зарплат ще немає'))).toBeVisible()
   })
 
   test('пустое состояние: "Нет данных"', async ({ asAdmin }) => {

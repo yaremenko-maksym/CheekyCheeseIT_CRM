@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -96,24 +96,56 @@ export function ColdOfflineState({ onRetry }: { onRetry: () => void }) {
         {t`Транзакції ще не завантажено. Список з’явиться, щойно з’єднання повернеться.`}
       </p>
       <Button className="mt-2 h-11" onClick={onRetry}>
-        {t`Спробувати ще`}
+        {t`Повторити`}
       </Button>
     </div>
   )
 }
 
-/** §9.3 without data: the full error block (`error-*`). */
-export function LoadErrorState({ onRetry }: { onRetry: () => void }) {
+/** §9.3 without data: the full error block (`error-*`). It names no cause: a read can fail in many ways. */
+export function LoadErrorState({ title, onRetry }: { title?: string; onRetry: () => void }) {
   const { t } = useLingui()
   return (
     <div role="alert" className="flex flex-col items-start gap-2 px-4 py-6">
-      <p className="text-base font-medium">{t`Не вдалося завантажити транзакції`}</p>
-      <p className="text-sm text-muted-foreground">
-        {t`Сервер не відповів. Нічого не змінено. Спробуйте ще раз.`}
-      </p>
+      <p className="text-base font-medium">{title ?? t`Не вдалося завантажити транзакції`}</p>
+      <p className="text-sm text-muted-foreground">{t`Спробуйте ще раз трохи пізніше.`}</p>
       <Button className="mt-2 h-11" onClick={onRetry}>
-        {t`Спробувати ще`}
+        {t`Повторити`}
       </Button>
     </div>
+  )
+}
+
+/**
+ * A read in every state it can have, so a failed one is never shown as empty: nothing cached and
+ * offline, loading, failed, and the rows with a notice when they are old.
+ */
+export function ReadState({
+  loading,
+  error,
+  updatedAt = 0,
+  onRetry,
+  errorTitle,
+  skeleton,
+  children,
+}: {
+  loading: boolean
+  error: boolean
+  /** `dataUpdatedAt` of the query; 0 = nothing cached. */
+  updatedAt?: number | undefined
+  onRetry: () => void
+  errorTitle: string
+  skeleton: ReactNode
+  children: ReactNode
+}) {
+  const online = useOnline()
+  if (!online && !updatedAt) return <ColdOfflineState onRetry={onRetry} />
+  if (loading) return skeleton
+  if (error && !updatedAt) return <LoadErrorState title={errorTitle} onRetry={onRetry} />
+  return (
+    <>
+      <StaleDataNotice offline={!online} failed={error} updatedAt={updatedAt} onRetry={onRetry} />
+      {children}
+    </>
   )
 }

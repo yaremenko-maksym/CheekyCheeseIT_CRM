@@ -95,7 +95,7 @@ describe('SalaryList', () => {
     const { onRetry } = setup({ rows: [], error: true })
     expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити виплати')
     expect(screen.queryByText('Зарплат ще немає')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
@@ -148,7 +148,7 @@ describe('SalaryList edges (mutation round 2)', () => {
     offline()
     setup({ rows: [], updatedAt: Date.now() })
     expect(screen.getByText('Зарплат ще немає')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Спробувати ще' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Повторити' })).not.toBeInTheDocument()
   })
 
   it('offline with rows but no stamp: the rows are still shown', () => {
@@ -169,9 +169,7 @@ describe('SalaryList edges (mutation round 2)', () => {
 
   it('the load error says nothing changed', () => {
     setup({ rows: [], error: true })
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Сервер не відповів. Нічого не змінено. Спробуйте ще раз.',
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
   })
 
   it('a salary without a month is titled «Без місяця»', () => {

@@ -134,7 +134,7 @@ describe('/finance — transactions loading', () => {
       transactions.reply = new Promise(() => {})
       renderPage(role)
       await expectRoutePendingPhases()
-      expect(screen.queryByText('Виплат ще немає')).toBeNull()
+      expect(screen.queryByText('Зарплат ще немає')).toBeNull()
     },
   )
 })
@@ -144,7 +144,7 @@ describe('/finance — loaded', () => {
     '%s with no salaries sees the empty payouts state',
     async (role) => {
       renderPage(role)
-      expect(await screen.findByText('Виплат ще немає')).toBeInTheDocument()
+      expect(await screen.findByText('Зарплат ще немає')).toBeInTheDocument()
     },
   )
 

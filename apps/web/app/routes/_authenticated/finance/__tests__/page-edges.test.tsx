@@ -149,9 +149,25 @@ describe('/finance URL and data', () => {
     renderPage()
     await screen.findByText('Не вдалося завантажити транзакції')
     const before = listCalls()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(listCalls()).toBe(before + 1))
   })
+
+  it.each(['HR', 'JUNIOR'])(
+    '%s on the desktop: a failed first load is an error with a retry, not «no salaries yet»',
+    async (role) => {
+      viewer.role = role
+      fail.list = true
+      renderPage()
+      await screen.findByText('Не вдалося завантажити виплати')
+      expect(screen.queryByText('Зарплат ще немає')).toBeNull()
+      const before = listCalls()
+      fail.list = false
+      fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+      await waitFor(() => expect(listCalls()).toBe(before + 1))
+      expect(await screen.findByText('Зарплат ще немає')).toBeInTheDocument()
+    },
+  )
 
   it('a phone list retry refetches too', async () => {
     device.current = 'mobile'
@@ -159,7 +175,7 @@ describe('/finance URL and data', () => {
     renderPage()
     await screen.findByText('Не вдалося завантажити транзакції')
     const before = listCalls()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(listCalls()).toBe(before + 1))
   })
 
@@ -224,7 +240,7 @@ describe('/finance roles', () => {
         salaryMonth: '2026-11',
       }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(listCalls()).toBe(before + 1))
     fireEvent.click(within(await screen.findByTestId('salary-list-row')).getByRole('button'))
     const dialog = await screen.findByRole('dialog')
