@@ -535,6 +535,8 @@ journal_line 2026-10-19T03:00:02.123Z users >"$WS/journal-genuine"
 journal_line 2026-10-19T02:59:59.999Z users >"$WS/journal-old"
 cat "$WS/journal-old" "$WS/journal-genuine" >"$WS/journal-both"
 printf 'not a journal line\n' >"$WS/journal-odd"
+# Empty, cut off inside the time, and a space at character 8: each sorts BEFORE the deploy start.
+{ printf '\n{"ts":"20\n1234567 x\n'; journal_line 2026-10-19T02:59:59.999Z users; } >"$WS/journal-odd-low"
 : >"$WS/journal-empty"
 mkdir "$WS/journal-unreadable"
 assert_red "JOURNAL: a genuine 42501 in the journal FAILS the deploy, with a clean log" \
@@ -547,6 +549,8 @@ assert_red "JOURNAL: ...and the old entry is not counted next to a new one" \
   --contains "(sqlstate 42501) 1 time(s)" -- journal_deploy "$WS/journal-both" clean
 assert_red "JOURNAL: a line of an unknown shape counts, it is not skipped" \
   --contains "(sqlstate 42501) 1 time(s)" -- journal_deploy "$WS/journal-odd" clean
+assert_red "JOURNAL: an empty line, a cut-off line and a line with a space at character 8 all count" \
+  --contains "(sqlstate 42501) 3 time(s)" -- journal_deploy "$WS/journal-odd-low" clean
 assert_red "JOURNAL: a journal that cannot be read fails the deploy instead of passing unread" \
   --contains "could not read the api container's privilege journal" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-unreadable" clean
 assert_green "JOURNAL: no journal (a rollback to an older image) is said out loud and does not fail the deploy" \

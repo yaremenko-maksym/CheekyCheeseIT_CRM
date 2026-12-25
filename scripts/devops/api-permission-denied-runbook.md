@@ -12,8 +12,9 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
   Actions logs are public). The checker is the second lock and refuses any other line without
   printing it. `logger` and `object` are allowlisted against the privilege manifest and the
   source; anything else is `unknown`, and **`unknown` still pages**.
-- The deploy has its own scan of the new container's logs (`deploy-stack-on-vps.sh`), which fails the
-  deploy.
+- The deploy (`deploy-stack-on-vps.sh`) has its own scan of the new container's logs, which only
+  warns, and reads the API's privilege journal, which fails the deploy on an entry (see "What the
+  gate can and cannot trust").
 - Exit codes: `0` clean, `1` a hit, `2` blind (could not read the logs). Both `1` and `2` turn the
   run red. A blind scan is never a clean one.
 
@@ -107,19 +108,28 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
   `[A-Za-z0-9_$.]` and `ctx` is from a fixed set) to `/tmp/crm-db-privilege-denied.jsonl` inside the
   container, in production only, at most 1000 records per process start; a write failure never
   affects the request. The deploy counts the records written since it started and fails when there
-  is one. A container with no journal (an image older than it, so a rollback) gives a warning, not a
-  red deploy. **The standing watch does not read the journal yet:** see the precondition below.
+  is one. A container with no journal (an image older than it, so a rollback, or a file the API could not
+  create) gives a warning, not a red deploy. **The standing watch does not read the journal yet:** see the precondition below.
+- **A green deploy does not prove there was no 42501.** The gate stays green when:
+  - the journal file cannot be created (the warning above) or a later write to it fails (the API
+    logs `privilege journal not writable`, and only the log line is left);
+  - the refusal comes after the deploy has read the file;
+  - the refusal is on the separate heartbeat pool inside the API, which the reporter does not wrap;
+  - the refusal is in the extraction worker, a separate container the deploy does not read;
+  - the API logs in as the owner role: Postgres then refuses it nothing, so there is nothing to
+    catch.
 - **Two costs accepted with eyes open:**
   1. **The journal is lost when the container is recreated** (a deploy). The deploy's own scan
      reads the new container's journal after boot, so that window is covered; what happened in the
      old container before a recreate is gone, exactly as its logs are today.
   2. **The scanner key gains `exec` where it had only `logs`.** That is a real widening: `exec`
      runs arbitrary commands in the production container.
-- **PRECONDITION of the journal, not a nice-to-have:** the dedicated scanner key (see "What remains
-  for the owner") must be installed with `restrict,command="..."` that **pins the exact `cat`
-  invocation** (one fixed `docker compose ... exec -T api cat <journal path>`, no arguments taken
-  from the client), and must **not** grant `exec` generally. The journal reader must not ship on
-  the shared deploy key. Until that key exists, the journal read-side stays unmerged.
+- **PRECONDITION for the standing watch:** the watch must not read the journal on the shared deploy
+  key. It needs the dedicated key, installed with `restrict,command="..."` that pins the exact `cat`
+  invocation and does not grant `exec` generally. Until that key exists, the watch does not read the
+  journal. The deploy's own read is not covered by this: it runs inside the deploy session, which
+  already runs commands in the API container with that key, gets no new right, and prints only a
+  count.
 - **Not in this PR, and tracked separately:** scrubbing the query `params:` out of Nest's text log
   lines. It closes the measured route, not the family (any path that interpolates request data into
   a text line re-opens it), but it fixes a data-minimisation item already in the backlog, so it is
@@ -131,7 +141,7 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
   A Drizzle error's message is `Failed query: ...`; `permission denied` and `42501` live on `.cause`.
   Until the chokepoint is deployed, a swallowed privilege error in a cron handler does not reach the
   log this watch reads, and the contract has no production line to match: **detection in place and
-  verified, coverage, paging and deploy gating pending**.
+  verified, coverage and paging pending**. The deploy gate reads the journal (above).
 - **Paging is a failed-run notification**, which goes to whoever last edited the cron line and is not
   verified to reach a phone. A real channel (an `ntfy.sh` topic secret) is approved and is a
   separate follow-up.
