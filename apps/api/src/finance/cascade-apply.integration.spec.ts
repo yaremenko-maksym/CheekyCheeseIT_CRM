@@ -1199,9 +1199,11 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
     expect(floored.row.amount).toBe('260.000000')
     expect(floored.obligation.amount).toBe('260.000000')
 
-    // And the consequence that makes it worth enforcing: the row still closes.
-    await expect(settleSvc.settleByAdmin(floored.obligation.id, ADMIN)).resolves.toBeDefined()
-    expect((await derivativeFor(SENIOR.id)).obligation.status).toBe('PAID')
+    // Floored to exactly what was paid leaves nothing to pay, and since the owner decision of
+    // 2026-12-25 the edit itself closes the row (`direct-edit-close.integration.spec.ts`);
+    // before it, closing took one more settle.
+    expect(floored.obligation.status).toBe('PAID')
+    expect(floored.row.status).toBe('PAID')
   })
 
   it('risk 24 (control): a direct edit ABOVE the accumulator is stored exactly as typed', async () => {

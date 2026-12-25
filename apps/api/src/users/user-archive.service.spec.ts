@@ -615,6 +615,23 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
     expect(updates.map((u) => u.table)).toEqual([users, teams])
   })
 
+  // SO7-4: the project cascade found no team to name; a pair that has one is refused.
+  it('a restore that expects no team: 409 when there is one, goes through without one', async () => {
+    const withTeam = makeService([
+      [user('SENIOR', { archivedAt })],
+      [{ teamId: 't9' }],
+      [{ id: 't9', archivedAt }],
+    ])
+    await expect(
+      withTeam.svc.unarchivePairTx(withTeam.tx as never, 'u1', 'a1', null, null),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'TEAM_RESTORES_ANOTHER_TEAM' } })
+    expect(withTeam.updates).toHaveLength(0)
+
+    const noTeam = makeService([[user('SENIOR', { archivedAt })], []])
+    await noTeam.svc.unarchivePairTx(noTeam.tx as never, 'u1', 'a1', null, null)
+    expect(noTeam.updates.map((u) => u.table)).toEqual([users])
+  })
+
   // R10-L-1: the primitive writes rows, but marks nothing. Each caller (unarchive, the project
   // cascade) marks the senior after its own last row write, so the lock never comes before a row.
   it('unarchivePairTx alone marks no senior dirty, even for a SENIOR with an archived team', async () => {
