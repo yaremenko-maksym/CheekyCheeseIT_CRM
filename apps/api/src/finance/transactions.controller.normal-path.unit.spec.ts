@@ -1,7 +1,8 @@
 /**
  * Backlog 94: the normal path of the money routes that no unit test ran. For each route: a valid
  * request reaches the right service method once, with the parsed body and the caller, and the
- * service's answer is what the route returns. An unknown key shows that the body was parsed.
+ * service's answer is what the route returns. An unknown key, dropped on the way, shows that a body
+ * was parsed. The three month routes hand on the month alone, so an invalid month shows it there.
  * RBAC is covered by the roles matrix and the integration specs.
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -148,6 +149,31 @@ describe('finance controllers, normal path', () => {
     await expect(result).resolves.toBe(ANSWER)
     expect(spy.mock.calls).toEqual([args])
   })
+
+  const badMonth = { month: '2026-13' }
+  const MONTH_ROUTES: Record<string, Pick<Route, 'method' | 'call'>> = {
+    'GET income-compliance': {
+      method: 'getIncomeComplianceOverview',
+      call: (c) => c.finance.getIncomeCompliance(CALLER, badMonth),
+    },
+    'GET salary-month-gap': {
+      method: 'getSalaryMonthGapReport',
+      call: (c) => c.finance.getSalaryMonthGap(CALLER, badMonth),
+    },
+    'POST salary-month-backfill': {
+      method: 'backfillSalaryMonth',
+      call: (c) => c.finance.backfillSalaryMonth(CALLER, badMonth),
+    },
+  }
+  it.each(Object.entries(MONTH_ROUTES))(
+    '%s refuses a month that does not exist',
+    async (_name, { method, call }) => {
+      const spy = vi.fn(async () => ANSWER)
+      const run = async () => call(controllers({ [method]: spy } as unknown as TransactionsService))
+      await expect(run()).rejects.toMatchObject({ issues: [{ path: ['month'] }] })
+      expect(spy).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('TransactionsService.createExpense, normal path', () => {

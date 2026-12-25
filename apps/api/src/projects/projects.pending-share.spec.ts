@@ -806,7 +806,7 @@ describe('ProjectsService.findOne — pendingSeniorShare (JUNIOR skip-the-lookup
       email: 'j@x.com',
       avatarUrl: null,
       avatarDocumentId: null,
-      seniorSharePercent: null as unknown as number,
+      seniorSharePercent: 26,
       locale: 'uk',
     }
     const result = await h.service.findOne('proj-1', juniorUser)
@@ -1076,7 +1076,7 @@ describe('ProjectsService.update — SR-L-4: pending lookup gated by role, like 
     email: 'hr@x.com',
     avatarUrl: null,
     avatarDocumentId: null,
-    seniorSharePercent: null as unknown as number,
+    seniorSharePercent: 26,
     locale: 'uk',
   }
 

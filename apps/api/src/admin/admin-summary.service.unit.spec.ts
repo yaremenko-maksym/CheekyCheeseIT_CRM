@@ -71,7 +71,8 @@ function build() {
 describe('AdminSummaryService.getSummary, normal path', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-31T23:30:00.000Z'))
+    // The last evening of the month, still December both in UTC and in Kyiv.
+    vi.setSystemTime(new Date('2026-12-31T21:30:00.000Z'))
   })
   afterEach(() => vi.useRealTimers())
 
@@ -135,6 +136,28 @@ describe('AdminSummaryService.getSummary, normal path', () => {
       `"non_deleted_transactions"."status" in ('PENDING', 'PENDING_PAYMENT', 'PENDING_CASH_CONFIRM')`,
     )
     expect(feed).toMatch(/order by coalesce\(.*"tx_date", .*"created_at"\) desc$/)
+  })
+
+  it('names the sender and the receiver from their own columns', async () => {
+    const { svc, statementWith } = build()
+    await svc.getSummary(ADMIN)
+    const feed = statementWith('left join')
+    expect(feed).toContain(`"active_tx_sender"."id" = "non_deleted_transactions"."sender_id"`)
+    expect(feed).toContain(`"active_tx_receiver"."id" = "non_deleted_transactions"."receiver_id"`)
+  })
+
+  it('counts every user as an employee', async () => {
+    const { svc, statementWith } = build()
+    await svc.getSummary(ADMIN)
+    expect(statementWith('count(*) from "users"')).toBe('select count(*) from "users"')
+  })
+
+  it('counts an interview as active until it is hired, rejected or archived', async () => {
+    const { svc, statementWith } = build()
+    await svc.getSummary(ADMIN)
+    expect(statementWith('from "interviews"')).toContain(
+      `"stage" not in ('HIRED', 'REJECTED', 'ARCHIVED')`,
+    )
   })
 
   it('counts a project as unpaid when it has no income of its own in the current month', async () => {

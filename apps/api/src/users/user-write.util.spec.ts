@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PgDialect } from 'drizzle-orm/pg-core'
 
+import type { Refusal } from '../common/testing/capture-rejection'
 import { updateUserRow } from './user-write.util'
 
 function captureSet(): { db: Parameters<typeof updateUserRow>[0]; written: () => unknown } {
@@ -97,8 +98,6 @@ describe('updateUserRow — a roles write re-checks the SENIOR role in the state
     await updateUserRow(db, 'u1', ACTIVE, { technicalRoles: [], updatedAt: 1 })
     expect(whereSql(where())).not.toContain('"role"')
   })
-
-  type Refusal = { response?: { code?: string }; status?: number } | undefined
 
   function missed(current: { archivedAt: Date | null; role: string } | null) {
     return {

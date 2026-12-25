@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PgDialect } from 'drizzle-orm/pg-core'
 
+import type { Refusal } from '../common/testing/capture-rejection'
 import { updateUserRow } from './user-write.util'
 
 type Db = Parameters<typeof updateUserRow>[0]
@@ -33,8 +34,6 @@ function capture(rows: unknown[] = [{ id: 'u1' }]) {
   } as unknown as Db
   return { db, where: () => where, updates: () => updates }
 }
-
-type Refusal = { response?: { code?: string }; status?: number } | undefined
 
 const query = (condition: unknown) => new PgDialect().sqlToQuery(condition as never)
 

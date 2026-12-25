@@ -405,7 +405,7 @@ describe('UsersAccessService.getViewPermissions', () => {
     const target = makeUser({
       id: 'sr1',
       role: 'SENIOR',
-      techStack: 'React, Node' as unknown as string[],
+      techStack: ['React', 'Node'],
     })
     const p = await service.getViewPermissions(viewer, target)
 
