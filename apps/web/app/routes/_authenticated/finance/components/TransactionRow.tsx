@@ -31,6 +31,9 @@ import {
 import { settlementSplit } from '../cascade-preview'
 import { canAttachReceipt } from './receipt-permissions'
 import { FromTo } from './transaction-row/FromTo'
+import { isManagerAttributionRow } from './transaction-row/manager-attribution'
+import { ManagerAttributionAction } from './transaction-row/ManagerAttributionAction'
+import { SalaryConflictBadge } from './transaction-row/SalaryConflictBadge'
 
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   const { i18n } = useLingui()
@@ -156,6 +159,8 @@ type TransactionRowProps = {
    * — see FinancePage). Mirrors the server-side RBAC.
    */
   onRestore?: (tx: TransactionDto) => void
+  /** ADMIN-only: change the manager this salary or settlement counts for. */
+  onEditManagerAttribution?: (tx: TransactionDto) => void
   /** Hide the actions cell — for a table without an actions column (MANAGER on another profile). */
   hideActions?: boolean
 }
@@ -188,6 +193,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
       onAttachReceipt,
       onClick,
       onRestore,
+      onEditManagerAttribution,
       hideActions = false,
     },
     ref,
@@ -482,6 +488,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             <StatusBadge status={tx.status} />
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
             {tx.adminPeriod && <AdminPeriodBadge />}
+            {isAdmin && tx.type === 'SALARY' && tx.salaryOverrideConflict && (
+              <SalaryConflictBadge />
+            )}
           </div>
           {tx.rejectionReason && (
             <p
@@ -603,6 +612,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               >
                 {t`Розрахуватися`}
               </Button>
+            )}
+            {!locked && isAdmin && onEditManagerAttribution && isManagerAttributionRow(tx) && (
+              <ManagerAttributionAction tx={tx} onEdit={onEditManagerAttribution} />
             )}
             {canAdminEdit && onAdminEdit && (
               <Button
