@@ -149,7 +149,7 @@ describe('validateTransaction — validate', () => {
       updatedAt: NOW,
     })
     const q = compiled(upd?.where)
-    expect(q.params).toEqual(['inc-1'])
+    expect(q.params).toEqual(['inc-1', 'PENDING'])
     expect(q.sql).toContain('is null')
     expect(upd?.returning).toEqual({ receiptExternalUrl: transactions.receiptExternalUrl })
     // No on-chain link: the claim registry is not read.
@@ -174,19 +174,25 @@ describe('validateTransaction — validate', () => {
     expect(h.updates[0]?.set).toMatchObject({ validatedBy: 'real-admin' })
     expect(h.inserts[0]?.values).toMatchObject({ actorId: 'real-admin' })
   })
-
-  it('aborts with 400 when the row was deleted in flight: no journal, no notification', async () => {
-    const h = makeHarness({ txRows: [INCOME], updateReturns: [[]] })
-    await expect(h.svc.validateTransaction('inc-1', 'validate', null, ADMIN)).rejects.toMatchObject(
-      {
-        status: 400,
-        response: { code: 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST' },
-      },
-    )
-    expect(h.inserts).toHaveLength(0)
-    expect(h.notify).not.toHaveBeenCalled()
-  })
 })
+
+describe.each(['validate', 'reject'] as const)(
+  'validateTransaction — %s of a row that changed after it was read',
+  (action) => {
+    it.each([
+      ['deleted', { deletedAt: NOW }, 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST'],
+      ['validated', { status: 'VALIDATED' }, 'FINANCE_TRANSACTION_NOT_PENDING'],
+      ['rejected', { status: 'REJECTED' }, 'FINANCE_TRANSACTION_NOT_PENDING'],
+    ])('%s: 400, no journal, no notification', async (_, committedMeanwhile, code) => {
+      const h = makeHarness({ txRows: [INCOME], updateReturns: [[]], committedMeanwhile })
+      await expect(
+        h.svc.validateTransaction('inc-1', action, 'blurry', ADMIN),
+      ).rejects.toMatchObject({ status: 400, response: { code } })
+      expect(h.inserts).toHaveLength(0)
+      expect(h.notify).not.toHaveBeenCalled()
+    })
+  },
+)
 
 describe('validateTransaction — the transfer the receipt link names (#1721)', () => {
   const TRANSFER = `0x${'cd'.repeat(32)}`
@@ -255,7 +261,7 @@ describe('validateTransaction — reject', () => {
       updatedAt: NOW,
     })
     const q = compiled(upd?.where)
-    expect(q.params).toEqual(['inc-1'])
+    expect(q.params).toEqual(['inc-1', 'PENDING'])
     expect(q.sql).toContain('is null')
     expect(upd?.returning).toHaveProperty('id')
 
@@ -281,16 +287,6 @@ describe('validateTransaction — reject', () => {
     await h.svc.validateTransaction('inc-1', 'reject', 'no', session)
     expect(h.updates[0]?.set).toMatchObject({ validatedBy: 'real-admin' })
     expect(h.inserts[0]?.values).toMatchObject({ actorId: 'real-admin' })
-  })
-
-  it('aborts with 400 when the row was deleted in flight: no journal, no notification', async () => {
-    const h = makeHarness({ txRows: [INCOME], updateReturns: [[]] })
-    await expect(h.svc.validateTransaction('inc-1', 'reject', 'no', ADMIN)).rejects.toMatchObject({
-      status: 400,
-      response: { code: 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST' },
-    })
-    expect(h.inserts).toHaveLength(0)
-    expect(h.notify).not.toHaveBeenCalled()
   })
 })
 
