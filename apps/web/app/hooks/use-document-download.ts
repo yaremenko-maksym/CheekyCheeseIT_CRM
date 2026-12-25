@@ -54,6 +54,8 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
           staleTime: 0,
           // Offline it fails and says so at once; the default waits and opens the file much later.
           networkMode: 'always',
+          // A retry waits while the tab is hidden, and the file would open when the user is back.
+          retry: false,
         })
         // A preview that failed loads again with the new link.
         queryClient.setQueryData(queryKey, link)

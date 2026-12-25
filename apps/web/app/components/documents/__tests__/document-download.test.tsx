@@ -11,7 +11,12 @@ import {
   createRootRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+  onlineManager,
+} from '@tanstack/react-query'
 import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -87,6 +92,7 @@ const saved: string[] = []
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  vi.spyOn(globalThis, 'setTimeout')
   saved.length = 0
   await loadCatalog('uk')
   vi.stubGlobal('open', open)
@@ -101,12 +107,14 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  // A saved file lets its URL go a second later: not into the next test.
+  for (const timer of vi.mocked(setTimeout).mock.results) clearTimeout(timer.value)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 async function show(view: React.ReactElement, testId: string) {
-  // The hook asks for a URL twice before it gives up; the test does not wait between.
+  // The details ask for a link twice before they give up; the test does not wait between.
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
   const router = createRouter({
     routeTree: createRootRoute({ component: () => view }),
@@ -294,17 +302,38 @@ it.each(VIEWS)('the %s offers no download of an archived document', async (_name
   expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
 })
 
-it('offline the failure is told at once, and nothing opens later', async () => {
-  onlineManager.setOnline(false)
-  try {
-    get.mockRejectedValue(new Error('Network Error'))
-    await clickDownload(<DocumentCard doc={image} viewer={admin} />, VIEWS[0][1])
-    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
-    expect(open).not.toHaveBeenCalled()
-  } finally {
-    onlineManager.setOnline(true)
-  }
-})
+it.each([
+  ['in front', true],
+  ['hidden right after the click', false],
+])(
+  'offline the failure is told at once, and nothing opens later: the tab is %s',
+  async (_case, inFront) => {
+    onlineManager.setOnline(false)
+    try {
+      let answer = () => {}
+      const answered = new Promise<void>((resolve) => (answer = resolve))
+      get.mockImplementation(async () => {
+        await answered
+        if (!onlineManager.isOnline()) throw new Error('Network Error')
+        return { data: { url: 'https://files.test/late', expiresAt: '' } }
+      })
+      const button = await clickDownload(<DocumentCard doc={image} viewer={admin} />, VIEWS[0][1])
+      focusManager.setFocused(inFront)
+      await act(async () => answer())
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+      expect(button).not.toHaveAttribute('aria-disabled')
+
+      await act(async () => {
+        onlineManager.setOnline(true)
+        focusManager.setFocused(true)
+      })
+      expect(open).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+      focusManager.setFocused(undefined)
+    }
+  },
+)
 
 describe('the link the details ask for on their own does not hold a download', () => {
   const [, detailsButton, details] = VIEWS[2]

@@ -149,7 +149,8 @@ export function useDocumentBlob(
     // Until the file of another document has loaded, the previous one is not its file, nor is its error.
     blobUrl: loaded !== null && loaded.id === docId ? loaded.url : null,
     isLoading: isLoading || (open && Boolean(docId) && urlQuery.isLoading),
-    hasError: failedId !== null && failedId === docId,
+    // Not `isError`: a link that fails when it is asked for again leaves the loaded file on the screen.
+    hasError: urlQuery.isLoadingError || (failedId !== null && failedId === docId),
     filename: originalName,
   }
 }
