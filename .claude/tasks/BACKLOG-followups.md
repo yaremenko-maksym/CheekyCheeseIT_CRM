@@ -10441,8 +10441,10 @@ Source: gardener run 2026-12-19, audit finding 12.
 `reporting-provider.ts` are no longer over 800 lines. **Left:** without the two data files these are still over 800
 lines: `prerender.mjs` (landing), `job-run-ledger.ts`, `database/schema/job-queue.ts`, `manager-cash-write.policy.ts`,
 `integrations.index.tsx`, `OverviewTab.tsx`, `pending-settlement.service.ts`, `TransactionDetailDialog.tsx` and
-`api-errors/auth-users-projects.ts`. Open redesign PRs change three of them: `integrations.index.tsx` (#1856),
-`OverviewTab.tsx` (#1857) and `TransactionDetailDialog.tsx` (#1859).
+`api-errors/auth-users-projects.ts`. Open redesign PRs change two of them: `OverviewTab.tsx` (#1857) and
+`TransactionDetailDialog.tsx` (#1859); `integrations.index.tsx` waits for redesign wave 7. The runbook
+`docs/runbooks/codebase-gardener.md` says which of the files stay whole on purpose and which are still to split; it
+also counts the `.mjs` scripts.
 
 **Blocked (medium, gardener).** On 2026-12-19 the repository had 34 non-test files over 800 lines. That run split
 `packages/shared/src/schemas/job-sourcing.ts` (PR #1703), so 33 remain. Two are data and stay whole (`ledger-catalog.snapshot.ts`,
@@ -10622,7 +10624,7 @@ Source: second-opinion review of stage S5; PR #1722.
 - The card «Доходи в роботі» on the DROP dashboard counts pending and validated incomes, its caption names only the
   pending ones (QA-LOW-12 of #1733).
 - Two fast presses can still send two requests on: validate, delete, restore, edit by an ADMIN, check hash, confirm
-  payout, pay payout and new payout request. PR #1906 closed this for the other finance forms with `useOneAtATime`.
+  payout, pay payout and new payout request. PR #1906 (open) does this for the other finance forms.
   The server side of delete, restore, edit by an ADMIN and check hash was not read.
 
 **Verify:** Per point; for the first, answer 403 to the settle request in a component test and expect the list query
@@ -10638,15 +10640,11 @@ Source: PR #1895, PR #1883, PR #1733 and PR #1906.
 - If the invoice or the notification fails after the salary row was inserted, that step is not tried again.
 - A person hired between two runs of the job gets the salary of the previous month. Check the rule for the first month
   before changing it.
-- The log of a failed JUNIOR accrual has no test against the raw error object as an extra argument (it could carry
-  bound values); the HR log has one (CR-L-2 of #1896). The scan of PENDING inserts does not see a row object built
-  before the insert, or a literal more than 25 lines below it: name both limits in the header of the spec (CR-L-1 of
-  #1896).
 
 **Verify:** An accrual with a forced invoice failure is completed by the next run and an ADMIN is notified; a person
 hired after the last run of a month gets no row for that month.
 
-Source: reports on PR #1694, PR #1695 and PR #1896.
+Source: reports on PR #1694 and PR #1695.
 
 ## 562. Manual DDL for finance: what a replay does not repair or limit (2026-12-25)
 
@@ -10796,10 +10794,15 @@ Source: PR #1698, PR #1718, PR #1719, PR #1720 and PR #1756.
 - A company name of only spaces passes the check on blur, and Save keeps the old value without a word (#1731).
 - A junior who is busy on another project can be picked in the dialog; the toast does not say why the person was not
   added (QA of #1746).
+- The projects page shows the error card on every `isError`, so a failed background refresh would hide a list that is
+  already loaded (CR-L-5 of #1728; read in code, not reproduced).
+- Waits for the owner: an ADMIN or HR can create a project for an archived senior (`lockProjectStaff` refuses only for
+  a MANAGER), and a SENIOR who hires from the interview sheet gets a project at rate 0 without the dialog
+  (`project-interview-seed.service.ts`).
 
 **Verify:** Answer 500 to the team shares in a component test: the card says the share is not confirmed.
 
-Source: PR #1724, PR #1726, PR #1731, PR #1733 and PR #1746.
+Source: PR #1724, PR #1726, PR #1728, PR #1731, PR #1733 and PR #1746.
 
 ## 570. A logo uploaded in the create-project form is not bound to the project (2026-12-25)
 
@@ -10970,7 +10973,7 @@ Source: gate review of PR #1868, QA of PR #1870.
 
 Source: PR #1748, PR #1755, PR #1818, PR #1824, PR #1866 and PR #1877.
 
-## 579. Test gates: three ways to look at nothing and pass (2026-12-25)
+## 579. Test gates: two ways to look at nothing and pass (2026-12-25)
 
 **Open (medium, DevOps).**
 
@@ -10978,15 +10981,13 @@ Source: PR #1748, PR #1755, PR #1818, PR #1824, PR #1866 and PR #1877.
   "nothing to mutate" and exits 0.
 - `check-mutation-suppressions.mjs` accepts a directive that binds to nothing, for example a comment after the last
   statement of a block. It checks only the form and the reason (found on #1903; the same family as item 315).
-- `check-spec-typecheck-ratchet.mjs`: swapping one error for another in the same file passes, and that is not written
-  down (CR-L-4 of #1743).
 - `test-mutation-gate-node-pin.sh` was seen to fail on a machine whose Node differs from `.nvmrc`; not looked at
   again.
 
 **Verify:** Run the gate with an unknown name: it exits non-zero and lists the known packages; put a directive on the
 last line of a block: the checker refuses it.
 
-Source: work on PR #1743, PR #1877 and PR #1903.
+Source: work on PR #1877 and PR #1903.
 
 ## 580. Two deploy scripts can overlap on the server (2026-12-25)
 

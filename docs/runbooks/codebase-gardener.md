@@ -133,13 +133,22 @@ and the 3 slowest jobs); routing and `second-opinion` lines.
    - `schema/job-queue.ts`: table declarations under one header that states their access, append-only and
      retention contract.
    - `pending-settlement.service.ts`: one money flow (settle) that reads top to bottom.
+   - `manager-cash-write.policy.ts`: one policy, the small rules of what a MANAGER may write in cash;
+     the security review reads them together.
    - `api-errors/auth-users-projects.ts`: declarative error codes, params and texts.
+   - `flow-gate.mjs` and `check-owner-approval.mjs`: merge gates that `flow-gate.yml` runs from a sparse
+     checkout of `main`, each as one file without relative imports; a new module would also have to be added
+     to that checkout list.
+   - `check-pnpm-audit.mjs`: one gate, and more than a third of its lines are comments.
+   - The scripts under `docs/design/screens/**/assets/src`: they draw the mockups and are not product code.
 
    **Wait for the redesign, then measure again:** `OverviewTab.tsx` (#1857 cuts it to a small file),
    `TransactionDetailDialog.tsx` (#1859 rewrites it and it stays over the limit), `integrations.index.tsx`
    (redesign wave 7, Admin; no PR open on 2026-12-25). If the redesign is dropped, split them.
 
-   **To split:** `apps/landing/scripts/prerender.mjs`. Its build checks (the `assert…` functions) and its
+   **To split:** `scripts/devops/mutation-gate.mjs` (go on with the seam that `lib/mutation-classify.mjs`
+   began: pure parts to `scripts/devops/lib`, guard tests unchanged) and
+   `apps/landing/scripts/prerender.mjs`. The landing script's build checks (the `assert…` functions) and
    sitemap/robots builders are pure, already exported and already tested; `main`, capture and the rate
    limiter stay. `prerender.mjs` keeps re-exporting them, so the specs do not change.
 
