@@ -61,8 +61,8 @@ export type JuniorWithoutSalary = Pick<
  * helpers): receiver resolution for the monthly cron, the archived-receiver
  * money-safety guard, and the month-gap report. Extracted from
  * `TransactionsService` (decomposition stage T-L6). It must never depend on
- * `TransactionsService` — `paySalary` / `createMonthlySalaries` stay there and
- * call INTO this provider.
+ * `TransactionsService` — `SalaryPaymentService.paySalary` and
+ * `SalaryAccrualService.createMonthlySalaries` call INTO this provider.
  */
 @Injectable()
 export class SalaryService {

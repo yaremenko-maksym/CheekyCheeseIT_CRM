@@ -1363,6 +1363,40 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
     )
   })
 
+  it('names the database error in both per-receiver logs, without the bound values', async () => {
+    const dbError = () =>
+      Object.assign(new Error('Failed query: insert\nparams: 300'), {
+        query: 'insert into "transactions" values ($1)',
+        params: ['300'],
+        cause: Object.assign(new Error('permission denied for table transactions'), {
+          severity: 'ERROR',
+          code: '42501',
+        }),
+      })
+    const h = make({
+      admin: { id: 'a' },
+      hr: [{ id: 'hr-1', email: 'hr1@x', monthlySalary: '300' }],
+      junior: jr,
+      insertedSalaryIds: ['s1', 's2'],
+    })
+    h.lifecycle.afterTransactionCreated
+      .mockRejectedValueOnce(dbError())
+      .mockRejectedValueOnce(dbError())
+    await h.svc.createMonthlySalaries('2026-10')
+
+    const messages = errorSpy.mock.calls.map((call: unknown[]) => String(call[0]))
+    for (const receiver of ['employee hr-1', 'junior jr-1 project=proj-1']) {
+      expect(messages).toContainEqual(
+        expect.stringMatching(
+          new RegExp(
+            `^createMonthlySalaries: failed for ${receiver} month=2026-10 db_error db_state=42501 `,
+          ),
+        ),
+      )
+    }
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('params: 300')
+  })
+
   const CRON_DAY = new Date(2026, 10, 1)
   const salaryRows = (h: Harness) => h.inserts.filter(({ row }) => !('initializedBy' in row))
 

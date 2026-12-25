@@ -37,7 +37,7 @@ export class SalaryAccrualService {
    *   actually inserts (not a row that already existed — `ON CONFLICT DO
    *   NOTHING` returns zero rows for those) is attributed to that real actor
    *   and gets a `transactionAuditLog` CREATE entry, exactly like every other
-   *   user-facing creation entry point in this file (createSalary etc.).
+   *   user-facing creation entry point (`TransactionEntryService.createSalary` etc.).
    * @param cronDayStart passed by the CRON only: the start of the day whose ticks retry each
    *   other. A salary one of them created and an ADMIN then moved to another month is not
    *   created again. An ADMIN backfill omits it and may still fill the freed month.
