@@ -36,16 +36,25 @@ const SENIOR: SessionUser = { ...ADMIN, id: 'senior-actor', role: 'SENIOR' }
 const KEY = 'a1a2a3a4-0000-4000-8000-000000000001'
 const PROJECT_ID = 'b1b2b3b4-0000-4000-8000-000000000001'
 
+// The row the submission of these cases stores (no receipt: the replay answers before that check).
+const STORED = {
+  id: 'existing-admin-income',
+  type: 'ADMIN_INCOME',
+  idempotencyKey: KEY,
+  createdBy: ADMIN.id,
+  projectId: PROJECT_ID,
+  receiverId: ADMIN.id,
+  fundingSource: null,
+  amount: '1000',
+  currency: 'USDT',
+  notes: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  deletedAt: null,
+}
+
 interface MockOverrides {
-  existing?:
-    | {
-        id: string
-        type: string
-        idempotencyKey: string
-        receiverId?: string
-        fundingSource?: string | null
-      }
-    | undefined
+  existing?: Record<string, unknown> | undefined
 }
 
 function makeService(overrides: MockOverrides = {}) {
@@ -77,14 +86,7 @@ function makeService(overrides: MockOverrides = {}) {
 describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', () => {
   it('AC6: replay (existing row for the key) → returns it via findOne, NO db.transaction, NO project load', async () => {
     const { svc, transactionSpy, projectsFindFirst, txFindFirst } = makeService({
-      // Fix round 1: the stored party matches the submitted one (S2: a personal admin receiver).
-      existing: {
-        id: 'existing-admin-income',
-        type: 'ADMIN_INCOME',
-        idempotencyKey: KEY,
-        receiverId: ADMIN.id,
-        fundingSource: null,
-      },
+      existing: STORED,
     })
 
     const res = await svc.declareUsdtProjectIncome(
@@ -195,12 +197,7 @@ describe('declareUsdtProjectIncome idempotency branch (unit, PR #367 MED-1)', ()
     ['a historical company-funded row', { receiverId: ADMIN.id, fundingSource: 'COMPANY_ACCOUNT' }],
   ])('replay with %s → 409 INTENT_MISMATCH, NO db.transaction', async (_label, party) => {
     const { svc, transactionSpy, projectsFindFirst } = makeService({
-      existing: {
-        id: 'existing-admin-income',
-        type: 'ADMIN_INCOME',
-        idempotencyKey: KEY,
-        ...party,
-      },
+      existing: { ...STORED, ...party },
     })
 
     await expect(
