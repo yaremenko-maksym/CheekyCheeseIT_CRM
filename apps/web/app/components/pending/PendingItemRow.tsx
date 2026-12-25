@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { Briefcase, FileSignature, HelpCircle, Percent, type LucideIcon } from 'lucide-react'
-import type { RejectState } from '@/components/pending/DecisionActions'
+import { DecisionActions, type RejectState } from '@/components/pending/DecisionActions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/lib/i18n'
@@ -194,7 +194,18 @@ export interface PendingItemRowProps {
 
 /** One row shape for every kind: the tile, what it is about, and the decision in one fixed place. */
 export function PendingItemRow(props: PendingItemRowProps) {
-  const { item, zone } = props
+  return (
+    <RowShape item={props.item} zone={props.zone}>
+      <Actions {...props} />
+    </RowShape>
+  )
+}
+
+function RowShape({
+  item,
+  zone,
+  children,
+}: Pick<PendingItemRowProps, 'item' | 'zone'> & { children: ReactNode }) {
   const { t, i18n } = useLingui()
   const Icon = ICONS[item.kind] ?? HelpCircle
   return (
@@ -236,10 +247,66 @@ export function PendingItemRow(props: PendingItemRowProps) {
             )}
           </div>
         </div>
-        <div className="min-w-0 empty:hidden lg:flex lg:flex-col lg:items-end">
-          <Actions {...props} />
-        </div>
+        <div className="min-w-0 empty:hidden lg:flex lg:flex-col lg:items-end">{children}</div>
       </div>
+    </div>
+  )
+}
+
+/** The words take their room unseen; a grey bar stands for each line, the tile and each button. */
+const GHOST =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'animate-pulse motion-reduce:animate-none [&_dl]:invisible [&_:is(p,button,div>span)]:invisible [&_:is(p,button,div>span)]:relative [&_:is(p,button,div>span)]:after:visible [&_:is(p,button,div>span)]:after:absolute [&_:is(p,button,div>span)]:after:inset-y-0.5 [&_:is(p,button,div>span)]:after:left-0 [&_:is(p,button,div>span)]:after:w-44 [&_:is(p,button,div>span)]:after:max-w-full [&_:is(p,button,div>span)]:after:rounded-md [&_:is(p,button,div>span)]:after:bg-muted'
+
+const SAMPLE_AGE_MS = 3 * 24 * 60 * 60_000
+const SAMPLE = {
+  kind: 'SHARE_APPROVAL',
+  subjectType: 'USER',
+  subjectId: 'sample',
+  approvalId: 'sample',
+  titleKind: 'SHARE_BASE_MINE',
+  titleParams: {},
+  link: '/pending',
+  proposedBy: 'Kateryna Kovalchuk',
+  actions: ['approve', 'reject'],
+  currentPercent: 26,
+  pendingPercent: 31,
+} satisfies Omit<PendingItem & { kind: 'SHARE_APPROVAL' }, 'createdAt'>
+const GHOST_IDS = {
+  actions: 'pending-ghost-actions',
+  approve: 'pending-ghost-approve',
+  reject: 'pending-ghost-reject',
+  submit: 'pending-ghost-submit',
+  reason: 'pending-ghost-reason',
+  discard: 'pending-ghost-discard',
+}
+const nothing = () => {}
+
+/**
+ * The grey stand-in of a usual share row: the row itself with sample words, so it wraps where the row
+ * does. Its buttons are the bare ones, without the hooks that send: a sample value reaches no request.
+ */
+export function PendingGhostRow() {
+  const [createdAt] = useState(() => new Date(Date.now() - SAMPLE_AGE_MS).toISOString())
+  return (
+    <div aria-hidden inert data-testid="pending-loading-row" className={GHOST}>
+      <RowShape item={{ ...SAMPLE, createdAt }} zone="mine">
+        <DecisionActions
+          testIds={GHOST_IDS}
+          busy
+          approve={{ pending: false, error: null, run: nothing }}
+          reject={{
+            pending: false,
+            error: null,
+            unanswered: false,
+            title: '',
+            description: '',
+            placeholder: '',
+            run: nothing,
+          }}
+          className={DECISION}
+        />
+      </RowShape>
     </div>
   )
 }

@@ -11,7 +11,7 @@
  *
  * Real API, real UI — same pattern as project-status-filter-ui.spec.ts:
  * every fixture call hits the real backend (page.request.*), no
- * page.route mocking. Requires the API half's `GET /pending` +
+ * page.route mocking (one case sets a name and an age in a real answer). Requires the API half's `GET /pending` +
  * `listPendingProposedBy` to already be on this branch — see this task's
  * own "Разделение на две половины" note.
  */
@@ -33,6 +33,8 @@ import {
   onboardDropViaAPI,
 } from './fixtures'
 import { settled } from '../fixtures/settled'
+import { jsonValid } from './fixtures/route-helpers'
+import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -224,7 +226,17 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
       })
       await page.route(/\/api\/pending(\?.*)?$/, async (route) => {
         await gate
-        await route.continue()
+        // The name and the age decide where the line wraps, and both are up to the database: here they
+        // are the ones of the grey row, so what is compared is the layout on whatever font there is.
+        const { mine, ...rest } = await (await route.fetch()).json()
+        await jsonValid(route, pendingResponseSchema, {
+          ...rest,
+          mine: mine.map((item: object) => ({
+            ...item,
+            proposedBy: 'Kateryna Kovalchuk',
+            createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(),
+          })),
+        })
       })
       await page.goto('/pending')
       const place = async (testId: string) => {

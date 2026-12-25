@@ -270,6 +270,52 @@ describe('/pending — AC6 states', () => {
     expect(screen.queryByTestId('pending-empty')).not.toBeInTheDocument()
   })
 
+  it('a grey row is laid out as a real share row', async () => {
+    mockState = {
+      ...mockState,
+      mine: [
+        item({
+          kind: 'SHARE_APPROVAL',
+          titleKind: 'SHARE_BASE_MINE',
+          titleParams: {},
+          subjectType: 'USER',
+          subjectId: 'real',
+          currentPercent: 26,
+          pendingPercent: 31,
+          proposedBy: 'Ihor Demo',
+          actions: ['approve', 'reject'],
+        }),
+      ],
+    }
+    const { unmount } = renderPage()
+    /** Tags and their classes in order: what decides the places and the wraps. */
+    const shape = (html: string) =>
+      [...html.matchAll(/<([a-z]+)(?: [^>]*?class="([^"]*)")?/g)].map((m) => [m[1], m[2]])
+    const real = shape(screen.getByTestId('pending-item-row-SHARE_APPROVAL-real').outerHTML)
+    expect(real.length).toBeGreaterThan(15)
+    unmount()
+    mockState = { ...mockState, mine: [], isLoading: true }
+    renderPage()
+    const [grey] = await screen.findAllByTestId('pending-loading-row')
+    expect(shape(grey!.innerHTML)).toEqual(real)
+  })
+
+  it('a grey row is silent, out of reach and asks the server nothing', async () => {
+    mockState = { ...mockState, isLoading: true }
+    renderPage()
+    for (const row of await screen.findAllByTestId('pending-loading-row')) {
+      expect(row).toHaveAttribute('aria-hidden', 'true')
+      expect(row).toHaveAttribute('inert')
+      expect(within(row).queryAllByRole('button')).toEqual([])
+      const buttons = within(row).getAllByRole('button', { hidden: true })
+      expect(buttons.map((b) => b.textContent)).toEqual(['Відхилити', 'Підтвердити'])
+      // A script can press past `inert`: still nothing happens.
+      buttons.forEach((b) => fireEvent.click(b))
+    }
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mockPost).not.toHaveBeenCalled()
+  })
+
   it('error: shows the message + Повторити, which calls refetch', () => {
     mockState = { ...mockState, isError: true }
     renderPage()

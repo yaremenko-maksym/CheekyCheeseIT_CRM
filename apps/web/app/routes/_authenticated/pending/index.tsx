@@ -12,7 +12,7 @@ import { CloudAlert, Inbox, RefreshCw, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PendingKindSection } from '@/components/pending/PendingKindSection'
-import type { PendingZone } from '@/components/pending/PendingItemRow'
+import { PendingGhostRow, type PendingZone } from '@/components/pending/PendingItemRow'
 import { pendingItemKey } from '@/components/pending/pending-item-key'
 import { useAuth } from '@/context/auth'
 import type { PendingItemKind, PendingItemOrUnknown } from '@crm/shared'
@@ -302,18 +302,8 @@ function PendingSkeleton() {
       <div className="pb-1 pt-3">
         <Skeleton className="h-4 w-20" />
       </div>
-      {/* A share row: its title, meta line, numbers and buttons have these heights. */}
       {[0, 1, 2].map((row) => (
-        <div key={row} data-testid="pending-loading-row" className="flex gap-x-3">
-          <Skeleton className="mt-2 size-9 shrink-0 rounded-[10px]" />
-          <div className="grid min-w-0 flex-1 gap-y-2.5 border-b border-border/60 py-2.5 lg:grid-cols-[minmax(0,1fr)_260px]">
-            <div className="h-[82px] space-y-2">
-              <Skeleton className="h-5 w-64 max-w-full" />
-              <Skeleton className="h-4 w-40 max-w-full" />
-            </div>
-            <Skeleton className="h-11 w-full max-w-60 lg:h-9 lg:justify-self-end" />
-          </div>
-        </div>
+        <PendingGhostRow key={row} />
       ))}
     </div>
   )
