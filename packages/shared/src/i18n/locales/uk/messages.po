@@ -11284,10 +11284,6 @@ msgstr "Перегляд недоступний — спробуйте ще ра
 msgid "автоматична перевірка не пройдена"
 msgstr "автоматична перевірка не пройдена"
 
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
-msgid "це ви"
-msgstr "це ви"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Створення нової вакансії"
 msgstr "Створення нової вакансії"
@@ -14531,10 +14527,6 @@ msgstr "Не вдалося скопіювати. Скопіюйте вручн�
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
 msgstr "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
-
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
-msgid "архівовано {archived}"
-msgstr "архівовано {archived}"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx

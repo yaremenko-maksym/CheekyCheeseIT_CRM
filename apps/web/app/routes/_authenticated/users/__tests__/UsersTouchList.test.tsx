@@ -127,9 +127,12 @@ afterEach(() => {
 })
 
 describe('UsersTouchList: phone row', () => {
-  it('is one link to the profile, named by the name and the role', () => {
+  // WCAG 2.5.3: the spoken name is every word on the row, in its order.
+  it('is one link to the profile, named by what stands on it', () => {
     setup()
-    const link = screen.getByRole('link', { name: `Олена Коваль, ${roleLabel('SENIOR')}` })
+    const link = screen.getByRole('link', {
+      name: `Олена Коваль ${roleLabel('SENIOR')} olena@example.com`,
+    })
     expect(link).toHaveAttribute('href', '/profile/u-1')
     expect(link).toHaveAttribute('aria-haspopup', 'dialog')
     expect(within(link).getByText(roleLabel('SENIOR'))).toBeInTheDocument()
@@ -139,7 +142,7 @@ describe('UsersTouchList: phone row', () => {
   it('marks the own row with «Ви» and says so in the name', () => {
     setup({ all: [makeUser({ id: ME, role: 'ADMIN' })] })
     const link = screen.getByRole('link', {
-      name: `Олена Коваль, ${roleLabel('ADMIN')}, це ви`,
+      name: `Олена Коваль ${roleLabel('ADMIN')} olena@example.com Ви`,
     })
     expect(within(link).getByText('Ви')).toBeInTheDocument()
   })
@@ -252,7 +255,7 @@ describe('UsersTouchList: phone row', () => {
   it('names the hidden field a search matched', () => {
     setup({ all: [makeUser({ telegram: '@olenka_dev' })], search: { q: 'olenka' } })
     const link = screen.getByRole('link', {
-      name: `Олена Коваль, ${roleLabel('SENIOR')}, Telegram: @olenka_dev`,
+      name: `Олена Коваль Telegram: @ olenka _dev ${roleLabel('SENIOR')} olena@example.com`,
     })
     expect(within(link).getByText('olenka').tagName).toBe('MARK')
   })
@@ -740,7 +743,7 @@ describe('UsersTouchList: exact contracts', () => {
     setup({ all: [makeUser({ techStack: ['Rust', 'Go'] })], search: { q: 'rust' } })
     expect(
       screen.getByRole('link', {
-        name: `Олена Коваль, ${roleLabel('SENIOR')}, Технології: Rust, Go`,
+        name: `Олена Коваль Технології: Rust , Go ${roleLabel('SENIOR')} olena@example.com`,
       }),
     ).toBeInTheDocument()
   })
@@ -750,7 +753,7 @@ describe('UsersTouchList: exact contracts', () => {
     const date = formatDate(ARCHIVED_AT, 'uk', 'short')
     expect(
       screen.getByRole('link', {
-        name: `Олена Коваль, ${roleLabel('SENIOR')}, архівовано ${date}`,
+        name: `Олена Коваль ${roleLabel('SENIOR')} Архівовано ${date}`,
       }),
     ).toBeInTheDocument()
     expect(screen.getByText(`Архівовано ${date}`)).toBeInTheDocument()

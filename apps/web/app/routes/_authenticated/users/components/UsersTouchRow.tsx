@@ -481,15 +481,6 @@ export function UsersTouchRow({
     )
   }
 
-  const rowName = [
-    name,
-    roleLabel,
-    actions.isSelf ? t`це ви` : null,
-    archived ? t`архівовано ${archived}` : null,
-    reason ? `${reasonLabel}: ${reason.text}` : null,
-  ]
-    .filter(Boolean)
-    .join(', ')
   const closeSheet = () => setSheetOpen(false)
 
   const swipeActions: SwipeAction[] = []
@@ -517,12 +508,15 @@ export function UsersTouchRow({
       run: restoreNow,
     })
 
+  // The row has no name of its own: a spoken one must hold every word that is seen (WCAG 2.5.3).
   const summary = (
     <>
       <UserAvatar
         avatarDocumentId={user.avatarDocumentId}
         avatarUrl={user.avatarUrl}
         displayName={name}
+        // The name stands beside it.
+        aria-hidden
         data-testid="user-avatar"
         className={cn(
           // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
@@ -561,7 +555,6 @@ export function UsersTouchRow({
         {onPick ? (
           <button
             type="button"
-            aria-label={rowName}
             aria-current={selected || undefined}
             onClick={() => onPick(user)}
             // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
@@ -573,7 +566,6 @@ export function UsersTouchRow({
           <Link
             to="/profile/$userId"
             params={{ userId: user.id }}
-            aria-label={rowName}
             aria-current={selected || undefined}
             aria-haspopup={hasActions ? 'dialog' : undefined}
             {...(hasActions ? longPress : {})}

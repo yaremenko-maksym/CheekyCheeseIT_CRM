@@ -1042,7 +1042,9 @@ describe('/users on a wide tablet', () => {
   const pane = () => screen.getByTestId('user-pane')
   const pick = async (id: string) =>
     userEvent.click(
-      within(await screen.findByTestId(`user-row-${id}`)).getByRole('button', { name: /,/ }),
+      within(await screen.findByTestId(`user-row-${id}`)).getByRole('button', {
+        name: /@|Архівовано/,
+      }),
     )
 
   it.each([
@@ -1111,7 +1113,9 @@ describe('/users on a wide tablet', () => {
   it('a pick keeps the focus in the list; only code can focus the pane', async () => {
     renderRoute(960)
     const button = async (id: string) =>
-      within(await screen.findByTestId(`user-row-${id}`)).getByRole('button', { name: /,/ })
+      within(await screen.findByTestId(`user-row-${id}`)).getByRole('button', {
+        name: /@|Архівовано/,
+      })
     await pick('h-1')
     expect(await button('h-1')).toHaveFocus()
     expect(pane()).toHaveAttribute('tabindex', '-1')
