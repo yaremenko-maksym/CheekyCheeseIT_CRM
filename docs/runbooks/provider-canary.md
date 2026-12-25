@@ -41,11 +41,12 @@ The log is public, so it shows only classes, never a provider's message, a body,
 | `FAILED <id>: no_result`           | The provider step wrote no result: it crashed, was cancelled, or its output was garbled                                                                                                                                 | devops: read that step's own log                                                                                                                                     |
 | `FAILED no provider was checked`   | Every secret is missing. A canary that looked at nothing is a failure, never a pass                                                                                                                                     | devops/owner: the secrets were removed or renamed                                                                                                                    |
 
-Only the job sources can report `rejected`. For `etherscan` a refused key or a spent quota shows as
-`unreachable`, and for `jev`, `cloudflare-ai` and `openrouter` a refused key shows as
-`provider_error`. So when one of these four stays red after a re-run, the owner checks its key and
-quota first, then the provider's status page. For `jev` a reply whose outer shape changed is also
-`provider_error`; only a wrong answer inside a valid reply is `schema_mismatch`.
+The job sources and `openrouter` can report `rejected` (for `openrouter` also a 402, no credit left).
+For `etherscan` a refused key or a spent quota shows as `unreachable`, and for `jev` and
+`cloudflare-ai` a refused key shows as `provider_error`. So when one of these three stays red after a
+re-run, the owner checks its key and quota first, then the provider's status page. For `jev` a reply
+whose outer shape changed is also `provider_error`; only a wrong answer inside a valid reply is
+`schema_mismatch`.
 
 ## How a red run reaches someone
 
