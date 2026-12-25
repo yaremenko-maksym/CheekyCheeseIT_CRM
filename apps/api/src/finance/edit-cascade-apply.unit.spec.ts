@@ -808,12 +808,12 @@ describe('applyEditCascade — audit H: a reopened share with nothing left to pa
     ])
   })
 
-  it('does not list the row as changed when the close leaves the amount where it was', async () => {
+  it('lists the row for the invoice step even when the close leaves the amount where it was', async () => {
     const { result } = await apply(
       snapshotOf(reopenedSnap({ amount: 260 })),
       planOf(closePlan({ oldAmount: 260 })),
     )
-    expect(result).toEqual({ changedDerivativeIds: [] })
+    expect(result).toEqual({ changedDerivativeIds: [closePlan().id] })
   })
 
   it.each<[string, Parameters<typeof makeTx>[0]]>([
