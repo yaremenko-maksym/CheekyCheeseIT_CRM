@@ -91,8 +91,8 @@ verdict_is() {
   [ -z "$detail" ] || grep -qF -- "$detail" "$DETAIL_FILE" || { echo "detail lacks: $detail"; return 1; }
 }
 
-assert_green "the sql file declares four invariants" -- test "$N_INV" = 4
-assert_green "clean output: ok" -- verdict_is ok 0 "$WS/clean.txt" "ok: 4 invariants clean"
+assert_green "the sql file declares five invariants" -- test "$N_INV" = 5
+assert_green "clean output: ok" -- verdict_is ok 0 "$WS/clean.txt" "ok: 5 invariants clean"
 assert_green "real capture shape (block twice plus banners): ok" -- verdict_is ok 0 "$WS/repeated.txt"
 assert_green "CRLF line ends: ok" -- verdict_is ok 0 "$WS/crlf.txt"
 assert_green "one violation: violations, the detail names only it" \
@@ -131,7 +131,7 @@ assert_red "HAS_ROWS=false is not ok" -- verdict_is ok 0 "$WS/norows.txt"
 assert_green "HAS_ROWS=false: not_run" -- verdict_is not_run 0 "$WS/norows.txt" "no proof of finance data"
 assert_red "no HAS_ROWS line is not ok" -- verdict_is ok 0 "$WS/nohasrows.txt"
 assert_green "PAYOUT_ROWS=false: still ok, the detail says payout_requests judged nothing" \
-  -- verdict_is ok 0 "$WS/nopayout.txt" "ok: 4 invariants clean; payout_requests is empty, its invariants judged nothing"
+  -- verdict_is ok 0 "$WS/nopayout.txt" "ok: 5 invariants clean; payout_requests is empty, its invariants judged nothing"
 assert_red "PAYOUT_ROWS=true: the detail carries no empty-table note" \
   -- sh -c 'SSH_RC=0 bash "$1" --interpret <"$2" >/dev/null && grep -q "payout_requests is empty" "$DETAIL_FILE"' _ "$CHECK" "$WS/clean.txt"
 assert_red "no PAYOUT_ROWS line is not ok" -- verdict_is ok 0 "$WS/nopayoutline.txt"
