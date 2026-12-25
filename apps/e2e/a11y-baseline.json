@@ -103,30 +103,24 @@
     "label-content-name-mismatch": 1
   },
   "/profile @1440 ADMIN": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 3
   },
   "/profile @1440 DROP": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 3
   },
   "/profile @1440 HR": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 3
   },
   "/profile @1440 JUNIOR": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 3
   },
   "/profile @1440 MANAGER": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 3
   },
   "/profile @1440 SENIOR": {
     "label-content-name-mismatch": 3
   },
   "/profile @375": {
-    "aria-allowed-attr": 1,
     "label-content-name-mismatch": 2
   },
   "/project @1440": {
@@ -198,16 +192,10 @@
     "label-content-name-mismatch": 1
   },
   "/users @1440": {
-    "button-name": 2,
-    "color-contrast": 7,
-    "label-content-name-mismatch": 2,
-    "target-size": 6
+    "label-content-name-mismatch": 2
   },
   "/users @375": {
-    "button-name": 2,
-    "color-contrast": 7,
-    "label-content-name-mismatch": 1,
-    "target-size": 16
+    "label-content-name-mismatch": 1
   },
   "/vacancies @1440": {
     "label-content-name-mismatch": 2
