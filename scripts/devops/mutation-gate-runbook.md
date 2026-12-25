@@ -719,20 +719,23 @@ lines. Stryker's initial run executes every test that imports a mutated file, di
 The most widely imported files (`app/lib/axios-utils.ts`, `app/lib/utils.ts`) are outside those two directories,
 so they share a chunk and the other chunks stay light.
 
-Test cases in the initial run, from a static import graph of five real PRs. CI's own count was 1.40 to 1.45 times
-the graph's on the three PRs whose initial run finished:
+Measured in CI on a PR of real size (wave 2, PR #1857, head `390770722`, base `a18ac8d25`: 129 files, 7605 mutants).
+"Initial run" is tests and minutes:seconds; "total" is the whole Stryker run, initial run included:
 
-| PR   | whole diff | chunk 1 | chunk 2 | chunk 3 | chunk 4 |
-| ---- | ---------: | ------: | ------: | ------: | ------: |
-| 1886 |       3412 |    3392 |     680 |      24 |      34 |
-| 1871 |       6648 |    6474 |    1089 |     147 |     241 |
-| 1856 |       6575 |    6531 |     599 |     308 |     344 |
-| 1859 |       7793 |    7656 |    1645 |    1894 |    3289 |
-| 1857 |       8088 |    8006 |    1257 |    1675 |     537 |
+| chunk | files | mutants | initial run        |  total | killed | survived | no coverage | ignored | errors |
+| ----- | ----: | ------: | ------------------ | -----: | -----: | -------: | ----------: | ------: | -----: |
+| 1/4   |    63 |    1860 | 11263 tests, 23:24 | 111:29 |   1714 |       49 |           3 |      92 |      2 |
+| 2/4   |    30 |    1737 | 1747 tests, 4:49   |  59:22 |   1636 |       22 |           7 |      72 |      0 |
+| 3/4   |    25 |    2359 | 2327 tests, 6:26   | 137:35 |   2257 |       19 |           0 |      83 |      0 |
+| 4/4   |    11 |    1649 | 729 tests, 2:24    |  38:24 |   1500 |       84 |           1 |      64 |      0 |
+
+- **30 minutes for the initial run is needed, and was enough:** chunk 1 took 23:24, so the limit of 20 would have stopped it.
+- **Chunk 3 has the smallest margin to the budget:** 137:35 of 180 minutes. The slowest chunk is not the one with the
+  most tests in its initial run; it is the one with the most mutants.
 
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
 full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
-reaches 87-97% of the whole run in the four larger PRs above. The limit of the web chunks is the
+reached 87-97% of the whole run in four large PRs (#1856, #1857, #1859, #1871; static import graph). The limit of the web chunks is the
 `web_dry_run_minutes` line in the matrix of the `mutation` job; set it to 20 to go back to the limit of the other
 packages.
 
