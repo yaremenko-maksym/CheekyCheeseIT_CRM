@@ -575,6 +575,10 @@ export class AdminEditService {
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
               ...closingAmountSnapshotPredicates(tx, amountToWrite),
+              // The floor above compared this amount in this currency: a write of one of the two
+              // holds only while the other is still the one that was read.
+              currencyChanged ? eq(transactions.amount, tx.amount) : undefined,
+              amountChanged ? eq(transactions.currency, tx.currency) : undefined,
             ),
           )
           .returning(EDITED_ROW_COLUMNS)

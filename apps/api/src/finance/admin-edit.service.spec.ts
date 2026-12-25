@@ -788,6 +788,26 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     expect(query.params).toContain('COMPANY_ACCOUNT')
   })
 
+  it.each([
+    { data: { currency: 'EUR' as const }, amount: true, currency: false },
+    { data: { amount: 77 }, amount: false, currency: true },
+    { data: { notes: 'x' }, amount: false, currency: false },
+  ])('binds the write of $data to the other half it was checked with', async (c) => {
+    const ctx = makeCtx({
+      row: { amount: '100.000000', settledAmount: '60.000000', settledCurrency: 'USDT' },
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, c.data, ADMIN)
+    const { sql, params } = dialect.sqlToQuery(txUpdate(ctx).where as never)
+    expect([sql.includes('."amount" = '), params.includes('100.000000')]).toEqual([
+      c.amount,
+      c.amount,
+    ])
+    expect([sql.includes('."currency" = '), params.includes('USDT')]).toEqual([
+      c.currency,
+      c.currency,
+    ])
+  })
+
   it('does not add the date-lock predicates to an edit that keeps the day', async () => {
     const ctx = makeCtx()
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x', txDate: '2026-10-20' }, ADMIN)
