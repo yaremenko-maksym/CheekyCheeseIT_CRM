@@ -589,3 +589,119 @@ describe('/finance dialogs close', () => {
     expect(await screen.findByTestId('row-action-initiate')).toBeInTheDocument()
   })
 })
+
+/**
+ * #1721 / #1895: the server says per row what it would refuse a MANAGER. The redesign offers the two
+ * actions in more places than one button in the row, and every place follows the answer.
+ */
+describe('a MANAGER is offered a payout action only where the server accepts it', () => {
+  const ACTIONS = [
+    {
+      action: 'confirm',
+      row: { type: 'PAYOUT', status: 'PENDING_PAYMENT', payoutRequestId: 'pr-1' },
+      flag: 'canConfirmPayout',
+      menuItem: 'confirm-payout-button-m',
+    },
+    ...['SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'].map((type) => ({
+      action: 'settle',
+      row: { type, status: 'PENDING_PAYMENT' },
+      flag: 'canSettlePendingPayout',
+      menuItem: 'tx-row-settle-senior-payout-m',
+    })),
+  ]
+  type Action = (typeof ACTIONS)[number]
+  const listRow = () => screen.findByTestId('finance-list-row')
+  const openListRow = async () => {
+    fireEvent.click(within(await listRow()).getByRole('button', { name: /\d/ }))
+    await screen.findByText(/^(Деталі транзакції|Транзакція)$/)
+  }
+  /** Each place: how to get there, and how many times the action stands there. */
+  const PLACES: Record<
+    string,
+    { at: 'mobile' | 'tablet' | 'desktop'; wide?: boolean; count: (a: Action) => Promise<number> }
+  > = {
+    'the «…» menu of the desktop row': {
+      at: 'desktop',
+      count: async (a) => {
+        await userEvent.setup().click(await screen.findByTestId('tx-row-menu-m'))
+        await screen.findByTestId('tx-row-open-m')
+        return screen.queryAllByTestId(a.menuItem).length
+      },
+    },
+    'the key A on the desktop row': {
+      at: 'desktop',
+      count: async () => {
+        const row = await screen.findByTestId('tx-row-m')
+        act(() => row.focus())
+        await userEvent.setup().keyboard('a')
+        return screen.queryAllByRole('dialog').length
+      },
+    },
+    'the detail over the desktop table': {
+      at: 'desktop',
+      count: async (a) => {
+        fireEvent.click(await screen.findByTestId('tx-row-m'))
+        await screen.findByTestId('finance-detail-overlay')
+        return screen.queryAllByTestId(`row-action-${a.action}`).length
+      },
+    },
+    'the detail docked beside the desktop table': {
+      at: 'desktop',
+      wide: true,
+      count: async (a) => {
+        fireEvent.click(await screen.findByTestId('tx-row-m'))
+        await screen.findByTestId('finance-detail-docked')
+        return screen.queryAllByTestId(`row-action-${a.action}`).length
+      },
+    },
+    'the detail on the tablet': {
+      at: 'tablet',
+      count: async (a) => {
+        await openListRow()
+        return screen.queryAllByTestId(`row-action-${a.action}`).length
+      },
+    },
+    'the detail on the wide tablet': {
+      at: 'tablet',
+      wide: true,
+      count: async (a) => {
+        await openListRow()
+        return screen.queryAllByTestId(`row-action-${a.action}`).length
+      },
+    },
+    'the detail on the phone': {
+      at: 'mobile',
+      count: async (a) => {
+        await openListRow()
+        return screen.queryAllByTestId(`row-action-${a.action}`).length
+      },
+    },
+    'the swipe tile of the phone row': {
+      at: 'mobile',
+      count: async (a) => within(await listRow()).queryAllByTestId(`swipe-tile-${a.action}`).length,
+    },
+  }
+
+  describe.each(Object.entries(PLACES))('%s', (_, place) => {
+    it.each(
+      ACTIONS.flatMap((a) =>
+        (
+          [
+            ['MANAGER', false, 0],
+            ['MANAGER', true, 1],
+            ['MANAGER', null, 1],
+            ['MANAGER', undefined, 1],
+            ['ADMIN', false, 1],
+          ] as const
+        ).map(([role, answer, count]) => [a.row.type, role, answer, count, a] as const),
+      ),
+    )('%s, %s, the answer %s: %i', async (_type, role, answer, count, a) => {
+      viewer.role = role
+      device.current = place.at
+      device.wide = place.wide ?? false
+      rows.push(tx({ id: 'm', ...a.row, [a.flag]: answer }))
+      renderPage()
+      expect(await place.count(a)).toBe(count)
+    })
+  })
+})
