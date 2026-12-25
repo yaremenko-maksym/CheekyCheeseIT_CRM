@@ -1006,7 +1006,14 @@ is active only when `NODE_ENV=development`).
      works without a PAT).
    - There is no double run: on an auto-merge the push trigger is silent (GITHUB_TOKEN),
      the dispatch step fires; on a manual merge the push fires, dispatch does not participate.
-   - The race condition is covered by `concurrency: deploy-production` + `cancel-in-progress: true`.
+   - Two deploys never run at the same time: `concurrency: deploy-production` with
+     `cancel-in-progress: false` makes the next run wait (of several waiting runs only the newest
+     one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. A run
+     cancelled by hand can leave its script working on the server: the next deploy script waits
+     for it up to 10 minutes, then stops with `another deploy is still running`.
+     An urgent rollback: start the rollback first, then cancel the running deploy by hand. In
+     the other order the cancel starts the run that already waits and the rollback queues behind
+     it. Hold merges until the rollback runs: a later merge replaces a waiting rollback.
    - A docs-only change (every file is markdown, under `.claude/` or under `docs/`) does not
      deploy: `deploy.yml` has a matching `paths-ignore`, and both merge paths (auto-merge and
      Owner Verdict) skip the dispatch (backlog 144). A renamed file counts under its old and new
