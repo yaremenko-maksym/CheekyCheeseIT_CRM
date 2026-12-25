@@ -21,7 +21,7 @@ export const FAILURE_CLASSES = [
 ] as const
 export type FailureClass = (typeof FAILURE_CLASSES)[number]
 
-/** One step of a failed check (`catalog`, or a model id) and the last HTTP status it saw; 0 = no answer. */
+/** One step of a failed check (`catalog`, `zdr`, or a model id) and the last HTTP status it saw; 0 = no answer. */
 export interface StepStatus {
   readonly step: string
   readonly status: number
