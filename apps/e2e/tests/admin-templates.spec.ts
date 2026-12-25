@@ -15,7 +15,7 @@
 
 import { test as base, expect, type Page, type Route } from '@playwright/test'
 import { USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
-import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
+import { recordNetwork, expectNoDuplicates, expectNoRequests } from '../fixtures/network-log'
 import { jsonValid } from './fixtures/route-helpers'
 import {
   contractTemplateSchema,
@@ -430,7 +430,7 @@ test('crossing a breakpoint asks the server nothing and keeps the text', async (
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByTestId('variables-panel-wrapper')).toBeVisible()
   await page.waitForTimeout(500) // let any refetch a remount would trigger go out
-  expect((await log.stop()).requests).toBe(0)
+  expectNoRequests(await log.stop())
 })
 
 test('the phone publishes a changed variable through the same question', async ({

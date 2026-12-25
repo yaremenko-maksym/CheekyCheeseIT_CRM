@@ -18,7 +18,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { loginViaApi } from './fixtures/api-helpers/auth'
 import { SEED_EMAILS } from './fixtures/api-helpers/common'
-import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
+import { recordNetwork, expectNoDuplicates, expectNoRequests } from '../fixtures/network-log'
 import { settled } from '../fixtures/settled'
 import { D, SHELL, type Dest } from '../fixtures/shell-destinations'
 
@@ -255,7 +255,7 @@ test.describe('shell v2 — network', () => {
     await page.waitForTimeout(500) // let any refetch a remount would trigger go out
     const summary = await log.stop()
     console.log(`[shell-v2] switch: ${summary.requests} requests`)
-    expect(summary.requests).toBe(0)
+    expectNoRequests(summary)
   })
 })
 
@@ -361,7 +361,9 @@ test.describe('admin sections', () => {
     await expect(
       page.getByTestId('admin-content').getByRole('heading', { level: 2, name: 'Увійти як' }),
     ).toBeVisible()
-    await page.waitForLoadState('networkidle')
+    // The heading is drawn before the page of the section, so the request of that page may still be
+    // ahead; and `networkidle` does not wait here, this document has reached it once already.
+    await expect(page.getByTestId(/^login-as-row-/).first()).toBeVisible()
     // Every navigation checks whose session it is: once for the load, once for the section.
     expect((await load.stop()).duplicates).toEqual([
       { key: expect.stringMatching(/^GET .*\/api\/auth\/me$/), count: 2 },
@@ -373,6 +375,6 @@ test.describe('admin sections', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await expect(page.getByTestId('admin-tabs-nav')).toBeVisible()
     await page.waitForTimeout(500) // let any refetch a remount would trigger go out
-    expect((await change.stop()).requests).toBe(0)
+    expectNoRequests(await change.stop())
   })
 })
