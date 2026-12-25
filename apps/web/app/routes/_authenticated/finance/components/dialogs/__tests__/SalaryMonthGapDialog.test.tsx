@@ -141,6 +141,10 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await backfillButton())
     const confirm = await screen.findByRole('alertdialog')
     expect(confirm).toHaveTextContent('очікують на виплату: 2')
+    // Said in the window and again in the confirmation.
+    const note = 'Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці.'
+    expect(screen.getByTestId('salary-gap-amounts-note')).toHaveTextContent(note)
+    expect(confirm).toHaveTextContent(note)
     expect(backfillSalaryMonth).not.toHaveBeenCalled()
     fireEvent.click(within(confirm).getByRole('button', { name: 'Скасувати' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())

@@ -76,6 +76,8 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
 
 type AnyRow = Record<string, unknown>
 
+const LONG_AGO = new Date('2020-01-01T00:00:00Z')
+
 interface StubData {
   // Already correctly SQL-scoped (active, non-archived HR) — the
   // resolver's OWN archival/role SQL filter is pinned separately in
@@ -84,6 +86,8 @@ interface StubData {
   hrAccountantEmployees?: AnyRow[]
   // Already correctly SQL-scoped (isNull(leftAt)) active project memberships.
   activeMembers?: AnyRow[]
+  // Every membership of those juniors, ended ones included. Default: joined long before.
+  memberships?: { userId: string; joinedAt: Date; leftAt: Date | null }[]
   // Existing non-deleted SALARY rows for the target month (receiverId only —
   // matches the `.select({ receiverId: ... })` projection).
   existingSalaryReceiverIds?: string[]
@@ -101,6 +105,7 @@ function makeService(data: StubData = {}): {
   insertedValues: Record<string, unknown>[]
   auditValues: Record<string, unknown>[]
   getProjectMembersArgs: () => { where: unknown; with: unknown } | undefined
+  getMembershipDatesWhere: () => unknown
   getSelectColumns: () => Record<string, unknown> | undefined
   getExistingRowsWhere: () => unknown
   getMarkerSelectColumns: () => Record<string, unknown> | undefined
@@ -175,6 +180,7 @@ function makeService(data: StubData = {}): {
   }
 
   let projectMembersArgs: { where: unknown; with: unknown } | undefined
+  let membershipDatesWhere: unknown
   let selectColumns: Record<string, unknown> | undefined
   let existingRowsWhere: unknown
   let markerSelectColumns: Record<string, unknown> | undefined
@@ -185,11 +191,25 @@ function makeService(data: StubData = {}): {
     db: {
       query: {
         users: {
-          findMany: () => Promise.resolve(data.hrAccountantEmployees ?? []),
+          findMany: () =>
+            Promise.resolve(
+              (data.hrAccountantEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e })),
+            ),
           findFirst: () => Promise.resolve(data.admin ?? { id: 'admin-1', role: 'ADMIN' }),
         },
         projectMembers: {
           findMany: (args: { where: unknown; with: unknown }) => {
+            if (!args.with) {
+              membershipDatesWhere = args.where
+              return Promise.resolve(
+                data.memberships ??
+                  (data.activeMembers ?? []).map((m) => ({
+                    userId: (m['user'] as { id: string } | null)?.id,
+                    joinedAt: LONG_AGO,
+                    leftAt: null,
+                  })),
+              )
+            }
             projectMembersArgs = args
             return Promise.resolve(data.activeMembers ?? [])
           },
@@ -233,6 +253,7 @@ function makeService(data: StubData = {}): {
     insertedValues,
     auditValues,
     getProjectMembersArgs: () => projectMembersArgs,
+    getMembershipDatesWhere: () => membershipDatesWhere,
     getSelectCallCount: () => selectCallCount,
     getSelectColumns: () => selectColumns,
     getExistingRowsWhere: () => existingRowsWhere,
@@ -1161,5 +1182,103 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     // fire the call with `actor=undefined`, which `auditValues.toHaveLength(0)`
     // alone cannot distinguish from a correct skip (see the comment above).
     expect(recordCreationAuditSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('CR-M-1: only people who worked in the month', () => {
+  // November 2026 in Kyiv (UTC+2) ends at 2026-11-30T22:00Z.
+  const NOVEMBER = '2026-11'
+  const LAST_INSTANT = new Date('2026-11-30T21:59:59.999Z')
+  const DECEMBER_START = new Date('2026-11-30T22:00:00.000Z')
+  const jun = (id: string) => ({
+    id,
+    email: `${id}@test.spec`,
+    displayName: id,
+    role: 'JUNIOR',
+    monthlySalary: '900',
+    archivedAt: null,
+  })
+  const joined = (userId: string, joinedAt: Date, leftAt: Date | null = null) => ({
+    userId,
+    joinedAt,
+    leftAt,
+  })
+
+  const data = (): StubData => ({
+    hrAccountantEmployees: [
+      hrEmployee({ id: 'hr-before', createdAt: new Date('2026-10-05T10:00:00Z') }),
+      hrEmployee({ id: 'hr-inside', createdAt: new Date('2026-11-20T10:00:00Z') }),
+      hrEmployee({ id: 'hr-last-instant', createdAt: LAST_INSTANT }),
+      hrEmployee({ id: 'hr-first-instant-after', createdAt: DECEMBER_START }),
+      hrEmployee({ id: 'hr-after', createdAt: new Date('2026-12-10T10:00:00Z') }),
+    ],
+    activeMembers: [
+      'jun-before',
+      'jun-inside',
+      'jun-last-instant',
+      'jun-first-instant-after',
+      'jun-after',
+      'jun-changed-project',
+      'jun-gap-between-projects',
+      'jun-no-salary-after',
+    ].map((id) =>
+      juniorMember({ ...jun(id), monthlySalary: id === 'jun-no-salary-after' ? null : '900' }),
+    ),
+    memberships: [
+      joined('jun-before', new Date('2026-10-05T10:00:00Z')),
+      joined('jun-inside', new Date('2026-11-20T10:00:00Z')),
+      joined('jun-last-instant', LAST_INSTANT),
+      joined('jun-first-instant-after', DECEMBER_START),
+      joined('jun-after', new Date('2026-12-10T10:00:00Z')),
+      // Worked in November on a project they have since left.
+      joined(
+        'jun-changed-project',
+        new Date('2026-10-05T10:00:00Z'),
+        new Date('2026-12-05T10:00:00Z'),
+      ),
+      joined('jun-changed-project', new Date('2026-12-05T10:00:00Z')),
+      joined(
+        'jun-gap-between-projects',
+        new Date('2026-08-05T10:00:00Z'),
+        new Date('2026-10-05T10:00:00Z'),
+      ),
+      joined('jun-gap-between-projects', new Date('2026-12-05T10:00:00Z')),
+      joined('jun-no-salary-after', new Date('2026-12-05T10:00:00Z')),
+    ],
+  })
+  const WORKED = [
+    'hr-before',
+    'hr-inside',
+    'hr-last-instant',
+    'jun-before',
+    'jun-inside',
+    'jun-last-instant',
+    'jun-changed-project',
+  ]
+
+  it('the gap lists them and nobody who started after the month', async () => {
+    const { svc, getMembershipDatesWhere } = makeService(data())
+    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), NOVEMBER)
+    expect(report.missing.map((m) => m.userId)).toEqual(WORKED)
+    const where = compileWhere(getMembershipDatesWhere())
+    expect(where.sql).toBe('"project_members"."user_id" in ($1, $2, $3, $4, $5, $6, $7, $8)')
+    expect(where.params).toContain('jun-changed-project')
+  })
+
+  it('the backfill accrues exactly the people the gap listed', async () => {
+    const { svc, insertedValues } = makeService(data())
+    const result = await svc.backfillSalaryMonth(user('ADMIN'), NOVEMBER)
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(WORKED)
+    expect(result.missing).toEqual([])
+  })
+
+  it('the monthly cron still accrues everybody active on its run day', async () => {
+    const { svc, insertedValues, getMembershipDatesWhere } = makeService(data())
+    await svc.createMonthlySalaries(NOVEMBER)
+    const everybody = [...data().hrAccountantEmployees!, ...data().activeMembers!]
+      .map((e) => (e['user'] as { id: string } | undefined)?.id ?? e['id'])
+      .filter((id) => id !== 'jun-no-salary-after')
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(everybody)
+    expect(getMembershipDatesWhere()).toBeUndefined()
   })
 })

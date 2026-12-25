@@ -35,6 +35,15 @@ function makeService(opts: {
   // First select() is the marker read, the second the automatic-rows read
   // (Promise.all order in resolveSalaryMonthGap).
   let call = 0
+  // Everybody started long before the months under test (CR-M-1).
+  const started = new Date('2020-01-01T00:00:00Z')
+  const employees = (opts.employees ?? []).map((e) => ({ createdAt: started, ...e }))
+  const members = (opts.members ?? []).map((m) => ({
+    userId: (m['user'] as Row | null)?.['id'],
+    joinedAt: started,
+    leftAt: null,
+    ...m,
+  }))
   const select = vi.fn(() => {
     const ids = call++ === 0 ? opts.markerReceiverIds : opts.automaticReceiverIds
     return {
@@ -46,8 +55,8 @@ function makeService(opts: {
   const db = {
     db: {
       query: {
-        users: { findMany: vi.fn(async () => opts.employees ?? []) },
-        projectMembers: { findMany: vi.fn(async () => opts.members ?? []) },
+        users: { findMany: vi.fn(async () => employees) },
+        projectMembers: { findMany: vi.fn(async () => members) },
       },
       select,
     },
@@ -471,7 +480,8 @@ describe('SalaryService: who the salary cron left without a salary', () => {
     const moved = vi.spyOn(svc, 'movedSalaryReceiverIds').mockResolvedValue(new Set(['moved']))
 
     expect(await svc.resolveFailedSalaryReceiverIds('2026-12', SINCE)).toEqual(['failed'])
-    expect(gap).toHaveBeenCalledWith('2026-12')
+    // CR-M-1: the cron's own population, not the narrower one of the ADMIN gap list.
+    expect(gap).toHaveBeenCalledWith('2026-12', true)
     expect(moved).toHaveBeenCalledWith(db.db, '2026-12', SINCE)
   })
 })

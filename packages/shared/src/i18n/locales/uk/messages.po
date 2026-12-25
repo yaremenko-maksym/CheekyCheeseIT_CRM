@@ -6330,6 +6330,10 @@ msgstr "Ви отримуєте виплати лише в USDT (мережа Et
 msgid "Відкрити документ «{displayName}»"
 msgstr "Відкрити документ «{displayName}»"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці."
+msgstr "Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці."
+
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Стислий"
 msgstr "Стислий"

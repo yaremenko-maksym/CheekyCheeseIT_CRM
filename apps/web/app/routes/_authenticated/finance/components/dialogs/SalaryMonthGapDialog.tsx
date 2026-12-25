@@ -160,9 +160,13 @@ function MonthGap({ month }: { month: string }) {
   }
 
   const accruable = missing.filter(canAccrue).length
+  const amountsNote = t`Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці.`
   return (
     <>
       <CrmDialogBody className="pb-4">
+        <p className="pb-2 text-xs text-muted-foreground" data-testid="salary-gap-amounts-note">
+          {amountsNote}
+        </p>
         <ul className="divide-y divide-border/50" data-testid="salary-gap-list">
           {missing.map((r) => (
             <li
@@ -223,7 +227,8 @@ function MonthGap({ month }: { month: string }) {
               <Trans>
                 З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не
                 списуються.
-              </Trans>
+              </Trans>{' '}
+              {amountsNote}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

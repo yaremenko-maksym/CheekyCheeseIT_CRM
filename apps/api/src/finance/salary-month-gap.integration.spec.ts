@@ -689,6 +689,48 @@ describe.skipIf(!hasDatabaseUrl())(
     // `transactionAuditLog` — exactly like every other user-facing creation
     // entry point (createSalary etc.), which the unaudited CRON path
     // (createMonthlySalaries called with no actor) deliberately is not.
+    it('CR-M-1: someone who started after the month is neither listed nor accrued', async () => {
+      const month = '2020-02'
+      // Two of the seeded people worked that month; every other one starts today.
+      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id]
+      const late = [HR_MISSING.id, JUNIOR_MISSING.id]
+      await dbSvc.db
+        .update(users)
+        .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
+        .where(eq(users.id, HR_AUDIT_PROOF.id))
+      await dbSvc.db
+        .update(projectMembers)
+        .set({ joinedAt: new Date('2020-02-20T10:00:00.000Z') })
+        .where(eq(projectMembers.projectId, PROJ_JUNIOR_MULTI_A))
+
+      const list = await app.inject({
+        method: 'GET',
+        url: `/api/finance/salary-month-gap?month=${month}`,
+        cookies: { jwt: tokenFor(ADMIN) },
+      })
+      expect(list.statusCode).toBe(200)
+      const listed = (list.json() as { missing: Array<{ userId: string }> }).missing.map(
+        (m) => m.userId,
+      )
+      expect(listed).toEqual(expect.arrayContaining(worked))
+      for (const id of late) expect(listed).not.toContain(id)
+
+      const backfill = await app.inject({
+        method: 'POST',
+        url: '/api/finance/salary-month-backfill',
+        cookies: { jwt: tokenFor(ADMIN) },
+        payload: { month },
+      })
+      expect(backfill.statusCode).toBe(201)
+      const accrued = await dbSvc.db
+        .select({ receiverId: transactions.receiverId })
+        .from(transactions)
+        .where(and(eq(transactions.type, 'SALARY'), eq(transactions.salaryMonth, month)))
+      const accruedIds = accrued.map((r) => r.receiverId)
+      expect(accruedIds).toEqual(expect.arrayContaining(worked))
+      for (const id of late) expect(accruedIds).not.toContain(id)
+    })
+
     it('backfill attributes createdBy to the calling ADMIN and journals a CREATE audit entry', async () => {
       const res = await app.inject({
         method: 'POST',

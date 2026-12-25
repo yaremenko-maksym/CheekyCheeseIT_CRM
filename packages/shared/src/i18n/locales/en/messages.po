@@ -6330,6 +6330,10 @@ msgstr "You receive payouts in USDT only (Ethereum network) — the method canno
 msgid "Відкрити документ «{displayName}»"
 msgstr "Open document “{displayName}”"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці."
+msgstr "Amounts use the salaries in effect today, not in the selected month."
+
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Стислий"
 msgstr "Condensed"

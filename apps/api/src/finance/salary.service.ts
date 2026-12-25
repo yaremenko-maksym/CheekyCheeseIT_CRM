@@ -26,9 +26,10 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
+import { membershipCoversMonth, resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
 import { isManagerSalaryReceiver } from './manager-cash-write.policy'
 import { managerReadScope } from './manager-money-scope.util'
+import { kyivPeriodMonth } from './period-month.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
@@ -200,8 +201,11 @@ export class SalaryService {
    * elsewhere. (The JUNIOR resolver needs no equivalent QUERY term — it
    * selects through `projectMembers` with `isNull(projectMembers.leftAt)`,
    * and archiving a junior sets that `leftAt`. See that resolver's comment.)
+   *
+   * @param workedIn see `resolveJuniorSalaryPopulation`. HR has no start date, so the month the
+   *   account was created stands in for it.
    */
-  async resolveHrAccountantSalaryReceivers(): Promise<
+  async resolveHrAccountantSalaryReceivers(workedIn?: string): Promise<
     Array<{
       id: string
       email: string
@@ -223,6 +227,7 @@ export class SalaryService {
     }> = []
     for (const emp of employees) {
       if (!emp.monthlySalary) continue
+      if (workedIn && kyivPeriodMonth(emp.createdAt) > workedIn) continue
       receivers.push({
         id: emp.id,
         email: emp.email,
@@ -283,8 +288,12 @@ export class SalaryService {
    * check below rather than living in the query. `project.status` is read
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
+   *
+   * @param workedIn CR-M-1: a salary month (Kyiv). Passed by the ADMIN gap list and backfill, which
+   *   can reach any past month: keeps only a junior with a membership that covers it, one that has
+   *   ended since included. The monthly cron omits it and takes everybody active on its run day.
    */
-  async resolveJuniorSalaryPopulation(): Promise<{
+  async resolveJuniorSalaryPopulation(workedIn?: string): Promise<{
     receivers: JuniorSalaryReceiver[]
     withoutSalary: JuniorWithoutSalary[]
   }> {
@@ -328,9 +337,22 @@ export class SalaryService {
       byJunior.set(user.id, entry)
     }
 
+    const memberships = workedIn
+      ? await this.db.db.query.projectMembers.findMany({
+          where: inArray(projectMembers.userId, [...byJunior.keys()]),
+          columns: { userId: true, joinedAt: true, leftAt: true },
+        })
+      : []
+    const worked = new Set(
+      memberships.flatMap((m) =>
+        workedIn && membershipCoversMonth(m, workedIn) ? [m.userId] : [],
+      ),
+    )
+
     const receivers: JuniorSalaryReceiver[] = []
     const withoutSalary: JuniorWithoutSalary[] = []
     for (const { user, projects: active } of byJunior.values()) {
+      if (workedIn && !worked.has(user.id)) continue
       const { amount, conflict } = resolveJuniorSalaryAmount(
         user.monthlySalary,
         active.map((p) => p.financeSettings?.juniorSalaryOverride ?? null),
@@ -366,11 +388,15 @@ export class SalaryService {
    * `missing` stays non-empty after a backfill until a salary is set.
    * No RBAC here — both public callers below gate first, this is shared,
    * unauthenticated-by-itself plumbing.
+   *
+   * CR-M-1: lists only people who worked in `month`, the same population an ADMIN backfill
+   * accrues. `everyone` is for the cron's own failure check: whoever the cron accrues.
    */
-  async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
+  async resolveSalaryMonthGap(month: string, everyone = false): Promise<SalaryMonthGapReportDto> {
+    const workedIn = everyone ? undefined : month
     const [hrAccountant, juniors] = await Promise.all([
-      this.resolveHrAccountantSalaryReceivers(),
-      this.resolveJuniorSalaryPopulation(),
+      this.resolveHrAccountantSalaryReceivers(workedIn),
+      this.resolveJuniorSalaryPopulation(workedIn),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
@@ -484,7 +510,7 @@ export class SalaryService {
    * (`MISSING_MONTHLY_SALARY`) and a salary an ADMIN moved to another month.
    */
   async resolveFailedSalaryReceiverIds(month: string, since: Date): Promise<string[]> {
-    const { missing } = await this.resolveSalaryMonthGap(month)
+    const { missing } = await this.resolveSalaryMonthGap(month, true)
     const moved = await this.movedSalaryReceiverIds(this.db.db, month, since)
     return missing.filter((r) => r.reason === null && !moved.has(r.userId)).map((r) => r.userId)
   }
