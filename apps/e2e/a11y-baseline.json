@@ -102,22 +102,7 @@
   "/pending @375": {
     "label-content-name-mismatch": 1
   },
-  "/profile @1440 ADMIN": {
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 DROP": {
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 HR": {
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 JUNIOR": {
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 MANAGER": {
-    "label-content-name-mismatch": 3
-  },
-  "/profile @1440 SENIOR": {
+  "/profile @1440": {
     "label-content-name-mismatch": 3
   },
   "/profile @375": {
