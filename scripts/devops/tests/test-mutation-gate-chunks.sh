@@ -170,8 +170,8 @@ plan_on_push() {
 assert_green "a web chunk outside a PR says it mutates nothing and writes empty=true" \
   --contains 'Web chunk 2/4: event=push has no PR diff' --contains 'empty=true' -- plan_on_push
 
-# $1 = workflow file. Red unless each setup step of the `mutation` job carries both conditions:
-# main's `gate` (a PR with code changes) and the chunk's `empty`.
+# $1 = workflow file. Checks the nine setup steps listed below; add a new setup step to the list.
+# The Node setup of the web chunks runs before the plan, so it carries `gate` only.
 check_setup_steps() {
   node -e "
 const text = require('fs').readFileSync(process.argv[1], 'utf8')
@@ -199,7 +199,7 @@ for (const [name, [mark, want]] of Object.entries(setup)) {
 console.log(Object.keys(setup).length - bad + ' of ' + Object.keys(setup).length + ' setup steps guarded')
 process.exit(bad ? 1 : 0)" "$1"
 }
-assert_green "every setup step of the mutation job carries both gate and empty" \
+assert_green "the nine setup steps of the mutation job keep their skip conditions" \
   --contains '9 of 9 setup steps guarded' -- check_setup_steps "$CI"
 
 # The run script of `Mutation Gate`, executed with each result a matrix can have.
