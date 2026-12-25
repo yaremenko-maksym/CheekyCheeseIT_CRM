@@ -128,6 +128,8 @@ export function cloudflareCheck(): CanaryCheck {
 export const MAX_FREE_MODELS = 3
 /** One attempt holds the catalog read and two chat calls for each model, of 60 s each. */
 const OPENROUTER_TIMEOUT_MS = 440_000
+/** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
+const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
 
 /**
  * The free models the canary may use, in order: production's selector over the listed catalog,
@@ -153,8 +155,8 @@ export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
  * OpenRouter, through the API's production extraction client and the production extraction prompt
  * and reply schema, on free models only. One catalog read, then up to two chat calls a model (the
  * client asks again once when the reply does not fit the schema). Production does not use these
- * models, so one that is gone, answers 5xx or is rate limited gives way to the next. Nothing else
- * does: a refused key would only be refused again.
+ * models, so one that is gone, answers 5xx or is rate limited gives way to the next. A refused key
+ * (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other model is asked.
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
@@ -163,11 +165,19 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
     timeoutMs: OPENROUTER_TIMEOUT_MS,
     async run(env: CanaryEnv): Promise<CheckResult> {
       const apiKey = env['OPENROUTER_API_KEY']
+      const send: FetchLike = deps.fetchImpl ?? ((url, init) => fetch(url, init))
+      // The catalog result carries no status: record the last one, as the chat calls do below.
+      let catalogStatus = 0
       const catalog = await fetchOpenRouterCatalog({
         ...(apiKey !== undefined && { apiKey }),
-        ...(deps.fetchImpl !== undefined && { fetchImpl: deps.fetchImpl }),
+        fetchImpl: async (url, init) => {
+          const response = await send(url, init)
+          catalogStatus = response.status
+          return response
+        },
       })
       if (!catalog.ok) {
+        if (REFUSED_KEY_STATUS.has(catalogStatus)) return failed('rejected')
         return failed(
           catalog.code === 'RATE_LIMITED'
             ? 'rate_limited'
@@ -185,7 +195,6 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         OPENROUTER_API_KEY: apiKey,
         INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
       })
-      const send: FetchLike = deps.fetchImpl ?? ((url, init) => fetch(url, init))
       let last = failed('empty')
       for (const modelId of pickFreeModels(catalog.models)) {
         // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
@@ -209,6 +218,7 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         })
         if (res.ok) return ok(1)
         last = failed(classOfInferenceCode(res.code))
+        if (!seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)) return failed('rejected')
         if (!seen.modelGone && seen.status !== 429 && seen.status < 500) return last
       }
       return last
