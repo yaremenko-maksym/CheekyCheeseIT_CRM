@@ -138,13 +138,18 @@ export function dayKind(day: string, today: string): DayKind {
   return { kind: 'date', withYear: day.slice(0, 4) !== today.slice(0, 4) }
 }
 
-export type DayGroup = { day: string; rows: TransactionDto[] }
+export type DayGroup<Row> = { day: string; rows: Row[] }
+
+const dayOf = (row: { txDate: string | null; createdAt: string }): string =>
+  transactionBusinessDay(row.txDate, row.createdAt) ?? ''
 
 /** Consecutive rows of one Kyiv business day; the caller's order is kept (date sort). */
-export function groupByDay(rows: readonly TransactionDto[]): DayGroup[] {
-  const groups: DayGroup[] = []
+export function groupByDay<Row extends Parameters<typeof dayOf>[0]>(
+  rows: readonly Row[],
+): DayGroup<Row>[] {
+  const groups: DayGroup<Row>[] = []
   for (const tx of rows) {
-    const day = transactionBusinessDay(tx.txDate, tx.createdAt) ?? ''
+    const day = dayOf(tx)
     const last = groups.at(-1)
     if (last && last.day === day) last.rows.push(tx)
     else groups.push({ day, rows: [tx] })

@@ -135,7 +135,7 @@ describe('an income on its way in his list', () => {
     await within(table()).findByText('Orbit LLC')
     const server = send()
     const [row] = waiting()
-    expect(plain(row!)).toBe('20.12.2026Альфа$100,00Валовий дохідДохідЗберігаємо')
+    expect(plain(row!)).toBe('20.12.2026Альфа+$100,00Валовий дохідДохідЗберігаємо')
     expect(row).toHaveAttribute('aria-busy', 'true')
     expect(row!.compareDocumentPosition(screen.getByTestId(`drop-income-row-${OLD}`))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,

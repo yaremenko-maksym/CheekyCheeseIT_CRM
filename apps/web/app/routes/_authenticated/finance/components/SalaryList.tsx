@@ -7,7 +7,7 @@ import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { STATUS_COLORS, STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../constants'
 import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
-import { LIST_CARD } from './TransactionList'
+import { LIST_CARD } from './DayGroups'
 
 export interface SalaryListProps {
   /** The viewer's own salaries, newest month first. */

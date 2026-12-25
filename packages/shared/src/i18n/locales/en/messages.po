@@ -2462,6 +2462,8 @@ msgstr "Contract status:"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Валовий дохід"
 msgstr "Gross income"
 
@@ -2535,6 +2537,7 @@ msgstr "Location (optional)"
 #: apps/web/app/components/finance/WriteDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditSheet.tsx
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
@@ -5251,8 +5254,8 @@ msgstr "Awaiting payout"
 msgid "Підписати рахунок"
 msgstr "Sign the invoice"
 
+#: apps/web/app/routes/_authenticated/finance/components/DayGroups.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DetailsCard.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Сьогодні"
 msgstr "Today"
 
@@ -6286,7 +6289,7 @@ msgstr "HR — interview pipeline"
 msgid "Без розкладу"
 msgstr "No schedule"
 
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
+#: apps/web/app/routes/_authenticated/finance/components/DayGroups.tsx
 msgid "Вчора"
 msgstr "Yesterday"
 
@@ -12200,6 +12203,10 @@ msgstr "{submitted} submitted"
 msgid "Поповнення рахунку компанії"
 msgstr "Company account deposit"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Не вдалося завантажити доходи"
+msgstr "Couldn’t load the income"
+
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Усі власники"
@@ -12455,7 +12462,7 @@ msgstr "Prepare for signing"
 
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 msgid "Спробуйте ще раз трохи пізніше."
-msgstr ""
+msgstr "Try again a little later."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
@@ -12940,6 +12947,7 @@ msgstr "{archivedRole, select, SENIOR {Senior and team archived} DROP {Drop and 
 msgid "Додати до складу"
 msgstr "Add to the project"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Ваша частка"
 msgstr "Your share"
@@ -16485,6 +16493,10 @@ msgstr "Text saved"
 msgid "Не вдалося підтвердити оплату"
 msgstr "Could not confirm the payment"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "Не вдалося завантажити перекази"
+msgstr "Couldn’t load the transfers"
+
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Відхилених проєктів немає"
 msgstr "No rejected projects"
@@ -16620,6 +16632,7 @@ msgstr "Terms of Service accepted"
 msgid "Попередній перегляд недоступний для цього формату файлу — завантажте, щоб відкрити."
 msgstr "Preview is unavailable for this file format — download it to open."
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Переказ"
 msgstr "Transfer"

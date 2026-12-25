@@ -12,10 +12,9 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { formatMonthLabel, kyivToday, type TransactionDto } from '@crm/shared'
+import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
-import { SectionHeader } from '@/components/ui/section-header'
 import { RowSkeleton } from '@/components/ui/skeletons'
 import {
   DropdownMenu,
@@ -45,9 +44,10 @@ import {
   patchSearch,
   type FinanceSearch,
 } from '../finance-search'
-import { amountFigure, counterpartyTitle, dayKind, groupByDay } from '../list-view'
+import { amountFigure, counterpartyTitle } from '../list-view'
 import { AdminPeriodBadge } from './TransactionRow'
 import { FinanceFilterSheet } from './FinanceFilterSheet'
+import { DayGroups, LIST_CARD } from './DayGroups'
 import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 import { PinnedDrafts } from './PinnedDrafts'
 import { buildRowActionItems, type RowActionHandlers, type RowActionItem } from './RowActionButtons'
@@ -62,10 +62,6 @@ const BATCH = 50
 const SEARCH_DEBOUNCE_MS = 250
 
 /** The grouped-rows card shared by the phone / tablet lists. */
-export const LIST_CARD =
-  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-  'overflow-hidden rounded-2xl border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border/60'
-
 export interface TransactionListProps {
   transactions: TransactionDto[]
   loading: boolean
@@ -323,18 +319,6 @@ export function TransactionList({
 
   const sortValue = `${search.sort ?? 'date'}:${search.dir ?? 'desc'}`
   const SortIcon = (search.dir ?? 'desc') === 'desc' ? ArrowDown : ArrowUp
-  const today = kyivToday()
-  const dayLabel = (day: string) => {
-    const kind = dayKind(day, today)
-    if (kind.kind === 'today') return t`Сьогодні`
-    if (kind.kind === 'yesterday') return t`Вчора`
-    return new Intl.DateTimeFormat(locale, {
-      day: 'numeric',
-      month: 'long',
-      ...(kind.withYear ? { year: 'numeric' } : {}),
-      timeZone: 'UTC',
-    }).format(new Date(`${day}T00:00:00.000Z`))
-  }
 
   const renderRow = (tx: TransactionDto) => {
     const { text: figure, tone } = amountFigure(tx, role, currentUserId, rates)
@@ -463,20 +447,7 @@ export function TransactionList({
     body = (
       <>
         {byDay ? (
-          groupByDay(shown).map((g) => (
-            <section key={g.day} aria-label={dayLabel(g.day)}>
-              <SectionHeader>{dayLabel(g.day)}</SectionHeader>
-              <ul
-                className={cn(
-                  card,
-                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  'mx-4',
-                )}
-              >
-                {g.rows.map(renderRow)}
-              </ul>
-            </section>
-          ))
+          <DayGroups rows={shown}>{renderRow}</DayGroups>
         ) : (
           <ul
             className={cn(
