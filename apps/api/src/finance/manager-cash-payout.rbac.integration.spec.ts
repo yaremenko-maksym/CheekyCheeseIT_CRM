@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Query } from 'pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   ABSENT_ID,
@@ -158,25 +159,81 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER payout confirmation over H
     expect(codeOf(res)).toBe('FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
   })
 
-  it('SR-H-1: an archived project anywhere in his batch refuses it, not only the primary one', async () => {
-    /** A batch whose PAYOUT row carries his live project and one income on `incomeProject`. */
-    async function seedBatch(incomeProject: string) {
-      const requestId = randomUUID()
-      await q(
-        `INSERT INTO payout_requests (id, senior_id, income_amount, payable_amount, contract_address)
-         VALUES ($1, $2, 1000, 300, 'n/a')`,
-        [requestId, SENIOR_ID],
-      )
-      const id = await seedPayout(POST_CUTOFF, app.manager.id)
-      await q(
-        `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, project_id, period_month,
-           tx_date, created_by, payout_request_id)
-         VALUES ($1, 'SENIOR_INCOME', 'PAID', 700, 'USD', $2, $3, $4, now(), $2, $5)`,
-        [randomUUID(), SENIOR_ID, incomeProject, POST_CUTOFF, requestId],
-      )
-      await q(`UPDATE transactions SET payout_request_id = $1 WHERE id = $2`, [requestId, id])
-      return id
+  /** A batch whose PAYOUT row carries his live project and one income on `incomeProject`. */
+  async function seedBatch(incomeProject: string) {
+    const requestId = randomUUID()
+    await q(
+      `INSERT INTO payout_requests (id, senior_id, income_amount, payable_amount, contract_address)
+       VALUES ($1, $2, 1000, 300, 'n/a')`,
+      [requestId, SENIOR_ID],
+    )
+    const id = await seedPayout(POST_CUTOFF, app.manager.id)
+    await q(
+      `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, project_id, period_month,
+         tx_date, created_by, payout_request_id)
+       VALUES ($1, 'SENIOR_INCOME', 'PAID', 700, 'USD', $2, $3, $4, now(), $2, $5)`,
+      [randomUUID(), SENIOR_ID, incomeProject, POST_CUTOFF, requestId],
+    )
+    await q(`UPDATE transactions SET payout_request_id = $1 WHERE id = $2`, [requestId, id])
+    return id
+  }
+
+  // QA-LOW-5 (#1721): "confirm payment" is offered exactly where the confirmation accepts it.
+  it('the list and the detail tell him which payouts the confirmation accepts', async () => {
+    type Row = { id: string; canConfirmPayout?: boolean | null }
+    const cases = {
+      live: { id: await seedPayout(POST_CUTOFF, app.manager.id), accepted: true },
+      liveBatch: { id: await seedBatch(PROJECT_ID), accepted: true },
+      archived: {
+        id: await seedPayout(POST_CUTOFF, app.manager.id, ARCHIVED_PROJECT_ID),
+        accepted: false,
+      },
+      archivedInBatch: { id: await seedBatch(ARCHIVED_PROJECT_ID), accepted: false },
     }
+    const expected = Object.fromEntries(Object.values(cases).map((c) => [c.id, c.accepted]))
+    const flags = (rows: Row[]) =>
+      Object.fromEntries(
+        rows.filter((r) => r.id in expected).map((r) => [r.id, r.canConfirmPayout]),
+      )
+
+    // Not `Client.query`: the privilege reporter wraps it per client, so a client from an earlier test
+    // keeps the unspied one. Every statement passes `submit`.
+    const submit = vi.spyOn(Query.prototype, 'submit')
+    const list = await app.call(app.manager, 'GET', '/api/transactions')
+    const sqls = submit.mock.contexts.map((sent) => String((sent as { text?: string }).text))
+    submit.mockRestore()
+    expect(list.status, JSON.stringify(list.body)).toBe(200)
+    expect(flags(list.body as Row[])).toEqual(expected)
+    // One read of the archived batches for all four payouts, never one per row.
+    expect(sqls.filter((text) => /"projects"\."archived_at" is not null/.test(text))).toHaveLength(
+      1,
+    )
+
+    const details = await Promise.all(
+      Object.keys(expected).map((id) => app.call(app.manager, 'GET', `/api/transactions/${id}`)),
+    )
+    expect(flags(details.map((res) => res.body as Row))).toEqual(expected)
+
+    // An ADMIN reads the field nowhere: his button does not depend on it.
+    const admin = await app.call(app.admin, 'GET', `/api/transactions/${cases.live.id}`)
+    expect(admin.status).toBe(200)
+    expect(admin.body).not.toHaveProperty('canConfirmPayout')
+
+    // The write agrees with the flag on every one of them.
+    for (const { id, accepted } of Object.values(cases)) {
+      if (!accepted) {
+        await expectRefused(id, {}, 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE')
+        continue
+      }
+      const res = await confirm(app.manager, id)
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+    }
+    // Confirmed: nothing left to offer.
+    const after = await app.call(app.manager, 'GET', `/api/transactions/${cases.live.id}`)
+    expect(after.body).toMatchObject({ status: 'PAID', canConfirmPayout: false })
+  })
+
+  it('SR-H-1: an archived project anywhere in his batch refuses it, not only the primary one', async () => {
     await expectRefused(
       await seedBatch(ARCHIVED_PROJECT_ID),
       {},
