@@ -63,12 +63,12 @@ function nextWrite(page: Page, method: string, path: string): Promise<Request> {
   )
 }
 
-/** `/transactions` answers `before`, and `after` once `write` was sent. */
+/** `/transactions` and `/transactions/<id>` answer `before`, and `after` once `write` was sent. */
 async function rowsChangeAfter(
   page: Page,
   write: Promise<Request>,
-  before: object[],
-  after: object[],
+  before: { id: string }[],
+  after: { id: string }[],
 ): Promise<void> {
   let rows = before
   void write.then(
@@ -78,6 +78,14 @@ async function rowsChangeAfter(
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     jsonValid(r, transactionSchema.array(), rows),
   )
+  // The detail reads its own row: with the shared mock it would draw another transaction.
+  await page.route(new RegExp(`${API_RE}/transactions/[0-9a-f-]{36}$`), (r) => {
+    const id = new URL(r.request().url()).pathname.split('/').pop()
+    const row = rows.find((candidate) => candidate.id === id)
+    return row && r.request().method() === 'GET'
+      ? jsonValid(r, transactionSchema, row)
+      : r.fallback()
+  })
 }
 
 async function mockPayoutRequest(page: Page): Promise<void> {
@@ -123,6 +131,8 @@ test.describe('the main write of the role on an iPhone', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByTestId('create-transaction-kind-trigger').tap()
     await page.getByTestId('create-transaction-type-expense').tap()
+    // The picker has closed: only the form is left, and `dialog` means it alone.
+    await expect(dialog).toHaveCount(1)
     await dialog.getByTestId('amount-currency-amount-input').pressSequentially('321.5')
     await dialog.getByTestId('create-transaction-expense-category-input').fill('Tax office')
     await dialog.getByTestId('receipt-input-mode-url').tap()

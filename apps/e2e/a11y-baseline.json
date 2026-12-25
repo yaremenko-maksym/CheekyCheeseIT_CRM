@@ -51,8 +51,7 @@
   },
   "/finance @1440 ADMIN": {
     "button-name": 2,
-    "label-content-name-mismatch": 2,
-    "target-size": 1
+    "label-content-name-mismatch": 2
   },
   "/finance @1440 DROP": {
     "button-name": 2,
@@ -73,7 +72,6 @@
     "label-content-name-mismatch": 2
   },
   "/finance @375": {
-    "button-name": 2,
     "label-content-name-mismatch": 1
   },
   "/interviews @1440": {
