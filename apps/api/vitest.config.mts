@@ -258,6 +258,8 @@ const TZ_UNIT_SPECS = [
   'src/finance/summary.service.spec.ts',
   'src/finance/transaction-date.util.spec.ts',
   'src/finance/salary-payment.service.spec.ts',
+  'src/finance/salary-payment.onchain-claim.spec.ts',
+  'src/finance/salary-payment.accrual.spec.ts',
   'src/job-sourcing/scheduling/next-slot.spec.ts',
 ]
 const TZ_UNIT_SPECS_ZONES = ['Europe/Kyiv', 'America/Los_Angeles']

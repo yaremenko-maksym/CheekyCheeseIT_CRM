@@ -10,9 +10,9 @@
  * WHAT WAS ALREADY TRUE (verified by reading, not assumed):
  *   - `createMonthlySalaries` (the cron) — both branches already filter on
  *     `archivedAt` (HR via the query, JUNIOR via the loop) — pinned
- *     by `salary-archived-receiver.unit.spec.ts`.
+ *     by `salary-archived-receiver.cron.unit.spec.ts`.
  *   - `createSalary` (manual ADMIN-initiated) — already refuses an
- *     archived receiver inline — also pinned by that same file.
+ *     archived receiver inline — pinned by `salary-archived-receiver.unit.spec.ts`.
  *
  * WHAT WAS MISSING (round 1, fixed by this task): `createSeniorIncome` /
  * `createDropIncome` had NO archival check of their own — they relied
