@@ -740,6 +740,72 @@ describe('mapTxForManager — payKeepsReceipt (fix round 7)', () => {
   })
 })
 
+// #1721: the settle of a senior's or a drop's pending payout, the same way as `canConfirmPayout` below.
+describe('canSettlePendingPayout (#1721)', () => {
+  const ME = 'manager-1'
+  const MANAGER = viewer('MANAGER', ME)
+  const iou = (id: string, over: object = {}) =>
+    makeTx({
+      id,
+      type: 'SENIOR_PENDING_PAYOUT',
+      status: 'PENDING_PAYMENT',
+      managerId: ME,
+      periodMonth: '2026-12',
+      projectId: 'p-live',
+      ...over,
+    } as never)
+  const connWith = (live: string[]) => {
+    const select = vi.fn(() => ({
+      from: () => ({ where: async () => live.map((id) => ({ id })) }),
+    }))
+    return { conn: { select } as never, select }
+  }
+
+  it.each([
+    ['loaded true', true, true],
+    ['loaded false', false, false],
+    ['never loaded', undefined, false],
+  ])('%s → %s for a MANAGER', (_l, loaded, expected) => {
+    const dto = mapTxForManager(iou('a', { canSettlePendingPayout: loaded }), MANAGER)
+    expect(dto.canSettlePendingPayout).toBe(expected)
+  })
+
+  it('is false for another viewer of the projection', () => {
+    const dto = mapTxForManager(iou('a', { canSettlePendingPayout: true }), viewer('SENIOR', ME))
+    expect(dto.canSettlePendingPayout).toBe(false)
+  })
+
+  it('is absent from the full DTO of every other role', () => {
+    const dto = mapTx(iou('a', { canSettlePendingPayout: true }), viewer('ADMIN'))
+    expect(dto).not.toHaveProperty('canSettlePendingPayout')
+  })
+
+  it('answers every row of a read from one query, apart from the confirmation', async () => {
+    const { conn, select } = connWith(['p-live'])
+    const rows = [
+      iou('a'),
+      iou('b', { projectId: 'p-archived' }),
+      iou('c', { type: 'DROP_PENDING_PAYOUT' }),
+      iou('d', { status: 'PAID' }),
+    ]
+    const dtos = await mapTxsForManagerRead(conn, rows, MANAGER, false)
+    expect(dtos.map((dto) => [dto.id, dto.canSettlePendingPayout, dto.canConfirmPayout])).toEqual([
+      ['a', true, false],
+      ['b', false, false],
+      ['c', true, false],
+      ['d', false, false],
+    ])
+    expect(select).toHaveBeenCalledTimes(1)
+  })
+
+  it('a former partner: his history row offers nothing, his own IOU keeps the answer', async () => {
+    const { conn } = connWith(['p-live'])
+    const rows = [iou('old', { periodMonth: '2026-11', managerId: null }), iou('new')]
+    const dtos = await mapTxsForManagerRead(conn, rows, MANAGER, true)
+    expect(dtos.map((dto) => dto.canSettlePendingPayout)).toEqual([false, true])
+  })
+})
+
 // QA-LOW-5 (#1721): "confirm payment" is offered only where the confirmation would accept it. The
 // reads load the answer (`mapTxsForManagerRead`); the mapper only passes it on.
 describe('canConfirmPayout (#1721)', () => {

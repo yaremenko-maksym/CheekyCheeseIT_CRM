@@ -103,6 +103,7 @@ const EXPENSE = {
   receiver: null,
 }
 
+const IOU = { type: 'SENIOR_PENDING_PAYOUT', status: 'PENDING_PAYMENT', salaryMonth: null }
 const PAYOUT = {
   type: 'PAYOUT',
   status: 'PENDING_PAYMENT',
@@ -271,6 +272,17 @@ const ROWS = {
     id: '00000000-0000-4000-8000-000000000022',
     ...PAYOUT,
     canConfirmPayout: false,
+  }),
+  // #1721: the same two answers for the settle of a pending payout.
+  settleableIou: row({
+    id: '00000000-0000-4000-8000-000000000023',
+    ...IOU,
+    canSettlePendingPayout: true,
+  }),
+  archivedIou: row({
+    id: '00000000-0000-4000-8000-000000000024',
+    ...IOU,
+    canSettlePendingPayout: false,
   }),
 }
 

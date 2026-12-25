@@ -188,6 +188,37 @@ describe('TransactionRow — MANAGER settles a company IOU (PR 7b)', () => {
     expect(screen.getByTestId(ID)).toBeInTheDocument()
   })
 
+  // #1721: a cached answer or an older API carries no flag: the action stays and the server decides.
+  it.each([
+    ['a null flag', { canSettlePendingPayout: null }],
+    ['a true flag', { canSettlePendingPayout: true }],
+  ])('MANAGER sees settle with %s', (_label, over) => {
+    renderRow(iou(over), 'MANAGER')
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
+  it.each(['SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'] as const)(
+    'MANAGER does not see settle on a %s the server would refuse him (an archived project)',
+    (type) => {
+      renderRow(iou({ type, canSettlePendingPayout: false }), 'MANAGER')
+      expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+    },
+  )
+
+  it('the rows the API really sends: offered on the live project, not on the archived one', () => {
+    const { settleableIou, archivedIou } = MANAGER_DTO
+    renderRow(settleableIou, 'MANAGER')
+    renderRow(archivedIou, 'MANAGER')
+    const id = (tx: { id: string }) => `tx-row-settle-senior-payout-${tx.id}`
+    expect(screen.getByTestId(id(settleableIou))).toBeInTheDocument()
+    expect(screen.queryByTestId(id(archivedIou))).not.toBeInTheDocument()
+  })
+
+  it('ADMIN sees settle whatever the flag says', () => {
+    renderRow(iou({ canSettlePendingPayout: false }), 'ADMIN')
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
   it.each(['SENIOR', 'HR', 'DROP'])('%s does not see settle', (role) => {
     renderRow(iou(), role)
     expect(screen.queryByTestId(ID)).not.toBeInTheDocument()

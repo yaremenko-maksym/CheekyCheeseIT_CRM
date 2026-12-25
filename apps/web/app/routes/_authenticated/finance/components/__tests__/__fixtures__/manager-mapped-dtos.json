@@ -47,6 +47,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "manualSalary": {
@@ -97,6 +98,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "archivedProjectSalary": {
@@ -147,6 +149,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "ownSalary": {
@@ -197,6 +200,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "ownHandover": {
@@ -247,6 +251,7 @@
     "canAttachReceipt": true,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "authoredAdminFile": {
@@ -297,6 +302,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "authoredOwnFile": {
@@ -347,6 +353,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "authoredHandoverOwnLink": {
@@ -397,6 +404,7 @@
     "canAttachReceipt": true,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "authoredHandoverNoReceipt": {
@@ -447,6 +455,7 @@
     "canAttachReceipt": true,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "paidSalaryOwnLink": {
@@ -497,6 +506,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "foreignHandover": {
@@ -547,6 +557,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "authoredPendingAdminFile": {
@@ -597,6 +608,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "archivedReceiverSalary": {
@@ -647,6 +659,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "ownExpense": {
@@ -697,6 +710,7 @@
     "canAttachReceipt": true,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "foreignExpense": {
@@ -747,6 +761,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "payableSalaryAdminFile": {
@@ -797,6 +812,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": true,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "otherManagerJuniorSalary": {
@@ -847,6 +863,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "unassignedJuniorSalary": {
@@ -897,6 +914,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "otherManagerSeniorSalary": {
@@ -947,6 +965,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "otherManagerPaidSalary": {
@@ -997,6 +1016,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "confirmablePayout": {
@@ -1047,6 +1067,7 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": true,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   },
   "archivedPayout": {
@@ -1097,6 +1118,109 @@
     "canAttachReceipt": false,
     "payKeepsReceipt": false,
     "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
+    "adminPeriod": false
+  },
+  "settleableIou": {
+    "id": "00000000-0000-4000-8000-000000000023",
+    "type": "SENIOR_PENDING_PAYOUT",
+    "status": "PENDING_PAYMENT",
+    "amount": "500.00",
+    "currency": "USD",
+    "originalAmount": null,
+    "originalCurrency": null,
+    "exchangeRate": null,
+    "settledAmount": null,
+    "settledCurrency": null,
+    "senderId": null,
+    "senderLabel": null,
+    "senderName": null,
+    "receiverId": null,
+    "receiverLabel": null,
+    "receiverName": null,
+    "projectId": "00000000-0000-4000-8000-0000000000aa",
+    "projectName": "Project",
+    "payoutRequestId": null,
+    "dropCascadeOrigin": null,
+    "payoutRequest": null,
+    "seniorSharePercent": null,
+    "seniorSharePercentSource": null,
+    "receiptDocumentId": null,
+    "receiptExternalUrl": null,
+    "txHash": null,
+    "txFromAddress": null,
+    "validatedBy": null,
+    "validatedAt": null,
+    "rejectionReason": null,
+    "notes": null,
+    "salaryMonth": null,
+    "txDate": "2026-12-01T00:00:00.000Z",
+    "isDateLocked": false,
+    "recipientId": null,
+    "createdBy": null,
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "deletedAt": null,
+    "deletedBy": null,
+    "deletionReason": null,
+    "expenseCategory": null,
+    "expenseScope": null,
+    "salaryOverrideConflict": null,
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false,
+    "canConfirmPayout": false,
+    "canSettlePendingPayout": true,
+    "adminPeriod": false
+  },
+  "archivedIou": {
+    "id": "00000000-0000-4000-8000-000000000024",
+    "type": "SENIOR_PENDING_PAYOUT",
+    "status": "PENDING_PAYMENT",
+    "amount": "500.00",
+    "currency": "USD",
+    "originalAmount": null,
+    "originalCurrency": null,
+    "exchangeRate": null,
+    "settledAmount": null,
+    "settledCurrency": null,
+    "senderId": null,
+    "senderLabel": null,
+    "senderName": null,
+    "receiverId": null,
+    "receiverLabel": null,
+    "receiverName": null,
+    "projectId": "00000000-0000-4000-8000-0000000000aa",
+    "projectName": "Project",
+    "payoutRequestId": null,
+    "dropCascadeOrigin": null,
+    "payoutRequest": null,
+    "seniorSharePercent": null,
+    "seniorSharePercentSource": null,
+    "receiptDocumentId": null,
+    "receiptExternalUrl": null,
+    "txHash": null,
+    "txFromAddress": null,
+    "validatedBy": null,
+    "validatedAt": null,
+    "rejectionReason": null,
+    "notes": null,
+    "salaryMonth": null,
+    "txDate": "2026-12-01T00:00:00.000Z",
+    "isDateLocked": false,
+    "recipientId": null,
+    "createdBy": null,
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "updatedAt": "2026-12-01T00:00:00.000Z",
+    "deletedAt": null,
+    "deletedBy": null,
+    "deletionReason": null,
+    "expenseCategory": null,
+    "expenseScope": null,
+    "salaryOverrideConflict": null,
+    "canAttachReceipt": false,
+    "payKeepsReceipt": false,
+    "canConfirmPayout": false,
+    "canSettlePendingPayout": false,
     "adminPeriod": false
   }
 }

@@ -8,7 +8,7 @@
 import { and, eq, isNull, or } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { transactions } from '../database/schema'
+import { projects, transactions } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
@@ -40,26 +40,29 @@ const tx = (id: string, type: string, projectId: string) => ({
 
 /**
  * `adminUntil`: what the former-partner lookup (`isFormerPartner`) finds for the viewer.
- * `archivedBatchRows`: what the payout scope read (the only join) finds.
+ * `archivedBatchRows`: what the payout scope read (the only join) finds. `liveProjectRows`: what the
+ * settle scope read (the only one from `projects`) finds.
  */
 function setup(
   rows: unknown[],
   adminUntil: string | null = null,
   archivedBatchRows: unknown[] = [],
+  liveProjectRows: unknown[] = [],
 ) {
   const findMany = vi.fn(async (_args: { where?: unknown }) => rows)
   const batchRead = vi.fn(async () => archivedBatchRows)
+  const projectRead = vi.fn(async () => liveProjectRows)
   const select = vi.fn(() => ({
-    from: () => ({
+    from: (table: unknown) => ({
       innerJoin: () => ({ where: batchRead }),
-      where: () => ({ limit: async () => [{ adminUntil }] }),
+      where: () => (table === projects ? projectRead() : { limit: async () => [{ adminUntil }] }),
     }),
   }))
   const db = {
     db: { query: { transactions: { findMany }, users: { findMany: async () => [] } }, select },
   }
   const svc = makeTransactionsService({ db: db as never })
-  return { svc, findMany, select, db, batchRead }
+  return { svc, findMany, select, db, batchRead, projectRead }
 }
 
 describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
@@ -192,7 +195,46 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       canAttachReceipt: false,
       payKeepsReceipt: false,
       canConfirmPayout: false,
+      canSettlePendingPayout: false,
       adminPeriod: false,
+    })
+  })
+
+  // #1721: the list tells which pending payouts he may settle, from one read for all of them.
+  describe('canSettlePendingPayout', () => {
+    const iou = (id: string, projectId: string, over: object = {}) => ({
+      ...tx(id, 'SENIOR_PENDING_PAYOUT', projectId),
+      status: 'PENDING_PAYMENT',
+      managerId: 'mgr-1',
+      periodMonth: '2026-12',
+      ...over,
+    })
+
+    it('one project read answers every pending payout of the list', async () => {
+      const rows = ['p-1', 'p-2', 'p-3', 'p-1'].map((p, i) => iou(`t-${i}`, p))
+      const live = [{ id: 'p-1' }, { id: 'p-3' }]
+      const { svc, projectRead, select } = setup(rows, null, [], live)
+      const out = await svc.findAll(manager, {})
+      expect(out).toMatchObject(
+        [true, false, true, true].map((canSettlePendingPayout) => ({ canSettlePendingPayout })),
+      )
+      expect(projectRead).toHaveBeenCalledTimes(1)
+      // The former-partner lookup and the project read, whatever the number of rows.
+      expect(select).toHaveBeenCalledTimes(2)
+    })
+
+    it('a list without a pending payout reads no project', async () => {
+      const { svc, projectRead } = setup([iou('t-1', 'p-1', { status: 'PAID' })])
+      const out = await svc.findAll(manager, {})
+      expect(out).toMatchObject([{ canSettlePendingPayout: false }])
+      expect(projectRead).not.toHaveBeenCalled()
+    })
+
+    it('an ADMIN list has no such field and reads no project', async () => {
+      const { svc, projectRead } = setup([iou('t-1', 'p-1')])
+      const [row] = await svc.findAll({ ...manager, role: 'ADMIN' } as SessionUser, {})
+      expect(row).not.toHaveProperty('canSettlePendingPayout')
+      expect(projectRead).not.toHaveBeenCalled()
     })
   })
 
