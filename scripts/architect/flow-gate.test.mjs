@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,8 +75,8 @@ const cmv = (body, over = {}) => cm(`${body}\nCommit: ${'f'.repeat(40)}`, over)
 // do it adversarially, to prove it is ignored.
 const commit = (message, over = {}) => ({ sha: 'f'.repeat(40), message, parents: 1, ...over })
 
-const API = 'apps/api/src/vacancies/vacancies.service.ts' // product code, not critical, not UI
-const API_SPEC = 'apps/api/src/vacancies/vacancies.service.spec.ts'
+const API = 'apps/api/src/job-sourcing/health/classify-health.ts' // product code, not critical, not UI
+const API_SPEC = 'apps/api/src/job-sourcing/health/classify-health.spec.ts'
 
 // A PR that satisfies every always-required step for a plain backend change.
 const FULL_BODY = 'Task: .claude/tasks/task-x.md\nPlan: in the task file\n'
@@ -1084,7 +1084,7 @@ for (const p of [
 }
 for (const p of [
   'apps/web/app/components/Button.tsx',
-  'apps/api/src/vacancies/vacancies.service.ts',
+  'apps/api/src/job-sourcing/health/classify-health.ts',
   'apps/web/app/routes/_authenticated/projects/index.tsx',
   'docs/a.md',
 ]) {
@@ -2869,12 +2869,120 @@ test('SR-M-2: redactors and sanitizers whose file names say neither are critical
   }
   // negative controls: siblings of the named files, and a sanitizer outside a package's src
   for (const p of [
-    'apps/api/src/resumes/verification/render-gates.ts',
-    'apps/api/src/tailored-resumes/tailored-review.ts',
-    'apps/api/src/users/users.service.ts',
+    'apps/api/src/resumes/verification/run-slots.ts',
+    'apps/api/src/tailored-resumes/tailored-keys.ts',
+    'apps/api/src/common/pdf/pdf.utils.ts',
     'packages/shared/src/schemas/vacancy.ts',
     'packages/shared/scripts/sanitize-catalog.ts',
   ]) {
+    assert.equal(isCritical(p), false, p)
+  }
+})
+
+test('backlog 584: contracts, user input and the split provider files require Security-Review', () => {
+  for (const p of [
+    'apps/api/src/contracts/signed-contracts.service.ts',
+    'apps/api/src/users/user-create-input.util.ts',
+    'apps/api/src/job-sourcing/providers/api-json.page-attempt.ts',
+    'apps/api/src/job-sourcing/providers/api-json.collect-pages.ts',
+    'packages/shared/src/schemas/resume-contact-text.ts',
+  ]) {
+    const r = ev(good({ files: [p, API_SPEC] }))
+    assert.equal(status(r, 'Security-Review'), 'missing', p)
+  }
+  // negative controls: siblings of the named files
+  for (const p of [
+    'apps/api/src/common/pdf/pdf.utils.ts',
+    'apps/api/src/job-sourcing/providers/api-json.types.ts',
+    'packages/shared/src/schemas/resume.ts',
+  ]) {
+    assert.equal(isCritical(p), false, p)
+  }
+})
+
+test('backlog 584b: role checks, contact redaction and provider requests require Security-Review', () => {
+  const api = (p) => `apps/api/src/${p}`
+  for (const p of [
+    // access rules
+    ...[
+      'users/users.service.ts',
+      'users/manager-user-writes.ts',
+      'vacancies/vacancies.controller.ts', // any controller
+      'resumes/resume-access.ts', // `*access*`
+      'common/manager-scope.ts', // `*scope*`
+      'admin/admin-summary.service.ts',
+      'approvals/approvals.service.ts',
+      'documents/documents.service.ts',
+      'interviews/interviews.service.ts',
+      'invoices/invoice-query.service.ts',
+      'legends/legends.service.ts',
+      'manager-share/manager-share-settings.service.ts',
+      'onboarding/onboarding.service.ts',
+      'pending/pending.service.ts',
+      'teams/team-mapping.util.ts',
+      'common/decorators/roles.decorator.ts',
+      'common/interceptors/audit.interceptor.ts',
+      'common/impersonation-denial.ts',
+      'common/manager-assign.ts',
+      'common/manager-write-lock.ts',
+      'app.module.ts',
+      'zod-exception.filter.ts',
+      'tos/tos.service.ts',
+      'integrations/meeting-recorder/meeting-recorder.service.ts',
+      'integrations/meeting-recorder/media/recording-media-guards.ts',
+      'integrations/meeting-recorder/media/recording-media-upload.service.ts',
+      'job-sourcing/admin/job-source-admin.service.ts',
+      'job-sourcing/job-sourcing.service.ts',
+      'job-sourcing/funnel/evaluate.ts',
+      'job-sourcing/funnel/tech-match.ts',
+      'job-sourcing/queue/block-pick.service.ts',
+      'job-sourcing/queue/job-queue.service.ts',
+      'job-sourcing/queue/queue-actions.service.ts',
+      'job-sourcing/queue/queue-read-sql.ts',
+      'job-sourcing/queue/queue-recompute.service.ts',
+      'job-sourcing/queue/team-triage-actions.ts',
+      'job-sourcing/store/canonical.store.ts',
+      'resumes/resumes.service.ts',
+      'tailored-resumes/tailored-resumes.service.ts',
+      'vacancies/applications.service.ts',
+      'vacancies/vacancies.service.ts',
+      // redaction of a person's data
+      'job-sourcing/structuring/contact-strip.ts',
+      'job-sourcing/structuring/prompt-envelope.ts',
+      'job-sourcing/structuring/jev-structuring.ts',
+      'job-sourcing/providers/sources/fixture-privacy-scan.ts',
+      'job-sourcing/runtime/job-run-ending.ts',
+      'job-sourcing/runtime/job-run-worker.ts',
+      'extraction-worker/link-contract.ts',
+      'resumes/verification/name-transliteration.ts',
+      'resumes/verification/recheck-flag.ts',
+      'resumes/verification/render-gates.ts',
+      'resumes/resume-erase.ts',
+      'tailored-resumes/tailored-analysis.ts',
+      'tailored-resumes/tailored-review.ts',
+      'telemetry/route.ts',
+      'telemetry/session-hash.ts',
+      'telemetry/telemetry-errors.service.ts',
+      'telemetry/telemetry-exception.filter.ts',
+      // provider requests, signing and encryption
+      'job-sourcing/http/bounded-fetch.ts',
+      'job-sourcing/queue/queue-cursor.ts',
+      'common/crypto/aes-256-gcm-hkdf.ts',
+    ].map(api),
+    'packages/shared/src/utils/normalize-unicode.ts',
+  ]) {
+    // a renamed file would leave its entry matching nothing
+    assert.equal(existsSync(new URL(`../../${p}`, import.meta.url)), true, `${p} does not exist`)
+    assert.equal(status(ev(good({ files: [p, API_SPEC] })), 'Security-Review'), 'missing', p)
+  }
+  // negative controls: files without a role check, a redaction or a request
+  for (const p of [
+    'job-sourcing/funnel/layer1.ts',
+    'job-sourcing/normalize/content-hash.ts',
+    'job-sourcing/structuring/ai-input-gate.ts',
+    'telemetry/fingerprint.ts',
+    'vacancies/vacancies.module.ts',
+  ].map(api)) {
     assert.equal(isCritical(p), false, p)
   }
 })

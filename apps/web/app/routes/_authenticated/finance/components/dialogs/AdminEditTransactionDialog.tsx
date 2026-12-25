@@ -505,6 +505,7 @@ export function AdminEditTransactionDialog({
                 <ReceiptInput
                   state={receipt}
                   onChange={setReceipt}
+                  storedUrl={tx.receiptExternalUrl}
                   error={link.error ?? undefined}
                 />
               )}

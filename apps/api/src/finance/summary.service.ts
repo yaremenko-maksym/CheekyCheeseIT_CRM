@@ -18,7 +18,7 @@ import {
 } from '../database/schema'
 import { NbuCurrencyService } from './nbu-currency.service'
 import { convertToBase, type BalanceCurrency } from './balance.service'
-import { resolveSeniorShare } from './senior-share-resolver'
+import { resolveSeniorCut } from './income-share-snapshot.util'
 import { transactionBusinessMonth } from './transaction-date.util'
 import { countsForHolding, holdingBalance, holdingRowRates } from './holding'
 import { pricedStale } from './row-day-rates'
@@ -404,9 +404,10 @@ export class SummaryService {
       selfUser?.seniorSharePercent ?? currentUser.seniorSharePercent ?? DEFAULT_SENIOR_SHARE_PERCENT
 
     const activeProjectItems = ownProjects.map((p) => {
-      const resolved = resolveSeniorShare(
-        { seniorSharePercentOverride: p.seniorSharePercentOverride },
-        { seniorSharePercent },
+      // 0 on a project whose income carries no senior cut: an ADMIN's own.
+      const resolved = resolveSeniorCut(
+        p,
+        { role: currentUser.role, seniorSharePercent },
         applicableTeams,
       )
       return {

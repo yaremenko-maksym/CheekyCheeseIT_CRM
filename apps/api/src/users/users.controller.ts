@@ -52,6 +52,7 @@ import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
 import { toProfileResponse } from './profile-view.util'
+import { readAfterUserWrite } from './saved-view.util'
 import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import {
@@ -385,11 +386,14 @@ export class UsersController {
   /**
    * Audit hardening §K: every user-returning write answers `userProfileSchema` — the caller's own
    * read of the target (`GET /users/:id`, or `GET /users/me` for himself), for every role.
+   * Call it only after the write is awaited: a failure here answers "saved, view unavailable".
    */
-  private async profileResponse(currentUser: SessionUser, id: string) {
-    const viewer = await this.usersService.findById(currentUser.id)
-    if (!viewer) throw new ForbiddenException()
-    return toProfileResponse((await this.usersService.buildProfileView(viewer, id)).user)
+  private profileResponse(currentUser: SessionUser, id: string) {
+    return readAfterUserWrite(async () => {
+      const viewer = await this.usersService.findById(currentUser.id)
+      if (!viewer) throw new ForbiddenException()
+      return toProfileResponse((await this.usersService.buildProfileView(viewer, id)).user)
+    })
   }
 
   /** The senior-share routes answer the read view; its `user` is cut to the schema like above. */

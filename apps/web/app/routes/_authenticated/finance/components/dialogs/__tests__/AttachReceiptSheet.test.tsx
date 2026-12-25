@@ -23,7 +23,7 @@
  * `dialogs/__tests__/`, mirrors `PaySalaryDialog.test.tsx`) + `sonner`.
  */
 import { useState } from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -146,6 +146,23 @@ describe('AttachReceiptSheet — attach flow (no existing receipt)', () => {
     expect(toast.success).toHaveBeenCalledWith('Чек прикріплено')
   })
 
+  it('two fast presses attach the receipt once', async () => {
+    attachReceiptMock.mockReturnValueOnce(new Promise(() => {}))
+    renderSheet(NO_RECEIPT_TX)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    const submit = screen.getByTestId('attach-receipt-sheet-submit')
+    // Both presses come before the render that disables the button.
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    await waitFor(() => expect(submit).toBeDisabled())
+    expect(attachReceiptMock).toHaveBeenCalledTimes(1)
+  })
+
   it('shows the "Прикріпити чек" title and description', () => {
     renderSheet(NO_RECEIPT_TX)
     expect(screen.getByText('Прикріпити чек')).toBeInTheDocument()
@@ -194,6 +211,19 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
     expect(screen.getByTestId('attach-receipt-confirm-cancel')).toHaveTextContent('Скасувати')
     fireEvent.click(screen.getByTestId('attach-receipt-confirm-cancel'))
     expect(attachReceiptMock).not.toHaveBeenCalled()
+  })
+
+  it('a stored transaction link typed away and back shows no error, a changed one does', () => {
+    renderSheet(EXISTING_RECEIPT_TX)
+    const link = screen.getByTestId('receipt-input-url-field')
+    const typeAndLeave = (value: string) => {
+      fireEvent.change(link, { target: { value } })
+      fireEvent.blur(link)
+    }
+    typeAndLeave('https://etherscan.io/tx/0xnew')
+    expect(link).toHaveAttribute('aria-invalid', 'true')
+    typeAndLeave('https://etherscan.io/tx/0xold')
+    expect(link).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('confirming replace calls attachReceipt with the new value', async () => {
