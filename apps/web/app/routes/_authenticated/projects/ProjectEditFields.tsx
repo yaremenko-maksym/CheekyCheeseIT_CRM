@@ -279,8 +279,7 @@ export function ProjectEditFields({
                   form.setFieldValue('logoExternalUrl', v.externalUrl)
                 }}
                 category="LOGO"
-                // Stryker disable next-line ConditionalExpression: `{ projectId: undefined }` and `{}` are indistinguishable downstream — `useUploadDocument` appends projectId only when truthy. The `=== undefined` and object-literal mutants ARE killed (see the "sends no projectId" test).
-                {...(projectId !== undefined ? { projectId } : {})}
+                projectId={projectId}
                 urlPlaceholder="https://example.com/logo.png"
                 testId="edit-project-logo"
               />

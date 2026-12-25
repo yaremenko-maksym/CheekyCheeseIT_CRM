@@ -157,9 +157,15 @@ describe('reject', () => {
     show()
     await userEvent.click(reject())
     await userEvent.type(reason(), '  ')
+    await userEvent.click(submit())
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await formClosed()
     expect(screen.queryByTestId('senior-share-reject-discard')).toBeNull()
+    // The error of the last time is not there when it opens again.
+    await userEvent.click(reject())
+    expect(reason()).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('a refusal without words of its own says that it was not rejected', async () => {

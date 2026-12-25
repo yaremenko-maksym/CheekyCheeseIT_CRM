@@ -162,6 +162,7 @@ describe('who works with the passwords', () => {
     const client = new QueryClient()
     render(
       <QueryClientProvider client={client}>
+        <p>the rest of the page</p>
         <ProjectCredentialsSection projectId={PROJECT} canEdit />
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
@@ -169,6 +170,7 @@ describe('who works with the passwords', () => {
     expect(screen.getByRole('heading')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('heading')).toBeNull())
     expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('the rest of the page')).toBeInTheDocument()
   })
 })
 

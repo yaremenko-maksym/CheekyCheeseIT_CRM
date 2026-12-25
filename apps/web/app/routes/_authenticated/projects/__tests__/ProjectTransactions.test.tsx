@@ -191,7 +191,8 @@ describe('ProjectTransactions: the list', () => {
   it('while it loads there is a named place for it and no claim that it is empty', () => {
     getTransactions.mockReturnValue(new Promise(() => {}))
     setup()
-    expect(screen.getByRole('status', { name: 'Завантаження транзакцій' })).toBeInTheDocument()
+    const place = screen.getByRole('status', { name: 'Завантаження транзакцій' })
+    expect(within(place).getAllByTestId('tx-skeleton').length).toBeGreaterThan(1)
     expect(screen.queryByText(/ще немає/)).toBeNull()
   })
 
