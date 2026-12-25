@@ -77,7 +77,7 @@ function TouchRow({ team, selected }: { team: TeamDto; selected: boolean }) {
         to="/team/$teamId"
         params={{ teamId: team.id }}
         search
-        aria-current={selected || undefined}
+        aria-current={selected ? 'page' : undefined}
         className={cn(
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'grid min-h-[88px] grid-cols-[36px_minmax(0,1fr)_minmax(88px,auto)] content-start gap-x-2 rounded-2xl px-4 py-3 text-[13px] leading-5 text-muted-foreground active:bg-accent',
@@ -235,7 +235,7 @@ function DeskRow({
           to="/team/$teamId"
           params={{ teamId: team.id }}
           search
-          aria-current={selected || undefined}
+          aria-current={selected ? 'page' : undefined}
           data-testid="team-name"
           className={cn(
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout

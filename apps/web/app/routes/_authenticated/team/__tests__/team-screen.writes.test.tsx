@@ -15,14 +15,13 @@ vi.mock('@/context/auth', () => ({
   isStillSignedInAs: vi.fn(),
 }))
 vi.mock('@/lib/axios', async () => ({
-  api: (await import('@/__tests__/support/team-screen')).http,
+  api: (await import('@/__tests__/support/team-server')).http,
 }))
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
 import {
   ALPHA,
-  calls,
   httpError,
   noAnswer,
   reads,
@@ -33,6 +32,7 @@ import {
   writes,
 } from '@/__tests__/support/team-screen'
 import { clearSnackbars } from '@/lib/undo-toast'
+import { restoreWrites } from '@/lib/user-writes'
 
 const as = (role: string, id: string) => Object.assign(viewer, { role, id })
 const said = () => feedback().map(({ message }) => message.message)
@@ -55,9 +55,12 @@ async function openMember(id: string) {
   return { ...view, user }
 }
 
+let run = 0
 beforeEach(async () => {
   resetServer()
   sessionStorage.clear()
+  // Another account: a request that one test left without an answer does not hold the next one.
+  restoreWrites(`viewer-${++run}`)
   as('ADMIN', 'admin')
   toast.error.mockClear()
   toast.success.mockClear()
@@ -72,7 +75,7 @@ describe('«Редагувати команду»', () => {
 
   it('a new name goes out once, without the share, and «Скасувати» brings the old one back', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
-    const name = await screen.findByLabelText(/Назва/)
+    const name = await screen.findByLabelText(/^Назва/)
     await user.clear(name)
     await user.type(name, '  Омега ')
     await user.dblClick(save())
@@ -106,7 +109,7 @@ describe('«Редагувати команду»', () => {
 
   it('an empty name is refused in the form', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
-    const name = await screen.findByLabelText(/Назва/)
+    const name = await screen.findByLabelText(/^Назва/)
     await user.clear(name)
     await user.type(name, '  ')
     await user.click(save())
@@ -160,10 +163,10 @@ describe('«Редагувати команду»', () => {
 
   it('typed text asks before it is lost', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
-    await user.type(await screen.findByLabelText(/Назва/), 'а')
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
     await user.keyboard('{Escape}')
     await user.click(await screen.findByTestId('user-dialog-leave-safe'))
-    expect((screen.getByLabelText(/Назва/) as HTMLInputElement).value).toBe('Альфаа')
+    expect((screen.getByLabelText(/^Назва/) as HTMLInputElement).value).toBe('Альфаа')
     await user.click(screen.getByTestId('user-dialog-cancel'))
     await user.click(await screen.findByTestId('user-dialog-leave-act'))
     await waitFor(() => expect(screen.queryByTestId('team-edit-dialog')).toBeNull())
@@ -172,7 +175,7 @@ describe('«Редагувати команду»', () => {
 
   it('without a connection it is refused at once, and nothing is sent after it is back', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
-    await user.type(await screen.findByLabelText(/Назва/), 'а')
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
     act(() => onlineManager.setOnline(false))
     await user.click(save())
     expect(
@@ -190,7 +193,7 @@ describe('«Редагувати команду»', () => {
       throw noAnswer()
     }
     const { user } = await open('/team/alpha', 'team-edit-button')
-    await user.type(await screen.findByLabelText(/Назва/), 'а')
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
     const before = reads('/teams/alpha')
     await user.click(save())
     expect(await screen.findByTestId('section-edit-unknown')).toBeTruthy()
@@ -206,10 +209,10 @@ describe('«Редагувати команду»', () => {
       throw httpError(400)
     }
     const { user } = await open('/team/alpha', 'team-edit-button')
-    await user.type(await screen.findByLabelText(/Назва/), 'а')
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
     await user.click(save())
     expect(await screen.findByTestId('section-edit-error')).toBeTruthy()
-    expect((screen.getByLabelText(/Назва/) as HTMLInputElement).value).toBe('Альфаа')
+    expect((screen.getByLabelText(/^Назва/) as HTMLInputElement).value).toBe('Альфаа')
   })
 })
 
@@ -380,7 +383,7 @@ describe('«Виключити з команди»', () => {
 
   it('a refusal without a reason gets a text of its own', async () => {
     server.answers['DELETE /teams/alpha/members/taras'] = () => {
-      throw httpError(400)
+      throw Object.assign(httpError(400), { message: '' })
     }
     await openMember('taras')
     await waitFor(() =>
@@ -407,7 +410,7 @@ describe('«Змінити сеньйора»', () => {
   const submit = () => screen.getByTestId('team-rotate-senior-submit')
   async function pick(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(await screen.findByTestId('team-rotate-senior-select'))
-    await user.click(await screen.findByRole('option', { name }))
+    await user.click(await screen.findByRole('option', { name: new RegExp(name) }))
   }
 
   it('says who was and who will be, sends one request, and has no way back', async () => {
@@ -418,14 +421,14 @@ describe('«Змінити сеньйора»', () => {
     await pick(user, 'Роман Шевчук')
     expect(screen.getByTestId('rotate-after').textContent).toBe('Роман Шевчук')
     expect(submit().textContent).toBe('Змінити')
+    // The active teams were there already, for the list.
+    expect([reads('/users'), reads('/teams')]).toEqual([1, 1])
     await user.dblClick(submit())
     await waitFor(() => expect(said()).toEqual(['Сеньйора оновлено']))
     expect(writes()).toEqual([
       { method: 'POST', url: '/teams/beta/rotate-senior', body: { newSeniorId: 'roman' } },
     ])
     expect(feedback()[0]!.action).toBeUndefined()
-    // The list of the active teams was there already.
-    expect(calls.filter(({ url }) => url === '/users')).toHaveLength(1)
   })
 
   it('only seniors without an active team are offered', async () => {

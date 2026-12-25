@@ -1067,10 +1067,7 @@ test.describe('Team page', () => {
       await page.goto(`/team/${TEAMS[0]!.id}`)
 
       const row = page.getByTestId(`team-member-${USERS.hr.id}`)
-      await expect(row.getByRole('link', { name: USERS.hr.email })).toHaveAttribute(
-        'href',
-        `mailto:${USERS.hr.email}`,
-      )
+      await expect(row.getByRole('link')).toHaveAttribute('href', `mailto:${USERS.hr.email}`)
       await expect(page.locator('a[href="https://t.me/header_team"]')).toHaveCount(0)
     })
   })

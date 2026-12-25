@@ -164,13 +164,13 @@ msgstr "Matching senior"
 msgid "Перемістити місце роботи {position} вгору"
 msgstr "Move job {position} up"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+msgid "Вийти з команди"
+msgstr "Leave the team"
+
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Скинути до шаблону"
 msgstr "Reset to template"
-
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
-msgid "Не вдалося оновити команду — спробуйте ще раз"
-msgstr "Could not update the team — try again"
 
 #: apps/web/app/components/user-profile/tabs/TeamTab.tsx
 msgid "Немає даних про склад команди"
@@ -407,6 +407,7 @@ msgid "Увімкнути"
 msgstr "Enable"
 
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Було"
 msgstr "Before"
 
@@ -550,6 +551,10 @@ msgstr "A user with the email {email} is already in the list. Check that user be
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "сплив термін авторизації"
 msgstr "authorization expired"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
+msgid "Поточного сеньйора буде знято з команди. Дроп та інші учасники залишаються."
+msgstr "The current senior leaves the team. The drop and other members stay."
 
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Персона не заповнена. Натисніть «Створити»."
@@ -735,17 +740,13 @@ msgstr "Invoice details"
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamFrame.tsx
 msgid "Команда дропа"
 msgstr "Drop's team"
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Пошук за контрагентом…"
 msgstr "Search by counterparty…"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Частка сеньйора на рівні команди"
-msgstr "Senior’s share at the team level"
 
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Запуски"
@@ -1087,13 +1088,9 @@ msgstr "Empty response"
 msgid "Листи:"
 msgstr "Emails:"
 
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Учасників додано"
 msgstr "Members added"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-msgid "Оберіть сеньйора для команди."
-msgstr "Choose a senior for the team."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
@@ -1471,6 +1468,7 @@ msgid "Перевірка…"
 msgstr "Checking…"
 
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamActionsMenu.tsx
 msgid "Інші дії"
 msgstr "More actions"
 
@@ -1590,6 +1588,10 @@ msgstr "Hiring"
 #: apps/web/app/routes/_authenticated/interviews/components/SeniorFilter.tsx
 msgid "Сеньйор: {name}"
 msgstr "Senior: {name}"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
+msgid "До списку команд"
+msgstr "Back to teams"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "файл більший за 1 МБ"
@@ -1771,6 +1773,10 @@ msgstr "Archived"
 msgid "Розпізнаємо резюме"
 msgstr "Recognizing the resume"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Порожньо: діє частка з профілю сеньйора"
+msgstr "Empty: the share from the senior profile applies"
+
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора"
 msgstr "Administrator actions"
@@ -1788,10 +1794,6 @@ msgstr "Dashboard"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Місяць {0}"
 msgstr "Month {0}"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
-msgid "Дроп:"
-msgstr "Drop:"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновити транзакцію?"
@@ -1870,11 +1872,6 @@ msgstr "All types"
 msgid "Підтверджено"
 msgstr "Validated"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-msgid "Зберігаємо…"
-msgstr "Saving…"
-
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Приховати пароль"
 msgstr "Hide password"
@@ -1899,10 +1896,6 @@ msgstr "The profile was changed while your changes were being saved: {name}"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Нічого не змінено."
 msgstr "Nothing was changed."
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
-msgid "Виключити"
-msgstr "Remove"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Хеш PDF (8)"
@@ -1978,6 +1971,11 @@ msgstr "Awaiting: {drop}, {senior}"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Назва, посилання {position}"
 msgstr "Name, link {position}"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
+msgid "Про команду"
+msgstr "About the team"
 
 #. placeholder {0}: sourceLabel(source.sourceType)
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
@@ -2402,6 +2400,8 @@ msgstr "Edit work details"
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "HR"
@@ -4968,7 +4968,7 @@ msgstr "Vacancy created"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamActionsMenu.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
@@ -5012,6 +5012,7 @@ msgstr "Hidden"
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Залишитися"
 msgstr "Stay"
 
@@ -5133,7 +5134,6 @@ msgid "Не вдалося зберегти — недостатньо прав"
 msgstr "Could not save — insufficient permissions"
 
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Команду оновлено"
 msgstr "Team updated"
 
@@ -5206,6 +5206,10 @@ msgstr "Action"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Оновити картку"
 msgstr "Refresh card"
+
+#: apps/web/app/routes/_authenticated/team/route.tsx
+msgid "Оберіть команду зі списку"
+msgstr "Choose a team from the list"
 
 #. placeholder {0}: names.split(', ').length
 #: apps/web/app/components/archive/DetachedSeniors.tsx
@@ -5303,7 +5307,6 @@ msgid "Мій проєкт"
 msgstr "My project"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Повернутися до списку"
 msgstr "Back to the list"
 
@@ -5470,10 +5473,6 @@ msgstr "Rejection reason (if rejecting)"
 #: apps/web/app/components/user-profile/tabs/DropRequisites.tsx
 msgid "Реквізити не заповнено"
 msgstr "Payout details not filled in"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Задано для команди. Діє на всіх її проєктах, крім тих, де є індивідуальна частка за проєктом."
-msgstr "Set for the team. Applies to all its projects except those with an individual project share."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Ступінь / спеціальність, освіта {position}"
@@ -5670,6 +5669,8 @@ msgstr "Save changes"
 msgid "Проєкт (необов’язково)"
 msgstr "Project (optional)"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Редагувати команду"
 msgstr "Edit team"
@@ -6244,10 +6245,6 @@ msgstr "Start year, job {position}"
 msgid "Перевіряємо нове оформлення"
 msgstr "Checking the new formatting"
 
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
-msgid "Не вдалося змінити сеньйора — спробуйте ще раз"
-msgstr "Could not change the senior — try again"
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Запис відв’язано"
 msgstr "Recording unlinked"
@@ -6346,6 +6343,10 @@ msgstr "Add an entry to the journal"
 msgid "Чернетка"
 msgstr "Draft"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
+msgid "Можливо, її архівували або у вас немає доступу."
+msgstr "It may be archived, or you have no access to it."
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Джерело"
@@ -6389,6 +6390,10 @@ msgstr "Show more"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Переглянутий"
 msgstr "Viewed"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
+msgid "Оберіть хоча б одну людину"
+msgstr "Choose at least one person"
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
@@ -6528,6 +6533,11 @@ msgstr "Owner — in hand"
 msgid "Скинути фільтри"
 msgstr "Reset filters"
 
+#. placeholder {0}: chosen.length
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
+msgid "Додати: {0}"
+msgstr "Add: {0}"
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Місяць із найбільшим доходом за весь час."
 msgstr "The all-time highest-income month."
@@ -6556,6 +6566,11 @@ msgstr "Binding reset. Set up a new secret."
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 msgid "Створюємо"
 msgstr "Creating"
+
+#. placeholder {0}: team?.name
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+msgid "Ви втратите доступ до команди {0}. Повернути вас зможе адміністратор або інший HR цієї команди."
+msgstr "You will lose access to the team {0}. An admin or another HR of this team can add you back."
 
 #: apps/web/app/components/not-found.tsx
 msgid "Сторінку не знайдено"
@@ -6682,6 +6697,7 @@ msgstr "Note"
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/HRDashboard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/SeniorDashboard.tsx
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx
 msgid "Активні проєкти"
 msgstr "Active projects"
@@ -6727,6 +6743,7 @@ msgid "Новий пароль"
 msgstr "New password"
 
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamActionsMenu.tsx
 #: apps/web/app/routes/_authenticated/users/components/UserPane.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Відновити з архіву"
@@ -6812,7 +6829,6 @@ msgid "Цього користувача немає в поточних резу
 msgstr "This user isn’t in the current results."
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати до складу — спробуйте ще раз"
 msgstr "Could not add the member — try again"
 
@@ -7502,6 +7518,7 @@ msgid "Черн. ({0})"
 msgstr "Draft ({0})"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Нотатки"
 msgstr "Notes"
@@ -7541,10 +7558,6 @@ msgstr "Password added"
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 msgid "Резюме — {name}.pdf"
 msgstr "Resume — {name}.pdf"
-
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
-msgid "вже є сеньйор"
-msgstr "already has a senior"
 
 #: apps/web/app/hooks/use-notification-preferences.ts
 msgid "Збережено"
@@ -7830,7 +7843,7 @@ msgid "Не вдалося завантажити курс валют. Спро�
 msgstr "Couldn’t load the exchange rate. Try again, or enter the amount in USD."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamActionsMenu.tsx
 msgid "Призначити сеньйора"
 msgstr "Assign senior"
 
@@ -7958,6 +7971,11 @@ msgstr "receipt"
 msgid "Створюємо PDF…"
 msgstr "Creating the PDF…"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
+msgid "Завантажуємо команду"
+msgstr "Loading the team"
+
 #: apps/web/app/components/user-profile/self-edit/SelfEditPanel.tsx
 msgid "Редагувати свій профіль"
 msgstr "Edit your profile"
@@ -8036,9 +8054,6 @@ msgstr "Edit your profile"
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
@@ -8124,6 +8139,7 @@ msgstr "Edit pay"
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/lib/nav-model.ts
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "Команда"
 msgstr "Team"
@@ -8205,10 +8221,6 @@ msgstr "No connection to the server. Check your internet connection and try agai
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Щільність верстки"
 msgstr "Layout density"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
-msgid "Немає користувачів, яких можна додати"
-msgstr "No users available to add"
 
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Остання успішна спроба: {lastSuccess}"
@@ -8416,11 +8428,6 @@ msgstr "Saving the header discards this check’s result. Run it again afterward
 msgid "Підтвердження відв’язання дропа від проєкту"
 msgstr "Confirm detaching the drop from the project"
 
-#. placeholder {0}: formatDate(team.createdAt, locale, 'long')
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
-msgid "Створено {0}"
-msgstr "Created {0}"
-
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
@@ -8597,6 +8604,10 @@ msgstr "Vacancies already loaded stay on screen."
 msgid "Не вдалося виконати дію. Спробуйте ще раз"
 msgstr "Something went wrong. Please try again"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Учасника виключено"
+msgstr "Member removed"
+
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують рішення інших"
 msgstr "Awaiting others’ decisions"
@@ -8651,6 +8662,7 @@ msgstr "This is temporary. Try again in a few minutes."
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamFrame.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/ResumePreviewDialog.tsx
 msgid "Закрити"
 msgstr "Close"
@@ -8724,7 +8736,7 @@ msgstr "Ivan Ivanenko"
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/users/components/UserPane.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
@@ -8815,8 +8827,10 @@ msgstr "The fields show the current values from the server. Your value is under 
 msgid "Мій баланс (частка)"
 msgstr "My balance (share)"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Додати учасника"
 msgstr "Add member"
 
@@ -8921,6 +8935,10 @@ msgstr "It’s unclear whether the drop was created"
 msgid "Звільнено {date}. Причина: {reason}"
 msgstr "Released on {date}. Reason: {reason}"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/roster.ts
+msgid "У команді вже є сеньйор"
+msgstr "The team already has a senior"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Місце роботи {n}"
 msgstr "Job {n}"
@@ -8954,10 +8972,6 @@ msgstr "never"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsCounterText.tsx
 msgid "{count, plural, one {# документ} few {# документи} many {# документів} other {# документа}}"
 msgstr "{count, plural, one {# document} other {# documents}}"
-
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
-msgid "в команді"
-msgstr "on the team"
 
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Усі джерела"
@@ -9470,7 +9484,6 @@ msgstr "Ask an administrator to create a contract template for this role"
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 #: apps/web/app/routes/_authenticated/project.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx
 msgid "Активний"
 msgstr "Active"
 
@@ -9553,10 +9566,6 @@ msgstr "Keys without ⌘ or Ctrl. They never fire in a text field. The setting i
 msgid "Повернеться в очікування розрахунку"
 msgstr "Will revert to awaiting settlement"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
-msgid " · Сеньйор: "
-msgstr " · Senior: "
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Виплатити зарплату"
 msgstr "Pay salary"
@@ -9568,10 +9577,6 @@ msgstr "Could not change the drop"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Наприклад: помилково створена транзакція"
 msgstr "E.g.: transaction created by mistake"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
-msgstr "Not set — the senior’s default share applies (40% unless changed). Move the slider to set a team share."
 
 #. placeholder {0}: run.received ?? 0
 #. placeholder {1}: run.created ?? 0
@@ -9691,10 +9696,6 @@ msgstr "Clear image"
 msgid "Авто (за способом виплати)"
 msgstr "Auto (by payout method)"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Редагування назви та нотаток команди."
-msgstr "Edit the team's name and notes."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Розрахунок за курсом НБУ"
 msgstr "Calculated at the NBU rate"
@@ -9718,6 +9719,10 @@ msgstr "Current"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Партнерські рахунки з’являться, коли в команді буде менеджер."
 msgstr "Partner accounts appear once the team has a manager."
+
+#: apps/web/app/routes/_authenticated/team/team-detail/roster.ts
+msgid "Уже в команді"
+msgstr "Already in the team"
 
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 #: apps/web/app/components/users/user-dialog/WaitingEdit.tsx
@@ -9766,6 +9771,10 @@ msgstr "Confirm validation?"
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 msgid "Посилання на дзвінок"
 msgstr "Call link"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Не вдалося виключити учасника. Спробуйте ще раз."
+msgstr "Couldn’t remove the member. Try again."
 
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
 msgid "{name}: перевірте нові значення перед збереженням."
@@ -9843,6 +9852,10 @@ msgstr "Edit bullet {bulletN}, job {position}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум"
 msgstr "Maximum"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Ви вийшли з команди"
+msgstr "You left the team"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -9930,6 +9943,7 @@ msgstr "Only an admin can change this."
 msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
 msgstr "An expense without a project is split with CheekyCheeseIT in proportion to your share."
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
 msgstr "Team not found"
@@ -10454,6 +10468,10 @@ msgstr "Project senior"
 msgid "Записуємо…"
 msgstr "Saving…"
 
+#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+msgid "Вийти з команди?"
+msgstr "Leave the team?"
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Перевіряємо резюме…"
 msgstr "Checking the resume…"
@@ -10478,7 +10496,7 @@ msgstr "There are unsaved changes. They will be lost if you leave"
 msgid "Не вдалося скопіювати Webhook URL"
 msgstr "Couldn't copy the webhook URL"
 
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Сеньйора оновлено"
 msgstr "Senior updated"
 
@@ -10575,10 +10593,6 @@ msgstr "Submitted"
 msgid "Остання спроба"
 msgstr "Last attempt"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
-msgid "Можливо, у вас немає доступу до цієї команди"
-msgstr "You may not have access to this team"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
@@ -10653,10 +10667,6 @@ msgstr "Reset to profile value"
 #: apps/web/app/lib/telemetry/ErrorBoundary.tsx
 msgid "Оновити сторінку"
 msgstr "Reload page"
-
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
-msgid "Не вдалося виключити учасника — спробуйте ще раз"
-msgstr "Could not remove the member — try again"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Сторона компанії підписала документ автоматично. Контрагент ще не підтвердив підпис."
@@ -10806,10 +10816,6 @@ msgstr "Shared with a manager"
 msgid "Ще {0}"
 msgstr "{0} more"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
-msgid "Учасники команди"
-msgstr "Team members"
-
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Файл завеликий ({fileSize}) — оберіть файл менше {maxSize}"
 msgstr "The file is too large ({fileSize}) — choose a file under {maxSize}"
@@ -10846,10 +10852,6 @@ msgstr "Transaction hash <0>(optional)</0>"
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Цей місяць"
 msgstr "This month"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Внутрішні нотатки…"
-msgstr "Internal notes…"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {drop}"
@@ -11052,6 +11054,10 @@ msgstr "Registration address (Sole proprietor)"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SalaryFields.tsx
 msgid "Не вдалося завантажити список співробітників."
 msgstr "Could not load the employee list."
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
+msgid "Дроп та інші учасники команди залишаються."
+msgstr "The drop and the other members of the team stay."
 
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Не вдалося вимкнути."
@@ -11312,6 +11318,7 @@ msgid "Форма містить помилки"
 msgstr "The form contains errors"
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamsState.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Немає з’єднання"
@@ -11935,6 +11942,10 @@ msgstr "Welcome to the CRM"
 msgid "Рішення"
 msgstr "Decisions"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Запит ще може виконуватися. Зачекайте хвилину і перевірте статус команди."
+msgstr "The request may still be running. Wait a minute and check the status of the team."
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
@@ -12085,6 +12096,7 @@ msgstr "Wallet label"
 #: apps/web/app/components/user-profile/SectionEditPanel.tsx
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
+#: apps/web/app/hooks/use-archive.ts
 msgid "Невідомо, чи зміни збережено"
 msgstr "It’s unclear whether the changes were saved"
 
@@ -12126,6 +12138,7 @@ msgid "Черга з’явиться, коли адміністратор пр�
 msgstr "The queue will appear once an administrator makes you a team manager."
 
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Стане"
 msgstr "After"
 
@@ -12238,6 +12251,10 @@ msgstr "Phone saved"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Рівень, рядок {position}"
 msgstr "Level, row {position}"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/roster.ts
+msgid "Уже має активний проєкт"
+msgstr "Already has an active project"
 
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Список може бути неповним: показано лише найрелевантніші вакансії. Уточніть пошук або фільтри, щоб побачити решту."
@@ -12444,6 +12461,7 @@ msgstr "Prepare for signing"
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamsState.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Спробуйте ще раз трохи пізніше."
@@ -12521,7 +12539,6 @@ msgstr "Users"
 msgid "Те, що сеньйор залишає собі."
 msgstr "What the senior keeps."
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "Активна"
 msgstr "Active"
@@ -12539,6 +12556,7 @@ msgstr "Your contract"
 msgid "Не вдалося видалити транзакцію"
 msgstr "Could not delete the transaction"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "HR не призначено"
@@ -12699,6 +12717,10 @@ msgstr "Invalid format"
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Пароль проєкту"
 msgstr "Project password"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
+msgid "Ще не обрано"
+msgstr "Not chosen yet"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Сеньйор: {names}"
@@ -12956,10 +12978,6 @@ msgstr "Your share"
 msgid "Хто подав: {who} · {when}"
 msgstr "Submitted by {who} · {when}"
 
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
-msgid "є проєкт"
-msgstr "has a project"
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "ПІБ"
@@ -12970,6 +12988,7 @@ msgid "Зображення WebP"
 msgstr "WebP image"
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Перевірте з’єднання і спробуйте ще раз."
 msgstr "Check your connection and try again."
 
@@ -13001,6 +13020,7 @@ msgstr "{title}. The previous result was kept. Try the edit again or regenerate 
 #: apps/web/app/components/users/HrChipsField.tsx
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsEmptyStates.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamsState.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Нічого не знайдено"
@@ -13422,6 +13442,8 @@ msgstr "20 days vacation, health insurance"
 msgid "Замінити наявний чек?"
 msgstr "Replace the existing receipt?"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamsToolbar.tsx
 msgid "Учасники"
@@ -13451,6 +13473,7 @@ msgstr "Reason for rejection *"
 msgid "Немає транзакцій у роботі. Додайте дохід, щоб почати."
 msgstr "No transactions in progress. Add income to get started."
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "Сеньйора не призначено"
 msgstr "No senior assigned"
@@ -13490,6 +13513,8 @@ msgstr "Uploading"
 #: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -13903,6 +13928,10 @@ msgstr "These seniors put the company on their own stop-list, so the vacancy is 
 msgid "{0, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
 msgstr "{0, plural, one {income entry} other {income entries}}"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Частка сеньйора в команді"
+msgstr "Senior share in this team"
+
 #: apps/web/app/components/crm/nav-sidebar.tsx
 #: apps/web/app/components/shell/MobileTabBar.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
@@ -13998,11 +14027,6 @@ msgstr "Register income"
 msgid "Дзвінок"
 msgstr "Call"
 
-#. placeholder {0}: activeSenior.displayName
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-msgid "Поточного сеньйора «{0}» буде знято з команди. Новий сеньйор має бути без активної команди."
-msgstr "The current senior “{0}” will be removed from the team. The new senior must have no active team."
-
 #: apps/web/app/routes/_authenticated/users/components/UserPane.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
@@ -14079,6 +14103,7 @@ msgstr "From the facts"
 msgid "Заповнено"
 msgstr "Filled in"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
@@ -14104,7 +14129,7 @@ msgid "Гроші ще не надіслано — переведіть суму
 msgstr "The money has not been sent yet — transfer the amount and enter the transaction hash below."
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamActionsMenu.tsx
 msgid "Змінити сеньйора"
 msgstr "Change senior"
 
@@ -14146,6 +14171,10 @@ msgstr "The admin has not set a wallet yet"
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося додати запис. Спробуйте ще раз"
 msgstr "Could not add the entry. Try again"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
+msgid "Не вдалося завантажити команду"
+msgstr "Couldn’t load the team"
 
 #. placeholder {0}: vacancy.publishedAt ? formatDate(vacancy.publishedAt, locale, 'long') : '—'
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -14194,6 +14223,10 @@ msgstr "Change the search or reset the filter."
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 msgid "Не вдалося завантажити профіль"
 msgstr "Couldn’t load the profile"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
+msgid "Оберіть нового сеньйора"
+msgstr "Choose a new senior"
 
 #. placeholder {0}: new Date().getFullYear()
 #: apps/web/app/routes/_authenticated/onboarding/route.tsx
@@ -14492,7 +14525,6 @@ msgstr "Interface language"
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
 #: apps/web/app/routes/_authenticated/project.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountMarkers.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "В архіві"
 msgstr "Archived"
@@ -14578,6 +14610,10 @@ msgstr "Could not copy. Copy it manually."
 msgid "за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}"
 msgstr "over {count, plural, one {# month} other {# months}}"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamFrame.tsx
+msgid "Лише перегляд"
+msgstr "View only"
+
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Подано"
@@ -14629,6 +14665,10 @@ msgstr "Resume before confirmation.pdf"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Рік завершення"
 msgstr "End year"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Частка з профілю"
+msgstr "Share from the profile"
 
 #: apps/web/app/components/layout/ImpersonationBanner.tsx
 #: apps/web/app/components/layout/ImpersonationBanner.tsx
@@ -14810,10 +14850,6 @@ msgstr "If selected — project income will go through the drop. The share from 
 msgid "Професія"
 msgstr "Profession"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
-msgid "· Сеньйора не призначено"
-msgstr "· No senior assigned"
-
 #: apps/web/app/components/users/user-dialog/ContractStep.tsx
 msgid "Коли контракт готовий до підписання, він піде на підпис. Чернетку можна доробити пізніше в профілі."
 msgstr "Once the contract is marked ready, it goes out for signing. A draft can be finished later in the profile."
@@ -14872,6 +14908,8 @@ msgid "сеньйор"
 msgstr "senior"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 msgid "Створено"
 msgstr "Created"
 
@@ -14882,6 +14920,10 @@ msgstr "Previous value restored"
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Запит ще може виконуватися. Перевірте список команд і спробуйте ще раз."
 msgstr "The request may still be running. Check the team list and try again."
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
+msgid "Ім’я або email"
+msgstr "Name or email"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "У черзі немає нових вакансій"
@@ -14938,6 +14980,10 @@ msgstr "Insert {token}"
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "Прев’ю чека"
 msgstr "Receipt preview"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Частка сеньйора в команді, %"
+msgstr "Senior share in this team, %"
 
 #. placeholder {0}: pending.percent === null ? pending.effectivePercentAfterApproval : pending.percent
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
@@ -15001,6 +15047,10 @@ msgstr "Link"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Не вдалося прийняти Умови використання"
 msgstr "Could not accept the Terms of Service"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+msgid "Виключити з команди"
+msgstr "Remove from team"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "Дропу {beneficiary} буде створена частка"
@@ -15204,7 +15254,6 @@ msgstr "The page was reloaded: it’s unclear whether the user was created. Chec
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamUnarchiveHeaderButton.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyCard.tsx
@@ -15264,6 +15313,10 @@ msgstr "Log submission"
 msgid "Змінну {{{key}}} видалено"
 msgstr "Variable {{{key}}} deleted"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Вкажіть ціле число від 0 до 100"
+msgstr "Enter a whole number from 0 to 100"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "PDF не читається як текст"
 msgstr "the PDF cannot be read as text"
@@ -15280,9 +15333,18 @@ msgstr "Open project"
 msgid "Очистити"
 msgstr "Clear"
 
+#. placeholder {0}: member.displayName
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+msgid "Інші дії: {0}"
+msgstr "More actions: {0}"
+
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Додати перший запис"
 msgstr "Add the first entry"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamFrame.tsx
+msgid "Команда сеньйора"
+msgstr "Senior team"
 
 #: apps/web/app/lib/axios-utils.ts
 msgid "Сталася помилка. Спробуйте ще раз."
@@ -15317,6 +15379,7 @@ msgstr "Project"
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/hooks/use-credentials.ts
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Зміни збережено"
 msgstr "Changes saved"
 
@@ -15371,7 +15434,6 @@ msgstr "Couldn’t read the file"
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Зберегти"
 msgstr "Save"
 
@@ -15386,6 +15448,7 @@ msgstr "The interview will be deleted for good."
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Немає кого додати"
 msgstr "No one to add"
 
@@ -15454,6 +15517,10 @@ msgstr "Select a project"
 msgid "Виберіть отримувача"
 msgstr "Select a recipient"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
+msgid "Пошук людей"
+msgstr "Search people"
+
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Видалити не можна: чек видаляється разом із транзакцією"
 msgstr "Can’t delete: a receipt is deleted together with its transaction"
@@ -15482,6 +15549,7 @@ msgstr "Receipts are attached in Finance when you create a transaction, or later
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Оберіть сеньйора"
 msgstr "Select a senior"
 
@@ -15803,10 +15871,6 @@ msgstr "Enter the full transaction link, for example https://etherscan.io/tx/0x�
 msgid "Прибрати: {0}"
 msgstr "Remove: {0}"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-msgid "Оберіть сеньйора без активної команди. Дроп та інші учасники команди залишаються."
-msgstr "Choose a senior with no active team. The drop and other team members stay."
-
 #: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/profile-sections.ts
 msgid "Резюме"
@@ -15855,10 +15919,6 @@ msgstr "No connection. Showing saved data."
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Дані змінилися. Перевірте їх і підтвердьте ще раз."
 msgstr "The data has changed. Check it and confirm again."
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-msgid "— оберіть сеньйора —"
-msgstr "— select a senior —"
 
 #: apps/web/app/components/job-queue/JobQueueStatusTabs.tsx
 msgid "Подані"
@@ -16335,11 +16395,6 @@ msgstr "No projects awaiting your decision"
 msgid "Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»"
 msgstr "No transactions yet — create the first one with “New transaction”"
 
-#. placeholder {0}: selectedUserIds.size
-#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
-msgid "Додати ({0})"
-msgstr "Add ({0})"
-
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
 msgstr "Generated"
@@ -16369,6 +16424,7 @@ msgstr "A resume filled in by hand is no different: the same sections, the same 
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
 msgid "Дроп"
 msgstr "Drop"
 
@@ -16794,6 +16850,8 @@ msgstr "It’s still unclear whether {email} was created. The list will refresh,
 #: apps/web/app/routes/_authenticated/interviews/components/SeniorFilter.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 msgid "Сеньйор"
 msgstr "Senior"
 
@@ -17430,7 +17488,6 @@ msgstr "<0>{{{key}}}</0> — added, but not used in the text"
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamsState.tsx
 msgid "Скинути"
 msgstr "Reset"

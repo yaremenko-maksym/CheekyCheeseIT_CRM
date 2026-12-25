@@ -77,11 +77,10 @@ const assertMaySend = (entityType: EntityType) => {
   if (entityType === 'team') assertOnline()
 }
 
-/** What a failed write of a team says; `undefined`: the answer names no reason. */
 function useTeamWriteFailure() {
   const qc = useQueryClient()
   const { t } = useLingui()
-  /** `true`: told here. The write may have gone through, so the server is asked, not told again. */
+  /** For a failed write; `true`: told here. The write may have gone through, so the server is asked, not told again. */
   return (entityType: EntityType, entityId: string, err: unknown): boolean => {
     if (entityType !== 'team') return false
     if (err instanceof OfflineError) {

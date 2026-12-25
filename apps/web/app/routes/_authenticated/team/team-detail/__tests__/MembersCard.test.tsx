@@ -116,7 +116,7 @@ describe('MembersCard rendering', () => {
     ['HR', false],
   ] as const)('%s, who has no way to the profile, writes from the row: %s', (viewerRole, link) => {
     renderCard([member('h1', 'HR')], { viewerRole })
-    const address = screen.queryByRole('link', { name: 'h1@test.dev' })
+    const address = screen.queryByRole('link')
     expect(address?.getAttribute('href')).toBe(link ? 'mailto:h1@test.dev' : undefined)
     expect(row('h1').textContent).toContain('h1@test.dev')
   })

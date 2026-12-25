@@ -12,7 +12,7 @@ vi.mock('@/context/auth', () => ({
   isStillSignedInAs: vi.fn(),
 }))
 vi.mock('@/lib/axios', async () => ({
-  api: (await import('@/__tests__/support/team-screen')).http,
+  api: (await import('@/__tests__/support/team-server')).http,
 }))
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 
@@ -149,12 +149,12 @@ describe('picking and closing', () => {
       expect((await link('alpha')).getAttribute('aria-current')).toBeNull()
       await user.click(await link('alpha'))
       await waitFor(async () =>
-        expect((await link('alpha')).getAttribute('aria-current')).toBe('true'),
+        expect((await link('alpha')).getAttribute('aria-current')).toBe('page'),
       )
       expect((await row('alpha')).dataset.selected).toBe('true')
       await user.click(await link('beta'))
       await waitFor(async () =>
-        expect((await link('beta')).getAttribute('aria-current')).toBe('true'),
+        expect((await link('beta')).getAttribute('aria-current')).toBe('page'),
       )
       expect((await link('alpha')).getAttribute('aria-current')).toBeNull()
       expect((await row('alpha')).dataset.selected).toBe('false')
