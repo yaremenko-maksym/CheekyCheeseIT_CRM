@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ChevronLeft, UsersRound } from 'lucide-react'
@@ -185,23 +185,17 @@ function LoadedProfile({
 
   const [avatarOpen, setAvatarOpen] = useState(false)
   // These two edit in place without autosave: leaving one with changes asks first, whichever way.
-  const [contractDirty, setContractDirty] = useState(false)
-  const [resumeDirty, setResumeDirty] = useState(false)
+  const [dirtyIn, setDirtyIn] = useState<ProfileSection | null>(null)
   // The same, known at once: a press on another section can come before the next render.
-  const dirtyNow = useRef<Partial<Record<ProfileSection, boolean>>>({})
-  const onContractDirty = useCallback((dirty: boolean) => {
-    dirtyNow.current.contract = dirty
-    setContractDirty(dirty)
-  }, [])
-  const onResumeDirty = useCallback((dirty: boolean) => {
-    dirtyNow.current.resume = dirty
-    setResumeDirty(dirty)
-  }, [])
-  const leaving = useLeaveGuard(
-    (active === 'contract' && contractDirty) || (active === 'resume' && resumeDirty),
-    true,
-    () => dirtyNow.current[active] === true,
-  )
+  const dirtyNow = useRef<ProfileSection | null>(null)
+  const [onDirty] = useState(() => {
+    const of = (section: ProfileSection) => (dirty: boolean) => {
+      dirtyNow.current = dirty ? section : null
+      setDirtyIn(dirtyNow.current)
+    }
+    return { contract: of('contract'), resume: of('resume') }
+  })
+  const leaving = useLeaveGuard(dirtyIn === active, true, () => dirtyNow.current === active)
 
   // A section that takes the page over says so: from its top, with the focus on its title. The way
   // back leads to the row it was opened from.
@@ -274,9 +268,9 @@ function LoadedProfile({
       )}
 
       <div
-        // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout
         className={cn(
           COLUMNS,
+          // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout
           pushed && 'mt-4',
           TOOLS.includes(active) && 'lg:grid-cols-[200px_minmax(0,1fr)]',
         )}
@@ -315,7 +309,7 @@ function LoadedProfile({
               // the API refuses a MANAGER only another user's signed snapshot
               // Stryker disable next-line ConditionalExpression: equivalent, a MANAGER's own profile has no contract
               canViewSignedPdf={viewer?.role !== 'MANAGER' || viewer.id === user.id}
-              onDirtyChange={onContractDirty}
+              onDirtyChange={onDirty.contract}
             />
           )}
           {active === 'resume' && (
@@ -323,7 +317,7 @@ function LoadedProfile({
               userId={user.id}
               displayName={user.displayName}
               telegram={user.telegram}
-              onDirtyChange={onResumeDirty}
+              onDirtyChange={onDirty.resume}
               canDelete={viewer?.role !== 'MANAGER'}
             />
           )}

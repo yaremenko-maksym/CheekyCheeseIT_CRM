@@ -2,7 +2,7 @@
  * Desktop Users table (Task 2.1 slice 3, spec `docs/design/screens/users/users.md` §2.1, §2.4
  * and §3): toolbar, columns, row anatomy and actions per role, sort headers, states matrix.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -14,6 +14,7 @@ import {
   type UserProfileDto,
 } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
+import { useRegisteredShortcuts } from '@/lib/shortcuts'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { UsersDeskTable, type UsersDeskTableProps } from '../components/UsersDeskTable'
 import { usersRelativeDate, type UsersSearch } from '../users-search'
@@ -949,6 +950,20 @@ describe('desktop table: toolbar', () => {
   })
 
   // SP-L-1
+  it('draws ten chips at most, however long the stack is', () => {
+    const techStack = Array.from({ length: 14 }, (_, at) => `Tech ${at}`)
+    setup({ all: [makeUser({ techStack })] })
+    expect(row('u-1').getAllByTestId(/^user-chip(-folded)?$/)).toHaveLength(10)
+  })
+
+  it('«C» is in the list of keys under its own name', () => {
+    setup()
+    const { result } = renderHook(() => useRegisteredShortcuts())
+    const mine = result.current.find((one) => one.key === 'c')
+    expect(mine).toMatchObject({ group: 'general' })
+    expect(i18n._(mine!.label)).toBe('Додати користувача')
+  })
+
   it('«C» opens the create form, but not while something is typed', async () => {
     const { onCreate } = setup()
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'c' })

@@ -267,6 +267,36 @@ describe('leaving a section with something typed', () => {
     expect(await screen.findByText('home')).toBeInTheDocument()
   })
 
+  it('the tab is held only while something typed is on the page', async () => {
+    const held = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    await show('contract')
+    await screen.findByText('contract form')
+    expect(held()).toBe(false)
+    press('type')
+    expect(held()).toBe(true)
+    press('save')
+    expect(held()).toBe(false)
+    press('type')
+    press('Огляд')
+    fireEvent.click(await screen.findByTestId('contract-dirty-guard-confirm'))
+    await waitFor(() => expect(screen.queryByText('contract form')).toBeNull())
+    expect(held()).toBe(false)
+  })
+
+  it('with nothing typed the question does not even flash', async () => {
+    const router = await show('contract')
+    await screen.findByText('contract form')
+    let flashed = false
+    const watch = new MutationObserver(() => {
+      flashed ||= question() !== null
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    act(() => void router.navigate({ to: '/profile', search: { tab: 'overview' } } as never))
+    await waitFor(() => expect(screen.queryByText('contract form')).toBeNull())
+    watch.disconnect()
+    expect(flashed).toBe(false)
+  })
+
   it('an open form of a section asks before another ?tab= takes it away', async () => {
     const router = await show()
     await userEvent.click(await screen.findByRole('button', { name: 'Інші дії' }))

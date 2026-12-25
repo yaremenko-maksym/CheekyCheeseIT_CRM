@@ -104,7 +104,34 @@ beforeEach(async () => {
 })
 afterEach(() => onlineManager.setOnline(true))
 
+it('on a phone, back from a section whose row is gone, the page stays up', async () => {
+  device.now = 'mobile'
+  open('finance')
+  expect(await screen.findByTestId('finance')).toBeInTheDocument()
+  const all = Reflect.get(HTMLElement.prototype, 'querySelector')
+  const none = vi.spyOn(HTMLElement.prototype, 'querySelector').mockImplementation(function (
+    this: HTMLElement,
+    selector: string,
+  ) {
+    return selector.includes('data-section') ? null : all.call(this, selector)
+  })
+  act(() => void onTabChange('overview'))
+  expect(await screen.findByTestId('overview')).toBeInTheDocument()
+  expect(none).toHaveBeenCalledWith('[data-section="finance"]')
+  none.mockRestore()
+})
+
 describe('at desktop', () => {
+  it('another section leaves the focus on the pressed one; only code can focus the page', async () => {
+    open()
+    const list = within(await sections())
+    act(() => list.getByRole('button', { name: 'Фінанси' }).focus())
+    fireEvent.click(list.getByRole('button', { name: 'Фінанси' }))
+    expect(await screen.findByTestId('finance')).toBeInTheDocument()
+    expect(list.getByRole('button', { name: 'Фінанси' })).toHaveFocus()
+    expect(screen.getByTestId('profile-page')).toHaveAttribute('tabindex', '-1')
+  })
+
   it('lists every section beside the open one, which is marked', async () => {
     open()
     const list = await sections()

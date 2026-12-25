@@ -452,7 +452,11 @@ function DeskRow({
                   >
                     <span
                       data-testid="user-archive-label"
-                      className={cn('flex items-center gap-2', archiveRefused && 'opacity-50')}
+                      className={cn(
+                        // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+                        'flex items-center gap-2',
+                        archiveRefused && 'opacity-50',
+                      )}
                     >
                       <Archive aria-hidden className="h-4 w-4" />
                       <Trans>Архівувати</Trans>
@@ -630,7 +634,7 @@ export function UsersDeskTable({
                 type="button"
                 aria-label={t`Очистити пошук`}
                 onClick={() => {
-                  searchBox.current?.focus()
+                  searchBox.current!.focus()
                   onSearchChange({ q: undefined }, { replace: true })
                 }}
                 className={cn(
@@ -886,7 +890,7 @@ export function UsersDeskTable({
             onRetry={onRetry}
             onSearchChange={onSearchChange}
             onCreate={onCreate}
-            takeFocus={() => searchBox.current?.focus()}
+            takeFocus={() => searchBox.current!.focus()}
           />
         ) : null}
       </div>
