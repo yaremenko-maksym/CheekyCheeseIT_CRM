@@ -1,5 +1,6 @@
 import {
   InferenceClient,
+  boundedRequest,
   fetchOpenRouterCatalog,
   selectModel,
   type FetchLike,
@@ -7,6 +8,7 @@ import {
   type OpenRouterModel,
 } from '@crm/inference'
 import type { ConfigService } from '@nestjs/config'
+import { z } from 'zod'
 import type { Env } from '../../config/env'
 import { buildInferenceConfig } from '../../inference/build-inference-config'
 import { EXTRACTION_MODEL_GUARDRAILS } from '../../inference/extraction-guardrails'
@@ -126,40 +128,110 @@ export function cloudflareCheck(): CanaryCheck {
 }
 
 export const MAX_FREE_MODELS = 3
-/** One attempt holds the catalog read and two chat calls for each model, of 60 s each. */
+/**
+ * One attempt holds the catalog read, the endpoint list read (NO_RETENTION_TIMEOUT_MS) and two chat
+ * calls for each model, of 60 s each.
+ */
 const OPENROUTER_TIMEOUT_MS = 440_000
 /** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
 const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
+/** OpenRouter's public list of the endpoints that keep no data. It takes no key. */
+const NO_RETENTION_URL = 'https://openrouter.ai/api/v1/endpoints/zdr'
+/** A side input: a list read past this gives up, and the check goes on in the catalogue's order. */
+export const NO_RETENTION_TIMEOUT_MS = 15_000
+/** The list is about 1.3 MB today (1,189 entries); the cap leaves room for it to grow. */
+const NO_RETENTION_MAX_BYTES = 4 * 1024 * 1024
+const noRetentionListSchema = z.object({ data: z.array(z.unknown()) })
+const noRetentionEntrySchema = z.object({ model_id: z.string(), status: z.number() })
+
+const vendorOf = (id: string): string => id.split('/')[0] ?? id
 
 /**
- * The free models the canary may use, in order: production's selector over the listed catalog,
- * restricted to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`),
- * because a vendor throttles its models together and the attempts must not share one limit.
- * Fails closed: no free model means no chat call.
+ * The free models the canary may use, in order. A model OpenRouter lists as keeping no data
+ * (`noRetention`) comes first, the others after: production sends `data_collection: deny`, and a
+ * model with no endpoint that accepts it may answer 404. The list covers zero-retention endpoints, a
+ * stricter control, so it is an order hint, not a proof. Inside each group: production's selector over the listed catalog, restricted
+ * to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`) over both
+ * groups, because a vendor throttles its models together and the attempts must not share one limit.
+ * At most MAX_FREE_MODELS. Fails closed: no free model means no chat call.
  */
-export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
+export function pickFreeModels(
+  catalog: readonly OpenRouterModel[],
+  noRetention: ReadonlySet<string>,
+): string[] {
+  const free = catalog.filter((m) => m.id.endsWith(':free'))
+  const groups = [
+    free.filter((m) => noRetention.has(m.id)),
+    free.filter((m) => !noRetention.has(m.id)),
+  ]
   const picked: string[] = []
-  let left = catalog.filter((m) => m.id.endsWith(':free'))
-  while (picked.length < MAX_FREE_MODELS) {
-    const next = selectModel(left, {
-      maxPromptPriceUsdPerMTok: 0,
-      minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
-      preferredModelIds: [],
-    })
-    if (next === null) break
-    picked.push(next.id)
-    const vendor = next.id.split('/')[0]
-    left = left.filter((m) => m.id.split('/')[0] !== vendor)
+  const usedVendors = new Set<string>()
+  for (const group of groups) {
+    let left = group.filter((m) => !usedVendors.has(vendorOf(m.id)))
+    while (picked.length < MAX_FREE_MODELS) {
+      const next = selectModel(left, {
+        maxPromptPriceUsdPerMTok: 0,
+        minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
+        preferredModelIds: [],
+      })
+      if (next === null) break
+      const vendor = vendorOf(next.id)
+      picked.push(next.id)
+      usedVendors.add(vendor)
+      left = left.filter((m) => vendorOf(m.id) !== vendor)
+    }
   }
   return picked
 }
 
 /**
+ * The models OpenRouter lists as keeping no data, whose endpoint is up (status 0 or more; negative is
+ * down). No key is sent: the list is public. A malformed entry is skipped; the read fails only when
+ * the body is not JSON, `data` is not an array, no entry of a non-empty list fits the shape, or the
+ * body is over NO_RETENTION_MAX_BYTES (boundedRequest's `tooLarge`, which arrives with the 2xx status).
+ * A failure gives an empty set and the status it failed with (0 for a timeout or a network error), for
+ * the log only: a list over the cap is logged as `zdr` with 200.
+ */
+async function readNoRetentionModels(
+  send: FetchLike,
+): Promise<{ readonly ids: ReadonlySet<string>; readonly failedStatus?: number }> {
+  const res = await boundedRequest({
+    url: NO_RETENTION_URL,
+    method: 'GET',
+    timeoutMs: NO_RETENTION_TIMEOUT_MS,
+    maxBytes: NO_RETENTION_MAX_BYTES,
+    fetchImpl: send,
+  })
+  if (res.kind !== 'ok') {
+    return { ids: new Set<string>(), failedStatus: res.kind === 'timeout' ? 0 : (res.status ?? 0) }
+  }
+  let body: unknown
+  try {
+    body = JSON.parse(res.text)
+  } catch {
+    return { ids: new Set<string>(), failedStatus: res.status }
+  }
+  const list = noRetentionListSchema.safeParse(body)
+  if (!list.success) return { ids: new Set<string>(), failedStatus: res.status }
+  const entries = list.data.data.flatMap((raw) => {
+    const entry = noRetentionEntrySchema.safeParse(raw)
+    return entry.success ? [entry.data] : []
+  })
+  if (entries.length === 0 && list.data.data.length > 0) {
+    return { ids: new Set<string>(), failedStatus: res.status }
+  }
+  return { ids: new Set(entries.filter((e) => e.status >= 0).map((e) => e.model_id)) }
+}
+
+/**
  * OpenRouter, through the API's production extraction client and the production extraction prompt
- * and reply schema, on free models only. One catalog read, then up to two chat calls a model (the
- * client asks again once when the reply does not fit the schema). Production does not use these
- * models, so one that is gone, answers 5xx or is rate limited gives way to the next. A refused key
- * (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other model is asked.
+ * and reply schema, on free models only. One catalog read, then one read of OpenRouter's list of
+ * endpoints that keep no data (its failure only goes to the log), then up to two chat calls a model
+ * (the client asks again once when the reply does not fit the schema). The listed models go first:
+ * production sends `data_collection: deny`, and a model with no endpoint that accepts it may answer 404,
+ * so the listed models are asked first. Production does not use these models, so one that is
+ * gone, answers 5xx or is rate limited gives way to the next. A refused key (401, 402, 403) is
+ * `rejected` at once, on the catalog read or a chat call: no other model is asked.
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
@@ -197,13 +269,17 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
       if (gate === 'BLOCKED_AI_INPUT_NO' || gate === 'BLOCKED_AI_INPUT_UNSPECIFIED') {
         return failed('unexpected')
       }
+      const noRetention = await readNoRetentionModels(send)
+      if (noRetention.failedStatus !== undefined) {
+        steps.push({ step: 'zdr', status: noRetention.failedStatus })
+      }
       const prompt = buildExtractionPrompt(gate, SYNTHETIC_VACANCY)
       const config = buildInferenceConfig({
         OPENROUTER_API_KEY: apiKey,
         INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
       })
-      let last = failed('empty')
-      for (const modelId of pickFreeModels(catalog.models)) {
+      let last = failed('empty', steps)
+      for (const modelId of pickFreeModels(catalog.models, noRetention.ids)) {
         // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
         const seen = { status: 0, modelGone: false }
         const client = new InferenceClient(config, {
