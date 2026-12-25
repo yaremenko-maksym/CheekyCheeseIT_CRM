@@ -21,32 +21,10 @@
   "/admin @375": {
     "label-content-name-mismatch": 1
   },
-  "/documents @1440 ADMIN": {
-    "button-name": 2,
-    "label-content-name-mismatch": 2
-  },
-  "/documents @1440 DROP": {
-    "button-name": 1,
-    "label-content-name-mismatch": 2
-  },
-  "/documents @1440 HR": {
-    "button-name": 2,
-    "label-content-name-mismatch": 2
-  },
-  "/documents @1440 JUNIOR": {
-    "button-name": 1,
-    "label-content-name-mismatch": 2
-  },
-  "/documents @1440 MANAGER": {
-    "button-name": 2,
-    "label-content-name-mismatch": 2
-  },
-  "/documents @1440 SENIOR": {
-    "button-name": 1,
+  "/documents @1440": {
     "label-content-name-mismatch": 2
   },
   "/documents @375": {
-    "button-name": 2,
     "label-content-name-mismatch": 1
   },
   "/finance @1440 ADMIN": {
