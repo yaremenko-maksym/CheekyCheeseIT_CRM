@@ -245,7 +245,7 @@ describe('UserDialog — MANAGER create', () => {
 
   it('DROP: POST /users/drops with the chosen language and no private keys', async () => {
     const user = userEvent.setup()
-    mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, team: { id: 't1' } } })
+    mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, teamId: 't1' } })
     const onClose = vi.fn()
     render(<UserDialog mode="create" open={true} onClose={onClose} />)
     await fillBasics(user, 'drop@example.com')

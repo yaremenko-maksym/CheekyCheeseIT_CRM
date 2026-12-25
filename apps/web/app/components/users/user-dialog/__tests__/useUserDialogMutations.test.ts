@@ -127,7 +127,7 @@ describe('create', () => {
 
   // H-3: the form still guards the page at this moment, and this is its own way out.
   it('a drop with a team opens its page past the leave guard', async () => {
-    post.mockResolvedValue({ data: { user: { id: 'd-1' }, team: { id: 't-1' } } })
+    post.mockResolvedValue({ data: { user: { id: 'd-1' }, teamId: 't-1' } })
     const { result } = setup()
     await act(() => result.current.createMutation.mutateAsync(submit('drop')))
     expect(navigate).toHaveBeenCalledExactlyOnceWith({
@@ -218,10 +218,20 @@ describe('edit', () => {
       data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
     })
     const { result } = setup()
-    await save(result, {})
+    await save(result, { seniorSharePercent: 40 })
     expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
       'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
     )
+  })
+
+  // PR #1876: the answer carries a proposal that was open before; this save did not open it.
+  it('an edit without the share says nothing about a proposal that is already open', async () => {
+    patch.mockResolvedValue({
+      data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+    })
+    const { result } = setup()
+    await save(result, { displayName: 'Y' })
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
   })
 
   // PR #1611 round 1 (SO-4, CR-M-2): the profile PATCH saved, the share PATCH after it failed.
@@ -346,7 +356,7 @@ describe('who and when', () => {
   it.each(WRITES)('a %s answered after the account changed says nothing', async (_, write) => {
     post.mockImplementation(async () => {
       clearSnackbars()
-      return { data: { id: 'x', user: { id: 'x' }, team: { id: 't' } } }
+      return { data: { id: 'x', user: { id: 'x' }, teamId: 't' } }
     })
     patch.mockImplementation(async () => {
       clearSnackbars()
@@ -540,16 +550,10 @@ describe('the entry of a write', () => {
     it('the share alone is one request, and ends as a whole save', async () => {
       patch.mockResolvedValue({ data: {} })
       const view = setup()
-      const before = {
-        displayName: 'Y',
-        pendingSeniorShare: { percent: 40 },
-        seniorSharePercent: 30,
-      } as never
+      const before = { displayName: 'Y' } as never
       await save(view, edit({ displayName: undefined, managerSharePercent: 45 }, { before }))
       expect(patch.mock.calls).toEqual([share])
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
-      )
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
     })
 
     it('refused alone: what the form had before is still what the server has', async () => {
@@ -582,7 +586,7 @@ describe('the entry of a write', () => {
   it.each(['user', 'drop'] as const)(
     'a %s created behind a closed form: a snackbar with the profile, nothing opens',
     async (kind) => {
-      post.mockResolvedValue({ data: { id: 'u-9', user: { id: 'u-9' }, team: { id: 't' } } })
+      post.mockResolvedValue({ data: { id: 'u-9', user: { id: 'u-9' }, teamId: 't' } })
       const view = setup(closed)
       await run(view, ({ result }) =>
         result.current.createMutation.mutateAsync(submit(kind, { email: EMAIL })),

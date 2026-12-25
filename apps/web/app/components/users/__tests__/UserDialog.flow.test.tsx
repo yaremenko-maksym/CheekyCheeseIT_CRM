@@ -404,7 +404,7 @@ describe('the POST and its result', () => {
   })
 
   it('DROP: «Створити дропа», then his team opens', async () => {
-    http.post.mockResolvedValue({ data: { user: { id: 'd1' }, team: { id: 't1' } } })
+    http.post.mockResolvedValue({ data: { user: { id: 'd1' }, teamId: 't1' } })
     const user = userEvent.setup()
     const { onClose } = open()
     type('user-dialog-name', 'Тарас Савчук')

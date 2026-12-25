@@ -2,7 +2,11 @@ import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { employeeContractSchema, type UserProfileDto } from '@crm/shared'
+import {
+  employeeContractSchema,
+  type CreateDropResponseDto,
+  type UserProfileDto,
+} from '@crm/shared'
 import type { MessageDescriptor } from '@lingui/core'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -199,11 +203,8 @@ export function useUserDialogMutations({
     mutationFn: async ({ request, afterUnknown }: CreateSubmit) => {
       await assertRepeated(afterUnknown)
       if (request.kind === 'drop') {
-        const res = await api.post<{ user: UserProfileDto; team?: { id: string } }>(
-          '/users/drops',
-          request.body,
-        )
-        return { userId: res.data.user.id, teamId: res.data.team?.id }
+        const res = await api.post<CreateDropResponseDto>('/users/drops', request.body)
+        return { userId: res.data.user.id, teamId: res.data.teamId }
       }
       const res = await api.post<UserProfileDto>('/users', request.body)
       return { userId: res.data.id, teamId: undefined }
@@ -399,7 +400,9 @@ export function useUserDialogMutations({
       }
       const { pendingSeniorShare: pending, seniorSharePercent, displayName } = user
       // COPY-H-6: the live share did NOT change, a proposal was opened, and the toast says so.
-      if (pending) {
+      // PR #1876: the answer also carries a proposal that was open before, so it is announced only
+      // when this save sent the share (the request has that key only when the share changed).
+      if (pending && submit.request.seniorSharePercent !== undefined) {
         toast.success(
           t`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
         )

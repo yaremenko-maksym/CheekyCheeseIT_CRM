@@ -59,16 +59,11 @@ export async function createDropViaAPI(
       `createDropViaAPI failed for ${opts.email}: HTTP ${res.status()} — ${await res.text()}`,
     )
   }
-  const body = (await res.json()) as {
-    user: { id: string; email: string }
-    teamId?: string
-    team?: { id: string }
-  }
-  // Service returns `{ user, teamId }`; some clients (UserDialog) read
-  // `team.id`. Accept both shapes defensively.
-  const teamId = body.teamId ?? body.team?.id
+  // The API answers `createDropResponseSchema`: `{ user, teamId }`.
+  const body = (await res.json()) as { user: { id: string; email: string }; teamId?: string }
+  const teamId = body.teamId
   if (!teamId) {
-    throw new Error(`createDropViaAPI response missing teamId/team.id: ${JSON.stringify(body)}`)
+    throw new Error(`createDropViaAPI response missing teamId: ${JSON.stringify(body)}`)
   }
   return { dropId: body.user.id, teamId, email: body.user.email }
 }

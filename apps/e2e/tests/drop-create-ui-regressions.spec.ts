@@ -26,7 +26,10 @@
  * backend cascade (covered by `drop-create.spec.ts` + real-API specs).
  */
 
-import { test, expect, USERS, API_RE } from './fixtures'
+import { test, expect, USERS, API_RE, DROP_TEAM } from './fixtures'
+import { jsonValid } from './fixtures/route-helpers'
+import { profileUser } from './fixtures/view-builders'
+import { createDropResponseSchema } from '../../../packages/shared/src/schemas/users'
 import { VALID_USDT_WALLET } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { pickRoles } from './fixtures/senior-roles'
@@ -154,25 +157,18 @@ test.describe('Drop create — UI regressions', () => {
     expect(postFired).toBe(false)
   })
 
-  test('toast «Дропа створено» appears on successful submit (happy path)', async ({
+  test('toast «Дропа створено» appears and the new team opens on successful submit (happy path)', async ({
     asAdmin: page,
   }) => {
     const uk = await loadMessages('uk')
-    // Mock /users/drops to return 201 immediately (no real DB).
+    // Mock /users/drops with the shared response shape `{ user, teamId }` (no real DB).
     await page.route(new RegExp(`${API_RE}/users/drops$`), (r) =>
-      r.fulfill({
-        status: 201,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          user: {
-            id: 'drop-happy-id',
-            email: 'drop-happy@example.dev',
-            displayName: 'Drop Happy Path',
-          },
-          teamId: 'team-happy-id',
-          team: { id: 'team-happy-id' },
-        }),
-      }),
+      jsonValid(
+        r,
+        createDropResponseSchema,
+        { user: profileUser(USERS.drop), teamId: DROP_TEAM.id },
+        201,
+      ),
     )
 
     await page.goto('/users')
@@ -201,5 +197,7 @@ test.describe('Drop create — UI regressions', () => {
     ).toBeVisible({
       timeout: 8_000,
     })
+    // The web opens the team the API reports as `teamId`.
+    await expect(page).toHaveURL(new RegExp(`/team/${DROP_TEAM.id}`))
   })
 })
