@@ -208,6 +208,42 @@ assert_red "code after the comment is not a reason" \
   --contains "suppression with no reason" \
   -- node "$GUARD" "$(new_jsx_case jsx-no-reason "    {/* Stryker disable next-line all */ longEnoughName > 9 ? 'i' : 'j'}\n")"
 
+# A directive is inside a block comment only when `/*` or a JSDoc `*` stands directly before it.
+new_line_case() { # $1 = case name, $2 = printf text of the whole file
+  mkdir -p "$WS/$1/src"
+  printf '%b' "$2" >"$WS/$1/src/thing.ts"
+  printf '%s' "$WS/$1"
+}
+n=0
+for note in '/* Stryker note */' '/* Stryker restore all */'; do
+  n=$((n + 1))
+  assert_red "\"$note\" does not hide a file-scoped disable later on the line (CR-H-1)" \
+    --contains "file-scoped" \
+    -- node "$GUARD" "$(new_line_case "note-$n" "$note // Stryker disable all\nconst a = b > c\n")"
+done
+assert_red "\"/* see Stryker docs */\" does not hide a directive without a reason (CR-H-1)" \
+  --contains "suppression with no reason" \
+  -- node "$GUARD" "$(new_line_case note-docs "/* see Stryker docs */ // Stryker disable next-line all\nconst a = b > c\n")"
+assert_green "\"*/\" inside a // reason does not cut the reason (CR-M-2)" \
+  --contains "1 suppression(s)" \
+  -- node "$GUARD" "$(new_line_case glob-reason "// Stryker disable next-line all: the glob src/**/x never matches here\nconst a = b > c\n")"
+assert_green "\"/*\" inside a string before a // directive is not a block comment (CR-M-2)" \
+  --contains "1 suppression(s)" \
+  -- node "$GUARD" "$(new_line_case glob-string "const g = 'src/*' $GOOD_DIRECTIVE\nconst a = b > c\n")"
+assert_green "a code line that starts with \"*\" is not a JSDoc line (CR-M-2)" \
+  --contains "1 suppression(s)" \
+  -- node "$GUARD" "$(new_line_case times "const x = 3\n  * 2 $GOOD_DIRECTIVE\nconst a = b > c\n")"
+# The next line after a JSDoc body line is `*/`; the target is the code below it (CR-L-4).
+assert_red "a directive in a JSDoc body binds to the code after the comment" \
+  --contains "FAIL  src/thing.ts:3" --contains "binds to nothing" \
+  -- node "$GUARD" "$(new_line_case jsdoc-unbound "if (a) b()\n/**\n * $REASON\n */\nelse c()\n")"
+assert_green "control: the same JSDoc above a statement is accepted" \
+  --contains "1 suppression(s)" \
+  -- node "$GUARD" "$(new_line_case jsdoc-bound "/**\n * $REASON\n */\nconst a = b > c\n")"
+assert_red "a directive in a comment that never closes binds to nothing" \
+  --contains "binds to nothing" \
+  -- node "$GUARD" "$(new_line_case unclosed "/* $REASON\nconst a = b > c\n")"
+
 # The known list names the comment and excuses it once.
 KNOWN_COMMENT='// Stryker disable next-line ConditionalExpression: fallback only if index is out of bounds'
 new_known_case() { # $1 = case name, the rest = one comment each, all above an `else`

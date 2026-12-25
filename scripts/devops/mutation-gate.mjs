@@ -1820,6 +1820,7 @@ async function main() {
       `MUTATION_BUDGET_SECONDS must be a positive number, got '${process.env.MUTATION_BUDGET_SECONDS}'`,
     )
   }
+  console.log(`mutation-gate: budget ${budgetSeconds}s`)
   const concurrency = Number(
     process.env.MUTATION_CONCURRENCY || Math.max(1, Math.min(4, cpus().length - 1)),
   )

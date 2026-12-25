@@ -125,10 +125,10 @@ function listFiles(root) {
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
 const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
-function directiveBinding(lines, index) {
+function directiveBinding(lines, index, inBlock) {
   let start = index + 1
   let rest = ''
-  if (/^\s*\*|\/\*/.test(lines[index].split('Stryker')[0])) {
+  if (inBlock) {
     const end = lines.findIndex((l, i) => i >= index && l.includes('*/'))
     if (end === -1) return 'unbound'
     start = end + 1
@@ -173,8 +173,12 @@ for (const file of listFiles(SCAN_ROOT)) {
 
   const lines = content.split('\n')
   lines.forEach((line, index) => {
-    // Code after a block comment is not part of its reason.
-    const match = DIRECTIVE_RE.exec(line.replace(/(Stryker\s.*?)\*\/.*/, '$1'))
+    // Code after a block comment is not part of its reason. The comment is a block only when
+    // `/*` or a JSDoc `*` stands directly before the directive.
+    const at = Math.max(line.search(/Stryker\s+disable\b/), 0)
+    const inBlock = /(\/\*+|^\s*\*)\s*$/.test(line.slice(0, at))
+    const text = line.slice(at)
+    const match = DIRECTIVE_RE.exec(inBlock ? text.replace(/\*\/.*/, '') : text)
     if (!match) return
     const [, kind, nextLine, mutators, rawReason] = match
     if (kind === 'restore') return
@@ -183,7 +187,7 @@ for (const file of listFiles(SCAN_ROOT)) {
     const rel = path.relative(SCAN_ROOT, file)
     const where = `${rel}:${index + 1}`
     const reason = (rawReason ?? '').trim()
-    const binding = nextLine ? directiveBinding(lines, index) : null
+    const binding = nextLine ? directiveBinding(lines, index, inBlock) : null
     if (binding === 'head') {
       chainWarnings.push(
         `${where} — above a chain head: it also suppresses the method mutants of every link below`,

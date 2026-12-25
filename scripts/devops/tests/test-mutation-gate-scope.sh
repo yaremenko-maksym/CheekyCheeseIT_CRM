@@ -66,10 +66,11 @@ for names in web '@crm/shared,@crm/wbe'; do
     -- env MUTATION_PACKAGES="$names" node "$GUARD" --changed
 done
 
-assert_green "the default budget is 7200s for --changed and 14400s for --full (backlog 184)" \
-  --contains "BUDGET 7200 14400" \
-  -- node --input-type=module -e "
-import { defaultBudgetSeconds as d } from '$GUARD'
-console.log('BUDGET', d('changed'), d('full'))"
+# The unknown package ends the run right after the budget is printed.
+for run in 'changed 7200' 'full 14400'; do
+  assert_red "the default budget of --${run% *} is ${run#* }s (backlog 184)" \
+    --contains "budget ${run#* }s" \
+    -- env -u MUTATION_BUDGET_SECONDS MUTATION_PACKAGES=none node "$GUARD" "--${run% *}"
+done
 
 guard_test_summary "test-mutation-gate-scope.sh"
