@@ -60,6 +60,7 @@ const ADMIN_MAKSYM: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const ADMIN_KOSTYA: SessionUser = {
   ...ADMIN_MAKSYM,
@@ -75,6 +76,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   ...SENIOR,

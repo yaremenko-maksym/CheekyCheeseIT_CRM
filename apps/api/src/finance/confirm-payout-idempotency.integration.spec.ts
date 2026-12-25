@@ -50,6 +50,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const ADMIN2: SessionUser = {
   id: 'b1020000-0000-4000-aa00-000000000002',
@@ -59,6 +60,7 @@ const ADMIN2: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: 'b1020000-0000-4000-aa00-000000000003',
@@ -68,6 +70,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ALL = [ADMIN, ADMIN2, SENIOR]

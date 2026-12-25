@@ -15,6 +15,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import type { TransactionsService } from './transactions.service'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-id`): Sessi
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

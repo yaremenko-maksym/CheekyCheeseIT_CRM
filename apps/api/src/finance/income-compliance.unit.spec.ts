@@ -26,6 +26,7 @@ import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { collectParamValues } from './__test-helpers__/drizzle-where-introspection'
 import { visibleProjects } from '../database/schema'
+import type { TransactionsService } from './transactions.service'
 
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): SessionUser {
   return {
@@ -36,6 +37,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

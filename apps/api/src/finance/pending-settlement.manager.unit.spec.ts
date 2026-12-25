@@ -36,9 +36,9 @@ const NOW = new Date('2026-12-10T10:00:00.000Z')
 const OB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const SRC_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 26 }
-const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
-const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
-const SENIOR: SessionUser = { ...base, id: 'senior-1', role: 'SENIOR' }
+const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN', locale: 'uk' }
+const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER', locale: 'uk' }
+const SENIOR: SessionUser = { ...base, id: 'senior-1', role: 'SENIOR', locale: 'uk' }
 const FORBIDDEN = { response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN' }, status: 403 }
 const personal = (payer: SessionUser) => ({
   fundingSource: 'ADMIN_PERSONAL' as const,
@@ -498,14 +498,11 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     expect(pay?.['metadata']).toMatchObject({ payingManagerId: MANAGER.id })
   })
 
-  it.each([
+  it.each<[string, SessionUser]>([
     ['an archived ADMIN', { ...ADMIN, id: 'admin-archived' }],
-    ['a former partner', { ...base, id: 'former-1', role: 'SENIOR' as const }],
+    ['a former partner', { ...SENIOR, id: 'former-1' }],
     ['another non-ADMIN user', SENIOR],
-    [
-      'an unknown id',
-      { ...base, id: '7f1c0d1e-1111-4222-8333-944455556666', role: 'ADMIN' as const },
-    ],
+    ['an unknown id', { ...ADMIN, id: '7f1c0d1e-1111-4222-8333-944455556666' }],
   ])('a MANAGER naming %s as payer is the 403 NOT_ALLOWED, before any write', async (_l, who) => {
     const h = build(who, {}, NO_RECEIPT, { party: [false] })
     await expect(

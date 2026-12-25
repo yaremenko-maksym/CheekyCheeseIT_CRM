@@ -68,6 +68,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // ADMIN-as-senior — owns a project via seniorId, income type ADMIN_INCOME.
 const ADMIN_OWNER: SessionUser = {
@@ -78,6 +79,7 @@ const ADMIN_OWNER: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // SENIOR_LAG — 2 active projects, only 1 with a counted income → 1/2.
 const SENIOR_LAG: SessionUser = {
@@ -88,6 +90,7 @@ const SENIOR_LAG: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 30,
   legalFullName: null,
+  locale: 'uk',
 }
 // SENIOR_DONE — 1 active project with a VALIDATED income → 1/1 complete.
 const SENIOR_DONE: SessionUser = {
@@ -98,6 +101,7 @@ const SENIOR_DONE: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 40,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: 'e1000000-0000-4000-aa00-000000000005',
@@ -107,6 +111,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR: SessionUser = {
   id: 'e1000000-0000-4000-aa00-000000000006',
@@ -116,6 +121,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: 'e1000000-0000-4000-aa00-000000000008',
@@ -125,6 +131,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // task-compliance-overview-pending-types — obligation-model personas.
@@ -138,6 +145,7 @@ const SENIOR_ACCRUED: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // DROP_ACCRUED: symmetric to SENIOR_ACCRUED, on the DROP obligation type.
 const DROP_ACCRUED: SessionUser = {
@@ -148,6 +156,7 @@ const DROP_ACCRUED: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // DROP_SETTLED — reproduces the reported prod symptom byte-for-byte: the
 // obligation was booked AND paid, so `settleByAdmin` flipped the SAME row in
@@ -161,6 +170,7 @@ const DROP_SETTLED: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // ORPHAN — owns NO active project. AC3 regression guard: a stray obligation
 // row whose `receiverId` happens to be ORPHAN, but whose `projectId` belongs to
@@ -180,6 +190,7 @@ const ORPHAN: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // SENIOR_SILENT — `projects.senior_id` is NOT NULL, so a drop-only test project
 // still needs a senior owner. This persona exists purely to satisfy that FK for
@@ -193,6 +204,7 @@ const SENIOR_SILENT: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // security-review PR #531 (MED-1) — receiver-scoping regression, real DB.
@@ -208,6 +220,7 @@ const DROP_PREVIOUS_OWNER: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // DROP_NEW_OWNER: the CURRENT owner of the reassigned project. Must NOT
 // inherit DROP_PREVIOUS_OWNER's evidence — the project shows as genuinely
@@ -220,6 +233,7 @@ const DROP_NEW_OWNER: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // security-review PR #531 (MED-2) — PENDING_PAYMENT-is-not-exclusively-
 // obligation regression, real DB. A senior whose ALREADY-VALIDATED
@@ -233,6 +247,7 @@ const SENIOR_PAYOUT_REQUESTED: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // ── Spec-namespaced project IDs ──────────────────────────────────────────────

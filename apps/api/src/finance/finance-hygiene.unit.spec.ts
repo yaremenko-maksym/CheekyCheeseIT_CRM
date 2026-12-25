@@ -94,6 +94,7 @@ function makeViewer(role: SessionUser['role'], id = `${role.toLowerCase()}-id`):
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

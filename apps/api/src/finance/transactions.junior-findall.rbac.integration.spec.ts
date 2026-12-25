@@ -48,6 +48,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import type { TransactionsService } from './transactions.service'
 
 // ---------------------------------------------------------------------------
 // Constants — test personas
@@ -62,6 +63,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -76,6 +78,7 @@ const JUNIOR_1: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -90,6 +93,7 @@ const SENIOR_1: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -104,6 +108,7 @@ const JUNIOR_2: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------
@@ -313,6 +318,7 @@ describe.skipIf(!hasDatabaseUrl())(
         role: 'JUNIOR',
         seniorSharePercent: 26,
         legalFullName: null,
+        locale: 'uk',
       }
       // This user does not exist in users table and has no transactions seeded.
       // findAll does not validate that currentUser exists — it filters by id.

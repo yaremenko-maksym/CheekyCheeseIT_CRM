@@ -41,6 +41,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = { ...ADMIN, role: 'SENIOR' }
 
@@ -350,6 +351,15 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
     // The snapshot `loadCascadeSnapshot` SHOULD have built from the rows
     // above, constructed BY HAND from the same mock data (not read back from
     // the service) — an independent expectation, not a tautology.
+    const noPaymentFact = {
+      fundingSource: null,
+      originalAmount: null,
+      originalCurrency: null,
+      exchangeRate: null,
+      receiptDocumentId: null,
+      receiptExternalUrl: null,
+      txDate: null,
+    }
     const expectedSnapshot: CascadeSnapshot = {
       source: {
         id: SOURCE_ID,
@@ -363,6 +373,10 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
         // `sourceRow()`'s default `originalAmount` is null.
         hasSignedInvoice: false,
         originalAmount: null,
+        originalCurrency: null,
+        exchangeRate: null,
+        settledAmount: null,
+        hasClosedObligation: false,
       },
       derivatives: [
         {
@@ -377,6 +391,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
           settledAmount: null,
           settledCurrency: null,
           settledSharePercent: null,
+          ...noPaymentFact,
           hasSignedInvoice: false,
           obligation: {
             id: SENIOR_OBL_ID,
@@ -398,6 +413,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
           settledAmount: 50,
           settledCurrency: 'UAH',
           settledSharePercent: 5,
+          ...noPaymentFact,
           hasSignedInvoice: true,
           obligation: {
             id: DROP_OBL_ID,
@@ -478,7 +494,10 @@ describe('loadCascadeSnapshot (private) — settledAmount null-vs-zero mapping',
       }
     }
 
-    const snapshot = await svc.editCascade.loadCascadeSnapshot(dbDouble.db, SOURCE_ID)
+    const snapshot = await svc.editCascade.loadCascadeSnapshot(
+      (dbDouble as { db: unknown }).db,
+      SOURCE_ID,
+    )
 
     expect(snapshot!.derivatives[0]!.settledAmount).toBeNull()
   })
