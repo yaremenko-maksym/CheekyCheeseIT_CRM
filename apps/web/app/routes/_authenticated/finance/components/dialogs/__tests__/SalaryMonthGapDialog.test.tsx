@@ -196,14 +196,11 @@ describe('SalaryMonthGapDialog — the accrual', () => {
   })
 
   it('shows the reason the server gives and keeps the list', async () => {
-    backfillSalaryMonth.mockRejectedValue({
-      isAxiosError: true,
-      response: { data: { message: 'The month is not closed yet' } },
-    })
+    backfillSalaryMonth.mockRejectedValue(new Error('Сервер не відповідає'))
     renderDialog()
     fireEvent.click(await backfillButton())
     fireEvent.click(await confirmButton())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The month is not closed yet'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Сервер не відповідає'))
     expect(screen.getByTestId('salary-gap-row-u-due')).toBeInTheDocument()
   })
 })

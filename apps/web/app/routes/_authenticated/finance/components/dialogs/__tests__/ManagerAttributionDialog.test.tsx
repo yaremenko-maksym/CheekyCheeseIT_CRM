@@ -68,7 +68,7 @@ function renderDialog(tx: TransactionDto | null) {
 }
 
 async function choose(name: string) {
-  const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+  const trigger = await screen.findByTestId('manager-attribution-manager-trigger')
   await waitFor(() => expect(trigger).toBeEnabled())
   fireEvent.click(trigger)
   fireEvent.click(await screen.findByRole('option', { name }))
@@ -191,14 +191,15 @@ describe('ManagerAttributionDialog', () => {
 
   it('shows the reason the server gives and stays open', async () => {
     setManagerAttribution.mockRejectedValue({
-      isAxiosError: true,
-      response: { data: { message: 'Transaction is deleted; restore it first' } },
+      response: {
+        data: { statusCode: 400, code: 'MANAGER_ASSIGN_NOT_A_MANAGER', message: 'Not a manager' },
+      },
     })
     const { onClose } = renderDialog(SALARY)
     await fill('26')
     fireEvent.click(save())
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Transaction is deleted; restore it first'),
+      expect(toast.error).toHaveBeenCalledWith('Обрана людина не є активним менеджером'),
     )
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId(PERCENT)).toHaveValue('26')
