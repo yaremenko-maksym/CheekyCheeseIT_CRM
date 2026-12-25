@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { onlineManager } from '@tanstack/react-query'
-import { API_ERROR_MESSAGES, type SessionUser } from '@crm/shared'
+import { acceptTosSchema, API_ERROR_MESSAGES, type SessionUser } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { loadCatalog } from '@/test/i18n'
 
@@ -41,6 +41,14 @@ const accept = async () => {
   fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
   click('accept-tos-button')
 }
+
+/** The schema takes real ids only. */
+const READER = person({ id: '11111111-1111-4111-8111-111111111111' })
+/** What the API reads out of every request: its own schema, so a body it would refuse fails here. */
+const sentVersions = () =>
+  api.post.mock.calls
+    .filter(([url]) => url === '/tos/accept')
+    .map(([, body]) => acceptTosSchema.parse(body).tosVersionId)
 
 beforeEach(async () => {
   await loadCatalog('uk')
@@ -92,8 +100,9 @@ describe('the terms on the screen', () => {
     online(isOnline)
     server.terms = () => Promise.reject(NO_ANSWER)
     open()
-    expect(await screen.findByTestId('tos-step-failed')).toHaveTextContent(
-      `Не вдалося завантажити умови${advice}`,
+    expect(await screen.findByRole('alert')).toBe(byId('tos-step-failed'))
+    expect(byId('tos-step-failed')).toHaveTextContent(
+      `Не вдалося завантажити Умови використання${advice}`,
     )
     expect(screen.queryByTestId('accept-tos-button')).not.toBeInTheDocument()
     server.terms = () => terms(3)
@@ -177,16 +186,19 @@ describe('accepting', () => {
     expect(byId('accept-tos-button')).toHaveAttribute('aria-busy', 'true')
     expect(byId('accept-tos-button')).toHaveTextContent(/^Прийняти Умови використання$/)
     click('accept-tos-button')
-    // a last look at the current version before the send
-    expect(asked('/tos/current')).toBe(2)
-    expect(api.get).toHaveBeenLastCalledWith('/tos/current', { timeout: 8000 })
+    // no look before the send: the API compares the version itself
+    expect(asked('/tos/current')).toBe(1)
+    expect(api.get).toHaveBeenCalledWith('/tos/current', { timeout: 8000 })
 
     server.status = () => status({ requiresTos: false })
     await act(async () => answer.resolve({}))
     await waitFor(() =>
       expect(client.getQueryData(['onboarding-status'])).toEqual(status({ requiresTos: false })),
     )
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/tos/accept', { userId: 'u1' })
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/tos/accept', {
+      userId: 'u1',
+      tosVersionId: terms(3).id,
+    })
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Умови використання прийнято')
   })
 
@@ -195,8 +207,8 @@ describe('accepting', () => {
     watchStatus(client)
     await accept()
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
-    // the page looks for a newer text: the first read, the look before the send, this one
-    await waitFor(() => expect(asked('/tos/current')).toBe(3))
+    // the page looks for a newer text
+    await waitFor(() => expect(asked('/tos/current')).toBe(2))
     expect(byId('accept-tos-checkbox')).toBeChecked()
     server.status = () => status({ requiresTos: false })
     await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
@@ -207,7 +219,7 @@ describe('accepting', () => {
     click('accept-tos-button')
     await act(() => new Promise((done) => setTimeout(done, 5)))
     expect(api.post).toHaveBeenCalledTimes(2)
-    expect(asked('/tos/current')).toBe(4)
+    expect(asked('/tos/current')).toBe(2)
   })
 
   it('an answer that finds the status gone with the old account is no failure', async () => {
@@ -223,28 +235,60 @@ describe('accepting', () => {
     expect(asked('/onboarding/status')).toBe(0)
   })
 
-  it('a version published meanwhile is shown, read and ticked before anything is sent', async () => {
-    const others = otherReads(open().client)
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+  it('refused for a newer version: nothing is written, the newer text is shown and has to be ticked', async () => {
+    const others = otherReads(open(READER).client)
+    server.write = () => Promise.reject(refusal(409, 'TOS_VERSION_CHANGED'))
+    const old = await screen.findByRole('region')
     server.terms = () => terms(4)
-    click('accept-tos-button')
-    const notice = await screen.findByTestId('tos-changed-alert')
-    expect(notice).toHaveTextContent(
-      'Опубліковано нову версію умов. Прочитайте її та поставте позначку ще раз.',
-    )
-    expect(notice).toHaveFocus()
+    await accept()
+    const error = await screen.findByTestId('accept-tos-error')
+    expect(error).toHaveTextContent(i18n._(API_ERROR_MESSAGES.TOS_VERSION_CHANGED))
     expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.')
+    // A new box: the scroll position of the old one is gone with it.
+    expect(old).not.toBeInTheDocument()
     expect(byId('accept-tos-checkbox')).not.toBeChecked()
     expect(byId('accept-tos-button')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.queryByTestId('accept-tos-error')).not.toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('alert')).toEqual([error])
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(asked('/onboarding/status')).toBe(0)
     expect(others()).toEqual(UNTOUCHED)
 
-    // read and ticked again: nothing has failed, so nothing says so
-    click('accept-tos-checkbox')
-    expect(screen.queryAllByRole('alert')).toEqual([])
-    click('accept-tos-button')
+    server.write = () => ({})
+    await accept()
+    await waitFor(() => expect(sentVersions()).toEqual([terms(3).id, terms(4).id]))
+  })
+
+  it('refused, and the same text comes again: the tick is gone all the same', async () => {
+    open()
+    server.write = () => Promise.reject(refusal(409, 'TOS_VERSION_CHANGED'))
+    await accept()
+    await waitFor(() => expect(asked('/tos/current')).toBe(2))
+    expect(await screen.findByTestId('accept-tos-checkbox')).not.toBeChecked()
+  })
+
+  it('refused after the page was left: the old text is not kept', async () => {
+    const answer = later<object>()
+    server.write = () => answer.promise
+    const { client, unmount } = open()
+    await accept()
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    unmount()
+    await act(async () => answer.reject(refusal(409, 'TOS_VERSION_CHANGED')))
+    await waitFor(() => expect(client.getQueryData(['tos-current'])).toBeUndefined())
+  })
+
+  it('a text changed by a background read is sent by its own version, not by the first one', async () => {
+    const { client } = open(READER)
+    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+    server.terms = () => terms(4)
+    await act(() => client.refetchQueries({ queryKey: ['tos-current'] }))
+    await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.'))
+    click('accept-tos-button')
+    expect(api.post).not.toHaveBeenCalled()
+    click('accept-tos-checkbox')
+    click('accept-tos-button')
+    await waitFor(() => expect(sentVersions()).toEqual([terms(4).id]))
   })
 
   it('a version that comes with a background read takes the tick away too', async () => {
@@ -267,40 +311,6 @@ describe('accepting', () => {
     await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.'))
   })
 
-  it('a version that arrives during the last look is not the one that was ticked', async () => {
-    const look = later<ReturnType<typeof terms>>()
-    const { client } = open()
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-    server.terms = () => look.promise
-    click('accept-tos-button')
-    await waitFor(() => expect(asked('/tos/current')).toBe(2))
-    await act(async () => client.setQueryData(['tos-current'], terms(4)))
-    await act(async () => look.resolve(terms(4)))
-    expect(await screen.findByTestId('tos-changed-alert')).toBeInTheDocument()
-    await waitFor(() => expect(byId('accept-tos-button')).not.toHaveAttribute('aria-busy'))
-    expect(api.post).not.toHaveBeenCalled()
-  })
-
-  it('terms that are gone meanwhile are not accepted', async () => {
-    open()
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-    server.terms = () => null
-    click('accept-tos-button')
-    expect(await screen.findByTestId('tos-step-missing')).toBeInTheDocument()
-    expect(api.post).not.toHaveBeenCalled()
-  })
-
-  it('sends nothing when the current version cannot be read', async () => {
-    open()
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-    server.terms = () => Promise.reject(NO_ANSWER)
-    click('accept-tos-button')
-    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent(
-      'Не вдалося прийняти Умови використанняНе вдалося перевірити стан, тож нічого не надіслано',
-    )
-    expect(api.post).not.toHaveBeenCalled()
-  })
-
   it('another account of this browser is refused, and gets its own page', async () => {
     server.write = () => Promise.reject(refusal(409, 'TOS_ACCEPT_ACCOUNT_CHANGED'))
     const { client } = open()
@@ -316,27 +326,55 @@ describe('accepting', () => {
     expect(asked('/onboarding/status')).toBe(0)
   })
 
-  it('refuses offline at the press, before any look at the terms', async () => {
-    open()
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-    online(false)
-    click('accept-tos-button')
-    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent('Немає з’єднання')
-    expect(asked('/tos/current')).toBe(1)
-    expect(api.post).not.toHaveBeenCalled()
-  })
-
-  it('refuses when the connection goes during that look', async () => {
-    open()
-    fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
-    server.terms = () => {
-      online(false)
-      return terms(3)
+  // Main queues such a press and sends it after the reconnect. Here nobody agrees to a text later,
+  // away from the screen: the press is refused, and only another one sends.
+  describe('pressed offline', () => {
+    const connection = (is: boolean) => {
+      online(is)
+      act(() => onlineManager.setOnline(is))
     }
-    click('accept-tos-button')
-    expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent('Немає з’єднання')
-    expect(asked('/tos/current')).toBe(2)
-    expect(api.post).not.toHaveBeenCalled()
+    afterEach(() => onlineManager.setOnline(true))
+    const pressOffline = async () => {
+      fireEvent.click(await screen.findByTestId('accept-tos-checkbox'))
+      connection(false)
+      click('accept-tos-button')
+      expect(await screen.findByTestId('accept-tos-error')).toHaveTextContent(
+        'Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться',
+      )
+    }
+    const reconnect = async () => {
+      connection(true)
+      // the reconnect reads the terms again; a queued request would leave with it
+      await waitFor(() => expect(asked('/tos/current')).toBe(2))
+      await act(() => new Promise((done) => setTimeout(done, 5)))
+      expect(api.post).not.toHaveBeenCalled()
+    }
+
+    it('nothing is sent, then or after the reconnect; another press sends the text on the screen', async () => {
+      open(READER)
+      await pressOffline()
+      await reconnect()
+      expect(byId('accept-tos-checkbox')).toBeChecked()
+      click('accept-tos-button')
+      await waitFor(() => expect(sentVersions()).toEqual([terms(3).id]))
+    })
+
+    it('a newer version came meanwhile: it is shown from its start and has to be ticked itself', async () => {
+      open(READER)
+      const old = await screen.findByRole('region')
+      await pressOffline()
+      server.terms = () => terms(4)
+      await reconnect()
+      expect(await screen.findByTestId('tos-changed-alert')).toBeInTheDocument()
+      expect(screen.getByRole('region')).toHaveTextContent('Text of version 4.')
+      expect(old).not.toBeInTheDocument()
+      expect(byId('accept-tos-checkbox')).not.toBeChecked()
+      click('accept-tos-button')
+      await act(() => new Promise((done) => setTimeout(done, 5)))
+      expect(api.post).not.toHaveBeenCalled()
+      await accept()
+      await waitFor(() => expect(sentVersions()).toEqual([terms(4).id]))
+    })
   })
 
   it('an answer without a known reason still says what to do', async () => {

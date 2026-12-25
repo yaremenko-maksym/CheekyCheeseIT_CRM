@@ -4831,6 +4831,11 @@ msgstr "Ви увійшли як інший співробітник. Прийн
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_VERSION_CHANGED"
+msgstr "Умови змінилися, тому їх не прийнято. Прочитайте нову версію й прийміть її"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_ALREADY_ARCHIVED"
 msgstr "Користувача вже заархівовано"
 
@@ -9427,6 +9432,10 @@ msgstr "Мідл"
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 msgstr "Опубліковано нову версію Умов використання. <0>Читати →</0>"
 
+#: apps/web/app/components/onboarding/AcceptTosStep.tsx
+msgid "Не вдалося завантажити Умови використання"
+msgstr "Не вдалося завантажити Умови використання"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Хеш звільнено"
 msgstr "Хеш звільнено"
@@ -11886,10 +11895,6 @@ msgstr "Черга з’явиться, коли адміністратор пр
 #: apps/web/app/routes/_authenticated/admin/components/publish/PublishConfirm.tsx
 msgid "Стане"
 msgstr "Стане"
-
-#: apps/web/app/components/onboarding/use-step-write.ts
-msgid "Не вдалося перевірити стан, тож нічого не надіслано"
-msgstr "Не вдалося перевірити стан, тож нічого не надіслано"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
@@ -14670,7 +14675,6 @@ msgstr "Дропу {beneficiary} буде створена частка"
 msgid "Розрахунок із сеньйором проведено"
 msgstr "Розрахунок із сеньйором проведено"
 
-#: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Не вдалося завантажити умови"

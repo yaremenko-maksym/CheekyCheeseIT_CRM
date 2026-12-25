@@ -98,6 +98,7 @@ beforeEach(async () => {
   })
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -190,12 +191,16 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
 
 it('keeps the contract in memory until the download has started, then lets it go', async () => {
   get.mockResolvedValue({ data: new Blob(['%PDF']) })
-  await clickDownload(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1])
-  await waitFor(() => expect(saved).toHaveLength(1))
-  expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:contract'), {
-    timeout: 3000,
+  // An address of its own: the downloads of the tests above are let go a second later, maybe now.
+  vi.mocked(URL.createObjectURL).mockReturnValue('blob:kept')
+  await clickDownload(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1], () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
   })
+  await vi.advanceTimersByTimeAsync(999)
+  expect(saved).toEqual(['blob:kept Contract.pdf'])
+  expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:kept')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kept')
 })
 
 it('a contract cannot be asked for twice while it is on its way', async () => {

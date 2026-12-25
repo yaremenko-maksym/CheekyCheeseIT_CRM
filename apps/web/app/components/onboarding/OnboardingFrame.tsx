@@ -2,14 +2,12 @@ import type { ReactNode } from 'react'
 import { Check, LogOut } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { SessionUser } from '@crm/shared'
+import type { OnboardingStep } from '@/context/onboarding'
 import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLogout } from '@/lib/use-logout'
 import { cn } from '@/lib/utils'
-
-/** `null`: not known yet, so no step is named. */
-export type OnboardingStep = 'contract' | 'tos' | 'done' | null
 
 /** The wizard without the shell: a bar on a phone, a header on a tablet, a panel on a desktop. */
 export function OnboardingFrame({
@@ -19,7 +17,8 @@ export function OnboardingFrame({
   children,
 }: {
   user: SessionUser
-  step: OnboardingStep
+  /** `null`: not known yet, so no step is named. */
+  step: OnboardingStep | null
   /** The steps that are behind the user, whatever the order he took them in. */
   done: { contract: boolean; tos: boolean }
   children: ReactNode

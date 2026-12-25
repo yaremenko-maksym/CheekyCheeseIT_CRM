@@ -6,10 +6,10 @@ import { CircleCheck, CloudAlert } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import type { OnboardingStatusDto, SessionUser } from '@crm/shared'
 import { useAuth } from '@/context/auth'
-import { fetchOnboardingStatus } from '@/context/onboarding'
+import { fetchOnboardingStatus, onboardingStep } from '@/context/onboarding'
 import { AcceptTosStep } from '@/components/onboarding/AcceptTosStep'
 import { ContractWaitScreen } from '@/components/onboarding/ContractWaitScreen'
-import { OnboardingFrame, type OnboardingStep } from '@/components/onboarding/OnboardingFrame'
+import { OnboardingFrame } from '@/components/onboarding/OnboardingFrame'
 import { SignContractStep } from '@/components/onboarding/SignContractStep'
 import { RetryButton, Step, StepNotice } from '@/components/onboarding/step-parts'
 import { RetryAdvice } from '@/components/retry-advice'
@@ -55,9 +55,7 @@ function Wizard({ user }: { user: SessionUser }) {
 
   // The status alone decides, so no other step shows first, not even for a frame. The onboarding
   // layout (`route.tsx` here) leaves for the dashboard once nothing is required.
-  let step: OnboardingStep = null
-  if (status?.requiresTos && (search.step === 'tos' || !status.requiresContract)) step = 'tos'
-  else if (status) step = status.requiresContract ? 'contract' : 'done'
+  const step = status ? onboardingStep(status, search.step) : null
 
   return (
     <OnboardingFrame
@@ -70,6 +68,7 @@ function Wizard({ user }: { user: SessionUser }) {
           {!pending ? (
             <StepNotice
               testId="onboarding-status-failed"
+              role="alert"
               icon={CloudAlert}
               iconClass="text-destructive"
               title={<Trans>Не вдалося перевірити, що лишилося зробити</Trans>}

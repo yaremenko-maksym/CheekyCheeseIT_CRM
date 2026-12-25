@@ -5,7 +5,7 @@
  * NBU's operational day turns at Kyiv midnight, not UTC midnight, so
  * "today" for anything priced off the NBU rate must be the KYIV calendar
  * day. PR #578 fixed this ONLY on the server
- * (`NbuCurrencyService.todayStr()`) and left THREE other "today" computations
+ * (`todayStr()`, now in `nbu-rate-day.util.ts`) and left THREE other "today" computations
  * on plain UTC:
  *   - the client-side `exchange-rate` react-query cache key
  *     (`amount-currency-input.tsx`, `PaySalaryDialog.tsx`, `UserDialog.tsx`)
@@ -24,7 +24,7 @@
  * Kyiv is UTC+2 in winter (EET) and UTC+3 in summer (EEST, DST). A
  * hand-rolled "+2 or +3 hours" would have to know which one applies on any
  * given instant — exactly the DST bug class already fixed once in
- * `NbuCurrencyService.prevDayStr` (see its comment in `nbu-currency.service.ts`).
+ * `prevDayStr` (see its comment in `nbu-rate-day.util.ts`).
  * `Intl.DateTimeFormat` with an explicit `timeZone: 'Europe/Kyiv'` asks the
  * real IANA tz database to resolve the INSTANT (`Date.now()`, a UTC epoch
  * number) to Kyiv wall-clock components directly — the offset and every DST

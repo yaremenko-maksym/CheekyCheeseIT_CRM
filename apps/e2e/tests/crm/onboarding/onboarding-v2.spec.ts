@@ -97,7 +97,15 @@ async function mockOnboarding(page: Page, patch: Partial<Record<string, unknown>
     )
   })
   await page.route(`${API_GLOB}/tos/accept`, (route) => {
-    api.accepts.push(acceptTosSchema.parse(route.request().postDataJSON()))
+    const body = acceptTosSchema.parse(route.request().postDataJSON())
+    api.accepts.push(body)
+    if (body.tosVersionId !== api.terms.id)
+      return jsonValid(
+        route,
+        apiErrorEnvelopeSchema,
+        { statusCode: 409, code: 'TOS_VERSION_CHANGED', message: 'The terms have changed' },
+        409,
+      )
     api.requiresTos = false
     return jsonValid(
       route,
@@ -174,7 +182,7 @@ for (const [device, width, height] of [
     }
     await expect(page).toHaveURL(CRM_ROOT)
     expect(api.signs).toEqual([{ textHash: 'hash-1', userId: USERS.senior.id }])
-    expect(api.accepts).toEqual([{ userId: USERS.senior.id }])
+    expect(api.accepts).toEqual([{ userId: USERS.senior.id, tosVersionId: id(1) }])
   })
 }
 
@@ -253,17 +261,25 @@ test('terms published meanwhile are shown and ticked again before they are accep
 }) => {
   const api = await mockOnboarding(page, { requiresContract: false })
   await page.goto('/onboarding')
+  const text = page.getByRole('region', { name: 'Текст умов' })
+  await text.evaluate((box) => box.scrollTo(0, box.scrollHeight))
+  expect(await text.evaluate((box) => box.scrollTop)).toBeGreaterThan(0)
   await page.getByTestId('accept-tos-checkbox').check()
   api.terms = terms(2)
   await page.getByTestId('accept-tos-button').click()
-  await expect(page.getByTestId('tos-changed-alert')).toBeFocused()
+  await expect(page.getByTestId('accept-tos-error')).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
   await expect(page.getByTestId('tos-step-text')).toContainText('Text of version 2.')
+  // From its start, although the old one was read to the end.
+  expect(await text.evaluate((box) => box.scrollTop)).toBe(0)
   await expect(page.getByTestId('accept-tos-checkbox')).not.toBeChecked()
-  expect(api.accepts).toEqual([])
   await page.getByTestId('accept-tos-checkbox').check()
   await page.getByTestId('accept-tos-button').click()
   await expect(page).toHaveURL(CRM_ROOT)
-  expect(api.accepts).toHaveLength(1)
+  expect(api.accepts).toEqual([
+    { userId: USERS.senior.id, tosVersionId: id(1) },
+    { userId: USERS.senior.id, tosVersionId: id(2) },
+  ])
 })
 
 test('a status that cannot be read says so and can be asked again', async ({ page }) => {

@@ -10,8 +10,8 @@ import {
 } from '@/context/onboarding'
 import { getApiErrorCode, getApiErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 
-/** Nothing has been sent; the message says why, an empty one leaves the word to the page. */
-export class NotSent extends Error {}
+/** Nothing has been sent; the message says why. */
+class NotSent extends Error {}
 
 /** All tabs share the session: another account is signed in by now, and the API refused it. */
 const ACCOUNT_CHANGED: ApiErrorCode[] = [
@@ -39,7 +39,6 @@ const inTime = <T>(work: Promise<T>) =>
 export function useStepWrite<Agreed extends { userId: string }, Result>({
   userId,
   step,
-  prepare,
   send,
   onDone,
   onAskedAgain,
@@ -47,8 +46,6 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
   /** The account that has the text open. */
   userId: string
   step: 'requiresContract' | 'requiresTos'
-  /** The last look at the text before it is agreed to; throws `NotSent` when it has changed. */
-  prepare?: (agreed: Agreed) => Promise<void>
   send: (agreed: Agreed) => Promise<Result>
   /** `null`: the step is done, but the answer to the request was lost. */
   onDone: (result: Result | null) => void
@@ -62,13 +59,6 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
   const [unknown, setUnknown] = useState(false)
   const [checking, setChecking] = useState(false)
 
-  const assertOnline = () => {
-    if (!navigator.onLine)
-      throw new NotSent(
-        t`Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться`,
-      )
-  }
-
   const writing = useMutation({
     // Offline a write fails at once: a parked one would be sent by itself after a reconnect.
     // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
@@ -76,14 +66,10 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
     retry: false,
     // What was on the screen at the press, whatever the page shows by now.
     mutationFn: async (agreed: Agreed) => {
-      assertOnline()
-      try {
-        await prepare?.(agreed)
-      } catch (error) {
-        if (error instanceof NotSent) throw error
-        throw new NotSent(t`Не вдалося перевірити стан, тож нічого не надіслано`)
-      }
-      assertOnline()
+      if (!navigator.onLine)
+        throw new NotSent(
+          t`Немає з’єднання, тож нічого не надіслано. Спробуйте ще раз, коли воно з’явиться`,
+        )
       return send(agreed)
     },
     onSuccess: async (result, agreed) => {
@@ -162,8 +148,7 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
     /** No answer came, and the status could not be read either. */
     unknown,
     code: getApiErrorCode(error),
-    failed:
-      error !== null && !pending && !unknown && !(error instanceof NotSent && error.message === ''),
+    failed: error !== null && !pending && !unknown,
     /** Why, when that is known. */
     reason:
       error instanceof NotSent
