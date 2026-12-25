@@ -217,6 +217,8 @@ describe('ConfirmPayoutDialog', () => {
       'false',
     )
     expect(screen.getAllByRole('radio')).toHaveLength(2)
+    for (const option of screen.getAllByRole('radio'))
+      expect(option).toHaveClass('pointer-coarse:min-h-11')
     expect(screen.queryByTestId('confirm-payout-method-company_account')).not.toBeInTheDocument()
     // CRYPTO default → recipient selector + txHash visible; txHash is required.
     expect(screen.getByTestId('confirm-payout-admin-select')).toBeInTheDocument()
@@ -332,6 +334,9 @@ describe('ConfirmPayoutDialog', () => {
     expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveAttribute(
       'href',
       `https://etherscan.io/tx/${HASH.toLowerCase()}`,
+    )
+    expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveClass(
+      'pointer-coarse:min-h-11',
     )
   })
 

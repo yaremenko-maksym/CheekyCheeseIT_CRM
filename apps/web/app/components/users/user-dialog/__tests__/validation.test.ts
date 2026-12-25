@@ -135,7 +135,7 @@ describe('monthlySalaryError (every JUNIOR / HR has a monthly salary, MONTHLY_SA
       'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
     ['0,001', 'Сума занадто мала. Мінімум 0,01'],
-    ['1000.555', 'Не більше 2 знаків після крапки — інакше суму буде округлено'],
+    ['1000.555', 'Не більше 2 знаків після коми. Інакше суму буде округлено'],
   ])('any role: %s is refused with its reason', (raw, message) => {
     expect(monthlySalaryError('JUNIOR', raw)).toBe(message)
     expect(monthlySalaryError('MANAGER', raw)).toBe(message)

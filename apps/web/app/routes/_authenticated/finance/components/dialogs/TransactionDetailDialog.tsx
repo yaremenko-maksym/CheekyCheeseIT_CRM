@@ -150,7 +150,7 @@ function TxHashLink({ hash }: { hash: string }) {
         href={`${ETHERSCAN_BASE}${hash}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex min-w-0 items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
+        className="inline-flex min-w-0 items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all pointer-coarse:min-h-11"
       >
         {hash}
         <ExternalLink className="h-3 w-3 shrink-0" />

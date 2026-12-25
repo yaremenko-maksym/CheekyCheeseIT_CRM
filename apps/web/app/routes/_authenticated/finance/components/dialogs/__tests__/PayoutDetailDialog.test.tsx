@@ -283,6 +283,22 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     // The submit button (guarded by `!state.isPaid`) must be gone entirely.
     expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
   })
+
+  it('the icon link beside the hash of a PAID payout is 44 px both ways on touch', () => {
+    vi.mocked(useQuery).mockReturnValue({
+      data: { ...PAYOUT, status: 'PAID', txHash: `0x${'ab'.repeat(32)}` },
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useQuery>)
+    renderDialog()
+    expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveClass(
+      'inline-flex',
+      'items-center',
+      'justify-center',
+      'pointer-coarse:min-h-11',
+      'pointer-coarse:min-w-11',
+    )
+  })
 })
 
 describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {

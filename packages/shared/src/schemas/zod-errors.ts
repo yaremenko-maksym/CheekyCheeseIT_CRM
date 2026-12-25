@@ -183,7 +183,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   SALARY_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS',
-    message: 'Не більше 2 знаків після крапки — інакше суму буде округлено',
+    message: 'Не більше 2 знаків після коми. Інакше суму буде округлено',
   },
   AMOUNT_NOT_A_NUMBER: /* i18n */ {
     id: 'zod-error.AMOUNT_NOT_A_NUMBER',

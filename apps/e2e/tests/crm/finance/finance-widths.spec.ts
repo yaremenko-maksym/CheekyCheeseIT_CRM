@@ -4,7 +4,7 @@
  * label whole. Each is asked with an overlay scrollbar and with a classic one of 15 px. Mocked.
  */
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { mockRolePages } from '../../fixtures/role-pages'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { paginatedDropIncomesSchema } from '../../../../../packages/shared/src/schemas/finance/reports'
@@ -12,12 +12,23 @@ import { paginatedDropIncomesSchema } from '../../../../../packages/shared/src/s
 const NAME = 'Європейська Технологічна Компанія Партнер Дім' // 45 characters
 const NOW = '2026-12-15T09:00:00.000Z'
 
-/** The scrollbar of a desktop browser on Linux or Windows; macOS and phones lay it over the page. */
-async function setGutter(page: Page, gutter: number) {
-  if (gutter)
-    await page.addStyleTag({
-      content: `*::-webkit-scrollbar { width: ${gutter}px; height: ${gutter}px; }`,
-    })
+// Playwright hides the scrollbars of a headless browser, and a hidden one takes no room.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+
+/**
+ * The scrollbar of a desktop browser on Linux or Windows; macOS and phones lay it over the page.
+ * The element that scrolls `inside` must really give it that room, or the case proves nothing.
+ */
+async function setGutter(page: Page, gutter: number, inside: Locator) {
+  await page.addStyleTag({
+    content: `*::-webkit-scrollbar { width: ${gutter}px; height: ${gutter}px; }`,
+  })
+  const room = await inside.evaluate((el) => {
+    let scroller = el as HTMLElement
+    while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!
+    return scroller.offsetWidth - scroller.clientWidth
+  })
+  expect(room, 'the room of the scrollbar').toBe(gutter)
   await page.evaluate(() => document.fonts.load('15px Inter', 'Європейська'))
 }
 
@@ -26,7 +37,7 @@ test.describe('the incomes of a DROP by touch', () => {
 
   for (const gutter of [0, 15])
     for (const width of [320, 375, 768])
-      test(`${width}, scrollbar ${gutter}: the name fits and nothing moves on load`, async ({
+      test(`${width}, scrollbar ${gutter}: the name fits and only its second line moves a row on load`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 812 })
@@ -60,7 +71,7 @@ test.describe('the incomes of a DROP by touch', () => {
         })
         await page.goto('/finance')
         await expect(page.getByTestId('drop-incomes-skeleton')).toBeVisible()
-        await setGutter(page, gutter)
+        await setGutter(page, gutter, page.getByTestId('drop-finance-scroll'))
 
         // `clientHeight` leaves out the line between two rows, which the first one does not have.
         const measured = () =>
@@ -70,12 +81,18 @@ test.describe('the incomes of a DROP by touch', () => {
               height: row.clientHeight,
             })),
           )
-        const [skeleton] = await measured()
+        const [first, second, third] = await measured()
         answer()
         const rows = page.locator('[data-testid^="drop-income-row-"]')
         await expect(rows).toHaveCount(items.length)
         const loaded = await measured()
-        expect(loaded[0]).toEqual(skeleton)
+        // A grey row has a name of one line; the long names take a second one of 20 px on a phone.
+        const line = width === 768 ? 0 : 20
+        expect(loaded.slice(0, 3)).toEqual([
+          first,
+          { top: second!.top, height: second!.height + line },
+          { top: third!.top + line, height: third!.height + line },
+        ])
         // One height per number of name lines, whatever the status is.
         const [short, long, longPaid, shortPaid] = loaded.map((row) => row.height)
         expect([longPaid, shortPaid]).toEqual([long, short])
@@ -128,7 +145,7 @@ for (const { locale, all, longest } of [
       await page.getByRole('option', { name: longest, exact: true }).click()
       const status = toolbar.getByRole('combobox').filter({ hasText: longest })
       await expect(status).toBeVisible()
-      await setGutter(page, gutter)
+      await setGutter(page, gutter, toolbar)
 
       for (const width of [1440, 1280, 1024]) {
         await page.setViewportSize({ width, height: 900 })

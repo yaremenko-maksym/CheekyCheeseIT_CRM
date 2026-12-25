@@ -220,11 +220,11 @@ function PhoneIncomeRow({
   )
 }
 
-/** Three incomes of one day that are not here yet, as high as rows with a name of one line. */
-function DropIncomesSkeleton({ isPhone }: { isPhone: boolean }) {
+/** Three rows of one day that are not here yet, as high as rows with a title of one line. */
+function DayRowsSkeleton({ isPhone = false, testId }: { isPhone?: boolean; testId: string }) {
   const bar = 'h-3.5 motion-reduce:animate-none'
   return (
-    <div aria-hidden="true" data-testid="drop-incomes-skeleton">
+    <div aria-hidden="true" data-testid={testId}>
       <div className="px-4 py-2">
         <Skeleton className="h-4 w-20 motion-reduce:animate-none" />
       </div>
@@ -525,7 +525,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
         errorTitle={t`Не вдалося завантажити доходи`}
         skeleton={
           isTouch ? (
-            <DropIncomesSkeleton isPhone={isPhone} />
+            <DayRowsSkeleton testId="drop-incomes-skeleton" isPhone={isPhone} />
           ) : (
             <div className="px-5 space-y-2">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -699,11 +699,15 @@ function DropPaymentsHistory() {
         onRetry={() => void refetch()}
         errorTitle={t`Не вдалося завантажити перекази`}
         skeleton={
-          <div className="space-y-2 px-5" data-testid="drop-payments-history-skeleton">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-10 w-full rounded-lg" />
-            ))}
-          </div>
+          isTouch ? (
+            <DayRowsSkeleton testId="drop-payments-history-skeleton" />
+          ) : (
+            <div className="space-y-2 px-5" data-testid="drop-payments-history-skeleton">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-10 w-full rounded-lg" />
+              ))}
+            </div>
+          )
         }
       >
         {payments.length === 0 ? (

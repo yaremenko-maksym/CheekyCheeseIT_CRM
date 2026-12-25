@@ -279,6 +279,28 @@ describe('the parts of an income by touch', () => {
     expect(within(skeleton).queryAllByTestId(PARTS)).toHaveLength(n)
   })
 
+  it.each(['mobile', 'tablet'])(
+    'the skeleton of the transfers on a %s is a day of rows',
+    (kind) => {
+      device.current = kind
+      payments.mockReturnValue(read(undefined, { isLoading: true }))
+      show()
+      const skeleton = screen.getByTestId('drop-payments-history-skeleton')
+      expect(skeleton).toHaveAttribute('aria-hidden', 'true')
+      expect(within(skeleton).getAllByRole('listitem', { hidden: true })).toHaveLength(3)
+      // The shared row, not the four parts of an income.
+      expect(within(skeleton).queryByTestId(PARTS)).toBeNull()
+    },
+  )
+
+  it('the desktop keeps the bars of the transfers', () => {
+    device.current = 'desktop'
+    payments.mockReturnValue(read(undefined, { isLoading: true }))
+    show()
+    const skeleton = screen.getByTestId('drop-payments-history-skeleton')
+    expect(within(skeleton).queryByRole('listitem', { hidden: true })).toBeNull()
+  })
+
   it('the desktop keeps the skeleton of its table', () => {
     device.current = 'desktop'
     incomes.mockReturnValue(read(undefined, { isLoading: true }))

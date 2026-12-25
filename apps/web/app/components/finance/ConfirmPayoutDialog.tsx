@@ -355,7 +355,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                   href={`https://etherscan.io/tx/${onChainHash}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline pointer-coarse:min-h-11"
                 >
                   <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
                 </a>
@@ -430,7 +430,7 @@ function MethodOption({
       onClick={onSelect}
       data-testid={`confirm-payout-method-${value.toLowerCase()}`}
       className={cn(
-        'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition-colors',
+        'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11',
         active
           ? 'border-primary bg-primary/10 text-foreground'
           : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',

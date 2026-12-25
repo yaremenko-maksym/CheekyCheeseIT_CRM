@@ -205,7 +205,7 @@ export function ReceiptPanel({ tx, compact = false }: ReceiptPanelProps) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
+        className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline pointer-coarse:min-h-11"
       >
         <ExternalLink className="h-3 w-3" />
         {t`Відкрити чек`}

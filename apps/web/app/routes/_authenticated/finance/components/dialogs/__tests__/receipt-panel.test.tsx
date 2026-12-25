@@ -219,7 +219,9 @@ describe('ReceiptPanel — own (presigned) receipts still preview inline (regres
     } as TransactionDto
     render(<ReceiptPanel tx={tx} />)
     expect(screen.getByText('Чек')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Відкрити чек/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Відкрити чек/i })).toHaveClass(
+      'pointer-coarse:min-h-11',
+    )
   })
 
   it('an unrecognised own file type shows "Попередній перегляд недоступний"', () => {

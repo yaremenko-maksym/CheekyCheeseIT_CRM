@@ -393,6 +393,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(screen.getByText('серпень 2026 р.')).toBeInTheDocument()
     expect(await screen.findByText('Проєкт')).toBeInTheDocument()
     expect(await screen.findByText('Хеш транзакції')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '0xabc123' })).toHaveClass('pointer-coarse:min-h-11')
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
   })
 

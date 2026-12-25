@@ -187,6 +187,9 @@ describe('the hash of the payment', () => {
       'href',
       `https://etherscan.io/tx/${HASH}`,
     )
+    expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).toHaveClass(
+      'pointer-coarse:min-h-11',
+    )
   })
 })
 

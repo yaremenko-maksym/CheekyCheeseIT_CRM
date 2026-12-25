@@ -406,7 +406,7 @@ export function PayoutPaymentForm({
                     href={`https://etherscan.io/tx/${payout.txHash}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-muted-foreground hover:text-foreground shrink-0"
+                    className="inline-flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     aria-label={t`Відкрити в Etherscan`}
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
@@ -462,7 +462,7 @@ export function PayoutPaymentForm({
                   href={`https://etherscan.io/tx/${onChainHash}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[11px] text-primary hover:underline inline-flex items-center gap-1"
+                  className="text-[11px] text-primary hover:underline inline-flex items-center gap-1 pointer-coarse:min-h-11"
                 >
                   <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
                 </a>

@@ -17237,7 +17237,7 @@ msgstr "РНОКПП обов’язковий"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS"
-msgstr "Не більше 2 знаків після крапки — інакше суму буде округлено"
+msgstr "Не більше 2 знаків після коми. Інакше суму буде округлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
