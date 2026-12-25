@@ -799,3 +799,48 @@ describe('CR-M-2: the listing is the inventory only when held postings can be to
     expect(batch.present).toBeUndefined()
   })
 })
+
+/** Backlog 479, 480: one page the host cannot serve or we cannot read must not cost the others. */
+describe('a detail page that fails', () => {
+  it('a 5xx is reported and stepped over: the older pages are still read', async () => {
+    const { batch, f } = await run([robots(), sitemap('a', 'b'), { status: 500 }, page('b')])
+    expect(urls(f)).toEqual([ROBOTS, SITEMAP, urlOf('a'), urlOf('b')])
+    expect(batch.requests.map((r) => r.error?.code ?? null)).toEqual([null, null, 'UPSTREAM', null])
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['b'])
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('three 5xx in a row end the run as a host failure; an answer between them resets the count', async () => {
+    const down = { status: 503 }
+    const ended = await run([robots(), sitemap('a', 'b', 'c', 'd'), down, down, down])
+    expect(urls(ended.f).at(-1)).toBe(urlOf('c'))
+    expect(ended.batch.outcome).toBe('FAILED')
+
+    const reset = await run([
+      robots(),
+      sitemap('a', 'b', 'c', 'd', 'e'),
+      down,
+      down,
+      { status: 404 },
+      down,
+      page('e'),
+    ])
+    expect(reset.batch.observations.map((o) => o.identity.nativeId)).toEqual(['e'])
+    expect(reset.batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('any other failure still stops at once', async () => {
+    const { batch, f } = await run([robots(), sitemap('a', 'b'), { status: 400 }])
+    expect(urls(f).at(-1)).toBe(urlOf('a'))
+    expect(batch.outcome).toBe('FAILED')
+  })
+
+  it('a page that could not be read is asked for again by the next run, and stored then', async () => {
+    const first = await run([robots(), sitemap('a'), { bodyText: '<html></html>' }], {
+      heldKeys: new Set(),
+    })
+    expect(first.batch.counts).toMatchObject({ invalid: 1, normalized: 0 })
+    const second = await run([robots(), sitemap('a'), page('a')], { heldKeys: new Set() })
+    expect(second.batch.observations.map((o) => o.identity.nativeId)).toEqual(['a'])
+  })
+})
