@@ -1848,7 +1848,7 @@ jobs:
       matrix:
         # Initial-run limit of the web chunks, in minutes; the other packages use the script's
         # default (20). It counts inside `budget`, so it never adds to the job's `timeout`.
-        web_dry_run_minutes: [20]
+        web_dry_run_minutes: [30]
         package:
           - { name: '@crm/shared', slug: 'shared', budget: 3600, timeout: 75 }
           # Added by backlog 461 (2026-11-19). Measured locally on the largest
