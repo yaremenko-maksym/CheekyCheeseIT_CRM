@@ -122,8 +122,8 @@ export function makeHarness(opts: {
   user?: unknown
   /** Rows returned by successive `update().returning()` calls; then the `confirmPayoutDbtx` defaults. */
   updateReturns?: unknown[][]
-  /** Archived projects the batch read finds (MANAGER only); default none. */
-  archivedBatchProjects?: unknown[]
+  /** Batch rows of an archived project the scope read finds (MANAGER only); default none. */
+  archivedBatchRows?: unknown[]
 }): Harness {
   const updates: UpdateCall[] = []
   const inserts: InsertCall[] = []
@@ -141,7 +141,7 @@ export function makeHarness(opts: {
   const selectChain = {
     from: () => selectChain,
     innerJoin: () => selectChain,
-    where: () => ({ limit: async () => opts.archivedBatchProjects ?? [] }),
+    where: async () => opts.archivedBatchRows ?? [],
   }
   const select = vi.fn(() => selectChain)
   const db = {
