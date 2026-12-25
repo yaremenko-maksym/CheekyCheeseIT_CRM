@@ -8,7 +8,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { kyivToday } from '@crm/shared'
+import { kyivDayOf, kyivToday } from '@crm/shared'
 
 const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
 const ADMIN = { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }
@@ -331,6 +331,56 @@ describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     const [, payload] = paySalaryMock.mock.calls[0] as [string, Record<string, unknown>]
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: 'kostya-id' })
+  })
+})
+
+describe('PaySalaryDialog: a day older than the backdating window', () => {
+  const daysAgo = (days: number) => kyivDayOf(new Date(Date.now() - days * 86_400_000))
+  const reasonField = () => screen.queryByLabelText('Причина давньої дати')
+
+  async function openOldRow() {
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
+    })
+  }
+  const pickDay = (day: string) =>
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: day } })
+
+  it('asks an ADMIN for the reason, pays only with one and sends it', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+
+    fireEvent.change(reasonField()!, { target: { value: ' paid in cash ' } })
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]![1]).toMatchObject({
+      txDate: daysAgo(40),
+      backdateReason: 'paid in cash',
+    })
+  })
+
+  it('drops the reason when the ADMIN goes back to a recent day', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    pickDay(daysAgo(3))
+    expect(reasonField()).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]![1]).not.toHaveProperty('backdateReason')
+  })
+
+  it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
+    await openOldRow()
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toBeInTheDocument()
   })
 })
 

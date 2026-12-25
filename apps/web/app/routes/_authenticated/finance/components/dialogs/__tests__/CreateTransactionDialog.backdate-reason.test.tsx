@@ -1,0 +1,115 @@
+/**
+ * The server refuses an ADMIN's day older than the backdating window without a reason, so the
+ * create form must be able to give one. Real react-query + dialog; only the API is mocked.
+ */
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { kyivDayOf } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+let role = 'ADMIN'
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'viewer-1', role, displayName: 'Tester' } }),
+}))
+
+const USERS = [
+  { id: 'viewer-1', displayName: 'Admin One', role: 'ADMIN' },
+  { id: 'junior-1', displayName: 'Junior One', role: 'JUNIOR' },
+]
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi
+      .fn()
+      .mockImplementation((url: string) =>
+        Promise.resolve({ data: url.startsWith('/users') ? USERS : [] }),
+      ),
+  },
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
+
+const createSalary = vi.fn().mockResolvedValue({ id: 'tx-1' })
+vi.mock('../../../api', () => ({
+  financeApi: {
+    createSalary: (...a: unknown[]) => createSalary(...a),
+    getSalaryParts: vi.fn().mockResolvedValue({ parts: [] }),
+    getCashParties: vi.fn().mockResolvedValue([]),
+  },
+}))
+
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: ({ value, onChange }: { value: string; onChange: (day: string) => void }) => (
+    <input data-testid="tx-date" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}))
+
+import { CreateTransactionDialog } from '../CreateTransactionDialog'
+
+const daysAgo = (days: number) => kyivDayOf(new Date(Date.now() - days * 86_400_000))
+const pickDay = (day: string) =>
+  fireEvent.change(screen.getByTestId('tx-date'), { target: { value: day } })
+const reasonField = () => screen.queryByLabelText('Причина давньої дати')
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  role = 'ADMIN'
+  createSalary.mockClear()
+})
+
+function open() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <I18nTestProvider>
+      <QueryClientProvider client={qc}>
+        <CreateTransactionDialog open onClose={() => {}} />
+      </QueryClientProvider>
+    </I18nTestProvider>,
+  )
+}
+
+async function openSalary() {
+  open()
+  fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+  fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
+  fireEvent.click(await screen.findByRole('option', { name: /Junior One/ }))
+  fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '500' } })
+}
+
+describe('CreateTransactionDialog: a day older than the backdating window', () => {
+  it('asks an ADMIN for the reason, saves only with one and sends it', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(createSalary).not.toHaveBeenCalled()
+
+    fireEvent.change(reasonField()!, { target: { value: ' late invoice ' } })
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(1))
+    expect(createSalary.mock.lastCall![0]).toMatchObject({
+      txDate: daysAgo(40),
+      backdateReason: 'late invoice',
+    })
+  })
+
+  it('asks from the first day outside the window and drops the reason on a recent day', async () => {
+    await openSalary()
+    pickDay(daysAgo(31))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(32))
+    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
+    pickDay(daysAgo(3))
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(1))
+    expect(createSalary.mock.lastCall![0]).not.toHaveProperty('backdateReason')
+  })
+
+  it('never asks a MANAGER: the server refuses that day from them in any case', () => {
+    role = 'MANAGER'
+    open()
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toBeInTheDocument()
+  })
+})

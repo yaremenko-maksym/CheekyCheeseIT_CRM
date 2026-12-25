@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { BACKDATE_LIMIT_DAYS, kyivDayOf } from '@crm/shared'
+import { BACKDATE_LIMIT_DAYS, kyivDayOf, oldestUnexplainedDay } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -69,8 +69,6 @@ import { resolveTransactionDate } from './transaction-date.util'
 
 // Owner decision D-2 — the window lives in `@crm/shared` so UI hints cannot drift from it.
 export { BACKDATE_LIMIT_DAYS }
-
-const MS_PER_DAY = 86_400_000
 
 type ActorRole = SessionUser['role']
 
@@ -146,17 +144,8 @@ export function resolveTransactionDateWithPolicy(
     throw apiError('FINANCE_TX_DATE_IN_FUTURE', HttpStatus.BAD_REQUEST)
   }
 
-  // Anchored at NOON, not midnight, deliberately: subtracting whole days from a
-  // midnight instant lands within an hour of the day boundary, so a DST shift in
-  // the subtracted span can resolve to the neighbouring Kyiv day and move the
-  // window edge by one. Noon leaves ~12 hours of slack, which no DST transition
-  // approaches. `kyivDayOf` then reads the day off the shifted instant through
-  // the IANA database, so the edge is a real calendar day either way.
-  const oldestAllowed = kyivDayOf(
-    new Date(Date.parse(`${today}T12:00:00.000Z`) - BACKDATE_LIMIT_DAYS * MS_PER_DAY),
-  )
-  // Inclusive: the oldest day IN the window is allowed.
-  if (rawTxDate >= oldestAllowed) return { txDate, backdateReason: null }
+  // The same calendar arithmetic the forms use, so a form asks for a reason exactly when this does.
+  if (rawTxDate >= oldestUnexplainedDay(today)) return { txDate, backdateReason: null }
 
   if (!BACKDATE_EXEMPT_ROLES.has(policy.role)) {
     throw apiError('FINANCE_TX_DATE_TOO_OLD', HttpStatus.BAD_REQUEST)

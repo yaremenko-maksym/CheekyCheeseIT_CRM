@@ -23,6 +23,8 @@ type CreateTransactionMutationArgs = {
   usdtIncomeIdempotencyKey: string
   notes: string
   txDate: string
+  /** Why the day is older than the backdating window; '' when it is not. */
+  backdateReason: string
   isUsdtLocked: boolean
   currency: Currency
   isAdmin: boolean
@@ -55,6 +57,7 @@ export function useCreateTransactionMutation({
   usdtIncomeIdempotencyKey,
   notes,
   txDate,
+  backdateReason,
   isUsdtLocked,
   currency,
   isAdmin,
@@ -85,6 +88,7 @@ export function useCreateTransactionMutation({
     const createKey = keyType && createKeys.current[keyType]
     const send = async () => {
       const amt = parseStrictAmount(amount)
+      const date = { txDate: txDate || null, ...(backdateReason && { backdateReason }) }
       // Build XOR receipt fields: exactly one populated, or both null.
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -116,7 +120,7 @@ export function useCreateTransactionMutation({
           // double-click / retry does not create a second income + obligation set.
           idempotencyKey: usdtIncomeIdempotencyKey,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'ADMIN_INCOME') {
@@ -128,7 +132,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
           // task-admin-income-unified (§2): `receiverId` REPLACES the old
           // `fundingSource` toggle. ADMIN always sends an explicit receiver uuid
           // (validate() enforces it). Manager finance parity (D-INCOME): a MANAGER sends a
@@ -150,7 +154,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       // Drop role - phase 2. Same payload shape as senior income — mirror
@@ -166,7 +170,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'EXPENSE') {
@@ -178,7 +182,7 @@ export function useCreateTransactionMutation({
           notes: notes || null,
           receiptDocumentId,
           receiptExternalUrl,
-          txDate: txDate || null,
+          ...date,
           // The company account is gone: every expense is paid from an admin's own funds.
           fundingSource: 'ADMIN_PERSONAL',
           // The settlement manager reuses the dialog's `receiverId` slot.
@@ -197,7 +201,7 @@ export function useCreateTransactionMutation({
           salaryMonth,
           idempotencyKey: salaryIdempotencyKey,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'MANAGER_PAYOUT') {
@@ -210,7 +214,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
           idempotencyKey: createKey!.key,
         })
       }
