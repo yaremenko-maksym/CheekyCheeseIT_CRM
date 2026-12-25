@@ -38,9 +38,11 @@
 
 import type { Locator, Page } from '@playwright/test'
 import { test, expect, API_GLOB, API_RE } from './fixtures'
+import { MOCK_TRANSACTION } from './fixtures/mock-routes-finance'
 import { jsonValid } from './fixtures/route-helpers'
 import { adminSummarySchema } from '../../../packages/shared/src/schemas/admin'
 import { dropProjectDtoSchema } from '../../../packages/shared/src/schemas/finance/reports'
+import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
 
@@ -647,7 +649,7 @@ test.describe('Home of ADMIN: the money rows', () => {
       expect(new Set(mouse.starts).size, `starts ${mouse.starts.join(' ')}`).toBe(1)
       // Where both tracks do not fit (a tablet), the project stands under the type in every row.
       expect(new Set(mouse.beside).size).toBe(1)
-      if (width >= 1024) expect(mouse.beside[0]).toBe(true)
+      expect(mouse.beside[0] || width < 1024).toBe(true)
       expect(new Set(mouse.amounts).size).toBe(1)
       // The longest type: at most three lines in the narrow track, one in the wide one.
       expect(Math.max(...mouse.typeLines)).toBeLessThanOrEqual(width >= 1440 ? 1 : 3)
@@ -708,21 +710,24 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
     await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), async (r) => {
       if (r.request().method() !== 'GET') return r.fallback()
       await held
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([
-          makeTx({ type: income, projectName: 'AI' }),
-          makeTx({
-            id: 'b4000000-0000-4000-8000-000000000001',
-            type: 'PAYOUT',
-            status: 'PENDING_PAYMENT',
-            payoutRequestId: 'b5000000-0000-4000-8000-000000000001',
-            projectId: null,
-            projectName: null,
-          }),
-        ]),
-      })
+      return jsonValid(r, transactionSchema.array(), [
+        {
+          ...MOCK_TRANSACTION,
+          type: income,
+          status: 'VALIDATED',
+          amount: '5000.00',
+          projectId: PROJ1_ID,
+          projectName: 'AI',
+        },
+        {
+          ...MOCK_TRANSACTION,
+          id: 'b4000000-0000-4000-8000-000000000001',
+          type: 'PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: '5000.00',
+          payoutRequestId: 'b5000000-0000-4000-8000-000000000001',
+        },
+      ])
     })
     await page.setViewportSize({ width, height: 1000 })
     await page.goto('/')
