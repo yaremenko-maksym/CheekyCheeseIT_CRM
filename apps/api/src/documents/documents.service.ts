@@ -624,7 +624,7 @@ export class DocumentsService {
       // Idempotent: skip if already soft-deleted
       if (doc.deletedAt) return
 
-      await assertNotOwnedByTransaction(tx, docId, 'live')
+      await assertNotOwnedByTransaction(tx, doc.id, 'live')
 
       await tx
         .update(documents)
@@ -697,7 +697,7 @@ export class DocumentsService {
         throw apiError('DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE', HttpStatus.BAD_REQUEST)
       }
 
-      await assertNotOwnedByTransaction(tx, docId)
+      await assertNotOwnedByTransaction(tx, doc.id)
 
       await executeHardDelete({ db: tx }, this.s3, this.logger, doc)
     })

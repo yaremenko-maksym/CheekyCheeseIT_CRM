@@ -6,20 +6,32 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
-import { documents, transactions } from '../database/schema'
+import { documents, transactionAuditLog, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { assertNotOwnedByTransaction, lockDocumentForDelete } from './document-delete-guard.util'
+import {
+  assertNotOwnedByTransaction,
+  isEarlierReceipt,
+  lockDocumentForDelete,
+} from './document-delete-guard.util'
 
-function makeTx(rows: unknown[]) {
+/** `rows` answers the first read, `journal` the read of the journal. */
+function makeTx(rows: unknown[], journal: unknown[] = []) {
   const calls = {
     select: vi.fn(),
     from: vi.fn(),
+    innerJoin: vi.fn(),
     where: vi.fn(),
     for: vi.fn(async () => rows),
-    limit: vi.fn(async () => rows),
+    limit: vi.fn(async () =>
+      calls.from.mock.lastCall?.[0] === transactionAuditLog ? journal : rows,
+    ),
   }
   const chain = {
     from: (table: unknown) => (calls.from(table), chain),
+    innerJoin: (table: unknown, on: SQL) => (
+      calls.innerJoin(table, new PgDialect().sqlToQuery(on)),
+      chain
+    ),
     where: (condition: SQL) => (calls.where(new PgDialect().sqlToQuery(condition)), chain),
     for: calls.for,
     limit: calls.limit,
@@ -59,8 +71,12 @@ describe('assertNotOwnedByTransaction', () => {
     const { tx, calls } = makeTx([])
     await expect(assertNotOwnedByTransaction(tx, 'd1', scope)).resolves.toBeUndefined()
     expect(calls.select).toHaveBeenCalledWith({ id: transactions.id })
-    expect(calls.from).toHaveBeenCalledWith(transactions)
+    // The link first, the journal second: the other order can miss a receipt that is replaced between.
+    expect(calls.from.mock.calls).toEqual([[transactions], [transactionAuditLog]])
     expect(calls.where.mock.calls[0]?.[0]).toMatchObject({ sql, params: ['d1', 'd1'] })
+    expect(calls.where.mock.calls[1]?.[0].sql.includes('"deleted_at" is null')).toBe(
+      scope === 'live',
+    )
   })
 
   it('a link → 409', async () => {
@@ -68,5 +84,40 @@ describe('assertNotOwnedByTransaction', () => {
     await expect(assertNotOwnedByTransaction(tx, 'd1', 'live')).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'DOCUMENT_OWNED_BY_TRANSACTION', statusCode: 409 }),
     })
+  })
+
+  it('only the journal names it → 409', async () => {
+    const { tx } = makeTx([], [{ id: 'j1' }])
+    await expect(assertNotOwnedByTransaction(tx, 'd1')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'DOCUMENT_OWNED_BY_TRANSACTION', statusCode: 409 }),
+    })
+  })
+})
+
+describe('isEarlierReceipt', () => {
+  const NAMED =
+    `("transaction_audit_log"."metadata"->>'oldDocId' = $1` +
+    ` or "transaction_audit_log"."metadata"->'before'->>'receiptDocumentId' = $2)`
+
+  it.each([
+    ['live', `(${NAMED} and "transactions"."deleted_at" is null)`],
+    [undefined, NAMED],
+  ] as const)('%s: asks the journal for a replaced or a reopened receipt', async (scope, sql) => {
+    const { tx, calls } = makeTx([])
+    await expect(isEarlierReceipt(tx, 'd1', scope)).resolves.toBe(false)
+    expect(calls.select).toHaveBeenCalledWith({ id: transactionAuditLog.id })
+    expect(calls.innerJoin).toHaveBeenCalledWith(
+      transactions,
+      expect.objectContaining({
+        sql: '"transactions"."id" = "transaction_audit_log"."target_id"',
+      }),
+    )
+    expect(calls.where.mock.calls[0]?.[0]).toMatchObject({ sql, params: ['d1', 'd1'] })
+    expect(calls.limit).toHaveBeenCalledWith(1)
+  })
+
+  it('an entry names it → true', async () => {
+    const { tx } = makeTx([], [{ id: 'j1' }])
+    await expect(isEarlierReceipt(tx, 'd1')).resolves.toBe(true)
   })
 })
