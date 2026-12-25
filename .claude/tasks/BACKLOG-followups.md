@@ -10791,7 +10791,8 @@ Source: QA of PR #1731, PR #1732 and PR #1733.
   member. Normalise the id at the boundary.
 - The loser of two concurrent re-adds of a SENIOR gets `TEAM_ALREADY_HAS_SENIOR` instead of an answer that the person
   is already in the team (#1718).
-- Creating a JUNIOR with a project sends no `PROJECT_MEMBER_ADDED`; the members service does (CD-2 of #1720).
+- Creating a JUNIOR with a project sends no `PROJECT_MEMBER_ADDED`; the members service does (CD-2 of #1720). Whether
+  it should is a question to the owner; change nothing before the answer.
 - `senior-share-change.service.ts` opens proposals in the way that #1719 fixed elsewhere. The user lock seems to
   protect it: add the race test or note why it is not needed.
 - Deleting a senior user cascades and leaves meeting transcripts without a link to an interview (#1698).
@@ -10923,7 +10924,8 @@ Source: PR #1730, PR #1825, PR #1870 and PR #1885.
 
 **Open (low, copy-reviewer + Coder).**
 
-- The heading «Документ верифіковано», and the dialog that says "confirmed" twice (SPEC-L-2, F-1 of #1733). The API
+- The heading «Документ верифіковано» (what the public page may claim is a question to the owner), and the dialog that
+  says "confirmed" twice (SPEC-L-2, F-1 of #1733). The API
   text of the conflict differs from the note on the screen (F-2).
 - The last wizard step mixes «Контракт» with «договору» and «профіль користувача» with «профіль співробітника» (F-3).
   The seed contract templates say «Переважний метод оплати» (F-4). The hint on `/stats` reads like a label (F-5).
