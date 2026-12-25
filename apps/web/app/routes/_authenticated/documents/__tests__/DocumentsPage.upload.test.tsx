@@ -285,6 +285,7 @@ describe('upload', () => {
     expect(project).toHaveTextContent('Платформа курсів (courses.example)')
     expect(within(dialog).getByLabelText('Власник')).toHaveTextContent('Олексій Коваленко')
     await choose('upload-owner', 'Ірина Тест (iryna@example.com)')
+    expect(screen.getByTestId('upload-owner')).toHaveTextContent(/^Ірина Тест$/)
     fireEvent.click(submit())
     expect(await sent()).toMatchObject({ category: 'CONTRACT', projectId: 'p1', ownerId: 'u1' })
   })
