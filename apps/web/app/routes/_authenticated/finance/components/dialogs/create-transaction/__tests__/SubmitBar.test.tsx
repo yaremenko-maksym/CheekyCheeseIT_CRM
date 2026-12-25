@@ -9,10 +9,16 @@ import { OutcomeAlert, SubmitBar } from '../SubmitBar'
 
 const onPrimary = vi.fn()
 const onDiscard = vi.fn()
-const bar = (d?: CreateDraft, finePointer = false) => (
+const bar = (d?: CreateDraft, finePointer = false, isHeld = false) => (
   <>
     {d && isUnresolved(d) && <OutcomeAlert draft={d} />}
-    <SubmitBar draft={d} finePointer={finePointer} onPrimary={onPrimary} onDiscard={onDiscard} />
+    <SubmitBar
+      draft={d}
+      isHeld={isHeld}
+      finePointer={finePointer}
+      onPrimary={onPrimary}
+      onDiscard={onDiscard}
+    />
   </>
 )
 const show = (d?: CreateDraft, finePointer?: boolean) =>
@@ -38,6 +44,26 @@ describe('SubmitBar', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     fireEvent.click(submit())
     expect(onPrimary).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a new form', undefined, 'Зберегти'],
+    ['a refused draft', draft({ phase: 'failed', error: http(400) }), 'Повторити збереження'],
+    ['a lost draft', draft({ phase: 'unknown', error: noAnswer() }), 'Надіслати ще раз'],
+  ])('%s behind another create: the same label, busy, still focusable', (_what, d, label) => {
+    const view = show(d)
+    submit().focus()
+    view.rerender(bar(d, false, true))
+    expect(submit()).toHaveAccessibleName(label)
+    expect(submit()).toHaveAttribute('aria-disabled', 'true')
+    expect(submit()).toHaveAttribute('aria-busy', 'true')
+    expect(submit()).toHaveFocus()
+    expect(screen.getByTestId('create-transaction-spinner')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Зберігаємо')
+    // The draft itself is at rest, so it may still be deleted.
+    expect(discard()?.getAttribute('aria-disabled')).toBe(d && 'false')
+    view.rerender(bar(d))
+    expect(submit()).toHaveAttribute('aria-disabled', 'false')
   })
 
   it.each([

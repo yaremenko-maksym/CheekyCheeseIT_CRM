@@ -127,7 +127,7 @@ first child screen. The modals / sheets of each screen are added in step 1 of th
 | Login as       | `admin/login-as.tsx`           | `docs/design/screens/login-as/login-as.md`     | `captured` | —       |
 | Sources        | `admin/sources.index.tsx`      | `docs/design/screens/sources/sources.md`       | `captured` | —       |
 | Source detail  | `admin/sources.$sourceId.tsx`  | `docs/design/screens/sources/sources.md`       | `captured` | —       |
-| Company wallet | `admin/wallet.index.tsx`       | `docs/design/screens/admin-home/admin-home.md` | removed    | —       |
+| Company wallet | `admin/wallet.index.tsx`       | `docs/design/screens/admin-home/admin-home.md` | `captured` | —       |
 
 ### Wave 8 — Auth, system, final pass
 

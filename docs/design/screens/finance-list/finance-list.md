@@ -530,16 +530,6 @@ Shell v2 §3 is followed as written (M7, P8):
 
 ### 3.5 Sign and direction — type × viewer (M5)
 
-**Amendment 2026-12-19, the company account is gone (#1677, #1689; overrides what contradicts it
-below).** No new row has the company account as payer or receiver; «Рахунок компанії» stays only as
-the localized label of historical rows (`COMPANY` code), and the frames that draw it show history.
-ADMIN's side is the business: what an ADMIN pays from personal funds is «−». A senior or drop IOU is
-«−» while pending and stays «−» once settled (`SENIOR_INCOME` / `PAYOUT_DROP` with the paying ADMIN as
-sender), for both partners. A `PAYOUT_CONFIRMED` credit has no sender; its title and direction name the
-method instead («Виплата готівкою», «Виплата в USDT», «Виплата в USDT (підтверджено вручну)»), never
-the raw `PAYOUT_METHOD:*` marker. A row of the ADMIN period (#1639, `adminPeriod`) carries the neutral
-badge «Попередній період» beside the status and in its accessible name, and offers no write action.
-
 Derived from `TransactionRow` and `FromTo` (§1.6 b), not from a mock. **Signed by the viewer's side
 (OP-30, owner decision 2026-11-29; supersedes «today no sign»):** money leaving the viewer's side
 draws «−» (U+2212) in the default ink, money arriving draws «+» in the foundation `.pos` ink
@@ -808,8 +798,7 @@ the row-write marker fades in 120 ms. With `prefers-reduced-motion`: push, sheet
 - **Structure.** Day headers are `h2`; the phone list is `role="list"`, each row a link to the
   detail whose name reads «title, direction, type, amount, status» (the same order as §3.5; the
   direction is the `payer → receiver` line, read with «до» / "to" for the arrow; status included even when the pill is
-  hidden, OP-7; «≈» read as «приблизно» / "about"). The pair is the one `FromTo` shows (`txParties`);
-  a project that is neither the title nor a party is read after the type. Desktop is a real `<table>` with `aria-sort` on
+  hidden, OP-7; «≈» read as «приблизно» / "about"). Desktop is a real `<table>` with `aria-sort` on
   sortable headers and a visually hidden «Дії» header.
 - **Targets.** Phone rows ≥ 64 px, chips and buttons 44 px, the dock button 48 px (44 under a 600 px viewport), whole-chip filter buttons
   44 px (no nested target). Desktop with a fine pointer: 32 px controls, row buttons 28–32 px (≥ 24 px,
@@ -1057,13 +1046,13 @@ payment, pay salary / settle, delete, restore (and the SENIOR pay / fix dialogs,
 
 **Invalidation keys per write** (today's, unchanged):
 
-| Write                           | Dialog                                                 | Keys invalidated                                                                                                  |
-| ------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Validate                        | `ValidateDialog`                                       | `['transactions']`, `['finance-summary']`                                                                         |
-| Delete / restore                | `DeleteTransactionDialog` / `RestoreTransactionDialog` | `['transactions']`, `['finance-summary']`                                                                         |
-| Pay salary                      | `PaySalaryDialog`                                      | `['transactions']`, `['finance-summary']`                                                                         |
-| Settle senior / drop settlement | `SettleSeniorPayoutDialog`                             | `['transactions']`, `['profile-transactions']`, `['pending-obligations']`, `['finance-summary']`, `['invoices']`  |
-| Confirm payment                 | `ConfirmPayoutDialog` (`components/finance/`)          | `['transactions']`, `['finance-summary']`, `['payout-requests']`, `['payout-request']`, `['pending-obligations']` |
+| Write                           | Dialog                                                 | Keys invalidated                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Validate                        | `ValidateDialog`                                       | `['transactions']`, `['finance-summary']`                                                                                                                |
+| Delete / restore                | `DeleteTransactionDialog` / `RestoreTransactionDialog` | `['transactions']`, `['finance-summary']`                                                                                                                |
+| Pay salary                      | `PaySalaryDialog`                                      | `['transactions']`, `['finance-summary']`, + `['company-account']` when company-funded                                                                   |
+| Settle senior / drop settlement | `SettleSeniorPayoutDialog`                             | `['transactions']`, `['profile-transactions']`, `['pending-obligations']`, `['finance-summary']`, `['company-account']` (company-funded), `['invoices']` |
+| Confirm payment                 | `ConfirmPayoutDialog` (`components/finance/`)          | `['transactions']`, `['finance-summary']`, `['company-account']`                                                                                         |
 
 The «Очікує валідації» preset matches the direct ADMIN row action in
 `finance/components/TransactionRow.tsx` on main at `8e6aaa7ab`: a live `SENIOR_INCOME` in

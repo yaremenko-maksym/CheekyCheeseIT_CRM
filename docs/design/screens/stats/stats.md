@@ -1,9 +1,5 @@
 # Screen: Statistics (CRM redesign v2, Task 4.1)
 
-> **Amendment 2026-12-19:** the company account is gone (#1677, #1689). The company balance and wallet
-> (`companyAccountApi`, «Рахунок компанії в USDT») and dividends leave this screen; partner balances
-> stay. Refresh the spec and its frames before the screen is built.
-
 > Per-screen artifact (CRM redesign v2). Coder-ready spec on foundation v2 (`docs/design/foundation.md`,
 > `docs/design/screens/_foundation/shell-v2.md`, `primitives-v2.md`). Headless agents rely only on this
 > file and `assets/`. Frames: `assets/stats/*.png`, rendered by `assets/src/render.mjs`. This replaces the

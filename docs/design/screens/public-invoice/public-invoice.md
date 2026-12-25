@@ -47,7 +47,7 @@ One public document tree and one query across breakpoints. CSS changes the signa
 | Family                        | Behavior                                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `valid`, `valid-salary`       | Signed status, amount/currency, type, full ID, signature count and rows, system attribution and check time. Keep the time of the successful check stable across the interaction and in print. The status describes the API result. It makes no byte-level claim about a PDF the recipient has outside this page. |
-| `pending`                     | Owner 2026-12-05: a company-signed invoice still awaiting the counterparty. Neutral clock + «Очікує підпису контрагента», «Підписи (1 з 2)» with the company row only, footer «CheekyCheeseIT CRM» + the check time. Needs the API change in Open work.                                                          |
+| `pending`                     | Owner 2026-12-05: a company-signed invoice still awaiting the counterparty. Neutral clock + «Очікує підпису контрагента», «Підписи (1 з 2)» with the company row only, footer «Дані з CheekyCheeseIT CRM» + the check time (not «Перевірено системою»). Needs the API change in Open work.                       |
 | `loading`                     | Matching geometry with neutral skeletons. Keep actions invisible and inert. Announce the loading message once and mark the result region busy.                                                                                                                                                                   |
 | `unavailable`                 | Generic response for 400 malformed link or 404, including missing, unsigned and revoked. No amount, signature fields, check time or actions. Advise checking the link or asking its sender for a current link.                                                                                                   |
 | `network`                     | Same surface for offline or a failed connection. Offer an in-place Retry with no automatic request loop.                                                                                                                                                                                                         |
@@ -92,9 +92,9 @@ Run `node assets/src/render.mjs` from this directory with workspace dependencies
 ## Owner decisions (2026-12-05)
 
 - Type: «Акт виконаних робіт (дохід сеньйора)» stays as is.
-- Footer (owner 2026-12-21, follows main #1733, replaces the decision of 2026-12-05): «CheekyCheeseIT CRM» and the
-  check time on every invoice, signed or not. The two are set apart by layout, never by a character. The page does
-  not say that the system verified the invoice or that the PDF is unchanged. The frames still show the old line.
+- Footer by status: «Перевірено системою CheekyCheeseIT CRM» (`checked`) only when the invoice is fully signed;
+  while a signature is still awaited the footer reads «Дані з CheekyCheeseIT CRM» (`checkedPending`) with the same
+  time stamp (`pending-*` frames).
 - Small strings accepted: «Хеш PDF» (no «(8)»), en «No connection», en «Signed on», and a clearer service error
   «Сервіс перевірки тимчасово недоступний». The copy-reviewer checks the final strings in code.
 
@@ -132,7 +132,8 @@ Translate via Lingui in implementation. Locale-format amounts and dates using th
 | `company`         | Компанія                                                                                        | Company                                                                  |
 | `counterparty`    | Контрагент                                                                                      | Counterparty                                                             |
 | `statusPending`   | Очікує підпису контрагента                                                                      | Awaiting the counterparty’s signature                                    |
-| `system`          | CheekyCheeseIT CRM                                                                              | CheekyCheeseIT CRM                                                       |
+| `checked`         | Перевірено системою CheekyCheeseIT CRM                                                          | Verified by CheekyCheeseIT CRM                                           |
+| `checkedPending`  | Дані з CheekyCheeseIT CRM                                                                       | Data from CheekyCheeseIT CRM                                             |
 | `share`           | Поділитися                                                                                      | Share                                                                    |
 | `print`           | Друк                                                                                            | Print                                                                    |
 | `loading`         | Перевіряємо рахунок                                                                             | Verifying invoice                                                        |

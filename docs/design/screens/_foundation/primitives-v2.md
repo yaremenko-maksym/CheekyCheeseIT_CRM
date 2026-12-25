@@ -548,7 +548,7 @@ and the legend fit above the FAB band, and no axis label sits under the FAB (plo
 never cut by it. measure.mjs `chart` asserts it on every frame. **Touch tablet
 (R4-19, R6-06):** the same card and slot, no tooltip (`chart-768` at rest, `chart-tapped-768` selected); a
 horizontal swipe on the plot area changes the period by one step, the segmented control is the primary way, and
-a swipe that starts on a bar scrubs instead. (Amendment 2026-12-19: dividends left the product with the company account, #1677 / #1689; every dividends chart here is history, do not build it.) **Dividends to admin at 640–1023 (R5-33):** the second card sits under
+a swipe that starts on a bar scrubs instead. **Dividends to admin at 640–1023 (R5-33):** the second card sits under
 the net-profit card at full width, with the same quarter bars (`chart-768`). **Desktop (fine pointer):** a hover
 tooltip previews a month (values `white-space: nowrap`, min-width 176 px; beside the bar, on the right when there
 is room and otherwise on the left, never over a bar); a hover is a preview, not a selection, so the slot keeps

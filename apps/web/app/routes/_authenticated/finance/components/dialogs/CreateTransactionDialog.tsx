@@ -251,7 +251,10 @@ function CreateTransactionForm({
   const [draftId, setDraftId] = useState(opening.draftId)
   const sentHere = useRef<string | null>(null)
   const [isSentFromHere, setSentFromHere] = useState(false)
-  const liveDraft = useCreateDrafts().find((d) => d.id === draftId)
+  const drafts = useCreateDrafts()
+  const liveDraft = drafts.find((d) => d.id === draftId)
+  // As on main, one create at a time: while another one has no answer yet, of any kind, none is sent.
+  const isHeld = drafts.some((d) => d.id !== draftId && (d.phase === 'saving' || d.isChecking))
   // A draft that ended keeps its last look while the sheet closes.
   const [lastDraft, setLastDraft] = useState<CreateDraft | undefined>(liveDraft)
   if (liveDraft && liveDraft !== lastDraft) setLastDraft(liveDraft)
@@ -589,6 +592,7 @@ function CreateTransactionForm({
   }, [open, isRecord])
 
   function handlePrimary() {
+    if (isHeld) return
     if (draft?.phase !== 'unknown') return isRecord ? undefined : handleSubmit()
     if (draft.isChecking) return
     sentHere.current = draft.id
@@ -763,6 +767,7 @@ function CreateTransactionForm({
         footer={
           <SubmitBar
             draft={draft}
+            isHeld={isHeld}
             finePointer={finePointer}
             onPrimary={handlePrimary}
             onDiscard={() => setDiscarding(true)}

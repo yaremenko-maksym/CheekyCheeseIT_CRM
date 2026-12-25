@@ -1,8 +1,5 @@
 # Screen: Admin home, integrations, wallet (CRM redesign v2, Task 7.1)
 
-> **Amendment 2026-12-19:** the company wallet view is gone (#1677, #1689: `admin/wallet.index.tsx` and
-> `ChangeWalletAddressDialog.tsx` are deleted). Do not build it; its sections and frames are history.
-
 Three views in one spec: the admin home `admin/index.tsx`, integrations `admin/integrations.index.tsx`
 and the company wallet `admin/wallet.index.tsx` (with `ChangeWalletAddressDialog.tsx`). All three draw
 inside the admin layout of Task 3.1 (`docs/design/screens/admin-layout/`, branch

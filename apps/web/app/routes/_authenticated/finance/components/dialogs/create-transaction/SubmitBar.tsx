@@ -9,16 +9,20 @@ import { OfflineWriteError, SessionUncheckedError } from '../../../row-writes'
 /** The one next step for the last send. */
 export function SubmitBar({
   draft,
+  isHeld,
   finePointer,
   onPrimary,
   onDiscard,
 }: {
   draft: CreateDraft | undefined
+  /** Another create is on its way: the button waits for its answer, the form stays free. */
+  isHeld: boolean
   finePointer: boolean
   onPrimary: () => void
   onDiscard: () => void
 }) {
   const isSending = isBusy(draft)
+  const isPending = isSending || isHeld
   // While a request is on its way the bar keeps the look the tap found, so nothing moves.
   const [settled, setSettled] = useState<CreateDraft>()
   if (draft && !isSending && settled !== draft) setSettled(draft)
@@ -30,15 +34,15 @@ export function SubmitBar({
     <div className="w-full space-y-3">
       <Button
         onClick={onPrimary}
-        aria-disabled={isSending}
-        aria-busy={isSending}
+        aria-disabled={isPending}
+        aria-busy={isPending}
         className="relative h-11 w-full text-base font-semibold aria-disabled:opacity-60"
         data-testid="create-transaction-submit"
         data-track="transaction-create"
       >
         {/* The spinner takes the place of the icon beside the label, so the label never moves. */}
         <span className="relative">
-          {isSending ? (
+          {isPending ? (
             <Loader2
               className="absolute -left-6 top-1 animate-spin"
               aria-hidden
@@ -76,8 +80,7 @@ export function SubmitBar({
         </Button>
       )}
       <p role="status" className="sr-only">
-        {isSending &&
-          // Stryker disable next-line OptionalChaining: equivalent, only a draft is ever on its way.
+        {isPending &&
           (draft?.isChecking ? <Trans>Перевіряємо вхід</Trans> : <Trans>Зберігаємо</Trans>)}
       </p>
     </div>

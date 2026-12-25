@@ -142,6 +142,12 @@ async function sendSalary() {
   await fillSalary()
   submit()
 }
+function fillExpense(value: string) {
+  pickKind('expense')
+  fireEvent.change(byId('expense-category-input'), { target: { value: 'Хостинг' } })
+  type(value)
+  addLink()
+}
 const addLink = () => {
   fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
   fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
@@ -395,14 +401,74 @@ describe('the next form', () => {
     expect(body(1).idempotencyKey).not.toBe(body(0).idempotencyKey)
   })
 
-  it('a form typed over a create on its way is free, and its answer leaves it alone', async () => {
+  it('a form typed over a create on its way keeps its input when the answer comes', async () => {
     await sendSalary()
     act(() => setOpen(true))
     type('7')
-    expect(byId('submit')).toHaveAttribute('aria-disabled', 'false')
     await server.ok()
     expect(amount()).toHaveValue('7')
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Main keeps the submit disabled over a close and a type switch while a create is on its way.
+  it.each([
+    ['is saved', () => server.ok(), 'new'],
+    ['is refused', () => server.fail(http(400)), 'new'],
+    ['is lost', () => server.fail(noAnswer()), 'same'],
+  ])(
+    'a second expense waits until the first %s, then goes under its key',
+    async (_what, answer, key) => {
+      open()
+      fillExpense('5')
+      submit()
+      act(() => setOpen(true))
+      fillExpense('6')
+      const button = byId('submit')
+      expect(button).toHaveTextContent('Зберегти')
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAttribute('aria-busy', 'true')
+      expect(button).toBeEnabled()
+      fireEvent.click(button)
+      fireEvent.keyDown(amount(), { key: 'Enter', metaKey: true })
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(queryId('error-amount')).not.toBeInTheDocument()
+
+      await answer()
+      // The answer alone sends nothing: the person presses again.
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(byId('submit')).toHaveAttribute('aria-disabled', 'false')
+      submit()
+      expect(write).toHaveBeenCalledTimes(2)
+      expect(body(1)).toMatchObject({ amount: 6 })
+      expect(body(1).idempotencyKey === body(0).idempotencyKey).toBe(key === 'same')
+    },
+  )
+
+  it('another kind waits as well', async () => {
+    await sendSalary()
+    act(() => setOpen(true))
+    fillExpense('6')
+    submit()
+    expect(write).toHaveBeenCalledTimes(1)
+    await server.ok()
+    submit()
+    expect(write).toHaveBeenCalledTimes(2)
+  })
+
+  it('a kept draft is not sent again while another create is on its way', async () => {
+    await sendSalary()
+    await server.fail(noAnswer())
+    const kept = draftId()
+    act(() => setOpen(true))
+    await fillSalary('7')
+    submit()
+    expect(write).toHaveBeenCalledTimes(2)
+    act(() => openDraft(kept))
+    expect(byId('submit')).toHaveTextContent('Надіслати ще раз')
+    expect(byId('submit')).toHaveAttribute('aria-disabled', 'true')
+    submit()
+    await checked()
+    expect(write).toHaveBeenCalledTimes(2)
   })
 
   it('another person on the same page finds neither the input nor the draft (SOL-S1A-H-3)', async () => {
