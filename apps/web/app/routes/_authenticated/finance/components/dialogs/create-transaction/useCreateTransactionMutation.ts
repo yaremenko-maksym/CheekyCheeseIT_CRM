@@ -1,5 +1,6 @@
 import type { MutableRefObject } from 'react'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { parseStrictAmount } from '@/lib/utils'
@@ -19,7 +20,6 @@ type CreateTransactionMutationArgs = {
   projectId: string
   receiverId: string
   createKeys: MutableRefObject<CreateKeys>
-  usdtIncomeIdempotencyKey: string
   notes: string
   txDate: string
   isUsdtLocked: boolean
@@ -51,7 +51,6 @@ export function useCreateTransactionMutation({
   projectId,
   receiverId,
   createKeys,
-  usdtIncomeIdempotencyKey,
   notes,
   txDate,
   isUsdtLocked,
@@ -76,11 +75,7 @@ export function useCreateTransactionMutation({
    */
   const freezeAttempt = () => {
     const keyType =
-      type === 'EXPENSE' ||
-      type === 'MANAGER_PAYOUT' ||
-      (type === 'ADMIN_INCOME' && !isSelectedProjectUsdt)
-        ? type
-        : null
+      type === 'EXPENSE' || type === 'MANAGER_PAYOUT' || type === 'ADMIN_INCOME' ? type : null
     const createKey = keyType && createKeys.current[keyType]
     const send = async () => {
       const amt = parseStrictAmount(amount)
@@ -111,9 +106,9 @@ export function useCreateTransactionMutation({
           receiverId: receiverId || userId,
           receiptDocumentId,
           receiptExternalUrl,
-          // MED-1 (security-review PR #367): stable per-open idempotency key so a
-          // double-click / retry does not create a second income + obligation set.
-          idempotencyKey: usdtIncomeIdempotencyKey,
+          // One key for both income routes: a retry after the project's payment type changed
+          // meets the row the first route wrote, never a second income.
+          idempotencyKey: createKey!.key,
           notes: notes || null,
           txDate: txDate || null,
         })
@@ -231,7 +226,7 @@ export function useCreateTransactionMutation({
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
   }
 
-  const mutation = useMutation({
+  const request = useMutation({
     retry: false,
     onMutate: ({ createKey }: Attempt) => {
       if (createKey) createKey.unanswered += 1
@@ -265,6 +260,7 @@ export function useCreateTransactionMutation({
       resetForm()
     },
   })
+  const mutation = useOneAtATime(request)
   return {
     ...mutation,
     mutate: () => mutation.mutate(freezeAttempt()),

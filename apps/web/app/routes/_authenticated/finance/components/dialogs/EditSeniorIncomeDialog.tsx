@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
@@ -76,7 +77,7 @@ export function EditSeniorIncomeDialog({
 
   const _myProjects = projects.filter((p) => p.seniorId === user?.id)
 
-  const mutation = useMutation({
+  const request = useMutation({
     mutationFn: () => {
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -105,6 +106,7 @@ export function EditSeniorIncomeDialog({
       onClose()
     },
   })
+  const mutation = useOneAtATime(request)
 
   // COPY-H-fin-3: `getApiErrorMessage` resolves an axios failure by its status — no raw
   // `.message` of an UNKNOWN shape ever reaches the screen.
@@ -153,7 +155,12 @@ export function EditSeniorIncomeDialog({
             error={amountCheck.error ?? undefined}
           />
 
-          <ReceiptInput state={receipt} onChange={setReceipt} error={link.error ?? undefined} />
+          <ReceiptInput
+            state={receipt}
+            onChange={setReceipt}
+            storedUrl={tx.receiptExternalUrl}
+            error={link.error ?? undefined}
+          />
 
           <div className="space-y-1">
             <Label className="text-xs">{t`Примітки`}</Label>

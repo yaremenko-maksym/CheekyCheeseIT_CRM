@@ -5,8 +5,10 @@
  * read over HTTP on real Postgres by `user-write-responses.realdb.integration.spec.ts`; this spec
  * is what the mutation gate can see.
  */
-import type { SessionUser } from '@crm/shared'
+import { ForbiddenException, HttpException, Logger } from '@nestjs/common'
+import { API_ERROR_FALLBACK_EN, type SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { captureRejection } from '../common/testing/capture-rejection'
 import type { AuditLogService } from './audit-log.service'
 import { UsersController } from './users.controller'
 import type { UsersAccessService } from './users-access.service'
@@ -119,14 +121,6 @@ describe('UsersController user writes answer the read projection (audit §K)', (
     ])
   })
 
-  it('a caller whose own row is gone gets 403 and no projection', async () => {
-    svc.findById.mockResolvedValueOnce(undefined as never)
-    await expect(controller.updateMe(JUNIOR, { displayName: 'Me Again' })).rejects.toMatchObject({
-      status: 403,
-    })
-    expect(svc.buildProfileView).not.toHaveBeenCalled()
-  })
-
   it('senior-share approve, reject and cancel keep the view and cut its user to the schema', async () => {
     const views = [
       await controller.approveSeniorShareChange(T, JUNIOR),
@@ -136,3 +130,81 @@ describe('UsersController user writes answer the read projection (audit §K)', (
     expect(views).toEqual(Array(3).fill({ ...VIEW, user: ANSWER }))
   })
 })
+
+const REQUISITES = { paymentMethod: 'USDT_ERC20', walletUsdtErc20: WALLET } as const
+const NEW_JUNIOR = {
+  email: 'j@test.spec',
+  displayName: 'New Junior',
+  role: 'JUNIOR',
+  monthlySalary: 900,
+  legalFullName: 'Шевченко Тарас Григорович',
+  ...REQUISITES,
+}
+const NEW_DROP = {
+  email: 'drop@test.spec',
+  displayName: 'New Drop',
+  legalFullName: 'Шевченко Тарас Григорович',
+  hrIds: ['b2a1000f-000f-4000-8000-000000000010'],
+  ...REQUISITES,
+}
+const WRITES: [string, keyof typeof svc, () => Promise<unknown>][] = [
+  ['create', 'createUser', () => controller.createUser(ADMIN, NEW_JUNIOR)],
+  ['create drop', 'createDrop', () => controller.createDrop(ADMIN, NEW_DROP)],
+  ['own profile', 'updateProfile', () => controller.updateMe(JUNIOR, { displayName: 'Me' })],
+  ['own requisites', 'updateRequisites', () => controller.updateMeRequisites(JUNIOR, REQUISITES)],
+  ['edit', 'adminUpdateUser', () => controller.updateUser(ADMIN, T, { displayName: 'New name' })],
+  ['role', 'changeRole', () => controller.changeRole(ADMIN, T, { role: 'HR' })],
+  ['salary', 'changeSalary', () => controller.changeSalary(ADMIN, T, { monthlySalary: 700 })],
+  ['requisites', 'updateRequisites', () => controller.changeRequisites(ADMIN, T, REQUISITES)],
+  ['note', 'setAdminNote', () => controller.setNote(ADMIN, T, { note: 'n' })],
+  ['archive', 'archive', () => controller.archiveUser(ADMIN, T)],
+  ['unarchive', 'unarchive', () => controller.unarchiveUser(ADMIN, T)],
+]
+
+describe.each(WRITES)(
+  'UsersController %s: saved, answer not built (#1880)',
+  (name, write, call) => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+
+    const expectSavedCode = async () => {
+      const err = (await captureRejection(call)) as HttpException
+      expect(err).toBeInstanceOf(HttpException)
+      expect(err.getStatus()).toBe(500)
+      // The whole body: the code and nothing of the profile.
+      expect(err.getResponse()).toEqual({
+        statusCode: 500,
+        code: 'USER_SAVED_VIEW_UNAVAILABLE',
+        message: API_ERROR_FALLBACK_EN.USER_SAVED_VIEW_UNAVAILABLE,
+      })
+      expect(svc[write]).toHaveBeenCalledOnce()
+    }
+
+    it('the projection read rejects: the code, and the cause logged without its text', async () => {
+      svc.buildProfileView.mockRejectedValueOnce(new TypeError('private-value'))
+      await expectSavedCode()
+      expect(logged).toHaveBeenCalledOnce()
+      const [message, stack] = logged.mock.calls[0]! as [string, string]
+      expect(message).toBe('User write saved, but its answer could not be read.')
+      expect(logged.mock.contexts[0]).toHaveProperty('context', 'UserWriteAnswer')
+      expect(stack).toMatch(/^TypeError\n\s+at /)
+      expect(stack).not.toContain('private-value')
+    })
+
+    it('the caller row is gone: the same code, no projection', async () => {
+      // By call order the caller is the last row read: `requisites` reads its target first.
+      if (name === 'requisites') svc.findById.mockResolvedValueOnce(viewerOf(T))
+      svc.findById.mockResolvedValueOnce(undefined as never)
+      await expectSavedCode()
+      expect(svc.buildProfileView).not.toHaveBeenCalled()
+      expect((logged.mock.calls[0]! as [string, string])[1]).toMatch(/^ForbiddenException\n/)
+    })
+
+    it('the write itself rejects: its own error, no read and no log', async () => {
+      const own = new ForbiddenException('own')
+      vi.mocked(svc[write]).mockRejectedValueOnce(own)
+      expect(await captureRejection(call)).toBe(own)
+      expect(svc.buildProfileView).not.toHaveBeenCalled()
+      expect(logged).not.toHaveBeenCalled()
+    })
+  },
+)
