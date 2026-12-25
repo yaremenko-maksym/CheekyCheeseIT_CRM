@@ -368,7 +368,7 @@ export class ResumeRenderRuns {
       // Backlog 447: the row says ready but the object is gone, so it is re-rendered below.
     }
 
-    // A queued render, or one running and younger than the stuck-render cutoff, is left alone:
+    // A queued render, or one running and inside its sweep limit, is left alone:
     // re-queuing disowns it on every poll (backlog 459). If its input has changed since, the first
     // poll after it lands sees the older fingerprint and queues the new one.
     if (row.pdfRenderStatus === 'QUEUED') return { ready: false, status: 'QUEUED', message: null }
@@ -383,13 +383,15 @@ export class ResumeRenderRuns {
     return { ready: false, status: 'QUEUED', message: null }
   }
 
-  /** RUNNING and started, or claimed if not yet started, within STUCK_RENDER_TIMEOUT_MS. */
+  /**
+   * RUNNING and inside the limit `sweepStuckRenders` uses for that state: a started render has
+   * STUCK_RENDER_TIMEOUT_MS, one still waiting for a slot has STUCK_RENDER_CLAIM_TIMEOUT_MS.
+   */
   private renderIsFresh(row: SeniorResume): boolean {
-    const since = row.pdfRenderStartedAt ?? row.pdfRenderClaimedAt
-    return (
-      row.pdfRenderStatus === 'RUNNING' &&
-      since !== null &&
-      since.getTime() >= Date.now() - STUCK_RENDER_TIMEOUT_MS
-    )
+    if (row.pdfRenderStatus !== 'RUNNING') return false
+    const [since, limit] = row.pdfRenderStartedAt
+      ? [row.pdfRenderStartedAt, STUCK_RENDER_TIMEOUT_MS]
+      : [row.pdfRenderClaimedAt ?? row.updatedAt, STUCK_RENDER_CLAIM_TIMEOUT_MS]
+    return since.getTime() >= Date.now() - limit
   }
 }

@@ -895,6 +895,7 @@ describe('the counts describe the observations in the same batch', () => {
     expect(toStoredReportCounts(batch.counts)).toEqual({
       received: 2,
       invalid: 2,
+      quarantined: 0,
       normalized: 0,
     })
   })
