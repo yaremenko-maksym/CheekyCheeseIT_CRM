@@ -58,6 +58,9 @@ export function ArchiveUserConfirmDialog({
     queryFn: () => api.get<ArchiveImpact>(`/users/${user!.id}/archive-impact`).then((r) => r.data),
     enabled: !!user,
     staleTime: 0,
+    // As in `useArchiveImpact`: offline it fails with a text, and loads after the reconnect.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
 
   const refreshLists = () => {
@@ -149,7 +152,8 @@ export function ArchiveUserConfirmDialog({
   // additionally requires the resolved data to actually BE a user-shaped
   // impact before the button unlocks, closing both gaps at once rather than
   // just the one state that was reported.
-  const impactReady = isUserArchiveImpact(impact)
+  // A failed refresh keeps the older impact in the cache, but shows the error instead of it.
+  const impactReady = isUserArchiveImpact(impact) && !isError
   // SPEC-H-1 (fix-round D): moved out of the JSX expression it used to sit
   // in — a `{/* Stryker disable */}` comment inside JSX is NOT recognized
   // as a Stryker directive in this codebase (verified empirically against a

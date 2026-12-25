@@ -146,14 +146,12 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     }),
     useMutation: vi
       .fn()
-      .mockImplementation(
-        ({ mutationFn }: { mutationFn: (data: unknown) => Promise<unknown> }) => ({
-          mutate: vi.fn(async (data: unknown) => {
-            await mutationFn(data)
-          }),
-          isPending: false,
-        }),
-      ),
+      .mockImplementation(({ mutationFn }: { mutationFn: (data: unknown) => Promise<unknown> }) => {
+        const mutate = vi.fn(async (data: unknown) => {
+          await mutationFn(data)
+        })
+        return { mutate, mutateAsync: mutate, isPending: false }
+      }),
   }
 })
 

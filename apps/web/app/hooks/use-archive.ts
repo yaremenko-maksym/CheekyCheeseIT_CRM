@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { extractBackendMessage } from '@/lib/axios-utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 
 export type EntityType = 'user' | 'team' | 'project'
 
@@ -23,6 +24,10 @@ export function useArchiveImpact(entityType: EntityType, entityId: string | unde
       api.get<ArchiveImpact>(`/${ENDPOINTS[entityType]}/${entityId}/archive-impact`).then((r) => r.data),
     enabled: enabled && !!entityId,
     staleTime: 0,
+    // 'always': offline it fails with a text. The default would wait without one. It also turns the
+    // refetch after a reconnect off, so that is asked for.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
 }
 
@@ -111,7 +116,7 @@ export function cascadeEntitiesOf(err: unknown): UnarchiveCascadeEntity[] | unde
 export function useUnarchiveEntity(entityType: EntityType, entityId: string, isDropTeam = false) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: ({ cascade }: { cascade?: boolean } = {}) =>
@@ -149,5 +154,6 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
       toast.error(extractBackendMessage(err) ?? t`Не вдалося відновити. Спробуйте ще раз`)
     },
   })
+  return useOneAtATime(mutation)
 }
 

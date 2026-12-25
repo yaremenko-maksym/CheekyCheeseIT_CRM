@@ -245,6 +245,19 @@ describe('a refetch that is still running does not hold the mutation', () => {
   })
 })
 
+it('useUnarchiveUser: two presses before the next render send one request', async () => {
+  ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+  renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
+  const button = screen.getByTestId('fire')
+  act(() => {
+    button.click()
+    button.click()
+  })
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  expect(api.post).toHaveBeenCalledTimes(1)
+  expect(toast.success).toHaveBeenCalledTimes(1)
+})
+
 describe('offline', () => {
   // One retry, so that a mode which waits for the network between the tries fails here too.
   it.each([

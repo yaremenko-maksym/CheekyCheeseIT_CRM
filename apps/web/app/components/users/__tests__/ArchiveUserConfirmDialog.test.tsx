@@ -20,7 +20,7 @@
  * `UserArchiveImpact` with the right props.
  */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -89,10 +89,10 @@ afterEach(() => onlineManager.setOnline(true))
 function renderDialog(
   user: UserProfileDto | null,
   onClose = vi.fn(),
-  mutations: { retry: number; retryDelay?: number } = { retry: 0 },
+  retries: { retry: number; retryDelay?: number } = { retry: 0 },
 ) {
   const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations },
+    defaultOptions: { queries: retries, mutations: retries },
   })
   const utils = render(
     <I18nTestProvider>
@@ -502,6 +502,23 @@ describe('ArchiveUserConfirmDialog (users list) — delegates impact text to Use
     expect(api.delete).not.toHaveBeenCalled()
   })
 
+  it('a failed refresh of the impact closes the archive again, also over older numbers', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN', noDependencies: true },
+    })
+    const user = userEvent.setup()
+    const { queryClient } = renderDialog(makeUser({ displayName: 'Oleksiy Kovalenko' }))
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await waitFor(() => expect(screen.getByTestId('archive-confirm-submit')).toBeEnabled())
+    ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
+    await act(() => queryClient.invalidateQueries())
+
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
+    expect(screen.getByTestId('archive-confirm-submit')).toBeDisabled()
+    await user.type(screen.getByTestId('archive-confirm-name-input'), '{Enter}')
+    expect(api.delete).not.toHaveBeenCalled()
+  })
+
   it('the pending-list guard checks impact.type, not just truthiness — a non-"user" shape never renders it here', async () => {
     // security-review PR #584 round 2 (mutation-gate survivor): mirrors the
     // identical fix in ArchiveUserDialog.test.tsx — a fake that only ever
@@ -787,6 +804,22 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.delete).toHaveBeenCalledTimes(1)
+  })
+
+  it('opened offline: the error shows instead of the skeleton, the reconnect loads the consequences', async () => {
+    onlineManager.setOnline(false)
+    const get = api.get as ReturnType<typeof vi.fn>
+    get.mockRejectedValue({})
+    // One retry: a mode which waits for the network between the tries fails here too.
+    renderDialog(makeUser({ role: 'ADMIN' }), undefined, { retry: 1, retryDelay: 0 })
+    expect(await screen.findByTestId('archive-impact-error')).toHaveTextContent(
+      'Не вдалося порахувати наслідки архівації',
+    )
+    expect(screen.queryByTestId('archive-impact-loading')).toBeNull()
+
+    get.mockResolvedValue({ data: { type: 'user', role: 'ADMIN' } })
+    act(() => onlineManager.setOnline(true))
+    await vi.waitFor(() => expect(screen.queryByTestId('archive-impact-error')).toBeNull())
   })
 
   // One retry, so that a mode which waits for the network between the tries fails here too.

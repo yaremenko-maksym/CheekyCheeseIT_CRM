@@ -34,6 +34,10 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface IdentitySectionProps {
   form: Pick<AnyForm, 'Field'>
   isCreate: boolean
+  /** The create is sent: later saves of the wizard carry no email, role or language. */
+  locked?: boolean | undefined
+  /** The create is answered: the note says why the fields are locked. */
+  accountCreated?: boolean | undefined
   isEdit: boolean
   editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
   hrOnly: boolean
@@ -58,6 +62,8 @@ interface IdentitySectionProps {
 export function IdentitySection({
   form,
   isCreate,
+  locked,
+  accountCreated,
   isEdit,
   editingUser,
   hrOnly,
@@ -68,8 +74,18 @@ export function IdentitySection({
 }: IdentitySectionProps) {
   const { t, i18n } = useLingui()
   const roleHintId = useId()
+  const localeHintId = useId()
+  const lockedNoteId = useId()
   return (
     <Section title={t`Основне`}>
+      {accountCreated && (
+        <p id={lockedNoteId} className="text-xs text-muted-foreground">
+          <Trans>
+            Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у
+            своєму профілі.
+          </Trans>
+        </p>
+      )}
       <form.Field
         name="email"
         validators={{
@@ -131,6 +147,7 @@ export function IdentitySection({
                 }}
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 autoComplete="off"
+                disabled={locked}
                 data-testid="user-dialog-email"
               />
             </Field>
@@ -206,7 +223,11 @@ export function IdentitySection({
                 // invite email goes out immediately on save
                 // (UsersService.createUser calls sendInvite in the
                 // same request).
-                hint={t`На цю адресу одразу піде запрошення. Увійти з цією адресою співробітник зможе лише після її підтвердження.`}
+                hint={
+                  accountCreated
+                    ? undefined
+                    : t`На цю адресу одразу піде запрошення. Увійти з цією адресою співробітник зможе лише після її підтвердження.`
+                }
               >
                 <Input
                   type="email"
@@ -219,6 +240,7 @@ export function IdentitySection({
                   onBlur={field.handleBlur}
                   className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                   autoComplete="off"
+                  disabled={locked}
                   data-testid="user-dialog-personal-email"
                 />
               </Field>
@@ -292,11 +314,13 @@ export function IdentitySection({
                 <Select
                   value={field.state.value}
                   onValueChange={(v) => field.handleChange(v as Role)}
-                  disabled={isSelfAdminEdit || managerLocked}
+                  disabled={isSelfAdminEdit || managerLocked || locked}
                 >
                   <SelectTrigger
                     data-testid="user-dialog-role-trigger"
-                    aria-describedby={roleHint ? roleHintId : undefined}
+                    aria-describedby={
+                      accountCreated ? lockedNoteId : roleHint ? roleHintId : undefined
+                    }
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -328,14 +352,23 @@ export function IdentitySection({
           {(field) => (
             <Field
               label={t`Мова інтерфейсу`}
-              hint={t`Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.`}
+              hint={
+                accountCreated
+                  ? undefined
+                  : t`Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.`
+              }
+              hintId={localeHintId}
               required
             >
               <Select
                 value={field.state.value}
                 onValueChange={(v) => field.handleChange(v as Locale)}
+                disabled={locked}
               >
-                <SelectTrigger data-testid="user-locale-select">
+                <SelectTrigger
+                  data-testid="user-locale-select"
+                  aria-describedby={accountCreated ? lockedNoteId : localeHintId}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

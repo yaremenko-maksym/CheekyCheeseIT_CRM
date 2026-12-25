@@ -357,6 +357,17 @@ describe('HrCreateSeniorDialog submit', () => {
     expect(screen.getByTestId('share-value').textContent).toBe('40')
   })
 
+  it('a double click on the create button sends one request', async () => {
+    mockedPost.mockResolvedValue({ data: {} } as never)
+    renderDialog()
+    await fillRequired(userEvent.setup())
+    const submit = screen.getByRole('button', { name: 'Створити' })
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(mockedPost).toHaveBeenCalledOnce()
+  })
+
   it('REGRESSION: a pristine form (phone widget untouched, seeded "+380") submits without a phone', async () => {
     const user = userEvent.setup()
     const view = renderDialog()

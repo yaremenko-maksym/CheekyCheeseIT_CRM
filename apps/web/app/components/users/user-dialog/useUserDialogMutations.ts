@@ -13,6 +13,7 @@ import type {
 } from '@crm/shared'
 import type { z } from 'zod'
 import { toast } from 'sonner'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import type { WizardStep } from './useCreateWizard'
@@ -277,11 +278,11 @@ export function useUserDialogMutations({
   })
 
   return {
-    createMutation,
-    createDropMutation,
-    wizardUpdateMutation,
-    markReadyMutation,
-    updateMutation,
+    createMutation: useOneAtATime(createMutation),
+    createDropMutation: useOneAtATime(createDropMutation),
+    wizardUpdateMutation: useOneAtATime(wizardUpdateMutation),
+    markReadyMutation: useOneAtATime(markReadyMutation),
+    updateMutation: useOneAtATime(updateMutation),
     explainUserMutationError,
   }
 }
