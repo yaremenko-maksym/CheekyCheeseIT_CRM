@@ -59,6 +59,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   URL.createObjectURL = originalCreateObjectURL
   URL.revokeObjectURL = originalRevokeObjectURL
 })
@@ -392,6 +393,29 @@ describe('ContractPdfPreview', () => {
 
     // `setIsDownloading(false)` (line 58, `finally`) — re-enabled once settled.
     await waitFor(() => expect(downloadBtn).not.toBeDisabled())
+  })
+
+  it('keeps the downloaded file until the browser has started the download, then lets it go', async () => {
+    const revokeDownload = vi.fn()
+    mockFetch.mockResolvedValueOnce({ blobUrl: FAKE_BLOB_URL, revoke: mockRevoke })
+    mockFetch.mockResolvedValueOnce({ blobUrl: 'blob:download', revoke: revokeDownload })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderPreview(false)
+    await screen.findByTitle('Попередній перегляд контракту')
+    clickSpy.mockClear()
+
+    // The test moves the clock: on a busy machine a real second passes between two lines.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.click(screen.getByTestId('contract-pdf-download-btn'))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(clickSpy).toHaveBeenCalledOnce()
+    expect(revokeDownload).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(999)
+    expect(revokeDownload).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(revokeDownload).toHaveBeenCalledOnce()
+
+    clickSpy.mockRestore()
   })
 
   it('download button shows toast.error on non-429 fetch failure', async () => {
