@@ -291,7 +291,8 @@ function contentOf(app: Locator, role: ShellRole, path: string): Locator {
     '/legend': app.getByTestId('legend-persona-block'),
     '/vacancies': app.getByTestId(`vacancy-card-${VACANCY_ID}`),
     '/job-queue': app.getByTestId(`job-queue-row-${MOCK_IDS.opportunity}`),
-    '/admin': app.getByTestId('contract-template-card-senior'),
+    // the list of sections on a phone; from 640 px the first section opens
+    '/admin': app.getByTestId(/^(admin-hub|contract-template-row-senior)$/),
     '/profile': app.getByTestId('locale-switcher-wrapper'),
   }
   const locator = content[path]
