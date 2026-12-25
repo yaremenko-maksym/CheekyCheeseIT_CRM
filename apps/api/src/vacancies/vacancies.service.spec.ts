@@ -416,7 +416,8 @@ describe('VacanciesService', () => {
       expect(isApiError('VACANCY_INVALID_STATUS_TRANSITION', 409)(err)).toBe(true)
       expect((err as HttpException).getResponse()).toMatchObject({
         params: { from: 'DRAFT', to: 'CLOSED' },
-        message: 'Invalid vacancy status transition: Draft → Closed',
+        message:
+          'The vacancy status can’t change from Draft to Closed. Refresh the page and choose another status',
       })
     })
 
