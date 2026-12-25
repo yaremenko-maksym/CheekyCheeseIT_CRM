@@ -708,6 +708,37 @@ step summary (shared 1949k, inference 1041k). The gate empties
 `GITHUB_STEP_SUMMARY` for the Stryker child only. Its own summary is unchanged,
 and the full report stays in the `mutation-report-<package>` artifact.
 
+## Web chunks (`MUTATION_CHUNK`)
+
+The PR gate runs `@crm/web` as 4 matrix legs, `MUTATION_CHUNK=1/4` to `4/4`. Each leg mutates its own part of
+the changed files, with its own initial run and its own budget. `chunkFiles` in `mutation-gate.mjs` makes the
+split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk.
+
+The rule: files outside `components/` and `routes/` first, then by path, cut into 4 parts of about equal changed
+lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
+The most widely imported files (`app/lib/axios-utils.ts`, `app/lib/utils.ts`) are outside those two directories,
+so they share a chunk and the other chunks stay light.
+
+Test cases in the initial run, from a static import graph of five real PRs. CI's own count was 1.40 to 1.45 times
+the graph's on the three PRs whose initial run finished:
+
+| PR   | whole diff | chunk 1 | chunk 2 | chunk 3 | chunk 4 |
+| ---- | ---------: | ------: | ------: | ------: | ------: |
+| 1886 |       3412 |    3392 |     680 |      24 |      34 |
+| 1871 |       6648 |    6474 |    1089 |     147 |     241 |
+| 1856 |       6575 |    6531 |     599 |     308 |     344 |
+| 1859 |       7793 |    7656 |    1645 |    1894 |    3289 |
+| 1857 |       8088 |    8006 |    1257 |    1675 |     537 |
+
+**What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
+full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
+reaches 87-97% of the whole run in the four larger PRs above. The limit of the web chunks is the
+`web_dry_run_minutes` line in the matrix of the `mutation` job.
+
+**Nothing is green without having looked.** Each leg prints its file count and the count of every chunk. An empty
+chunk prints `has 0 changed files` and skips install and build (`--plan-only` decides that). A chunk with files and
+no report exits 2. `Mutation Gate` is red unless every leg succeeded.
+
 ## Nightly rotation (`MUTATION_ROTATION`, backlog 150)
 
 `MUTATION_ROTATION=k/N` (integers, `1 <= k <= N`) makes `--full` mutate only
