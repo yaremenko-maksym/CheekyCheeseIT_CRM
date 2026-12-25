@@ -145,7 +145,7 @@ export function TeamsToolbar({
             onChange={(next) => onSearchChange({ status: next })}
           />
         ) : null}
-        <div className="relative min-w-0 flex-1 lg:w-[280px] lg:flex-none">
+        <div className="relative min-w-[200px] flex-1 lg:flex-[0_1_280px]">
           <Search
             aria-hidden
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"

@@ -13,7 +13,7 @@ import type { TeamFrameKind } from '../../use-team-frame'
 function TeamType({ type }: { type: TeamDto['type'] }) {
   return type === 'DROP' ? (
     <span data-testid="team-drop-badge">
-      <Trans>Команда дропа</Trans>
+      <Trans context="the kind of a team">Команда дропа</Trans>
     </span>
   ) : (
     <Trans>Команда сеньйора</Trans>
@@ -34,7 +34,7 @@ function Identity({
   if (!team && !loading) return null
   if (!team) {
     return (
-      <div className="flex h-[87px] items-start gap-4 px-4 pt-4 sm:px-0 lg:h-[95px]">
+      <div className="flex h-[84px] items-start gap-4 px-4 pt-4 sm:px-0 lg:h-[92px]">
         {loading === 'skeleton' ? (
           <>
             <Skeleton className="size-14 rounded-xl lg:size-16" />
@@ -118,17 +118,18 @@ export function TeamFrame({
       <div {...root} className="h-full w-full overflow-y-auto pb-6 outline-none">
         <div className="mx-auto w-full max-w-[720px] sm:px-6 lg:mx-0">
           <Identity team={team} loading={loading} actions={actions} />
-          {children}
+          {/* A message that takes the place of the team has a padding of its own. */}
+          {team || loading ? <div className="px-4 sm:px-0">{children}</div> : children}
         </div>
       </div>
     )
   }
 
-  // Said while it loads, drawn as a skeleton.
-  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  const heading = loading
-    ? 'sr-only'
-    : 'text-[17px] leading-6 font-semibold [overflow-wrap:anywhere]'
+  // Without a team it is only said: a skeleton or the message under it is what is drawn.
+  const heading = team
+    ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+      'text-[17px] leading-6 font-semibold [overflow-wrap:anywhere]'
+    : 'sr-only'
   const head = (
     <div className="flex min-h-14 shrink-0 items-start gap-1 border-b border-border py-1.5 pr-2 pl-6">
       <div className="min-w-0 flex-1">

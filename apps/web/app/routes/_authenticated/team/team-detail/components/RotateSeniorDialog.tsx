@@ -11,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
 import type { UserOption } from '../api'
 
@@ -60,23 +59,20 @@ export function RotateSeniorDialog({
       prepare={() => ({
         target: `team ${teamId}`,
         send: () => api.post(`/teams/${teamId}/rotate-senior`, { newSeniorId }),
-        saved: msg`Сеньйора оновлено`,
+        saved: before ? msg`Сеньйора змінено` : msg`Сеньйора призначено`,
         refresh: [['team', teamId], ['teams'], ['users'], ['users-admin']],
       })}
       onClose={onClose}
     >
       <div data-testid="team-rotate-senior-dialog">
-        {!vacantSeniors ? (
-          query.isError ? (
-            <SectionFailed query={query} />
-          ) : (
-            <Skeleton className="h-9 w-full" />
-          )
+        {!vacantSeniors && query.isError ? (
+          <SectionFailed query={query} />
         ) : (
+          // Drawn before the seniors are there: what stands under it does not move.
           <Field
             label={t`Новий сеньйор`}
             name="senior"
-            hint={vacantSeniors.length === 0 ? t`Немає сеньйорів без активної команди` : undefined}
+            hint={vacantSeniors?.length === 0 ? t`Немає сеньйорів без активної команди` : undefined}
           >
             {(control) => (
               <Select value={newSeniorId} onValueChange={setNewSeniorId}>
@@ -84,12 +80,13 @@ export function RotateSeniorDialog({
                   {...control}
                   className="h-11 w-full lg:pointer-fine:h-9"
                   data-testid="team-rotate-senior-select"
-                  disabled={vacantSeniors.length === 0}
+                  disabled={!vacantSeniors?.length}
+                  aria-busy={!vacantSeniors || undefined}
                 >
                   <SelectValue placeholder={t`Оберіть сеньйора`} />
                 </SelectTrigger>
                 <SelectContent>
-                  {vacantSeniors.map(({ id, displayName, email }) => (
+                  {vacantSeniors?.map(({ id, displayName, email }) => (
                     <SelectItem key={id} value={id} textValue={displayName}>
                       {displayName}
                       {/* Two people may have one name. */}
@@ -110,7 +107,15 @@ export function RotateSeniorDialog({
             <Trans>Стане</Trans>
           </dt>
           <dd data-testid="rotate-after" className="font-semibold">
-            {next?.displayName ?? (
+            {next ? (
+              <>
+                <span className="block">{next.displayName}</span>
+                {/* Two people may have one name, and the select cuts a long line. */}
+                <span className="block text-[13px] leading-[18px] font-normal text-muted-foreground">
+                  {next.email}
+                </span>
+              </>
+            ) : (
               <span className="font-normal text-muted-foreground">
                 <Trans>Ще не обрано</Trans>
               </span>

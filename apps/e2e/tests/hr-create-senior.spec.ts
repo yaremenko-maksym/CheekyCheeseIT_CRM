@@ -67,7 +67,7 @@ test.describe('HR create senior dialog', () => {
       expect(body).not.toHaveProperty(key)
     }
     // And no validation-failure toast.
-    await expect(page.getByText('Не вдалося створити команду')).toHaveCount(0)
+    await expect(page.getByText('Не вдалося створити сеньйора')).toHaveCount(0)
   })
 
   test('with no role the dialog shows the floor error inline and does not POST', async ({

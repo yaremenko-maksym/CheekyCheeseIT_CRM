@@ -573,7 +573,7 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
 
       await user.type(screen.getByTestId('archive-confirm-input'), 'Gamma')
       await user.click(screen.getByTestId('archive-confirm-submit'))
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду заархівовано'))
+      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду архівовано'))
     },
   )
 
@@ -699,8 +699,8 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
   })
 
   it.each([
-    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа заархівовано'],
-    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора заархівовано'],
+    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа архівовано'],
+    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора архівовано'],
   ])(
     'a %s team: the success text names who was archived with it',
     async (teamType, extra, name, expected) => {
@@ -719,7 +719,9 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
       const user = userEvent.setup()
       renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma Team' })
 
-      await user.type(await screen.findByPlaceholderText(name), name)
+      // The sentence over the field is its name.
+      const field = await screen.findByRole('textbox', { name: /^Для підтвердження введіть/ })
+      await user.type(field, name)
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
       await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))

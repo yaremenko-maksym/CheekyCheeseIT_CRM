@@ -467,6 +467,8 @@ export function UserForm({
       showFirstIssue()
       return
     }
+    // «Створити» comes under the pointer that has just pressed «Далі».
+    presses.changed()
     setStep((step + 1) as CreateStep)
   }
 

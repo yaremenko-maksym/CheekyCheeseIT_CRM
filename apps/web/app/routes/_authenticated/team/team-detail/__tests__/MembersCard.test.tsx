@@ -202,6 +202,19 @@ describe('the facts of a member for those who cannot open a profile', () => {
     },
   )
 
+  it.each(['HR', 'MANAGER'] as const)(
+    '%s cannot open the profile of a MANAGER: the row has the facts and is no link',
+    (viewerRole) => {
+      renderCard([member('m1', 'MANAGER', full), member('h1', 'HR', full)], { viewerRole })
+      expect(hrefs('m1')).toEqual([
+        'mailto:m1@test.dev',
+        'https://t.me/oksana_hr',
+        'tel:+380501112233',
+      ])
+      expect(hrefs('h1')).toEqual([])
+    },
+  )
+
   it.each([
     ['a whole address', 'https://t.me/oksana_hr', '@oksana_hr', 'https://t.me/oksana_hr'],
     ['a bare name', 'oksana_hr', '@oksana_hr', 'https://t.me/oksana_hr'],

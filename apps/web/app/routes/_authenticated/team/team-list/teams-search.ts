@@ -110,7 +110,8 @@ export const TEAM_TRACK = { lead: 200, hr: 200, members: 112, projects: 96, stat
 export type TeamColumn = keyof typeof TEAM_TRACK
 const CELL_GAP = 16
 const CARD_PADDING = 32
-const TEAM_MIN = 200
+/** 1024 px with a sidebar and two classic scrollbars leave 696 for four columns. */
+const TEAM_MIN = 192
 /** What leaves, in order, when the room is short. */
 const LEAVING: readonly TeamColumn[] = ['projects', 'hr', 'members']
 

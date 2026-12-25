@@ -82,7 +82,8 @@ export function ActionButton({
 
 /** The save keys of a form: Cmd or Ctrl with Enter, anywhere in it. */
 export const savesOnKeys = (primary: PanelAction) => (e: React.KeyboardEvent) => {
-  if (e.key !== 'Enter' || !(IS_APPLE ? e.metaKey : e.ctrlKey)) return
+  // A held key is one press: its repeats must not press what the first one brought.
+  if (e.repeat || e.key !== 'Enter' || !(IS_APPLE ? e.metaKey : e.ctrlKey)) return
   if (e.defaultPrevented || isImeKey(e.nativeEvent) || isBlocked(primary)) return
   e.preventDefault()
   primary.onClick()

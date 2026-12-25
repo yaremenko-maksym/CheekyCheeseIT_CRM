@@ -136,12 +136,13 @@ describe('search and sort', () => {
 describe('the desktop columns', () => {
   it.each([
     [null, ['lead', 'hr', 'members', 'projects', 'status']],
-    [1032, ['lead', 'hr', 'members', 'projects', 'status']],
-    [1031, ['lead', 'hr', 'members', 'status']],
-    [920, ['lead', 'hr', 'members', 'status']],
-    [919, ['lead', 'members', 'status']],
-    [704, ['lead', 'members', 'status']],
-    [703, ['lead', 'status']],
+    [1024, ['lead', 'hr', 'members', 'projects', 'status']],
+    [1023, ['lead', 'hr', 'members', 'status']],
+    [912, ['lead', 'hr', 'members', 'status']],
+    [911, ['lead', 'members', 'status']],
+    // 1024 px with a sidebar and two classic scrollbars.
+    [696, ['lead', 'members', 'status']],
+    [695, ['lead', 'status']],
     [300, ['lead', 'status']],
   ])('at %s px: %j', (width, columns) => {
     expect(teamColumns(width)).toEqual(columns)

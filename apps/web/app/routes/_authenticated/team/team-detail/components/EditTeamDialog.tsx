@@ -45,7 +45,8 @@ export function EditTeamDialog({
   const share = typed === '' ? null : Number(typed)
   const shareIsValid = typed === '' || (/^\d{1,3}$/.test(typed) && Number(typed) <= 100)
   const shareChanged = share !== stored.share
-  const dirty = name !== stored.name || notes !== stored.notes || shareChanged
+  const notesChanged = notes !== stored.notes
+  const dirty = name !== stored.name || notesChanged || shareChanged
 
   const write = (body: UpdateTeamDto) => api.patch(`/teams/${team.id}`, body)
 
@@ -67,13 +68,14 @@ export function EditTeamDialog({
               send: () =>
                 write({
                   name: name.trim(),
-                  notes,
+                  // Only when changed: another person may have written them since the form opened.
+                  ...(notesChanged && { notes }),
                   ...(shareChanged && { seniorSharePercentOverride: share }),
                 }),
               undo: () =>
                 write({
                   name: stored.name,
-                  notes: stored.notes,
+                  ...(notesChanged && { notes: stored.notes }),
                   ...(shareChanged && { seniorSharePercentOverride: stored.share }),
                 }),
               saved: msg`Зміни збережено`,
@@ -97,6 +99,7 @@ export function EditTeamDialog({
         {(control) => (
           <Input
             {...control}
+            className="h-11 lg:pointer-fine:h-9"
             value={name}
             placeholder={t`Назва команди`}
             maxLength={NAME_MAX}
@@ -125,7 +128,7 @@ export function EditTeamDialog({
               {...control}
               inputMode="numeric"
               pattern="[0-9]*"
-              className="tabular-nums"
+              className="h-11 lg:pointer-fine:h-9 tabular-nums"
               data-testid="team-edit-senior-share-override-input"
               value={shareInput}
               onChange={(e) => setShareInput(e.target.value)}

@@ -11,7 +11,15 @@ const LEAVE = msg({ message: 'Вийти', context: 'leave a form without saving
 
 /** What closing the form loses. */
 export type LeaveReason =
-  'create' | 'edit' | 'contract' | 'unknown' | 'unsaved' | 'writing' | 'archiving' | 'saving'
+  | 'create'
+  | 'edit'
+  | 'contract'
+  | 'unknown'
+  | 'unsaved'
+  | 'writing'
+  | 'archiving'
+  | 'saving'
+  | 'team'
 
 export function LeaveConfirm({
   open,
@@ -29,7 +37,11 @@ export function LeaveConfirm({
   const { i18n } = useLingui()
   // Nothing is lost by the close, but the outcome is not known yet.
   const unknown =
-    reason === 'unknown' || reason === 'unsaved' || reason === 'writing' || reason === 'saving'
+    reason === 'unknown' ||
+    reason === 'unsaved' ||
+    reason === 'writing' ||
+    reason === 'saving' ||
+    reason === 'team'
   return (
     <ConfirmCard
       open={open}
@@ -57,6 +69,8 @@ export function LeaveConfirm({
           <Trans>Запит ще виконується, закриття його не скасує. Згодом перевірте список.</Trans>
         ) : reason === 'saving' ? (
           <Trans>Запит ще виконується, закриття його не скасує. Згодом перевірте профіль.</Trans>
+        ) : reason === 'team' ? (
+          <Trans>Запит ще виконується, закриття його не скасує. Згодом перевірте команду.</Trans>
         ) : reason === 'archiving' ? (
           <Trans>
             Запит ще виконується, вихід зі сторінки його не скасує. Згодом перевірте список.

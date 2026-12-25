@@ -19,9 +19,10 @@ export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?
       {Array.from({ length: rows }, (_, at) => (
         <li key={at} data-testid="team-skeleton-row">
           <div
-            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'grid grid-cols-[36px_1fr] content-start gap-x-2 px-4 pt-3',
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               facts ? 'h-[54px]' : 'h-[84px]',
             )}
           >
@@ -45,10 +46,13 @@ export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?
   )
 }
 
-const Value = () => <Skeleton className="my-1 h-3.5 w-40 max-w-full" />
+const Value = () => <Skeleton className="my-1 h-3.5 w-40 max-w-full sm:h-3" />
 
-/** The sections of a team before it is there: the real titles, keys and tracks, empty values. */
-export function TeamLoadingSkeleton({ facts }: { facts: boolean }) {
+/**
+ * The sections of a team before it is there: the real titles, keys and tracks, empty values. `drop`:
+ * it is known already that the team has a drop, so his line is there too.
+ */
+export function TeamLoadingSkeleton({ facts, drop }: { facts: boolean; drop: boolean }) {
   return (
     <div data-testid="team-loading">
       <p role="status" className="sr-only">
@@ -57,6 +61,11 @@ export function TeamLoadingSkeleton({ facts }: { facts: boolean }) {
       <div aria-hidden className="space-y-4">
         <RecordSection title={<Trans>Про команду</Trans>}>
           <RecordFields>
+            {drop ? (
+              <RecordField label={<Trans>Дроп</Trans>}>
+                <Value />
+              </RecordField>
+            ) : null}
             <RecordField label={<Trans>Сеньйор</Trans>}>
               <Value />
             </RecordField>

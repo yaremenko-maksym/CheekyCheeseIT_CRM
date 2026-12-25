@@ -165,6 +165,7 @@ msgid "Перемістити місце роботи {position} вгору"
 msgstr "Перемістити місце роботи {position} вгору"
 
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Вийти з команди"
 msgstr "Вийти з команди"
 
@@ -740,7 +741,6 @@ msgstr "Деталі рахунку"
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamFrame.tsx
 msgid "Команда дропа"
 msgstr "Команда дропа"
 
@@ -757,6 +757,10 @@ msgstr "Запуски"
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "{0} із {1}"
 msgstr "{0} із {1}"
+
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Запит ще виконується, закриття його не скасує. Згодом перевірте команду."
+msgstr "Запит ще виконується, закриття його не скасує. Згодом перевірте команду."
 
 #: apps/web/app/components/projects/ProjectStatusBadge.tsx
 msgid "Очікує рішення"
@@ -1171,6 +1175,10 @@ msgstr "Додано вручну"
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "HR ще немає. Зверніться до адміністратора"
 msgstr "HR ще немає. Зверніться до адміністратора"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
+msgid "Додано не всіх"
+msgstr "Додано не всіх"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgctxt "who confirms"
@@ -1740,6 +1748,10 @@ msgstr "Використовується в MSA-контракті заміст�
 msgid "Зберегти зміну виплат?"
 msgstr "Зберегти зміну виплат?"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
+msgid "Учасника додано"
+msgstr "Учасника додано"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
 msgstr "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
@@ -2153,10 +2165,6 @@ msgstr "потрібен ключ доступу"
 msgid "<0>{entityName}</0> та «<1>{0}</1>»: це пов’язана пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її проєкти ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
 msgstr "<0>{entityName}</0> та «<1>{0}</1>»: це пов’язана пара, архівувати окремо не можна. В архів підуть: профіль {roleGenitive}, команда і всі її проєкти ({1, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
 
-#: apps/web/app/hooks/use-archive.ts
-msgid "Команду та сеньйора заархівовано"
-msgstr "Команду та сеньйора заархівовано"
-
 #: apps/web/app/components/shell/CommandPalette.tsx
 msgid "Палітра шукає дії та розділи."
 msgstr "Палітра шукає дії та розділи."
@@ -2540,6 +2548,10 @@ msgstr "Будь-яка зміна почне діяти після підтве
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Причина звільнення (обов’язково)"
 msgstr "Причина звільнення (обов’язково)"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
+msgid "Сеньйора змінено"
+msgstr "Сеньйора змінено"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
@@ -4991,6 +5003,10 @@ msgstr "Хто перевірив"
 msgid "Вибрати файл"
 msgstr "Вибрати файл"
 
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та дропа архівовано"
+msgstr "Команду та дропа архівовано"
+
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "{pendingObligationCount, plural, one {# зобов’язання} few {# зобов’язання} many {# зобов’язань} other {# зобов’язання}}"
@@ -5113,6 +5129,10 @@ msgstr "Посилання має починатися з https://"
 msgid "Попередній перегляд умов використання"
 msgstr "Попередній перегляд умов використання"
 
+#: apps/web/app/components/user-profile/SectionEditPanel.tsx
+msgid "Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз."
+msgstr "Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз."
+
 #: apps/web/app/components/user-profile/tabs/PendingBaseShareBanner.tsx
 msgid "Вашу частку за замовчуванням пропонують змінити"
 msgstr "Вашу частку за замовчуванням пропонують змінити"
@@ -5198,6 +5218,10 @@ msgstr "Чистий прибуток за {0}: дохід мінус витра
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "{0} з {1, plural, one {# навички} few {# навичок} many {# навичок} other {# навички}}"
 msgstr "{0} з {1, plural, one {# навички} few {# навичок} many {# навичок} other {# навички}}"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Невідомо, чи учасника виключено"
+msgstr "Невідомо, чи учасника виключено"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Дія"
@@ -7722,6 +7746,11 @@ msgstr "Вибір проєкту"
 msgid "(після оплати)"
 msgstr "(після оплати)"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamFrame.tsx
+msgctxt "the kind of a team"
+msgid "Команда дропа"
+msgstr "Команда дропа"
+
 #: apps/web/app/components/user-profile/contract/useEmployeeContract.ts
 msgid "Не вдалося скинути до шаблону"
 msgstr "Не вдалося скинути до шаблону"
@@ -7800,6 +7829,10 @@ msgstr "Нарахування"
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Вакансію не вдалося перевірити"
 msgstr "Вакансію не вдалося перевірити"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду та сеньйора архівовано"
+msgstr "Команду та сеньйора архівовано"
 
 #: apps/web/app/components/shell/use-shell-nav.ts
 msgid "{name}: є невирішені повідомлення"
@@ -8266,6 +8299,10 @@ msgstr "Технології збережено"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Виберіть проєкти та доходи, які увійдуть до заявки на виплату."
 msgstr "Виберіть проєкти та доходи, які увійдуть до заявки на виплату."
+
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
+msgid "Частка сеньйора, %"
+msgstr "Частка сеньйора, %"
 
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
@@ -8844,6 +8881,10 @@ msgstr "Причина видалення: <0>{0}</0>"
 #: apps/web/app/routes/_authenticated/finance/index.tsx
 msgid "Відкрити транзакцію за {0}"
 msgstr "Відкрити транзакцію за {0}"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Не вдалося виключити учасника. Спробуйте ще раз трохи пізніше."
+msgstr "Не вдалося виключити учасника. Спробуйте ще раз трохи пізніше."
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося відв’язати запис"
@@ -9772,10 +9813,6 @@ msgstr "Підтвердити валідацію?"
 msgid "Посилання на дзвінок"
 msgstr "Посилання на дзвінок"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
-msgid "Не вдалося виключити учасника. Спробуйте ще раз."
-msgstr "Не вдалося виключити учасника. Спробуйте ще раз."
-
 #: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
 msgid "{name}: перевірте нові значення перед збереженням."
 msgstr "{name}: перевірте нові значення перед збереженням."
@@ -10244,6 +10281,10 @@ msgstr "Очікується ваш підпис"
 msgid "Період"
 msgstr "Період"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку."
+msgstr "Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку."
+
 #: apps/web/app/lib/telemetry/ErrorBoundary.tsx
 msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
@@ -10496,10 +10537,6 @@ msgstr "Є незбережені зміни. Якщо перейти, їх бу
 msgid "Не вдалося скопіювати Webhook URL"
 msgstr "Не вдалося скопіювати Webhook URL"
 
-#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
-msgid "Сеньйора оновлено"
-msgstr "Сеньйора оновлено"
-
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповнює адміністратор на сторінці «Реквізити компанії»."
 msgstr "Заповнює адміністратор на сторінці «Реквізити компанії»."
@@ -10508,6 +10545,10 @@ msgstr "Заповнює адміністратор на сторінці «Ре
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "дата виходу: {0}"
 msgstr "дата виходу: {0}"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Учасника повернуто"
+msgstr "Учасника повернуто"
 
 #: apps/web/app/hooks/use-documents.ts
 msgid "Не вдалося завантажити документ. Спробуйте ще раз"
@@ -10856,6 +10897,10 @@ msgstr "Цей місяць"
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {drop}"
 msgstr "Підтверджує {drop}"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Команду архівовано"
+msgstr "Команду архівовано"
 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Дата підпису"
@@ -11232,10 +11277,6 @@ msgstr "Нічого не створено. {email} уже використов�
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
-
-#: apps/web/app/hooks/use-archive.ts
-msgid "Команду та дропа заархівовано"
-msgstr "Команду та дропа заархівовано"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
@@ -11805,9 +11846,9 @@ msgstr "Збережіть — і вхід за поточною адресою 
 msgid "Вручну"
 msgstr "Вручну"
 
-#: apps/web/app/hooks/use-archive.ts
-msgid "Команду заархівовано"
-msgstr "Команду заархівовано"
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Запит ще може виконуватися. Зачекайте хвилину і перевірте список учасників."
+msgstr "Запит ще може виконуватися. Зачекайте хвилину і перевірте список учасників."
 
 #. placeholder {0}: impact.teamName
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
@@ -11912,6 +11953,10 @@ msgstr "Лічильник помилок і охолодження буде с�
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід (архів)"
 msgstr "Дохід (архів)"
+
+#: apps/web/app/hooks/use-archive.ts
+msgid "Не вдалося архівувати команду. Спробуйте ще раз трохи пізніше."
+msgstr "Не вдалося архівувати команду. Спробуйте ще раз трохи пізніше."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Доступно лише в dev-збірці. Оберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
@@ -12851,10 +12896,6 @@ msgstr "Ви маєте сплатити компанії"
 msgid "Відхиляємо…"
 msgstr "Відхиляємо…"
 
-#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
-msgid "Не вдалося створити команду. Спробуйте ще раз."
-msgstr "Не вдалося створити команду. Спробуйте ще раз."
-
 #: apps/web/app/routes/_authenticated/finance/components/Pagination.tsx
 msgid "Наступна сторінка"
 msgstr "Наступна сторінка"
@@ -13117,7 +13158,6 @@ msgstr "Видалення…"
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
-#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Частка сеньйора (%)"
 msgstr "Частка сеньйора (%)"
 
@@ -13735,6 +13775,10 @@ msgstr "Telegram"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Дата підписання"
 msgstr "Дата підписання"
+
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
+msgid "Не вдалося створити сеньйора. Спробуйте ще раз трохи пізніше."
+msgstr "Не вдалося створити сеньйора. Спробуйте ще раз трохи пізніше."
 
 #: apps/web/app/routes/_authenticated/interviews/components/SeniorFilter.tsx
 msgid "Сеньйор: усі"
@@ -15364,6 +15408,10 @@ msgstr "Сеньйори: {names}"
 msgid "Максимум не може бути меншим за мінімум"
 msgstr "Максимум не може бути меншим за мінімум"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
+msgid "Невідомо, чи ви вийшли з команди"
+msgstr "Невідомо, чи ви вийшли з команди"
+
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
@@ -16029,6 +16077,10 @@ msgstr "<0>{received}/{total}</0> надходжень від компаній �
 msgid "Вибір"
 msgstr "Вибір"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/roster.ts
+msgid "Додає лише адміністратор"
+msgstr "Додає лише адміністратор"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "У черзі"
 msgstr "У черзі"
@@ -16427,6 +16479,7 @@ msgstr "Заповнене вручну резюме нічим не відрі�
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 msgid "Дроп"
 msgstr "Дроп"
 
@@ -16627,6 +16680,10 @@ msgstr "Текст збережено"
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Відповідь не надійшла. Введене залишилось у формі."
 msgstr "Відповідь не надійшла. Введене залишилось у формі."
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
+msgid "Сеньйора призначено"
+msgstr "Сеньйора призначено"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts

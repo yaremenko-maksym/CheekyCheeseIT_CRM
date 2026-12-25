@@ -197,7 +197,7 @@ describe('HrCreateSeniorDialog rendering', () => {
     expect(screen.getByText('Telegram')).toBeTruthy()
     expect(screen.getByText('Телефон')).toBeTruthy()
     expect(screen.getByText('Фінанси та команда')).toBeTruthy()
-    expect(screen.getByText('Частка сеньйора (%)')).toBeTruthy()
+    expect(screen.getByText('Частка сеньйора, %')).toBeTruthy()
     expect(screen.getByText('HR')).toBeTruthy()
     expect(screen.getByText('Ви')).toBeTruthy()
     expect(screen.getByText('авто')).toBeTruthy()
@@ -307,7 +307,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
   it('flags a share outside 1..100 on blur and passes an in-range one', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const label = 'Частка сеньйора (%)'
+    const label = 'Частка сеньйора, %'
     await user.click(screen.getByRole('button', { name: 'share-0' }))
     await user.click(screen.getByRole('button', { name: 'share-blur' }))
     expect(fieldError(label)).toBe('Вкажіть від 1 до 100')
@@ -327,7 +327,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
   it('accepts the 1 and 100 boundaries', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const label = 'Частка сеньйора (%)'
+    const label = 'Частка сеньйора, %'
     await user.click(screen.getByRole('button', { name: 'share-1' }))
     await user.click(screen.getByRole('button', { name: 'share-blur' }))
     expect(fieldError(label)).toBeNull()
@@ -482,7 +482,7 @@ describe('HrCreateSeniorDialog submit', () => {
     await user.click(screen.getByRole('button', { name: 'Створити' }))
     const alert = await screen.findByTestId('create-senior-error')
     expect(alert).toHaveTextContent(
-      'Сеньйора не створеноНе вдалося створити команду. Спробуйте ще раз.',
+      'Сеньйора не створеноНе вдалося створити сеньйора. Спробуйте ще раз трохи пізніше.',
     )
     expect(view.onClose).not.toHaveBeenCalled()
     expect(view.invalidate).not.toHaveBeenCalled()
@@ -719,7 +719,9 @@ describe('HrCreateSeniorDialog closing', () => {
       const { onClose } = await closeWhileRunning(new Promise((_, r) => (refuse = r)))
       await act(async () => refuse({ response: { status: 400 } }))
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith('Не вдалося створити команду. Спробуйте ще раз.'),
+        expect(toast.error).toHaveBeenCalledWith(
+          'Не вдалося створити сеньйора. Спробуйте ще раз трохи пізніше.',
+        ),
       )
       expect(screen.queryByTestId('create-senior-error')).toBeNull()
       expect(onClose).toHaveBeenCalledTimes(1)

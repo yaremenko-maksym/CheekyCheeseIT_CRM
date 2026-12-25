@@ -69,7 +69,7 @@ afterEach(() => onlineManager.setOnline(true))
 describe('useArchiveEntity — success toast per entity type', () => {
   it.each<[EntityType, string]>([
     ['user', 'Користувача заархівовано'],
-    ['team', 'Команду та сеньйора заархівовано'],
+    ['team', 'Команду та сеньйора архівовано'],
     ['project', 'Проєкт заархівовано'],
   ])('%s → %s', async (entityType, expected) => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })

@@ -21,7 +21,7 @@ import {
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { cn } from '@/lib/utils'
 import { AVATAR_TINT } from '../../../users/components/UsersTouchRow'
-import { canRemoveMember, opensNoProfile } from '../roster'
+import { canRemoveMember, isProfileClosed } from '../roster'
 import { MemberFacts } from './MemberFacts'
 
 /** Three lines on one height: the skeleton of the section has the same rows. */
@@ -54,7 +54,6 @@ export function MembersCard({
       : members
 
   // Their rows lead nowhere, so they do not answer a pointer.
-  const plain = opensNoProfile(viewerRole)
 
   return (
     <RecordSection title={<Trans>Учасники</Trans>} action={action} testId="team-members">
@@ -64,18 +63,14 @@ export function MembersCard({
         </SectionEmpty>
       ) : (
         <RecordList>
-          {visible.map((member) => (
-            <li
-              key={member.id}
-              data-list-row
-              data-testid={`team-member-${member.userId}`}
-              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              className={plain ? undefined : 'flex'}
-            >
+          {visible.map((member) => {
+            const closed = isProfileClosed(member, { role: viewerRole, id: viewerId })
+            const who = (
               <ProfileNameLink
                 userId={member.userId}
                 viewerRole={viewerRole ?? 'JUNIOR'}
-                className={cn(TEAM_ROW, plain ? 'min-h-0 px-4 pb-0' : ROW_LINK)}
+                nonNavigable={closed}
+                className={cn(TEAM_ROW, closed ? 'min-h-0 px-4 pb-0' : ROW_LINK)}
               >
                 <UserAvatar
                   avatarDocumentId={member.avatarDocumentId}
@@ -99,48 +94,68 @@ export function MembersCard({
                     ) : null}
                   </span>
                   <span className="block">{i18n._(ROLE_LABEL_MESSAGES[member.role])}</span>
-                  {plain ? null : (
+                  {closed ? null : (
                     <span className="block">
                       <EmailText>{member.email}</EmailText>
                     </span>
                   )}
                 </span>
               </ProfileNameLink>
-              {plain ? <MemberFacts member={member} /> : null}
-              {canManage ? (
-                // Kept on every row, so the names of all of them wrap at one edge.
-                <div
-                  data-testid="member-actions"
-                  className="flex w-12 shrink-0 justify-center pt-2"
-                >
-                  {canRemoveMember(member, members, { role: viewerRole, id: viewerId }) ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-11 lg:pointer-fine:size-9"
-                          aria-label={t`Інші дії: ${member.displayName}`}
-                        >
-                          <MoreHorizontal aria-hidden className="size-5" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          data-testid="team-remove-member"
-                          className="min-h-11 text-destructive focus:text-destructive lg:pointer-fine:min-h-9"
-                          onClick={() => onRemove(member.userId)}
-                        >
-                          <UserMinus aria-hidden className="mr-2 size-4" />
-                          <Trans>Виключити з команди</Trans>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
-          ))}
+            )
+            return (
+              <li
+                key={member.id}
+                data-list-row
+                data-testid={`team-member-${member.userId}`}
+                className="flex"
+              >
+                {closed ? (
+                  <div className="min-w-0 flex-1">
+                    {who}
+                    <MemberFacts member={member} />
+                  </div>
+                ) : (
+                  who
+                )}
+                {canManage ? (
+                  // Kept on every row, so the names of all of them wrap at one edge.
+                  <div
+                    data-testid="member-actions"
+                    className="flex w-12 shrink-0 justify-center pt-2"
+                  >
+                    {canRemoveMember(member, members, { role: viewerRole, id: viewerId }) ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-11 lg:pointer-fine:size-9"
+                            aria-label={t`Інші дії: ${member.displayName}`}
+                          >
+                            <MoreHorizontal aria-hidden className="size-5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            data-testid="team-remove-member"
+                            className="min-h-11 text-destructive focus:text-destructive lg:pointer-fine:min-h-9"
+                            onClick={() => onRemove(member.userId)}
+                          >
+                            <UserMinus aria-hidden className="mr-2 size-4" />
+                            {member.userId === viewerId ? (
+                              <Trans>Вийти з команди</Trans>
+                            ) : (
+                              <Trans>Виключити з команди</Trans>
+                            )}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            )
+          })}
         </RecordList>
       )}
     </RecordSection>

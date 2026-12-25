@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Trans } from '@lingui/react/macro'
@@ -17,6 +17,7 @@ import { TEAM_PAGE_ROLES } from '@/lib/route-access'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
 import { fetchProjects } from '../team-detail/api'
+import { useTeamFrame } from '../use-team-frame'
 import { TeamsDeskTable, TeamsTouchList } from './components/TeamRows'
 import { TeamsState, teamsStateKind } from './components/TeamsState'
 import { TeamsToolbar } from './components/TeamsToolbar'
@@ -29,15 +30,6 @@ import {
   type TeamsSearchPatch,
   type TeamsStatus,
 } from './teams-search'
-
-const HrCreateSeniorDialog = lazy(() =>
-  import('./components/HrCreateSeniorDialog').then((mod) => ({
-    default: mod.HrCreateSeniorDialog,
-  })),
-)
-const UserDialog = lazy(() =>
-  import('@/components/users/UserDialog').then((mod) => ({ default: mod.UserDialog })),
-)
 
 /** The value of `GET /teams?archived=`; it is also the end of the query key. */
 const ARCHIVED: Record<TeamsStatus, 'active' | 'true' | 'all'> = {
@@ -62,11 +54,16 @@ export function TeamsPage({
   search,
   onSearchChange,
   selectedId,
+  createButton,
+  onCreate,
 }: {
   search: TeamsSearch
   onSearchChange: (patch: TeamsSearchPatch, opts?: { replace?: boolean }) => void
   /** The team that is open beside the list. */
   selectedId?: string | undefined
+  /** The form itself stands beside the list, and gives the focus back to this button. */
+  createButton: RefObject<HTMLButtonElement | null>
+  onCreate: () => void
 }) {
   const locale = useLocale()
   const { denied } = useRoleGuard(TEAM_PAGE_ROLES)
@@ -74,8 +71,9 @@ export function TeamsPage({
   const navigate = useNavigate()
   const online = useOnline()
   const device = useDeviceClass()
+  // In the pane beside a team the list is as narrow as on a phone.
+  const frame = useTeamFrame()
   const searchBox = useRef<HTMLInputElement>(null)
-  const createButton = useRef<HTMLButtonElement>(null)
 
   const isHr = user?.role === 'HR'
   // Manager-role plan PR 3: MANAGER has no `/users` screen, so he creates his people from here.
@@ -122,30 +120,13 @@ export function TeamsPage({
     [teams, search, counts, locale],
   )
 
-  // Loaded on the first open, then kept: unmounting it mid-save would drop its pending state.
-  const [seniorAsked, setSeniorAsked] = useState(false)
-  const [seniorOpen, setSeniorOpen] = useState(false)
-  const [userOpen, setUserOpen] = useState(false)
-  /** The dialogs are opened by code, so their close gives the focus back here. */
-  const closed = (close: () => void) => () => {
-    close()
-    requestAnimationFrame(() => createButton.current?.focus())
-  }
-
   if (denied) return null
 
   const desktop = device === 'desktop'
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  const createClass = desktop ? undefined : 'h-11 max-sm:w-full'
+  const createClass = desktop ? undefined : cn('h-11 max-sm:w-full', frame === 'pane' && 'w-full')
   const create = isHr ? (
-    <Button
-      ref={createButton}
-      className={createClass}
-      onClick={() => {
-        setSeniorAsked(true)
-        setSeniorOpen(true)
-      }}
-    >
+    <Button ref={createButton} className={createClass} onClick={onCreate}>
       <Plus aria-hidden className="size-4" />
       <Trans>Створити сеньйора</Trans>
     </Button>
@@ -154,7 +135,7 @@ export function TeamsPage({
       ref={createButton}
       className={createClass}
       data-testid="team-create-user-button"
-      onClick={() => setUserOpen(true)}
+      onClick={onCreate}
     >
       <Plus aria-hidden className="size-4" />
       <Trans>Додати користувача</Trans>
@@ -183,8 +164,8 @@ export function TeamsPage({
         </PageHeader>
       ) : null}
       <div
-        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         className={cn(
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'flex w-full max-w-[1280px] flex-col gap-4 py-4 lg:min-h-0 lg:flex-1',
           GUTTER,
         )}
@@ -235,22 +216,6 @@ export function TeamsPage({
           )
         ) : null}
       </div>
-
-      {isHr && seniorAsked ? (
-        <Suspense fallback={null}>
-          <HrCreateSeniorDialog
-            open={seniorOpen}
-            onClose={closed(() => setSeniorOpen(false))}
-            hrUserId={user.id}
-          />
-        </Suspense>
-      ) : null}
-      {/* Mounted only while open, so each open starts clean. */}
-      {isManager && userOpen ? (
-        <Suspense fallback={null}>
-          <UserDialog mode="create" open onClose={closed(() => setUserOpen(false))} />
-        </Suspense>
-      ) : null}
     </div>
   )
 }

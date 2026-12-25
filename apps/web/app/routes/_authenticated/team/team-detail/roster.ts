@@ -13,6 +13,14 @@ export const activeMember = (team: TeamDto, role: Role): TeamMember | null =>
 export const opensNoProfile = (role: Role | undefined): boolean =>
   role === 'DROP' || role === 'SENIOR'
 
+/** Whose profile this viewer cannot open: a MANAGER is closed to an HR and to another MANAGER. */
+export const isProfileClosed = (
+  member: TeamMember,
+  viewer: { role: Role | undefined; id: string | undefined },
+): boolean =>
+  opensNoProfile(viewer.role) ||
+  (member.role === 'MANAGER' && viewer.role !== 'ADMIN' && member.userId !== viewer.id)
+
 /** ADMIN removes anyone but a senior, a junior and the last HR; anybody else only themselves. */
 export function canRemoveMember(
   member: TeamMember,
@@ -62,6 +70,8 @@ export function addMemberCandidates(
       if (inTeam.has(u.id)) return { ...u, disabledReason: msg`Уже в команді` }
       if (u.role === 'SENIOR' && hasSenior)
         return { ...u, disabledReason: msg`У команді вже є сеньйор` }
+      if (viewerRole !== 'ADMIN' && (u.role === 'SENIOR' || u.role === 'DROP'))
+        return { ...u, disabledReason: msg`Додає лише адміністратор` }
       if (u.role === 'JUNIOR' && onProject.has(u.id))
         return { ...u, disabledReason: msg`Уже має активний проєкт` }
       return u

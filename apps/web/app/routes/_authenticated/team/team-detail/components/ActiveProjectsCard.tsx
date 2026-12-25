@@ -61,7 +61,7 @@ export function ActiveProjectsCard({
                         <Trans>Джуніора призначено</Trans>
                       </span>
                     ) : (
-                      <span className="block text-amber-500">
+                      <span className="block text-amber-300">
                         <Trans>Джуніора не призначено</Trans>
                       </span>
                     )}

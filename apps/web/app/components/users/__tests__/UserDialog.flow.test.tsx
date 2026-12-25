@@ -209,6 +209,7 @@ async function fillJunior() {
 }
 async function createJunior() {
   await fillJunior()
+  if (pace.ms) afterDoublePress()
   press('user-dialog-submit')
 }
 
@@ -282,6 +283,33 @@ describe('create steps', () => {
     expect(stepShown()).toBe('1')
     await waitFor(() => expect(screen.getByTestId('user-dialog-email')).toHaveFocus())
     expect(http.post).not.toHaveBeenCalled()
+  })
+
+  it('a double press on «Далі» does not create the user from a step that is filled already', async () => {
+    open()
+    await fillJunior()
+    press('wizard-back-btn')
+    expect(stepShown()).toBe('2')
+    pace.ms = 500
+    press('wizard-next-btn')
+    expect(stepShown()).toBe('3')
+    press('user-dialog-submit')
+    await settle()
+    expect(http.post).not.toHaveBeenCalled()
+    afterDoublePress()
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.post).toHaveBeenCalledOnce())
+  })
+
+  it('a held ⌘↵ or Ctrl+↵ is one press', () => {
+    open()
+    type('user-dialog-name', 'Дарина')
+    type('user-dialog-email', 'daryna@example.com')
+    const field = screen.getByTestId('user-dialog-name')
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true, metaKey: true, repeat: true })
+    expect(stepShown()).toBe('1')
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true, metaKey: true })
+    expect(stepShown()).toBe('2')
   })
 
   it('⌘↵ or Ctrl+↵ is «Далі»; a plain Enter and one that ends a composition are not', () => {

@@ -131,17 +131,22 @@ export function useArchiveEntity(
         user: t`Користувача заархівовано`,
         team:
           pair === 'SENIOR'
-            ? t`Команду та сеньйора заархівовано`
+            ? t`Команду та сеньйора архівовано`
             : pair === 'DROP'
-              ? t`Команду та дропа заархівовано`
-              : t`Команду заархівовано`,
+              ? t`Команду та дропа архівовано`
+              : t`Команду архівовано`,
         project: t`Проєкт заархівовано`,
       }
       toast.success(labels[entityType])
     },
     onError: (err: unknown) => {
       if (toldForTeam(entityType, entityId, err)) return
-      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
+      toast.error(
+        extractBackendMessage(err) ??
+          (entityType === 'team'
+            ? t`Не вдалося архівувати команду. Спробуйте ще раз трохи пізніше.`
+            : t`Не вдалося заархівувати. Спробуйте ще раз`),
+      )
     },
   })
 }

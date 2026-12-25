@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -7,13 +8,15 @@ import { SectionFailed } from '@/components/user-profile/ProfileStates'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { useFieldIssue } from '@/components/users/form-issues'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { NotSentError } from '@/components/users/user-dialog/useUserDialogMutations'
+import { isStillSignedInAs } from '@/context/auth'
 import type { Role } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
 import { AVATAR_TINT } from '../../../users/components/UsersTouchRow'
 import type { CandidateUser } from '../roster'
-import { TeamRowsSkeleton } from './TeamLoadingSkeleton'
 
 /** The room for the message is always there, so it moves nothing. */
 function NobodyPicked() {
@@ -31,11 +34,14 @@ function NobodyPicked() {
  */
 export function AddMemberDialog({
   teamId,
+  viewerId,
   candidates,
   query,
   onClose,
 }: {
   teamId: string
+  /** Who opened the form: the requests go out for nobody else. */
+  viewerId: string
   /** `undefined`: the users or the projects did not come yet. */
   candidates: readonly CandidateUser[] | undefined
   /** What to ask again when they did not come. */
@@ -47,10 +53,14 @@ export function AddMemberDialog({
   const [picked, setPicked] = useState<readonly string[]>([])
   /** Added by this form: the list may say so later than the next press. */
   const added = useRef(new Set<string>())
+  const [someAdded, setSomeAdded] = useState(false)
+  const queryClient = useQueryClient()
   // Somebody else may have added them since they were picked.
   const chosen = picked.filter((id) =>
     candidates?.some((user) => user.id === id && !user.disabledReason),
   )
+
+  const left = () => chosen.filter((id) => !added.current.has(id))
 
   const wanted = text.trim().toLowerCase()
   const shown = candidates?.filter(
@@ -68,19 +78,23 @@ export function AddMemberDialog({
         description: <Trans>Оберіть, кого додати до команди.</Trans>,
         testId: 'team-add-member-dialog',
         save: chosen.length > 0 ? t`Додати: ${chosen.length}` : t`Додати`,
+        failed: someAdded ? <Trans>Додано не всіх</Trans> : undefined,
       }}
       dirty={chosen.length > 0}
       issues={{ members: chosen.length > 0 ? undefined : t`Оберіть хоча б одну людину` }}
       prepare={() => ({
         target: `team-members ${teamId}`,
         send: async () => {
-          for (const userId of chosen) {
-            if (added.current.has(userId)) continue
+          for (const userId of left()) {
+            // Another tab may have signed somebody else in since the last request.
+            if (!(await isStillSignedInAs(queryClient, viewerId).catch(() => false)))
+              throw new NotSentError(false)
             await api.post(`/teams/${teamId}/members`, { userId })
             added.current.add(userId)
+            setSomeAdded(true)
           }
         },
-        saved: msg`Учасників додано`,
+        saved: left().length === 1 ? msg`Учасника додано` : msg`Учасників додано`,
         refresh: [['team', teamId], ['teams']],
       })}
       onClose={onClose}
@@ -108,7 +122,19 @@ export function AddMemberDialog({
             query.isError ? (
               <SectionFailed query={query} />
             ) : (
-              <TeamRowsSkeleton rows={3} />
+              <ul aria-hidden className="divide-y divide-border rounded-xl border border-border">
+                {['w-2/5', 'w-1/2', 'w-1/3'].map((width) => (
+                  <li
+                    key={width}
+                    data-testid="add-member-skeleton"
+                    className="flex h-[62px] items-center gap-3 px-4"
+                  >
+                    <Skeleton className="size-5 rounded" />
+                    <Skeleton className="size-9 rounded-full" />
+                    <Skeleton className={cn('h-4', width)} />
+                  </li>
+                ))}
+              </ul>
             )
           ) : shown.length === 0 ? (
             <p role="status" className="py-3 text-[15px] leading-5 text-muted-foreground">
@@ -123,15 +149,16 @@ export function AddMemberDialog({
                 <li key={user.id}>
                   <label
                     data-testid={`add-member-${user.id}`}
+                    // The reason has to be read, so only the name and the avatar are dimmed.
                     className={cn(
                       'flex min-h-[62px] items-center gap-3 px-4 py-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset',
-                      // Stryker disable next-line StringLiteral: look only, the checkbox itself is disabled
-                      user.disabledReason ? 'opacity-60' : 'cursor-pointer hover:bg-accent/50',
+                      // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,BooleanLiteral: look only, the checkbox itself is disabled
+                      !user.disabledReason && 'cursor-pointer hover:bg-accent/50',
                     )}
                   >
                     <input
                       type="checkbox"
-                      className="size-5 shrink-0 accent-primary outline-none"
+                      className="size-5 shrink-0 accent-primary outline-none disabled:opacity-60"
                       checked={chosen.includes(user.id)}
                       disabled={!!user.disabledReason}
                       onChange={() => toggle(user.id)}
@@ -140,11 +167,23 @@ export function AddMemberDialog({
                       avatarDocumentId={user.avatarDocumentId}
                       avatarUrl={user.avatarUrl}
                       displayName={user.displayName}
-                      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-                      className={cn('size-9 shrink-0', AVATAR_TINT)}
+                      className={cn(
+                        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                        'size-9 shrink-0',
+                        AVATAR_TINT,
+                        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: look only, the checkbox itself is disabled
+                        user.disabledReason && 'opacity-60',
+                      )}
                     />
                     <span className="min-w-0 [overflow-wrap:anywhere]">
-                      <span className="block text-[15px] leading-6 font-medium">
+                      <span
+                        className={cn(
+                          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                          'block text-[15px] leading-6 font-medium',
+                          // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: look only, the checkbox itself is disabled
+                          user.disabledReason && 'opacity-60',
+                        )}
+                      >
                         {user.displayName}
                       </span>
                       <span className="block text-[13px] leading-[18px] text-muted-foreground">

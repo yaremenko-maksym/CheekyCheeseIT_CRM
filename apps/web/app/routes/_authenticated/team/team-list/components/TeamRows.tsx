@@ -333,7 +333,8 @@ export function TeamsDeskTable({
             : Array.from({ length: SKELETON_ROWS }, (_, at) => (
                 <tr key={at} className="border-b border-border/80 last:border-b-0">
                   {['team', ...columns].map((key) => (
-                    <td key={key} className={TD}>
+                    // Two lines of the lead and the padding: the height of a loaded row.
+                    <td key={key} className={cn(TD, 'h-14')}>
                       <Skeleton className="my-1 h-4 w-3/5" />
                     </td>
                   ))}

@@ -35,21 +35,27 @@ export interface SectionSave {
   undo?: (() => Promise<unknown>) | undefined
   /** «Телефон збережено». */
   saved: MessageDescriptor
+  /** After «Скасувати»; without it: «Попереднє значення повернуто». */
+  undone?: MessageDescriptor
   /** Asked again after the save and after the undo. */
   refresh: QueryKey[]
   /** Money that this save writes over: it asks first. */
   money?: MoneyChange[]
 }
 
+type UnknownText = Record<'title' | 'description', MessageDescriptor>
+const SAVE_UNKNOWN: UnknownText = {
+  title: msg`Невідомо, чи зміни збережено`,
+  description: msg`Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.`,
+}
+
 /** Sends a save and names it, with «Скасувати» where the previous value can come back. */
 export function useSectionSave() {
   const qc = useQueryClient()
-  const { t } = useLingui()
-  /** The last request may have been saved, and may still be: a new one must wait. */
-  const sayUnknown = () =>
-    void toast.error(t`Невідомо, чи зміни збережено`, {
-      description: t`Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.`,
-    })
+  const { t, i18n } = useLingui()
+  /** The last request may have been carried out, and may still be: a new one must wait. */
+  const sayUnknown = ({ title, description }: UnknownText = SAVE_UNKNOWN) =>
+    void toast.error(i18n._(title), { description: i18n._(description) })
   const onError = (error: unknown) =>
     void toast.error(getApiErrorMessage(error, t`Не вдалося зберегти зміни`))
 
@@ -80,13 +86,14 @@ export function useSectionSave() {
       if (session === feedbackSession()) onError(error)
       return
     }
-    const { undo, saved: message, target: subject } = one
+    const { undo, undone, saved: message, target: subject } = one
     if (undo) {
       undoToast({
         message,
         subject,
         undo: async () => {
-          if (await run(one, undo)) snackbar({ message: msg`Попереднє значення повернуто` })
+          if (await run(one, undo))
+            snackbar({ message: undone ?? msg`Попереднє значення повернуто` })
         },
         onError,
       })
@@ -124,7 +131,14 @@ export function SectionEditPanel({
   prepare: () => SectionSave | null
   onClose: () => void
   /** The words of the dialog; its button is `{testId}-submit`. */
-  dialog?: { description?: ReactNode; testId: string; save?: ReactNode }
+  dialog?: {
+    description?: ReactNode
+    testId: string
+    /** In place of «Зберегти»; the texts of a failure then do not speak of a save. */
+    save?: ReactNode
+    /** In place of «Не вдалося зберегти зміни». */
+    failed?: ReactNode
+  }
   children: ReactNode
 }) {
   const { t } = useLingui()
@@ -195,10 +209,17 @@ export function SectionEditPanel({
           testId="section-edit-unknown"
           title={<Trans>Невідомо, чи зміни збережено</Trans>}
         >
-          <Trans>Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.</Trans>
+          {dialog?.save ? (
+            <Trans>Запит ще може виконуватися. Зачекайте хвилину і спробуйте ще раз.</Trans>
+          ) : (
+            <Trans>Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.</Trans>
+          )}
         </FormAlert>
       ) : mutation.isError ? (
-        <FormAlert testId="section-edit-error" title={<Trans>Не вдалося зберегти зміни</Trans>}>
+        <FormAlert
+          testId="section-edit-error"
+          title={dialog?.failed ?? <Trans>Не вдалося зберегти зміни</Trans>}
+        >
           {getApiErrorMessage(mutation.error, t`Дані залишилися у формі, спробуйте ще раз.`)}
         </FormAlert>
       ) : null}
@@ -224,7 +245,7 @@ export function SectionEditPanel({
       <LeaveConfirm
         open={asksToLeave || leaving.status === 'blocked'}
         // Stryker disable next-line StringLiteral: equivalent, 'edit' is the card's default text; a test reads the text of 'saving'
-        reason={mutation.isPending ? (dialog ? 'writing' : 'saving') : 'edit'}
+        reason={mutation.isPending ? (dialog ? 'team' : 'saving') : 'edit'}
         email=""
         onStay={() => {
           leaving.reset?.()

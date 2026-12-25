@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { TeamsPage } from './team-list/TeamsPage'
 import { parseTeamsSearch, patchTeamsSearch } from './team-list/teams-search'
+import { useTeamsCreate } from './team-list/use-teams-create'
 import { useTeamFrame } from './use-team-frame'
 
 /** The list and the team are one screen (teams.md, Design), so the list outlives a selection. */
@@ -17,6 +18,7 @@ function TeamsRoute() {
   const navigate = useNavigate()
   const { teamId } = useParams({ strict: false })
   const kind = useTeamFrame()
+  const { button, ask, forms } = useTeamsCreate()
   const listShown = !teamId || kind !== 'page'
 
   // An old `?archived=true` is already read as `status=archived`; the address follows, without a
@@ -49,15 +51,18 @@ function TeamsRoute() {
         <div
           key="list"
           data-testid="teams-pane"
-          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           className={cn(
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             'h-full min-h-0 min-w-0',
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             kind === 'pane' ? 'w-[440px] shrink-0 border-r border-border' : 'flex-1',
           )}
         >
           <TeamsPage
             search={search}
             selectedId={teamId}
+            createButton={button}
+            onCreate={ask}
             onSearchChange={(patch, opts) =>
               // Typing replaces, so there is no history entry for a letter; any other change pushes.
               void navigate({
@@ -72,9 +77,10 @@ function TeamsRoute() {
       {teamId ? (
         <div
           key="team"
-          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           className={cn(
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             'h-full min-h-0 min-w-0',
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             kind === 'panel' ? 'w-[480px] shrink-0 border-l border-border' : 'flex-1',
             // Drawn in a layer over the page: here it takes no room from the table.
             kind === 'modal' && 'hidden',
@@ -89,6 +95,7 @@ function TeamsRoute() {
           </h2>
         </div>
       ) : null}
+      {forms}
     </div>
   )
 }

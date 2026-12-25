@@ -52,6 +52,7 @@ vi.mock('../components/HrCreateSeniorDialog', () => ({
 
 import { TeamsPage } from '../TeamsPage'
 import { patchTeamsSearch, type TeamsSearch } from '../teams-search'
+import { useTeamsCreate } from '../use-teams-create'
 
 const member = (role: string, displayName: string) => ({
   id: `m-${displayName}`,
@@ -99,14 +100,20 @@ function renderPage({
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   function Host() {
     const [search, setSearch] = useState(from)
+    const { button, ask, forms } = useTeamsCreate()
     return (
-      <TeamsPage
-        search={search}
-        onSearchChange={(patch, opts) => {
-          change(patch, opts)
-          setSearch((now) => patchTeamsSearch(now, patch))
-        }}
-      />
+      <>
+        <TeamsPage
+          createButton={button}
+          onCreate={ask}
+          search={search}
+          onSearchChange={(patch, opts) => {
+            change(patch, opts)
+            setSearch((now) => patchTeamsSearch(now, patch))
+          }}
+        />
+        {forms}
+      </>
     )
   }
   const page = (

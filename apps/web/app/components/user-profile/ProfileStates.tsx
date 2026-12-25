@@ -14,6 +14,7 @@ export function Notice({
   children,
   action,
   testId,
+  heading: Heading = 'h1',
 }: {
   icon: LucideIcon
   tone?: string
@@ -21,6 +22,8 @@ export function Notice({
   children: ReactNode
   action: ReactNode
   testId: string
+  /** `h2` beside a list, which has the heading of the page. */
+  heading?: 'h1' | 'h2'
 }) {
   return (
     <div data-testid={testId} className="px-4 py-7 sm:px-6">
@@ -31,7 +34,7 @@ export function Notice({
           aria-hidden
         />
       </div>
-      <h1 className="mt-4 text-lg leading-6 font-semibold">{title}</h1>
+      <Heading className="mt-4 text-lg leading-6 font-semibold">{title}</Heading>
       <p className="mt-1 max-w-prose text-[15px] leading-5 text-muted-foreground">{children}</p>
       <div className="mt-4">{action}</div>
     </div>

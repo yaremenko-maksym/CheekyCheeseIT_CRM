@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TeamDto } from '@crm/shared'
@@ -116,8 +116,15 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const retrying = teamQuery.isLoading && teamQuery.errorUpdatedAt > 0
   const { pending, showSkeleton } = useRoutePending(teamQuery.isLoading && !retrying)
 
+  const queryClient = useQueryClient()
   if (denied) return null
 
+  const listed = pending
+    ? queryClient
+        .getQueriesData<TeamDto[]>({ queryKey: ['teams'] })
+        .flatMap(([, teams]) => teams ?? [])
+        .find(({ id }) => id === teamId)
+    : undefined
   const status = getAxiosStatus(teamQuery.error)
   const missing = status === 403 || status === 404 || status === 400
   // After a loaded team too: whoever left it, or lost the access, must not go on reading it.
@@ -212,7 +219,11 @@ function TeamDetail({ teamId }: { teamId: string }) {
           <TeamNotFound userRole={user?.role} />
         ) : pending ? (
           showSkeleton ? (
-            <TeamLoadingSkeleton facts={opensNoProfile(user?.role)} />
+            <TeamLoadingSkeleton
+              facts={opensNoProfile(user?.role)}
+              // The list beside the team knows its type; a DROP has no other team.
+              drop={user?.role === 'DROP' || listed?.type === 'DROP'}
+            />
           ) : (
             <div aria-busy="true" />
           )
@@ -228,9 +239,10 @@ function TeamDetail({ teamId }: { teamId: string }) {
       {shown && form === 'edit' ? (
         <EditTeamDialog team={shown} canEditShare={user?.role === 'ADMIN'} onClose={closeForm} />
       ) : null}
-      {shown && form === 'add' ? (
+      {shown && user && form === 'add' ? (
         <AddMemberDialog
           teamId={shown.id}
+          viewerId={user.id}
           candidates={candidates}
           query={{
             isError: usersQuery.isError || projectsQuery.isError,
@@ -262,7 +274,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
         />
       ) : null}
       <ConfirmCard
-        open={form === 'leave'}
+        open={!!shown && form === 'leave'}
         title={<Trans>Вийти з команди?</Trans>}
         description={
           <Trans>

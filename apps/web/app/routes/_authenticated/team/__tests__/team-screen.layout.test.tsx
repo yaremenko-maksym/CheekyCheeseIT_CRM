@@ -9,7 +9,7 @@ import { skeletonOnScreen } from '@/test/route-pending'
 const { viewer } = vi.hoisted(() => ({ viewer: { id: 'admin', role: 'ADMIN' } }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { ...viewer }, isLoading: false }),
-  isStillSignedInAs: vi.fn(),
+  isStillSignedInAs: vi.fn(async () => true),
 }))
 vi.mock('@/lib/axios', async () => ({
   api: (await import('@/__tests__/support/team-server')).http,
@@ -114,14 +114,19 @@ describe('what is asked', () => {
     renderTeams('/team/alpha')
     expect(await screen.findByText('Портал для клієнтів')).toBeTruthy()
     const before = calls.length
-    const node = await team()
+    // A form of the open team keeps what is typed in it.
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('team-edit-button'))
+    const typed = async () => ((await screen.findByLabelText(/^Назва/)) as HTMLInputElement).value
+    await user.type(await screen.findByLabelText(/^Назва/), ' нова')
     for (const width of [768, 960]) {
       await setWidth(width)
       expect(await screen.findByText('Про команду')).toBeTruthy()
+      expect(await typed()).toBe('Альфа нова')
     }
     await setWidth(1440)
     expect((await team()).dataset.frame).toBe('panel')
-    expect(node).toBeTruthy()
+    expect(await typed()).toBe('Альфа нова')
     expect(calls).toHaveLength(before)
   })
 
@@ -135,6 +140,42 @@ describe('what is asked', () => {
     expect(address()).toContain('/team/alpha?q=')
     expect((await team()).dataset.frame).toBe('panel')
     expect(calls).toHaveLength(before)
+  })
+})
+
+describe('the create form of the list', () => {
+  const email = async () => (await screen.findByLabelText(/^Email/)) as HTMLInputElement
+
+  it('stays with what was typed when a narrower window takes the list away', async () => {
+    as('HR', 'oksana')
+    renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
+    await user.type(await email(), 'new@example.com')
+    for (const width of [768, 1440]) {
+      await setWidth(width)
+      expect((await email()).value).toBe('new@example.com')
+    }
+    // Closed where there is no list: the team takes the focus.
+    await setWidth(768)
+    expect(list()).toBeNull()
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await waitFor(async () => expect(await team()).toHaveFocus())
+  })
+
+  it('another account starts with a form of its own', async () => {
+    as('HR', 'oksana')
+    const { client } = renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Створити сеньйора' }))
+    await user.type(await email(), 'new@example.com')
+    as('HR', 'taras')
+    await act(() => client.invalidateQueries({ queryKey: ['teams'] }))
+    await setWidth(960)
+    expect((await email()).value).toBe('')
   })
 })
 
@@ -262,7 +303,6 @@ describe('the name and the kind of the team', () => {
     as(role, id)
     await setWidth(960)
     renderTeams('/team/beta')
-    if (role === 'MANAGER') return
     await screen.findByText('Про команду')
     expect(screen.queryByText('Лише перегляд') !== null).toBe(said)
   })
@@ -299,7 +339,10 @@ describe('before the team is there, and when it does not come', () => {
         throw httpError(status)
       }
       renderTeams('/team/alpha?q=a')
-      expect(await screen.findByTestId('team-not-found')).toBeTruthy()
+      const message = await screen.findByTestId('team-not-found')
+      // Beside the list: the heading of the page is the one of the list.
+      expect(within(message).getByRole('heading', { level: 2 })).toBeTruthy()
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
       expect(screen.getByRole('link', { name: 'До списку команд' }).getAttribute('href')).toBe(
         '/team?q=a',
       )
@@ -315,6 +358,36 @@ describe('before the team is there, and when it does not come', () => {
     renderTeams('/team/beta')
     await screen.findByTestId('team-loading')
     expect(screen.queryAllByTestId('skeleton-facts')).toHaveLength(facts ? 3 : 0)
+  })
+
+  it.each([
+    ['DROP', 'denys', 1440, '/team/beta', true],
+    ['ADMIN', 'admin', 1440, '/team/beta', true],
+    ['ADMIN', 'admin', 1440, '/team/alpha', false],
+    // No list beside it: the kind of the team is not known yet.
+    ['ADMIN', 'admin', 375, '/team/beta', false],
+  ])('%s %s at %i px, %s: the grey lines have the drop: %s', async (role, id, width, at, drop) => {
+    as(role, id)
+    await setWidth(width)
+    server.answers['GET /teams/alpha'] = () => new Promise(() => {})
+    server.answers['GET /teams/beta'] = () => new Promise(() => {})
+    // From the list, as it is opened: then the list is there to know the kind.
+    const { router } = renderTeams(width < 900 ? at : '/team')
+    if (width >= 900) {
+      if (role === 'ADMIN') await row('alpha')
+      await act(() => router.navigate({ to: at }))
+    }
+    const loading = await screen.findByTestId('team-loading')
+    expect(within(loading).queryAllByText('Дроп')).toHaveLength(drop ? 1 : 0)
+  })
+
+  it('on a page the message is its heading', async () => {
+    await setWidth(375)
+    renderTeams('/team/nothing')
+    const message = await screen.findByTestId('team-not-found')
+    expect(within(message).getByRole('heading', { level: 1 }).textContent).toBe(
+      'Команду не знайдено',
+    )
   })
 
   it('a DROP has no list to go to', async () => {

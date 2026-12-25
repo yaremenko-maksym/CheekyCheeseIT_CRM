@@ -3,11 +3,14 @@ import { CircleAlert, UsersRound, WifiOff } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Notice, RetryButton } from '@/components/user-profile/ProfileStates'
 import { Button } from '@/components/ui/button'
+import { useTeamFrame } from '../../use-team-frame'
 
 /** Not found or no access: the two are not told apart. */
 export function TeamNotFound({ userRole }: { userRole: string | undefined }) {
+  const heading = useTeamFrame() === 'page' ? 'h1' : 'h2'
   return (
     <Notice
+      heading={heading}
       testId="team-not-found"
       icon={UsersRound}
       title={<Trans>Команду не знайдено</Trans>}
@@ -37,9 +40,11 @@ export function TeamLoadFailed({
   retrying: boolean
   onRetry: () => void
 }) {
+  const heading = useTeamFrame() === 'page' ? 'h1' : 'h2'
   return (
     <div role="alert">
       <Notice
+        heading={heading}
         testId="team-load-failed"
         icon={online ? CircleAlert : WifiOff}
         // Stryker disable next-line StringLiteral: colour only; happy-dom computes no styles

@@ -5,6 +5,7 @@ import {
   activeMember,
   addMemberCandidates,
   canRemoveMember,
+  isProfileClosed,
   teamActiveProjects,
   vacantSeniors,
 } from '../roster'
@@ -61,6 +62,21 @@ describe('canRemoveMember', () => {
   })
 })
 
+describe('isProfileClosed', () => {
+  it.each<[Role | undefined, string, Role, boolean]>([
+    ['ADMIN', 'v', 'MANAGER', false],
+    ['HR', 'v', 'MANAGER', true],
+    ['MANAGER', 'v', 'MANAGER', true],
+    ['MANAGER', 'm', 'MANAGER', false],
+    ['HR', 'v', 'JUNIOR', false],
+    ['MANAGER', 'v', 'HR', false],
+    ['SENIOR', 'v', 'HR', true],
+    ['DROP', 'v', 'SENIOR', true],
+  ])('%s %s and a %s: %s', (role, id, of, closed) => {
+    expect(isProfileClosed(member('m', of), { role, id })).toBe(closed)
+  })
+})
+
 describe('teamActiveProjects', () => {
   const project = (id: string, more: Partial<ProjectDto>) =>
     ({ id, archivedAt: null, seniorId: null, dropId: null, ...more }) as ProjectDto
@@ -114,6 +130,7 @@ describe('addMemberCandidates', () => {
         user('free', 'JUNIOR', 'Борис'),
         user('left', 'JUNIOR', 'Віра'),
         user('senior', 'SENIOR', 'Ганна'),
+        user('drop', 'DROP', 'Дана'),
         user('boss', 'ADMIN'),
         user('manager', 'MANAGER', 'Зоя'),
         user('in', 'HR', 'Євген'),
@@ -128,6 +145,7 @@ describe('addMemberCandidates', () => {
     expect(list(team([member('in', 'HR'), member('s', 'SENIOR')]))).toEqual([
       ['free', null],
       ['left', null],
+      ['drop', null],
       ['manager', null],
       ['hr', null],
       ['busy', 'Уже має активний проєкт'],
@@ -138,6 +156,17 @@ describe('addMemberCandidates', () => {
 
   it('a team without a senior takes one', () => {
     expect(list(team([]))).toContainEqual(['senior', null])
+  })
+
+  it('a senior and a drop are added by ADMIN alone, and an HR is told so', () => {
+    expect(list(team([]), 'HR')).toContainEqual(['senior', 'Додає лише адміністратор'])
+    expect(list(team([]), 'HR')).toContainEqual(['drop', 'Додає лише адміністратор'])
+    expect(list(team([]))).toContainEqual(['drop', null])
+    // The nearer reason first: ADMIN could not add them either.
+    expect(list(team([member('s', 'SENIOR')]), 'HR')).toContainEqual([
+      'senior',
+      'У команді вже є сеньйор',
+    ])
   })
 
   it('a MANAGER is offered to ADMIN alone', () => {

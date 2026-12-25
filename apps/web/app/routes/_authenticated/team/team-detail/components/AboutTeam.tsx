@@ -31,9 +31,10 @@ export function AboutTeam({
       userId={userId}
       viewerRole={viewerRole ?? 'JUNIOR'}
       className={cn(
-        'block w-fit max-w-full',
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        'block w-fit max-w-full',
         !plain &&
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'rounded-sm text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-[11px] pointer-coarse:py-[11px]',
       )}
     >
@@ -45,7 +46,7 @@ export function AboutTeam({
     return found ? (
       person(found)
     ) : (
-      <span className="text-amber-500">
+      <span className="text-amber-300">
         <NoLead of={role} />
       </span>
     )

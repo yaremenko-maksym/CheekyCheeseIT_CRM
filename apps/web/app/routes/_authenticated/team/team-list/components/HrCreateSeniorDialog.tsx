@@ -165,7 +165,7 @@ export function HrCreateSeniorDialog({
     void queryClient.invalidateQueries({ queryKey: ['users'] })
   }
   const failure = (error: unknown) =>
-    getApiErrorMessage(error, t`Не вдалося створити команду. Спробуйте ще раз.`)
+    getApiErrorMessage(error, t`Не вдалося створити сеньйора. Спробуйте ще раз трохи пізніше.`)
 
   const form = useForm({
     // UX-M-2: after a failed submit, take the user to the first invalid control.
@@ -321,6 +321,8 @@ export function HrCreateSeniorDialog({
                         onChange={(e) => field.handleChange(e.target.value)}
                         onBlur={field.handleBlur}
                         className={cn(
+                          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                          'h-11 lg:pointer-fine:h-9',
                           err && 'border-destructive focus-visible:ring-destructive/30',
                         )}
                         autoComplete="off"
@@ -357,6 +359,8 @@ export function HrCreateSeniorDialog({
                         autoCapitalize="words"
                         autoComplete="off"
                         className={cn(
+                          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                          'h-11 lg:pointer-fine:h-9',
                           err && 'border-destructive focus-visible:ring-destructive/30',
                         )}
                       />
@@ -414,6 +418,8 @@ export function HrCreateSeniorDialog({
                         autoCapitalize="off"
                         autoCorrect="off"
                         className={cn(
+                          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                          'h-11 lg:pointer-fine:h-9',
                           err && 'border-destructive focus-visible:ring-destructive/30',
                         )}
                       />
@@ -451,7 +457,11 @@ export function HrCreateSeniorDialog({
                         value={field.state.value as PhoneValue | undefined}
                         onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
                         onBlur={field.handleBlur}
-                        className={cn(err && '[&_input]:border-destructive')}
+                        className={cn(
+                          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                          '[&_button]:h-11 [&_input]:h-11 lg:pointer-fine:[&_button]:h-9 lg:pointer-fine:[&_input]:h-9',
+                          err && '[&_input]:border-destructive',
+                        )}
                       />
                     )}
                   </Field>
@@ -483,7 +493,7 @@ export function HrCreateSeniorDialog({
                     ? (field.state.meta.errors[0] as string | undefined)
                     : undefined
                   return (
-                    <Field label={t`Частка сеньйора (%)`} error={err} required>
+                    <Field label={t`Частка сеньйора, %`} error={err} required>
                       {() => (
                         <ShareSlider
                           value={val}

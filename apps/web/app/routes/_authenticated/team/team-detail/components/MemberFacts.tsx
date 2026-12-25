@@ -11,15 +11,15 @@ import type { TeamMember } from '../roster'
 export const FACTS = 'pr-4 pb-3 pl-[60px] text-[13px] leading-[18px] text-muted-foreground'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 export const FACT_LINE = 'flex min-h-[18px] items-center pointer-coarse:min-h-11'
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const LINK = cn(
   FACT_LINE,
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'w-fit max-w-full rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 )
 
 /**
- * For a viewer who cannot open profiles: the row is the only place where they find what a member
- * works with and how to write or call them. What is not known has no line.
+ * For a viewer who cannot open this profile: the row is the only place where they find what the
+ * member works with and how to write or call them. What is not known has no line.
  */
 export function MemberFacts({ member }: { member: TeamMember }) {
   const { email, phone, role, technicalRoles, techStack } = member

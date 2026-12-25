@@ -93,7 +93,7 @@ describe.each([375, 768, 1280])('the section form as a dialog at %i px', (width)
 })
 
 describe('the section form as a dialog', () => {
-  it('while it saves the button keeps its label and its focus, and leaving names the list', async () => {
+  it('while it saves the button keeps its label and its focus, and leaving names the team', async () => {
     send.mockReturnValue(new Promise(() => {}))
     show()
     const user = userEvent.setup()
@@ -104,10 +104,10 @@ describe('the section form as a dialog', () => {
     expect(submit.textContent).toBe('Змінити')
     expect(submit).toHaveFocus()
     await user.click(screen.getByTestId('user-dialog-cancel'))
-    // The list, not a profile, is where a team shows whether it was saved.
+    // The team, not a profile, shows whether it was saved.
     expect(
       await screen.findByText(
-        'Запит ще виконується, закриття його не скасує. Згодом перевірте список.',
+        'Запит ще виконується, закриття його не скасує. Згодом перевірте команду.',
       ),
     ).toBeTruthy()
   })

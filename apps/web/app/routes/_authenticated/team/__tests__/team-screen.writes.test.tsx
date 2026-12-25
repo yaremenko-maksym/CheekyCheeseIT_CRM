@@ -3,16 +3,18 @@ import { onlineManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { API_ERROR_MESSAGES } from '@crm/shared'
 import { feedback } from '@/test/feedback'
 import { loadCatalog } from '@/test/i18n'
 
-const { viewer, toast } = vi.hoisted(() => ({
+const { viewer, toast, sameUser } = vi.hoisted(() => ({
+  sameUser: vi.fn(),
   viewer: { id: 'admin', role: 'ADMIN' },
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { ...viewer }, isLoading: false }),
-  isStillSignedInAs: vi.fn(),
+  isStillSignedInAs: sameUser,
 }))
 vi.mock('@/lib/axios', async () => ({
   api: (await import('@/__tests__/support/team-server')).http,
@@ -62,6 +64,7 @@ beforeEach(async () => {
   // Another account: a request that one test left without an answer does not hold the next one.
   restoreWrites(`viewer-${++run}`)
   as('ADMIN', 'admin')
+  sameUser.mockReset().mockResolvedValue(true)
   toast.error.mockClear()
   toast.success.mockClear()
   act(() => clearSnackbars())
@@ -84,7 +87,8 @@ describe('«Редагувати команду»', () => {
       {
         method: 'PATCH',
         url: '/teams/alpha',
-        body: { name: 'Омега', notes: 'Щопонеділка о 10:00' },
+        // The notes were not touched: another person may have written them meanwhile.
+        body: { name: 'Омега' },
       },
     ])
     expect(said()).toEqual(['Зміни збережено'])
@@ -96,7 +100,7 @@ describe('«Редагувати команду»', () => {
       ).toBe('Омега'),
     )
     await undo()
-    expect(writes()[1]!.body).toEqual({ name: 'Альфа', notes: 'Щопонеділка о 10:00' })
+    expect(writes()[1]!.body).toEqual({ name: 'Альфа' })
     expect(await screen.findByRole('heading', { name: 'Альфа' })).toBeTruthy()
   })
 
@@ -115,6 +119,20 @@ describe('«Редагувати команду»', () => {
     await user.click(save())
     expect(name.getAttribute('aria-invalid')).toBe('true')
     expect(writes()).toEqual([])
+    // The first character takes the message away.
+    await user.type(name, 'О')
+    expect(name.getAttribute('aria-invalid')).toBeNull()
+    await user.clear(name)
+    // A cancelled empty name is not there at the next opening, and blocks nothing.
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await waitFor(() => expect(screen.queryByTestId('team-edit-dialog')).toBeNull())
+    await user.click(screen.getByTestId('team-edit-button'))
+    const again = await screen.findByLabelText(/^Назва/)
+    expect((again as HTMLInputElement).value).toBe('Альфа')
+    await user.type(again, 'а')
+    await user.click(save())
+    await waitFor(() => expect(writes()).toHaveLength(1))
   })
 
   it.each([
@@ -160,6 +178,9 @@ describe('«Редагувати команду»', () => {
     await user.click(save())
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]!.body).toEqual({ name: 'Альфа', notes: '' })
+    await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
+    await undo()
+    expect(writes()[1]!.body).toEqual({ name: 'Альфа', notes: 'Щопонеділка о 10:00' })
   })
 
   it('an HR reads that the team has no share of its own', async () => {
@@ -290,15 +311,80 @@ describe('«Додати учасника»', () => {
     await user.click(await box('marta'))
     await user.click(await box('sofiia'))
     await user.click(submit())
-    expect(await screen.findByTestId('section-edit-error')).toBeTruthy()
+    const failed = await screen.findByTestId('section-edit-error')
+    expect(within(failed).getByText('Додано не всіх')).toBeTruthy()
     refuse = false
     await user.click(submit())
-    await waitFor(() => expect(said()).toEqual(['Учасників додано']))
+    await waitFor(() => expect(said()).toEqual(['Учасника додано']))
     expect(writes().map(({ body }) => (body as { userId: string }).userId)).toEqual([
       'marta',
       'sofiia',
       'sofiia',
     ])
+  })
+
+  it('nobody was added: the failure does not say that some were', async () => {
+    server.answers['POST /teams/alpha/members'] = () => {
+      throw httpError(400)
+    }
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(submit())
+    const failed = await screen.findByTestId('section-edit-error')
+    expect(within(failed).getByText('Не вдалося зберегти зміни')).toBeTruthy()
+  })
+
+  it('no answer: the way on is another try, not a save', async () => {
+    server.answers['POST /teams/alpha/members'] = () => {
+      throw noAnswer()
+    }
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(submit())
+    expect((await screen.findByTestId('section-edit-unknown')).textContent).toContain(
+      'Зачекайте хвилину і спробуйте ще раз.',
+    )
+  })
+
+  it('the loop stops when the session changed', async () => {
+    sameUser.mockResolvedValueOnce(true).mockResolvedValue(false)
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(await box('sofiia'))
+    await user.click(submit())
+    expect(await screen.findByTestId('section-edit-error')).toBeTruthy()
+    expect(writes()).toHaveLength(1)
+    expect(sameUser).toHaveBeenLastCalledWith(expect.anything(), 'admin')
+  })
+
+  it('nobody is sent when it is not known who is signed in', async () => {
+    sameUser.mockRejectedValue(new Error('no answer'))
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(submit())
+    expect(await screen.findByTestId('section-edit-error')).toBeTruthy()
+    expect(writes()).toEqual([])
+  })
+
+  it('«Скасувати» with somebody picked asks first and sends nothing', async () => {
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await waitFor(() => expect(screen.queryByTestId('team-add-member-dialog')).toBeNull())
+    expect(writes()).toEqual([])
+  })
+
+  it('closed while it runs: the way to look is the team', async () => {
+    server.answers['POST /teams/alpha/members'] = () => new Promise(() => {})
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(submit())
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await user.keyboard('{Escape}')
+    expect((await screen.findByTestId('user-dialog-leave')).textContent).toContain(
+      'Згодом перевірте команду.',
+    )
   })
 
   it('people that did not come can be asked for again', async () => {
@@ -337,6 +423,7 @@ describe('«Виключити з команди»', () => {
       url: '/teams/alpha/members',
       body: { userId: 'taras' },
     })
+    await waitFor(() => expect(said().at(-1)).toBe('Учасника повернуто'))
   })
 
   it('an HR who leaves is asked first, has no way back, and lands on the list', async () => {
@@ -350,6 +437,70 @@ describe('«Виключити з команди»', () => {
     expect(writes()).toEqual([{ method: 'DELETE', url: '/teams/alpha/members/oksana' }])
     expect(said()).toEqual(['Ви вийшли з команди'])
     expect(feedback()[0]!.action).toBeUndefined()
+  })
+
+  it('an HR who went on to another team before the answer stays there', async () => {
+    as('HR', 'oksana')
+    let done = () => {}
+    server.answers['DELETE /teams/alpha/members/oksana'] = () =>
+      new Promise<void>((resolve) => (done = resolve))
+    const { user, address, router } = await openMember('oksana')
+    await user.click(await screen.findByTestId('team-leave-act'))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await act(() => router.navigate({ to: '/team/$teamId', params: { teamId: 'beta' } }))
+    await act(async () => done())
+    await waitFor(() => expect(said()).toEqual(['Ви вийшли з команди']))
+    await settle()
+    expect(address()).toBe('/team/beta')
+  })
+
+  it('a leave without an answer speaks of the leave', async () => {
+    as('HR', 'oksana')
+    server.answers['DELETE /teams/alpha/members/oksana'] = () => {
+      throw noAnswer()
+    }
+    const { user } = await openMember('oksana')
+    await user.click(await screen.findByTestId('team-leave-act'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Невідомо, чи ви вийшли з команди', {
+        description: 'Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку.',
+      }),
+    )
+  })
+
+  it('the question goes away with the access to the team', async () => {
+    as('HR', 'oksana')
+    const { client } = await openMember('oksana')
+    await screen.findByTestId('team-leave')
+    server.answers['GET /teams/alpha'] = () => {
+      throw httpError(403)
+    }
+    await act(() => client.invalidateQueries({ queryKey: ['team', 'alpha'] }))
+    expect(await screen.findByTestId('team-not-found')).toBeTruthy()
+    expect(screen.queryByTestId('team-leave')).toBeNull()
+  })
+
+  it('the item of the own row is the same action as the question', async () => {
+    as('HR', 'oksana')
+    renderTeams('/team/alpha')
+    const user = userEvent.setup()
+    await user.click(within(await screen.findByTestId('team-member-oksana')).getByRole('button'))
+    expect((await screen.findByTestId('team-remove-member')).textContent).toBe('Вийти з команди')
+  })
+
+  it.each([
+    [404, 'TEAM_MEMBER_NOT_FOUND'],
+    [400, 'HR_REQUIRED_MINIMUM_ONE'],
+  ] as const)('a refusal %i %s is told once, and the row stays', async (status, code) => {
+    server.answers['DELETE /teams/alpha/members/taras'] = () => {
+      throw httpError(status, { code, message: 'refused', statusCode: status })
+    }
+    await openMember('taras')
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(API_ERROR_MESSAGES[code].message),
+    )
+    expect(screen.getByTestId('team-member-taras')).toBeTruthy()
+    expect(said()).toEqual([])
   })
 
   it('«Залишитися» sends nothing', async () => {
@@ -381,7 +532,9 @@ describe('«Виключити з команди»', () => {
     }
     const { user } = await openMember('taras')
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Невідомо, чи зміни збережено', expect.anything()),
+      expect(toast.error).toHaveBeenCalledWith('Невідомо, чи учасника виключено', {
+        description: 'Запит ще може виконуватися. Зачекайте хвилину і перевірте список учасників.',
+      }),
     )
     await waitFor(() => expect(reads('/teams/alpha')).toBe(2))
     await user.click(within(screen.getByTestId('team-member-taras')).getByRole('button'))
@@ -397,7 +550,7 @@ describe('«Виключити з команди»', () => {
     await openMember('taras')
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        'Не вдалося виключити учасника. Спробуйте ще раз.',
+        'Не вдалося виключити учасника. Спробуйте ще раз трохи пізніше.',
       ),
     )
     expect(said()).toEqual([])
@@ -428,12 +581,12 @@ describe('«Змінити сеньйора»', () => {
     expect(screen.getByTestId('rotate-before').textContent).toBe('Юлія Гнатюк')
     expect(screen.getByTestId('rotate-after').textContent).toBe('Ще не обрано')
     await pick(user, 'Роман Шевчук')
-    expect(screen.getByTestId('rotate-after').textContent).toBe('Роман Шевчук')
+    expect(screen.getByTestId('rotate-after').textContent).toBe('Роман Шевчукroman@example.com')
     expect(submit().textContent).toBe('Змінити')
     // The active teams were there already, for the list.
     expect([reads('/users'), reads('/teams')]).toEqual([1, 1])
     await user.dblClick(submit())
-    await waitFor(() => expect(said()).toEqual(['Сеньйора оновлено']))
+    await waitFor(() => expect(said()).toEqual(['Сеньйора змінено']))
     expect(writes()).toEqual([
       { method: 'POST', url: '/teams/beta/rotate-senior', body: { newSeniorId: 'roman' } },
     ])
@@ -461,6 +614,21 @@ describe('«Змінити сеньйора»', () => {
     expect(await screen.findByText('Оберіть нового сеньйора')).toBeTruthy()
     expect(writes()).toEqual([])
     expect(submit().textContent).toBe('Призначити')
+    await pick(user, 'Роман Шевчук')
+    await user.click(submit())
+    await waitFor(() => expect(said()).toEqual(['Сеньйора призначено']))
+  })
+
+  it('the field is there before the seniors are, and takes no press', async () => {
+    let come = () => {}
+    server.answers['GET /users'] = () =>
+      new Promise((resolve) => (come = () => resolve(server.users)))
+    await open('/team/beta', 'team-rotate-senior-button')
+    const select = await screen.findByTestId('team-rotate-senior-select')
+    expect(select).toBeDisabled()
+    expect(screen.queryByText('Немає сеньйорів без активної команди')).toBeNull()
+    await act(async () => come())
+    await waitFor(() => expect(screen.getByTestId('team-rotate-senior-select')).toBeEnabled())
   })
 
   it('no free senior: it says so', async () => {
@@ -512,6 +680,34 @@ describe('«Відновити з архіву»', () => {
 })
 
 describe('«Архівувати»', () => {
+  it('no answer: not known, and the team and the list are asked', async () => {
+    server.answers['GET /teams/alpha/archive-impact'] = () => ({
+      type: 'team',
+      isPaired: true,
+      teamName: 'Альфа',
+      seniorName: 'Олексій Коваленко',
+      projectsCount: 0,
+      membersAffected: 2,
+    })
+    server.answers['DELETE /teams/alpha'] = () => {
+      throw noAnswer()
+    }
+    const { user } = await open('/team/alpha', 'team-archive-button')
+    const before = [reads('/teams/alpha'), reads('/teams')]
+    await user.type(await screen.findByTestId('archive-confirm-input'), 'Олексій Коваленко')
+    await user.click(screen.getByTestId('archive-confirm-submit'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Невідомо, чи зміни збережено', {
+        description: 'Запит ще може виконуватися. Зачекайте хвилину і перевірте статус команди.',
+      }),
+    )
+    await waitFor(() =>
+      expect([reads('/teams/alpha'), reads('/teams')]).toEqual(before.map((n) => n + 1)),
+    )
+    expect(writes()).toHaveLength(1)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it('asks first, in its own dialog', async () => {
     await open('/team/alpha', 'team-archive-button')
     expect(await screen.findByRole('dialog', { name: /Архівувати/ })).toBeTruthy()

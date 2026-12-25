@@ -828,6 +828,59 @@ test.describe('Team page', () => {
       }
     })
 
+    for (const width of [320, 375]) {
+      test(`the sections of the team keep the side margin of a phone at ${width}`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: 720 })
+        await page.goto(`/team/${TEAM.id}`)
+        await expect(page.getByTestId('team-members')).toBeVisible()
+        // The page scrolls in this box, so the document alone would never tell.
+        const box = page.getByTestId('team-detail-page')
+        expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+        for (const id of ['team-about', 'team-members', 'team-projects']) {
+          const { x, width: wide } = (await page.getByTestId(id).boundingBox())!
+          expect(x, id).toBeGreaterThanOrEqual(16)
+          expect(x + wide, id).toBeLessThanOrEqual(width - 16)
+        }
+      })
+    }
+
+    test('a team that opens beside the table does not move the table', async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto('/team')
+      const table = page.getByTestId('teams-table')
+      await expect(page.getByTestId(`team-card-${TEAM.id}`)).toBeVisible()
+      const before = (await table.boundingBox())!
+      await page.getByTestId(`team-card-${TEAM.id}`).getByRole('link').click()
+      await expect(page.getByTestId('team-members')).toBeVisible()
+      await settled(page)
+      expect((await table.boundingBox())!.y).toBe(before.y)
+      const search = (await page.getByRole('searchbox').boundingBox())!
+      expect(search.width).toBeGreaterThanOrEqual(200)
+    })
+
+    test('the number of members has its column at 1024', async ({ asAdmin: page }) => {
+      await page.setViewportSize({ width: 1024, height: 768 })
+      await page.goto('/team')
+      await expect(
+        page.getByRole('columnheader', { name: assertInCatalog(uk, 'Учасники') }),
+      ).toBeVisible()
+    })
+
+    for (const width of [900, 960]) {
+      test(`the search beside a team has room for its text at ${width}`, async ({ asHr: page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(`/team/${TEAM.id}`)
+        const search = page.getByRole('searchbox')
+        await expect(search).toBeVisible()
+        await settled(page)
+        expect((await search.boundingBox())!.width).toBeGreaterThanOrEqual(200)
+      })
+    }
+
     test('on a phone every button and row link of the team is 44 px high', async ({
       asAdmin: page,
     }) => {
