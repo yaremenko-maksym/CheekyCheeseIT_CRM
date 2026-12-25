@@ -50,7 +50,7 @@ export function EmailChangeWarningDialog({
           <AlertDialogTitle>
             <Trans>Змінити email?</Trans>
           </AlertDialogTitle>
-          <AlertDialogDescription className="space-y-2">
+          <AlertDialogDescription className="space-y-2 wrap-anywhere">
             <span className="block">
               <Trans>
                 Зміна email може розірвати вхід через Google для{' '}
