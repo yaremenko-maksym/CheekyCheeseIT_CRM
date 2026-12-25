@@ -103,6 +103,14 @@ const EXPENSE = {
   receiver: null,
 }
 
+const IOU = { type: 'SENIOR_PENDING_PAYOUT', status: 'PENDING_PAYMENT', salaryMonth: null }
+const PAYOUT = {
+  type: 'PAYOUT',
+  status: 'PENDING_PAYMENT',
+  salaryMonth: null,
+  payoutRequestId: '00000000-0000-4000-8000-0000000000d5',
+}
+
 /** The rows the web tests render, by name. */
 const ROWS = {
   // D-PAY-SCOPE: an HR receiver on his live-project salary — payable, named.
@@ -252,6 +260,29 @@ const ROWS = {
     senderId: 'admin-id',
     sender: { displayName: 'Admin Name', role: 'ADMIN' },
     receiver: { displayName: 'Other Junior', role: 'JUNIOR', archivedAt: null },
+  }),
+  // QA-LOW-5 (#1721): the reads load the answer beside the row, here it is given.
+  confirmablePayout: row({
+    id: '00000000-0000-4000-8000-000000000021',
+    ...PAYOUT,
+    canConfirmPayout: true,
+  }),
+  // An archived project in the batch: the confirmation answers him 403.
+  archivedPayout: row({
+    id: '00000000-0000-4000-8000-000000000022',
+    ...PAYOUT,
+    canConfirmPayout: false,
+  }),
+  // #1721: the same two answers for the settle of a pending payout.
+  settleableIou: row({
+    id: '00000000-0000-4000-8000-000000000023',
+    ...IOU,
+    canSettlePendingPayout: true,
+  }),
+  archivedIou: row({
+    id: '00000000-0000-4000-8000-000000000024',
+    ...IOU,
+    canSettlePendingPayout: false,
   }),
 }
 
