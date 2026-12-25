@@ -117,7 +117,8 @@ function PendingScreen() {
     const open = rejecting.current
     if (!open || [...mine, ...proposedByMe].some((i) => pendingItemKey(i) === open.key)) return
     rejecting.current = null
-    // On its way: its own answer tells how it went.
+    // On its way: its own answer tells how it went. Only a project this viewer had decided before says
+    // nothing: the earlier answer is the one that counts.
     if (open.state === 'sending') return
     snackbar({
       message:
@@ -219,7 +220,7 @@ function PendingScreen() {
             text={t`Нові проєкти, частки та контракти з’являться тут.`}
           />
         ) : (
-          <div className="lg:rounded-xl lg:border lg:border-border lg:bg-card lg:px-4 lg:pb-2">
+          <div className={CARD} data-testid="pending-card">
             {zone('mine', visibleMine)}
             {zone('proposedByMe', visibleOther)}
           </div>
@@ -285,19 +286,33 @@ function Zone({
   )
 }
 
+/** The list and its skeleton stand in the same card. */
+const CARD = 'lg:rounded-xl lg:border lg:border-border lg:bg-card lg:px-4 lg:pb-2'
+
 function PendingSkeleton() {
   const { t } = useLingui()
   return (
-    <div role="status" aria-label={t`Завантаження рішень`} data-testid="pending-loading">
-      <Skeleton className="my-3 h-6 w-56" />
+    <div
+      role="status"
+      aria-label={t`Завантаження рішень`}
+      data-testid="pending-loading"
+      className={`pt-3 ${CARD}`}
+    >
+      <Skeleton className="h-6 w-56" />
+      <div className="pb-1 pt-3">
+        <Skeleton className="h-4 w-20" />
+      </div>
+      {/* A share row: its title, meta line, numbers and buttons have these heights. */}
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex gap-3 border-b border-border/60 py-2.5">
-          <Skeleton className="size-9 shrink-0 rounded-[10px]" />
-          <div className="flex-1 space-y-2 pb-14 lg:pb-3">
-            <Skeleton className="h-5 w-64 max-w-full" />
-            <Skeleton className="h-4 w-40 max-w-full" />
+        <div key={row} data-testid="pending-loading-row" className="flex gap-x-3">
+          <Skeleton className="mt-2 size-9 shrink-0 rounded-[10px]" />
+          <div className="grid min-w-0 flex-1 gap-y-2.5 border-b border-border/60 py-2.5 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div className="h-[82px] space-y-2">
+              <Skeleton className="h-5 w-64 max-w-full" />
+              <Skeleton className="h-4 w-40 max-w-full" />
+            </div>
+            <Skeleton className="h-11 w-full max-w-60 lg:h-9 lg:justify-self-end" />
           </div>
-          <Skeleton className="hidden h-9 w-40 lg:block" />
         </div>
       ))}
     </div>

@@ -37,12 +37,38 @@ let rejectState: { isPending: boolean; isError: boolean; error: unknown } = {
   error: null,
 }
 
+interface Callbacks {
+  onSuccess: (data: never) => void
+  onError: (error: unknown) => void
+}
+function inTurn(hook: Callbacks, press: Callbacks): Callbacks {
+  return {
+    onSuccess: (data) => {
+      hook.onSuccess(data)
+      press.onSuccess(data)
+    },
+    onError: (error) => {
+      hook.onError(error)
+      press.onError(error)
+    },
+  }
+}
+
 vi.mock('@/hooks/use-project-approvals', async (orig) => {
   const real = await orig<typeof import('@/hooks/use-project-approvals')>()
   return {
     ...real,
-    useApproveProjectDraft: () => ({ mutate: mockApprove, ...approveState }),
-    useRejectProjectDraft: () => ({ mutate: mockReject, ...rejectState }),
+    // The hooks say the answer first, then the callbacks of the press run.
+    useApproveProjectDraft: (companyName: string) => ({
+      mutate: (id: string, press: Callbacks) =>
+        mockApprove(id, inTurn(real.approveAnswer(companyName), press)),
+      ...approveState,
+    }),
+    useRejectProjectDraft: () => ({
+      mutate: (vars: unknown, press: Callbacks) =>
+        mockReject(vars, inTurn(real.rejectAnswer, press)),
+      ...rejectState,
+    }),
   }
 })
 

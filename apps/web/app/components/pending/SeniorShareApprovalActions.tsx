@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { PendingShareScope } from '@/components/pending-share/cancel-pending-share'
 import { ShareProposalUnreadError } from '@/components/pending-share/share-proposal'
+import { useMounted } from '@/hooks/use-mounted'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import {
   seniorShareErrorMessage,
@@ -36,7 +37,9 @@ export function SeniorShareApprovalActions({
   className,
 }: SeniorShareApprovalActionsProps) {
   const { t } = useLingui()
-  const approve = useOneAtATime(useApproveSeniorShareChange(scope, id, { approvalId, percent }))
+  const approve = useOneAtATime(
+    useApproveSeniorShareChange(scope, id, { approvalId, percent }, useMounted()),
+  )
   /** Outlives the retry, so its button keeps the place and the focus. */
   const [unread, setUnread] = useState<string | null>(null)
   const reject = useOneAtATime(useRejectSeniorShareChange(scope, id))

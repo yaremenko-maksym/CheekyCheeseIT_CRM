@@ -14,6 +14,7 @@ import {
   writeKey,
   type CheckResult,
   type ProjectWrite,
+  type SendRequest,
   type WriteResult,
 } from './project-writes'
 
@@ -47,7 +48,7 @@ export function useProjectWriter(projectId: string) {
    * is the text of a refusal without a reason, or picks the whole text; null says nothing.
    */
   const send = async <T>(
-    request: () => Promise<T>,
+    request: SendRequest<T>,
     landed: ProjectWrite['landed'],
     refused: string | ((error: unknown) => string | null),
   ): Promise<WriteResult<T>> => {

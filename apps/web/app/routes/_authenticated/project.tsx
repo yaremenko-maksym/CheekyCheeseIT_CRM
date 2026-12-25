@@ -1,6 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Trans } from '@lingui/react/macro'
-import { COLUMN, MyProjectPage, myProjectSearchSchema } from '@/components/my-project/MyProjectPage'
+import {
+  COLUMN,
+  MyProjectPage,
+  myProjectSearchSchema,
+  TWO_COLUMNS,
+} from '@/components/my-project/MyProjectPage'
 import {
   MyHr,
   MyPayouts,
@@ -10,6 +15,7 @@ import {
 } from '@/components/my-project/MyProjectBlocks'
 import { ProjectCredentialsSection } from '@/components/projects/ProjectCredentialsSection'
 import { ProjectLogo } from '@/components/projects/ProjectLogo'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
@@ -26,6 +32,22 @@ function MyProjectRoute() {
   return denied || !user ? null : <MyProject key={user.id} />
 }
 
+const SKELETON = (
+  <>
+    <Skeleton className="h-15 w-full rounded-xl" />
+    <div className={TWO_COLUMNS} data-testid="project-blocks-loading">
+      <div className={COLUMN}>
+        <Skeleton className="h-52 w-full rounded-xl" />
+        <Skeleton className="h-28 w-full rounded-xl" />
+      </div>
+      <div className={COLUMN}>
+        <Skeleton className="h-28 w-full rounded-xl" />
+        <Skeleton className="h-40 w-full rounded-xl" />
+      </div>
+    </div>
+  </>
+)
+
 /** The project as its JUNIOR knows it: no rate, no shares, no real name of the senior. */
 function MyProject() {
   const { project: wanted } = Route.useSearch()
@@ -36,6 +58,7 @@ function MyProject() {
       notice="mine"
       title={<Trans>Мій проєкт</Trans>}
       wanted={wanted}
+      skeleton={SKELETON}
       onPick={(project) => void navigate({ to: '/project', search: { project }, replace: true })}
     >
       {(project) => (
@@ -55,7 +78,7 @@ function MyProject() {
               </p>
             </div>
           </header>
-          <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
+          <div className={TWO_COLUMNS} data-testid="project-blocks">
             <div className={COLUMN}>
               <ProjectFacts project={project} />
               <PersonaSenior projectId={project.id} />

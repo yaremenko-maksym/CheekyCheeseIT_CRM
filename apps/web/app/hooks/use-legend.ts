@@ -66,7 +66,12 @@ const touchedFields = ({ values, from }: LegendWrite): LegendField[] =>
  * left alone go back as the server has them now, not as the cache had them. A field changed on both
  * sides is not written over, `LegendChangedError` tells.
  */
-export async function putLegend(projectId: string, write: LegendWrite): Promise<Legend> {
+export async function putLegend(
+  projectId: string,
+  write: LegendWrite,
+  /** Called after the read, when the write itself goes. */
+  leaves?: () => void,
+): Promise<Legend> {
   const dto = upsertLegendSchema.parse(write.values)
   assertOnline()
   const now = await readLegend(projectId).catch((error: unknown) => {
@@ -89,6 +94,7 @@ export async function putLegend(projectId: string, write: LegendWrite): Promise<
       valueOf(now && !touched.includes(field) ? now : dto, field),
     ]),
   )
+  leaves?.()
   return api
     .put<unknown>(`/projects/${projectId}/legend`, body)
     .then((r) => legendSchema.parse(r.data))

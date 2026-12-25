@@ -3,7 +3,6 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { BriefcaseBusiness } from 'lucide-react'
 import { z } from 'zod'
 import type { ProjectDto } from '@crm/shared'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useJuniorProjects } from '@/hooks/use-junior-projects'
 import { useOnline } from '@/hooks/use-online'
 import { useRoutePending } from '@/hooks/use-route-pending'
@@ -21,6 +20,7 @@ export const myProjectSearchSchema = z.object({ project: z.string().optional().c
 
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 export const COLUMN = 'flex min-w-0 flex-col gap-3'
+export const TWO_COLUMNS = 'grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2'
 
 /**
  * The frame of the two pages a JUNIOR has for a project: which one, and what to say when there is
@@ -33,6 +33,7 @@ export function MyProjectPage({
   wanted,
   onPick,
   formOpen,
+  skeleton,
   children,
 }: {
   title: ReactNode
@@ -43,6 +44,8 @@ export function MyProjectPage({
   onPick: (projectId: string) => void
   /** A form of the chosen project is open: the page makes room and keeps the project. */
   formOpen?: boolean | undefined
+  /** The blocks of the page before the project is known, in the places they will take. */
+  skeleton: ReactNode
   children: (project: ProjectDto) => ReactNode
 }) {
   const { t } = useLingui()
@@ -59,10 +62,7 @@ export function MyProjectPage({
     if (pending) {
       return showSkeleton ? (
         <div role="status" aria-label={t`Завантаження проєкту`} className={COLUMN}>
-          <Skeleton className="h-14 w-full rounded-xl" />
-          <Skeleton className="h-52 w-full rounded-xl" />
-          <Skeleton className="h-28 w-full rounded-xl" />
-          <Skeleton className="h-40 w-full rounded-xl" />
+          {skeleton}
         </div>
       ) : null
     }

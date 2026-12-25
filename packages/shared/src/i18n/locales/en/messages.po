@@ -751,7 +751,7 @@ msgstr "Sum of all paid operating expenses of the company."
 msgid "Вибір команди"
 msgstr "Choose a team"
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення."
 msgstr "No answer from the server. Checking whether your decision was saved."
 
@@ -986,7 +986,7 @@ msgstr "Move to the “Hired” stage?"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectTeam.tsx
 msgid "Не вдалося завантажити людей, яких можна додати."
-msgstr "Couldn’t load the people who can be added."
+msgstr "Could not load the people who can be added."
 
 #. placeholder {0}: resume.version
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
@@ -1987,7 +1987,7 @@ msgstr "Resume facts"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Не вдалося оновити паролі. Показано завантажені раніше."
-msgstr "Couldn’t refresh the passwords. Showing the ones loaded earlier."
+msgstr "Could not refresh the passwords. Showing the ones loaded earlier."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 msgid "Не можна увімкнути: {reason}"
@@ -2149,7 +2149,7 @@ msgstr "Find the record that holds a transaction hash and release the hash."
 
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 msgid "Не вдалося оновити транзакції. Показано завантажені раніше."
-msgstr "Couldn’t refresh the transactions. Showing the ones loaded earlier."
+msgstr "Could not refresh the transactions. Showing the ones loaded earlier."
 
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Скопіювати {label}"
@@ -2198,7 +2198,7 @@ msgstr "logo"
 
 #: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Не вдалося завантажити зарплату."
-msgstr "Couldn’t load the salary."
+msgstr "Could not load the salary."
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Змінити факти"
@@ -2262,7 +2262,7 @@ msgstr "Vacancy deleted"
 msgid "Генерація зависла й була зупинена. Спробуйте ще раз."
 msgstr "Generation stalled and was stopped. Try again."
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Проєкт «{companyName}» підтверджено"
 msgstr "Project “{companyName}” confirmed"
 
@@ -2433,7 +2433,7 @@ msgstr "Could not copy the script. Try again, or add the bookmark on a computer.
 
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося звірити легенду з сервером. Нічого не надіслано."
-msgstr "We couldn’t compare the legend with the server. Nothing was sent."
+msgstr "Could not compare the legend with the server. Nothing was sent."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Середній дохід / міс."
@@ -5085,7 +5085,7 @@ msgstr "Shares"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Не вдалося завантажити паролі проєкту."
-msgstr "Couldn’t load the project passwords."
+msgstr "Could not load the project passwords."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Цей хеш вільний"
@@ -5273,7 +5273,7 @@ msgstr "Expense type"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
 msgid "HR команди лишаються в її складі, додавати їх заново не потрібно."
-msgstr "The team’s HR stay in the team, there is no need to add them again."
+msgstr "The team’s HR stay in the team. You don’t need to add them again."
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату підтверджено вручну"
@@ -5485,7 +5485,7 @@ msgid "Пошук на сторінці"
 msgstr "Search on this page"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Ви підтвердили. Чекаємо сеньйора"
 msgstr "You confirmed. Awaiting the senior"
 
@@ -5737,7 +5737,7 @@ msgstr "Tax"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Не вдалося оновити проєкт. Показано дані, завантажені раніше."
-msgstr "Couldn’t refresh the project. Showing the data loaded earlier."
+msgstr "Could not refresh the project. Showing the data loaded earlier."
 
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Кастомні змінні"
@@ -6303,7 +6303,7 @@ msgstr "Viewed"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectArchiveDialog.tsx
 msgid "Не вдалося порахувати, скількох джуніорів буде відв’язано."
-msgstr "Couldn’t count how many juniors will be unassigned."
+msgstr "Could not count how many juniors will be unassigned."
 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
@@ -7063,7 +7063,7 @@ msgstr "Category"
 
 #: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Не вдалося завантажити виплати."
-msgstr "Couldn’t load the payouts."
+msgstr "Could not load the payouts."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Замінити signing secret"
@@ -8173,7 +8173,7 @@ msgstr "The transaction was not verified"
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Не вдалося завантажити легенду."
-msgstr "Couldn’t load the legend."
+msgstr "Could not load the legend."
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -8686,7 +8686,7 @@ msgstr "Show password"
 
 #: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t create the project. Your data is still in the form. Try again a little later."
+msgstr "Could not create the project. Your data is still in the form. Try again a little later."
 
 #: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
 msgid "Шаблон"
@@ -8812,7 +8812,7 @@ msgstr "Projects ↓"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Не вдалося оновити список. Показано рішення, завантажені раніше."
-msgstr "Couldn’t refresh the list. Showing the decisions loaded earlier."
+msgstr "Could not refresh the list. Showing the decisions loaded earlier."
 
 #: apps/web/app/components/ui/share-slider.tsx
 msgid "компанії"
@@ -9241,7 +9241,7 @@ msgstr "Used up, collection is stopped."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Sections that did not fit on the rail."
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 #: apps/web/app/lib/write-errors.ts
 #: apps/web/app/routes/_authenticated/projects/use-project-writer.ts
 msgid "Немає з’єднання. Нічого не надіслано."
@@ -9878,7 +9878,7 @@ msgstr "Domain"
 msgid "не вказано"
 msgstr "not set"
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку."
 msgstr "The confirmation is unavailable: it is stale or not addressed to you. Refresh the page."
 
@@ -9942,7 +9942,7 @@ msgstr "Any change takes effect after the senior confirms it. The default is {de
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Не вдалося скасувати пропозицію. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t cancel the proposal. Try again a little later."
+msgstr "Could not cancel the proposal. Try again a little later."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "не перекладено"
@@ -11066,7 +11066,7 @@ msgstr "The form contains errors"
 msgid "Немає з’єднання"
 msgstr "No connection"
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Проєкт відхилено, адміністратор побачить причину"
 msgstr "Project rejected, the administrator will see the reason"
 
@@ -11855,7 +11855,7 @@ msgstr "Re-check needed"
 
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Не вдалося підтвердити. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t confirm. Try again a little later."
+msgstr "Could not confirm. Try again a little later."
 
 #. placeholder {0}: formatAmount(invoice.amount, invoice.currency)
 #: apps/web/app/components/invoices/invoice-card.tsx
@@ -12140,7 +12140,7 @@ msgstr "This link doesn't work. Open the link from the latest email — if there
 
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 msgid "Не вдалося зберегти зміни. Дані залишилися у формі. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t save the changes. Your data is still in the form. Try again a little later."
+msgstr "Could not save the changes. Your data is still in the form. Try again a little later."
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
@@ -12383,11 +12383,11 @@ msgstr "Could not confirm. Try again"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Причина обов’язкова і буде видна адміністратору."
-msgstr "The reason is required and will be visible to the admin."
+msgstr "The reason is required and will be visible to the administrator."
 
 #: apps/web/app/components/my-project/Loaded.tsx
 msgid "Не вдалося оновити. Показано завантажене раніше."
-msgstr "Couldn’t refresh. Showing what was loaded earlier."
+msgstr "Could not refresh. Showing what was loaded earlier."
 
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Текст прийнято, розпізнаємо резюме"
@@ -12434,7 +12434,7 @@ msgstr "Transaction date"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 msgid "Не вдалося оновити легенду. Показано завантажену раніше."
-msgstr "Couldn’t refresh the legend. Showing the one loaded earlier."
+msgstr "Could not refresh the legend. Showing the one loaded earlier."
 
 #. placeholder {0}: active.length
 #: apps/web/app/components/user-profile/tabs/ProjectsTab.tsx
@@ -12772,7 +12772,7 @@ msgstr "Could not mark as ready"
 
 #: apps/web/app/components/my-project/MyProjectBlocks.tsx
 msgid "Не вдалося завантажити контакти HR."
-msgstr "Couldn’t load the HR contacts."
+msgstr "Could not load the HR contacts."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Крок 2 з 2: оплата створеної заявки"
@@ -13093,7 +13093,7 @@ msgstr "Version v{0}"
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Адміністратор побачить причину і зможе запропонувати іншу частку"
-msgstr "An admin will see the reason and can propose a different share"
+msgstr "The administrator will see the reason and can propose a different share"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Скасувати подачу?"
@@ -13101,7 +13101,7 @@ msgstr "Cancel this submission?"
 
 #: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
 msgid "Перевірити не вдалося. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t check. Try again a little later."
+msgstr "Could not check. Try again a little later."
 
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Дані змінилися з моменту перегляду — оновіть перегляд"
@@ -13189,7 +13189,7 @@ msgstr "Hybrid"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 msgid "Не вдалося додати до складу. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t add to the project. Try again a little later."
+msgstr "Could not add to the project. Try again a little later."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Завантажено ще {added}. Показано {shown} із {total}"
@@ -13607,7 +13607,7 @@ msgid "Наближається дедлайн"
 msgstr "Deadline approaching"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Ви підтвердили. Чекаємо дропа"
 msgstr "You confirmed. Awaiting the drop"
 
@@ -13854,7 +13854,7 @@ msgstr "This link opens without authorization — it is used by third parties to
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 msgid "Не вдалося прибрати зі складу. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t remove from the project. Try again a little later."
+msgstr "Could not remove from the project. Try again a little later."
 
 #: apps/web/app/components/users/UserDialog.tsx
 msgid "Не вдалося завантажити профіль"
@@ -14563,7 +14563,7 @@ msgstr "Resend invitation"
 
 #: apps/web/app/components/pending/SeniorShareApprovalActions.tsx
 msgid "Не вдалося відхилити. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t reject. Try again a little later."
+msgstr "Could not reject. Try again a little later."
 
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 #: apps/web/app/components/contracts/VariablesPanel.tsx
@@ -14903,7 +14903,7 @@ msgstr "the PDF cannot be read as text"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 msgid "Не вдалося завантажити транзакції проєкту."
-msgstr "Couldn’t load the project transactions."
+msgstr "Could not load the project transactions."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення перейменовано"
@@ -15395,7 +15395,7 @@ msgstr "No income matches the selected filters"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Не вдалося оновити список. Показано проєкти, завантажені раніше."
-msgstr "Couldn’t refresh the list. Showing the projects loaded earlier."
+msgstr "Could not refresh the list. Showing the projects loaded earlier."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
 msgid "Видалити відгук?"

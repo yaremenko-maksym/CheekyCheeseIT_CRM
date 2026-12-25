@@ -72,7 +72,7 @@ export function ProjectConfirm({
   leaveTo?: string
   onBack: () => void
   /** Without it there is nothing to confirm, only the way back. */
-  onAct?: (() => void) | undefined
+  onAct?: (() => void) | null | undefined
   testId: string
   actTestId?: string
 }) {

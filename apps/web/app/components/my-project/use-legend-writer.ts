@@ -32,7 +32,7 @@ export function useLegendWriter(projectId: string) {
 
   const save = async (write: LegendWrite, changed: string | null = null) => {
     const result = await writer.send(
-      () => putLegend(projectId, write),
+      (leaves) => putLegend(projectId, write, leaves),
       () => legendWithWrite(projectId, write).then(keep),
       (error) =>
         error instanceof LegendChangedError

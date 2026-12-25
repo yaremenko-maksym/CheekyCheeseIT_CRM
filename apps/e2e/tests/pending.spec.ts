@@ -210,6 +210,37 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     await expect(shareRow).toBeHidden()
   })
 
+  for (const width of [375, 768, 1440]) {
+    test(`${width}px: a share row arrives where the first grey row stood`, async ({
+      page,
+      senior,
+    }) => {
+      await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 31 })
+      await loginViaApi(page, senior.email)
+      await page.setViewportSize({ width, height: 900 })
+      let release = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(/\/api\/pending(\?.*)?$/, async (route) => {
+        await gate
+        await route.continue()
+      })
+      await page.goto('/pending')
+      const place = async (testId: string) => {
+        const row = page.getByTestId(testId).first()
+        await expect(row).toBeVisible()
+        const box = (await row.boundingBox())!
+        return [box.x, box.y, box.width, box.height].map(Math.round)
+      }
+      await expect(page.getByTestId('pending-loading')).toBeVisible()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      const grey = await place('pending-loading-row')
+      release()
+      expect(await place(`pending-item-row-SHARE_APPROVAL-${senior.id}`)).toEqual(grey)
+    })
+  }
+
   test('ADMIN: sees a pending base-share proposal under «Awaiting others’ decisions» and can cancel it', async ({
     page,
     senior,

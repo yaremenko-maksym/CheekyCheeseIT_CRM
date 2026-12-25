@@ -19,6 +19,7 @@ import { ProjectApprovalActions } from '../ProjectApprovalActions'
 let answer: (status: number, data?: unknown) => void
 let drop: () => void
 let requests: string[] = []
+let page: ReturnType<typeof render>
 const onActed = vi.fn()
 
 beforeEach(async () => {
@@ -41,7 +42,7 @@ const onRejectStateChange = vi.fn()
 function show(props: { labelOnly?: boolean } = {}) {
   const client = new QueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
-  render(
+  page = render(
     <QueryClientProvider client={client}>
       <I18nTestProvider>
         <ProjectApprovalActions
@@ -189,6 +190,57 @@ describe('reject', () => {
     act(() => answer(404))
     expect(await screen.findByRole('alert')).toHaveTextContent(/Підтвердження недоступне/)
     expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
+  })
+})
+
+describe('the row has left before the answer', () => {
+  const UNANSWERED = 'Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення.'
+  it.each<[string, () => Promise<void>, () => void, keyof typeof toast, string]>([
+    [
+      'confirmed, the drop is next',
+      () => userEvent.click(approve()),
+      () => answer(200, { status: 'DRAFT', dropApprovalPending: true }),
+      'success',
+      'Ви підтвердили. Чекаємо дропа',
+    ],
+    [
+      'confirmed, the senior is next',
+      () => userEvent.click(approve()),
+      () => answer(200, { status: 'DRAFT' }),
+      'success',
+      'Ви підтвердили. Чекаємо сеньйора',
+    ],
+    [
+      'confirmed without an answer',
+      () => userEvent.click(approve()),
+      () => drop(),
+      'warning',
+      UNANSWERED,
+    ],
+    [
+      'rejected',
+      sendReject,
+      () => answer(200, {}),
+      'success',
+      'Проєкт відхилено, адміністратор побачить причину',
+    ],
+    [
+      'a rejection that is refused',
+      sendReject,
+      () => answer(404),
+      'error',
+      'Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку.',
+    ],
+    ['rejected without an answer', sendReject, () => drop(), 'warning', UNANSWERED],
+  ])('%s: that is told all the same', async (_name, press, reply, kind, text) => {
+    show()
+    await press()
+    page.unmount()
+    act(reply)
+    await waitFor(() => expect(toast[kind]).toHaveBeenCalledTimes(1))
+    expect(toast[kind]).toHaveBeenCalledWith(text)
+    const said = Object.values(toast).flatMap((spy) => spy.mock.calls)
+    expect(said).toHaveLength(1)
   })
 })
 

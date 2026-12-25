@@ -12,6 +12,7 @@ import { hasNoAnswer } from '@/lib/axios-utils'
  */
 export interface ProjectWrite {
   state: 'pending' | 'unknown' | 'checking'
+  /** The press, or later: when the write left after a read of its own. */
   sentAt: number
   /**
    * Asks the server whether it already carries this write; rejects without an answer. Null when it
@@ -61,17 +62,22 @@ export const NEW_PROJECT = 'new'
 export const writeKey = (viewerId: string | undefined, projectId: string) =>
   `${viewerId} ${projectId}`
 
+/** `leaves`: a request that reads before it writes calls it when the write itself goes. */
+export type SendRequest<T> = (leaves: () => void) => Promise<T>
+
 export async function sendWrite<T>(
   key: string,
-  send: () => Promise<T>,
+  send: SendRequest<T>,
   landed: ProjectWrite['landed'],
 ): Promise<WriteResult<T>> {
   if (writes.has(key)) return { kind: 'blocked' }
   if (!navigator.onLine) return { kind: 'offline' }
-  const write: ProjectWrite = { state: 'pending', sentAt: Date.now(), landed }
+  let write: ProjectWrite = { state: 'pending', sentAt: Date.now(), landed }
   put(key, write)
   try {
-    const data = await send()
+    const data = await send(() => {
+      write = { ...write, sentAt: Date.now() }
+    })
     put(key, null)
     return { kind: 'saved', data }
   } catch (error) {

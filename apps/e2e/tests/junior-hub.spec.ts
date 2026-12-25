@@ -24,6 +24,7 @@
  * Fixtures must satisfy Zod schemas exactly (z.string().uuid() etc.).
  */
 
+import type { Locator } from '@playwright/test'
 import { test, expect, USERS, PROJECTS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
@@ -311,6 +312,41 @@ test.describe('AC1 — JUNIOR hub /project', () => {
     // AC2: QuickLinksBar removed — quick-links-bar must NOT be in DOM
     await expect(page.getByTestId('quick-links-bar')).toHaveCount(0)
   })
+
+  for (const width of [375, 1024, 1440]) {
+    test(`${width}px: the blocks arrive where their bars stood`, async ({ asJunior: page }) => {
+      const uk = await loadMessages('uk')
+      await page.setViewportSize({ width, height: 900 })
+      await mockJuniorProjectsAndLegend(page)
+      let release = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), async (r) => {
+        await gate
+        await r.fallback()
+      })
+      await page.goto('/project')
+      const place = async (box: Locator) => {
+        await expect(box).toBeVisible()
+        const { x, y, width: wide } = (await box.boundingBox())!
+        return [x, y, wide].map(Math.round)
+      }
+      const bars = page.getByRole('status', { name: assertInCatalog(uk, 'Завантаження проєкту') })
+      const columns = (testId: string) => page.getByTestId(testId).locator('> div')
+      await expect(bars).toBeVisible()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      const identity = await place(bars.locator('> *').first())
+      const left = await place(columns('project-blocks-loading').first())
+      const right = await place(columns('project-blocks-loading').last())
+      release()
+      expect(await place(page.getByTestId('project-identity'))).toEqual(identity)
+      expect(await place(columns('project-blocks').first())).toEqual(left)
+      // Without the top: in one column this half stands under blocks whose height the answer decides.
+      const [x, , wide] = await place(columns('project-blocks').last())
+      expect([x, wide]).toEqual([right[0], right[2]])
+    })
+  }
 
   test('project-info card shows company name, domain, status — no rate/currency', async ({
     asJunior: page,
@@ -797,6 +833,25 @@ test.describe('AC6 — Legend persona edit form UX', () => {
     await question.getByRole('button', { name: 'Закрити', exact: true }).click()
     await expect(form).toBeHidden()
     await expect(page.getByTestId('legend-persona-block')).toContainText(LEGEND_FIXTURE.fullName)
+
+    // The next opening starts from the legend, not from the text that was given up.
+    await edit.click()
+    await expect(form.getByLabel('ПІБ')).toHaveValue(LEGEND_FIXTURE.fullName)
+  })
+
+  test('the cross of the form closes it without a save', async ({ asJunior: page }) => {
+    await mockJuniorProjectsAndLegend(page)
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/legend')) writes.push(r.method())
+    })
+    await page.goto('/legend')
+    await page.getByRole('button', { name: 'Редагувати персону' }).click()
+    const form = page.getByRole('dialog', { name: 'Персона' })
+    await expect(form.getByLabel('ПІБ')).toBeVisible()
+    await form.getByTestId('dialog-close').click()
+    await expect(form).toBeHidden()
+    expect(writes).toEqual([])
   })
 
   test('a save reads the legend first, writes it once and offers the way back', async ({

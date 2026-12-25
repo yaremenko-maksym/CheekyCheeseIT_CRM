@@ -751,7 +751,7 @@ msgstr "Сума всіх оплачених операційних витрат
 msgid "Вибір команди"
 msgstr "Вибір команди"
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення."
 msgstr "Відповіді від сервера немає. Перевіряємо, чи збережено ваше рішення."
 
@@ -2262,7 +2262,7 @@ msgstr "Вакансію видалено"
 msgid "Генерація зависла й була зупинена. Спробуйте ще раз."
 msgstr "Генерація зависла й була зупинена. Спробуйте ще раз."
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Проєкт «{companyName}» підтверджено"
 msgstr "Проєкт «{companyName}» підтверджено"
 
@@ -5485,7 +5485,7 @@ msgid "Пошук на сторінці"
 msgstr "Пошук на сторінці"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Ви підтвердили. Чекаємо сеньйора"
 msgstr "Ви підтвердили. Чекаємо сеньйора"
 
@@ -9241,7 +9241,7 @@ msgstr "Вичерпано, збір зупинено."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Розділи, що не вмістилися на панелі."
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 #: apps/web/app/lib/write-errors.ts
 #: apps/web/app/routes/_authenticated/projects/use-project-writer.ts
 msgid "Немає з’єднання. Нічого не надіслано."
@@ -9878,7 +9878,7 @@ msgstr "Домен"
 msgid "не вказано"
 msgstr "не вказано"
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку."
 msgstr "Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку."
 
@@ -11066,7 +11066,7 @@ msgstr "Форма містить помилки"
 msgid "Немає з’єднання"
 msgstr "Немає з’єднання"
 
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Проєкт відхилено, адміністратор побачить причину"
 msgstr "Проєкт відхилено, адміністратор побачить причину"
 
@@ -13607,7 +13607,7 @@ msgid "Наближається дедлайн"
 msgstr "Наближається дедлайн"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
-#: apps/web/app/components/projects/ProjectApprovalActions.tsx
+#: apps/web/app/hooks/use-project-approvals.ts
 msgid "Ви підтвердили. Чекаємо дропа"
 msgstr "Ви підтвердили. Чекаємо дропа"
 

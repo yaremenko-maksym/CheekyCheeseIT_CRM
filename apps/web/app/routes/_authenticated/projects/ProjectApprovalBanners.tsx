@@ -8,6 +8,7 @@ import {
 } from '@/components/pending-share/share-proposal'
 import { BlockFailure } from '@/components/projects/BlockFailure'
 import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
+import { useMounted } from '@/hooks/use-mounted'
 import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
 import {
   resolveProjectApprovalCaption,
@@ -76,13 +77,15 @@ export function PendingShareApprovalBanner({
 
   const card = useRef<HTMLElement>(null)
   useFocusOnLeave(card, PROJECT_HEADING_ID)
+  const mounted = useMounted()
 
   const approve = async () => {
     setSending('approve')
     let notRead: string | null = null
     const result = await writer.send(
-      async () => {
+      async (leaves) => {
         await assertShownProposal(() => readProject(projectId), isShown)
+        leaves()
         const { data } = await api.post<ProjectDetailDto>(
           `/projects/${projectId}/senior-share/approve`,
         )
@@ -90,7 +93,7 @@ export function PendingShareApprovalBanner({
       },
       decided(true),
       (error) => {
-        if (!(error instanceof ShareProposalUnreadError))
+        if (!(error instanceof ShareProposalUnreadError && mounted.current))
           return seniorShareErrorMessage(error, t`Не вдалося підтвердити`)
         // The block under the buttons says it.
         notRead = error.message

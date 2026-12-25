@@ -139,6 +139,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const TWO_COLUMNS = ['grid', 'grid-cols-1', 'min-[90rem]:grid-cols-2']
+
 describe('/project: which project', () => {
   it('shows the only project without a choice, and reads each source once', async () => {
     renderPage()
@@ -287,6 +289,11 @@ describe('/project: no project to show', () => {
     expect(screen.queryByTestId('projects-offline')).toBeNull()
   })
 
+  it('the blocks stand in the columns their bars had', async () => {
+    renderPage()
+    expect(await screen.findByTestId('project-blocks')).toHaveClass(...TWO_COLUMNS)
+  })
+
   it('shows bars only for a slow load', async () => {
     vi.useFakeTimers()
     try {
@@ -296,6 +303,7 @@ describe('/project: no project to show', () => {
       expect(screen.queryByRole('status')).toBeNull()
       act(() => vi.advanceTimersByTime(200))
       expect(screen.getByRole('status', { name: 'Завантаження проєкту' })).toBeInTheDocument()
+      expect(screen.getByTestId('project-blocks-loading')).toHaveClass(...TWO_COLUMNS)
     } finally {
       vi.useRealTimers()
     }

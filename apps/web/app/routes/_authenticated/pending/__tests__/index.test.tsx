@@ -248,7 +248,15 @@ describe('/pending — focusSelectorsAfterActing (pure function, direct)', () =>
   })
 })
 
+const CARD = ['lg:rounded-xl', 'lg:border', 'lg:bg-card', 'lg:px-4']
+
 describe('/pending — AC6 states', () => {
+  it('the list stands in the card its skeleton had', () => {
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1' })] }
+    renderPage()
+    expect(screen.getByTestId('pending-card')).toHaveClass(...CARD)
+  })
+
   it('loading: shows the skeleton, not the page content', async () => {
     mockState = { ...mockState, isLoading: true }
     renderPage()
@@ -256,6 +264,8 @@ describe('/pending — AC6 states', () => {
     expect(screen.queryByTestId('pending-loading')).not.toBeInTheDocument()
     expect(await screen.findByRole('status', { name: 'Завантаження рішень' })).toBeVisible()
     expect(screen.getByTestId('pending-loading').children.length).toBeGreaterThan(1)
+    expect(screen.getByTestId('pending-loading')).toHaveClass(...CARD)
+    expect(screen.getAllByTestId('pending-loading-row')).toHaveLength(3)
     expect(screen.getByTestId('pending-page')).toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByTestId('pending-empty')).not.toBeInTheDocument()
   })
@@ -657,6 +667,42 @@ describe('/pending, a proposal replaced under an open reject form', () => {
     expect(snackbar.mock.calls.map(([call]) => i18n._(call.message))).toEqual([
       'Пропозицію вже закрито або змінено.',
     ])
+  })
+
+  it('a lost answer, then «already decided»: the first press may have stored the reason', async () => {
+    mockPost.mockRejectedValueOnce(new Error('Network Error'))
+    mockPost.mockRejectedValueOnce({
+      response: { status: 409, data: { code: 'APPROVAL_ALREADY_DECIDED' } },
+    })
+    const { again } = await openForm()
+    const submit = screen.getByTestId('senior-share-reject-submit')
+    for (const presses of [1, 2]) {
+      await userEvent.click(submit)
+      await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(presses))
+      await waitFor(() => expect(submit).not.toHaveAttribute('aria-busy'))
+    }
+    replace(again)
+    expect(snackbar.mock.calls.map(([call]) => i18n._(call.message))).toEqual([
+      'Пропозицію вже закрито або змінено.',
+    ])
+  })
+
+  it('a form closed after that and opened anew holds a reason that was only typed', async () => {
+    mockPost.mockRejectedValueOnce(new Error('Network Error'))
+    mockPost.mockRejectedValueOnce({ response: { status: 409, data: {} } })
+    const { again } = await openForm()
+    const submit = screen.getByTestId('senior-share-reject-submit')
+    for (const presses of [1, 2]) {
+      await userEvent.click(submit)
+      await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(presses))
+      await waitFor(() => expect(submit).not.toHaveAttribute('aria-busy'))
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await userEvent.click(await screen.findByTestId('senior-share-reject-discard-act'))
+    await userEvent.click(screen.getByTestId('senior-share-reject-user-s1'))
+    await userEvent.type(screen.getByTestId('senior-share-reject-reason'), 'Ні')
+    replace(again)
+    expect(snackbar.mock.calls.map(([call]) => i18n._(call.message))).toEqual([CLOSED])
   })
 
   it('a reason the server refused was not stored, and that is said', async () => {

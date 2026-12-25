@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect, PROJECTS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { onEveryWidth } from './fixtures/screen-check'
 import { jsonValid } from './fixtures/route-helpers'
@@ -551,6 +551,8 @@ const REFUSED = [
 /** The row with the most in it: both names in the caption and both answers. */
 const FULLEST = listRow(5, {
   companyName: 'Cross-border International Settlement Company 1766840000000',
+  name: 'Платформа розрахунків для регіональних партнерів',
+  seniorName: 'Олександра-Вікторія Костянтинівна Заболотна-Мартиненко',
   status: 'DRAFT',
   dropId: DROP_ID,
   dropName: 'Marta Drop-Kowalska 1766840000000',
@@ -684,51 +686,114 @@ test.describe('Projects list v2', () => {
     await onEveryWidth(page, 'list-senior', content(page))
   })
 
-  // `scrollWidth` cannot see two cells painted over each other, so the boxes of the pieces are compared.
+  /**
+   * `scrollWidth` cannot see two cells painted over each other, so the boxes of the pieces of a row
+   * are compared: none is cut, leaves the row or covers another.
+   */
+  const standApart = async (row: Locator, pieces: Record<string, Locator>, width: number) => {
+    const rowBox = (await row.boundingBox())!
+    const boxes: [string, NonNullable<Awaited<ReturnType<typeof row.boundingBox>>>][] = []
+    for (const [name, piece] of Object.entries(pieces)) {
+      await expect(piece, `${name} at ${width}px`).toBeVisible()
+      // The painted text, not the grid cell around it.
+      const box = await piece.evaluate((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const r = (node.tagName === 'BUTTON' ? node : range).getBoundingClientRect()
+        return { x: r.x, y: r.y, width: r.width, height: r.height }
+      })
+      expect(box.x, `${name} starts in the row at ${width}px`).toBeGreaterThanOrEqual(rowBox.x)
+      expect(box.x + box.width, `${name} ends in the row at ${width}px`).toBeLessThanOrEqual(
+        rowBox.x + rowBox.width + 1,
+      )
+      const cut = await piece.evaluate((node) => node.scrollWidth - node.clientWidth)
+      expect(cut, `px of ${name} cut off at ${width}px`).toBeLessThanOrEqual(1)
+      for (const [other, otherBox] of boxes) {
+        expect(intersects(box, otherBox), `${name} covers ${other} at ${width}px`).toBe(false)
+      }
+      boxes.push([name, box])
+    }
+  }
+  const fullestPieces = (row: Locator) => ({
+    company: row.getByRole('link', { name: /^Cross-border/ }),
+    project: row.getByText(FULLEST.name, { exact: true }),
+    senior: row.getByText(FULLEST.seniorName!, { exact: true }),
+    rate: row.getByTestId(`project-row-${FULLEST.id}-rate`),
+    status: row.getByTestId(`project-row-${FULLEST.id}-status-pending`),
+    caption: row.getByTestId(`project-row-${FULLEST.id}-status-caption`),
+    approve: row.getByTestId(`project-approval-approve-${FULLEST.id}`),
+    reject: row.getByTestId(`project-approval-reject-${FULLEST.id}`),
+  })
+
   test('list-senior: no piece of the fullest row covers another, is cut, or leaves the row', async ({
     asSenior: page,
   }) => {
     await serve(page, (r) => giveList(r, [FULLEST]))
     await page.goto('/projects?status=PENDING')
     const row = page.getByTestId(`project-row-${FULLEST.id}`)
-    const pieces = {
-      company: row.getByRole('link', { name: /^Cross-border/ }),
-      rate: row.getByTestId(`project-row-${FULLEST.id}-rate`),
-      status: row.getByTestId(`project-row-${FULLEST.id}-status-pending`),
-      caption: row.getByTestId(`project-row-${FULLEST.id}-status-caption`),
-      approve: row.getByTestId(`project-approval-approve-${FULLEST.id}`),
-      reject: row.getByTestId(`project-approval-reject-${FULLEST.id}`),
-    }
+    const pieces = fullestPieces(row)
     await expect(pieces.caption).toContainText(FULLEST.dropName!)
     await expect(pieces.caption).toContainText(FULLEST.seniorName!)
-    for (const width of [320, 375, 768, 1024, 1100, 1280, 1440]) {
+    for (const width of [320, 375, 768, 1024, 1056, 1100, 1176, 1249, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 })
       await settled(page)
-      const rowBox = (await row.boundingBox())!
-      const boxes: [string, NonNullable<Awaited<ReturnType<typeof row.boundingBox>>>][] = []
-      for (const [name, piece] of Object.entries(pieces)) {
-        await expect(piece, `${name} at ${width}px`).toBeVisible()
-        // The painted text, not the grid cell around it.
-        const box = await piece.evaluate((node) => {
-          const range = document.createRange()
-          range.selectNodeContents(node)
-          const r = (node.tagName === 'BUTTON' ? node : range).getBoundingClientRect()
-          return { x: r.x, y: r.y, width: r.width, height: r.height }
-        })
-        expect(box.x, `${name} starts in the row at ${width}px`).toBeGreaterThanOrEqual(rowBox.x)
-        expect(box.x + box.width, `${name} ends in the row at ${width}px`).toBeLessThanOrEqual(
-          rowBox.x + rowBox.width + 1,
-        )
-        const cut = await piece.evaluate((node) => node.scrollWidth - node.clientWidth)
-        expect(cut, `px of ${name} cut off at ${width}px`).toBeLessThanOrEqual(1)
-        for (const [other, otherBox] of boxes) {
-          expect(intersects(box, otherBox), `${name} covers ${other} at ${width}px`).toBe(false)
-        }
-        boxes.push([name, box])
-      }
+      await standApart(row, pieces, width)
       const target = width < 1024 ? 44 : 24
       for (const button of [pieces.approve, pieces.reject]) {
         expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(target)
+      }
+    }
+  })
+
+  test('list-senior: below the desktop the whole names are read, and the junior counter is one line', async ({
+    asSenior: page,
+  }) => {
+    await serve(page, (r) => giveList(r, [FULLEST]))
+    await page.goto('/projects?status=PENDING')
+    const row = page.getByTestId(`project-row-${FULLEST.id}`)
+    const { company, project, senior } = fullestPieces(row)
+    const juniors = row.getByTestId(`project-row-${FULLEST.id}-juniors`)
+    for (const width of [320, 375, 768, 834]) {
+      await page.setViewportSize({ width, height: 900 })
+      await settled(page)
+      await standApart(row, { company, project, senior }, width)
+      await expect(juniors).toBeVisible()
+      const counter = (await juniors.boundingBox())!
+      expect(counter.height, `the junior counter at ${width}px`).toBeLessThanOrEqual(20)
+      const name = (await senior.boundingBox())!
+      expect(intersects(counter, name), `the counter on the name at ${width}px`).toBe(false)
+    }
+  })
+
+  test('from 1024px every view of the list is one line high and stands inside its strip', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page, (r) => giveList(r, LIST))
+    await page.goto('/projects')
+    const strip = page.getByTestId('projects-status-tabs')
+    for (const width of [1024, 1100, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(strip).toBeVisible()
+      await settled(page)
+      const views = await strip.evaluate((nav) => {
+        const track = nav.getBoundingClientRect()
+        return [...nav.querySelectorAll('button')].map((button) => {
+          const range = document.createRange()
+          range.selectNodeContents(button)
+          const box = button.getBoundingClientRect()
+          return {
+            name: button.textContent,
+            lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size,
+            height: box.height,
+            inside: box.left >= track.left && box.right <= track.right,
+          }
+        })
+      })
+      expect(views.length).toBe(4)
+      for (const { name, lines, height, inside } of views) {
+        expect(lines, `lines of «${name}» at ${width}px`).toBe(1)
+        expect(height, `height of «${name}» at ${width}px`).toBeGreaterThanOrEqual(24)
+        expect(inside, `«${name}» inside the strip at ${width}px`).toBe(true)
       }
     }
   })

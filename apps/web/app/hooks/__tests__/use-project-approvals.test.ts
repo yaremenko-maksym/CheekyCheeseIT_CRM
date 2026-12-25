@@ -128,7 +128,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     const approved = project({ id: 'proj-1', status: 'ACTIVE' })
     mockPost.mockResolvedValue({ data: approved })
     const qc = makeQC()
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -154,7 +154,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     mockPost.mockResolvedValue({ data: project({ status: 'ACTIVE' }) })
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -169,7 +169,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -199,7 +199,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isError).toBe(true))
@@ -213,7 +213,7 @@ describe('useApproveProjectDraft / useRejectProjectDraft', () => {
     )
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useApproveProjectDraft(), { wrapper: makeWrapper(qc) })
+    const { result } = renderHook(() => useApproveProjectDraft('Acme'), { wrapper: makeWrapper(qc) })
 
     act(() => result.current.mutate('proj-1'))
     await waitFor(() => expect(result.current.isError).toBe(true))

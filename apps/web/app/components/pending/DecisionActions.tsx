@@ -66,6 +66,9 @@ export function DecisionActions({
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const [asking, setAsking] = useState(false)
+  /** A refusal of the next press does not tell what became of the one before it. */
+  const [lost, setLost] = useState(false)
+  if (reject.unanswered && !lost) setLost(true)
   const field = useRef<HTMLTextAreaElement>(null)
   const held = busy || !online
 
@@ -73,7 +76,7 @@ export function DecisionActions({
     ? 'closed'
     : reject.pending
       ? 'sending'
-      : reject.unanswered
+      : lost
         ? 'unanswered'
         : 'typing'
   useEffect(() => onRejectStateChange?.(state), [state, onRejectStateChange])
@@ -83,6 +86,7 @@ export function DecisionActions({
     setReason('')
     setMissing(false)
     setAsking(false)
+    setLost(false)
   }
   const requestClose = () => {
     if (busy) return

@@ -820,6 +820,24 @@ describe('/legend: a save that did not go through', () => {
     )
   })
 
+  it('a slow read before the save takes nothing from the time the server may need', async () => {
+    renderPage()
+    await openForm('Редагувати персону')
+    await retype(screen.getByLabelText('Адреса'), 'Kyiv')
+    const start = Date.now()
+    const clock = vi.spyOn(Date, 'now')
+    get.mockImplementationOnce(async () => {
+      clock.mockReturnValue(start + 40_000)
+      return { data: LEGEND }
+    })
+    put.mockRejectedValueOnce(failure(502))
+    await submit()
+    const notice = await screen.findByTestId('project-write-unanswered')
+    clock.mockReturnValue(start + 80_000)
+    await userEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
+    expect(await within(notice).findByText(/Сервер ще може зберегти зміни/)).toBeVisible()
+  })
+
   it('an unanswered write is still said when the page is opened again', async () => {
     renderPage()
     await openForm('Редагувати персону')

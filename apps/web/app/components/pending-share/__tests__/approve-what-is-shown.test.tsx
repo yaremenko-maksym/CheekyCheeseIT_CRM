@@ -120,10 +120,13 @@ const PLACES = {
 function show(node: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const asked = vi.spyOn(client, 'invalidateQueries')
-  render(<QueryClientProvider client={client}>{node}</QueryClientProvider>, {
+  const { unmount } = render(<QueryClientProvider client={client}>{node}</QueryClientProvider>, {
     wrapper: I18nTestProvider,
   })
-  return { readAnew: () => asked.mock.calls.map(([filters]) => filters!.queryKey![0]) }
+  return {
+    leave: unmount,
+    readAnew: () => asked.mock.calls.map(([filters]) => filters!.queryKey![0]),
+  }
 }
 const approve = () => screen.getByRole('button', { name: 'Підтвердити' })
 
@@ -206,6 +209,31 @@ describe.each(Object.entries(PLACES).filter(([name]) => name !== 'the profile'))
     })
   },
 )
+
+describe('an approval that was not sent because the read failed', () => {
+  const said = () => toast.error.mock.calls.map(([text]) => String(text).replace('\n', ' '))
+
+  it.each(Object.entries(PLACES))(
+    '%s: the person has left the page, a toast tells',
+    async (_, place) => {
+      let fail!: (error: Error) => void
+      api.get.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)))
+      const { leave } = show(place.screen())
+      await userEvent.click(approve())
+      leave()
+      await act(async () => fail(new Error('Network Error')))
+      await waitFor(() => expect(said()).toEqual([UNREAD]))
+      expect(api.post).not.toHaveBeenCalled()
+    },
+  )
+
+  it('the profile has no block for it, so the toast tells there too, once', async () => {
+    api.get.mockRejectedValue(new Error('Network Error'))
+    show(PLACES['the profile'].screen())
+    await userEvent.click(approve())
+    await waitFor(() => expect(said()).toEqual([UNREAD]))
+  })
+})
 
 it('reads as English', async () => {
   await loadCatalog('en')

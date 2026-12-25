@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
@@ -335,6 +336,8 @@ export function useApproveSeniorShareChange(
   scope: PendingShareScope,
   id: string,
   shown: ShownShareProposal,
+  /** True while the caller is on the screen and says an unread proposal itself, with a retry. */
+  saysUnread?: RefObject<boolean | null>,
 ) {
   const qc = useQueryClient()
   const { t } = useLingui()
@@ -401,8 +404,7 @@ export function useApproveSeniorShareChange(
     // banner/row from a proposal already resolved elsewhere (409/404) must
     // not stay clickable, showing a number that no longer means anything.
     onError: (e: unknown) => {
-      // The caller says that one, as a block with a retry where there is room for it.
-      if (!(e instanceof ShareProposalUnreadError))
+      if (!(e instanceof ShareProposalUnreadError && saysUnread?.current))
         toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
       invalidate()
     },

@@ -105,6 +105,24 @@ describe('checkWrite', () => {
     expect(stateOf(KEY)).toBe('unknown')
   })
 
+  it('the time of the server counts from the write itself, not from the read before it', async () => {
+    const landed = vi.fn(notDone)
+    await sendWrite(
+      KEY,
+      (leaves) => {
+        vi.advanceTimersByTime(40_000)
+        leaves()
+        return lost()
+      },
+      landed,
+    )
+    vi.advanceTimersByTime(SERVER_LIMIT_MS - 1)
+    expect(await checkWrite(KEY)).toBe('running')
+    expect(landed).toHaveBeenCalledWith(1_040_000)
+    vi.advanceTimersByTime(1)
+    expect(await checkWrite(KEY)).toBe('unchanged')
+  })
+
   it('it does not, and the time of the server is over: nothing was saved', async () => {
     await sendWrite(KEY, lost, notDone)
     vi.advanceTimersByTime(SERVER_LIMIT_MS)

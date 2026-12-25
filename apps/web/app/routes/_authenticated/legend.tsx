@@ -10,7 +10,12 @@ import {
 } from '@/components/my-project/LegendCards'
 import { LegendEditForm, LegendEntryForm } from '@/components/my-project/LegendForms'
 import { Loaded } from '@/components/my-project/Loaded'
-import { COLUMN, MyProjectPage, myProjectSearchSchema } from '@/components/my-project/MyProjectPage'
+import {
+  COLUMN,
+  MyProjectPage,
+  myProjectSearchSchema,
+  TWO_COLUMNS,
+} from '@/components/my-project/MyProjectPage'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
 import { useLegend } from '@/hooks/use-legend'
@@ -37,6 +42,16 @@ function LegendRoute() {
 
   return denied || !user ? null : <LegendPage key={user.id} />
 }
+
+const SKELETON = (
+  <div className={TWO_COLUMNS}>
+    <div className={COLUMN}>
+      <Skeleton className="h-56 w-full rounded-xl" />
+      <Skeleton className="h-56 w-full rounded-xl" />
+    </div>
+    <Skeleton className="h-52 w-full rounded-xl" />
+  </div>
+)
 
 interface OpenForm {
   kind: LegendFormKind
@@ -65,6 +80,7 @@ function LegendPage() {
         notice="project"
         title={<Trans>Легенда</Trans>}
         wanted={wanted}
+        skeleton={SKELETON}
         onPick={(project) => void navigate({ to: '/legend', search: { project }, replace: true })}
         formOpen={open}
       >
@@ -107,20 +123,12 @@ function LegendContent({
         query={query}
         testId="legend"
         failure={<Trans>Не вдалося завантажити легенду.</Trans>}
-        skeleton={
-          <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
-            <div className={COLUMN}>
-              <Skeleton className="h-56 w-full rounded-xl" />
-              <Skeleton className="h-56 w-full rounded-xl" />
-            </div>
-            <Skeleton className="h-52 w-full rounded-xl" />
-          </div>
-        }
+        skeleton={SKELETON}
       >
         {(legend) => {
           const card = { legend, onOpen: query.refused ? undefined : onOpen(legend) }
           return (
-            <div className="grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2">
+            <div className={TWO_COLUMNS}>
               <div className={COLUMN}>
                 <PersonaCard {...card} />
                 <CoverCard {...card} />

@@ -455,7 +455,8 @@ describe('PendingShareApprovalBanner, an answer that never came', () => {
     {
       pending = PENDING,
       wait = SERVER_LIMIT_MS,
-    }: { pending?: Parameters<typeof renderBanner>[0]; wait?: number } = {},
+      read = 0,
+    }: { pending?: Parameters<typeof renderBanner>[0]; wait?: number; read?: number } = {},
   ) {
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -464,7 +465,10 @@ describe('PendingShareApprovalBanner, an answer that never came', () => {
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
-    vi.mocked(api.get).mockResolvedValue({ data: { pendingSeniorShare: pending } })
+    vi.mocked(api.get).mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + read)
+      return { data: { pendingSeniorShare: pending } }
+    })
     if (what === 'approve')
       await userEvent.click(screen.getByTestId('pending-share-approve-button'))
     else {
@@ -518,6 +522,13 @@ describe('PendingShareApprovalBanner, an answer that never came', () => {
   ])('a refusal, %s', async (_, now, text) => {
     expect(await decideThenCheck('reject', now)).toEqual([text])
     expect(held()).toBe(false)
+  })
+
+  it('a slow read before the approval takes nothing from that time', async () => {
+    const now = { pendingSeniorShare: other }
+    const slow = { read: 40_000, wait: SERVER_LIMIT_MS - 1_000 }
+    expect(await decideThenCheck('approve', now, slow)).toEqual([])
+    expect(held()).toBe(true)
   })
 
   it('a late request could still meet the next proposal, so the hold stays until the server gave up', async () => {
