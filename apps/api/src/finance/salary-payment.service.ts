@@ -332,12 +332,14 @@ export class SalaryPaymentService {
     // that would overflow it.
     const exchangeRate = isStorableExchangeRate(rawExchangeRate) ? rawExchangeRate.toFixed(8) : null
 
-    // The payment's note is added to the salary's own, never put in its place. No role is refused
-    // instead: a MANAGER reads `notes: null` on a salary (SR-M-6), so he could not know why.
-    const notes = tx.notes && data.notes ? `${tx.notes} / ${data.notes}` : data.notes || tx.notes
-    if (notes && notes.length > TRANSACTION_NOTES_MAX) {
-      throw zodErrorBadRequest('zod.TEXT_TOO_LONG')
-    }
+    // The payment's note is added to the salary's own, never put in its place. A MANAGER reads
+    // `notes: null` on a salary (SR-M-6), so a refusal would name no reason he can see and tell the
+    // length of the hidden note: a note of his that does not fit goes to the PAY entry, which
+    // commits with his flip and which only an ADMIN reads.
+    const joined = tx.notes && data.notes ? `${tx.notes} / ${data.notes}` : data.notes || tx.notes
+    const fits = !joined || joined.length <= TRANSACTION_NOTES_MAX
+    if (!fits && !isManager) throw zodErrorBadRequest('zod.TEXT_TOO_LONG')
+    const notes = fits ? joined : tx.notes
 
     // task-salary-pay-flow: stamp txDate = the actual payment business date.
     // When legacy callers omit it, resolveTransactionDate preserves the old "now"
@@ -417,6 +419,7 @@ export class SalaryPaymentService {
         newExtUrl: writtenReceipt?.receiptExternalUrl ?? null,
         // D-AUDIT: the paying manager, also under impersonation (D-READ keys on it).
         ...(isManager ? { payingManagerId: currentUser.id } : {}),
+        ...(fits ? {} : { paymentNote: data.notes }),
       },
     }
 
