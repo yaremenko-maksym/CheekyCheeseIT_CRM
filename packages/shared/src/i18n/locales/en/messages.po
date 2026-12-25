@@ -7014,6 +7014,7 @@ msgstr "{n, plural, one {Started uploading # file} other {Started uploading # fi
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentConfirms.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
@@ -7901,6 +7902,7 @@ msgstr "User created"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentConfirms.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsDeskTable.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/UploadForm.tsx
 msgid "Власник"
 msgstr "Owner"

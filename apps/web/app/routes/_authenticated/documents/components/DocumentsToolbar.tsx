@@ -152,6 +152,7 @@ export function DocumentsToolbar({
       >
         <SelectTrigger
           data-testid="documents-category-filter"
+          aria-label={t`Категорія`}
           className={controlClass(desk, filters.category !== 'ALL')}
         >
           <SelectValue>{i18n._(CATEGORY_FILTER_MESSAGES[filters.category])}</SelectValue>
@@ -172,6 +173,7 @@ export function DocumentsToolbar({
         <Select value={filters.ownerId} onValueChange={(ownerId) => onFiltersChange({ ownerId })}>
           <SelectTrigger
             data-testid="documents-owner-filter"
+            aria-label={t`Власник`}
             className={controlClass(desk, filters.ownerId !== 'ALL')}
           >
             <SelectValue>{owner ? t`Власник: ${owner}` : t`Власник: усі`}</SelectValue>

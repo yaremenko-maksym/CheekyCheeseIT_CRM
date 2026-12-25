@@ -60,9 +60,13 @@ describe('the names', () => {
     expect(screen.getByRole('searchbox', { name: 'Пошук за контрагентом' })).toBeInTheDocument()
   })
 
-  it('the order has a name of its own beside its value', () => {
+  it.each([
+    ['Категорія', CATEGORY],
+    ['Власник', OWNER],
+    ['Сортування', SORT],
+  ])('«%s» has a name of its own beside its value', (name, id) => {
     toolbar('desktop')
-    expect(screen.getByRole('combobox', { name: 'Сортування' })).toBe(byId(SORT))
+    expect(screen.getByRole('combobox', { name })).toBe(byId(id))
   })
 })
 
