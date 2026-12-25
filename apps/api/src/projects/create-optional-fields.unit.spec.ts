@@ -51,6 +51,7 @@ const MINIMAL_DTO: CreateProjectDto = {
 
 function buildHarness() {
   let capturedValues: Record<string, unknown> | undefined
+  const logoBindings: Record<string, unknown>[] = []
   const tx = {
     insert: (_table: unknown) => ({
       values: (values: Record<string, unknown>) => {
@@ -58,6 +59,13 @@ function buildHarness() {
         return { returning: async () => [{ id: 'proj-new', ...values }] }
       },
     }),
+    // The one update of the transaction: the logo goes to the new project (backlog 570).
+    update: vi.fn((_table: unknown) => ({
+      set: (values: Record<string, unknown>) => {
+        logoBindings.push(values)
+        return { where: () => ({ returning: async () => [{ id: 'doc-1' }] }) }
+      },
+    })),
   }
   let inTransaction = false
   const db = {
@@ -120,6 +128,7 @@ function buildHarness() {
     notifications,
     tx,
     settingsWrites,
+    logoBindings,
     getCapturedValues: () => capturedValues,
   }
 }
@@ -144,7 +153,7 @@ describe('ProjectsService.create — optional field mapping (pre-existing, reloc
   })
 
   it('provided optional fields pass through verbatim, including paymentType', async () => {
-    const { service, getCapturedValues } = buildHarness()
+    const { service, getCapturedValues, logoBindings } = buildHarness()
     await service.create(
       {
         ...MINIMAL_DTO,
@@ -162,6 +171,7 @@ describe('ProjectsService.create — optional field mapping (pre-existing, reloc
     )
     const values = getCapturedValues()!
     expect(values['logoDocumentId']).toBe('doc-1')
+    expect(logoBindings).toEqual([{ projectId: 'proj-new' }])
     expect(values['techStack']).toBe('TypeScript')
     expect(values['teamSize']).toBe('5')
     expect(values['benefits']).toBe('Remote')

@@ -2077,8 +2077,10 @@ describe('AC6: revert of a settled derivative', () => {
       (o): o is Extract<Op, { kind: 'returning' }> =>
         o.kind === 'returning' && o.table === 'pending_obligations',
     )
-    expect(returned).toHaveLength(1)
-    expect(Object.keys(returned[0]!.projection as object)).toContain('id')
+    // The claim's own, then the edited row's obligation sync (it reports the open obligation it
+    // locked, for the direct edit's close).
+    expect(returned).toHaveLength(2)
+    expect(Object.keys(returned[0]!.projection as object)).toEqual(['id'])
   })
 
   it('flips the transaction back to SENIOR_PENDING_PAYOUT / PENDING_PAYMENT with the new share', async () => {

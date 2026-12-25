@@ -9,6 +9,7 @@ import {
   normalizedCompany,
 } from './job-source.provider'
 import { MAX_FEED_BYTES, type RawRssItem, parseRssItems } from './rss'
+import { assertEgressAllowed } from './http/egress-lookup'
 import { SourceBlockedError, refusalKind } from './http/source-errors'
 
 /**
@@ -238,6 +239,7 @@ export class DouRssProvider implements JobSourceProvider {
   }
 
   private async readFeed(url: string, signal: AbortSignal): Promise<string> {
+    await assertEgressAllowed(new URL(url).hostname, signal)
     const response = await fetch(url, {
       signal,
       headers: {

@@ -11,13 +11,10 @@
  *     PDF storage + retrieve flow.
  *   - NotificationsModule supplies `NotificationsService` for the
  *     `INVOICE_SIGN_REQUIRED` / `INVOICE_SIGNED` emitter calls.
- *   - AuthModule is forwardRef'd for JwtAuthGuard on the authenticated
- *     controller (verify controller does NOT use the guard).
  *   - PdfModule (task-polish-7) supplies PdfGenerationService which
  *     InvoicePdfService injects for shared PDF helpers.
  */
-import { Module, forwardRef } from '@nestjs/common'
-import { AuthModule } from '../auth/auth.module'
+import { Module } from '@nestjs/common'
 import { DatabaseModule } from '../database/database.module'
 import { DocumentsModule } from '../documents/documents.module'
 import { NotificationsModule } from '../notifications/notifications.module'
@@ -30,13 +27,7 @@ import { InvoicesService } from './invoices.service'
 import { InvoicesVerifyController } from './invoices-verify.controller'
 
 @Module({
-  imports: [
-    DatabaseModule,
-    forwardRef(() => AuthModule),
-    DocumentsModule,
-    NotificationsModule,
-    PdfModule,
-  ],
+  imports: [DatabaseModule, DocumentsModule, NotificationsModule, PdfModule],
   controllers: [InvoicesController, InvoicesVerifyController],
   providers: [InvoicesService, InvoicePdfService, InvoiceQueryService, InvoiceVerifyService],
   exports: [InvoicesService, InvoicePdfService],
