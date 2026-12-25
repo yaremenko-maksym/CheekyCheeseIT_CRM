@@ -132,7 +132,7 @@ describe('toSafeFailureMessage — keeps what the operator actually needs', () =
 
   it('handles a non-Error throw and an empty message', () => {
     expect(toSafeFailureMessage('plain string failure')).toBe('plain string failure')
-    expect(toSafeFailureMessage(new Error('   '))).toBe('Неизвестная ошибка сбора')
+    expect(toSafeFailureMessage(new Error('   '))).toBe('Unknown collection error')
     expect(toSafeFailureMessage(undefined)).toBeTruthy()
   })
 })
