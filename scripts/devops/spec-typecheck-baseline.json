@@ -1,12 +1,10 @@
 {
   "generated": "2026-12-25",
-  "total": 210,
+  "total": 148,
   "files": {
-    "apps/api/src/documents/documents.service.spec.ts": 27,
     "apps/api/src/extraction-worker/server.spec.ts": 2,
     "apps/api/src/finance/admin-edit.service.spec.ts": 1,
     "apps/api/src/finance/admin-income.manager.unit.spec.ts": 9,
-    "apps/api/src/finance/drop-topup.integration.spec.ts": 1,
     "apps/api/src/finance/etherscan.verify-deposit.spec.ts": 6,
     "apps/api/src/finance/finance-controller-guards.rbac.integration.spec.ts": 1,
     "apps/api/src/finance/manager-cash-transfer.rbac.integration.spec.ts": 1,
@@ -37,7 +35,6 @@
     "apps/api/src/finance/transaction-soft-delete-balance-regression.integration.spec.ts": 7,
     "apps/api/src/finance/transaction-soft-delete.spec.ts": 3,
     "apps/api/src/finance/transactions.finance-audit.spec.ts": 1,
-    "apps/api/src/finance/transactions.receipt-replace.spec.ts": 3,
     "apps/api/src/finance/usdt-income-idempotency.integration.spec.ts": 3,
     "apps/api/src/invoices/invoice-signature-integrity.integration.spec.ts": 3,
     "apps/api/src/invoices/invoices.service.spec.ts": 2,
@@ -46,15 +43,6 @@
     "apps/api/src/job-sourcing/providers/reporting-provider.store-conformance.spec.ts": 1,
     "apps/api/src/job-sourcing/runtime/job-run-worker.spec.ts": 1,
     "apps/api/src/job-sourcing/runtime/recompute-worker.spec.ts": 5,
-    "apps/api/src/notifications/notifications.service.spec.ts": 6,
-    "apps/api/src/resumes/resumes-pdf-missing.spec.ts": 4,
-    "apps/api/src/teams/team-membership.drop-slot.util.spec.ts": 1,
-    "apps/api/src/teams/team-membership.util.spec.ts": 1,
-    "apps/api/src/telemetry/telemetry-exception.filter.spec.ts": 1,
-    "apps/api/src/users/admin-update-user.unit.spec.ts": 8,
-    "apps/api/src/users/archived-entitlement.unit.spec.ts": 1,
-    "apps/api/src/users/users.change-role.spec.ts": 2,
-    "apps/api/src/users/users.pending-share.spec.ts": 2,
-    "apps/api/src/users/users.service.spec.ts": 11
+    "apps/api/src/notifications/notifications.service.spec.ts": 6
   }
 }
