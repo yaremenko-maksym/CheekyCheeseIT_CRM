@@ -84,6 +84,15 @@
 set -euo pipefail
 cd /opt/crm
 
+# One deploy script at a time (backlog 580). Cancelling the workflow run, or its SSH
+# timeout, stops the runner but not a script that already runs here. The kernel drops the
+# lock when the script ends, however it ends. Taken before the first write.
+exec 9>/opt/crm/.deploy.lock
+flock -w 600 9 || {
+  echo "ERROR: another deploy is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
+  exit 1
+}
+
 # security-review PR #443 (this infra-PR's task): fresh per-run scratch file that
 # accumulates the RAISE NOTICE output of the drop-share-pending-parity marker +
 # precount DDL steps below, so the "Fetch

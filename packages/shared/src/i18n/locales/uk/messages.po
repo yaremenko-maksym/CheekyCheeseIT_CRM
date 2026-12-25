@@ -3349,6 +3349,11 @@ msgstr "Вкажіть причину відмови"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_RESTORE_DOCUMENT_ARCHIVED"
+msgstr "Відновити транзакцію не можна: її чек або рахунок в архіві. Спершу відновіть цей документ"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED"
 msgstr "Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу"
 
@@ -4776,6 +4781,11 @@ msgstr "Користувача не знайдено"
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.USER_NOT_SENIOR_OR_ADMIN"
 msgstr "Цей користувач не сеньйор і не адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.USER_SAVED_VIEW_UNAVAILABLE"
+msgstr "Зміни збережено, але оновлені дані не вдалося показати. Оновіть сторінку."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/vacancies.ts
