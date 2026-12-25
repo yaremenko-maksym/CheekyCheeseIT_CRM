@@ -63,10 +63,10 @@ const harness = (
       cb({
         ...tx,
         // The party check is the only read here that selects `allowed`, and the lock before it the
-        // only one of `users.id` alone; the rest is the settlement.
-        select: (fields: { allowed: SQL } | { id: unknown }) => {
+        // only one of `users.archivedAt` (`lockUserRowsFirst`); the rest is the settlement.
+        select: (fields: { allowed: SQL } | { archivedAt?: unknown }) => {
           if ('allowed' in fields) return partySelect(fields)
-          if (fields.id === users.id && Object.keys(fields).length === 1) {
+          if (fields.archivedAt === users.archivedAt) {
             return {
               from: () => ({
                 where: (party: SQL) => ({ for: (mode: string) => lockParty(party, mode) }),

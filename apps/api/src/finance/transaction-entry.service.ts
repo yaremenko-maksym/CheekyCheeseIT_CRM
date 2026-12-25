@@ -3,6 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
 import { receiptMandatoryError, SALARY_ELIGIBLE_ROLES, selfPayError } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint } from '../database/pg-errors'
@@ -35,7 +36,6 @@ import {
   assertManagerPeriodOpen,
   assertManagerProjectLive,
   assertManagerSalaryReceiver,
-  lockCashParty,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
@@ -176,7 +176,7 @@ export class TransactionEntryService {
       created = await this.db.db.transaction(async (dbtx) => {
         // D-EXP: a named payer is the caller or an allowed ADMIN (an ADMIN can name only himself).
         if (data.payerAdminId !== undefined) {
-          await lockCashParty(dbtx, data.payerAdminId)
+          await lockUserRowsFirst(dbtx, [[data.payerAdminId, 'share']])
           await assertCashPartyAllowed(dbtx, currentUser.id, data.payerAdminId)
         }
         // PR 7b, SR-M-2: a MANAGER gets the scope 403 for an unknown or archived project before

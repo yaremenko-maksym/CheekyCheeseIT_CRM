@@ -67,7 +67,7 @@ function make(
   const partySelect = vi.fn((_fields: { allowed: SQL }) => ({
     from: () => ({ where: () => ({ limit: async () => opts.partyRows ?? [{ allowed: true }] }) }),
   }))
-  // `lockCashParty`: the only read on the write transaction that takes a row lock.
+  // `lockUserRowsFirst`: the only read on the write transaction that takes a row lock.
   const lockParty = vi.fn(async (_party: SQL, _mode: string) => [])
   const dbtx = {
     insert: () => ({ values: insertChain }),
