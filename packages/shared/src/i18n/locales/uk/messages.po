@@ -6115,6 +6115,7 @@ msgstr "Розпізнати текст"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
@@ -10189,7 +10190,6 @@ msgstr "Ваші правки в тексті контракту буде зам
 msgid "Сховати"
 msgstr "Сховати"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Дропа не призначено"
 msgstr "Дропа не призначено"
@@ -14134,6 +14134,7 @@ msgid "· Сеньйора не призначено"
 msgstr "· Сеньйора не призначено"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Не вдалося завантажити команди."
 msgstr "Не вдалося завантажити команди."
 
@@ -14425,7 +14426,6 @@ msgstr "Співбесіда"
 msgid "Помилка під час публікації версії умов використання"
 msgstr "Помилка під час публікації версії умов використання"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає команд дропа без активного сеньйора."
 msgstr "Немає команд дропа без активного сеньйора."
@@ -15849,6 +15849,10 @@ msgstr "Київ, вул. Хрещатик, 1"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту (готівка)"
 msgstr "Дохід з проєкту (готівка)"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Немає вільної команди дропа, у якій ви були сеньйором."
+msgstr "Немає вільної команди дропа, у якій ви були сеньйором."
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"

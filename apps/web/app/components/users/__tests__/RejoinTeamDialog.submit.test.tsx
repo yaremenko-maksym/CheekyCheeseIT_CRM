@@ -77,3 +77,75 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     ])
   })
 })
+
+describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
+  const TEAM = { id: '22222222-2222-4222-8222-222222222222', name: 'Команда Бета' }
+  const EMPTY = 'Немає вільної команди дропа, у якій ви були сеньйором.'
+  const answer = (dropTeams: () => Promise<unknown>) =>
+    vi
+      .mocked(api.get)
+      .mockImplementation(((url: string) =>
+        url === '/teams/rejoin-options'
+          ? dropTeams()
+          : Promise.resolve({ data: [] })) as typeof api.get)
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.get).mockClear()
+    vi.mocked(api.post).mockClear()
+  })
+
+  it('offers the teams the rejoin accepts and posts the chosen one', async () => {
+    answer(() => Promise.resolve({ data: [TEAM] }))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    expect(join).toBeDisabled()
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
+    await waitFor(() => expect(join).toBeEnabled())
+    expect(api.get).not.toHaveBeenCalledWith('/teams')
+
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/users/me/rejoin-team', {
+        teamMode: 'JOIN_DROP_TEAM',
+        dropTeamId: TEAM.id,
+      }),
+    )
+  })
+
+  it('reads the list again when the rejoin is refused', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [TEAM] })
+      .mockResolvedValue({ data: [] })
+    answer(list)
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('taken'))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    expect(screen.getByText('Немає доступних команд дропа.')).toBeInTheDocument()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells an empty list from a failed read', async () => {
+    answer(() => Promise.resolve({ data: [] }))
+    const { unmount } = renderDialog()
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    unmount()
+
+    answer(() => Promise.reject(new Error('down')))
+    renderDialog()
+    expect(await screen.findByText('Не вдалося завантажити команди.')).toBeInTheDocument()
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
+  })
+})
