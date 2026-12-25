@@ -1184,6 +1184,7 @@ describe('SR-M-1: the floor, the second copy and the journal share one condition
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
       ...overrides,
     })
   }
@@ -1251,6 +1252,7 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
     })
   }
 
@@ -1671,6 +1673,7 @@ describe('SR-M-6: the accumulator floor holds on the direct edit path too', () =
       status: 'PENDING_PAYMENT',
       amount: '520.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
       ...overrides,
     })
   }
