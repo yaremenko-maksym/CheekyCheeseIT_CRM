@@ -167,6 +167,7 @@ function IncomeModelBadge({ model }: { model: DropIncomeDto['model'] }) {
 // room for.
 const PAYMENT_STATUS_MESSAGES = {
   pending: msg`Очікує`,
+  // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
   confirmed: msg({ context: 'transfer status', message: 'Підтверджено' }),
   failed: msg`Не пройшов`,
 } satisfies Record<DropPaymentStatus, MessageDescriptor>
