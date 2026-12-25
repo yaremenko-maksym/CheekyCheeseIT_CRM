@@ -91,10 +91,10 @@ import { JWT_COOKIE_HARDENED, JWT_COOKIE_LEGACY } from './cookie-names'
  * The value import + optional-parameter form + explicit `@Inject` token are
  * three overlapping defences; keep all three.
  *
- * `forwardRef` is required because the module graph is circular
- * (jwt.guard → users.service → users.module → auth.module → jwt.guard); the
- * arrow is evaluated at resolution time, not at decoration time. Same pattern
- * as `OnboardingGuard` (see onboarding.guard.ts).
+ * `forwardRef` keeps the token lazy: the arrow is evaluated at resolution time,
+ * not at decoration time, so a file-level import cycle cannot turn it into
+ * `undefined`. The MODULE graph has no cycle here (auth.module.spec.ts pins
+ * that). Same pattern as `OnboardingGuard` (see onboarding.guard.ts).
  *
  * `@Optional()` only keeps DIRECT construction (`new JwtAuthGuard(jwt, refl)`)
  * working for unit tests. It is NOT a licence for the application to run
