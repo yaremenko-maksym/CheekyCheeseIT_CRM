@@ -29,6 +29,7 @@ vi.mock('@/lib/image-preview', () => ({
   revokeBlobUrl: () => {},
 }))
 
+import { setSessionCheck } from '@/lib/session-check'
 import { dismissUpload, useUploads } from '@/lib/upload-queue'
 import { answers, content, http } from '../../../__tests__/draft-fixtures'
 import { getCreateDraft, openDraft, resetCreateDrafts, sendCreate } from '../../../create-drafts'
@@ -64,8 +65,8 @@ function showTree(tree: React.ReactElement) {
     </I18nTestProvider>,
   )
 }
-const pick = async () =>
-  fireEvent.change(await screen.findByTestId('receipt-input-file'), { target: { files: [photo] } })
+const pick = async (file = photo) =>
+  fireEvent.change(await screen.findByTestId('receipt-input-file'), { target: { files: [file] } })
 
 beforeEach(async () => {
   localStorage.clear()
@@ -156,6 +157,12 @@ describe('the upload of a receipt whose form is left', () => {
   })
 
   it('a file picked for a create that failed is in the draft and in the next send', async () => {
+    // A resend asks who is signed in; what became of an upload is kept by its file, so it has its own.
+    setSessionCheck({
+      confirmUserId: () => Promise.resolve(auth.user.id),
+      knownUserId: () => auth.user.id,
+    })
+    const file = new File([new Uint8Array(1024)], 'IMG_0002.jpg', { type: 'image/jpeg' })
     const sent: unknown[] = []
     post.mockImplementation((url: string, body: unknown) => {
       if (url !== '/transactions/expense') return Promise.resolve({ data: { id: 'doc-1' } })
@@ -171,7 +178,7 @@ describe('the upload of a receipt whose form is left', () => {
     fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
       target: { value: '40' },
     })
-    await pick()
+    await pick(file)
     await screen.findByText('Чек додано', { selector: 'p:not([role])' })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(sent).toHaveLength(1))
@@ -182,7 +189,7 @@ describe('the upload of a receipt whose form is left', () => {
 
     act(() => openDraft(id!))
     // An uploaded file reads «Чек додано»; its name is the title.
-    expect(await screen.findByTitle('IMG_0001.jpg')).toHaveTextContent('Чек додано')
+    expect(await screen.findByTitle('IMG_0002.jpg')).toHaveTextContent('Чек додано')
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toMatchObject({ receiptDocumentId: 'doc-1' })

@@ -453,7 +453,9 @@ describe('/finance round-5 leftovers', () => {
         }),
       )
       renderPage()
-      fireEvent.click(await screen.findByRole('row', { name: /Відкрити транзакцію за 2026-11/ }))
+      fireEvent.click(
+        await screen.findByRole('row', { name: /Відкрити транзакцію за листопад 2026/ }),
+      )
       const dialog = await screen.findByRole('dialog')
       fireEvent.keyDown(dialog, { key: 'Escape' })
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
