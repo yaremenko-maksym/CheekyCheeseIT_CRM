@@ -36,6 +36,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const SENIOR_ID = 'senior-1'
 

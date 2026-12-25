@@ -380,7 +380,7 @@ const CURRENT_SENIOR_SESSION = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
-  locale: 'uk',
+  locale: 'uk' as const,
 }
 
 const CURRENT_DROP_SESSION = {
@@ -391,7 +391,7 @@ const CURRENT_DROP_SESSION = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
-  locale: 'uk',
+  locale: 'uk' as const,
 }
 
 describe('createSeniorIncome — AC1: an archived senior is refused before any INSERT', () => {
