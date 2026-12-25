@@ -220,13 +220,16 @@ function makeHarness(opts: HarnessOpts = {}) {
     log.push({ op: 'propose', args })
     return opts.shareResult === undefined ? null : opts.shareResult
   })
+  const cancelPendingSeniorShareChangeInTx = vi.fn(async (...args: unknown[]) => {
+    log.push({ op: 'cancel-share', args })
+  })
   const reconcileSeniorTeamTx = vi.fn(async (...args: unknown[]) => {
     log.push({ op: 'reconcile', args })
   })
 
   const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
     db: { db },
-    _seniorShare: { proposeSeniorShareChangeInTx },
+    _seniorShare: { proposeSeniorShareChangeInTx, cancelPendingSeniorShareChangeInTx },
     _teamReconcile: { reconcileSeniorTeamTx },
   })
   return {
@@ -236,6 +239,7 @@ function makeHarness(opts: HarnessOpts = {}) {
     tx,
     db,
     proposeSeniorShareChangeInTx,
+    cancelPendingSeniorShareChangeInTx,
     reconcileSeniorTeamTx,
   }
 }
@@ -944,7 +948,7 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
       code('ENTITLEMENT_TARGET_ARCHIVED', 400),
     )
     expect(userUpdate(h.log)).toBeUndefined()
-    expect(ops(h.log)).toEqual(['select', 'tx-begin'])
+    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock'])
   })
 
   it('archived target + salary change -> 400 ENTITLEMENT_TARGET_ARCHIVED', async () => {
@@ -1266,18 +1270,68 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
       expect(userUpdate(h.log)).toBeUndefined()
     })
 
-    it('a role that is not SENIOR takes no lock and no count', async () => {
+    it('a role that is not SENIOR takes the row lock but no count', async () => {
       const h = makeHarness({ updated: [makeUser({ role: 'HR' })], regularTeams: ['t-1', 't-2'] })
       await edit(h, { role: 'HR' }, 'admin-1')
-      expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update', 'tx-end'])
+      expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update', 'tx-end'])
     })
+  })
+
+  // Owner decision 2026-12-25: a pending share proposal is cancelled when the person stops being a senior.
+  describe('a role change and the pending share proposal', () => {
+    const locks = (h: ReturnType<typeof makeHarness>) =>
+      h.log.filter((e) => e.op === 'lock').map((e) => [e.on, e.table, e.strength, e.params])
+
+    it.each(['HR', 'JUNIOR'] as const)(
+      'SENIOR -> %s cancels it on the same transaction, under the row lock, before the write',
+      async (role) => {
+        const h = makeHarness({ ...senior(), updated: [makeUser({ role })] })
+        await edit(h, { role }, 'admin-1')
+        const order = ['select', 'tx-begin', 'lock', 'cancel-share', 'update', 'tx-end']
+        expect(ops(h.log)).toEqual(order)
+        expect(h.cancelPendingSeniorShareChangeInTx.mock.calls).toEqual([[h.tx, 'target-1']])
+        expect(locks(h)).toEqual([['tx', 'users', 'update', ['target-1']]])
+      },
+    )
+
+    it('the role read under the lock decides: a stale read of a person who is a SENIOR by now', async () => {
+      const h = makeHarness({ lockedRole: 'SENIOR', updated: [makeUser({ role: 'HR' })] })
+      await edit(h, { role: 'HR' }, 'admin-1')
+      expect(h.cancelPendingSeniorShareChangeInTx).toHaveBeenCalledOnce()
+      expect(locks(h)).toEqual([['tx', 'users', 'no key update', ['target-1']]])
+    })
+
+    it('a new e-mail keeps the stronger lock for a target who is not a SENIOR', async () => {
+      const h = makeHarness({ updated: [makeUser({ role: 'HR' })] })
+      await edit(h, { role: 'HR', email: 'new@cc.com' }, 'admin-1')
+      expect(locks(h)).toEqual([['tx', 'users', 'update', ['target-1']]])
+    })
+
+    const toHr = { role: 'HR' as const }
+    it.each([
+      ['the SENIOR role again', senior(), { role: 'SENIOR' as const }],
+      ['no role in the edit of a SENIOR', senior(), { displayName: 'N' }],
+      ['two roles that are not SENIOR', {}, toHr],
+      ['a SENIOR demoted by another edit', { ...senior(), lockedRole: 'JUNIOR' }, toHr],
+      ['a row deleted before the lock', { ...senior(), lockedRole: null }, toHr],
+    ])('%s: the proposal is not touched', async (_name, harness, data) => {
+      const h = makeHarness(harness)
+      await edit(h, data, 'admin-1')
+      expect(h.cancelPendingSeniorShareChangeInTx).not.toHaveBeenCalled()
+      expect(userUpdate(h.log)).toBeDefined()
+    })
+  })
+
+  it('SR-L-4: a SENIOR demoted in the same PATCH locks no requested HR', async () => {
+    const h = makeHarness(senior())
+    await edit(h, { role: 'HR', hrIds: ['h'] }, 'admin-1')
+    expect(h.log.filter((e) => e.op === 'lock').map((e) => e.params)).toEqual([['target-1']])
   })
 
   it.each([
     ['an empty HR list', senior(), { hrIds: [] }],
     ['no HR list', senior(), { displayName: 'N' }],
     ['a non-SENIOR target', {}, { hrIds: ['h'] }],
-    ['a SENIOR demoted in the same PATCH', senior(), { role: 'HR' as const, hrIds: ['h'] }],
   ])('SR-L-4: %s takes no user lock', async (_name, harness, data) => {
     const h = makeHarness(harness)
     await edit(h, data, 'admin-1')

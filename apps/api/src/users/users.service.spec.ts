@@ -185,9 +185,12 @@ interface MakeDbOptions {
   deletedRows?: ReturnType<typeof makeUser>[]
   /** SR-M-1: rows returned by the team-staff role probe, which now runs FIRST in createUser. */
   staffRoles?: Array<{ id: string; role: string }>
+  /** The role `lockUserRowsFirst` reads under the row lock. */
+  lockedRole?: string
 }
 
 function makeDb({
+  lockedRole = 'HR',
   existingUser = undefined,
   createdUser = makeUser(),
   insertedTeam = { id: 'team-1', name: 'Команда Senior Dev' },
@@ -215,9 +218,9 @@ function makeDb({
   selectChain.where.mockImplementation(() => {
     const keys = Object.keys(lastProjection ?? {}).sort()
     if (staffRoles !== undefined && keys.join() === 'id,role') return Promise.resolve(staffRoles)
-    // `lockUserRowsFirst`: the joining HRs' rows, none of them archived.
+    // `lockUserRowsFirst`: the joining HRs' rows (or the edited user's), none of them archived.
     if (keys.join() === 'archivedAt,role')
-      return { for: async () => [{ role: 'HR', archivedAt: null }] }
+      return { for: async () => [{ role: lockedRole, archivedAt: null }] }
     selectCallCount++
     if (selectCallCount === 1) return Promise.resolve(existingUser ? [existingUser] : [])
     return Promise.resolve(createdUser ? [createdUser] : [])
@@ -2762,7 +2765,7 @@ describe('UsersService.adminUpdateUser', () => {
     // the mock's canned `updatedUser` return represents that: `updateUserRow`
     // is never handed `seniorSharePercent` in its `set`, so what actually
     // comes back is the row as it stood, not 80.
-    const db = makeDb({ existingUser: existing, updatedUser: existing })
+    const db = makeDb({ existingUser: existing, updatedUser: existing, lockedRole: 'SENIOR' })
     const approvals = makeApprovalsService() as {
       proposeInTx: ReturnType<typeof vi.fn>
       getStatus: ReturnType<typeof vi.fn>

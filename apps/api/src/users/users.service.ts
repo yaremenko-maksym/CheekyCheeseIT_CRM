@@ -236,6 +236,8 @@ export class UsersService {
       findByEmail: (...a) => this.findByEmail(...a),
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
+      cancelPendingSeniorShareChangeInTx: (...a) =>
+        this.seniorShare.cancelPendingSeniorShareChangeInTx(...a),
       reconcileSeniorTeamTx: (...a) => this.teamReconcile.reconcileSeniorTeamTx(...a),
     }))
   }
@@ -623,8 +625,9 @@ export class UsersService {
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
+    expectedTeamId?: string | null,
   ): Promise<void> {
-    return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor)
+    return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor, expectedTeamId)
   }
 
   getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
