@@ -8,7 +8,7 @@
  * hand-written literal, never computed from the hook's own inputs.
  */
 import type { ReactNode } from 'react'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -237,6 +237,25 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
   })
 
   // The company account is gone: every expense is paid from an admin's own funds.
+  it.each(['mutate', 'mutateAsync'] as const)(
+    'two fast presses (%s) create one record, and the first answer frees the form',
+    async (send) => {
+      const { result } = renderHook(
+        () => useCreateTransactionMutation(baseArgs({ type: 'EXPENSE' })),
+        { wrapper },
+      )
+      await act(async () => {
+        void result.current[send]()
+        void result.current[send]()
+      })
+      expect(createExpense).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        void result.current[send]()
+      })
+      expect(createExpense).toHaveBeenCalledTimes(2)
+    },
+  )
+
   it('EXPENSE -> createExpense, always funded ADMIN_PERSONAL', async () => {
     await submit({ type: 'EXPENSE' })
     expect(createExpense).toHaveBeenCalledWith({
@@ -521,6 +540,34 @@ describe('attempts of the create key without a known answer', () => {
     expect(await attempt(c)).toEqual(own(renewed))
     c.send.mockResolvedValueOnce({})
     expect(await attempt(c)).toEqual(own(renewed))
+  })
+
+  it.each([
+    ['a success', null],
+    ['a 409', refused],
+    ['a 400', http(400)],
+  ])('%s that comes late to an old key leaves the newer key alone', async (_what, failure) => {
+    let answer!: { ok: (v: unknown) => void; fail: (e: Error) => void }
+    createExpense.mockReturnValueOnce(
+      new Promise((ok, fail) => {
+        answer = { ok, fail }
+      }),
+    )
+    const keys = createKeys()
+    const { result } = renderHook(
+      () => useCreateTransactionMutation(baseArgs({ type: 'EXPENSE', createKeys: keys })),
+      { wrapper },
+    )
+    act(() => result.current.mutate())
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    // The second one, sent with the same key, succeeds and renews it.
+    await act(async () => result.current.mutate())
+    expect(createExpense).toHaveBeenCalledTimes(2)
+    const newer = { ...keys.current.EXPENSE }
+    expect(newer).toEqual(renewed)
+
+    await act(async () => (failure ? answer.fail(failure) : answer.ok({})))
+    expect(keys.current.EXPENSE).toEqual(newer)
   })
 })
 

@@ -128,6 +128,8 @@ interface ReceiptInputProps {
    * is shown at a time.
    */
   error?: string | undefined
+  /** The link the row already has: the API keeps it as it is, so it is not judged when typed back. */
+  storedUrl?: string | null | undefined
   /** Test id of the error text, for a form that has its own name for it. */
   errorTestId?: string
 }
@@ -139,6 +141,7 @@ export function ReceiptInput({
   explorerOnly = false,
   transactionId,
   error,
+  storedUrl,
   errorTestId = 'receipt-input-error',
 }: ReceiptInputProps) {
   const { t } = useLingui()
@@ -150,7 +153,9 @@ export function ReceiptInput({
   // would freeze at import time — `t` only works inside the component body).
   const resolvedLabel = label ?? t`Чек / підтвердження`
   const errorId = useId()
-  const link = useCheckedError(state.externalUrl, txLinkError)
+  const link = useCheckedError(state.externalUrl, (value) =>
+    value === storedUrl ? null : txLinkError(value),
+  )
   // A stored link that nobody edited is not judged: the API accepts it unchanged too.
   const typedRef = useRef<string | null>(null)
   const shownError = error ?? link.error

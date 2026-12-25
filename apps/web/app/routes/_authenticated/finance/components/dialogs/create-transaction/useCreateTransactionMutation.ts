@@ -1,5 +1,6 @@
 import type { MutableRefObject } from 'react'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { parseStrictAmount } from '@/lib/utils'
@@ -231,7 +232,7 @@ export function useCreateTransactionMutation({
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
   }
 
-  const mutation = useMutation({
+  const request = useMutation({
     retry: false,
     onMutate: ({ createKey }: Attempt) => {
       if (createKey) createKey.unanswered += 1
@@ -265,6 +266,7 @@ export function useCreateTransactionMutation({
       resetForm()
     },
   })
+  const mutation = useOneAtATime(request)
   return {
     ...mutation,
     mutate: () => mutation.mutate(freezeAttempt()),

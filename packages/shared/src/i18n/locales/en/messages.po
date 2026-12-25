@@ -4778,6 +4778,11 @@ msgid "api-error.USER_NOT_SENIOR_OR_ADMIN"
 msgstr "This user is neither a senior nor an admin"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.USER_SAVED_VIEW_UNAVAILABLE"
+msgstr "Your changes are saved, but we could not show the updated data. Refresh the page."
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/vacancies.ts
 msgid "api-error.VACANCY_CLOSE_BEFORE_DELETE"
 msgstr "Close the published vacancy first"

@@ -120,6 +120,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'USER_NOT_DROP',
   'USER_NOT_FOUND',
   'USER_NOT_SENIOR_OR_ADMIN',
+  'USER_SAVED_VIEW_UNAVAILABLE',
   'WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL',
 ] as const
 export type AuthUsersProjectsErrorCode = (typeof AUTH_USERS_PROJECTS_ERROR_CODES)[number]
@@ -232,6 +233,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   USER_NOT_DROP: [],
   USER_NOT_FOUND: [],
   USER_NOT_SENIOR_OR_ADMIN: [],
+  USER_SAVED_VIEW_UNAVAILABLE: [],
   WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL: [],
 } as const satisfies Record<AuthUsersProjectsErrorCode, readonly string[]>
 
@@ -674,6 +676,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.USER_NOT_SENIOR_OR_ADMIN',
     message: 'Цей користувач не сеньйор і не адміністратор',
   },
+  USER_SAVED_VIEW_UNAVAILABLE: /* i18n */ {
+    id: 'api-error.USER_SAVED_VIEW_UNAVAILABLE',
+    message: 'Зміни збережено, але оновлені дані не вдалося показати. Оновіть сторінку.',
+  },
   WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL: /* i18n */ {
     id: 'api-error.WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL',
     message: 'Робочий email має відрізнятися від особистого',
@@ -802,5 +808,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   USER_NOT_DROP: 'This user is not a drop',
   USER_NOT_FOUND: 'User not found',
   USER_NOT_SENIOR_OR_ADMIN: 'This user is neither a senior nor an admin',
+  USER_SAVED_VIEW_UNAVAILABLE:
+    'Your changes are saved, but we could not show the updated data. Refresh the page.',
   WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL: 'The work email must be different from the personal email',
 }

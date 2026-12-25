@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { installFakePreviewWorker, pendingReplies } from '@/test/fake-preview-worker'
 
 const m = vi.hoisted(() => ({
@@ -185,6 +186,17 @@ describe('AvatarUploadDialog — save bound to its dialog session (task-1316-fix
     expect(screen.getByText('Не вдалося зберегти аватар')).toBeInTheDocument()
   })
 
+  it('a save that went through without an answer says so instead of "not saved" (#1880)', async () => {
+    render(<Harness />, { wrapper: I18nTestProvider })
+    await pickAndSave()
+    await act(async () => upload.finish())
+    await vi.waitFor(() => expect(m.mutate).toHaveBeenCalledTimes(1))
+    act(() => m.mutate.mock.calls[0]![1].onError(SAVED_VIEW_ERROR))
+
+    expect(screen.getByText(SAVED_VIEW_TEXT)).toBeInTheDocument()
+    expect(screen.queryByText('Не вдалося зберегти аватар')).toBeNull()
+  })
+
   it('the current session still shows its upload failure', async () => {
     render(<Harness />, { wrapper: I18nTestProvider })
     await pickAndSave()
@@ -225,7 +237,10 @@ describe('AvatarUploadDialog — clear bound to its dialog session (task-1316-fi
     fireEvent.click(screen.getByRole('button', { name: 'Повернути стандартний' }))
     expect(m.mutate).toHaveBeenCalledWith({ avatarDocumentId: null }, expect.anything())
     if (reopen) await closeAndReopen()
-    return m.mutate.mock.calls[0]![1] as { onSuccess: () => void; onError: () => void }
+    return m.mutate.mock.calls[0]![1] as {
+      onSuccess: () => void
+      onError: (err?: unknown) => void
+    }
   }
 
   it('closing mid-clear and reopening: the old clear succeeding keeps the new dialog open, toast once', async () => {
@@ -256,6 +271,14 @@ describe('AvatarUploadDialog — clear bound to its dialog session (task-1316-fi
     act(() => cb.onError())
 
     expect(screen.getByText('Не вдалося очистити аватар')).toBeInTheDocument()
+  })
+
+  it('a clear that went through without an answer says so instead of "not cleared" (#1880)', async () => {
+    const cb = await clearAndMaybeReopen(false)
+    act(() => cb.onError(SAVED_VIEW_ERROR))
+
+    expect(screen.getByText(SAVED_VIEW_TEXT)).toBeInTheDocument()
+    expect(screen.queryByText('Не вдалося очистити аватар')).toBeNull()
   })
 
   it('a clear makes a still-decoding pick stale: neither the latest nor an earlier late decode opens the crop step', async () => {
