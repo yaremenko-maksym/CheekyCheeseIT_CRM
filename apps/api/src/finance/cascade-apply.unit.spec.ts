@@ -414,7 +414,7 @@ function snapshotFrom(cfg: {
         exchangeRate: d.exchangeRate as string | null,
         receiptDocumentId: d.receiptDocumentId as string | null,
         receiptExternalUrl: d.receiptExternalUrl as string | null,
-        txDate: d.txDate === null ? null : (d.txDate as Date).toISOString(),
+        txDate: (d.txDate as Date).toISOString(),
         hasSignedInvoice: false,
         obligation: o
           ? {

@@ -60,6 +60,7 @@ interface MockTx {
   validatedAt?: Date | null
   rejectionReason?: string | null
   createdBy?: string | null
+  txDate?: Date
   createdAt?: Date
   updatedAt?: Date
   // BIZ-04: null = net pass-through; number = gross, multiply by pct/100

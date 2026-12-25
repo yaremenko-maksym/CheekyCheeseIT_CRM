@@ -457,7 +457,11 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
     }
     const svc = makeTransactionsService({ db: db as never })
     const result = await svc.getSalaryParts(user('ADMIN'), QUERY)
-    expect(result.parts[0]).toMatchObject({ salaryOrigin: null, notes: null })
+    expect(result.parts[0]).toMatchObject({
+      salaryOrigin: null,
+      notes: null,
+      txDate: '2026-08-01T00:00:00.000Z',
+    })
   })
 
   it('drops a part whose status is not an obligation an operator weighs', async () => {
