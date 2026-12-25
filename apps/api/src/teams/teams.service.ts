@@ -721,7 +721,7 @@ export class TeamsService {
     await this.assertUserRole(seniorId, 'SENIOR', tx, true)
     await lockJoiningUsers(handle, { SENIOR: [seniorId] })
     await lockJoinedTeam(handle, teamId, 'no key update')
-    await assertTeamHasNoActiveSenior(handle, teamId)
+    await assertTeamHasNoActiveSenior(handle, teamId, seniorId)
     await assertSeniorOnNoActiveTeam(handle, seniorId)
 
     await addTeamMembers(handle, [{ teamId, userId: seniorId }])

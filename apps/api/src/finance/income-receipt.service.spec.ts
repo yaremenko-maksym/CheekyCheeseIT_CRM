@@ -135,6 +135,8 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
             return opts.receiptDeleted ? [] : [{ id: 'doc' }]
           },
         }),
+        // No journal entry names the old document (`isEarlierReceipt`).
+        innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
       }),
     }),
     update: (table: unknown) => {

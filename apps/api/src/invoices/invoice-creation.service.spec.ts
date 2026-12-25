@@ -38,10 +38,13 @@ interface Harness {
   orders: unknown[][]
   userWheres: unknown[]
   projectWheres: unknown[]
-  updates: { table: unknown; values: unknown; where: unknown }[]
-  inserts: { table: unknown; values: unknown }[]
+  updates: { table: unknown; values: unknown; where: unknown; inTransaction: boolean }[]
+  inserts: { table: unknown; values: unknown; inTransaction: boolean }[]
   pdf: ReturnType<typeof vi.fn>
   upload: ReturnType<typeof vi.fn>
+  discard: ReturnType<typeof vi.fn>
+  /** The handle a nested transaction gets. */
+  savepoint: unknown
   notify: ReturnType<typeof vi.fn>
   deps: {
     [K in keyof InvoiceCreationDeps]: ReturnType<typeof vi.fn>
@@ -61,7 +64,10 @@ function makeHarness(o: {
   users?: unknown[]
   projects?: unknown[]
   aggregate?: unknown
+  /** Answers of the guarded link, in order; `false` = the row was no longer as rendered. */
+  links?: boolean[]
 }): Harness {
+  const linkQueue = [...(o.links ?? [])]
   const selectQueue = [...(o.selects ?? [])]
   const userQueue = [...(o.users ?? [])]
   const projectQueue = [...(o.projects ?? [])]
@@ -92,45 +98,70 @@ function makeHarness(o: {
     }
     return chain
   })
+  let inTransaction = false
+  const handle = {
+    select,
+    query: {
+      users: {
+        findFirst: vi.fn(async (a: { where: unknown }) => {
+          userWheres.push(a.where)
+          return userQueue.shift()
+        }),
+      },
+      projects: {
+        findFirst: vi.fn(async (a: { where: unknown }) => {
+          projectWheres.push(a.where)
+          return projectQueue.shift()
+        }),
+        findMany: vi.fn(async (a: { where: unknown; columns: unknown }) => {
+          projectWheres.push(a.where)
+          expect(a.columns).toEqual({ id: true, name: true })
+          return projectQueue.splice(0)
+        }),
+      },
+    },
+    update: vi.fn((table: unknown) => ({
+      set: (values: unknown) => ({
+        where: (where: unknown) => {
+          updates.push({ table, values, where, inTransaction })
+          return Object.assign(Promise.resolve(), {
+            returning: async (columns: Record<string, unknown>) => {
+              expect(Object.keys(columns)).toEqual(['id'])
+              return linkQueue.shift() === false ? [] : [{ id: 'linked' }]
+            },
+          })
+        },
+      }),
+    })),
+    insert: vi.fn((table: unknown) => ({
+      values: async (values: unknown) => {
+        inserts.push({ table, values, inTransaction })
+      },
+    })),
+  }
+  const savepoint = { ...handle }
+  const dbtx = {
+    ...handle,
+    transaction: (run: (tx: typeof handle) => Promise<unknown>) => run(savepoint),
+  }
   const db = {
     db: {
-      select,
-      query: {
-        users: {
-          findFirst: vi.fn(async (a: { where: unknown }) => {
-            userWheres.push(a.where)
-            return userQueue.shift()
-          }),
-        },
-        projects: {
-          findFirst: vi.fn(async (a: { where: unknown }) => {
-            projectWheres.push(a.where)
-            return projectQueue.shift()
-          }),
-          findMany: vi.fn(async (a: { where: unknown; columns: unknown }) => {
-            projectWheres.push(a.where)
-            expect(a.columns).toEqual({ id: true, name: true })
-            return projectQueue.splice(0)
-          }),
-        },
+      ...handle,
+      transaction: async (run: (tx: typeof dbtx) => Promise<unknown>) => {
+        inTransaction = true
+        try {
+          return await run(dbtx)
+        } finally {
+          inTransaction = false
+        }
       },
-      update: vi.fn((table: unknown) => ({
-        set: (values: unknown) => ({
-          where: async (where: unknown) => {
-            updates.push({ table, values, where })
-          },
-        }),
-      })),
-      insert: vi.fn((table: unknown) => ({
-        values: async (values: unknown) => {
-          inserts.push({ table, values })
-        },
-      })),
     },
   } as unknown as DatabaseService
 
   const pdf = vi.fn(async () => ({ pdfBuffer: Buffer.from('PDF'), sha256Hash: HASH }))
-  const upload = vi.fn(async () => ({ id: 'doc-1' }))
+  let uploads = 0
+  const upload = vi.fn(async () => ({ id: `doc-${++uploads}` }))
+  const discard = vi.fn(async () => undefined)
   const notify = vi.fn(async () => undefined)
   const deps = {
     getAdminId: vi.fn(async () => 'admin-1'),
@@ -145,7 +176,7 @@ function makeHarness(o: {
   const svc = new InvoiceCreationService(
     db,
     { generateSignableInvoicePdf: pdf } as unknown as InvoicePdfService,
-    { uploadInternal: upload } as unknown as DocumentsService,
+    { uploadInternal: upload, softDeleteInternal: discard } as unknown as DocumentsService,
     { create: notify } as unknown as NotificationsService,
     deps as unknown as InvoiceCreationDeps,
   )
@@ -160,6 +191,8 @@ function makeHarness(o: {
     inserts,
     pdf,
     upload,
+    discard,
+    savepoint,
     notify,
     deps,
     logger: {
@@ -363,8 +396,21 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       invoiceDocumentId: 'doc-1',
       updatedAt: new Date('2026-05-01T12:00:00Z'),
     })
-    expect(params(h.updates[0]!.where)).toEqual(['aaaaaaaa-1111-2222-3333-444444444444'])
+    // Only onto the row as it was printed, and only while it has no other invoice.
+    expect(dialect.sqlToQuery(h.updates[0]!.where as SQL).sql).toContain(
+      '"transactions"."invoice_document_id" is null',
+    )
+    expect(params(h.updates[0]!.where)).toEqual([
+      'aaaaaaaa-1111-2222-3333-444444444444',
+      'PAID',
+      '1000.000000',
+      'USDT',
+      '2026-03-04T00:00:00.000Z',
+    ])
+    expect(h.updates[0]!.inTransaction).toBe(true)
+    expect(h.discard).not.toHaveBeenCalled()
     expect(h.inserts).toHaveLength(1)
+    expect(h.inserts[0]!.inTransaction).toBe(true)
     expect(h.inserts[0]!.table).toBe(invoiceSignatures)
     expect(h.inserts[0]!.values).toStrictEqual({
       transactionId: 'aaaaaaaa-1111-2222-3333-444444444444',
@@ -374,6 +420,7 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       method: 'AUTO_COMPANY',
       ipAddress: null,
       userAgent: null,
+      voidedAt: null,
     })
     expect(h.notify).toHaveBeenCalledWith({
       userId: SENIOR_ID,
@@ -385,6 +432,117 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
     expect(h.logger.log).toHaveBeenCalledWith(
       'autoCreate: tx=aaaaaaaa-1111-2222-3333-444444444444 type=SENIOR_INCOME counterparty=sen-1 doc=doc-1 hash=abcdef01',
     )
+  })
+
+  describe('the row changed while its invoice was rendering', () => {
+    it.each([
+      { now: 'has another invoice', current: [row({ invoiceDocumentId: 'doc-other' })] },
+      { now: 'is no longer paid', current: [row({ status: 'PENDING_PAYMENT' })] },
+      { now: 'is gone', current: [] },
+    ])('the row $now: the upload is discarded and nothing is issued', async ({ current }) => {
+      const h = makeHarness({
+        selects: [[row({})], current],
+        users: [SENIOR, ADMIN],
+        links: [false],
+      })
+
+      await h.svc.autoCreateForSeniorPayout('x')
+
+      expect(h.discard).toHaveBeenCalledExactlyOnceWith('doc-1', 'admin-1', h.savepoint)
+      expect(h.froms).toEqual([nonDeletedTransactions, nonDeletedTransactions])
+      expect(params(h.wheres[1])).toEqual(['aaaaaaaa-1111-2222-3333-444444444444'])
+      expect(h.pdf).toHaveBeenCalledTimes(1)
+      // What a later close reads: an invoice was printed for this row and is not current.
+      expect(h.inserts).toEqual([
+        {
+          table: invoiceSignatures,
+          values: {
+            transactionId: 'aaaaaaaa-1111-2222-3333-444444444444',
+            signerRole: 'COMPANY',
+            signerId: 'admin-1',
+            pdfHash: HASH,
+            method: 'AUTO_COMPANY',
+            ipAddress: null,
+            userAgent: null,
+            voidedAt: new Date('2026-05-01T12:00:00Z'),
+          },
+          inTransaction: true,
+        },
+      ])
+      expect(h.notify).not.toHaveBeenCalled()
+      expect(h.logger.warn).toHaveBeenCalledExactlyOnceWith(
+        'autoCreate: tx aaaaaaaa-1111-2222-3333-444444444444 changed while its invoice was rendering',
+      )
+    })
+
+    it('the row is paid at another amount: the invoice is printed again for that amount', async () => {
+      const h = makeHarness({
+        selects: [[row({})], [row({ amount: '700.000000' })]],
+        users: [SENIOR, ADMIN, SENIOR, ADMIN],
+        links: [false, true],
+      })
+
+      await h.svc.autoCreateForSeniorPayout('x')
+
+      expect(h.discard).toHaveBeenCalledExactlyOnceWith('doc-1', 'admin-1', h.savepoint)
+      expect(h.pdf).toHaveBeenCalledTimes(2)
+      expect(h.updates[1]!.values).toMatchObject({ invoiceDocumentId: 'doc-2' })
+      expect(params(h.updates[1]!.where)).toContain('700.000000')
+      expect(h.inserts.map((insert) => insert.values)).toEqual([
+        expect.objectContaining({ voidedAt: new Date('2026-05-01T12:00:00Z') }),
+        expect.objectContaining({ voidedAt: null }),
+      ])
+      expect(h.notify).toHaveBeenCalledTimes(1)
+      expect(h.notify.mock.calls[0]![0]).toMatchObject({ data: { amount: '700.000000' } })
+    })
+
+    it('the upload cannot be discarded: logged by ids only, and the row still gets its invoice', async () => {
+      const h = makeHarness({
+        selects: [[row({})], [row({ amount: '700.000000' })]],
+        users: [SENIOR, ADMIN, SENIOR, ADMIN],
+        links: [false, true],
+      })
+      h.discard.mockRejectedValueOnce(new TypeError('text that may quote a row'))
+
+      await h.svc.autoCreateForSeniorPayout('x')
+
+      expect(h.logger.error).toHaveBeenCalledExactlyOnceWith(
+        'invoice doc=doc-1 of tx=aaaaaaaa-1111-2222-3333-444444444444 was not linked and could not be discarded (TypeError)',
+      )
+      expect(h.inserts[0]!.values).toMatchObject({ voidedAt: new Date('2026-05-01T12:00:00Z') })
+      expect(h.updates[1]!.values).toMatchObject({ invoiceDocumentId: 'doc-2' })
+      expect(h.notify).toHaveBeenCalledTimes(1)
+    })
+
+    it('a row that changes under every print is left without an invoice after the third', async () => {
+      const h = makeHarness({
+        selects: [[row({})], [row({})], [row({})], [row({})]],
+        users: [SENIOR, ADMIN, SENIOR, ADMIN, SENIOR, ADMIN, SENIOR, ADMIN],
+        links: [false, false, false],
+      })
+
+      await h.svc.autoCreateForSeniorPayout('x')
+
+      expect(h.pdf).toHaveBeenCalledTimes(3)
+      expect(h.discard).toHaveBeenCalledTimes(3)
+      expect(h.notify).not.toHaveBeenCalled()
+      expect(h.logger.error).toHaveBeenCalledExactlyOnceWith(
+        'autoCreate: tx aaaaaaaa-1111-2222-3333-444444444444 changed during each of 3 prints, left without an invoice',
+      )
+    })
+
+    it('a row that got another invoice during the last print is not reported', async () => {
+      const h = makeHarness({
+        selects: [[row({})], [row({})], [row({})], [row({ invoiceDocumentId: 'doc-other' })]],
+        users: [SENIOR, ADMIN, SENIOR, ADMIN, SENIOR, ADMIN],
+        links: [false, false, false],
+      })
+
+      await h.svc.autoCreateForSeniorPayout('x')
+
+      expect(h.pdf).toHaveBeenCalledTimes(3)
+      expect(h.logger.error).not.toHaveBeenCalled()
+    })
   })
 
   it('SENIOR_INCOME whose project row is missing: projectName stays null', async () => {
@@ -638,7 +796,17 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
       invoiceDocumentId: 'doc-1',
       updatedAt: new Date('2026-05-01T12:00:00Z'),
     })
-    expect(params(h.updates[0]!.where)).toEqual([PAYOUT_ID])
+    expect(params(h.updates[0]!.where)).toEqual([
+      PAYOUT_ID,
+      'PAID',
+      '1000.000000',
+      'USDT',
+      '2026-03-30T00:00:00.000Z',
+    ])
+    expect(h.updates[0]!.inTransaction).toBe(true)
+    expect(h.discard).not.toHaveBeenCalled()
+    expect(h.inserts).toHaveLength(1)
+    expect(h.inserts[0]!.inTransaction).toBe(true)
     expect(h.inserts[0]!.table).toBe(invoiceSignatures)
     expect(h.inserts[0]!.values).toStrictEqual({
       transactionId: PAYOUT_ID,
@@ -648,6 +816,7 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
       method: 'AUTO_COMPANY',
       ipAddress: null,
       userAgent: null,
+      voidedAt: null,
     })
     expect(h.notify).toHaveBeenCalledWith({
       userId: SENIOR_ID,
@@ -658,6 +827,85 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
     })
     expect(h.logger.log).toHaveBeenCalledWith(
       `autoCreateForPayout: PAYOUT=${PAYOUT_ID} req=req-1 incomes=5 projects=2 counterparty=sen-1 doc=doc-1 hash=abcdef01`,
+    )
+  })
+
+  it('a payout that got another invoice during the print keeps it: the upload is discarded', async () => {
+    const h = makeHarness({
+      selects: [[payout()], [income({})], [payout({ invoiceDocumentId: 'doc-other' })]],
+      users: [SENIOR, ADMIN],
+      links: [false],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.discard).toHaveBeenCalledExactlyOnceWith('doc-1', 'admin-1', h.savepoint)
+    expect(h.inserts).toHaveLength(1)
+    expect(h.inserts[0]!.values).toMatchObject({
+      transactionId: PAYOUT_ID,
+      voidedAt: new Date('2026-05-01T12:00:00Z'),
+    })
+    expect(h.notify).not.toHaveBeenCalled()
+    expect(h.logger.log).not.toHaveBeenCalled()
+    expect(h.pdf).toHaveBeenCalledTimes(1)
+    expect(h.logger.warn).toHaveBeenCalledExactlyOnceWith(
+      `autoCreate: tx ${PAYOUT_ID} changed while its invoice was rendering`,
+    )
+  })
+
+  it('a payout that changed during the print and is still paid: printed again as it is now', async () => {
+    const h = makeHarness({
+      selects: [
+        [payout()],
+        [income({})],
+        [payout({ txDate: new Date('2026-04-02T00:00:00Z') })],
+        [income({})],
+      ],
+      users: [SENIOR, ADMIN, SENIOR, ADMIN],
+      links: [false, true],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.pdf).toHaveBeenCalledTimes(2)
+    expect(h.pdf.mock.calls[1]![0]).toMatchObject({
+      // the whole payout again, not the PAYOUT row's own amount
+      transaction: { amount: '1500.000000', txDate: new Date('2026-04-02T00:00:00Z') },
+    })
+    expect(h.updates[1]!.values).toMatchObject({ invoiceDocumentId: 'doc-2' })
+    expect(params(h.updates[1]!.where)).toContain('2026-04-02T00:00:00.000Z')
+    expect(h.discard).toHaveBeenCalledExactlyOnceWith('doc-1', 'admin-1', h.savepoint)
+    expect(h.notify).toHaveBeenCalledTimes(1)
+    expect(h.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('a payout that is no longer paid is not printed again', async () => {
+    const h = makeHarness({
+      selects: [[payout()], [income({})], [payout({ status: 'PENDING_PAYMENT' })]],
+      users: [SENIOR, ADMIN],
+      links: [false],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.pdf).toHaveBeenCalledTimes(1)
+    expect(h.notify).not.toHaveBeenCalled()
+  })
+
+  it('a payout that changes under every print is left without an invoice after the third', async () => {
+    const h = makeHarness({
+      selects: Array.from({ length: 4 }, () => [[payout()], [income({})]]).flat(),
+      users: Array.from({ length: 4 }, () => [SENIOR, ADMIN]).flat(),
+      links: [false, false, false],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.pdf).toHaveBeenCalledTimes(3)
+    expect(h.discard).toHaveBeenCalledTimes(3)
+    expect(h.notify).not.toHaveBeenCalled()
+    expect(h.logger.error).toHaveBeenCalledExactlyOnceWith(
+      `autoCreate: tx ${PAYOUT_ID} changed during each of 3 prints, left without an invoice`,
     )
   })
 

@@ -62,6 +62,44 @@ describe('sanitizeText', () => {
     )
   })
 
+  // The real messages of the engine the API runs on, not a copy of their wording.
+  it.each([
+    ['a short text', 'Ivan Petrenko'],
+    ['the start of a long text', '{"name":Ivan Petrenko, "city":"Kyiv", "note":"a long tail"}'],
+    ['the middle of a long text', `{"a":"${'x'.repeat(60)}","name":Ivan Petrenko, "city":"Kyiv"}`],
+    ['a text with quotes of its own', '["Ivan",,"Petrenko"]'],
+    ['a snippet with a password in it', '{"password":Ivan Petrenko}'],
+  ])('redacts the text JSON.parse quotes: %s', (_name, text) => {
+    let message = ''
+    try {
+      JSON.parse(text)
+    } catch (error) {
+      message = (error as Error).message
+    }
+    expect(message).toMatch(/Ivan|Petr/)
+    expect(sanitizeText(message)).toMatch(/^Unexpected .*\[redacted\]$/)
+    expect(sanitizeText(message)).not.toMatch(/Ivan|Petr|name|note/)
+  })
+
+  it.each(['undefined', '[object Object]'])(
+    'keeps the fixed text that names the cause: %s',
+    (text) => {
+      const message = `"${text}" is not valid JSON`
+      expect(sanitizeText(message)).toBe(message)
+    },
+  )
+
+  it('redacts the word Safari quotes from a text that is not JSON', () => {
+    expect(sanitizeText('SyntaxError: JSON Parse error: Unexpected identifier "Ivan"')).toBe(
+      'SyntaxError: JSON Parse error: Unexpected identifier [redacted]',
+    )
+  })
+
+  it('keeps a quoted name in an error that is not about JSON', () => {
+    const message = 'relation "candidates" does not exist, "x" is not valid'
+    expect(sanitizeText(message)).toBe(message)
+  })
+
   it('keeps an npm package path, which has an @ but is no address', () => {
     const frame = 'at run (/app/node_modules/.pnpm/@nestjs+core@11.2.8/node_modules/x.js:1:2)'
     expect(sanitizeText(frame)).toBe(frame)

@@ -183,6 +183,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       message:
         'Відновити запис не можна: хеш його транзакції вже записано для іншої виплати чи доходу',
     },
+    FINANCE_RESTORE_DOCUMENT_ARCHIVED: /* i18n */ {
+      id: 'api-error.FINANCE_RESTORE_DOCUMENT_ARCHIVED',
+      message:
+        'Відновити транзакцію не можна: її чек або рахунок в архіві. Спершу відновіть цей документ',
+    },
     FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: /* i18n */ {
       id: 'api-error.FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED',
       message: 'Валюту {currency} не можна конвертувати в USDT',
