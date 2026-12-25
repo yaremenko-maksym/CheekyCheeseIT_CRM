@@ -1445,6 +1445,7 @@ msgid "Редактор: <0>{roleLabel}</0>"
 msgstr "Editor: <0>{roleLabel}</0>"
 
 #: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
 msgid "Інші дії"
 msgstr "More actions"
 
@@ -5701,6 +5702,10 @@ msgstr "Open {0}'s profile"
 msgid "Пошук дії або розділу"
 msgstr "Search for an action or section"
 
+#: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
+msgid "Не вдалося скопіювати. Виділіть хеш вручну."
+msgstr "Could not copy. Select the hash by hand."
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Цю вакансію не знайдено"
 msgstr "This vacancy was not found"
@@ -9795,6 +9800,10 @@ msgstr "Confirmation"
 msgid "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
 msgstr "The system does not offer it to seniors: the vacancy did not pass automatic screening. Open the description if you want to review it manually."
 
+#: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
+msgid "Копіювати хеш"
+msgstr "Copy hash"
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Помилка аналізу"
 msgstr "Analysis failed"
@@ -10527,11 +10536,6 @@ msgstr "Pay"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Призначити"
 msgstr "Assign"
-
-#. placeholder {0}: validatedSeniorIncomes.length
-#: apps/web/app/routes/_authenticated/finance/index.tsx
-msgid "Виплатити ({0})"
-msgstr "Pay out ({0})"
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Не вдалося відновити. Спробуйте ще раз"
@@ -13093,12 +13097,6 @@ msgstr "Senior's share (%)"
 msgid "З’явилася новіша версія вакансії"
 msgstr "A newer version of the vacancy is available"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
-msgid "Виплатити"
-msgstr "Pay out"
-
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Не вдалося завантажити документ — спробуйте ще раз"
 msgstr "Couldn’t upload the document — try again"
@@ -13648,6 +13646,7 @@ msgstr "Your legal name isn’t filled in yet — message an admin, and signing 
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
+#: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
 msgid "Скопійовано"
 msgstr "Copied"
 
@@ -13914,6 +13913,9 @@ msgid "Немає перевіреного базового резюме"
 msgstr "No verified base resume"
 
 #: apps/web/app/routes/_authenticated/finance/components/CompanySharePayoutStrip.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Сплатити компанії"
 msgstr "Pay the company"
 

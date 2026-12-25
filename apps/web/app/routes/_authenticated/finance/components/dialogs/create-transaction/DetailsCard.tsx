@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, kyivToday } from '@crm/shared'
@@ -6,6 +6,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useLocale } from '@/lib/i18n'
+import { useAutoHeight } from '../use-auto-height'
 import { ROW_LABEL, ROW_VALUE } from './shared'
 
 /** «Деталі»: the date, the project row of the kinds that have one (`children`) and the description. */
@@ -27,22 +28,7 @@ export function DetailsCard({
   const isToday = txDate === kyivToday()
   const day = formatDate(txDate, locale, isToday ? undefined : 'dayMonthYear')
 
-  // The description grows with its text up to the CSS maximum, then scrolls inside.
-  const notesRef = useRef<HTMLTextAreaElement>(null)
-  useEffect(
-    // Stryker disable next-line BlockStatement: happy-dom computes no layout, `scrollHeight` is always 0 there.
-    () => {
-      const el = notesRef.current
-      // Stryker disable next-line ConditionalExpression,BooleanLiteral: happy-dom computes no layout, `scrollHeight` is always 0 there.
-      if (!el) return
-      // Stryker disable next-line StringLiteral: happy-dom computes no layout, `scrollHeight` is always 0 there.
-      el.style.height = 'auto'
-      // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: happy-dom computes no layout, `scrollHeight` is always 0 there.
-      if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
-    },
-    // Stryker disable next-line ArrayDeclaration: happy-dom computes no layout, `scrollHeight` is always 0 there.
-    [notes],
-  )
+  const notesRef = useAutoHeight(notes)
 
   return (
     <section aria-labelledby="create-transaction-details" className="space-y-2">

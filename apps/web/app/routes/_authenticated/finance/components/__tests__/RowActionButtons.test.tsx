@@ -116,8 +116,8 @@ describe('RowActionButtons', () => {
     const h = handlers()
     const t = tx({ type: 'SENIOR_INCOME', status: 'VALIDATED', receiverId: ME })
     renderButtons(t, 'SENIOR', h)
-    expect(names()).toEqual(['Виплатити'])
-    fireEvent.click(screen.getByRole('button', { name: 'Виплатити' }))
+    expect(names()).toEqual(['Сплатити компанії'])
+    fireEvent.click(screen.getByRole('button', { name: 'Сплатити компанії' }))
     expect(h.onInitiatePayout).toHaveBeenCalledWith('tx-1')
   })
 

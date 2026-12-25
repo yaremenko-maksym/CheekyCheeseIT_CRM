@@ -1,0 +1,118 @@
+/** «Копіювати хеш» (§3.8): in the detail and in the desktop table of a JUNIOR. */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { TransactionDto } from '@crm/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { CopyHashButton } from '../CopyHashButton'
+import { SalaryTable } from '../SalaryTable'
+
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+
+const HASH = `0x${'ab'.repeat(32)}`
+const writeText = vi.fn<(text: string) => Promise<void>>()
+const button = (name: string) => screen.getByRole('button', { name })
+const press = (name = 'Копіювати хеш') => act(async () => void fireEvent.click(button(name)))
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  toastError.mockReset()
+  writeText.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('CopyHashButton', () => {
+  it('copies the complete hash and says so for two seconds', async () => {
+    vi.useFakeTimers()
+    render(<CopyHashButton hash={HASH} />, { wrapper: I18nTestProvider })
+    await press()
+    expect(writeText.mock.calls).toEqual([[HASH]])
+    expect(button('Скопійовано')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(1999))
+    expect(button('Скопійовано')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(1))
+    expect(button('Копіювати хеш')).toBeInTheDocument()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('a second press starts the two seconds again', async () => {
+    vi.useFakeTimers()
+    render(<CopyHashButton hash={HASH} />, { wrapper: I18nTestProvider })
+    await press()
+    act(() => vi.advanceTimersByTime(1500))
+    await press('Скопійовано')
+    act(() => vi.advanceTimersByTime(1500))
+    expect(button('Скопійовано')).toBeInTheDocument()
+  })
+
+  it('leaves no timer behind', async () => {
+    vi.useFakeTimers()
+    const view = render(<CopyHashButton hash={HASH} />, { wrapper: I18nTestProvider })
+    await press()
+    expect(vi.getTimerCount()).toBe(1)
+    view.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a refused clipboard says what to do and never claims a copy', async () => {
+    writeText.mockRejectedValue(new Error('denied'))
+    render(<CopyHashButton hash={HASH} />, { wrapper: I18nTestProvider })
+    await press()
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Не вдалося скопіювати. Виділіть хеш вручну.'),
+    )
+    expect(button('Копіювати хеш')).toBeInTheDocument()
+  })
+})
+
+describe('the table of a JUNIOR', () => {
+  const row = {
+    id: 's1',
+    type: 'SALARY',
+    status: 'PAID',
+    amount: '100',
+    currency: 'USD',
+    salaryMonth: '2026-11',
+    projectName: 'Альфа',
+    txDate: '2026-11-09T00:00:00.000Z',
+    createdAt: '2026-11-09T00:00:00.000Z',
+    txHash: HASH,
+  } as TransactionDto
+  const table = (over: Partial<TransactionDto> = {}) => {
+    const onDetail = vi.fn()
+    render(
+      <SalaryTable
+        rows={[{ ...row, ...over }]}
+        loading={false}
+        isSkeletonShown={false}
+        error={false}
+        onRetry={vi.fn()}
+        updatedAt={1}
+        onDetail={onDetail}
+        showProject
+        showHash
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    return onDetail
+  }
+
+  it('copies the hash without opening the row, by press and by key', async () => {
+    const onDetail = table()
+    await press()
+    expect(writeText).toHaveBeenCalledWith(HASH)
+    fireEvent.keyDown(button('Скопійовано'), { key: 'Enter' })
+    expect(onDetail).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('row', { name: /^Відкрити транзакцію/ }), { key: 'Enter' })
+    expect(onDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('a row without a hash offers nothing to copy', () => {
+    table({ txHash: null })
+    expect(screen.queryByTestId('copy-hash')).not.toBeInTheDocument()
+  })
+})

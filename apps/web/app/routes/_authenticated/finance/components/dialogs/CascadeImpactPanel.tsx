@@ -89,8 +89,9 @@ export function CascadeImpactPanel({
       {isLoading && (
         <div className="space-y-3" data-testid="cascade-preview-loading">
           <Heading />
-          <Skeleton className="h-11 w-full rounded-2xl" />
-          <Skeleton className="h-11 w-full rounded-2xl" />
+          {/* A row has two lines: 12 + 20 + 6 + 20 + 12. */}
+          <Skeleton className="h-[70px] w-full rounded-2xl" />
+          <Skeleton className="h-[70px] w-full rounded-2xl" />
         </div>
       )}
       {!isLoading && errorMessage && (

@@ -474,6 +474,23 @@ describe('TransactionList states (edges)', () => {
     ).toHaveLength(6)
   })
 
+  it('loading by day keeps the place of the first day header; by amount there is none', () => {
+    const { rerender } = setup({ loading: true, transactions: [], search: {} })
+    expect(screen.getByTestId('finance-list-skeleton-day')).toBeInTheDocument()
+    rerender({ loading: true, transactions: [], search: { sort: 'amount' } })
+    expect(screen.queryByTestId('finance-list-skeleton-day')).not.toBeInTheDocument()
+  })
+
+  it('M14: the search field is pinned, and the day headers stop under it', () => {
+    setup()
+    const pinned = screen.getByTestId('finance-list-search')
+    expect(pinned).toHaveClass('sticky', 'top-0', 'bg-background')
+    expect(within(pinned).getByRole('searchbox')).toBeInTheDocument()
+    // The filters scroll away: only the field is pinned.
+    expect(within(pinned).queryByRole('button', { name: 'Фільтри' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('finance-list')).toHaveClass('[--section-top:64px]')
+  })
+
   it('filtered to nothing explains what to do', () => {
     setup({ search: { q: 'zzz' } })
     expect(screen.getByText('Змініть або очистіть пошук.')).toBeInTheDocument()

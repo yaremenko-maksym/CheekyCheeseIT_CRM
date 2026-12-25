@@ -1,11 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
-import { formatMonthLabel, type TransactionDto } from '@crm/shared'
+import { formatMonthLabel } from '@crm/shared'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { fmtAmount, STATUS_COLORS, statusLabelMessage } from '../constants'
 import { formatTxOrCreated } from '../utils/tx-date'
+import { CopyHashButton } from './CopyHashButton'
 import { ReadState } from './ListStateNotices'
 import type { SalaryListProps } from './SalaryList'
 
@@ -104,9 +105,14 @@ export function SalaryTable({
                         <td
                           className="py-3 px-4 text-xs font-mono text-muted-foreground"
                           onClick={(e) => e.stopPropagation()}
+                          // Enter on the copy button is not Enter on the row.
+                          onKeyDown={(e) => e.stopPropagation()}
                         >
                           {salaryTx.txHash ? (
-                            <span className="break-all">{salaryTx.txHash}</span>
+                            <span className="flex items-center gap-1">
+                              <span className="break-all">{salaryTx.txHash}</span>
+                              <CopyHashButton hash={salaryTx.txHash} />
+                            </span>
                           ) : null}
                         </td>
                       )}

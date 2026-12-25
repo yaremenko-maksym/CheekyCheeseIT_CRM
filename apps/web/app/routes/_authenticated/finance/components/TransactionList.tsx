@@ -15,6 +15,7 @@ import {
 import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
+import { Skeleton } from '@/components/ui/skeleton'
 import { RowSkeleton } from '@/components/ui/skeletons'
 import {
   DropdownMenu,
@@ -412,14 +413,27 @@ export function TransactionList({
   }
 
   const card = LIST_CARD
+  const byDay = (search.sort ?? 'date') === 'date'
   let body: React.ReactNode
   // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
   if (!online && !cached) {
     body = <ColdOfflineState onRetry={onRetry} />
   } else if (loading) {
     body = (
-      <div role="status" aria-label={t`Завантаження транзакцій`} className="px-4">
-        <ul className={card}>
+      <div role="status" aria-label={t`Завантаження транзакцій`}>
+        {/* The place of the first day header, so the rows do not move down when they arrive. */}
+        {byDay ? (
+          <div data-testid="finance-list-skeleton-day" className="px-4 py-2">
+            <Skeleton className="h-4 w-24" />
+          </div>
+        ) : null}
+        <ul
+          className={cn(
+            card,
+            // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+            'mx-4',
+          )}
+        >
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i}>
               <RowSkeleton />
@@ -439,7 +453,6 @@ export function TransactionList({
       </div>
     )
   } else {
-    const byDay = (search.sort ?? 'date') === 'date'
     body = (
       <>
         {byDay ? (
@@ -470,8 +483,16 @@ export function TransactionList({
     'relative size-11 shrink-0 rounded-full border border-border bg-surface p-0 hover:bg-accent'
 
   return (
-    <div data-testid="finance-list" className="flex w-full flex-col gap-3 pb-4 sm:max-w-[560px]">
-      <div className="flex flex-col gap-3 px-4">
+    <div
+      data-testid="finance-list"
+      // The day headers stick under the pinned search field: its 48 px and the padding around it.
+      className="flex w-full flex-col gap-3 pb-4 [--section-top:64px] sm:max-w-[560px]"
+    >
+      {/* M14: the search field stays while the list scrolls under it. */}
+      <div
+        data-testid="finance-list-search"
+        className="sticky top-0 z-[2] -my-2 bg-background px-4 py-2"
+      >
         <div className="relative">
           <Search
             aria-hidden="true"
@@ -498,7 +519,9 @@ export function TransactionList({
             </button>
           ) : null}
         </div>
+      </div>
 
+      <div className="flex flex-col gap-3 px-4">
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
             {chips.map((c) => (

@@ -1240,6 +1240,17 @@ describe('the current receipt', () => {
     expect(screen.getByTestId('current-receipt')).toHaveTextContent('буде замінено')
   })
 
+  it.each(
+    ['desktop', 'tablet', 'mobile'].flatMap((device) => [
+      [device, 'attach', null],
+      [device, 'replace', DOC],
+    ]),
+  )('%s, %s: the focus starts on the receipt', async (device, _, receiptDocumentId) => {
+    media.device = device!
+    open(RECEIPT, row({ receiptDocumentId }))
+    await waitFor(() => expect(screen.getByTestId('receipt-pick')).toHaveFocus())
+  })
+
   it('opening the form leaves the focus on its first field', () => {
     open(ADMIN, row(stored))
     expect(screen.queryByTestId('edit-spinner')).toBeNull()

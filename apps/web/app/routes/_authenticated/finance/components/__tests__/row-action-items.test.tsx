@@ -3,7 +3,7 @@
  * stubbed so each case opens exactly the gates it needs.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { TransactionDto } from '@crm/shared'
 import type { MessageDescriptor } from '@lingui/core'
@@ -112,7 +112,7 @@ describe('buildRowActionItems', () => {
     expect(items.map((i) => i.label)).toEqual([
       'Відновити',
       'Валідувати',
-      'Виплатити',
+      'Сплатити компанії',
       'Оплатити',
       'Підтвердити оплату',
       'Виправити',
@@ -188,10 +188,10 @@ describe('buildRowActionItems', () => {
   })
 })
 
-function renderButtons(h: RowActionHandlers = handlers()) {
+function renderButtons(h: RowActionHandlers = handlers(), folded = false) {
   return render(
     <I18nTestProvider>
-      <RowActionButtons tx={tx()} role="ADMIN" currentUserId="me" {...h} />
+      <RowActionButtons tx={tx()} role="ADMIN" currentUserId="me" folded={folded} {...h} />
     </I18nTestProvider>,
   )
 }
@@ -210,6 +210,37 @@ describe('RowActionButtons', () => {
     expect(screen.getByTestId('row-action-part')).toHaveClass('border-border')
     expect(screen.getByTestId('row-action-receipt')).toHaveClass('border-border')
     expect(screen.getByTestId('row-action-receipt')).not.toHaveClass('bg-destructive')
+  })
+
+  const buttons = () =>
+    within(screen.getByTestId('row-action-buttons'))
+      .getAllByRole('button')
+      .map((b) => b.dataset.testid)
+
+  it('folded (phone): past three, the rare actions go into «Інші дії» and still run', async () => {
+    open('paySalary', 'addSalaryPart', 'attachReceipt', 'adminEdit', 'delete')
+    const h = handlers()
+    renderButtons(h, true)
+    expect(buttons()).toEqual(['row-action-salary', 'row-action-receipt', 'row-action-more'])
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Інші дії' }))
+    expect(screen.getAllByRole('menuitem').map((i) => i.dataset.testid)).toEqual([
+      'row-action-part',
+      'row-action-edit',
+      'row-action-delete',
+    ])
+    fireEvent.click(screen.getByTestId('row-action-delete'))
+    expect(h.onDelete).toHaveBeenCalledTimes(1)
+  })
+
+  it('folded: three actions stay three buttons; unfolded (tablet) nothing is hidden', () => {
+    open('attachReceipt', 'adminEdit', 'delete')
+    renderButtons(handlers(), true)
+    expect(buttons()).toEqual(['row-action-receipt', 'row-action-edit', 'row-action-delete'])
+    cleanup()
+    open('paySalary', 'addSalaryPart', 'attachReceipt', 'adminEdit', 'delete')
+    renderButtons()
+    expect(buttons()).toHaveLength(5)
+    expect(screen.queryByTestId('row-action-more')).not.toBeInTheDocument()
   })
 })
 

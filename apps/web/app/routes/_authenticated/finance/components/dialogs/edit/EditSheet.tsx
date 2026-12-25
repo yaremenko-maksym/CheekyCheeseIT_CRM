@@ -41,6 +41,8 @@ export interface EditSheetProps {
   failure: string | null
   errors: Pick<ReturnType<typeof useEditErrors>, 'wrong' | 'show'>
   onSubmit: () => void
+  /** The receipt is all the sheet asks for, so the focus starts on it, also on touch. */
+  isReceiptFirst?: boolean
   children: ReactNode
 }
 
@@ -60,6 +62,7 @@ export function EditSheet({
   held,
   failure,
   errors,
+  isReceiptFirst = false,
   onSubmit,
   children,
 }: EditSheetProps) {
@@ -136,6 +139,9 @@ export function EditSheet({
         description={<span className="text-[13px] tabular-nums">{description}</span>}
         // On touch the title, so that no keyboard opens.
         initialFocus={() =>
+          (isReceiptFirst &&
+            // Stryker disable next-line OptionalChaining: the body is mounted with the sheet.
+            bodyRef.current?.querySelector<HTMLElement>('[data-receipt-picker]')) ||
           // Stryker disable next-line OptionalChaining: the body is mounted with the sheet.
           (isDesktop && !isLocked && bodyRef.current?.querySelector<HTMLElement>(FIRST_FIELD)) ||
           titleRef.current

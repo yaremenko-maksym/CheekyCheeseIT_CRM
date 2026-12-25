@@ -2,7 +2,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
-import { Hash, Plus, Wallet } from 'lucide-react'
+import { Hash, Plus } from 'lucide-react'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -436,7 +436,7 @@ function FinancePage() {
     ...(isAdmin ? { onRestore: setRestoreTx } : {}),
   }
   const renderRowActions = (handlers: RowActionHandlers) => (row: TransactionDto) => (
-    <RowActionButtons tx={row} role={role} currentUserId={userId} {...handlers} />
+    <RowActionButtons tx={row} role={role} currentUserId={userId} folded={isPhone} {...handlers} />
   )
 
   // task-company-share-cta. SENIOR only — task boundary excludes ADMIN here since /finance's
@@ -481,34 +481,9 @@ function FinancePage() {
         {/* Header */}
         <div className="flex items-start justify-between">
           <div />
-          {/* FIX-UX-M-1 (fix-round, PR #730): with the payout badge active
-              («Виплатити (N)»), two full-width buttons overflow the right
-              edge at ≤363px — reachable but past the viewport, no scroll
-              indicator. `flex-wrap` is the safety net; the primary fix is
-              icon-only «Нова транзакція» below `sm` (foundation.md §10
-              «Фільтри / тулбари» — mobile toolbar collapses, it does not
-              scroll). The `Wallet` payout button keeps its digit-count label
-              at every width — it is the rarer, count-bearing action, and
-              icon-only there would hide the number the badge exists for. */}
+          {/* Icon-only below `sm`, and `flex-wrap` as the safety net (foundation.md §10). The senior pays
+              from the strip above the list: one payout call to action (R3-18). */}
           <div className="flex flex-wrap justify-end gap-2">
-            {/* feat/finance-payout-flow (#7): SENIOR can batch multiple VALIDATED
-              incomes into one payout via the header button. Badge shows count. */}
-            {isSenior && validatedSeniorIncomes.length > 0 && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  // Stryker disable next-line ArrayDeclaration: an id that no income has preselects nothing.
-                  setPayoutPreselect([])
-                  setPayoutDialogOpen(true)
-                }}
-                data-testid="finance-initiate-payout-button"
-                // §7 Targets: 44 px buttons on phone and tablet.
-                className={touchList ? 'h-11' : undefined}
-              >
-                <Wallet className="h-4 w-4 mr-1" />
-                {t`Виплатити (${validatedSeniorIncomes.length})`}
-              </Button>
-            )}
             {isAdmin && (
               <Button
                 variant="outline"
@@ -587,7 +562,7 @@ function FinancePage() {
           («Ожидают зачисления» + «Долги компании перед синьорами») were
           removed — they carried no info beyond what the transactions table
           already shows. The senior IOU is now paid straight from its
-          SENIOR_PENDING_PAYOUT row in the table via the «Виплатити» button
+          SENIOR_PENDING_PAYOUT row in the table
           (ADMIN only), mirroring the salary pay flow. */}
 
             {/* task-company-share-cta: first element, right above the list (spec §4.2). */}

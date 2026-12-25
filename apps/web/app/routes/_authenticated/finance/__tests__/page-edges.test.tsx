@@ -256,21 +256,26 @@ describe('/finance roles', () => {
     )
   })
 
-  it('SENIOR on the phone: the payout button is 44 px', async () => {
-    viewer.role = 'SENIOR'
-    device.current = 'mobile'
-    rows.push(
-      tx({
-        id: 'v',
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        receiverId: 'viewer-1',
-        createdBy: 'viewer-1',
-      }),
-    )
-    renderPage()
-    expect(await screen.findByTestId('finance-initiate-payout-button')).toHaveClass('h-11')
-  })
+  it.each(['mobile', 'tablet', 'desktop'] as const)(
+    '%s, SENIOR: the strip is the only payout button of the page (R3-18)',
+    async (at) => {
+      viewer.role = 'SENIOR'
+      device.current = at
+      rows.push(
+        tx({
+          id: 'v',
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          receiverId: 'viewer-1',
+          createdBy: 'viewer-1',
+        }),
+      )
+      renderPage()
+      expect(await screen.findByTestId('company-share-cta-button')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Виплатити/ })).not.toBeInTheDocument()
+      expect(screen.queryByTestId('finance-initiate-payout-button')).not.toBeInTheDocument()
+    },
+  )
 
   it('ADMIN on the phone: the icon-only hash button is 44 by 44 px', async () => {
     device.current = 'mobile'
@@ -384,7 +389,7 @@ describe('/finance round-4 leftovers', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('SENIOR «Виплатити» on one row preselects only that income', async () => {
+  it('SENIOR «Сплатити компанії» on one row preselects only that income', async () => {
     viewer.role = 'SENIOR'
     rows.push(tx({ id: 'a', ...OWN }), tx({ id: 'b', ...OWN, txDate: '2026-11-29T00:00:00.000Z' }))
     const user = userEvent.setup()
@@ -549,7 +554,24 @@ describe('/finance dialogs close', () => {
     expect(await screen.findByTestId('row-action-restore')).toBeInTheDocument()
   })
 
-  it('phone, SENIOR: a validated own income offers «Виплатити» in its detail', async () => {
+  it.each([
+    ['mobile', 1],
+    ['tablet', 0],
+  ] as const)(
+    '%s: a salary with five actions has %i «Інші дії» in its detail',
+    async (at, menus) => {
+      device.current = at
+      rows.push(tx({ type: 'SALARY', status: 'PENDING', receiverId: 'u2', salaryMonth: '2026-11' }))
+      renderPage()
+      fireEvent.click(
+        within(await screen.findByTestId('finance-list-row')).getAllByRole('button')[0]!,
+      )
+      expect(await screen.findByTestId('row-action-salary')).toBeInTheDocument()
+      expect(screen.queryAllByTestId('row-action-more')).toHaveLength(menus)
+    },
+  )
+
+  it('phone, SENIOR: a validated own income offers «Сплатити компанії» in its detail', async () => {
     device.current = 'mobile'
     viewer.role = 'SENIOR'
     rows.push(

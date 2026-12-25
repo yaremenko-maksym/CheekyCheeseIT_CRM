@@ -453,7 +453,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
                 data-testid={`tx-row-initiate-payout-${tx.id}`}
               >
                 <Wallet className="h-3.5 w-3.5 mr-1" />
-                {t`Виплатити`}
+                {t`Сплатити компанії`}
               </Button>
             )}
             {showPayPayout && onOpenPayoutDetail && tx.payoutRequestId && (

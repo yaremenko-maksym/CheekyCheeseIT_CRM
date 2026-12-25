@@ -54,6 +54,7 @@ import { amountFigure } from '../../list-view'
 import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
+import { CopyHashButton } from '../CopyHashButton'
 import { canAttachReceipt } from '../receipt-permissions'
 import {
   partiesFor,
@@ -144,15 +145,18 @@ function ProjectLink({
 
 function TxHashLink({ hash }: { hash: string }) {
   return (
-    <a
-      href={`${ETHERSCAN_BASE}${hash}`}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
-    >
-      {hash}
-      <ExternalLink className="h-3 w-3 shrink-0" />
-    </a>
+    <span className="flex items-start gap-1">
+      <a
+        href={`${ETHERSCAN_BASE}${hash}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-w-0 items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
+      >
+        {hash}
+        <ExternalLink className="h-3 w-3 shrink-0" />
+      </a>
+      <CopyHashButton hash={hash} />
+    </span>
   )
 }
 
@@ -557,7 +561,11 @@ export function TransactionDetailDialog({
           </CrmDialogHeader>
 
           <CrmDialogBody className="pb-4">
-            <TransactionDetailBody d={d} onAttach={() => setAttachOpen(true)} />
+            {/* The row's actions below already hold the receipt: it is not offered twice. */}
+            <TransactionDetailBody
+              d={d}
+              onAttach={actions ? undefined : () => setAttachOpen(true)}
+            />
           </CrmDialogBody>
 
           {/* Footer: the quick payout shortcut, rendered only when the parent
@@ -582,7 +590,7 @@ export function TransactionDetailDialog({
                   data-testid="detail-quick-payout"
                 >
                   <Wallet className="h-3.5 w-3.5 mr-1" />
-                  {t`Виплатити`}
+                  {t`Сплатити компанії`}
                 </Button>
               )}
             </CrmDialogFooter>
@@ -746,7 +754,7 @@ function TransactionDetailBody({
   stacked = false,
 }: {
   d: TransactionDetailState
-  onAttach: () => void
+  onAttach: (() => void) | undefined
   /** The pane is too narrow for the info | receipt split; it always stacks. */
   stacked?: boolean
 }) {
@@ -802,7 +810,7 @@ function TransactionDetailBody({
           full-width 44px on mobile (hard responsive-design.md gate),
           compact secondary button from sm+ (row icon already covers
           the quick path there). */}
-        {d.showAttachButton && (
+        {d.showAttachButton && onAttach && (
           <Button
             variant="outline"
             size="sm"

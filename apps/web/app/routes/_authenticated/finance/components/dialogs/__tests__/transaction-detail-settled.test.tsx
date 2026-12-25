@@ -23,7 +23,7 @@ import {
   type RenderResult,
 } from '@testing-library/react'
 import { describe, expect, it, vi, beforeAll } from 'vitest'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -107,13 +107,13 @@ const TX = {
 
 let qc: QueryClient
 
-function renderDetail(tx: TransactionDto, role: string) {
+function renderDetail(tx: TransactionDto, role: string, over: { actions?: () => ReactNode } = {}) {
   currentTx = tx
   mockUser.mockReturnValue({ id: 'viewer-id', role })
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <TransactionDetailDialog tx={tx} onClose={() => {}} />
+      <TransactionDetailDialog tx={tx} onClose={() => {}} {...over} />
     </QueryClientProvider>,
   )
 }
@@ -515,6 +515,17 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(btn).toHaveTextContent('Прикріпити чек')
   })
 
+  it('the row actions below hold the receipt, so the body does not offer it twice', async () => {
+    renderDetail(
+      { ...TX, type: 'ADMIN_INCOME', receiptDocumentId: null, receiptExternalUrl: null },
+      'ADMIN',
+      { actions: () => <button type="button">Прикріпити</button> },
+    )
+    expect(await screen.findByTestId('receipt-panel-empty')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Прикріпити' })).toBeInTheDocument()
+    expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
+  })
+
   it('an existing receipt: split-view attach button reads "Замінити чек"', async () => {
     renderDetail(
       { ...TX, type: 'ADMIN_INCOME', receiptDocumentId: 'doc-1', receiptExternalUrl: null },
@@ -540,7 +551,7 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
       </QueryClientProvider>,
     )
     const payoutBtn = await screen.findByTestId('detail-quick-payout')
-    expect(payoutBtn).toHaveTextContent('Виплатити')
+    expect(payoutBtn).toHaveTextContent('Сплатити компанії')
     expect(screen.getByText('Закрити')).toBeInTheDocument()
     fireEvent.click(payoutBtn)
     expect(onQuickPayout).toHaveBeenCalledWith(currentTx)

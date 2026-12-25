@@ -1445,6 +1445,7 @@ msgid "Редактор: <0>{roleLabel}</0>"
 msgstr "Редактор: <0>{roleLabel}</0>"
 
 #: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
 msgid "Інші дії"
 msgstr "Інші дії"
 
@@ -5701,6 +5702,10 @@ msgstr "Відкрити профіль {0}"
 msgid "Пошук дії або розділу"
 msgstr "Пошук дії або розділу"
 
+#: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
+msgid "Не вдалося скопіювати. Виділіть хеш вручну."
+msgstr "Не вдалося скопіювати. Виділіть хеш вручну."
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Цю вакансію не знайдено"
 msgstr "Цю вакансію не знайдено"
@@ -9795,6 +9800,10 @@ msgstr "Підтвердження"
 msgid "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
 msgstr "Система не пропонує її сеньйорам: вакансія не пройшла автоматичний відбір. Відкрийте опис, якщо хочете оцінити її вручну."
 
+#: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
+msgid "Копіювати хеш"
+msgstr "Копіювати хеш"
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Помилка аналізу"
 msgstr "Помилка аналізу"
@@ -10527,11 +10536,6 @@ msgstr "Оплатити"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Призначити"
 msgstr "Призначити"
-
-#. placeholder {0}: validatedSeniorIncomes.length
-#: apps/web/app/routes/_authenticated/finance/index.tsx
-msgid "Виплатити ({0})"
-msgstr "Виплатити ({0})"
 
 #: apps/web/app/hooks/use-archive.ts
 msgid "Не вдалося відновити. Спробуйте ще раз"
@@ -13093,12 +13097,6 @@ msgstr "Частка сеньйора (%)"
 msgid "З’явилася новіша версія вакансії"
 msgstr "З’явилася новіша версія вакансії"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
-msgid "Виплатити"
-msgstr "Виплатити"
-
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Не вдалося завантажити документ — спробуйте ще раз"
 msgstr "Не вдалося завантажити документ — спробуйте ще раз"
@@ -13648,6 +13646,7 @@ msgstr "Юридичне ПІБ ще не заповнено — напишіт�
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
+#: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
 msgid "Скопійовано"
 msgstr "Скопійовано"
 
@@ -13914,6 +13913,9 @@ msgid "Немає перевіреного базового резюме"
 msgstr "Немає перевіреного базового резюме"
 
 #: apps/web/app/routes/_authenticated/finance/components/CompanySharePayoutStrip.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Сплатити компанії"
 msgstr "Сплатити компанії"
 

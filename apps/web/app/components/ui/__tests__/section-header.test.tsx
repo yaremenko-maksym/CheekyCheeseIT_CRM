@@ -9,7 +9,7 @@ describe('SectionHeader', () => {
     const bar = container.firstElementChild as HTMLElement
 
     expect(bar.className).toContain('sticky')
-    expect(bar.className).toContain('top-0')
+    expect(bar.className).toContain('top-[var(--section-top,0px)]')
     expect(bar.className).toContain('bg-background/92')
     expect(bar.className).toContain('backdrop-blur-md')
   })

@@ -68,6 +68,7 @@ function AttachReceiptForm({
         leaveRef={leaveRef}
         state={state}
         testId="attach-receipt-sheet"
+        isReceiptFirst
         title={isReplace ? <Trans>Замінити чек</Trans> : <Trans>Прикріпити чек</Trans>}
         description={
           <span className="flex flex-wrap gap-x-3">

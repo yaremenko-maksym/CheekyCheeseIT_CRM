@@ -117,7 +117,7 @@ export function buildRowActionItems(
   })
   add(a.initiatePayout && !!h.onInitiatePayout, {
     key: 'initiate',
-    label: tr(msg`Виплатити`),
+    label: tr(msg`Сплатити компанії`),
     run: () => h.onInitiatePayout?.(id),
     kind: 'primary',
     icon: Wallet,
@@ -199,22 +199,68 @@ export function buildRowActionItems(
   return items
 }
 
+function ActionMenuItem({
+  item,
+  testId,
+  hint,
+}: {
+  item: RowActionItem
+  testId: string
+  hint?: string | undefined
+}) {
+  return (
+    <DropdownMenuItem
+      data-testid={testId}
+      onSelect={item.run}
+      aria-disabled={item.disabledReason ? true : undefined}
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        'pointer-coarse:min-h-11',
+        item.kind === 'destructive' && 'text-destructive focus:text-destructive',
+        item.disabledReason && 'items-start opacity-60',
+      )}
+    >
+      <item.icon aria-hidden="true" />
+      <span data-testid="row-menu-label" className="flex flex-col">
+        {item.label}
+        {item.disabledReason ? (
+          <span className="text-xs text-muted-foreground">{item.disabledReason}</span>
+        ) : null}
+      </span>
+      {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
+    </DropdownMenuItem>
+  )
+}
+
+/** As many full-width buttons as a phone footer holds without pushing the details out of view. */
+const MAX_BUTTONS = 3
+
 /**
  * The row's actions on phone and tablet (§3.4: «detail buttons»), from the same gates as the
- * desktop menu.
+ * desktop menu. `folded` (phone): past three, the money action and the receipt stay buttons and
+ * the rarer ones go into «Інші дії».
  */
-export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionButtonsProps) {
-  const { i18n } = useLingui()
+export function RowActionButtons({
+  tx,
+  role,
+  currentUserId,
+  folded = false,
+  ...h
+}: RowActionButtonsProps & { folded?: boolean }) {
+  const { t, i18n } = useLingui()
   useRowWritesSnapshot()
   const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
   if (items.length === 0) return null
   const held = items.find((i) => i.disabledReason)?.disabledReason
+  const isFolded = folded && items.length > MAX_BUTTONS
+  const isButton = (i: RowActionItem) => !isFolded || i.kind === 'primary' || i.key === 'receipt'
+  const rare = items.filter((i) => !isButton(i))
   return (
     <div
       data-testid="row-action-buttons"
       className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end"
     >
-      {items.map((item) => (
+      {items.filter(isButton).map((item) => (
         <Button
           key={item.key}
           type="button"
@@ -235,6 +281,26 @@ export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionBut
           {item.label}
         </Button>
       ))}
+      {rare.length > 0 ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full"
+              data-testid="row-action-more"
+            >
+              <MoreHorizontal aria-hidden="true" />
+              {t`Інші дії`}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-60">
+            {rare.map((item) => (
+              <ActionMenuItem key={item.key} item={item} testId={`row-action-${item.key}`} />
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       {held ? (
         <p
           id={`row-action-held-${tx.id}`}
@@ -279,27 +345,7 @@ export function RowActionMenu({
   const tools = items.filter((i) => i.kind === 'tool')
   const destructive = items.filter((i) => i.kind === 'destructive')
   const row = (item: RowActionItem, hint?: string) => (
-    <DropdownMenuItem
-      key={item.key}
-      data-testid={item.testId}
-      onSelect={item.run}
-      aria-disabled={item.disabledReason ? true : undefined}
-      className={cn(
-        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-        'pointer-coarse:min-h-11',
-        item.kind === 'destructive' && 'text-destructive focus:text-destructive',
-        item.disabledReason && 'items-start opacity-60',
-      )}
-    >
-      <item.icon aria-hidden="true" />
-      <span data-testid="row-menu-label" className="flex flex-col">
-        {item.label}
-        {item.disabledReason ? (
-          <span className="text-xs text-muted-foreground">{item.disabledReason}</span>
-        ) : null}
-      </span>
-      {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
-    </DropdownMenuItem>
+    <ActionMenuItem key={item.key} item={item} testId={item.testId} hint={hint} />
   )
   return (
     <DropdownMenu

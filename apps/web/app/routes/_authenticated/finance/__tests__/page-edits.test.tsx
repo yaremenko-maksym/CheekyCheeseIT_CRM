@@ -209,8 +209,8 @@ describe('from the detail of a row', () => {
   })
 
   it.each([
-    ['tablet', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
-    ['mobile', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
+    ['tablet', 'row-action-receipt', 'attach-receipt-sheet-submit'],
+    ['mobile', 'row-action-receipt', 'attach-receipt-sheet-submit'],
     ['tablet with a pane', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
     ['tablet', 'row-action-fix', 'edit-senior-income-resubmit'],
     ['tablet', 'row-action-edit', 'admin-edit-save'],
