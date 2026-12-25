@@ -456,7 +456,7 @@ it('a value that holds a wide button stands under its label on a phone', () => {
     </dl>,
   )
   const [plain, wide] = screen.getAllByTestId('project-info-row')
-  expect(plain).toHaveClass('grid-cols-[104px_minmax(0,1fr)]')
+  expect(plain).toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
   expect(wide).toHaveClass('sm:grid-cols-[136px_minmax(0,1fr)]')
-  expect(wide).not.toHaveClass('grid-cols-[104px_minmax(0,1fr)]')
+  expect(wide).not.toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
 })

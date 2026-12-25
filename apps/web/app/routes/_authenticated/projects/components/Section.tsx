@@ -37,7 +37,7 @@ export function Section({
   )
 }
 
-const TWO_COLUMNS = 'grid-cols-[104px_minmax(0,1fr)] min-[375px]:grid-cols-[136px_minmax(0,1fr)]'
+const TWO_COLUMNS = 'grid-cols-[112px_minmax(0,1fr)] min-[375px]:grid-cols-[136px_minmax(0,1fr)]'
 
 /** One label and its value; every key of a page sits on the same track. Lives inside a `dl`. */
 export function InfoRow({

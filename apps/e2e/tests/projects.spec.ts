@@ -937,6 +937,36 @@ test.describe('Project detail v2', () => {
     }
   })
 
+  test('detail: no word of a label breaks into pieces on the narrowest phone', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page, (r) => giveDetail(r))
+    await page.setViewportSize({ width: 320, height: 900 })
+    await open(page)
+    const labels = page.getByTestId('project-info-row').locator('dt')
+    await expect(
+      labels.filter({ hasText: assertInCatalog(uk, 'Корпоративна техніка') }),
+    ).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    const broken = await labels.evaluateAll((all) =>
+      all.flatMap((label) => {
+        const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT)
+        const words: string[] = []
+        while (walker.nextNode()) {
+          const text = walker.currentNode.textContent ?? ''
+          for (const word of text.matchAll(/\S+/g)) {
+            const range = document.createRange()
+            range.setStart(walker.currentNode, word.index)
+            range.setEnd(walker.currentNode, word.index + word[0].length)
+            if (range.getClientRects().length > 1) words.push(word[0])
+          }
+        }
+        return words
+      }),
+    )
+    expect(broken).toEqual([])
+  })
+
   test('detail-nobody-to-add: the heading and the reason do not push each other out', async ({
     asAdmin: page,
   }) => {
