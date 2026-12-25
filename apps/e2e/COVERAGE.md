@@ -118,6 +118,18 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | ADMIN edits the details → template editor and rendered preview show them (real) | `admin-company-details.spec.ts` | ✅     |
 | `GET` / `PUT /api/company-details` RBAC, SENIOR → 403 (real)                    | same                            | ✅     |
 
+## M. Every shell destination of every role
+
+| Sub-area                                                                                                                                                                            | Spec                                  | Status        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------- |
+| axe (WCAG 2.0–2.2 A and AA) on every page the shell offers each role, at 1440, and each page once at 375; known violations are pinned in `a11y-baseline.json`, any difference fails | `a11y-pages.spec.ts` (mock, Chromium) | ✅            |
+| iPhone (WebKit): every shell destination of each role opens with its content, without sideways scroll or an uncaught error                                                          | `role-flows-phone.spec.ts` (mock)     | ✅            |
+| iPhone (WebKit): the main write of each role — ADMIN expense, MANAGER salary payment, SENIOR and DROP payout, HR job submission, JUNIOR invoice signature                           | same                                  | ⚠️ mock-based |
+
+The pages come from `fixtures/shell-destinations.ts`, checked against the menu that the app renders. After an accessibility fix, rewrite the baseline with `pnpm --filter @crm/e2e a11y:baseline` (it refuses to run in CI). The command refuses to raise a count or add a rule unless it gets `--allow-growth`; no check stops that flag or an edit by hand, so the reader of the diff looks for numbers that went up.
+
+Not walked: the admin sections other than the contract list (company, terms, sign in as, integrations, sources), the contract editor (`/admin/contracts/$role`), the detail pages of a project, a profile and a vacancy, `/interviews/unmatched`, `/onboarding`, and `/team/$teamId` for the roles that get a list.
+
 ---
 
 ## Summary

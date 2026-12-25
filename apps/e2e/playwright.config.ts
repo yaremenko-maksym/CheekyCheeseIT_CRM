@@ -52,7 +52,8 @@ export default defineConfig({
       // ci.yml's default shard does not provision (task-landing-redesign.md
       // AC6 — run locally / dedicated shard only, same "opt-in project"
       // pattern as `cache` below).
-      testIgnore: ['**/cache/**', '**/landing/**'],
+      // role-flows-phone taps, and Desktop Chrome has no touch: `webkit-iphone` runs it.
+      testIgnore: ['**/cache/**', '**/landing/**', '**/role-flows-phone.spec.ts'],
       use: { ...devices['Desktop Chrome'] },
     },
     {
@@ -123,6 +124,7 @@ export default defineConfig({
         '**/legacy-in-shell.spec.ts',
         '**/interviews-v2.spec.ts',
         '**/interviews-v2-phone.spec.ts',
+        '**/role-flows-phone.spec.ts',
       ],
       use: { ...devices['iPhone 15'] },
     },
