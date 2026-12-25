@@ -467,10 +467,6 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'app/routes/_authenticated/projects/ProjectEditFields.tsx#id:edit-project-notesGeneral':
     'General notes (edit form): same free-text notes textarea as in ProjectCreateDialog.tsx.',
 
-  // ---- components/projects/ProjectApprovalActions.tsx (task-project-status-filter-ui) ----
-  'testid:project-approval-reject-reason':
-    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as ValidateDialog#1 above.',
-
   // ---- routes/_authenticated/finance/index.tsx ----
   'testid:delete-tx-reason-input':
     'Free-text reason typed before deleting a transaction — a human-readable justification, not a data value.',
@@ -487,9 +483,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'testid:pending-base-share-reject-reason':
     'Free-text reason typed by the affected SENIOR when declining a proposed change to their own base share percent.',
 
-  // ---- task-pending-screen: components/pending/SeniorShareApprovalActions.tsx ----
-  'testid:senior-share-reject-reason':
-    'Free-text rejection reason typed by the affected SENIOR declining a pending share change from the /pending screen — same shape as pending-share-reject-reason/pending-base-share-reject-reason above, this is the third mount point for the same action (design spec §5.2 п.1).',
+  // ---- components/pending/DecisionActions.tsx ----
+  'app/components/pending/DecisionActions.tsx#1':
+    'Free-text rejection reason, one shared form for declining a project draft and a pending share change; the caller passes the testid, so the scanner sees no literal one.',
 
   // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
   'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-name':
