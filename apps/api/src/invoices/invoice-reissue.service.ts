@@ -93,6 +93,11 @@ function isRepairableSalary(state: ReissueState | null): state is ReissueState {
   return !!state && state.type === 'SALARY' && state.status === 'PAID' && !state.payoutRequestId
 }
 
+/** A PAID senior share invoiced by itself, not through a payout. */
+function isPaidSeniorShare(state: ReissueState): boolean {
+  return state.type === 'SENIOR_INCOME' && state.status === 'PAID' && !state.payoutRequestId
+}
+
 /** The REISSUE stage: the invoice is gone and nothing replaced it. */
 function awaitsReissue(state: ReissueState): boolean {
   return !state.invoiceDocumentId && state.hasVoidedInvoice
@@ -349,9 +354,10 @@ export class InvoiceReissueService {
       )
       return 'VOID_FAILED'
     }
-    // A salary whose invoice was voided by an EARLIER edit whose re-issue then
-    // failed has `hadInvoice: false` now — and used to be skipped forever.
-    if (!hadInvoice && !(await this.isSalaryAwaitingReissue(transactionId))) return 'NOT_NEEDED'
+    // An invoice voided by an EARLIER edit gives `hadInvoice: false` now: the
+    // re-issue of a salary failed, or a senior share was open then and is closed
+    // by this edit (SR-M-1, PR #1904). Both used to stay without one forever.
+    if (!hadInvoice && !(await this.isAwaitingReissue(transactionId))) return 'NOT_NEEDED'
     return this.reissueAndVerify(transactionId)
   }
 
@@ -404,10 +410,16 @@ export class InvoiceReissueService {
     return state.invoiceDocumentId ? 'REISSUED' : 'REISSUE_FAILED'
   }
 
-  /** PAID `SALARY`, no current invoice, but one existed and was voided. */
-  private async isSalaryAwaitingReissue(transactionId: string): Promise<boolean> {
+  /**
+   * PAID with no current invoice, but one existed and was voided. Wider than
+   * `isRepairableSalary` on purpose: that one also answers "does saving again
+   * fix it", and a save that moves nothing repairs salaries only.
+   */
+  private async isAwaitingReissue(transactionId: string): Promise<boolean> {
     const state = await this.loadReissueState(transactionId)
-    return isRepairableSalary(state) && awaitsReissue(state)
+    return (
+      !!state && (isRepairableSalary(state) || isPaidSeniorShare(state)) && awaitsReissue(state)
+    )
   }
 
   async loadReissueState(transactionId: string): Promise<ReissueState | null> {
