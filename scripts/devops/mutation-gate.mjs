@@ -1786,6 +1786,9 @@ function parseDryRunTimeoutMinutes(raw) {
   }
 }
 
+/** The budget when MUTATION_BUDGET_SECONDS is not set. */
+export const defaultBudgetSeconds = (mode) => (mode === 'full' ? 14400 : 7200)
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -1811,9 +1814,7 @@ async function main() {
     rotation = { k, n }
   }
 
-  const budgetSeconds = Number(
-    process.env.MUTATION_BUDGET_SECONDS || (mode === 'full' ? 14400 : 7200),
-  )
+  const budgetSeconds = Number(process.env.MUTATION_BUDGET_SECONDS || defaultBudgetSeconds(mode))
   if (!Number.isFinite(budgetSeconds) || budgetSeconds <= 0) {
     fail(
       `MUTATION_BUDGET_SECONDS must be a positive number, got '${process.env.MUTATION_BUDGET_SECONDS}'`,

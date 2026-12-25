@@ -118,16 +118,24 @@ function listFiles(root) {
  *               directive and the reason excuses nothing. An error (backlogs 315,
  *               579): the next code line is a chain link, closes a block, list or
  *               tag, or starts with `else`; there is no next code line; or the
- *               directive is a JSX comment, which is a child, not a leading comment.
- * The target is the first line after `index` that is neither blank nor a `//`
- * comment. A `...` spread is not a chain link.
+ *               directive is alone in JSX braces (`{/* … *\/}`), where it is a child.
+ * The target is the first code after the comment that is neither blank nor a `//`
+ * comment: after a block comment that can be the rest of its own last line. A `...`
+ * spread is not a chain link.
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
 const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
 function directiveBinding(lines, index) {
-  if (/^\s*\{\/\*/.test(lines[index])) return 'unbound'
-  for (let j = index + 1; j < lines.length; j++) {
-    const code = lines[j].trim()
+  let start = index + 1
+  let rest = ''
+  if (/^\s*\*|\/\*/.test(lines[index].split('Stryker')[0])) {
+    const end = lines.findIndex((l, i) => i >= index && l.includes('*/'))
+    if (end === -1) return 'unbound'
+    start = end + 1
+    rest = lines[end].slice(lines[end].indexOf('*/') + 2)
+  }
+  for (let j = start - 1; j < lines.length; j++) {
+    const code = (j < start ? rest : lines[j]).trim()
     if (code === '' || code.startsWith('//')) continue
     if (CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
     return CHAIN_LINK_RE.test(lines[j + 1] ?? '') ? 'head' : null
@@ -135,16 +143,18 @@ function directiveBinding(lines, index) {
   return 'unbound'
 }
 
-// Unbound directives that were on main when the check arrived: file -> how many. Only ever shrinks.
-const KNOWN_UNBOUND = {
-  'apps/api/src/job-sourcing/runtime/job-run-worker.ts': 1,
-  'apps/api/src/resumes/verification/contact-scan.ts': 1,
-  'apps/api/src/users/users-access.service.ts': 1,
-  'apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx': 1,
-  'apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx': 2,
-  'packages/shared/src/schemas/meeting-recorder.ts': 1,
-}
-const unboundSeen = {}
+// Unbound directives that were on main when the check arrived: the file and how the comment
+// starts, one entry per comment. Each entry excuses one comment. Only ever shrinks.
+const DIALOGS = 'apps/web/app/routes/_authenticated/finance/components/dialogs'
+const KNOWN_UNBOUND = [
+  'apps/api/src/job-sourcing/runtime/job-run-worker.ts BlockStatement: defensive only, `execute` catches',
+  'apps/api/src/resumes/verification/contact-scan.ts ConditionalExpression: fallback only if index is out',
+  'apps/api/src/users/users-access.service.ts ObjectLiteral: the SELECTED-COLUMNS shape',
+  `${DIALOGS}/AdminEditTransactionDialog.tsx OptionalChaining: unreachable`,
+  `${DIALOGS}/PayoutPaymentForm.tsx StringLiteral: \`PayoutDetailDialog.test.tsx\``,
+  `${DIALOGS}/PayoutPaymentForm.tsx StringLiteral: \`PayoutDetailDialog.test.tsx\``,
+  'packages/shared/src/schemas/meeting-recorder.ts ObjectLiteral: this Zod shape is constructed once',
+]
 
 const problems = []
 const chainWarnings = []
@@ -163,7 +173,8 @@ for (const file of listFiles(SCAN_ROOT)) {
 
   const lines = content.split('\n')
   lines.forEach((line, index) => {
-    const match = DIRECTIVE_RE.exec(line)
+    // Code after a block comment is not part of its reason.
+    const match = DIRECTIVE_RE.exec(line.replace(/(Stryker\s.*?)\*\/.*/, '$1'))
     if (!match) return
     const [, kind, nextLine, mutators, rawReason] = match
     if (kind === 'restore') return
@@ -179,8 +190,10 @@ for (const file of listFiles(SCAN_ROOT)) {
       )
     }
     if (binding === 'unbound') {
-      unboundSeen[rel] = (unboundSeen[rel] ?? 0) + 1
-      if (unboundSeen[rel] > (KNOWN_UNBOUND[rel] ?? 0)) {
+      const id = `${rel} ${mutators}: ${reason}`
+      const known = KNOWN_UNBOUND.findIndex((k) => id.startsWith(k))
+      if (known !== -1) KNOWN_UNBOUND.splice(known, 1)
+      else {
         problems.push({
           where,
           why: 'the directive binds to nothing: no node starts on the line it points at, so Stryker ignores it. Put it directly above the statement or expression it excuses',

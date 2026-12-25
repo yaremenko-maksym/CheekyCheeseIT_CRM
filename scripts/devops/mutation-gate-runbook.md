@@ -770,7 +770,7 @@ successful runs only, so a heavy run that hit the timeout is excluded. The
 medians sit under the E2E legs (3.5-6.8 min median), but the api and web
 maxima are more than twice the slowest E2E median: on a heavy diff the
 mutation leg is the critical path. Sharding the `api` leg by file (backlog
-135.1) is decided against: `web` is the slower leg, so the gate would not end
+135.1) is decided against while `web` is the slower leg: the gate would not end
 sooner. That wall time is the measured price of keeping the gate honest instead
 of fast.
 

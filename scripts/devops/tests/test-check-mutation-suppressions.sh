@@ -187,6 +187,45 @@ assert_red "a directive in a JSX comment is a child, not a leading comment: it b
   --contains "binds to nothing" \
   -- node "$GUARD" "$JSX"
 
+REASON="${GOOD_DIRECTIVE#// }"
+# $1 = case name, $2 = printf text that replaces the child of <p>.
+new_jsx_case() {
+  mkdir -p "$WS/$1/src"
+  { printf 'const a = (\n  <p>\n'; printf '%b' "$2"; printf '  </p>\n)\n'; } >"$WS/$1/src/thing.tsx"
+  printf '%s' "$WS/$1"
+}
+assert_red "...also when the closing brace of the JSX comment is on a later line" \
+  --contains "FAIL  src/thing.tsx:3" --contains "binds to nothing" \
+  -- node "$GUARD" "$(new_jsx_case jsx-multi "    {/* $REASON\n        in two lines */\n    }\n    <br />\n")"
+# Stryker 9.6.1 honours these: the comment leads the expression in the same braces.
+assert_green "a block comment before its own expression, on one line, is accepted (CR-M-1)" \
+  --contains "1 suppression(s)" \
+  -- node "$GUARD" "$(new_jsx_case jsx-expr "    {/* $REASON */ n > 9 ? 'i' : 'j'}\n")"
+assert_green "...and with the expression on the next line" \
+  --contains "1 suppression(s)" \
+  -- node "$GUARD" "$(new_jsx_case jsx-expr-next "    {/* $REASON\n        in two lines */\n      n > 9 ? 'i' : 'j'}\n")"
+assert_red "code after the comment is not a reason" \
+  --contains "suppression with no reason" \
+  -- node "$GUARD" "$(new_jsx_case jsx-no-reason "    {/* Stryker disable next-line all */ longEnoughName > 9 ? 'i' : 'j'}\n")"
+
+# The known list names the comment and excuses it once.
+KNOWN_COMMENT='// Stryker disable next-line ConditionalExpression: fallback only if index is out of bounds'
+new_known_case() { # $1 = case name, the rest = one comment each, all above an `else`
+  local file="$WS/$1/apps/api/src/resumes/verification/contact-scan.ts"
+  local root="$WS/$1"
+  shift
+  mkdir -p "$(dirname "$file")"
+  printf '%s\nelse {\n' "$@" >"$file"
+  printf '%s' "$root"
+}
+assert_green "a known unbound comment is excused" \
+  --contains "1 suppression(s)" -- node "$GUARD" "$(new_known_case known-one "$KNOWN_COMMENT")"
+assert_red "...once: a second copy in the same file is an error" \
+  --contains "contact-scan.ts:3" --not-contains "contact-scan.ts:1" \
+  -- node "$GUARD" "$(new_known_case known-twice "$KNOWN_COMMENT" "$KNOWN_COMMENT")"
+assert_red "...and another comment does not take its place when it goes (CR-L-1)" \
+  --contains "contact-scan.ts:1" -- node "$GUARD" "$(new_known_case known-other "$GOOD_DIRECTIVE")"
+
 assert_green "this repository has no unbound directive beyond the known list" \
   -- node "$GUARD"
 
