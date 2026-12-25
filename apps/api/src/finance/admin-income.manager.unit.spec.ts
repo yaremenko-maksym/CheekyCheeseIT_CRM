@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common'
 /**
  * Manager-role plan PR 7b (AC 4, 7) at the AdminIncomeService seam: a MANAGER records an income
  * (FOP/GIG `createAdminIncome`, USDT `declareUsdtProjectIncome`) with himself or an active partner
@@ -342,22 +343,41 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     expect(h.inserted).toHaveLength(0)
   })
 
-  describe('replay compares the party (fix round 1)', () => {
-    const stored = (extra: Record<string, unknown> = {}) => ({
-      id: 'tx-old',
-      createdBy: MANAGER.id,
-      receiverId: MANAGER.id,
-      fundingSource: null,
-      amount: '100',
-      ...extra,
-    })
+  // The row a self-credited `usdt` stores.
+  const stored = (extra: Record<string, unknown> = {}) => ({
+    id: 'tx-old',
+    createdBy: MANAGER.id,
+    projectId: usdt.projectId,
+    receiverId: MANAGER.id,
+    fundingSource: null,
+    amount: '100',
+    currency: 'USDT',
+    notes: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: usdt.receiptExternalUrl,
+    deletedAt: null,
+    ...extra,
+  })
 
-    it('the same key and receiver replays silently, even with another amount (BIZ-19)', async () => {
-      const h = make({ paymentType: 'USDT', replay: stored({ amount: '999' }) })
+  describe('replay compares the submission (backlog 530/531)', () => {
+    it('the same submission replays: same id, no receiver lookup, nothing written', async () => {
+      const h = make({ paymentType: 'USDT', replay: stored() })
       await expect(
         h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
       ).resolves.toEqual({ id: 'tx-old' })
       expect(h.usersFindFirst).not.toHaveBeenCalled()
+      expect(h.inserted).toHaveLength(0)
+    })
+
+    it('his own row on a project he no longer manages is the scope 403', async () => {
+      const h = make({
+        paymentType: 'USDT',
+        project: { managerId: 'manager-2' },
+        replay: stored(),
+      })
+      await expect(
+        h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
+      ).rejects.toMatchObject(OUT_OF_SCOPE)
       expect(h.inserted).toHaveLength(0)
     })
 
@@ -373,11 +393,11 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
       expect(h.inserted).toHaveLength(0)
     })
 
-    it('another user’s key is the scope 403 before the party is compared', async () => {
+    it('another user’s key is 403 before the submission is compared', async () => {
       const h = make({ paymentType: 'USDT', replay: stored({ createdBy: ADMIN.id }) })
       await expect(
         h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: ADMIN.id }, MANAGER),
-      ).rejects.toMatchObject(OUT_OF_SCOPE)
+      ).rejects.toBeInstanceOf(ForbiddenException)
     })
   })
 
@@ -464,15 +484,8 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
     })
 
     it('a committed key still replays its row, even if the shares now add up above 100', async () => {
-      const committed = {
-        id: 'tx-old',
-        createdBy: MANAGER.id,
-        receiverId: MANAGER.id,
-        fundingSource: null,
-        amount: '100',
-      }
       // The early lookup misses (a concurrent submit commits just after it); the re-read finds it.
-      const h = withDropShare(71, { replays: [undefined, committed] })
+      const h = withDropShare(71, { replays: [undefined, stored()] })
       await expect(declareSelf(h)).resolves.toEqual({ id: 'tx-old' })
       expect(h.transaction).not.toHaveBeenCalled()
       expect(h.inserted).toHaveLength(0)
