@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest'
 /**
  * Every deploy replays the manual SQL files. DDL that waits for a lock without a `lock_timeout`
  * makes every later query on that table wait behind it, so each file bounds the wait first.
+ *
+ * What this check of the text does not see: a `SET LOCAL` limit that ended with a `COMMIT`, an
+ * `EXECUTE` of a variable, and locking statements outside `DDL` below, such as `REINDEX` or `GRANT`.
  */
 const DIR = join(__dirname, '..', '..', 'drizzle', 'manual')
 // `DROP TABLE` is left out: the files drop only their own temporary tables. So is `CREATE INDEX

@@ -117,6 +117,20 @@ describe.skipIf(!hasDatabaseUrl())('finance read indexes file', () => {
     expect(warnings).toEqual([])
   })
 
+  it('adds a newer column to the view without calling it an edit, unless it was edited too', async () => {
+    await pool.query('ALTER TABLE transactions ADD COLUMN newer integer')
+    await applyIndexes()
+    expect(warnings).toEqual([])
+    expect(await viewDefinition()).toContain('newer')
+
+    await pool.query(`
+      CREATE OR REPLACE VIEW non_deleted_transactions AS SELECT * FROM transactions;
+      ALTER TABLE transactions ADD COLUMN newest integer`)
+    await applyIndexes()
+    expect(warnings).toEqual([expect.stringContaining('non_deleted_transactions had another')])
+    expect(await viewDefinition()).toMatch(/newest[\s\S]*deleted_at IS NULL/)
+  })
+
   it('leaves a view with other columns to a person, and the deploy goes on', async () => {
     await pool.query(`
       DROP VIEW non_deleted_transactions;

@@ -38,6 +38,7 @@ DECLARE
   v_attempt integer := 0;
   v_schema text := current_schema() || '.';
   v_view regclass := to_regclass(current_schema() || '.non_deleted_transactions');
+  v_current text;
   v_wanted text;
   v_broken text;
 BEGIN
@@ -67,11 +68,18 @@ BEGIN
           SELECT * FROM transactions WHERE deleted_at IS NULL;
         v_wanted := pg_get_viewdef('pg_temp.wanted_ledger_view'::regclass);
         DROP VIEW pg_temp.wanted_ledger_view;
-        IF pg_get_viewdef(v_view) <> v_wanted THEN
+        v_current := pg_get_viewdef(v_view);
+        IF v_current <> v_wanted THEN
           BEGIN
             CREATE OR REPLACE VIEW non_deleted_transactions AS
             SELECT * FROM transactions WHERE deleted_at IS NULL;
-            RAISE WARNING 'view non_deleted_transactions had another definition, put it back';
+            -- The shipped view ends its column list earlier when `transactions` got a column since.
+            IF starts_with(v_wanted, split_part(v_current, E'\n   FROM ', 1) || ',')
+               AND split_part(v_current, E'\n   FROM ', 2) = split_part(v_wanted, E'\n   FROM ', 2) THEN
+              RAISE NOTICE 'view non_deleted_transactions got the new columns of transactions';
+            ELSE
+              RAISE WARNING 'view non_deleted_transactions had another definition, put it back';
+            END IF;
           EXCEPTION WHEN invalid_table_definition THEN
             RAISE WARNING 'view non_deleted_transactions has other columns, rebuild it by hand: %', SQLERRM;
           END;
