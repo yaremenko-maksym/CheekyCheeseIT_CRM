@@ -5,6 +5,7 @@ import type { SessionUser } from '@crm/shared'
 
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { closingAmountSnapshotPredicates } from './close-paid-out-share.util'
+import { settledObligationNote } from './pending-settlement-tx.util'
 import { pendingObligations, transactions } from '../database/schema'
 
 /**
@@ -149,6 +150,7 @@ describe('a direct edit that leaves nothing to pay closes the share', () => {
       'settledCurrency',
       'seniorSharePercent',
       'dropSharePercent',
+      'notes',
     ])
     expect(closed!.set).toMatchObject({ type: 'SENIOR_INCOME', settledSharePercent: 26 })
     // The closed row's own invoice is re-issued, as after a cascade close.
@@ -210,6 +212,34 @@ describe('a direct edit that leaves nothing to pay closes the share', () => {
       sharePercent: 5,
       before: { originalAmount: 520, originalCurrency: 'USDT', exchangeRate: '1.00000000' },
     })
+  })
+})
+
+describe('the note of a share a direct edit closes', () => {
+  const REOPEN_NOTE = 'written by the reopen'
+  const closedNote = async (
+    before: string | null,
+    data: Parameters<ReturnType<typeof setup>['edit']>[0],
+  ) => {
+    const { edit, updates, closes } = setup(reopenedShare({ notes: before }))
+    await edit({ amount: 260, ...data })
+    expect(closes()).toHaveLength(1)
+    return updates[3]!.set['notes']
+  }
+
+  it('is the one typed in the same edit', async () => {
+    expect(await closedNote(REOPEN_NOTE, { notes: 'typed' })).toBe('typed')
+    expect(await closedNote(null, { notes: 'typed' })).toBe('typed')
+  })
+
+  // The edit form sends the stored note back with every save, so an unchanged one is not typed.
+  it.each<[string, string | null, Parameters<ReturnType<typeof setup>['edit']>[0]]>([
+    ['no note was sent', REOPEN_NOTE, {}],
+    ['the stored note came back unchanged', REOPEN_NOTE, { notes: REOPEN_NOTE }],
+    ['the note was cleared', REOPEN_NOTE, { notes: null }],
+    ['the note was emptied', REOPEN_NOTE, { notes: ' ' }],
+  ])('is the settle note when %s', async (_label, before, data) => {
+    expect(await closedNote(before, data)).toBe(settledObligationNote(false, OBLIGATION))
   })
 })
 

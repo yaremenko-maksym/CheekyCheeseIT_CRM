@@ -14,7 +14,7 @@
  * so there is exactly one copy of each and spies on the facade keep working.
  */
 import { Logger } from '@nestjs/common'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { ContractTargetRole } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
@@ -27,6 +27,7 @@ import {
   type Transaction,
 } from '../database/schema'
 import { DocumentsService } from '../documents/documents.service'
+import { sameStoredTxDate } from '../finance/finance-predicates.util'
 import { NotificationsService } from '../notifications/notifications.service'
 import {
   InvoicePdfService,
@@ -340,10 +341,12 @@ export class InvoiceCreationService {
   /**
    * Shared implementation. Idempotent: skips if `invoice_document_id` is
    * already populated (a previous trigger already generated the document).
-   * Wraps the PDF gen + S3 upload + signature + notification in a logical
-   * sequence — no explicit transaction since the steps span S3 (not
-   * transactional anyway). Failure midway leaves the PDF in S3 but no
-   * signature row, which `autoCreate` re-running will detect and replace.
+   * The PDF and the S3 upload run outside any transaction, so the row can change
+   * under them: the document is linked only while the row is still what the PDF
+   * prints and has no other invoice, together with its COMPANY signature. A row
+   * that moved on gets its upload discarded, and a fresh print only if an
+   * invoice is still due. A failure before the link leaves the row without an
+   * invoice, so a later run issues it.
    */
   private async autoCreate(tx: Transaction): Promise<void> {
     // ---- Idempotency guard ----
@@ -423,26 +426,51 @@ export class InvoiceCreationService {
       uploadedById: adminId,
     })
 
-    // ---- 3. Link document to transaction ----
-    await this.db.db
-      .update(transactions)
-      .set({ invoiceDocumentId: doc.id, updatedAt: new Date() })
-      .where(eq(transactions.id, tx.id))
-
-    // ---- 4. Insert COMPANY auto-signature ----
-    await this.db.db.insert(invoiceSignatures).values({
-      transactionId: tx.id,
-      signerRole: 'COMPANY',
-      signerId: adminId,
-      pdfHash: sha256Hash,
-      method: 'AUTO_COMPANY',
-      // ip/user-agent NULL for auto-sign — recorded explicitly so a future
-      // query "show only manual signatures" stays trivial.
-      ipAddress: null,
-      userAgent: null,
+    // ---- 3. Link the document and insert the COMPANY auto-signature ----
+    const linked = await this.db.db.transaction(async (dbtx) => {
+      const [row] = await dbtx
+        .update(transactions)
+        .set({ invoiceDocumentId: doc.id, updatedAt: new Date() })
+        .where(
+          and(
+            eq(transactions.id, tx.id),
+            isNull(transactions.invoiceDocumentId),
+            eq(transactions.status, tx.status),
+            eq(transactions.amount, tx.amount),
+            eq(transactions.currency, tx.currency),
+            sameStoredTxDate(tx.txDate),
+          ),
+        )
+        .returning({ id: transactions.id })
+      if (!row) return false
+      await dbtx.insert(invoiceSignatures).values({
+        transactionId: tx.id,
+        signerRole: 'COMPANY',
+        signerId: adminId,
+        pdfHash: sha256Hash,
+        method: 'AUTO_COMPANY',
+        // ip/user-agent NULL for auto-sign — recorded explicitly so a future
+        // query "show only manual signatures" stays trivial.
+        ipAddress: null,
+        userAgent: null,
+      })
+      return true
     })
+    if (!linked) {
+      this.logger.warn(`autoCreate: tx ${tx.id} changed while its invoice was rendering`)
+      await this.documentsService.softDeleteInternal(doc.id, adminId)
+      const [current] = await this.db.db
+        .select()
+        .from(nonDeletedTransactions)
+        .where(eq(nonDeletedTransactions.id, tx.id))
+        .limit(1)
+      if (current && !current.invoiceDocumentId && current.status === tx.status) {
+        await this.autoCreate(current)
+      }
+      return
+    }
 
-    // ---- 5. Notify counterparty ----
+    // ---- 4. Notify counterparty ----
     // The standalone `/finance/invoices` page was removed in batch 2 —
     // notifications now deep-link into `/documents` with the INVOICE
     // category pre-selected and the transaction's invoice dialog auto-

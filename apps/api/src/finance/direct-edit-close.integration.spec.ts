@@ -17,6 +17,8 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import type { NbuCurrencyService } from './nbu-currency.service'
+import { settledObligationNote } from './pending-settlement-tx.util'
+import { formatTransactionBusinessDate } from './transaction-date.util'
 import {
   pendingObligations,
   projects,
@@ -397,6 +399,54 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
     expect(edits).toHaveLength(1)
     expect(edits[0]!.metadata).toMatchObject({ amount: { flooredFrom: SENIOR_PAID - 1 } })
     expect(reissued).toContain(row.id)
+  })
+
+  // ── what else the same save carries ──────────────────────────────────────
+
+  it('keeps the note, the receipt and the date sent together with the closing amount', async () => {
+    const { row } = await reopened(SENIOR.id)
+    const receiptExternalUrl = 'https://example.com/closing-receipt'
+
+    await directEdit(row.id, {
+      amount: SENIOR_PAID,
+      notes: 'typed with the closing amount',
+      receiptExternalUrl,
+      txDate: formatTransactionBusinessDate(row.txDate!),
+    })
+
+    const { row: closed } = await expectClosedAt(SENIOR.id, SENIOR_PAID)
+    expect(closed.notes).toBe('typed with the closing amount')
+    expect(closed.receiptExternalUrl).toBe(receiptExternalUrl)
+    expect(closed.txDate).toEqual(row.txDate)
+    const receipts = [
+      ...(await journalFor(row.id, 'ATTACH')),
+      ...(await journalFor(row.id, 'REPLACE')),
+    ]
+    expect(receipts.map(({ metadata }) => metadata)).toContainEqual(
+      expect.objectContaining({ newExtUrl: receiptExternalUrl }),
+    )
+  })
+
+  // A row that was paid keeps its business date, so there is no other date for a close to keep.
+  it('another date refuses the whole save: nothing is written, the share stays open', async () => {
+    const { row } = await reopened(SENIOR.id)
+    const before = await stateOf(SENIOR.id)
+
+    await expect(
+      directEdit(row.id, { amount: SENIOR_PAID, notes: 'typed', txDate: '2020-01-15' }),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_LOCKED_ROW' } })
+
+    expect(await stateOf(SENIOR.id)).toEqual(before)
+  })
+
+  it('a stored note sent back unchanged gives way to the settle note', async () => {
+    const { obligation, row } = await reopened(SENIOR.id)
+    expect(row.notes).toBeTruthy()
+
+    await directEdit(row.id, { amount: SENIOR_PAID, notes: row.notes })
+
+    const { row: closed } = await expectClosedAt(SENIOR.id, SENIOR_PAID)
+    expect(closed.notes).toBe(settledObligationNote(false, obligation.id))
   })
 
   // ── no money moves ───────────────────────────────────────────────────────

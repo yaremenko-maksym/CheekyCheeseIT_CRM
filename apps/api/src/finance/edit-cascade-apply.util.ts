@@ -439,7 +439,8 @@ export async function applyEditCascade(
           },
         })
       }
-      if (amountMoved) changedDerivativeIds.push(derivativePlan.id)
+      // Even at the same amount: the reopen voided this row's invoice, and PAID owes a new one.
+      changedDerivativeIds.push(derivativePlan.id)
       continue
     }
 

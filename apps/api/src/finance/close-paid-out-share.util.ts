@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, sql, type SQL } from 'drizzle-orm'
+import { and, eq, type SQL } from 'drizzle-orm'
 import type { CurrencyEnum } from '@crm/shared'
 import { amountsDiffer, closesReopenedShare } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -28,6 +28,8 @@ interface PaidOutShareClose {
   actorId: string
   /** `causedBy`: the row whose edit closed the share. */
   cause: { causedBy: string; directEdit?: true }
+  /** Typed in the edit that closes the share: kept instead of the settle note. */
+  typedNote?: string | null
   before: {
     amount: number
     type: string
@@ -92,7 +94,7 @@ export async function closePaidOutShare(dbtx: DrizzleTx, close: PaidOutShareClos
             }),
           }
         : {}),
-      notes: settledObligationNote(isDrop, obligation.id),
+      notes: close.typedNote ?? settledObligationNote(isDrop, obligation.id),
       updatedAt: new Date(),
     })
     .where(and(eq(transactions.id, shareId), eq(transactions.status, 'PENDING_PAYMENT')))
@@ -197,6 +199,7 @@ export const EDITED_ROW_COLUMNS = {
   settledCurrency: transactions.settledCurrency,
   seniorSharePercent: transactions.seniorSharePercent,
   dropSharePercent: transactions.dropSharePercent,
+  notes: transactions.notes,
 }
 
 /**
@@ -210,7 +213,13 @@ export async function closeDirectlyEditedShare(
   edit: {
     before: Pick<
       Transaction,
-      'amount' | 'type' | 'status' | 'originalAmount' | 'originalCurrency' | 'exchangeRate'
+      | 'amount'
+      | 'type'
+      | 'status'
+      | 'originalAmount'
+      | 'originalCurrency'
+      | 'exchangeRate'
+      | 'notes'
     >
     stored: Pick<Transaction, keyof typeof EDITED_ROW_COLUMNS>
     obligation: OpenObligation
@@ -241,6 +250,8 @@ export async function closeDirectlyEditedShare(
     actorId,
     // The share itself, not another income: the same row as the entry's target.
     cause: { causedBy: stored.id, directEdit: true },
+    // The edit form sends the stored note back with every save, so only a changed one was typed.
+    typedNote: stored.notes?.trim() && stored.notes !== before.notes ? stored.notes : null,
     before: {
       amount: Number(before.amount),
       type: before.type,
