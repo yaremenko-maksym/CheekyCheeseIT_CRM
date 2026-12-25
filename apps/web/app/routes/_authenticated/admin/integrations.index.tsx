@@ -276,8 +276,7 @@ function MeetingRecorderIntegrationsPage() {
 const AT = '2026-12-04T16:20:00.000Z'
 /** The words of a usual connection: they decide how high the rows of the placeholder are. */
 const SAMPLE = {
-  webhookPath:
-    '/api/public/integrations/meeting-recorder/00000000-0000-4000-8000-000000000000/events',
+  webhookPath: '/api/integrations/meeting-recorder/00000000-0000-4000-8000-000000000000/webhook',
   secretSet: true,
   signingSecretUpdatedAt: AT,
   lastVerifiedAt: AT,

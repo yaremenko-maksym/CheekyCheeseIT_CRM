@@ -31,7 +31,7 @@ const CONNECTION: MeetingRecorderConnectionDto = {
   lastEventAt: null,
   createdAt: AT,
   updatedAt: AT,
-  webhookPath: `/api/public/integrations/meeting-recorder/${ID}/events`,
+  webhookPath: `/api/integrations/meeting-recorder/${ID}/webhook`,
 }
 const CONNECTIONS_URL = `${API_GLOB}/integrations/meeting-recorder/connections`
 

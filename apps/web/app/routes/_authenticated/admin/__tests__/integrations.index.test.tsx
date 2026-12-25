@@ -594,7 +594,7 @@ describe('the list', () => {
     const one = [false, true, true, true, true]
     expect(rows.map((row) => row.classList.contains(BESIDE))).toEqual([...one, ...one])
     // The words of a usual card make their height, so a line breaks where a real one does.
-    const address = `${window.location.origin}/api/public/integrations/meeting-recorder/00000000-0000-4000-8000-000000000000/events`
+    const address = `${window.location.origin}/api/integrations/meeting-recorder/00000000-0000-4000-8000-000000000000/webhook`
     expect(rows.slice(0, 5).map((row) => row.textContent)).toEqual([
       `Webhook URL${address}`,
       expect.stringMatching(/^СекретСекрет налаштованоОновлено: 4 груд\. 2026 р\., \d\d:\d\d$/),
