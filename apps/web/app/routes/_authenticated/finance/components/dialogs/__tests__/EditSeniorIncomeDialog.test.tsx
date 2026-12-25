@@ -17,7 +17,7 @@
  * (mirrors CreateTransactionDialog.usdt-income.test.tsx), `@/lib/axios`
  * (projects fetch) and `../../../api` (the mutation).
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
@@ -99,6 +99,32 @@ describe('EditSeniorIncomeDialog — MED-2: unchanged legacy http:// receipt doe
     expect(payload.amount).toBe(600)
     expect(payload).not.toHaveProperty('receiptDocumentId')
     expect(payload).not.toHaveProperty('receiptExternalUrl')
+  })
+
+  it('two fast presses send the income once', async () => {
+    updateSeniorIncomeMock.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog(LEGACY_HTTP_TX)
+    const submit = screen.getByTestId('edit-senior-income-resubmit')
+    // Both presses come before the render that disables the button.
+    act(() => {
+      submit.click()
+      submit.click()
+    })
+    await waitFor(() => expect(submit).toBeDisabled())
+    expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a stored transaction link typed away and back shows no error, a changed one does', () => {
+    renderDialog({ ...LEGACY_HTTP_TX, receiptExternalUrl: 'https://etherscan.io/tx/0xold' })
+    const link = screen.getByTestId('receipt-input-url-field')
+    const typeAndLeave = (value: string) => {
+      fireEvent.change(link, { target: { value } })
+      fireEvent.blur(link)
+    }
+    typeAndLeave('https://etherscan.io/tx/0xnew')
+    expect(link).toHaveAttribute('aria-invalid', 'true')
+    typeAndLeave('https://etherscan.io/tx/0xold')
+    expect(link).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('typing a NEW http:// receipt value includes it in the payload (server rejects it — schema coverage elsewhere)', async () => {
