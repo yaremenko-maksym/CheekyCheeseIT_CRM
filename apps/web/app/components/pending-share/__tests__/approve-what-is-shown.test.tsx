@@ -27,8 +27,10 @@ import { PendingShareApprovalBanner } from '@/routes/_authenticated/projects/Pro
 const ID = 'b0000000-0000-4000-8000-000000000001'
 const FIRST = 'c0000000-0000-4000-8000-000000000001'
 const SECOND = 'c0000000-0000-4000-8000-000000000002'
-const CHANGED = 'Пропозиція щодо частки змінилася. Нічого не надіслано, перегляньте поточні дані.'
-const UNREAD = 'Не вдалося звірити пропозицію з сервером. Нічого не надіслано.'
+const CHANGED =
+  'Пропозиція щодо частки змінилася. Підтвердження не надіслано. Перегляньте поточні дані.'
+const UNREAD =
+  'Не вдалося перевірити пропозицію. Підтвердження не надіслано. Спробуйте ще раз трохи пізніше.'
 
 type Scope = 'user' | 'project'
 const row = (scope: Scope, percent: number, approvalId = FIRST) =>
@@ -212,7 +214,7 @@ it('reads as English', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith(
-      'The share proposal has changed. Nothing was sent, please review the current details.',
+      'The share proposal has changed. The approval was not sent. Review the current details.',
     ),
   )
 })

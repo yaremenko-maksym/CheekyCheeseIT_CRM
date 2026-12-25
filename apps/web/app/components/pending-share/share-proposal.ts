@@ -21,13 +21,16 @@ export async function assertShownProposal<T>(
   const now = await read().catch((error: unknown) => {
     throw hasNoAnswer(error)
       ? new ShareProposalUnreadError(
-          i18n._(msg`Не вдалося звірити пропозицію з сервером. Нічого не надіслано.`),
+          // Two lines in a block; a toast shows the line break as a space.
+          `${i18n._(msg`Не вдалося перевірити пропозицію. Підтвердження не надіслано.`)}\n${i18n._(msg`Спробуйте ще раз трохи пізніше.`)}`,
         )
       : error
   })
   if (!isShown(now)) {
     throw new ShareProposalChangedError(
-      i18n._(msg`Пропозиція щодо частки змінилася. Нічого не надіслано, перегляньте поточні дані.`),
+      i18n._(
+        msg`Пропозиція щодо частки змінилася. Підтвердження не надіслано. Перегляньте поточні дані.`,
+      ),
     )
   }
 }

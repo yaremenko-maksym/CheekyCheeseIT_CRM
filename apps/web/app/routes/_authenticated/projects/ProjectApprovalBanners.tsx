@@ -200,7 +200,7 @@ export function PendingShareApprovalBanner({
           busy={sending === 'approve'}
           onRetry={() => void approve()}
         >
-          {unread}
+          <span className="whitespace-pre-line">{unread}</span>
         </BlockFailure>
       )}
 

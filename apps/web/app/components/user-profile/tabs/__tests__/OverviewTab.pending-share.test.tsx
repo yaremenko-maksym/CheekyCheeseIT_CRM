@@ -484,7 +484,9 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     await userEvent.click(screen.getByTestId('pending-base-share-approve-button'))
     await waitFor(() =>
       expect(vi.mocked(toast.error).mock.calls).toEqual([
-        ['Не вдалося звірити пропозицію з сервером. Нічого не надіслано.'],
+        [
+          'Не вдалося перевірити пропозицію. Підтвердження не надіслано.\nСпробуйте ще раз трохи пізніше.',
+        ],
       ]),
     )
     expect(api.post).not.toHaveBeenCalled()

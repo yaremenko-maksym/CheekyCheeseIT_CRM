@@ -146,7 +146,7 @@ export function DecisionActions({
             busy={approve.pending}
             onRetry={press(approve.run)}
           >
-            {approve.unread}
+            <span className="whitespace-pre-line">{approve.unread}</span>
           </BlockFailure>
         </div>
       ) : null}

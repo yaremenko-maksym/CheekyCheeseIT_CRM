@@ -7422,10 +7422,6 @@ msgstr "Конвертація валюти"
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 
-#: apps/web/app/components/pending-share/share-proposal.ts
-msgid "Не вдалося звірити пропозицію з сервером. Нічого не надіслано."
-msgstr "Не вдалося звірити пропозицію з сервером. Нічого не надіслано."
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
 msgstr "ATS не прочитав PDF"
@@ -8765,6 +8761,10 @@ msgstr "Назва *"
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Остання вдала"
 msgstr "Остання вдала"
+
+#: apps/web/app/components/pending-share/share-proposal.ts
+msgid "Пропозиція щодо частки змінилася. Підтвердження не надіслано. Перегляньте поточні дані."
+msgstr "Пропозиція щодо частки змінилася. Підтвердження не надіслано. Перегляньте поточні дані."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Деталі транзакції"
@@ -12163,6 +12163,7 @@ msgstr "Не вдалося скопіювати — скопіюйте вруч
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
+#: apps/web/app/components/pending-share/share-proposal.ts
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -14140,6 +14141,10 @@ msgstr "Перегляд зарплати"
 msgid "Шапку резюме оновлено"
 msgstr "Шапку резюме оновлено"
 
+#: apps/web/app/components/pending-share/share-proposal.ts
+msgid "Не вдалося перевірити пропозицію. Підтвердження не надіслано."
+msgstr "Не вдалося перевірити пропозицію. Підтвердження не надіслано."
+
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "— додати —"
 msgstr "— додати —"
@@ -15485,10 +15490,6 @@ msgstr "Нова команда сеньйора. Оберіть склад ни
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "готово"
 msgstr "готово"
-
-#: apps/web/app/components/pending-share/share-proposal.ts
-msgid "Пропозиція щодо частки змінилася. Нічого не надіслано, перегляньте поточні дані."
-msgstr "Пропозиція щодо частки змінилася. Нічого не надіслано, перегляньте поточні дані."
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
