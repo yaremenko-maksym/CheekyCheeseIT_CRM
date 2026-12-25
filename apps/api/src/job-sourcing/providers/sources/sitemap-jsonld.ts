@@ -43,6 +43,7 @@ import {
   detailsToReadOf,
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
 } from './sitemap-choice'
 import type { SitemapJob, SitemapResult, SitemapJsonLdSite } from './sitemap-choice'
 
@@ -56,6 +57,7 @@ export {
   turningSelectionOf,
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
   canonicalUrlOf,
   selectByCanonical,
 } from './sitemap-choice'
@@ -616,6 +618,7 @@ export async function collectSitemapJsonLd(
   let redirects = 0
   let failed = 0
   let lastFailure: CollectionErrorCode | null = null
+  const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   const due = detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)
   for (let job = due.shift(); job !== undefined; job = due.shift()) {
@@ -633,6 +636,7 @@ export async function collectSitemapJsonLd(
       // Already reported. One page the host cannot serve must not hide every page after it.
       if (isHostFailure(fetched) && goesOnAfterFailure(++failed, due)) {
         lastFailure = fetched.code
+        failedCreatedAtMs.push(site.createdAtMs(job))
         continue
       }
       stop = fetched.stop
@@ -721,8 +725,13 @@ export async function collectSitemapJsonLd(
     }
   }
   // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
-  // them is an answer, but no page read.
-  if (stop === 'PAGE_CAP' && lastFailure !== null && counts.normalized === 0) {
+  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  if (
+    stop === 'PAGE_CAP' &&
+    lastFailure !== null &&
+    counts.raw === 0 &&
+    isHostDown(failedCreatedAtMs, nowMs)
+  ) {
     report(page, sitemapUrl, null, ctx.now(), null, {
       code: lastFailure,
       message: 'no job page could be read: the host failed to serve them',

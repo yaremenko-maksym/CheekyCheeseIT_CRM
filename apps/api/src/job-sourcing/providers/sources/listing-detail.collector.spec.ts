@@ -22,6 +22,7 @@ import {
  * Dice and No Fluff Jobs specs against their captures.
  */
 const NOW = new Date('2026-11-21T10:00:00Z')
+const HOUR = 3_600_000
 const HOST = 'https://jobs.example.test'
 const ROBOTS = `${HOST}/robots.txt`
 const LIST_A = `${HOST}/list?page=1`
@@ -549,18 +550,33 @@ describe('collectListingDetail', () => {
   })
 
   it.each([
-    ['one due page', [503]],
-    ['two due pages', [503, 503]],
-    ['a 404 between the failures', [503, 503, 404, 503, 503]],
-  ])('no detail read and some failed: the run fails (%s)', async (_label, statuses) => {
+    ['one new posting', HOUR, [503], 'FAILED'],
+    ['two new postings', HOUR, [503, 503], 'FAILED'],
+    ['a 404 between the failures', HOUR, [503, 503, 404, 503, 503], 'FAILED'],
+    ['postings of unknown age, more than three', null, [503, 503, 404, 503, 503], 'FAILED'],
+    ['one posting of unknown age', null, [503], 'SUCCEEDED'],
+    ['two postings of unknown age', null, [503, 503], 'SUCCEEDED'],
+    ['one old posting', 50 * 24 * HOUR, [503], 'SUCCEEDED'],
+    ['old postings only', 50 * 24 * HOUR, [503, 503, 404, 503, 503], 'SUCCEEDED'],
+  ])('no detail read and some failed: %s', async (_label, ageMs, statuses, outcome) => {
     const ids = ['a', 'b', 'c', 'd', 'e'].slice(0, statuses.length)
-    const { batch } = await run([
-      ...[robots(), list(ids.join(',')), list('')],
-      ...statuses.map((status) => ({ status })),
-    ])
-    expect(batch.requests).toHaveLength(3 + statuses.length + 1)
-    expect(batch.outcome).toBe('FAILED')
-    expect(batch.requests.at(-1)?.error?.code).toBe('UPSTREAM')
+    const { batch } = await run(
+      [robots(), list(ids.join(',')), list(''), ...statuses.map((status) => ({ status }))],
+      { over: { createdAtMs: () => (ageMs === null ? null : NOW.getTime() - ageMs) } },
+    )
+    expect(batch.outcome).toBe(outcome)
+    const down = batch.requests.slice(3 + statuses.length).map((r) => r.error?.code)
+    expect(down).toEqual(outcome === 'FAILED' ? ['UPSTREAM'] : [])
+  })
+
+  it('a page read without its JSON-LD is a page read: the host is not reported as down', async () => {
+    const { batch } = await run(
+      [robots(), list('a,b'), list(''), { status: 503 }, { bodyText: '<html></html>' }],
+      { over: { createdAtMs: () => NOW.getTime() - HOUR } },
+    )
+    expect(batch.counts).toMatchObject({ raw: 1, invalid: 1 })
+    expect(batch.requests).toHaveLength(5)
+    expect(batch.outcome).toBe('SUCCEEDED')
   })
 
   it('a listing 5xx ends the run at once', async () => {

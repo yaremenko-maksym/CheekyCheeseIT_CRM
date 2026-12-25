@@ -32,6 +32,7 @@ import {
 import {
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
   siteIdentityKey,
   turningSelectionOf,
 } from './sitemap-jsonld'
@@ -395,6 +396,7 @@ export async function collectListingDetail<T extends ListingItem>(
   let redirects = 0
   let failed = 0
   let lastFailure: CollectionErrorCode | null = null
+  const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   for (let item = due.shift(); item !== undefined; item = due.shift()) {
     const fetched = await politeFetch(item.url, source.detailMaxBytes, 'text/html', true)
@@ -403,6 +405,7 @@ export async function collectListingDetail<T extends ListingItem>(
       // Already reported. One page the host cannot serve must not hide every page after it.
       if (isHostFailure(fetched) && goesOnAfterFailure(++failed, due)) {
         lastFailure = fetched.code
+        failedCreatedAtMs.push(source.createdAtMs(item))
         continue
       }
       stop = fetched.stop
@@ -504,8 +507,13 @@ export async function collectListingDetail<T extends ListingItem>(
     pagesCompleted += 1
   }
   // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
-  // them is an answer, but no page read.
-  if (stop === 'PAGE_CAP' && lastFailure !== null && counts.normalized === 0) {
+  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  if (
+    stop === 'PAGE_CAP' &&
+    lastFailure !== null &&
+    counts.raw === 0 &&
+    isHostDown(failedCreatedAtMs, nowMs)
+  ) {
     fail(source.robotsUrl, {
       code: lastFailure,
       message: 'no job page could be read: the host failed to serve them',
