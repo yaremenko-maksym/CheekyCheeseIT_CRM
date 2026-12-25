@@ -794,6 +794,35 @@ describe('/interviews — a drag and its drop slot', () => {
     await waitFor(() => expect(seen.detail).toMatchObject({ gone: true }))
     expect(screen.getByTestId('interview-detail-sheet-stub')).toHaveAttribute('data-id', 'i-1')
   })
+
+  describe('focus after the opened card is deleted', () => {
+    async function deleteOpened(user: ReturnType<typeof userEvent.setup>) {
+      serve([card('i-1'), card('i-2')])
+      const { qc } = renderPage()
+      await user.click(await screen.findByTestId('open-i-1'))
+      act(() => (seen.detail as { onClose: () => void }).onClose())
+      expect(screen.getByTestId('open-i-1')).toHaveFocus()
+      return async () => {
+        serve([card('i-2')])
+        await act(() => qc.invalidateQueries())
+        await waitFor(() => expect(screen.queryByTestId('open-i-1')).not.toBeInTheDocument())
+      }
+    }
+
+    it('goes to the page heading, not to the body', async () => {
+      const refetch = await deleteOpened(userEvent.setup())
+      await refetch()
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+    })
+
+    it('stays where the user has already moved it', async () => {
+      const refetch = await deleteOpened(userEvent.setup())
+      act(() => screen.getByTestId('open-i-2').focus())
+      await refetch()
+      await act(() => new Promise((done) => setTimeout(done, 20)))
+      expect(screen.getByTestId('open-i-2')).toHaveFocus()
+    })
+  })
 })
 
 // QA-M-40: a hire made two projects. The dialog opens BEFORE the move; ADMIN and HR fill the project and
