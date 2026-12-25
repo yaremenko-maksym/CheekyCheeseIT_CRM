@@ -66,11 +66,14 @@ function MeetingRecorderIntegrationsPage() {
   const addedFrom = useRef<HTMLElement>(null)
   // Stryker disable next-line BooleanLiteral: equivalent, the effect below sets it before anything reads it
   const left = useRef(false)
-  useEffect(() => {
-    left.current = false
-    return () => void (left.current = true)
+  useEffect(
+    () => {
+      left.current = false
+      return () => void (left.current = true)
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent, another constant list runs the effect once too
-  }, [])
+    [],
+  )
 
   // Held while a token is on its way: its dialog would open over what is being typed.
   const add = {

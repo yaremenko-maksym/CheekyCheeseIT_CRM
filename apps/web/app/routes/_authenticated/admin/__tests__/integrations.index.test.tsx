@@ -519,7 +519,9 @@ describe('the list', () => {
   ])('says «%s» in the colour of that state', (label, colour, state) => {
     query.data = [{ ...connections[0]!, ...state }]
     setup()
-    expect(within(card(0)).getByTestId('connection-status')).toHaveTextContent(label)
+    const status = within(card(0)).getByTestId('connection-status')
+    expect(status).toHaveTextContent(label)
+    expect(status).toHaveClass(colour)
   })
 
   it('an empty list has one button, its own', () => {
