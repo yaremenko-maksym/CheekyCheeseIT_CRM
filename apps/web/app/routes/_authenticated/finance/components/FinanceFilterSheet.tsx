@@ -15,7 +15,12 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useLocale } from '@/lib/i18n'
-import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, tValues } from '../constants'
+import {
+  STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
+  TYPE_LABEL_MESSAGES,
+  tValues,
+} from '../constants'
 import { patchSearch, resetFilters, type FinanceSearch } from '../finance-search'
 
 // Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -56,9 +61,9 @@ export function FinanceFilterSheet({
   const statusOptions = useMemo(
     () =>
       (Object.keys(STATUS_LABEL_MESSAGES) as (keyof typeof STATUS_LABEL_MESSAGES)[]).map(
-        (value) => ({ value, label: t(STATUS_LABEL_MESSAGES[value]) }),
+        (value) => ({ value, label: t(statusLabelMessage(value, search.type)) }),
       ),
-    [t],
+    [t, search.type],
   )
   // HR / JUNIOR ignore the month (§5); the list is only mounted for the other roles.
   const monthLabel = search.month ? formatMonthLabel(search.month, locale) : null

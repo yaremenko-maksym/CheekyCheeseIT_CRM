@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../constants'
+import { fmtAmount, STATUS_COLORS, statusLabelMessage } from '../constants'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { ReadState } from './ListStateNotices'
 import type { SalaryListProps } from './SalaryList'
@@ -97,7 +97,7 @@ export function SalaryTable({
                             STATUS_COLORS[salaryTx.status],
                           )}
                         >
-                          {i18n._(STATUS_LABEL_MESSAGES[salaryTx.status])}
+                          {i18n._(statusLabelMessage(salaryTx.status, salaryTx.type))}
                         </span>
                       </td>
                       {showHash && (

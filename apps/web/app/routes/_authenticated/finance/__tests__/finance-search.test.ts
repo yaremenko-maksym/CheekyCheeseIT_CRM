@@ -149,9 +149,12 @@ describe('clearForEmptyState (A-11)', () => {
 })
 
 describe('isValidateQueueRow (M22)', () => {
-  it('matches pending SENIOR_INCOME and DROP_INCOME only', () => {
-    expect(isValidateQueueRow(tx({ type: 'SENIOR_INCOME', status: 'PENDING' }))).toBe(true)
-    expect(isValidateQueueRow(tx({ type: 'DROP_INCOME', status: 'PENDING' }))).toBe(true)
+  it('matches a live pending SENIOR_INCOME only, the row that carries «Валідувати»', () => {
+    const row = tx({ type: 'SENIOR_INCOME', status: 'PENDING' })
+    expect(isValidateQueueRow(row)).toBe(true)
+    expect(isValidateQueueRow({ ...row, deletedAt: '2026-09-02T10:00:00.000Z' })).toBe(false)
+    expect(isValidateQueueRow({ ...row, adminPeriod: true })).toBe(false)
+    expect(isValidateQueueRow(tx({ type: 'DROP_INCOME', status: 'PENDING' }))).toBe(false)
     expect(isValidateQueueRow(tx({ type: 'SALARY', status: 'PENDING' }))).toBe(false)
     expect(isValidateQueueRow(tx({ type: 'SENIOR_INCOME', status: 'VALIDATED' }))).toBe(false)
   })

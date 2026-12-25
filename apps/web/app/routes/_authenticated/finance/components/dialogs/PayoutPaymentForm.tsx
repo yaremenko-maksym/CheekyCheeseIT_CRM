@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
+import { fmtAmount, STATUS_COLORS, statusLabelMessage } from '../../constants'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import {
   isBundledIncomeTransaction,
@@ -342,7 +342,7 @@ export function PayoutPaymentForm({
                             // Stryker disable next-line StringLiteral: cosmetic Tailwind
                             // badge styling — testing-library discourages asserting
                             // implementation-detail CSS classes; the badge's TEXT
-                            // (i18n._(STATUS_LABEL_MESSAGES[tx.status])) and its
+                            // (i18n._(statusLabelMessage(tx.status, tx.type))) and its
                             // data-testid are both asserted directly (see the
                             // obligations-split tests).
                             'rounded-full border px-1.5 py-0 text-[9px] font-medium leading-4',
@@ -350,7 +350,7 @@ export function PayoutPaymentForm({
                           )}
                           data-testid={`payout-detail-obligation-status-${tx.id}`}
                         >
-                          {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+                          {i18n._(statusLabelMessage(tx.status, tx.type))}
                         </span>
                       </div>
                     </div>

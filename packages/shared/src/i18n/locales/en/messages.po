@@ -1639,10 +1639,6 @@ msgstr "Couldn’t load payments"
 msgid "Не вдалося завантажити партнерські рахунки"
 msgstr "Couldn't load partner accounts"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
-msgid "Транзакцію буде підтверджено і переведено у статус «Підтверджено»."
-msgstr "The transaction will be confirmed and moved to “Validated” status."
-
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Учасники ↓"
 msgstr "Members ↓"
@@ -1732,6 +1728,10 @@ msgstr "The end cannot be before the start"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
 msgstr "Used in the MSA contract instead of the first and last name. Format as in the passport: last name, first name, patronymic."
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Очікує оплати"
+msgstr "Awaiting payment"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
@@ -1869,8 +1869,6 @@ msgstr "All types"
 
 #: apps/web/app/components/documents/document-status-badge.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
-#: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Підтверджено"
 msgstr "Validated"
 
@@ -1971,6 +1969,10 @@ msgstr "Name, link {position}"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Відкрити на {0}"
 msgstr "Open on {0}"
+
+#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+msgid "Зараховується дохід у статусі «Валідовано» або «Оплачено» за поточний місяць. Згодом: ручні винятки (пауза / відпустка) і автоматичні нагадування."
+msgstr "An income entry counts once it is “Validated” or “Paid” for the current month. Coming later: manual exceptions (pause / leave) and automatic reminders."
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
@@ -5740,7 +5742,7 @@ msgstr "This row already has an invoice signed by the counterparty. The amount e
 msgid "40 годин на тиждень"
 msgstr "40 hours a week"
 
-#. placeholder {0}: i18n._(STATUS_LABEL_MESSAGES[search.status])
+#. placeholder {0}: i18n._(statusLabelMessage(search.status, search.type))
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Статус: {0}"
 msgstr "Status: {0}"
@@ -7473,10 +7475,6 @@ msgstr "City"
 #: apps/web/app/lib/nav-model.ts
 msgid "Черга"
 msgstr "Queue"
-
-#: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
-msgid "Зараховується дохід у статусі «Підтверджено» або «Оплачено» за поточний місяць. Згодом: ручні винятки (пауза / відпустка) і автоматичні нагадування."
-msgstr "An income entry counts once it is “Validated” or “Paid” for the current month. Coming later: manual exceptions (pause / leave) and automatic reminders."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати освіту"
@@ -11100,6 +11098,10 @@ msgstr "{0, plural, one {# member} other {# members}}"
 msgid "Фільтр документів"
 msgstr "Document filter"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
+msgid "Транзакцію буде валідовано і переведено у статус «Валідовано»."
+msgstr "The transaction will be validated and moved to “Validated” status."
+
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 #: apps/web/app/routes/_authenticated/admin/route.tsx
@@ -11830,6 +11832,11 @@ msgstr "Template variables"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "немає у фактах"
 msgstr "not in the facts"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Валідовано"
+msgstr "Validated"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід дропа з проєкту"
@@ -16765,6 +16772,10 @@ msgstr "Load the saved version"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Завантажити CV"
 msgstr "Download CV"
+
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Очікує валідації або оплати"
+msgstr "Awaiting validation or payment"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
 msgid "Відповідь не надійшла. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться."

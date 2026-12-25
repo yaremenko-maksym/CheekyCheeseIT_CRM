@@ -134,7 +134,7 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     const cut = await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth)
     expect(cut).toBeLessThanOrEqual(0)
     await toolbar.getByRole('combobox').last().click()
-    await page.getByRole('option', { name: 'Очікує валідації' }).click()
+    await page.getByRole('option', { name: 'Очікує валідації або оплати' }).click()
     await expect(page).toHaveURL(/status=PENDING/)
     await page.getByRole('button', { name: 'Сортування: Сума' }).click()
     await expect(page).toHaveURL(/sort=/)

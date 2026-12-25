@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   STATUS_COLORS,
-  STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   fmtAmount,
 } from '@/routes/_authenticated/finance/constants'
 import { CreateTransactionDialog } from '@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog'
@@ -179,7 +179,7 @@ export function InProgressPanel({
                         className={`shrink-0 text-[11px] ${STATUS_COLORS[t.status]}`}
                         data-testid={`${testIdPrefix}-in-progress-status-${t.id}`}
                       >
-                        {i18n._(STATUS_LABEL_MESSAGES[t.status])}
+                        {i18n._(statusLabelMessage(t.status, t.type))}
                       </Badge>
 
                       {/* VALIDATED income → «Создать выплату» */}

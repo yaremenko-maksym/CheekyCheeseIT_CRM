@@ -147,7 +147,7 @@ describe('the lists on the phone', () => {
       '14 листопада',
     ])
     expect(plain(card.getByTestId('drop-income-row-a'))).toBe(
-      'Компанія a+$1 000,00Валовий дохідПідтверджено',
+      'Компанія a+$1 000,00Валовий дохідВалідовано',
     )
     expect(plain(card.getByTestId('drop-income-row-b'))).toBe(
       'Компанія b+$1 000,00Ваша часткаОплачено',

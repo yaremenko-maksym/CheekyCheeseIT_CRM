@@ -20,6 +20,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   TYPE_LABEL_MESSAGES,
   tValues,
   typeLabelMessage,
@@ -321,11 +322,10 @@ export function TransactionsTable({
   )
   const STATUS_OPTIONS = useMemo(
     () =>
-      Object.keys(STATUS_LABEL_MESSAGES).map((value) => ({
-        value,
-        label: t(STATUS_LABEL_MESSAGES[value as keyof typeof STATUS_LABEL_MESSAGES]),
-      })),
-    [t],
+      (Object.keys(STATUS_LABEL_MESSAGES) as (keyof typeof STATUS_LABEL_MESSAGES)[]).map(
+        (value) => ({ value, label: t(statusLabelMessage(value, search.type)) }),
+      ),
+    [t, search.type],
   )
   // The input keeps its own text so typing never waits for the router; the URL gets `q`
   // after the debounce. A `q` change from outside (Back, «Скинути фільтри») resyncs the input.

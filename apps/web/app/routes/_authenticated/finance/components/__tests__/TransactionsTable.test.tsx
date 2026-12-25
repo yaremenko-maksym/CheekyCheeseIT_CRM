@@ -282,11 +282,11 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
 
     trackFeatureClick.mockClear()
-    await chooseOption(1, 'Підтверджено')
+    await chooseOption(1, 'Валідовано')
     expect(rowOrder()).toEqual(['a'])
     expect(trackFeatureClick).toHaveBeenCalledWith('finance-filter-change')
 
-    await chooseOption(1, 'Очікує валідації')
+    await chooseOption(1, 'Очікує валідації або оплати')
     expect(rowOrder()).toEqual(['b', 'c'])
   })
 
@@ -308,7 +308,7 @@ describe('TransactionsTable', () => {
     await chooseOption(0, 'Витрата')
     expect(screen.getByRole('button', { name: /Скинути/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
-    await chooseOption(1, 'Підтверджено')
+    await chooseOption(1, 'Валідовано')
     expect(screen.getByRole('button', { name: /Скинути/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
     await userEvent.type(screen.getByPlaceholderText('Пошук транзакцій'), 'x')
@@ -352,7 +352,7 @@ describe('TransactionsTable', () => {
     expect(await screen.findByRole('option', { name: 'Витрата' })).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await userEvent.click(statusSelect!)
-    expect(await screen.findByRole('option', { name: 'Підтверджено' })).toBeVisible()
+    expect(await screen.findByRole('option', { name: 'Валідовано' })).toBeVisible()
     await userEvent.keyboard('{Escape}')
 
     await act(async () => {
@@ -365,13 +365,13 @@ describe('TransactionsTable', () => {
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getAllByRole('combobox')[1]!)
     expect(await screen.findByRole('option', { name: 'Validated' })).toBeVisible()
-    expect(screen.queryByRole('option', { name: 'Підтверджено' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Валідовано' })).not.toBeInTheDocument()
   })
 
   it('shows the filtered empty state, then «Скинути» restores the rows', async () => {
     renderTable([a, b, c])
     await chooseOption(0, 'Витрата')
-    await chooseOption(1, 'Підтверджено')
+    await chooseOption(1, 'Валідовано')
     expect(screen.getByText('Нічого не знайдено. Скиньте фільтри')).toBeInTheDocument()
     expect(
       screen.queryByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
@@ -413,7 +413,7 @@ describe('TransactionsTable', () => {
   it('reads the status filter from the ?status deep link and exposes «Скинути»', async () => {
     renderTable([a, b, c], { initialSearch: { status: 'PENDING' } })
     expect(rowOrder()).toEqual(['b', 'c'])
-    expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Очікує валідації')
+    expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Очікує валідації або оплати')
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
   })

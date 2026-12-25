@@ -75,13 +75,25 @@ describe('FinanceFilterSheet', () => {
     const status = screen.getByRole('combobox', { name: 'Статус' })
     expect(status).toHaveTextContent('Усі статуси')
     await user.click(status)
-    await user.click(screen.getByRole('option', { name: 'Очікує валідації' }))
+    await user.click(screen.getByRole('option', { name: 'Очікує валідації або оплати' }))
     expect(onSearchChange).toHaveBeenCalledWith({ status: 'PENDING' })
   })
 
   it('the status picker shows the current status', () => {
     setup({ status: 'PENDING' })
-    expect(screen.getByRole('combobox', { name: 'Статус' })).toHaveTextContent('Очікує валідації')
+    expect(screen.getByRole('combobox', { name: 'Статус' })).toHaveTextContent(
+      'Очікує валідації або оплати',
+    )
+  })
+
+  it.each([
+    ['SALARY', 'Очікує оплати'],
+    ['SENIOR_INCOME', 'Очікує валідації'],
+  ] as const)('with the type %s the pending status reads «%s» (OD-1)', async (type, label) => {
+    const { user } = setup({ type })
+    await user.click(screen.getByRole('combobox', { name: 'Статус' }))
+    expect(screen.getByRole('option', { name: label })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Очікує валідації або оплати' })).toBeNull()
   })
 
   it('the picker labels follow a locale switch', async () => {
@@ -101,7 +113,7 @@ describe('FinanceFilterSheet', () => {
     })
     rerender()
     await user.click(screen.getByRole('combobox', { name: 'Status' }))
-    expect(screen.queryByRole('option', { name: 'Очікує валідації' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'Очікує валідації або оплати' })).toBeNull()
   })
 
   it('a month filter shows its row and removes it', async () => {

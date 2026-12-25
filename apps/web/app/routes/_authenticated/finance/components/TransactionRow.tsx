@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import {
   typeLabelMessage,
   TYPE_COLORS,
-  STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   STATUS_COLORS,
   fmtAmount,
   fmtUsd,
@@ -46,7 +46,7 @@ function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   )
 }
 
-function StatusBadge({ status }: { status: TransactionDto['status'] }) {
+function StatusBadge({ status, type }: Pick<TransactionDto, 'status' | 'type'>) {
   const { i18n } = useLingui()
   return (
     <span
@@ -56,7 +56,7 @@ function StatusBadge({ status }: { status: TransactionDto['status'] }) {
       )}
       data-testid={`tx-status-badge-${status.toLowerCase()}`}
     >
-      {i18n._(STATUS_LABEL_MESSAGES[status])}
+      {i18n._(statusLabelMessage(status, type))}
     </span>
   )
 }
@@ -401,7 +401,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
 
         <td className="py-3 px-4">
           <div className="flex flex-wrap items-center gap-1">
-            <StatusBadge status={tx.status} />
+            <StatusBadge status={tx.status} type={tx.type} />
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
             {tx.adminPeriod && <AdminPeriodBadge />}
           </div>

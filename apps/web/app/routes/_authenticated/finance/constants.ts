@@ -180,13 +180,26 @@ export function typeLabelMessage(type: TransactionType): MessageDescriptor {
  */
 export const STATUS_LABEL_MESSAGES = {
   PENDING: msg`Очікує валідації`, // en: Awaiting validation
-  VALIDATED: msg`Підтверджено`, // en: Validated
+  VALIDATED: msg`Валідовано`, // en: Validated
   PENDING_PAYMENT: msg`Очікує виплати`, // en: Awaiting payout
   REJECTED: msg`Відхилено`, // en: Rejected
   PAID: msg`Оплачено`, // en: Paid
   LOCKED: msg`Заблоковано`, // en: Locked
   PENDING_CASH_CONFIRM: msg`Очікує підтвердження адміном (готівка)`, // en: Awaiting admin confirmation (cash)
 } satisfies Record<TransactionStatus, MessageDescriptor>
+
+/**
+ * The status word of a row, by its type (owner decision OD-1): nobody validates a salary, so a
+ * salary in `PENDING` awaits payment. Without a type (a filter over every type) `PENDING` names both.
+ */
+export function statusLabelMessage(
+  status: TransactionStatus,
+  type: TransactionType | undefined,
+): MessageDescriptor {
+  if (status === 'PENDING' && type === 'SALARY') return msg`Очікує оплати` // en: Awaiting payment
+  if (status === 'PENDING' && !type) return msg`Очікує валідації або оплати` // en: Awaiting validation or payment
+  return STATUS_LABEL_MESSAGES[status]
+}
 
 export const STATUS_COLORS: Record<TransactionStatus, string> = {
   PENDING: 'bg-amber-500/15 text-amber-400 border-amber-500/30',

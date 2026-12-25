@@ -45,7 +45,7 @@ import {
   typeLabelMessage,
   TYPE_COLORS,
   STATUS_COLORS,
-  STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
@@ -892,7 +892,7 @@ function TransactionInfoBlock({
               STATUS_COLORS[tx.status],
             )}
           >
-            {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+            {i18n._(statusLabelMessage(tx.status, tx.type))}
           </span>
         </div>
       </div>

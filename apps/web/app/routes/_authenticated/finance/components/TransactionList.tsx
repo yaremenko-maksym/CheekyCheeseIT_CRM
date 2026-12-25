@@ -31,7 +31,7 @@ import { useEditStateText } from './EditPill'
 import { cn } from '@/lib/utils'
 import {
   STATUS_COLORS,
-  STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   TYPE_LABEL_MESSAGES,
   type ExchangeRates,
   tValues,
@@ -189,7 +189,7 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
       // The historical status-badge id the E2E specs read (TransactionRow kept it too).
       data-testid={`tx-status-badge-${tx.status.toLowerCase()}`}
     >
-      {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+      {i18n._(statusLabelMessage(tx.status, tx.type))}
     </span>
   )
 }
@@ -303,7 +303,7 @@ export function TransactionList({
     chips.push({
       // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
       key: 'status',
-      label: t`Статус: ${i18n._(STATUS_LABEL_MESSAGES[search.status])}`,
+      label: t`Статус: ${i18n._(statusLabelMessage(search.status, search.type))}`,
       remove: { status: undefined },
     })
   if (search.month)
@@ -336,7 +336,7 @@ export function TransactionList({
           : t`Результат невідомий`
         : tx.deletedAt
           ? t`Видалено`
-          : i18n._(STATUS_LABEL_MESSAGES[tx.status])
+          : i18n._(statusLabelMessage(tx.status, tx.type))
     const title = counterpartyTitle(tx, role, currentUserId, company)
     const viewer = { id: currentUserId, displayName: currentUserName, role }
     const parties = spokenParties(tx, viewer, company, title)
@@ -520,11 +520,11 @@ export function TransactionList({
             {isAdmin && !filtered && hasData && queueCount > 0 ? (
               <Button
                 variant="outline"
-                aria-label={`${i18n._(STATUS_LABEL_MESSAGES.PENDING)}: ${queueCount}`}
+                aria-label={`${i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}: ${queueCount}`}
                 onClick={() => onSearchChange(patchSearch(search, { queue: 'validate' }))}
                 className="h-11 shrink-0 rounded-full bg-surface px-4"
               >
-                {i18n._(STATUS_LABEL_MESSAGES.PENDING)}
+                {i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}
                 <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
                   {queueCount}
                 </span>

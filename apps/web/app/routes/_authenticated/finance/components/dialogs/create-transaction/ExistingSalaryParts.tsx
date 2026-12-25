@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { formatDate, formatMoney } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../../api'
-import { STATUS_LABEL_MESSAGES } from '../../../constants'
+import { statusLabelMessage } from '../../../constants'
 
 /**
  * SR-795-M-1 / owner decision D-3, second half. Several salary parts per
@@ -109,7 +109,7 @@ export function ExistingSalaryParts({
               </span>
               {/* The wording of the finance table, so the two cannot drift. */}
               <span className="block">
-                {i18n._(STATUS_LABEL_MESSAGES[part.status])}
+                {i18n._(statusLabelMessage(part.status, 'SALARY'))}
                 <Comma />
               </span>
             </span>

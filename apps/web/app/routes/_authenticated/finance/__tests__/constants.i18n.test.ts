@@ -27,6 +27,7 @@ import type { CascadeWarning, TransactionType, TransactionStatus } from '@crm/sh
 import {
   TYPE_LABEL_MESSAGES,
   STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   CASCADE_BLOCKED_REASON_OWN_MESSAGES,
   cascadeBlockedReasonMessage,
   cascadeWarningMessage,
@@ -60,7 +61,7 @@ const TYPE_EXPECTED: Record<TransactionType, [uk: string, en: string]> = {
 
 const STATUS_EXPECTED: Record<TransactionStatus, [uk: string, en: string]> = {
   PENDING: ['Очікує валідації', 'Awaiting validation'],
-  VALIDATED: ['Підтверджено', 'Validated'],
+  VALIDATED: ['Валідовано', 'Validated'],
   PENDING_PAYMENT: ['Очікує виплати', 'Awaiting payout'],
   REJECTED: ['Відхилено', 'Rejected'],
   PAID: ['Оплачено', 'Paid'],
@@ -318,5 +319,25 @@ describe('fmtUsd — locale-aware digit grouping + fixed 2 decimals', () => {
   it('en: comma grouping, dot decimal', async () => {
     await loadCatalog('en')
     expect(fmtUsd('7777', 'USD', rates)).toBe('$7,777.00')
+  })
+})
+
+describe('statusLabelMessage — the word depends on the type (OD-1)', () => {
+  it.each([
+    ['uk', 'Очікує оплати', 'Очікує валідації', 'Очікує валідації або оплати', 'Валідовано'],
+    [
+      'en',
+      'Awaiting payment',
+      'Awaiting validation',
+      'Awaiting validation or payment',
+      'Validated',
+    ],
+  ] as const)('%s', async (locale, salary, income, anyType, validated) => {
+    await loadCatalog(locale)
+    expect(i18n._(statusLabelMessage('PENDING', 'SALARY'))).toBe(salary)
+    expect(i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))).toBe(income)
+    expect(i18n._(statusLabelMessage('PENDING', undefined))).toBe(anyType)
+    expect(i18n._(statusLabelMessage('VALIDATED', 'SALARY'))).toBe(validated)
+    expect(i18n._(statusLabelMessage('VALIDATED', undefined))).toBe(validated)
   })
 })

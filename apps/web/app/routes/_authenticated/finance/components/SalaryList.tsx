@@ -5,7 +5,7 @@ import { RowSkeleton } from '@/components/ui/skeletons'
 import { formatAmount } from '@/lib/format-amount'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { STATUS_COLORS, STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../constants'
+import { STATUS_COLORS, statusLabelMessage, TYPE_LABEL_MESSAGES } from '../constants'
 import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 import { LIST_CARD } from './DayGroups'
 
@@ -85,7 +85,7 @@ export function SalaryList({
                       STATUS_COLORS[tx.status],
                     )}
                   >
-                    {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+                    {i18n._(statusLabelMessage(tx.status, tx.type))}
                   </span>
                 ) : tx.txDate ? (
                   <span className="tabular-nums text-muted-foreground">

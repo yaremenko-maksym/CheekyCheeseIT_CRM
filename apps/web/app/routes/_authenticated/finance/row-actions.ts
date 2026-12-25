@@ -1,5 +1,6 @@
 import type { TransactionDto } from '@crm/shared'
 import { canAttachReceipt } from './components/receipt-permissions'
+import { isValidateQueueRow } from './finance-search'
 
 export type RowActionKey =
   | 'validate'
@@ -39,7 +40,7 @@ export function getRowActions(
     tx.type !== 'PAYOUT_ADMIN' &&
     (tx.status === 'PENDING_PAYMENT' || !tx.payoutRequestId)
   return {
-    validate: live && isAdmin && tx.type === 'SENIOR_INCOME' && tx.status === 'PENDING',
+    validate: isAdmin && isValidateQueueRow(tx),
     initiatePayout:
       live &&
       isSenior &&

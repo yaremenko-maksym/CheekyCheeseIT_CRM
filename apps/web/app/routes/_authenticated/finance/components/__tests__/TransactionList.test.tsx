@@ -130,7 +130,7 @@ describe('TransactionList — chip row', () => {
     const { onSearchChange } = setup({ search: { status: 'PENDING' } })
     expect(screen.queryByRole('button', { name: /Показати транзакції/ })).toBeNull()
     fireEvent.click(
-      screen.getByRole('button', { name: 'Прибрати фільтр: Статус: Очікує валідації' }),
+      screen.getByRole('button', { name: 'Прибрати фільтр: Статус: Очікує валідації або оплати' }),
     )
     expect(onSearchChange).toHaveBeenCalledWith({})
   })

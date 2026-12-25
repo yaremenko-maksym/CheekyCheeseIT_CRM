@@ -135,7 +135,7 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
     expect(amount0).toContain('1 500,00 USD')
     // The localized status wording the finance table uses, not the raw code.
     expect(rows[0]).toHaveTextContent('Оплачено')
-    expect(rows[1]).toHaveTextContent('Очікує валідації')
+    expect(rows[1]).toHaveTextContent('Очікує оплати')
     const amount1 = (rows[1]!.textContent ?? '').replace(/\s+/g, ' ')
     expect(amount1).toContain('250,50 EUR')
     expect(getSalaryPartsMock).toHaveBeenCalledWith(RECEIVER, '2026-09')
@@ -389,8 +389,8 @@ describe('ExistingSalaryParts (SR-795-M-1)', () => {
     // once, so removing any one separator fails it. The rendered text is the
     // artifact that was wrong — layout spacing is invisible to it, which is why
     // the assertion is on characters and not on classes.
-    expect(dated).toBe('30.09.2026, Внесено вручну, Очікує валідації, 1 000,00 USD')
-    expect(dateless).toBe('Внесено вручну, Очікує валідації, 1 000,00 USD')
+    expect(dated).toBe('30.09.2026, Внесено вручну, Очікує оплати, 1 000,00 USD')
+    expect(dateless).toBe('Внесено вручну, Очікує оплати, 1 000,00 USD')
     expect(dated).not.toMatch(/·автоматично$/)
   })
 
