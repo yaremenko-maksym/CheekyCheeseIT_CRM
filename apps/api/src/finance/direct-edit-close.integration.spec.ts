@@ -48,6 +48,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   ...SENIOR,
@@ -401,9 +402,18 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
   // ── no money moves ───────────────────────────────────────────────────────
 
   describe('balances', () => {
+    /** The admin's view: the other roles get no holdings, and comparing nothing proves nothing. */
+    async function adminSummary() {
+      const summary = await summarySvc.getSummary(ADMIN)
+      if (!('dropBalances' in summary)) throw new Error('an admin summary carries every holding')
+      expect(summary.adminBalances.map(({ userId }) => userId)).toContain(ADMIN.id)
+      expect(summary.dropBalances.map(({ userId }) => userId)).toContain(DROP.id)
+      return summary
+    }
+
     /** Every account a share can be paid from, and every drop holding but this drop's own. */
     async function wallets() {
-      const summary = await summarySvc.getSummary(ADMIN)
+      const summary = await adminSummary()
       return {
         company: await computeCompanyAccountBalanceFromLedger(dbSvc.db),
         admin: await balanceSvc.getAdminBalance(ADMIN.id),
@@ -418,7 +428,7 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
      * to the one right after the payment is the proof that the close added nothing of its own.
      */
     async function received() {
-      const summary = await summarySvc.getSummary(ADMIN)
+      const summary = await adminSummary()
       return {
         senior: await balanceSvc.getSeniorBalance(SENIOR.id),
         drop: {

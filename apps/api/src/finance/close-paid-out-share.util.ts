@@ -180,9 +180,9 @@ export function closingAmountSnapshotPredicates(
   tx: Pick<Transaction, 'amount' | 'settledAmount'>,
   amountToWrite: number | undefined,
 ): SQL[] {
-  return amountToWrite !== undefined &&
-    tx.settledAmount !== null &&
-    !amountsDiffer(amountToWrite, Number(tx.settledAmount))
+  // An edit that writes no amount is NaN here, which differs from every figure.
+  return tx.settledAmount !== null &&
+    !amountsDiffer(Number(amountToWrite), Number(tx.settledAmount))
     ? [eq(transactions.amount, tx.amount)]
     : []
 }

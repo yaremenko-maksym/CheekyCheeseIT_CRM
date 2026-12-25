@@ -22,6 +22,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SHARE = '22222222-0000-4000-bb00-000000000001'
 const OBLIGATION = '44444444-0000-4000-8d00-000000000001'
