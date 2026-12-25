@@ -58,6 +58,9 @@ export function ArchiveUserConfirmDialog({
     queryFn: () => api.get<ArchiveImpact>(`/users/${user!.id}/archive-impact`).then((r) => r.data),
     enabled: !!user,
     staleTime: 0,
+    // As in `useArchiveImpact`: offline it fails with a text, and loads after the reconnect.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
 
   const inFlight = useRef(false)

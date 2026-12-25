@@ -3,10 +3,11 @@
  * what the wizard keeps after "Back". The sibling specs mock `useMutation`, so there a create is
  * never pending.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UserProfileDto } from '@crm/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 vi.mock('@/context/auth', () => ({
@@ -51,6 +52,7 @@ beforeEach(async () => {
   get.mockImplementation((url: string) => Promise.resolve({ data: answers[url] ?? null }))
   patch.mockResolvedValue({ data: {} })
 })
+afterEach(() => onlineManager.setOnline(true))
 
 function show(dialog: React.ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } })
@@ -206,5 +208,21 @@ describe('UserDialog — the save after "Back"', () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledWith(refusal))
     expect(screen.getByText(refusal)).toBeInTheDocument()
     expect(patch).not.toHaveBeenCalled()
+  })
+})
+
+describe('UserDialog — edit, offline', () => {
+  it('says that the profile did not load, and loads it after the reconnect', async () => {
+    onlineManager.setOnline(false)
+    const junior = { id: 'j-1', role: 'JUNIOR', displayName: 'Junior', email: 'j@x.io' }
+    answers['/users/j-1'] = { user: junior }
+    show(<UserDialog mode="edit" user={junior as UserProfileDto} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити профіль')
+    expect(byId('user-dialog-submit')).toBeDisabled()
+    expect(byId('user-dialog-submit')).toHaveTextContent('Зберегти')
+
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(byId('user-dialog-submit')).toBeEnabled())
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

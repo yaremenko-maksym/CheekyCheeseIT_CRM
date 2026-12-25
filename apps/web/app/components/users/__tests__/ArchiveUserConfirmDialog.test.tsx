@@ -88,10 +88,10 @@ afterEach(() => onlineManager.setOnline(true))
 function renderDialog(
   user: UserProfileDto | null,
   onClose = vi.fn(),
-  mutations: { retry: number; retryDelay?: number } = { retry: 0 },
+  retries: { retry: number; retryDelay?: number } = { retry: 0 },
 ) {
   const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations },
+    defaultOptions: { queries: retries, mutations: retries },
   })
   const utils = render(
     <I18nTestProvider>
@@ -757,6 +757,22 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(api.delete).toHaveBeenCalledTimes(1)
+  })
+
+  it('opened offline: the error shows instead of the skeleton, the reconnect loads the consequences', async () => {
+    onlineManager.setOnline(false)
+    const get = api.get as ReturnType<typeof vi.fn>
+    get.mockRejectedValue({})
+    // One retry: a mode which waits for the network between the tries fails here too.
+    renderDialog(makeUser({ role: 'ADMIN' }), undefined, { retry: 1, retryDelay: 0 })
+    expect(await screen.findByTestId('archive-impact-error')).toHaveTextContent(
+      'Не вдалося порахувати наслідки архівації',
+    )
+    expect(screen.queryByTestId('archive-impact-loading')).toBeNull()
+
+    get.mockResolvedValue({ data: { type: 'user', role: 'ADMIN' } })
+    act(() => onlineManager.setOnline(true))
+    await vi.waitFor(() => expect(screen.queryByTestId('archive-impact-error')).toBeNull())
   })
 
   // One retry, so that a mode which waits for the network between the tries fails here too.

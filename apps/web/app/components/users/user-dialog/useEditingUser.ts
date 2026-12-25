@@ -28,6 +28,7 @@ export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
     data: fullProfile,
     isError,
     isFetching,
+    isPaused,
     refetch,
   } = useUser(listUser?.id, isEdit && open && !!listUser?.id)
   const editingUser: UserProfileDto | null = useMemo(() => {
@@ -47,7 +48,8 @@ export function useEditingUser({ isEdit, open, listUser }: UseEditingUserArgs) {
   return {
     editingUser,
     fullProfileLoadedId,
-    loadFailed: isError && !isFetching && fullProfileLoadedId === null,
+    // Paused = offline: the load waits for the network and goes on by itself.
+    loadFailed: (isPaused || (isError && !isFetching)) && fullProfileLoadedId === null,
     retryLoad: () => void refetch(),
   }
 }
