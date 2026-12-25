@@ -5,7 +5,7 @@ import { checkEdit, useEdit } from '../edit-writes'
 import { acknowledgeRowWrite, useRowWrite } from '../row-writes'
 
 /**
- * §9.2 unknown outcome on the detail / pane / panel: «Невідомо, чи зміну збережено» with «Оновити»
+ * §9.2 unknown outcome on the detail / pane / panel: «Невідомо, чи збережено зміни» with «Оновити»
  * (refetch; a changed status ends the marker) and «Зрозуміло» (A-3, ends it now).
  */
 export function RowWriteUnknownBanner({
@@ -27,7 +27,7 @@ export function RowWriteUnknownBanner({
     >
       <p className="flex items-start gap-2 font-medium">
         <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-300" />
-        {write.isEdit ? t`Невідомо, чи збережено зміни` : t`Невідомо, чи зміну збережено`}
+        {t`Невідомо, чи збережено зміни`}
       </p>
       <div className="flex gap-2">
         <Button

@@ -235,7 +235,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     renderModal({ validatedTxs: [tx], preselectedTxIds: [tx.id] })
     const notice = screen.getByTestId('company-share-unknown')
     expect(notice).toHaveAttribute('role', 'alert')
-    expect(notice).toHaveTextContent('Невідомо, чи зміну збережено')
+    expect(notice).toHaveTextContent('Невідомо, чи збережено зміни')
     fireEvent.click(within(notice).getByRole('button', { name: 'Зрозуміло' }))
     expect(getRowWrite('held-inc')).toBeUndefined()
     expect(screen.queryByTestId('company-share-unknown')).toBeNull()

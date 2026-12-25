@@ -133,6 +133,7 @@ describe('PublicInvoicePage — loading', () => {
     // The placeholder is on screen and hidden from assistive technology.
     const loading = screen.getByTestId('invoice-verify-loading')
     expect(loading).toHaveAttribute('aria-hidden', 'true')
+    expect(loading).toHaveClass('print:hidden')
     // The lines of the summary, the details, the table head, two signatures and the footer.
     expect(loading.innerHTML.match(/animate-pulse/g)).toHaveLength(3 + 5 + 5 + 16 + 2)
     expect(screen.queryByRole('button', { name: 'Поділитися' })).not.toBeInTheDocument()
@@ -337,7 +338,7 @@ describe('PublicInvoicePage — failure copy and retry state', () => {
       404,
       'Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання.',
     ],
-    [500, 'Спробуйте ще раз пізніше.'],
+    [500, 'Спробуйте ще раз трохи пізніше.'],
   ])('%i shows its help text', async (status, help) => {
     fetchMock.mockResolvedValue(json({}, status))
     renderPage()
@@ -552,7 +553,7 @@ describe('PublicInvoicePage — en catalog', () => {
       screen.getByText('Check the link or QR code. If needed, ask the sender for a current link.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(/^Invoice unavailable$/)
-    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
     noCyrillic()
   })
 
@@ -565,9 +566,9 @@ describe('PublicInvoicePage — en catalog', () => {
     [
       () => Promise.resolve(json({}, 500)),
       'The verification service is temporarily unavailable',
-      'Try again later.',
+      'Try again a little later.',
     ],
-  ])('failure %# reads in English, also while Try again is pending', async (impl, title, help) => {
+  ])('failure %# reads in English, also while the retry is pending', async (impl, title, help) => {
     const user = userEvent.setup()
     fetchMock.mockImplementationOnce(impl)
     fetchMock.mockReturnValueOnce(new Promise(() => {}))
@@ -576,10 +577,10 @@ describe('PublicInvoicePage — en catalog', () => {
     expect(screen.getByText(help)).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(title)
     noCyrillic()
-    const retry = screen.getByRole('button', { name: 'Try again' })
+    const retry = screen.getByRole('button', { name: 'Retry' })
     await user.click(retry)
     expect(retry).toHaveAttribute('aria-busy', 'true')
-    expect(retry).toHaveAccessibleName('Try again')
+    expect(retry).toHaveAccessibleName('Retry')
     expect(screen.getByRole('status')).toHaveTextContent(/^Verifying invoice$/)
     noCyrillic()
   })

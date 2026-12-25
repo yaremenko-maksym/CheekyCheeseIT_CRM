@@ -397,7 +397,7 @@ export function SettleSeniorPayoutDialog({
   // Additionally blocks submit while no payer is picked ('' — a viewer with no default payer).
   function handleSubmit() {
     if (!account) {
-      setAccountError(t`Оберіть рахунок, з якого оплачено`)
+      setAccountError(t`Виберіть рахунок, з якого оплачено`)
       return
     }
     const fields = receiptFields(receipt)

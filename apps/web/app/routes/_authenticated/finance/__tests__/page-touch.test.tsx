@@ -233,7 +233,7 @@ describe('/finance on touch classes', () => {
     device.current = 'tablet'
     device.wide = true
     renderPage()
-    expect(await screen.findByText('Оберіть транзакцію')).toBeInTheDocument()
+    expect(await screen.findByText('Виберіть транзакцію')).toBeInTheDocument()
     const row = await screen.findByTestId('finance-list-row')
     fireEvent.click(within(row).getByRole('button'))
     const pane = await screen.findByTestId('transaction-detail-pane')
@@ -252,7 +252,7 @@ describe('/finance on touch classes', () => {
     viewer.role = 'HR'
     renderPage()
     await screen.findByTestId('salary-list')
-    expect(screen.queryByText('Оберіть транзакцію')).not.toBeInTheDocument()
+    expect(screen.queryByText('Виберіть транзакцію')).not.toBeInTheDocument()
   })
 
   it.each(['HR', 'JUNIOR'] as const)(

@@ -223,7 +223,7 @@ describe('ConfirmPayoutDialog', () => {
     expect(screen.getByTestId('confirm-payout-tx-hash')).toBeInTheDocument()
     expect(screen.queryByText('(необов’язково)')).not.toBeInTheDocument()
     // Placeholder text on the (empty) recipient select.
-    expect(screen.getByText('Оберіть отримувача')).toBeInTheDocument()
+    expect(screen.getByText('Виберіть отримувача')).toBeInTheDocument()
   })
 
   it('uses txDate as the minimum, clamps a future payout date, and submits a custom date', async () => {
@@ -603,7 +603,7 @@ describe('ConfirmPayoutDialog — recipients from /finance/cash-parties (manager
     const select = screen.getByTestId('confirm-payout-admin-select')
     await waitFor(() => expect(select).not.toBeDisabled())
     // QA nit (fix round 3): the placeholder names a recipient, not an ADMIN — his list holds "Я".
-    expect(select).toHaveTextContent('Оберіть отримувача')
+    expect(select).toHaveTextContent('Виберіть отримувача')
     fireEvent.click(select)
     const self = await screen.findByTestId('confirm-payout-admin-option-manager-id')
     expect(self).toHaveTextContent('Я (Менеджер)')

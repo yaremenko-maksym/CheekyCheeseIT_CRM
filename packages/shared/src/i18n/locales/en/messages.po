@@ -239,7 +239,6 @@ msgstr "Profile not found"
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Менеджер"
 msgstr "Manager"
@@ -523,10 +522,6 @@ msgstr "PDF document. If needed, use the “Download to view” button below to 
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Завантаження лише заповнює поля. Статус «Перевірено» резюме отримає після перевірки й підтвердження HR."
 msgstr "Uploading only fills in the fields. The resume gets the Verified status after the check and HR confirmation."
-
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgid "Спробуйте ще раз пізніше."
-msgstr "Try again later."
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
@@ -866,11 +861,6 @@ msgstr "Current receipt"
 msgid "Шаблон змінено"
 msgstr "Template changed"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
-msgid "Невідомо, чи зміну збережено"
-msgstr "We don’t know if the change was saved"
-
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Розділи"
 msgstr "Sections"
@@ -907,6 +897,10 @@ msgstr "Date of birth"
 #: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "За {month} транзакцій немає"
 msgstr "No transactions in {month}"
+
+#: apps/web/app/routes/_authenticated/finance/index.tsx
+msgid "Виберіть транзакцію"
+msgstr "Select a transaction"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати media token"
@@ -1264,7 +1258,7 @@ msgstr "Paused"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
 #: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
 msgid "Невідомо, чи транзакцію збережено"
-msgstr "It is not known whether the transaction was saved"
+msgstr "We don’t know whether the transaction was saved"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Не вдалося завантажити співбесіди."
@@ -1710,11 +1704,12 @@ msgstr "Signed by everyone"
 msgid "особистий email"
 msgstr "personal email"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
 msgid "Невідомо, чи збережено зміни"
-msgstr "Not sure the changes were saved"
+msgstr "We don’t know whether the changes were saved"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "ПЛАТЕЖІ НА КОМПАНІЮ"
@@ -2887,12 +2882,12 @@ msgstr "You don't have access to this user's passwords"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_TYPE_MISMATCH"
-msgstr "The file's content doesn't match its extension. Re-save it and try again"
+msgstr "The file’s content doesn’t match its extension. Re-save it and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Couldn't process this file. It may be damaged, try a different one"
+msgstr "Couldn’t process this file. It may be damaged, try a different one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3082,7 +3077,7 @@ msgstr "This section is not available for your role"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ADMIN_NO_SALARY"
-msgstr "An admin doesn't get a salary. Admin income comes through shares"
+msgstr "An admin doesn’t get a salary. Admin income comes through shares"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3162,17 +3157,17 @@ msgstr "One of the shares has no saved percentage. It can only be recalculated m
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH"
-msgstr "The obligation for one of the shares is in another currency. It can't be recalculated"
+msgstr "The obligation for one of the shares is in another currency. It can’t be recalculated"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_SETTLED_AMOUNT_UNKNOWN"
-msgstr "How much was already paid on one of the shares isn't recorded, so a manual reconciliation is needed"
+msgstr "How much was already paid on one of the shares isn’t recorded, so a manual reconciliation is needed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DERIVATIVE_ROW_TYPE_MISMATCH_FOR_REOPEN"
-msgstr "One of the shares was closed by an unusual transaction type. It can't return to pending payout"
+msgstr "One of the shares was closed by an unusual transaction type. It can’t return to pending payout"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3182,7 +3177,7 @@ msgstr "Only a drop can see drop income"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY"
-msgstr "The drop's obligation isn't recorded in USDT. It can't be closed with conversion and needs a manual reconciliation"
+msgstr "The drop’s obligation isn’t recorded in USDT. It can’t be closed with conversion and needs a manual reconciliation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3207,7 +3202,7 @@ msgstr "Only drop income can be edited"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "Settlements have already been made against the admin's obligations for this income. The income date can't be moved across the November / December 2026 boundary"
+msgstr "Settlements have already been made against the admin’s obligations for this income. The income date can’t be moved across the November / December 2026 boundary"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3252,7 +3247,7 @@ msgstr "You can only declare income for your own project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived. Income can't be declared"
+msgstr "The recipient is archived. Income can’t be declared"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3352,7 +3347,7 @@ msgstr "The on-chain transaction amount must exactly match the payout amount"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED"
-msgstr "The deposit amount has been matched against the blockchain. It can't be changed, record any discrepancy as a separate transaction"
+msgstr "The deposit amount has been matched against the blockchain. It can’t be changed, record any discrepancy as a separate transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3367,12 +3362,12 @@ msgstr "Changing a paid transaction's amount recalculates shares and obligations
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAID_ROW_CURRENCY_LOCKED"
-msgstr "The currency of a paid row can't be changed. The payment already went through in this currency, correct it with a reversing transaction"
+msgstr "The currency of a paid row can’t be changed. The payment already went through in this currency, correct it with a reversing transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAID_ROW_SALARY_MONTH_LOCKED"
-msgstr "The salary month of a paid row can't be changed. Monthly totals are already calculated for it, correct it with a reversing transaction"
+msgstr "The salary month of a paid row can’t be changed. Monthly totals are already calculated for it, correct it with a reversing transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3392,7 +3387,7 @@ msgstr "The paying admin is archived. Choose another one"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYMENT_FACT_AMOUNT_LOCKED"
-msgstr "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction"
+msgstr "This payment’s amount is recorded together with the transfer rate. It can’t be changed here, correct it with a reversing transaction"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3407,17 +3402,17 @@ msgstr "The payout date can't be earlier than the obligation's creation date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS"
-msgstr "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later. Split the payout"
+msgstr "Income from November 2026 or earlier can’t be paid out together with income from December 2026 or later. Split the payout"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Incomes with different share settings and in different currencies can't be paid out together. Split the payout by currency"
+msgstr "Incomes with different share settings and in different currencies can’t be paid out together. Split the payout by currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_NOT_PENDING_PAYMENT"
-msgstr "The payout isn't pending payment. It may already be confirmed"
+msgstr "The payout isn’t pending payment. It may already be confirmed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3522,7 +3517,7 @@ msgstr "This record can't be restored: its transaction hash is already recorded 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ROUNDED_PAYOUT_AMOUNT_ZERO"
-msgstr "After rounding, the payout amount became zero even though the obligation isn't zero. Choose a different payout currency"
+msgstr "After rounding, the payout amount became zero even though the obligation isn’t zero. Choose a different payout currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3672,7 +3667,7 @@ msgstr "The transaction is deleted. Restore it first"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSACTION_NOT_DELETED"
-msgstr "The transaction isn't deleted. There's nothing to restore"
+msgstr "The transaction isn’t deleted. There’s nothing to restore"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3692,7 +3687,7 @@ msgstr "Give a reason for restoring the transaction. It goes into the audit log"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSFER_RECEIVER_ARCHIVED"
-msgstr "The recipient is archived. The transfer can't be made"
+msgstr "The recipient is archived. The transfer can’t be made"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3712,7 +3707,7 @@ msgstr "The sender must be an admin"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED"
-msgstr "This date is too far back and needs a documented reason. It can't be recorded from this screen"
+msgstr "This date is too far back and needs a documented reason. It can’t be recorded from this screen"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3782,7 +3777,7 @@ msgstr "This transaction hash has already been used for another payout"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_NOT_CONFIRMED_ONCHAIN"
-msgstr "The transaction isn't confirmed on-chain yet. Try again later"
+msgstr "The transaction isn’t confirmed on-chain yet. Try again later"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3822,7 +3817,7 @@ msgstr "USDT income can only be declared for a USDT project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_USDT_OBLIGATION_CLOSE_CURRENCY_UNSUPPORTED"
-msgstr "A USDT obligation can't be closed in {currency}. Choose USD or USDT"
+msgstr "A USDT obligation can’t be closed in {currency}. Choose USD or USDT"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3987,12 +3982,12 @@ msgstr "The invoice is already signed"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_AMOUNT_VERIFICATION_FAILED"
-msgstr "Couldn't verify this invoice's amount. Contact an admin"
+msgstr "Couldn’t verify this invoice’s amount. Contact an admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_COMPANY_SIGNATURE_MISSING"
-msgstr "The company hasn't signed the invoice yet. Contact an admin"
+msgstr "The company hasn’t signed the invoice yet. Contact an admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4017,7 +4012,7 @@ msgstr "Invoice not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_NOT_GENERATED_YET"
-msgstr "The invoice hasn't been generated yet. Try again later"
+msgstr "The invoice hasn’t been generated yet. Try again later"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4032,7 +4027,7 @@ msgstr "You're signed in as another employee — only they can sign their invoic
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_USER_DATA_FETCH_FAILED"
-msgstr "Couldn't fetch user data. Try again"
+msgstr "Couldn’t fetch user data. Try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -5079,11 +5074,6 @@ msgstr "This senior’s interview board"
 msgid "Показати ще ({next})"
 msgstr "Show {next} more"
 
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgctxt "public-invoice"
-msgid "Повторити"
-msgstr "Try again"
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -5639,6 +5629,7 @@ msgstr "No new vacancies"
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -5717,12 +5708,12 @@ msgstr "This vacancy was not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.NO_SHARE_SNAPSHOT"
-msgstr "No share percentage is stored for this row. It can't be recalculated, a manual decision is needed"
+msgstr "No share percentage is stored for this row. It can’t be recalculated, a manual decision is needed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.NON_USDT_CURRENCY"
-msgstr "{settledCurrencyKnown, select, no {The currency of the amount already paid out ({settledAmount}) isn't recorded. It can't be compared with the new share in {sourceCurrency}} other {The payout on this row is recorded in {settledCurrency}, not in {sourceCurrency}. “Already paid out” and “new share” are not in the same currency}}"
+msgstr "{settledCurrencyKnown, select, no {The currency of the amount already paid out ({settledAmount}) isn’t recorded. It can’t be compared with the new share in {sourceCurrency}} other {The payout on this row is recorded in {settledCurrency}, not in {sourceCurrency}. “Already paid out” and “new share” are not in the same currency}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
@@ -5732,17 +5723,17 @@ msgstr "The obligation is recorded in {obligationCurrency} while the source amou
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.OVERPAYMENT"
-msgstr "{paid, select, yes {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the row stays paid, the difference won't come back on its own} other {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the amount stays at the paid-out level, the difference won't come back on its own}}"
+msgstr "{paid, select, yes {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the row stays paid, the difference won’t come back on its own} other {{settledAmount} has already been paid out. The recalculated share of {recomputedShare} is below what was paid, the amount stays at the paid-out level, the difference won’t come back on its own}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.SIGNED_INVOICE"
-msgstr "The invoice for this row is already signed by the counterparty. The edit won't show in the signed document"
+msgstr "The invoice for this row is already signed by the counterparty. The edit won’t show in the signed document"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/edit-cascade-warning-registry.ts
 msgid "cascadeWarning.SOURCE_SIGNED_INVOICE"
-msgstr "This row already has an invoice signed by the counterparty. The amount edit won't show in the signed document"
+msgstr "This row already has an invoice signed by the counterparty. The amount edit won’t show in the signed document"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySeoFields.tsx
 msgid "40 годин на тиждень"
@@ -6089,6 +6080,11 @@ msgstr "All categories"
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} on other sources"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+msgid "Виберіть рахунок, з якого оплачено"
+msgstr "Choose the account it was paid from"
+
 #: apps/web/app/routes/login.tsx
 msgid "Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору."
 msgstr "This email is already linked to a different Google account. Sign in with the account you used before, or contact an admin."
@@ -6398,7 +6394,7 @@ msgstr "Start typing: React, Node.js…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 msgid "Не вдалося прочитати транзакцію. Змінити її поки не можна."
-msgstr "Could not read the transaction. It cannot be edited yet."
+msgstr "Couldn’t read the transaction. It can’t be edited yet."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
@@ -7332,7 +7328,7 @@ msgstr "Modern"
 
 #: apps/web/app/components/ui/amount-currency-input.tsx
 msgid "Валюта: {currency}, змінити не можна"
-msgstr "Currency: {currency}, cannot be changed"
+msgstr "Currency: {currency}, can’t be changed"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключень Meeting Recorder поки немає"
@@ -7345,6 +7341,10 @@ msgstr "Your changes won’t be saved."
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Супровідний лист не пройшов перевірку фактів."
 msgstr "The cover letter failed the fact check."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Доступно лише в dev-збірці. Виберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
+msgstr "Available in the dev build only. Choose “success” or “failure” to unlock “Confirm payment”."
 
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співбесід"
@@ -7828,10 +7828,6 @@ msgstr "Projects"
 msgid "Ця вакансія вже є в черзі."
 msgstr "This vacancy is already in the queue."
 
-#: apps/web/app/routes/_authenticated/finance/index.tsx
-msgid "Оберіть транзакцію"
-msgstr "Select a transaction"
-
 #. placeholder {0}: fmtAmount( (parseFloat(tx.amount) * (1 - tx.seniorSharePercent / 100)).toFixed(2), tx.currency, )
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "(до отримання: {0})"
@@ -7950,7 +7946,7 @@ msgstr "Creating the PDF…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
 msgid "Відповіді немає. Невідомо, чи завантажився чек."
-msgstr "No answer. It is not known whether the receipt was uploaded."
+msgstr "No answer. We don’t know whether the receipt was uploaded."
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
@@ -8373,7 +8369,7 @@ msgstr "the source is blocked by policy"
 
 #: apps/web/app/lib/axios-utils.ts
 msgid "Помилка на нашій стороні. Ми вже знаємо про проблему. Спробуйте трохи пізніше."
-msgstr "Something broke on our side. We've been notified. Try again a little later."
+msgstr "Something broke on our side. We’ve been notified. Try again a little later."
 
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Перевірте з’єднання та спробуйте ще раз."
@@ -8987,7 +8983,7 @@ msgstr "Address"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Не вдалося поділитися. Скопіюйте посилання з адресного рядка."
-msgstr "Could not share. Copy the link from the address bar."
+msgstr "Couldn’t share. Copy the link from the address bar."
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Оберіть, які листи отримувати. У застосунку сповіщення приходять завжди"
@@ -9762,6 +9758,10 @@ msgstr "Impact, USD"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Підтвердження…"
 msgstr "Confirming…"
+
+#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+msgid "Перегляд недоступний. Помилка на нашій стороні. Спробуйте ще раз трохи пізніше"
+msgstr "Preview unavailable. Something broke on our side. Try again a little later"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Правка суми для цього рядка недоступна"
@@ -10656,11 +10656,6 @@ msgstr "Hide"
 msgid "Дропа не призначено"
 msgstr "No drop assigned"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
-msgid "Оберіть рахунок, з якого оплачено"
-msgstr "Choose the account it was paid from"
-
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Дозволено лише PNG, JPEG, GIF, WebP"
 msgstr "Only PNG, JPEG, GIF, WebP are allowed"
@@ -11067,10 +11062,6 @@ msgstr "Last attempt: {lastAttempt}"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Очікує підпису"
 msgstr "Awaiting signature"
-
-#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
-msgid "Оберіть інший місяць або покажіть усі транзакції."
-msgstr "Pick another month or show all transactions."
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -11907,10 +11898,6 @@ msgstr "The failure counter and cooldown will be cleared. Collection resumes on 
 msgid "Дохід (архів)"
 msgstr "Income (archived)"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Доступно лише в dev-збірці. Оберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
-msgstr "Available in the dev build only. Choose “success” or “failure” to unlock “Confirm payment”."
-
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Резюме в черзі на розпізнавання"
 msgstr "Resume is queued for recognition"
@@ -12477,6 +12464,7 @@ msgstr "Could not copy — copy it manually"
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
@@ -13240,10 +13228,6 @@ msgstr "Nothing is waiting for your decision"
 msgid "Поле «{field}» порожнє або перевищує ліміт."
 msgstr "The “{field}” field is empty or over the limit."
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Оберіть отримувача"
-msgstr "Choose the recipient"
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
@@ -13492,7 +13476,7 @@ msgstr "The vacancy’s title and description for the landing page in other lang
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 msgid "Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз."
-msgstr "Your sign-in could not be checked, so nothing was sent. Try again."
+msgstr "Your sign-in couldn’t be checked, so nothing was sent. Try again."
 
 #: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "Показати всі місяці"
@@ -15229,7 +15213,7 @@ msgstr "Seniors: {names}"
 
 #: apps/web/app/routes/_authenticated/finance/components/KeptReceiptNote.tsx
 msgid "Чек уже додано, він залишиться без змін. Новий додавати не потрібно."
-msgstr "A receipt is already attached and stays as is. You don't need to add a new one."
+msgstr "A receipt is already attached and stays as is. You don’t need to add a new one."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум не може бути меншим за мінімум"
@@ -15383,6 +15367,7 @@ msgstr "Your projects as senior"
 msgid "Виберіть проєкт"
 msgstr "Select a project"
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
@@ -15510,6 +15495,10 @@ msgstr "Avatar"
 msgid "Signing secret"
 msgstr "Signing secret"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше."
+msgstr "Couldn’t load the payout data. Try again a little later."
+
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Публікація…"
@@ -15544,6 +15533,10 @@ msgstr "Changes saved. {what}"
 msgid "Немає доступних проєктів"
 msgstr "No projects available"
 
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+msgid "Виберіть інший місяць або покажіть усі транзакції."
+msgstr "Pick another month or show all transactions."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Знайти"
 msgstr "Find"
@@ -15571,10 +15564,6 @@ msgstr "Income for {0}: all seniors and admins together."
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "джерело просило зачекати (429)"
 msgstr "the source asked us to wait (429)"
-
-#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-msgid "Перегляд недоступний. Помилка на нашому боці, спробуйте пізніше"
-msgstr "Preview unavailable. The error is on our side, try again later"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Попередній перегляд умов"
@@ -15979,6 +15968,10 @@ msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure st
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/CheckedRows.tsx
 msgid "Лише ваші записи з {from}"
 msgstr "Only your records since {from}"
+
+#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+msgid "Перегляд недоступний. Спробуйте ще раз трохи пізніше"
+msgstr "Preview unavailable. Try again a little later"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
@@ -16603,10 +16596,6 @@ msgstr "Remove {0}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"
 msgstr "Preview unavailable"
-
-#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-msgid "Перегляд недоступний. Спробуйте ще раз"
-msgstr "Preview unavailable. Try again"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Занадто багато запитів. Спробуйте через хвилину."
@@ -17445,10 +17434,6 @@ msgstr "The invoice doesn’t match the amount. It needs a manual reconciliation
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Для цієї співбесіди записів немає"
 msgstr "No recordings for this interview"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Не вдалося завантажити дані виплати. Спробуйте пізніше."
-msgstr "Could not load the payout data. Try again later."
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Немає активних проєктів-отримувачів доходу за {monthLabel}."

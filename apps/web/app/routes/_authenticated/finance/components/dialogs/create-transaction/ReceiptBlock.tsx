@@ -233,8 +233,8 @@ export function ReceiptBlock({
           <div className={fileSlot}>
             <Thumb file={file} progress={isUploading && !isRefused ? job.progress : null} />
             <div className="min-w-0 flex-1" title={receipt.fileName}>
-              {/* Two lines at most, cut without a mark: the title has the whole name. */}
-              <p className="max-h-9 overflow-hidden text-[15px] font-semibold leading-[18px] [overflow-wrap:anywhere]">
+              {/* Two lines at most; a longer name ends in a mark, and the title has it whole. */}
+              <p className="line-clamp-2 text-[15px] font-semibold leading-[18px] [overflow-wrap:anywhere]">
                 {isUploaded && !isRefused ? <Trans>Чек додано</Trans> : receipt.fileName}
               </p>
               <p className="flex gap-3 text-[13px] leading-[18px] text-muted-foreground tabular-nums">

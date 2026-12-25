@@ -127,12 +127,14 @@ function ProjectRow({
           data-testid={`company-share-project-checkbox-${project.projectId}`}
         />
         <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
-          {/* min-w-0 on the truncate target itself, not just its flex
+          {/* min-w-0 on the name itself, not just its flex
               parent — a flex item's default min-width is `auto` (its
               content's intrinsic width), so without this the name refuses
               to shrink below its full text width and pushes the amount
               off-screen (fidelity-review finding #1). */}
-          <span className="min-w-0 truncate text-sm font-medium">{project.projectName}</span>
+          <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+            {project.projectName}
+          </span>
           <span
             className="flex shrink-0 flex-col items-end tabular-nums text-sm font-medium"
             data-testid={`company-share-project-totals-${project.projectId}`}
@@ -159,7 +161,7 @@ function ProjectRow({
           />
           <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
             <span
-              className="min-w-0 truncate text-xs text-muted-foreground"
+              className="min-w-0 text-xs text-muted-foreground"
               data-testid={`company-share-income-date-${tx.id}`}
             >
               <Trans>Дохід від {formatTxOrCreated(tx.txDate, tx.createdAt, locale)}</Trans>
@@ -671,7 +673,7 @@ export function CompanySharePayoutModal({
                     data-testid="company-share-unknown"
                     className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
                   >
-                    <p>{t`Невідомо, чи зміну збережено`}</p>
+                    <p>{t`Невідомо, чи збережено зміни`}</p>
                     <div className="flex gap-2">
                       <Button
                         type="button"

@@ -375,7 +375,7 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
       ),
     ).toBe('Дата надто далеко в минулому. Вкажіть причину в полі «Причина зміни дати»')
     expect(cascadePreviewErrorMessage(axiosError(400, 'Invalid amount'))).toBe(
-      'Перегляд недоступний. Спробуйте ще раз',
+      'Перегляд недоступний. Спробуйте ще раз трохи пізніше',
     )
   })
 
@@ -392,7 +392,9 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
   it('PE-3. a 5xx with no usable body names the side of the problem, not "Мы уже знаем"', () => {
     const message = cascadePreviewErrorMessage(axiosError(500))
 
-    expect(message).toBe('Перегляд недоступний. Помилка на нашому боці, спробуйте пізніше')
+    expect(message).toBe(
+      'Перегляд недоступний. Помилка на нашій стороні. Спробуйте ще раз трохи пізніше',
+    )
     expect(message).not.toContain('Мы')
   })
 
@@ -402,13 +404,13 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
     const message = cascadePreviewErrorMessage(axiosError(500, 'Internal server error'))
 
     expect(message).not.toContain('Internal server error')
-    expect(message).toContain('нашому боці')
+    expect(message).toContain('на нашій стороні')
   })
 
   it("PE-5. an unmapped status still says SOMETHING, in this screen's own voice", () => {
     const message = cascadePreviewErrorMessage(axiosError(404))
 
-    expect(message).toBe('Перегляд недоступний. Спробуйте ще раз')
+    expect(message).toBe('Перегляд недоступний. Спробуйте ще раз трохи пізніше')
   })
 
   // task-mutation-gate follow-up (PR #613, backlog 121). The caller
@@ -423,6 +425,6 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
   it('PE-6. no status at all (a genuine network failure) still falls to the generic line, never the 5xx one', () => {
     const message = cascadePreviewErrorMessage(networkError())
 
-    expect(message).toBe('Перегляд недоступний. Спробуйте ще раз')
+    expect(message).toBe('Перегляд недоступний. Спробуйте ще раз трохи пізніше')
   })
 })

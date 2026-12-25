@@ -1,5 +1,6 @@
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Label } from '@/components/ui/label'
 import { MonthPickerField } from '@/components/ui/month-picker'
 import {
@@ -36,74 +37,80 @@ export function SalaryFields({
   setSalaryMonth: (v: string) => void
   minMonth: string | undefined
 }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   return (
-    <div className="space-y-1.5">
-      <div className="space-y-4" data-testid="create-transaction-salary-grid">
-        <div className="space-y-1.5">
-          <Label className={FIELD_LABEL}>
-            <Trans>Співробітник</Trans>
-          </Label>
-          <Select
-            value={receiverId}
-            onValueChange={(v) => {
-              setReceiverId(v)
-              clearFieldError('receiver')
-            }}
+    <div className="space-y-4" data-testid="create-transaction-salary-grid">
+      <div className="space-y-1.5">
+        <Label id="create-transaction-receiver-label" className={FIELD_LABEL}>
+          <Trans>Співробітник</Trans>
+        </Label>
+        <Select
+          value={receiverId}
+          onValueChange={(v) => {
+            setReceiverId(v)
+            clearFieldError('receiver')
+          }}
+        >
+          <SelectTrigger
+            className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
+            aria-labelledby="create-transaction-receiver-label"
+            aria-invalid={!!fieldErrors.receiver}
+            aria-describedby={fieldErrors.receiver && 'create-transaction-receiver-error'}
+            data-testid="create-transaction-receiver-trigger"
           >
-            <SelectTrigger
-              className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
-              aria-invalid={!!fieldErrors.receiver}
-              data-testid="create-transaction-receiver-trigger"
-            >
-              <SelectValue
-                placeholder={
-                  // Stryker disable next-line StringLiteral: unselected-state placeholder — the empty-selection case is asserted via `create-transaction-error-receiver`'s message, not this generic placeholder.
-                  t`Виберіть співробітника`
-                }
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {salaryTargets.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.displayName}
-                  <span className="ml-1 text-[10px] text-muted-foreground">({u.role})</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {salaryTargetsLoadFailed && (
-            <CashPartiesLoadError
-              testId="create-transaction-salary-recipients-error"
-              message={<Trans>Не вдалося завантажити список співробітників.</Trans>}
-              onRetry={onRetrySalaryTargets}
+            <SelectValue
+              placeholder={
+                // Stryker disable next-line StringLiteral: unselected-state placeholder — the empty-selection case is asserted via `create-transaction-error-receiver`'s message, not this generic placeholder.
+                t`Виберіть співробітника`
+              }
             />
-          )}
-        </div>
-        <div className="space-y-1.5">
-          <Label
-            id="create-transaction-salary-month-label"
-            htmlFor="create-transaction-salary-month-trigger"
-            className={FIELD_LABEL}
+          </SelectTrigger>
+          <SelectContent>
+            {salaryTargets.map((u) => (
+              <SelectItem key={u.id} value={u.id}>
+                {u.displayName}
+                <span className="ml-1 text-xs text-muted-foreground">
+                  ({i18n._(ROLE_LABEL_MESSAGES[u.role])})
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {fieldErrors.receiver && (
+          <p
+            id="create-transaction-receiver-error"
+            className={FIELD_ERROR}
+            data-testid="create-transaction-error-receiver"
           >
-            <Trans>Місяць</Trans>
-          </Label>
-          <MonthPickerField
-            id="create-transaction-salary-month-trigger"
-            aria-labelledby="create-transaction-salary-month-label"
-            value={salaryMonth}
-            onChange={setSalaryMonth}
-            minMonth={minMonth}
-            triggerClassName={FIELD}
-            data-testid="create-transaction-salary-month"
+            {fieldErrors.receiver}
+          </p>
+        )}
+        {salaryTargetsLoadFailed && (
+          <CashPartiesLoadError
+            testId="create-transaction-salary-recipients-error"
+            message={<Trans>Не вдалося завантажити список співробітників.</Trans>}
+            onRetry={onRetrySalaryTargets}
           />
-        </div>
+        )}
       </div>
-      {fieldErrors.receiver && (
-        <p className={FIELD_ERROR} data-testid="create-transaction-error-receiver">
-          {fieldErrors.receiver}
-        </p>
-      )}
+      <div className="space-y-1.5">
+        <Label
+          id="create-transaction-salary-month-label"
+          htmlFor="create-transaction-salary-month-trigger"
+          className={FIELD_LABEL}
+        >
+          <Trans>Місяць</Trans>
+        </Label>
+        <MonthPickerField
+          id="create-transaction-salary-month-trigger"
+          aria-labelledby="create-transaction-salary-month-label"
+          value={salaryMonth}
+          onChange={setSalaryMonth}
+          minMonth={minMonth}
+          triggerClassName={FIELD}
+          data-testid="create-transaction-salary-month"
+        />
+      </div>
     </div>
   )
 }

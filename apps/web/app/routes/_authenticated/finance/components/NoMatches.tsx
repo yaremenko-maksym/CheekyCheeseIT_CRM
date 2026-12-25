@@ -25,7 +25,7 @@ export function NoMatches({
   const [title, hint, action, next] = isMonthOnly
     ? [
         t`За ${month} транзакцій немає`,
-        t`Оберіть інший місяць або покажіть усі транзакції.`,
+        t`Виберіть інший місяць або покажіть усі транзакції.`,
         t`Показати всі місяці`,
         allMonths,
       ]

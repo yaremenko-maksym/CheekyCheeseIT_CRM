@@ -1,6 +1,6 @@
 import { AlertCircle, HelpCircle, Loader2, RotateCw } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatDate } from '@crm/shared'
+import { formatDate, formatMonthLabel } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -113,7 +113,9 @@ function Entered({ write }: { write: EditWrite }) {
       ? formatDate(String(value), locale)
       : field === 'amount'
         ? write.form.amount
-        : String(value ?? t`Без опису`)
+        : field === 'salaryMonth' && value
+          ? formatMonthLabel(String(value), locale)
+          : String(value ?? t`Без опису`)
   const rows = storedFields(write.request).filter(([field]) => labels[field])
   if (rows.length === 0) return null
   return (

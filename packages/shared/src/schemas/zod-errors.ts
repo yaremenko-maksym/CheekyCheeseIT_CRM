@@ -171,7 +171,7 @@ export type ZodErrorCode = (typeof ZOD_ERROR_CODES)[number]
 export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   TRANSACTION_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.TRANSACTION_AMOUNT_TOO_SMALL',
-    message: 'Сума занадто мала. Найменша сума 0.000001',
+    message: 'Сума занадто мала. Найменша сума 0,000001',
   },
   TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.TRANSACTION_AMOUNT_TOO_MANY_DECIMALS',
@@ -179,7 +179,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   SALARY_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_SMALL',
-    message: 'Сума занадто мала. Мінімум 0.01',
+    message: 'Сума занадто мала. Мінімум 0,01',
   },
   SALARY_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS',

@@ -190,7 +190,7 @@ async function lastPayload(): Promise<[string, Record<string, unknown>]> {
   return settleMock.mock.calls[0] as [string, Record<string, unknown>]
 }
 
-const ACCOUNT_ERROR = 'Оберіть рахунок, з якого оплачено'
+const ACCOUNT_ERROR = 'Виберіть рахунок, з якого оплачено'
 
 describe('SettleSeniorPayoutDialog — account + currency selectors (salary-style)', () => {
   beforeEach(() => {

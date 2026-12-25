@@ -24,6 +24,7 @@ import { WriteButton } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { fmtAmount, STATUS_COLORS, statusLabelMessage } from '../../constants'
@@ -132,9 +133,13 @@ export function PayoutPaymentForm({
       )}
 
       {payoutQuery.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          <Trans>Не вдалося завантажити дані виплати. Спробуйте пізніше.</Trans>
-        </p>
+        <CashPartiesLoadError
+          testId="payout-detail-load-error"
+          message={
+            <Trans>Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше.</Trans>
+          }
+          onRetry={() => void payoutQuery.refetch()}
+        />
       )}
 
       {payout && (
@@ -246,7 +251,9 @@ export function PayoutPaymentForm({
                       data-testid={`payout-detail-tx-${tx.id}`}
                     >
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium truncate">{tx.projectName ?? t`Без проєкту`}</p>
+                        <p className="font-medium [overflow-wrap:anywhere]">
+                          {tx.projectName ?? t`Без проєкту`}
+                        </p>
                         <p className="text-muted-foreground">
                           <Trans>
                             #{tx.id.slice(0, 6)} від{' '}
@@ -528,7 +535,7 @@ export function PayoutPaymentForm({
               </div>
               <p className="text-[11px] text-muted-foreground">
                 <Trans>
-                  Доступно лише в dev-збірці. Оберіть «успіх» або «помилку», щоб розблокувати
+                  Доступно лише в dev-збірці. Виберіть «успіх» або «помилку», щоб розблокувати
                   «Підтвердити оплату».
                 </Trans>
               </p>

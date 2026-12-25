@@ -354,7 +354,7 @@ describe('PaySalaryDialog — any other role gets no default payer', () => {
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-account-error')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -383,7 +383,7 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
 
   async function expectBlocked() {
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(paySalaryMock).not.toHaveBeenCalled()

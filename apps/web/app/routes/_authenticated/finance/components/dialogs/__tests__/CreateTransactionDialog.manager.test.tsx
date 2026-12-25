@@ -268,7 +268,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     await screen.findByRole('option', { name: /Junior One/ })
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Junior One(JUNIOR)',
+      'Junior One(Джуніор)',
       'HR One(HR)',
     ])
   })
@@ -348,8 +348,8 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     await screen.findByRole('option', { name: /Junior One/ })
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Junior One(JUNIOR)',
-      'Senior One(SENIOR)',
+      'Junior One(Джуніор)',
+      'Senior One(Сеньйор)',
     ])
   })
 

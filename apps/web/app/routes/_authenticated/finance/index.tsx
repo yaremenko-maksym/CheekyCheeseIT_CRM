@@ -619,7 +619,7 @@ function FinancePage() {
                 }
                 emptyDetail={
                   <div className="flex flex-col gap-1 px-6 py-10">
-                    <p className="text-base font-medium">{t`Оберіть транзакцію`}</p>
+                    <p className="text-base font-medium">{t`Виберіть транзакцію`}</p>
                     <p className="text-sm text-muted-foreground">
                       {t`Тут з’являться її деталі та дії.`}
                     </p>

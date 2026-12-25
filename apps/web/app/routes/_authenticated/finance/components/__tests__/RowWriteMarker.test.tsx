@@ -161,7 +161,7 @@ describe('RowWriteUnknownBanner', () => {
     await unknownFail()
     const onRefresh = vi.fn()
     wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={onRefresh} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('Невідомо, чи зміну збережено')
+    expect(screen.getByRole('alert')).toHaveTextContent('Невідомо, чи збережено зміни')
     fireEvent.click(screen.getByRole('button', { name: 'Оновити' }))
     expect(onRefresh).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))

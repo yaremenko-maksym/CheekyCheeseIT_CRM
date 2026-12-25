@@ -213,7 +213,10 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               <span className="text-muted-foreground">
                 <Trans>Від</Trans>
               </span>
-              <span className="font-medium text-right truncate max-w-44" title={senderDisplay}>
+              <span
+                className="min-w-0 text-right font-medium [overflow-wrap:anywhere]"
+                title={senderDisplay}
+              >
                 {senderDisplay}
               </span>
             </div>
@@ -222,7 +225,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 <span className="text-muted-foreground">
                   <Trans>Проєкт</Trans>
                 </span>
-                <span className="font-medium text-right truncate max-w-44" title={tx.projectName}>
+                <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">
                   {tx.projectName}
                 </span>
               </div>
@@ -290,7 +293,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 data-testid="confirm-payout-admin-select"
                 className={FIELD}
               >
-                <SelectValue placeholder={t`Оберіть отримувача`} />
+                <SelectValue placeholder={t`Виберіть отримувача`} />
               </SelectTrigger>
               <SelectContent>
                 {recipientOptions.map((admin) => (
@@ -434,7 +437,7 @@ function MethodOption({
       )}
     >
       <span className="shrink-0">{icon}</span>
-      <span className="truncate">{label}</span>
+      <span>{label}</span>
     </button>
   )
 }

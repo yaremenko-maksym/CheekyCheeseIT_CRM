@@ -51,7 +51,7 @@ export function AdminIncomeReceiverField({
   const selfId = managerParties?.find((p) => p.isSelf)?.id
   return (
     <div className="space-y-1.5">
-      <Label className={FIELD_LABEL}>
+      <Label id="admin-income-receiver-label" className={FIELD_LABEL}>
         <Trans>Рахунок отримувача</Trans>
       </Label>
       <Select
@@ -63,7 +63,9 @@ export function AdminIncomeReceiverField({
       >
         <SelectTrigger
           className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
+          aria-labelledby="admin-income-receiver-label"
           aria-invalid={!!fieldErrors.receiver}
+          aria-describedby={fieldErrors.receiver && 'admin-income-receiver-error'}
           data-testid="admin-income-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть отримувача`} />
@@ -93,6 +95,15 @@ export function AdminIncomeReceiverField({
           )}
         </SelectContent>
       </Select>
+      {fieldErrors.receiver && (
+        <p
+          id="admin-income-receiver-error"
+          className={FIELD_ERROR}
+          data-testid="admin-income-error-receiver"
+        >
+          {fieldErrors.receiver}
+        </p>
+      )}
       {managerPartiesLoadFailed && onRetryManagerParties && (
         <CashPartiesLoadError
           testId="create-transaction-admin-income-parties-error"
@@ -109,11 +120,6 @@ export function AdminIncomeReceiverField({
             Весь дохід (gross) піде обраному отримувачу. В адміністратора автоматично з’явиться
             зобов’язання виплатити сеньйору та дропу їхні частки.
           </Trans>
-        </p>
-      )}
-      {fieldErrors.receiver && (
-        <p className={FIELD_ERROR} data-testid="admin-income-error-receiver">
-          {fieldErrors.receiver}
         </p>
       )}
     </div>

@@ -270,7 +270,7 @@ export function PaySalaryDialog({
       )
     }
     // No payer picked (a viewer with no default payer): never send a request without one.
-    if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
+    if (!account) setAccountError(t`Виберіть рахунок, з якого оплачено`)
     if (!tx || !account || !hasAmountInput || liveAmountError) return
     if (receiptErr) {
       scrollToReceiptError()

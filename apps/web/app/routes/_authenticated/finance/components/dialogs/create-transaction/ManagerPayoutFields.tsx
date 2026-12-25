@@ -33,7 +33,7 @@ export function ManagerPayoutReceiverField({
   const { t } = useLingui()
   return (
     <div className="space-y-1.5">
-      <Label className={FIELD_LABEL}>
+      <Label id="manager-payout-receiver-label" className={FIELD_LABEL}>
         <Trans>Менеджер</Trans>
       </Label>
       <Select
@@ -46,7 +46,8 @@ export function ManagerPayoutReceiverField({
         <SelectTrigger
           className={cn(FIELD, fieldErrors.receiver && 'border-destructive')}
           aria-invalid={!!fieldErrors.receiver}
-          aria-label={t`Менеджер`}
+          aria-labelledby="manager-payout-receiver-label"
+          aria-describedby={fieldErrors.receiver && 'manager-payout-receiver-error'}
           data-testid="manager-payout-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть менеджера`} />
@@ -60,7 +61,11 @@ export function ManagerPayoutReceiverField({
         </SelectContent>
       </Select>
       {fieldErrors.receiver && (
-        <p className={FIELD_ERROR} data-testid="create-transaction-error-receiver">
+        <p
+          id="manager-payout-receiver-error"
+          className={FIELD_ERROR}
+          data-testid="create-transaction-error-receiver"
+        >
           {fieldErrors.receiver}
         </p>
       )}

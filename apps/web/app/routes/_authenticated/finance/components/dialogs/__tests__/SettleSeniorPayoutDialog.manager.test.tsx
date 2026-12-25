@@ -320,7 +320,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
   async function expectBlocked() {
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(settleMock).not.toHaveBeenCalled()

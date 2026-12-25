@@ -178,12 +178,12 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     },
     service: {
       title: t`Сервіс перевірки тимчасово недоступний`,
-      help: t`Спробуйте ще раз пізніше.`,
+      help: t`Спробуйте ще раз трохи пізніше.`,
       icon: <CircleAlert aria-hidden className={NOTICE_ICON} />,
     },
   }
   // Stryker disable next-line all: a Lingui macro needs a literal argument.
-  const retryLabel = t({ message: 'Повторити', context: 'public-invoice' })
+  const retryLabel = t`Повторити`
   // A pending Retry keeps its label; the -ing word goes only to the status region.
   const announcement =
     loading || (failure && busy) ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
@@ -445,7 +445,12 @@ function SigCell({ label, children }: { label: string | undefined; children: Rea
 
 function LoadingDocument() {
   return (
-    <article data-testid="invoice-verify-loading" aria-hidden className={DOCUMENT}>
+    <article
+      data-testid="invoice-verify-loading"
+      aria-hidden
+      // The outline of a document that has not come is not a document: it never prints.
+      className={cn(DOCUMENT, 'print:hidden')}
+    >
       <LoadingBody />
     </article>
   )

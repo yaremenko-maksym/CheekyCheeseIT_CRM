@@ -239,7 +239,6 @@ msgstr "Профіль не знайдено"
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Менеджер"
 msgstr "Менеджер"
@@ -523,10 +522,6 @@ msgstr "PDF-документ. За потреби скористайтеся к�
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Завантаження лише заповнює поля. Статус «Перевірено» резюме отримає після перевірки й підтвердження HR."
 msgstr "Завантаження лише заповнює поля. Статус «Перевірено» резюме отримає після перевірки й підтвердження HR."
-
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgid "Спробуйте ще раз пізніше."
-msgstr "Спробуйте ще раз пізніше."
 
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
@@ -866,11 +861,6 @@ msgstr "Поточний чек"
 msgid "Шаблон змінено"
 msgstr "Шаблон змінено"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
-msgid "Невідомо, чи зміну збережено"
-msgstr "Невідомо, чи зміну збережено"
-
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Розділи"
 msgstr "Розділи"
@@ -907,6 +897,10 @@ msgstr "Дата народження"
 #: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "За {month} транзакцій немає"
 msgstr "За {month} транзакцій немає"
+
+#: apps/web/app/routes/_authenticated/finance/index.tsx
+msgid "Виберіть транзакцію"
+msgstr "Виберіть транзакцію"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати media token"
@@ -1710,6 +1704,7 @@ msgstr "Підписано всіма"
 msgid "особистий email"
 msgstr "особистий email"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
@@ -5079,11 +5074,6 @@ msgstr "Дошка співбесід цього сеньйора"
 msgid "Показати ще ({next})"
 msgstr "Показати ще ({next})"
 
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgctxt "public-invoice"
-msgid "Повторити"
-msgstr "Повторити"
-
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -5639,6 +5629,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/finance/CashPartiesLoadError.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -6088,6 +6079,11 @@ msgstr "Усі категорії"
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} на інших джерелах"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+msgid "Виберіть рахунок, з якого оплачено"
+msgstr "Виберіть рахунок, з якого оплачено"
 
 #: apps/web/app/routes/login.tsx
 msgid "Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору."
@@ -7346,6 +7342,10 @@ msgstr "Введені зміни не збережуться."
 msgid "Супровідний лист не пройшов перевірку фактів."
 msgstr "Супровідний лист не пройшов перевірку фактів."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Доступно лише в dev-збірці. Виберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
+msgstr "Доступно лише в dev-збірці. Виберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
+
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співбесід"
 msgstr "Співбесід"
@@ -7827,10 +7827,6 @@ msgstr "Проєкти"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Ця вакансія вже є в черзі."
 msgstr "Ця вакансія вже є в черзі."
-
-#: apps/web/app/routes/_authenticated/finance/index.tsx
-msgid "Оберіть транзакцію"
-msgstr "Оберіть транзакцію"
 
 #. placeholder {0}: fmtAmount( (parseFloat(tx.amount) * (1 - tx.seniorSharePercent / 100)).toFixed(2), tx.currency, )
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -9763,6 +9759,10 @@ msgstr "Вплив, USD"
 msgid "Підтвердження…"
 msgstr "Підтвердження…"
 
+#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+msgid "Перегляд недоступний. Помилка на нашій стороні. Спробуйте ще раз трохи пізніше"
+msgstr "Перегляд недоступний. Помилка на нашій стороні. Спробуйте ще раз трохи пізніше"
+
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Правка суми для цього рядка недоступна"
 msgstr "Правка суми для цього рядка недоступна"
@@ -10656,11 +10656,6 @@ msgstr "Сховати"
 msgid "Дропа не призначено"
 msgstr "Дропа не призначено"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
-msgid "Оберіть рахунок, з якого оплачено"
-msgstr "Оберіть рахунок, з якого оплачено"
-
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Дозволено лише PNG, JPEG, GIF, WebP"
 msgstr "Дозволено лише PNG, JPEG, GIF, WebP"
@@ -11067,10 +11062,6 @@ msgstr "Остання спроба: {lastAttempt}"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Очікує підпису"
 msgstr "Очікує підпису"
-
-#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
-msgid "Оберіть інший місяць або покажіть усі транзакції."
-msgstr "Оберіть інший місяць або покажіть усі транзакції."
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -11907,10 +11898,6 @@ msgstr "Лічильник помилок і охолодження буде с�
 msgid "Дохід (архів)"
 msgstr "Дохід (архів)"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Доступно лише в dev-збірці. Оберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
-msgstr "Доступно лише в dev-збірці. Оберіть «успіх» або «помилку», щоб розблокувати «Підтвердити оплату»."
-
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Резюме в черзі на розпізнавання"
 msgstr "Резюме в черзі на розпізнавання"
@@ -12477,6 +12464,7 @@ msgstr "Не вдалося скопіювати — скопіюйте вруч
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Спробуйте ще раз трохи пізніше."
@@ -13239,10 +13227,6 @@ msgstr "Нічого не чекає на ваше рішення"
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "Поле «{field}» порожнє або перевищує ліміт."
 msgstr "Поле «{field}» порожнє або перевищує ліміт."
-
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Оберіть отримувача"
-msgstr "Оберіть отримувача"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
@@ -15383,6 +15367,7 @@ msgstr "Проєкти, де ви сеньйор"
 msgid "Виберіть проєкт"
 msgstr "Виберіть проєкт"
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/AdminIncomeReceiverField.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть отримувача"
@@ -15510,6 +15495,10 @@ msgstr "Аватар"
 msgid "Signing secret"
 msgstr "Signing secret"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+msgid "Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше."
+msgstr "Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше."
+
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Публікація…"
@@ -15544,6 +15533,10 @@ msgstr "Зміни збережено. {what}"
 msgid "Немає доступних проєктів"
 msgstr "Немає доступних проєктів"
 
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+msgid "Виберіть інший місяць або покажіть усі транзакції."
+msgstr "Виберіть інший місяць або покажіть усі транзакції."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Знайти"
 msgstr "Знайти"
@@ -15571,10 +15564,6 @@ msgstr "Дохід за {0}: усі сеньйори й адміни разом.
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "джерело просило зачекати (429)"
 msgstr "джерело просило зачекати (429)"
-
-#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-msgid "Перегляд недоступний. Помилка на нашому боці, спробуйте пізніше"
-msgstr "Перегляд недоступний. Помилка на нашому боці, спробуйте пізніше"
 
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Попередній перегляд умов"
@@ -15979,6 +15968,10 @@ msgstr "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажуєт�
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/CheckedRows.tsx
 msgid "Лише ваші записи з {from}"
 msgstr "Лише ваші записи з {from}"
+
+#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+msgid "Перегляд недоступний. Спробуйте ще раз трохи пізніше"
+msgstr "Перегляд недоступний. Спробуйте ще раз трохи пізніше"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
@@ -16604,10 +16597,6 @@ msgstr "Прибрати {0}"
 msgid "Попередній перегляд недоступний"
 msgstr "Попередній перегляд недоступний"
 
-#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-msgid "Перегляд недоступний. Спробуйте ще раз"
-msgstr "Перегляд недоступний. Спробуйте ще раз"
-
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Занадто багато запитів. Спробуйте через хвилину."
 msgstr "Занадто багато запитів. Спробуйте через хвилину."
@@ -17213,7 +17202,7 @@ msgstr "Не більше 2 знаків після крапки — інакш�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SALARY_AMOUNT_TOO_SMALL"
-msgstr "Сума занадто мала. Мінімум 0.01"
+msgstr "Сума занадто мала. Мінімум 0,01"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17278,7 +17267,7 @@ msgstr "Не більше 6 знаків після крапки. Інакше �
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TRANSACTION_AMOUNT_TOO_SMALL"
-msgstr "Сума занадто мала. Найменша сума 0.000001"
+msgstr "Сума занадто мала. Найменша сума 0,000001"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17445,10 +17434,6 @@ msgstr "Рахунок розійшовся із сумою. Потрібна р
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Для цієї співбесіди записів немає"
 msgstr "Для цієї співбесіди записів немає"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Не вдалося завантажити дані виплати. Спробуйте пізніше."
-msgstr "Не вдалося завантажити дані виплати. Спробуйте пізніше."
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Немає активних проєктів-отримувачів доходу за {monthLabel}."

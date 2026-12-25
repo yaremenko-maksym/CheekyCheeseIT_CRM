@@ -17,7 +17,13 @@
  * auth/router/sonner and the query/mutation hooks so the dialog renders without
  * a network. The payout query data is injected via the mocked useQuery.
  */
-import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  within,
+  type RenderResult,
+} from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach, beforeAll } from 'vitest'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
@@ -177,6 +183,23 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     // eslint-disable-next-line testing-library/no-node-access
     const txHashLabel = screen.getByText('Хеш транзакції').closest('label')
     expect(txHashLabel?.textContent).toMatch(/транзакції\s+\(після оплати\)/)
+  })
+
+  it('a payout that did not load says so and can be asked for again', () => {
+    const refetch = vi.fn()
+    vi.mocked(useQuery).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    } as unknown as ReturnType<typeof useQuery>)
+    renderDialog()
+    const notice = screen.getByRole('alert')
+    expect(notice).toHaveTextContent(
+      'Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше.',
+    )
+    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
   })
 
   it('tells the payer the admin has not set a wallet when contractAddress is null', () => {

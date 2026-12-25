@@ -67,11 +67,14 @@ describe('AdminIncomeReceiverField', () => {
     expect(screen.getByTestId('admin-income-error-receiver')).toHaveTextContent(
       'Виберіть отримувача',
     )
+    const trigger = screen.getByRole('combobox', { name: 'Рахунок отримувача' })
+    expect(trigger).toHaveAccessibleDescription('Виберіть отримувача')
   })
 
   it('no error: plain border and no message', () => {
     renderField()
-    const trigger = screen.getByTestId('admin-income-receiver-trigger')
+    const trigger = screen.getByRole('combobox', { name: 'Рахунок отримувача' })
+    expect(trigger).not.toHaveAccessibleDescription()
     expect(trigger).toHaveClass('h-12', 'text-base')
     expect(trigger).not.toHaveClass('border-destructive')
     expect(screen.queryByTestId('admin-income-error-receiver')).not.toBeInTheDocument()
@@ -115,7 +118,7 @@ describe('SalaryFields', () => {
     const props = renderField()
     fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
     expect(await screen.findByRole('option', { name: /Eve Employee/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /Sam Senior/ })).toHaveTextContent('(SENIOR)')
+    expect(screen.getByRole('option', { name: /Sam Senior/ })).toHaveTextContent('(Сеньйор)')
     fireEvent.click(screen.getByRole('option', { name: /Eve Employee/ }))
     expect(props.setReceiverId).toHaveBeenCalledWith('emp-1')
     expect(props.clearFieldError).toHaveBeenCalledWith('receiver')
@@ -130,9 +133,15 @@ describe('SalaryFields', () => {
       'aria-invalid',
       'true',
     )
-    expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
-      'Виберіть співробітника',
-    )
+    const error = screen.getByTestId('create-transaction-error-receiver')
+    expect(error).toHaveTextContent('Виберіть співробітника')
+    const trigger = screen.getByRole('combobox', { name: 'Співробітник' })
+    expect(trigger).toHaveAccessibleDescription('Виберіть співробітника')
+    // Under its own field: before «Місяць», not after it.
+    expect(
+      error.compareDocumentPosition(screen.getByTestId('create-transaction-salary-month')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('no receiver error: plain border, no message', () => {

@@ -801,7 +801,7 @@ describe('after a check', () => {
     [
       row({ type: 'SALARY', salaryMonth: '2026-10' }),
       () => fill(screen.getByTestId('admin-edit-salary-month'), '2026-09'),
-      'Місяць2026-09',
+      'Місяцьвересень 2026 р.',
     ],
   ])('every value that was typed is named: %#', async (tx, type, text) => {
     await lose(type, tx)

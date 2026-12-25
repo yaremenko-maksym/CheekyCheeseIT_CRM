@@ -2,7 +2,7 @@ import type React from 'react'
 import { HandCoins, TrendingUp, Wallet } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { i18n, type MessageDescriptor } from '@lingui/core'
-import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
+import type { ExpenseCategory, ExpenseScope, Role, TransactionType } from '@crm/shared'
 import {
   addCalendarMonths,
   currencySchema,
@@ -93,7 +93,7 @@ export function expenseScopeFields(
   if (scope === 'MANAGER_SETTLEMENT') return { expenseScope: scope, managerId, expenseCategory }
   return { expenseScope: 'GENERAL' }
 }
-export type UserOption = { id: string; displayName: string; role: string }
+export type UserOption = { id: string; displayName: string; role: Role }
 export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'

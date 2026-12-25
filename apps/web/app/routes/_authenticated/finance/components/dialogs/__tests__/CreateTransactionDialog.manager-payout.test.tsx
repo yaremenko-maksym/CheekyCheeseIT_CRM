@@ -122,7 +122,7 @@ describe('CreateTransactionDialog — MANAGER_PAYOUT (PR 9b)', () => {
   it('the picker lists managers only', async () => {
     openManagerPayout()
     const trigger = screen.getByTestId('manager-payout-receiver-trigger')
-    expect(trigger).toHaveAttribute('aria-label', 'Менеджер')
+    expect(trigger).toHaveAccessibleName('Менеджер')
     expect(trigger).toHaveTextContent('Виберіть менеджера')
     fireEvent.click(trigger)
     expect(await screen.findByRole('option', { name: 'Kostya' })).toBeInTheDocument()
@@ -166,6 +166,9 @@ describe('CreateTransactionDialog — MANAGER_PAYOUT (PR 9b)', () => {
   it('submitting without a manager flags the receiver', () => {
     openManagerPayout()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByRole('combobox', { name: 'Менеджер' })).toHaveAccessibleDescription(
+      screen.getByTestId('create-transaction-error-receiver').textContent!,
+    )
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть менеджера',
     )
