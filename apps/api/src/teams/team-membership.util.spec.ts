@@ -540,6 +540,16 @@ describe('addTeamMember', () => {
     )
   })
 
+  it('the team SENIOR added again is told he is already a member (backlog 568)', async () => {
+    const m = makeDeps({
+      team: team([{ userId: 'u1', role: 'SENIOR' }]),
+      user: { role: 'SENIOR' },
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_USER_ALREADY_MEMBER'),
+    )
+  })
+
   it('a rotated-out (left) senior does not block adding a new senior', async () => {
     const m = makeDeps({
       team: team([{ userId: 's0', role: 'SENIOR', leftAt: LEFT }]),

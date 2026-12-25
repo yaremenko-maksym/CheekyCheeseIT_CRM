@@ -104,8 +104,8 @@ export async function addTeamMember(
   // legitimately senior-less after rotation. Brought in line with every
   // other SENIOR lookup in this file.
   if (user.role === 'SENIOR') {
-    const hasSenior = team.members.some((m) => m.user?.role === 'SENIOR' && m.leftAt === null)
-    if (hasSenior) throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
+    const senior = team.members.find((m) => m.user?.role === 'SENIOR' && m.leftAt === null)
+    if (senior) throw seniorSeatTaken(senior.userId, userId)
     // Security review on PR 3 p2a: one regular team per SENIOR, for every actor. A senior who
     // leads his own team may also sit on a DROP team (main's behaviour of this path, used by the
     // drop-lifecycle flows), so a DROP target team and DROP memberships are not counted here.
@@ -181,7 +181,7 @@ export async function addTeamMember(
       if (onDropTeam) await lockDropOfTeam(tx, teamId)
       if (user.role === 'SENIOR') {
         await lockJoinedTeam(tx, teamId, 'no key update')
-        await assertTeamHasNoActiveSenior(tx, teamId)
+        await assertTeamHasNoActiveSenior(tx, teamId, userId)
         // SR-H-2: the check made above, binding here under the senior's row lock.
         if (!onDropTeam) await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
       } else {
@@ -518,18 +518,33 @@ async function loadWritableTeam(
 }
 
 /**
- * A team has at most one active SENIOR: 400 `TEAM_ALREADY_HAS_SENIOR` otherwise. Binding only when
- * the caller holds the team row under `lockJoinedTeam(…, 'no key update')`.
+ * The refusal of `joiningId` on a team whose active SENIOR is `seatedId`: the same person is told he
+ * is already in the team (backlog 568).
  */
-export async function assertTeamHasNoActiveSenior(tx: DrizzleTx, teamId: string): Promise<void> {
+function seniorSeatTaken(seatedId: string, joiningId: string) {
+  return apiError(
+    seatedId === joiningId ? 'TEAM_USER_ALREADY_MEMBER' : 'TEAM_ALREADY_HAS_SENIOR',
+    HttpStatus.BAD_REQUEST,
+  )
+}
+
+/**
+ * A team has at most one active SENIOR: 400 `seniorSeatTaken` otherwise. Binding only when the
+ * caller holds the team row under `lockJoinedTeam(…, 'no key update')`.
+ */
+export async function assertTeamHasNoActiveSenior(
+  tx: DrizzleTx,
+  teamId: string,
+  joiningId: string,
+): Promise<void> {
   const [senior] = await tx
-    .select({ id: teamMembers.id })
+    .select({ userId: teamMembers.userId })
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(
       and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
     )
-  if (senior) throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
+  if (senior) throw seniorSeatTaken(senior.userId, joiningId)
 }
 
 /**
