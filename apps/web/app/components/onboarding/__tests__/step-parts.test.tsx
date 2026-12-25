@@ -53,6 +53,7 @@ describe('an alert', () => {
     const alert = screen.getByRole('alert')
     // the page puts the focus on it, the Tab key does not stop there
     expect(alert).toHaveAttribute('tabindex', '-1')
+    expect(alert).toHaveClass('outline-none')
     expect(alert.className).toMatch(new RegExp(`\\bborder-${colour}.* bg-${colour}`))
     expect(icon('alert')).toHaveClass(name)
     expect(icon('alert').getAttribute('class')).toContain(`text-${colour}`)

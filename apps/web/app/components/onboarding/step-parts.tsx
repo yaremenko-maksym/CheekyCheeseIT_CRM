@@ -112,11 +112,7 @@ export function StepAlert({
       role="alert"
       id={id}
       data-testid={testId}
-      className={cn(
-        // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-        'flex gap-2.5 rounded-xl border p-3 text-sm outline-none',
-        TONE[tone].box,
-      )}
+      className={cn('flex gap-2.5 rounded-xl border p-3 text-sm outline-none', TONE[tone].box)}
     >
       <Icon
         aria-hidden
