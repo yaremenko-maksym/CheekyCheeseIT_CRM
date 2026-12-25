@@ -301,7 +301,8 @@ describe('TransactionsTable', () => {
     expect(typeSelect).toHaveTextContent('Усі типи')
     expect(statusSelect).toHaveTextContent('Усі статуси')
     // Its longest label needs more room than the other filters have.
-    expect(statusSelect).toHaveClass('max-w-60')
+    expect(statusSelect).toHaveClass('max-w-70')
+    expect(screen.getByTestId('finance-search-field')).toHaveClass('shrink-[999]')
   })
 
   it('shows «Скинути» for a type-only or status-only filter, not for a search (P6)', async () => {

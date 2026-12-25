@@ -73,6 +73,7 @@ function FilterBar({
   // §3.3: one row that never wraps; search 220 px, 300 px once the toolbar is 960 px wide (a 1280
   // viewport without the panel; a container query, so the docked panel narrows it back). Below 800 px
   // (1440 beside the docked panel) the search and the lists shrink and the reset is an icon.
+  // Above it only the search gives way, so the longest status stays whole at 1280.
   return (
     <div
       data-testid="finance-toolbar"
@@ -80,7 +81,7 @@ function FilterBar({
     >
       <div
         data-testid="finance-search-field"
-        className="relative w-[220px] shrink-0 @max-[800px]:w-[148px] @max-[800px]:min-w-[100px] @max-[800px]:shrink @min-[960px]:w-[300px]"
+        className="relative w-[220px] min-w-[148px] shrink-[999] @max-[800px]:w-[148px] @max-[800px]:min-w-[100px] @max-[800px]:shrink @min-[960px]:w-[300px]"
       >
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
@@ -442,7 +443,7 @@ export function TransactionsTable({
             />
             <FilterSelect
               // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
-              className="max-w-60"
+              className="max-w-70"
               value={search.status ?? 'all'}
               onChange={(v) => {
                 onSearchChange(

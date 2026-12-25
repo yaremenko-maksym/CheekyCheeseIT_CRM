@@ -130,7 +130,7 @@ describe.each(['mobile', 'desktop'])('a failed load on %s', (kind) => {
 })
 
 describe('the lists on the phone', () => {
-  it('incomes stand under their day, two lines each, with the sign and the kind of the amount', () => {
+  it('incomes stand under their day, each with the sign and the kind of the amount', () => {
     incomes.mockReturnValue(
       page([
         income('a', '2026-12-20'),
@@ -232,5 +232,57 @@ describe('a transfer', () => {
     payments.mockReturnValue(read([payment('p')]))
     show()
     expect(screen.getByTestId('drop-payment-row-p')).toHaveTextContent('Confirmed')
+  })
+})
+
+describe('the parts of an income by touch', () => {
+  const at = (id: string) => screen.getByTestId(`drop-income-row-${id}`)
+  const PARTS = 'drop-income-parts'
+
+  it('on a phone every row has the same parts, read as name, amount, type, status', () => {
+    incomes.mockReturnValue(
+      page([
+        income('a', '2026-12-20', { status: 'pending' }),
+        income('b', '2026-12-20', { status: 'paid' }),
+      ]),
+    )
+    show()
+    expect(plain(at('a'))).toBe('Компанія a+$1 000,00Валовий дохідОчікує валідації')
+    expect(plain(at('b'))).toBe('Компанія b+$1 000,00Валовий дохідОплачено')
+    for (const id of ['a', 'b']) {
+      expect(within(at(id)).getByTestId(PARTS)).toBeInTheDocument()
+      // The name has the whole width, so nothing beside it makes it wrap sooner.
+      expect(within(at(id)).getByText(`Компанія ${id}`)).toHaveClass('col-span-2')
+    }
+  })
+
+  it('a tablet keeps the two lines of the shared row', () => {
+    device.current = 'tablet'
+    incomes.mockReturnValue(page([income('a', '2026-12-20')]))
+    show()
+    expect(plain(at('a'))).toBe('Компанія a+$1 000,00Валовий дохідВалідовано')
+    expect(screen.queryByTestId(PARTS)).toBeNull()
+    // The column of the shared `type` is too narrow for these words: they would take two lines.
+    expect(screen.getByText('Валовий дохід')).toBeInTheDocument()
+    expect(screen.queryByText('Валовий дохід', { selector: '[class*="w-18"] *' })).toBeNull()
+  })
+
+  it.each([
+    ['mobile', 3],
+    ['tablet', 0],
+  ])('the skeleton on a %s is made of the rows it has there', (kind, n) => {
+    device.current = kind
+    incomes.mockReturnValue(read(undefined, { isLoading: true }))
+    show()
+    const skeleton = screen.getByTestId('drop-incomes-skeleton')
+    expect(skeleton).toHaveAttribute('aria-hidden', 'true')
+    expect(within(skeleton).queryAllByTestId(PARTS)).toHaveLength(n)
+  })
+
+  it('the desktop keeps the skeleton of its table', () => {
+    device.current = 'desktop'
+    incomes.mockReturnValue(read(undefined, { isLoading: true }))
+    show()
+    expect(screen.queryByTestId('drop-incomes-skeleton')).toBeNull()
   })
 })

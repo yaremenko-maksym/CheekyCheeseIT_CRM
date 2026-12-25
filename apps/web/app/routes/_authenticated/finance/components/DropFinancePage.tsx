@@ -9,7 +9,7 @@
  * All data from drop-namespaced hooks (NOT persisted to IndexedDB).
  * See design spec docs/design/drop-role-ux.md §4.
  */
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { ArrowUpRight, CheckCircle, CircleCheck, Clock, Plus, XCircle } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -19,7 +19,7 @@ import { formatMoney, formatNumber } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { dayOf } from '../list-view'
 import { CopyHashButton } from './CopyHashButton'
-import { DayGroups } from './DayGroups'
+import { DayGroups, LIST_CARD } from './DayGroups'
 import { ReadState } from './ListStateNotices'
 import { periodToDates, type Period } from '../utils/period'
 import { patchSearch, type FinanceSearch } from '../finance-search'
@@ -47,6 +47,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { ListRow } from '@/components/ui/list-row'
+import { RowSkeleton } from '@/components/ui/skeletons'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useDropSummary, DROP_SUMMARY_QUERY_KEY } from '@/hooks/use-drop-summary'
 import { useDropIncomes, useDropPayments } from '@/hooks/use-drop-incomes'
@@ -193,52 +194,124 @@ const PaymentFailedText = () => (
 
 type WaitingIncome = ReturnType<typeof optimisticRows>[number]
 
-/** Phone and tablet (finance-list §23.1): the incomes by day, two lines each. */
+/**
+ * An income on a phone: the name has the whole width, so a long one takes two lines; the type and the
+ * amount stand under it, the status last. The amount is read right after the name.
+ */
+function PhoneIncomeRow({
+  name,
+  amount,
+  type,
+  status,
+}: Record<'name' | 'amount' | 'type' | 'status', ReactNode>) {
+  return (
+    <div
+      data-testid="drop-income-parts"
+      className="grid grid-cols-[minmax(0,1fr)_max-content] gap-x-2 px-4 py-3 text-[13px] leading-5 text-muted-foreground"
+    >
+      <div className="col-span-2 min-h-5 text-[15px] text-foreground wrap-anywhere">{name}</div>
+      <div className="col-start-2 row-start-2 min-h-5 text-right text-[15px] text-foreground tabular-nums">
+        {amount}
+      </div>
+      <div className="col-start-1 row-start-2 min-h-5 font-medium">{type}</div>
+      <div className="col-span-2 flex h-5 items-center">{status}</div>
+    </div>
+  )
+}
+
+/** Three incomes of one day that are not here yet, as high as rows with a name of one line. */
+function DropIncomesSkeleton({ isPhone }: { isPhone: boolean }) {
+  const bar = 'h-3.5 motion-reduce:animate-none'
+  return (
+    <div aria-hidden="true" data-testid="drop-incomes-skeleton">
+      <div className="px-4 py-2">
+        <Skeleton className="h-4 w-20 motion-reduce:animate-none" />
+      </div>
+      <ul className={cn(LIST_CARD, 'mx-4')}>
+        {Array.from({ length: 3 }, (_, i) => (
+          <li key={i}>
+            {isPhone ? (
+              <PhoneIncomeRow
+                name={<Skeleton className={cn(bar, 'w-3/5')} />}
+                amount={<Skeleton className={cn(bar, 'w-20')} />}
+                type={<Skeleton className={cn(bar, 'w-24')} />}
+                status={<Skeleton className={cn(bar, 'w-28')} />}
+              />
+            ) : (
+              <RowSkeleton />
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Phone and tablet (finance-list §23.1): the incomes by day. */
 function DropIncomeRows({
   incomes,
   waiting,
   companyOf,
+  isPhone,
 }: {
   incomes: DropIncomeDto[]
   waiting: WaitingIncome[]
+  isPhone: boolean
   companyOf: (projectId: string | null) => string | undefined
 }) {
   const { t } = useLingui()
   const locale = useLocale()
   // One section per day: a backdated row on its way stands among the rows of its own day.
+  const row = (parts: ComponentProps<typeof PhoneIncomeRow>) =>
+    isPhone ? (
+      <PhoneIncomeRow {...parts} />
+    ) : (
+      <ListRow
+        title={parts.name}
+        meta={parts.amount}
+        // Not `type`: its fixed column would wrap «Валовий дохід» and make the row higher than its skeleton.
+        subtitle={<span className="font-medium">{parts.type}</span>}
+        trailing={parts.status}
+      />
+    )
   const rows = [
-    ...waiting.map((row) => ({ txDate: row.txDate, createdAt: row.createdAt, row, income: null })),
+    ...waiting.map((row) => ({
+      txDate: row.txDate,
+      createdAt: row.createdAt,
+      waits: row,
+      income: null,
+    })),
     ...incomes.map((income) => ({
       txDate: income.txDate,
       createdAt: income.createdAt,
-      row: null,
+      waits: null,
       income,
     })),
   ].sort((a, b) => dayOf(b).localeCompare(dayOf(a)))
   return (
     <DayGroups rows={rows}>
-      {({ row, income }) =>
+      {({ waits, income }) =>
         income ? (
           <li key={income.id} data-testid={`drop-income-row-${income.id}`}>
-            <ListRow
-              title={income.companyName}
-              meta={<span className="text-emerald-400">+{fmtUsd(income.amount, locale)}</span>}
-              type={
+            {row({
+              name: income.companyName,
+              amount: <span className="text-emerald-400">+{fmtUsd(income.amount, locale)}</span>,
+              type: (
                 <span data-testid={`drop-income-amount-kind-${income.id}`}>
                   {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}
                 </span>
-              }
-              trailing={<IncomeStatusBadge status={income.status} id={income.id} size="compact" />}
-            />
+              ),
+              status: <IncomeStatusBadge status={income.status} id={income.id} size="compact" />,
+            })}
           </li>
         ) : (
-          <li key={row.id} aria-busy data-testid="drop-income-waiting">
-            <ListRow
-              title={companyOf(row.projectId) ?? row.projectName}
-              meta={waitingAmount(row, locale)}
-              type={t`Валовий дохід`}
-              trailing={<span className="text-muted-foreground">{t`Зберігаємо`}</span>}
-            />
+          <li key={waits.id} aria-busy data-testid="drop-income-waiting">
+            {row({
+              name: companyOf(waits.projectId) ?? waits.projectName,
+              amount: waitingAmount(waits, locale),
+              type: t`Валовий дохід`,
+              status: <span className="text-muted-foreground">{t`Зберігаємо`}</span>,
+            })}
           </li>
         )
       }
@@ -297,7 +370,9 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
   const setPeriodFilter = (v: Period) =>
     // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown period, so passing it through is equivalent
     onSearchChange(patchSearch(search, { period: v === 'all' ? undefined : v }))
-  const isTouch = useDeviceClass() !== 'desktop'
+  const device = useDeviceClass()
+  const isTouch = device !== 'desktop'
+  const isPhone = device === 'mobile'
   const [page, setPage] = useState(1)
   // SOL2-L-1: any change of the effective filters (a select, «Скинути», Back / Forward) starts at
   // page 1, so a narrower filter never asks for a page past its end.
@@ -448,11 +523,15 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
         onRetry={() => void refetch()}
         errorTitle={t`Не вдалося завантажити доходи`}
         skeleton={
-          <div className="px-5 space-y-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-12 rounded-md" />
-            ))}
-          </div>
+          isTouch ? (
+            <DropIncomesSkeleton isPhone={isPhone} />
+          ) : (
+            <div className="px-5 space-y-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-12 rounded-md" />
+              ))}
+            </div>
+          )
         }
       >
         {incomes.length === 0 && waiting.length === 0 ? (
@@ -472,7 +551,12 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
             )}
           </div>
         ) : isTouch ? (
-          <DropIncomeRows incomes={incomes} waiting={waiting} companyOf={companyOf} />
+          <DropIncomeRows
+            incomes={incomes}
+            waiting={waiting}
+            companyOf={companyOf}
+            isPhone={isPhone}
+          />
         ) : (
           <div className="overflow-x-auto">
             <Table>
