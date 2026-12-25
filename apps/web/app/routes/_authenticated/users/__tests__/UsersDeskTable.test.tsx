@@ -307,7 +307,9 @@ describe('desktop table: columns and row anatomy', () => {
     expect(row().getByTestId('user-chips')).toHaveClass('min-h-6', 'flex-wrap')
     expect(chip).not.toHaveClass('invisible')
     expect(chip).not.toHaveClass('whitespace-nowrap')
-    expect(row().getByRole('button', { name: 'Ще 2: Go, Rust' })).toHaveTextContent(/^\+2$/)
+    const more = row().getByRole('button', { name: 'Ще 2: Go, Rust' })
+    expect(more).toHaveTextContent(/^\+2$/)
+    expect(more).toHaveClass('min-h-11', 'min-w-11', 'focus-visible:ring-2')
   })
 
   it('wraps the only technology without any «+N»', () => {
@@ -435,6 +437,9 @@ describe('desktop table: columns and row anatomy', () => {
     setup({ all: [makeUser(), makeUser({ id: 'u-2' })], selectedId: 'u-2' })
     expect(screen.getByTestId('user-row-u-2')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('aria-selected', 'false')
+    expect(within(screen.getByTestId('user-row-u-2')).getAllByRole('cell')[0]).toHaveClass(
+      'group-aria-selected:shadow-[inset_2px_0_0_var(--primary)]',
+    )
   })
 })
 
@@ -645,6 +650,7 @@ describe('desktop table: archive column', () => {
     // Its own mail link under the name link, never part of the profile link.
     const stacked = row('a-1').getByTestId('user-email-stacked')
     expect(stacked).toHaveAttribute('href', 'mailto:olena@example.com')
+    expect(stacked).toHaveClass('[overflow-wrap:anywhere]')
     expect(row('a-1').getByTestId('user-name')).not.toContainElement(stacked)
     expect(row('a-1').getByTestId('user-name-cell')).toHaveAttribute('data-stacked', 'true')
     expect(row('a-1').queryByTestId('user-email')).not.toBeInTheDocument()
@@ -956,7 +962,7 @@ describe('desktop table: toolbar', () => {
     ['Очистити пошук', { search: { q: 'о' } }],
     ['Скинути фільтри', { search: { q: 'zzz' }, all: [] }],
     ['Показати активних', { search: { status: 'archived' as const }, all: [] }],
-    ['Спробувати ще раз', { users: undefined, filtered: [], failed: true }],
+    ['Повторити', { users: undefined, filtered: [], failed: true }],
   ])('«%s» leaves the focus in the search field', (name, props) => {
     setup(props)
     fireEvent.click(screen.getByRole('button', { name }))
@@ -985,6 +991,7 @@ describe('desktop table: column set by width and pointer', () => {
     ])
     expect(screen.getByTestId('users-desk-table')).toHaveAttribute('data-density', 'normal')
     expect(row().getByTestId('user-email')).toHaveAttribute('href', 'mailto:olena@example.com')
+    expect(row().getByTestId('user-email')).toHaveClass('[overflow-wrap:anywhere]')
     expect(row().queryByTestId('user-added')).not.toBeInTheDocument()
     expect(row().queryByTestId('user-tech')).not.toBeInTheDocument()
     expect(row().queryByTestId('user-telegram')).not.toBeInTheDocument()
@@ -1213,7 +1220,7 @@ describe('desktop table: states', () => {
       alert.getByRole('heading', { name: 'Не вдалося завантажити користувачів' }),
     ).toBeVisible()
     expect(alert.getByText('Спробуйте ще раз трохи пізніше.')).toBeVisible()
-    const retry = alert.getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = alert.getByRole('button', { name: 'Повторити' })
     expect(retry).toHaveClass('h-8', 'pointer-coarse:h-11')
     await userEvent.click(retry)
     expect(h.onRetry).toHaveBeenCalledTimes(1)

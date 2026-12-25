@@ -58,7 +58,7 @@ function HrWait({ failed, pending, retry }: NonNullable<TeamSectionProps['teamsW
             onClick={() => !pending && retry()}
             data-testid="user-dialog-hr-retry"
           >
-            <Trans>Спробувати ще раз</Trans>
+            <Trans>Повторити</Trans>
           </Button>
         </div>
       ) : (

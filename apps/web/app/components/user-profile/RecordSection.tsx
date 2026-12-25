@@ -105,7 +105,6 @@ export function RecordList({ children }: { children: ReactNode }) {
   )
 }
 export const ROW_LINK =
-  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'flex min-h-[58px] items-center gap-3 px-4 py-2 transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset'
 
 /** An address breaks before its «@», if it has to break at all. */

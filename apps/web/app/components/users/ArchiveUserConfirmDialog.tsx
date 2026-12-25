@@ -410,7 +410,6 @@ function ArchiveDialog({
   const submitButton = unknown ? (
     <Button
       data-testid="archive-check"
-      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className={phone ? 'h-11 w-full' : 'pointer-coarse:h-11'}
       aria-disabled={write.checking || undefined}
       aria-busy={write.checking || undefined}

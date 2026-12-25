@@ -67,7 +67,6 @@ import { UserFormPanel, type PanelAction } from './UserFormPanel'
 
 // 44 px controls on a phone and a tablet, whatever the shared component's own height is.
 const CONTROLS =
-  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'min-w-0 space-y-6 max-lg:[&_input:not([type=range])]:h-11 max-lg:[&_[role=combobox]]:h-11 max-lg:[&_[role=radio]]:min-h-11'
 
 /** What the server has, as far as this form knows: a change is judged against it (H-1). */

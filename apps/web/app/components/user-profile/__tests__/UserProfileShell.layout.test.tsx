@@ -122,7 +122,7 @@ describe('at desktop', () => {
     expect(screen.getByTestId('profile-identity')).not.toHaveClass('hidden')
     expect(screen.getByRole('button', { name: 'Огляд' })).toHaveAttribute('aria-current', 'page')
     for (const one of within(list).getAllByRole('button'))
-      expect(one).toHaveClass('pointer-coarse:min-h-11', 'focus-visible:ring-2')
+      expect(one).toHaveClass('min-h-10', 'pointer-coarse:min-h-11', 'focus-visible:ring-2')
     expect(screen.getByTestId('overview')).not.toContainElement(list)
 
     fireEvent.click(screen.getByRole('button', { name: 'Фінанси' }))
@@ -154,7 +154,11 @@ describe.each(['mobile', 'tablet'])('on a %s', (now) => {
     expect(within(list).getByRole('heading', { name: 'Розділи' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Огляд' })).not.toBeInTheDocument()
     expect(screen.getByTestId('profile-identity')).not.toHaveClass('hidden')
+    for (const one of within(list).getAllByRole('button'))
+      expect(one).toHaveClass('min-h-[52px]', 'cursor-pointer', 'focus-visible:ring-2')
     const page = screen.getByTestId('profile-page')
+    // It takes the focus from code only: no ring around the whole page.
+    expect(page).toHaveClass('outline-none')
     page.scrollTop = 400
     const focus = vi.spyOn(HTMLElement.prototype, 'focus')
     expect(
@@ -256,7 +260,7 @@ describe('when there is no profile to show', () => {
     get.mockRejectedValue(failWith(404))
     open()
     expect(await screen.findByRole('heading', { name: 'Профіль не знайдено' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Повторити' })).toBeNull()
   })
 
   it('a failure is not "not found": it offers one retry of the same request', async () => {
@@ -265,9 +269,10 @@ describe('when there is no profile to show', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити профіль')
     let answer!: (value: unknown) => void
     get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     expect(retry).not.toHaveAttribute('aria-busy')
     expect(retry).not.toHaveAttribute('aria-disabled')
+    expect(retry).toHaveClass('h-11', 'aria-disabled:cursor-default')
     fireEvent.click(retry)
     await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
     expect(retry).toHaveAttribute('aria-disabled', 'true')
@@ -280,7 +285,7 @@ describe('when there is no profile to show', () => {
   it('a retry that fails too can be pressed again', async () => {
     get.mockRejectedValue(failWith(500))
     open()
-    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
     fireEvent.click(retry)
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
@@ -312,6 +317,12 @@ it('a slow load is announced once and drawn in the shape of the page', async () 
   expect(await screen.findByRole('status', { name: 'Завантажуємо профіль' })).toContainElement(
     screen.getByTestId('profile-skeleton'),
   )
+  // DS-L-2: the heights of a loaded record row, on a phone and from 640.
+  const rows = screen.getAllByTestId('profile-skeleton-row')
+  expect(rows).toHaveLength(7)
+  for (const row of rows) {
+    expect(row).toHaveClass('h-[67px]', 'first:h-[66px]', 'sm:h-[45px]', 'sm:first:h-[45px]')
+  }
   // Once drawn it does not blink away.
   await act(async () => {
     answer({ data: OLEH })

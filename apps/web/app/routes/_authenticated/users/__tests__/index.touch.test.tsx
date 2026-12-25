@@ -311,7 +311,7 @@ describe('/users on a phone', () => {
   it('refetches the list from the retry button after a failed load', async () => {
     apiGet.mockRejectedValueOnce(new Error('boom'))
     renderRoute(375)
-    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
     expect(apiGet).toHaveBeenCalledTimes(2)
   })
@@ -402,7 +402,7 @@ describe('/users on a desktop', () => {
   it('refetches the list from the retry button after a failed load', async () => {
     apiGet.mockRejectedValueOnce(new Error('boom'))
     renderRoute(1280)
-    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('user-row-u-1')).toBeInTheDocument()
     expect(apiGet).toHaveBeenCalledTimes(2)
   })
@@ -1069,13 +1069,13 @@ describe('/users on a wide tablet', () => {
     profiles['h-1'] = new Error('down')
     renderRoute(960)
     await pick('h-1')
-    const again = await within(pane()).findByRole('button', { name: /Спробувати/ })
+    const again = await within(pane()).findByRole('button', { name: /Повторити/ })
     expect(within(pane()).getByText('hanna@example.com')).toBeInTheDocument()
     expect(within(pane()).getByText('Відкрити профіль')).toBeInTheDocument()
     profiles['h-1'] = { user: HR, permissions: PERMISSIONS }
     await userEvent.click(again)
     await waitFor(() =>
-      expect(within(pane()).queryByRole('button', { name: /Спробувати/ })).toBeNull(),
+      expect(within(pane()).queryByRole('button', { name: /Повторити/ })).toBeNull(),
     )
     expect(profileCalls()).toHaveLength(2)
     // R2-DS-L-1: the pressed button is gone, the focus is not.

@@ -8,6 +8,7 @@ describe('FormAlert', () => {
     const alert = screen.getByRole('alert')
     expect(alert).toHaveFocus()
     expect(alert).toHaveAttribute('tabindex', '-1')
+    expect(alert).toHaveClass('outline-none')
     expect(screen.queryByRole('button')).toBeNull()
   })
 

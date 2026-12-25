@@ -176,7 +176,7 @@ describe('a refresh of a profile that did load', () => {
     profile = () => Promise.resolve({ data: PROFILE })
     await userEvent.click(
       within(screen.getByTestId('profile-stale')).getByRole('button', {
-        name: 'Спробувати ще раз',
+        name: 'Повторити',
       }),
     )
     await waitFor(() => expect(screen.queryByTestId('profile-stale')).toBeNull())

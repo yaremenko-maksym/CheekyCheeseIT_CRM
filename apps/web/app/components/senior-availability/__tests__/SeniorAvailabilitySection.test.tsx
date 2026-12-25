@@ -257,7 +257,7 @@ describe('SeniorAvailabilitySection', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
     expect(screen.queryByTestId('senior-availability-save')).toBeNull()
     vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
     expect(screen.queryByRole('alert')).toBeNull()
   })

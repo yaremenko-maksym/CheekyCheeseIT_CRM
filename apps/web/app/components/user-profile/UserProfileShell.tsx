@@ -232,7 +232,6 @@ function LoadedProfile({
     <div
       ref={page}
       tabIndex={-1}
-      // Stryker disable next-line StringLiteral: look only, the page takes the focus from code and is no control, happy-dom computes no layout
       className={cn(PAGE, 'outline-none')}
       data-testid="profile-page"
       data-focus-holder

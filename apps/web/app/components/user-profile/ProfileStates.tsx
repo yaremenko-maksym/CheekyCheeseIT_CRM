@@ -38,7 +38,6 @@ function Notice({
   )
 }
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const ACTION = 'h-11 px-5'
 
 /** Nothing about the person is said here, not even whose profile it is. */
@@ -99,7 +98,6 @@ function RetryButton({
     <Button
       ref={ref}
       variant="secondary"
-      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className={`${ACTION} aria-disabled:cursor-default`}
       aria-disabled={retrying || undefined}
       aria-busy={retrying || undefined}
@@ -110,7 +108,7 @@ function RetryButton({
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         className={retrying ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
       />
-      <Trans>Спробувати ще раз</Trans>
+      <Trans>Повторити</Trans>
     </Button>
   )
 }
@@ -207,9 +205,14 @@ export function SectionEmpty({ children }: { children: ReactNode }) {
 export function SectionFailed({ query }: { query: { refetch: () => Promise<unknown> } }) {
   return (
     <div role="alert" className="space-y-3 py-3">
-      <p className="text-[15px] leading-5">
-        <Trans>Не вдалося завантажити дані. Спробуйте ще раз</Trans>
-      </p>
+      <div className="space-y-1 text-[15px] leading-5">
+        <p>
+          <Trans>Не вдалося завантажити дані</Trans>
+        </p>
+        <p className="text-muted-foreground">
+          <Trans>Спробуйте ще раз трохи пізніше.</Trans>
+        </p>
+      </div>
       <Retry query={query} />
     </div>
   )
@@ -251,6 +254,7 @@ export function OverviewSkeleton() {
                 Array.from({ length: rows }, (_, row) => (
                   <div
                     key={row}
+                    data-testid="profile-skeleton-row"
                     className="ml-4 flex h-[67px] flex-col justify-center gap-2 border-t border-border pr-4 first:h-[66px] first:border-t-0 sm:ml-0 sm:h-[45px] sm:flex-row sm:items-center sm:justify-start sm:gap-4 sm:first:h-[45px]"
                   >
                     <Skeleton className="h-3 w-24 sm:mr-12" />

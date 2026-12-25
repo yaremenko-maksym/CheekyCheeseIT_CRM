@@ -208,7 +208,7 @@ it('a failed first load is an error with a retry', async () => {
   expect(screen.queryByText('Немає збережених паролів')).toBeNull()
   expect(screen.queryByTestId('profile-stale')).toBeNull()
   http.get.mockResolvedValue({ data: [CREDENTIAL] })
-  fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
   expect(await screen.findByText('GitHub')).toBeInTheDocument()
 })
 

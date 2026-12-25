@@ -112,7 +112,7 @@ describe('DocumentsTab — the person’s documents, read only', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
     expect(screen.queryByText('Тут з’являться документи профілю')).toBeNull()
     expect(screen.queryByTestId('profile-stale')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 
@@ -123,7 +123,7 @@ describe('DocumentsTab — the person’s documents, read only', () => {
     const error = { response: { status } }
     useDocuments.mockReturnValue({ data: [doc], isLoading: false, isError: true, error })
     renderTab(manager)
-    await screen.findByText('Спробувати ще раз')
+    await screen.findByText('Повторити')
     expect(screen.queryByTestId('document-card') !== null).toBe(kept)
     expect(screen.queryByTestId('profile-stale') !== null).toBe(kept)
   })

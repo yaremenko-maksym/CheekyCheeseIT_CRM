@@ -245,7 +245,7 @@ export function UsersStateBlock({
       }}
     >
       <RefreshCw aria-hidden className="h-4 w-4" />
-      <Trans>Спробувати ще раз</Trans>
+      <Trans>Повторити</Trans>
     </Button>
   )
   if (kind === 'offline')

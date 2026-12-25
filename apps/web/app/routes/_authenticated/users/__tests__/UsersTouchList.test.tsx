@@ -497,7 +497,7 @@ describe('UsersTouchList: states', () => {
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('Не вдалося завантажити користувачів')
     expect(alert).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
-    await userEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
@@ -535,7 +535,7 @@ describe('UsersTouchList: states', () => {
   it.each([
     ['Скинути фільтри', { search: { q: 'zzz' }, users: [] }],
     ['Показати активних', { search: { status: 'archived' as const }, users: [] }],
-    ['Спробувати ще раз', { users: undefined, failed: true }],
+    ['Повторити', { users: undefined, failed: true }],
   ])('«%s» leaves the focus on the heading', (name, props) => {
     setup({ ...props, filtered: [] })
     fireEvent.click(screen.getByRole('button', { name }))
@@ -581,7 +581,7 @@ describe('UsersTouchList: states', () => {
     onlineManager.setOnline(false)
     const { onRetry } = setup({ users: undefined, filtered: [], failed: true })
     expect(screen.getByRole('heading', { name: 'Немає з’єднання' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
     expect(
       screen.getByText(

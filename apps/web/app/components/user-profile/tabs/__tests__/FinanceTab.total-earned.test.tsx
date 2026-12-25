@@ -304,7 +304,7 @@ describe('FinanceTab — filtered-empty state (M-5)', () => {
     expect(screen.queryByText('Транзакцій поки немає')).toBeNull()
     expect(screen.queryByPlaceholderText('Пошук')).toBeNull()
     broken = false
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByText('Транзакцій поки немає')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
   })

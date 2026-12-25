@@ -276,7 +276,6 @@ export function UserWriteBanners({
       tabIndex={-1}
       aria-label={t`Незавершені зміни`}
       data-testid="user-write-banners"
-      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
       className={cn('@container flex shrink-0 flex-col gap-1.5 outline-none', className)}
     >
       {shown.map((write) => {

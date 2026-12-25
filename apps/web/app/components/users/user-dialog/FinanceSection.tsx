@@ -238,7 +238,7 @@ export function FinanceSection({
                           onClick={() => !rateRetry.pending && rateRetry.run()}
                           data-testid="user-salary-rate-retry"
                         >
-                          <Trans>Спробувати ще раз</Trans>
+                          <Trans>Повторити</Trans>
                         </Button>
                       ) : null}
                     </Field>

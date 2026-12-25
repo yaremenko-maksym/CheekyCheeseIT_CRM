@@ -213,6 +213,15 @@ const reachable = (testId: string) =>
   )
 
 describe('create steps', () => {
+  it('every control is a finger target below the desktop', () => {
+    open()
+    expect(screen.getAllByRole('group')[0]).toHaveClass(
+      'max-lg:[&_input:not([type=range])]:h-11',
+      'max-lg:[&_[role=combobox]]:h-11',
+      'max-lg:[&_[role=radio]]:min-h-11',
+    )
+  })
+
   it('«Далі» keeps the step until its fields are right, and focuses the first of them', async () => {
     open()
     expect(screen.queryByText('Email обов’язковий')).toBeNull()
@@ -993,6 +1002,7 @@ describe('edit', () => {
     expect(screen.queryByTestId('user-dialog-hr-loading')).toBeNull()
     expect(screen.queryByTestId('user-dialog-hr-add-trigger')).toBeNull()
     const retry = screen.getByTestId('user-dialog-hr-retry')
+    expect(retry).toHaveTextContent('Повторити')
     expect(retry).not.toHaveAttribute('aria-disabled')
     fireEvent.click(retry)
     await waitFor(() => expect(retry).toHaveAttribute('aria-disabled', 'true'))
@@ -1919,6 +1929,7 @@ describe('no exchange rate', () => {
     await openUah()
     const message = 'Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD.'
     expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByTestId('user-salary-rate-retry')).toHaveTextContent('Повторити')
     expect(screen.getByTestId('user-salary-rate-retry')).not.toHaveAttribute('aria-disabled')
     press('user-dialog-submit')
     expect(http.patch).not.toHaveBeenCalled()

@@ -1469,6 +1469,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
       let answer!: (value: unknown) => void
       get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      expect(check()).toHaveClass('pointer-coarse:h-11')
       fireEvent.click(check())
       expect(check()).toHaveTextContent('Перевірити')
       expect(check()).toHaveAttribute('aria-disabled', 'true')
@@ -1590,6 +1591,15 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
   const submit = () => screen.getByTestId('archive-confirm-submit')
   const cancel = () => screen.getByRole('button', { name: 'Скасувати' })
   const nameField = () => screen.findByTestId('archive-confirm-name-input')
+
+  it('«Перевірити» is a finger target too', async () => {
+    get.mockResolvedValue({ data: { ...TYPED, teamsCount: 0, pendingTransactions: [] } })
+    del.mockRejectedValueOnce(new Error('Network Error'))
+    renderDialog(HR)
+    await screen.findByTestId('archive-plain-confirm')
+    fireEvent.click(submit())
+    expect(await screen.findByTestId('archive-check')).toHaveClass('h-11', 'w-full')
+  })
   const typeName = (input: HTMLElement) => {
     act(() => input.focus())
     fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })

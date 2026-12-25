@@ -273,7 +273,6 @@ export function BottomSheet({
                       // (and the keyboard) does not move the control from under the finger.
                       onMouseDown={(e) => e.preventDefault()}
                       className={cn(
-                        // Stryker disable next-line StringLiteral: size, colour and focus ring only; happy-dom computes none of them.
                         '-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         !dismissible && 'cursor-default opacity-45',
                       )}

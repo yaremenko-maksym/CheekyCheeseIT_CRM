@@ -130,6 +130,12 @@ describe('UserFormPanel', () => {
     const primary = screen.getByTestId('primary')
     expect(primary).not.toHaveAttribute('aria-disabled')
     expect(primary).not.toHaveAttribute('aria-busy')
+    // Dimmed only while it cannot be pressed: a pending button keeps its look.
+    expect(primary).toHaveClass(
+      'h-11',
+      'aria-disabled:cursor-default',
+      'aria-disabled:not-aria-busy:opacity-45',
+    )
     const action = { label: 'Далі', onClick: onPrimary, testId: 'primary' }
     rerender(panel({ primary: { ...action, disabled: true } }))
     expect(primary).toHaveAttribute('aria-disabled', 'true')
@@ -147,6 +153,7 @@ describe('UserFormPanel', () => {
     expect(screen.getByTestId('user-dialog-cancel')).toHaveTextContent('Скасувати')
     rerender(panel({ secondary: { label: 'Чернетка', onClick: vi.fn(), testId: 'second' } }))
     expect(screen.getByTestId('primary')).toHaveTextContent(/^Далі$/)
+    expect(screen.getByTestId('primary')).toHaveClass('h-auto', 'whitespace-normal')
     expect(screen.getByTestId('second')).toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-cancel')).toBeNull()
   })
@@ -157,6 +164,17 @@ describe('UserFormPanel', () => {
     expect(screen.queryByTestId('second')).toBeNull()
     rerender(panel({ secondary: { label: 'Чернетка', onClick: vi.fn(), testId: 'second' } }))
     expect(screen.getByTestId('second')).toBeInTheDocument()
+  })
+
+  it.each([
+    [1440, 'dialog-close', ['pointer-coarse:h-11', 'pointer-coarse:w-11']],
+    [768, 'user-dialog-cancel', ['h-11']],
+  ])('at %i %s is a finger target with a focus ring', (width, way, target) => {
+    setWidth(width)
+    render(panel())
+    expect(screen.getByTestId(way)).toHaveClass(...target, 'focus-visible:ring-2')
+    // The panel itself takes the focus from code only.
+    expect(screen.getByTestId('user-dialog')).toHaveClass('outline-none')
   })
 
   it('a way out that is not answered now cannot be pressed (H-5)', () => {
@@ -199,7 +217,10 @@ describe('UserFormPanel', () => {
     setWidth(375)
     render(panel())
     expect(screen.queryByTestId('user-dialog-cancel')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveClass(
+      'h-11',
+      'focus-visible:ring-2',
+    )
   })
 
   it.each([

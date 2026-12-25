@@ -187,7 +187,6 @@ function TechChips({ labels }: { labels: readonly string[] }) {
       {folded.length > 0 ? (
         <MoreChips
           folded={folded}
-          // Stryker disable next-line StringLiteral: these classes give «+N» its 44 px target without growing the row and keep it 6 px from the last chip; jsdom computes no layout, so the E2E case «every row with technologies names at least one, inside its cell» (users-refactor.spec.ts) measures the target in the browser
           className="-my-3 flex min-h-11 min-w-11 shrink-0 items-center justify-start rounded-md"
         />
       ) : null}
@@ -196,11 +195,7 @@ function TechChips({ labels }: { labels: readonly string[] }) {
 }
 
 /** The name cell: the selected row's inset bar sits on its first cell. */
-const NAME_TD = cn(
-  TD,
-  // Stryker disable next-line StringLiteral: visual-only class (the selected row's inset bar); jsdom draws nothing, the selected-row capture checks it
-  'group-aria-selected:shadow-[inset_2px_0_0_var(--primary)]',
-)
+const NAME_TD = cn(TD, 'group-aria-selected:shadow-[inset_2px_0_0_var(--primary)]')
 
 function DeskRow({
   user,
@@ -314,7 +309,6 @@ function DeskRow({
               data-testid="user-email-stacked"
               href={mailto}
               className={cn(
-                // Stryker disable next-line StringLiteral: the stacked email's place, line height (part of the stacked row height), colour and wrapping; jsdom computes no layout, so the E2E case «skeleton rows have the pitch of loaded rows» measures the height and the long-content captures show the wrapping
                 'col-span-2 col-start-2 text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]',
                 STACKED_TARGET,
                 LINK,
@@ -335,7 +329,6 @@ function DeskRow({
           <a
             data-testid="user-email"
             href={mailto}
-            // Stryker disable next-line StringLiteral: visual-only classes (colour and wrapping); jsdom draws nothing, the long-content and selected-row captures check them
             className={cn('text-muted-foreground [overflow-wrap:anywhere]', LINK)}
           >
             {user.email}
@@ -459,7 +452,6 @@ function DeskRow({
                   >
                     <span
                       data-testid="user-archive-label"
-                      // Stryker disable next-line StringLiteral: layout-only classes (no focus, size or state token); jsdom computes no layout, the per-width fidelity review checks them
                       className={cn('flex items-center gap-2', archiveRefused && 'opacity-50')}
                     >
                       <Archive aria-hidden className="h-4 w-4" />

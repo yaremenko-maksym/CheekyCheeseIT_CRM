@@ -54,11 +54,7 @@ export function FormAlert({
       tabIndex={-1}
       role={role}
       data-testid={testId}
-      className={cn(
-        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-        'mb-4 flex scroll-mt-4 gap-3 rounded-lg border p-3 text-sm outline-none',
-        box,
-      )}
+      className={cn('mb-4 flex scroll-mt-4 gap-3 rounded-lg border p-3 text-sm outline-none', box)}
     >
       {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
       <Icon aria-hidden className={cn('mt-0.5 h-4 w-4 shrink-0', icon)} />

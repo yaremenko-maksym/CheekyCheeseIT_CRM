@@ -12,9 +12,7 @@ import { IS_APPLE } from '@/lib/shortcuts'
 import { cn, isImeKey } from '@/lib/utils'
 import { useRoomToDock } from './use-room-to-dock'
 
-const PRIMARY_BESIDE_SECOND =
-  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-  'h-auto min-h-9 whitespace-normal px-3.5 py-1 leading-tight'
+const PRIMARY_BESIDE_SECOND = 'h-auto min-h-9 whitespace-normal px-3.5 py-1 leading-tight'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const PRIMARY_ALONE = 'px-4 min-[90rem]:px-5'
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
@@ -71,7 +69,6 @@ function ActionButton({
       aria-disabled={isBlocked(action) || undefined}
       aria-busy={action.pending || undefined}
       className={cn(
-        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         'h-11 px-8 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 lg:pointer-fine:h-9',
         className,
       )}
@@ -205,7 +202,6 @@ export function UserFormPanel({
             <DialogPrimitive.Close
               aria-disabled={closeDisabled || undefined}
               className={cn(
-                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                 '-ml-2 h-11 justify-self-start rounded-sm px-2 text-[17px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 closeState,
               )}
@@ -254,7 +250,6 @@ export function UserFormPanel({
               data-testid="dialog-close"
               aria-disabled={closeDisabled || undefined}
               className={cn(
-                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                 'flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11',
                 closeState,
               )}
@@ -338,7 +333,6 @@ function PanelContent({
         // Beside the list a press on it is a press on the list, not a way out of the form.
         onInteractOutside={beside ? (e) => e.preventDefault() : keepOpenOnToast(undefined)}
         className={cn(
-          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'fixed bottom-[var(--modal-bottom)] right-0 flex flex-col border-l border-border bg-card shadow-xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right motion-reduce:animate-none',
           beside
             ? // Over the guard, which joins the page later and would cover the form at the same level.

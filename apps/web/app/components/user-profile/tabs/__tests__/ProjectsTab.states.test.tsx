@@ -13,8 +13,10 @@ vi.mock('@crm/shared', async (original) => {
 })
 vi.mock('@/lib/axios', () => ({ api: { get } }))
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, params }: { children: ReactNode; params: { projectId: string } }) => (
-    <a href={params.projectId}>{children}</a>
+  Link: (props: { children: ReactNode; params: { projectId: string }; className?: string }) => (
+    <a href={props.params.projectId} className={props.className}>
+      {props.children}
+    </a>
   ),
 }))
 vi.mock('@/components/projects/ProjectLogo', () => ({ ProjectLogo: () => null }))
@@ -102,9 +104,11 @@ describe('ProjectsTab', () => {
   it('a failure says so and asks again on request', async () => {
     get.mockRejectedValueOnce(new Error('down'))
     open()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^Не вдалося завантажити даніСпробуйте ще раз трохи пізніше\.Повторити$/,
+    )
     expect(screen.queryByText('Немає активних проєктів')).toBeNull()
-    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     let fail!: (error: unknown) => void
     get.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
     fireEvent.click(retry)
@@ -113,7 +117,7 @@ describe('ProjectsTab', () => {
     await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
     get.mockResolvedValue({ data: [project({})] })
     fireEvent.click(retry)
-    await waitFor(() => expect(screen.getByRole('link')).toBeInTheDocument())
+    expect(await screen.findByRole('link')).toHaveClass('min-h-[58px]', 'focus-visible:ring-2')
     expect(get).toHaveBeenCalledTimes(3)
   })
 })

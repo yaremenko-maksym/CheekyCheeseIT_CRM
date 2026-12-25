@@ -190,7 +190,9 @@ describe('what stands above the list', () => {
   it('takes the focus from code only, never as a stop of its own', () => {
     put()
     show()
-    expect(screen.getByTestId('user-write-banners')).toHaveAttribute('tabindex', '-1')
+    const banners = screen.getByTestId('user-write-banners')
+    expect(banners).toHaveAttribute('tabindex', '-1')
+    expect(banners).toHaveClass('outline-none')
   })
 
   it('newest first, two at once; the next one names itself behind «Показати»', () => {

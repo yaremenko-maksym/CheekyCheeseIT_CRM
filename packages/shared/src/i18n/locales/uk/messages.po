@@ -5413,16 +5413,12 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
-#: apps/web/app/components/user-profile/ProfileStates.tsx
-#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
-#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Спробувати ще раз"
 msgstr "Спробувати ще раз"
 
@@ -5616,9 +5612,12 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
+#: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/user-dialog/ContractStep.tsx
+#: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+#: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
@@ -5633,6 +5632,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Повторити"
 msgstr "Повторити"
 
@@ -12431,6 +12431,7 @@ msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Спробуйте ще раз трохи пізніше."
@@ -15448,10 +15449,6 @@ msgstr "Читаємо файл"
 msgid "Лід"
 msgstr "Лід"
 
-#: apps/web/app/components/user-profile/ProfileStates.tsx
-msgid "Не вдалося завантажити дані. Спробуйте ще раз"
-msgstr "Не вдалося завантажити дані. Спробуйте ще раз"
-
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Статус на джерелі"
 msgstr "Статус на джерелі"
@@ -17395,6 +17392,10 @@ msgstr "Webhook URL скопійовано"
 #: apps/web/app/components/user-profile/resume/ResumeReadOnlyView.tsx
 msgid "Про себе"
 msgstr "Про себе"
+
+#: apps/web/app/components/user-profile/ProfileStates.tsx
+msgid "Не вдалося завантажити дані"
+msgstr "Не вдалося завантажити дані"
 
 #: apps/web/app/components/crm/nav-sidebar.tsx
 msgid "Згорнути"
