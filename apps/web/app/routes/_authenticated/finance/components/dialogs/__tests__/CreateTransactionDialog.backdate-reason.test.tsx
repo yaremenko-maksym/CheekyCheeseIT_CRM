@@ -80,8 +80,14 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
   it('asks an ADMIN for the reason, saves only with one and sends it', async () => {
     await openSalary()
     pickDay(daysAgo(40))
+    const field = reasonField()!
+    expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
+    expect(field).not.toHaveAttribute('aria-invalid')
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(field).toBeInvalid()
+    expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(createSalary).not.toHaveBeenCalled()
 
     fireEvent.change(reasonField()!, { target: { value: ' late invoice ' } })
@@ -92,6 +98,25 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
       txDate: daysAgo(40),
       backdateReason: 'late invoice',
     })
+  })
+
+  it('takes spaces alone as no reason', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: '   ' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(createSalary).not.toHaveBeenCalled()
+  })
+
+  it('cancel clears a typed reason', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(40))
+    expect(reasonField()).toHaveValue('')
   })
 
   it('asks from the first day outside the window and drops the reason on a recent day', async () => {

@@ -181,6 +181,18 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     expect(claim.sql).toContain('"manager_id" = ')
   })
 
+  // Only an ADMIN may pay a planned salary ahead of its day (D-2).
+  it('refuses to pay a planned salary ahead, even on its own day', async () => {
+    const h = make(
+      { txDate: new Date('2026-12-31T00:00:00.000Z') },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+    )
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, txDate: '2026-12-31' }, MANAGER),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    expect(h.sets).toHaveLength(0)
+  })
+
   // He reads `notes: null` on a salary, so neither a refusal nor its limit may speak of the note.
   it.each([
     { was: 900, sent: 97, row: `${'a'.repeat(900)} / ${'b'.repeat(97)}`, journal: undefined },

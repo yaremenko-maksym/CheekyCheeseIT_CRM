@@ -141,7 +141,11 @@ export class SalaryPaymentService {
     // Owner decision D-2, for both roles. An ADMIN may pay a planned salary ahead on the salary's
     // own day, the latest date the pay dialog offers (`latestSettleBusinessDay`).
     const paymentDate = resolveCashWriteTxDate(currentUser, data, {
-      flow: currentUser.role === 'ADMIN' && data.txDate === sourceDate ? 'PLANNED' : 'EXECUTED',
+      flow:
+        currentUser.role === 'ADMIN' && data.txDate === sourceDate
+          ? // Stryker disable next-line StringLiteral: the date policy only asks whether the flow is EXECUTED
+            'PLANNED'
+          : 'EXECUTED',
     })
     const paymentTxDate = paymentDate.txDate
     if (formatTransactionBusinessDate(paymentTxDate) < sourceDate) {

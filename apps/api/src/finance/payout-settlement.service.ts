@@ -553,17 +553,19 @@ export class PayoutSettlementService {
               ),
             )
             .limit(1)
-          if (!payoutSource && txDate) {
-            throw apiError(
-              'FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST',
-              HttpStatus.BAD_REQUEST,
-            )
+          if (txDate) {
+            if (!payoutSource) {
+              throw apiError(
+                'FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST',
+                HttpStatus.BAD_REQUEST,
+              )
+            }
+            // Backlog 338: a NULL-txDate PAYOUT floors on the KYIV day of createdAt.
+            if (txDate < sourceBusinessDay(payoutSource)) {
+              throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
+            }
           }
           payoutSourceTxDate = payoutSource?.txDate ?? null
-          // Backlog 338: a NULL-txDate PAYOUT floors on the KYIV day of createdAt.
-          if (payoutSource && txDate && txDate < sourceBusinessDay(payoutSource)) {
-            throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
-          }
         }
         // SR-809-H-1 Scenario 3 / owner decision D-2: this is the date that ends
         // up on the PAYOUT row, and `invoice-creation.service` stamps the invoice

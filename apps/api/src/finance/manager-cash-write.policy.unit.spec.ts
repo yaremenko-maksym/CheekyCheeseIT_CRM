@@ -503,6 +503,13 @@ describe('assertManagerSettleRequest', () => {
     ).toBeNull()
   })
 
+  it('measures the window from the given moment, not from the clock', () => {
+    const longAgo = new Date('2025-06-10T10:00:00.000Z')
+    expect(
+      codeOf(() => assertManagerSettleRequest(MANAGER, { ...own, txDate: '2025-06-05' }, longAgo)),
+    ).toBeNull()
+  })
+
   it('refuses a MANAGER date older than the window', () => {
     expect(
       codeOf(() => assertManagerSettleRequest(MANAGER, { ...own, txDate: '2026-10-01' }, now)),

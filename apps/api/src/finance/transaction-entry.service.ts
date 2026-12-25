@@ -252,7 +252,11 @@ export class TransactionEntryService {
     // PR 7b, AC 6: resolved before any write so a refused date leaves nothing behind. The row is a
     // PENDING reminder, so an ADMIN may date it ahead (D-2); a MANAGER keeps the executed rule.
     const dateDecision = resolveCashWriteTxDate(currentUser, data, {
-      flow: currentUser.role === 'ADMIN' ? 'PLANNED' : 'EXECUTED',
+      flow:
+        currentUser.role === 'ADMIN'
+          ? // Stryker disable next-line StringLiteral: the date policy only asks whether the flow is EXECUTED
+            'PLANNED'
+          : 'EXECUTED',
     })
 
     // One key represents one manual salary-part intent. The public schema

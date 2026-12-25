@@ -351,8 +351,14 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     currentUser = ADMIN
     await openOldRow()
     pickDay(daysAgo(40))
+    const field = reasonField()!
+    expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
+    expect(field).not.toHaveAttribute('aria-invalid')
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(field).toBeInvalid()
+    expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(paySalaryMock).not.toHaveBeenCalled()
 
     fireEvent.change(reasonField()!, { target: { value: ' paid in cash ' } })
@@ -363,6 +369,41 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
       txDate: daysAgo(40),
       backdateReason: 'paid in cash',
     })
+  })
+
+  it('takes spaces alone as no reason', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: '   ' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('asks from the first day outside the window, with no error before a submit without a reason', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    await screen.findByTestId('receipt-input-url-field')
+    pickDay(daysAgo(31))
+    expect(reasonField()).not.toBeInTheDocument()
+    // Refused for the missing receipt only.
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error-receipt')).toBeInTheDocument()
+    pickDay(daysAgo(32))
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+
+  it('cancel clears a typed reason', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(40))
+    expect(reasonField()).toHaveValue('')
   })
 
   it('drops the reason when the ADMIN goes back to a recent day', async () => {
