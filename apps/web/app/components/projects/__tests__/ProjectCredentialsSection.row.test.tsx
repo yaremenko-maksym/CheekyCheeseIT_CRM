@@ -75,7 +75,8 @@ afterEach(() => {
 describe('a password of the project', () => {
   it('shows the whole login and address, not the start of them', async () => {
     await show()
-    expect(screen.getByText(LONG_LOGIN)).toBeInTheDocument()
+    // A long login gives way to the line instead of widening it.
+    expect(screen.getByText(LONG_LOGIN)).toHaveClass('min-w-0')
     const link = screen.getByRole('link', { name: 'mail.example.com/a/long/way/to/the/inbox' })
     expect(link).toHaveAttribute('href', PASSWORD.url)
   })
@@ -88,6 +89,10 @@ describe('a password of the project', () => {
 
     await userEvent.click(eye())
     expect(await screen.findByText(SECRET)).toBeInTheDocument()
+    expect(screen.getByTestId(`credentials-timer-bar-${ID}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`credentials-copy-btn-${ID}`)).toHaveAccessibleName(
+      'Копіювати пароль',
+    )
     expect(reveal).toHaveBeenCalledWith(`/projects/${PROJECT}/credentials/${ID}/reveal`)
     expect(screen.queryByText(MASK)).toBeNull()
     expect(eye()).toHaveAccessibleName('Сховати пароль')
@@ -139,6 +144,31 @@ describe('a password of the project', () => {
     await userEvent.click(eye())
     expect(await screen.findByText('Немає з’єднання. Паролі зараз недоступні.')).toBeInTheDocument()
     expect(reveal).not.toHaveBeenCalled()
+  })
+})
+
+describe('who works with the passwords', () => {
+  it('opens the form of the row that was pressed', async () => {
+    await show(true)
+    const edit = screen.getByTestId(`credentials-edit-btn-${ID}`)
+    expect(edit).toHaveAccessibleName('Редагувати')
+    expect(screen.getByTestId(`credentials-delete-btn-${ID}`)).toHaveAccessibleName('Видалити')
+    await userEvent.click(edit)
+    expect(await screen.findByDisplayValue('Mail of the client')).toBeInTheDocument()
+  })
+
+  it('sees no section at all when the server refuses them', async () => {
+    api.get.mockRejectedValue(refused(403))
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectCredentialsSection projectId={PROJECT} canEdit />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByRole('heading')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('heading')).toBeNull())
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
 

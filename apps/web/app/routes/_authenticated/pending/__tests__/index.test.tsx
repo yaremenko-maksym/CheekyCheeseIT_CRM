@@ -61,7 +61,9 @@ vi.mock('@tanstack/react-router', async (orig) => {
 })
 
 const viewer = vi.hoisted(() => ({ id: 'viewer-1' }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: viewer.id, role: 'ADMIN' } }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: viewer.id ? { id: viewer.id, role: 'ADMIN' } : null }),
+}))
 
 const snackbar = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/undo-toast', async (orig) => ({
@@ -622,8 +624,11 @@ describe('/pending, a proposal replaced under an open reject form', () => {
 
   it('closes the form, says that nothing was sent, and the new one opens empty', async () => {
     const { again } = await openForm()
+    // Read again with one more row: the proposal is still there, and so is its form.
+    mockState = { ...mockState, mine: [item({ subjectId: 'p1' }), share('first')] }
     again()
     expect(snackbar).not.toHaveBeenCalled()
+    expect(screen.getByTestId('senior-share-reject-reason')).toHaveValue('Ні')
     replace(again)
     expect(screen.queryByTestId('senior-share-reject-reason')).toBeNull()
     expect(snackbar).toHaveBeenCalledTimes(1)
@@ -733,6 +738,13 @@ describe('/pending, a list that could not be read again', () => {
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     expect(screen.queryByTestId('pending-offline')).toBeNull()
   })
+})
+
+it('/pending stays on its feet while the account is being signed out', () => {
+  viewer.id = ''
+  renderPage()
+  viewer.id = 'viewer-1'
+  expect(screen.getByTestId('pending-page')).toBeInTheDocument()
 })
 
 it('/pending, another account: what the first one dismissed is not hidden from the second', async () => {

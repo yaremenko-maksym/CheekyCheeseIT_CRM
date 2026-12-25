@@ -52,7 +52,7 @@ export function DecisionActions({
 }: DecisionActionsProps) {
   const { t } = useLingui()
   const online = useOnline()
-  const [open, setOpenState] = useState(false)
+  const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -68,8 +68,8 @@ export function DecisionActions({
         : 'typing'
   useEffect(() => onRejectStateChange?.(state), [state, onRejectStateChange])
 
-  const setOpen = (next: boolean) => {
-    setOpenState(next)
+  const close = () => {
+    setOpen(false)
     setReason('')
     setMissing(false)
     setAsking(false)
@@ -77,7 +77,7 @@ export function DecisionActions({
   const requestClose = () => {
     if (busy) return
     if (reason.trim()) setAsking(true)
-    else setOpen(false)
+    else close()
   }
   /** The row under the buttons is a link of its own. */
   const press = (act: () => void) => (event: MouseEvent) => {
@@ -88,9 +88,9 @@ export function DecisionActions({
   const submit = () => {
     if (busy) return
     const text = reason.trim()
-    if (text) return reject.run(text, () => setOpen(false))
+    if (text) return reject.run(text, close)
     setMissing(true)
-    field.current?.focus()
+    field.current!.focus()
   }
 
   const counterId = `${testIds.reason}-counter`
@@ -216,7 +216,7 @@ export function DecisionActions({
         destructive
         testId={testIds.discard}
         onBack={() => setAsking(false)}
-        onAct={() => setOpen(false)}
+        onAct={close}
       />
     </>
   )

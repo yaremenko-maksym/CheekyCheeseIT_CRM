@@ -159,6 +159,7 @@ describe('a project that waits for an approval', () => {
   it.each([[['approve', 'open']], [['reject', 'open']]])('half a decision (%j) is none', (some) => {
     show({ ...PROJECT, actions: some })
     expect(actions().map((el) => el.textContent)).toEqual(['Відкрити'])
+    expect(actions()[0]).toHaveClass('bg-secondary')
   })
 
   it('offers nothing the server does not', () => {

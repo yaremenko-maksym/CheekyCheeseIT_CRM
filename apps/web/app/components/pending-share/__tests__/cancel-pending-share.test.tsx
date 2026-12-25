@@ -144,6 +144,17 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['user-profile', 'senior-1'] })
   })
 
+  it('a refusal on the project scope is a refusal, not a write in doubt', async () => {
+    mockPost.mockRejectedValue({ isAxiosError: true, response: { status: 404, data: {} } })
+    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    await withdraw(userEvent.setup(), 'project')
+    await waitFor(() =>
+      expect(toastError.mock.calls).toEqual([
+        ['Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.'],
+      ]),
+    )
+  })
+
   it('uses its OWN last-resort wording, not the generic one', async () => {
     mockPost.mockRejectedValue({})
     const user = userEvent.setup()

@@ -118,6 +118,12 @@ describe('the legend of the project page', () => {
     await userEvent.click(save)
     expect(api.post).not.toHaveBeenCalled()
 
+    await userEvent.type(screen.getByTestId('legend-entry-input'), '  ')
+    expect(screen.getByRole('button', { name: 'Зберегти запис' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    await userEvent.clear(screen.getByTestId('legend-entry-input'))
     await userEvent.type(screen.getByTestId('legend-entry-input'), 'Call ')
     await userEvent.click(save)
     expect(save).toHaveAttribute('aria-busy', 'true')

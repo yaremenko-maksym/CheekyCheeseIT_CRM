@@ -126,8 +126,7 @@ function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boo
   return (
     <Button
       type="button"
-      // Stryker disable next-line StringLiteral: an empty variant falls back to the default one, which 'default' names
-      variant={primary ? 'default' : 'secondary'}
+      variant={primary ? undefined : 'secondary'}
       className="h-11 lg:pointer-fine:h-9"
       onClick={handleOpen}
       data-testid={`pending-item-open-${item.subjectId}`}
@@ -137,8 +136,8 @@ function OpenLink({ item, primary }: { item: PendingItemOrUnknown; primary?: boo
   )
 }
 
-// Stryker disable next-line StringLiteral: layout classes only, happy-dom computes no layout
 const DECISION =
+  // Stryker disable next-line StringLiteral: layout classes only, happy-dom computes no layout
   'flex-wrap justify-start max-[374px]:gap-2 max-[374px]:*:px-3 sm:max-lg:*:flex-none lg:justify-end'
 
 function Actions({ item, zone, onActed, onRejectStateChange }: PendingItemRowProps) {

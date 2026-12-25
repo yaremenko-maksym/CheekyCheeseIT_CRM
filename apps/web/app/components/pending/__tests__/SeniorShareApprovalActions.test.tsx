@@ -52,6 +52,26 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('approve', () => {
+  it('nothing pressed yet: both answers are free, and nothing is said', () => {
+    show()
+    const place = screen.getByTestId(`senior-share-approval-actions-project-${ID}`)
+    expect(place).toContainElement(approve())
+    for (const button of [approve(), reject()]) {
+      expect(button).not.toHaveAttribute('aria-disabled')
+      expect(button).not.toHaveAttribute('aria-busy')
+    }
+    expect(screen.queryByRole('paragraph')).toBeNull()
+  })
+
+  it('a refusal without words of its own says that it was not confirmed', async () => {
+    post.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    show()
+    fireEvent.click(approve())
+    expect(await screen.findByRole('paragraph')).toHaveTextContent(
+      'Не вдалося підтвердити. Спробуйте ще раз трохи пізніше.',
+    )
+  })
+
   it('sends one request for two fast presses and tells the page', async () => {
     show()
     act(() => {
@@ -122,6 +142,62 @@ describe('approve', () => {
 })
 
 describe('reject', () => {
+  it('opens empty, without an error, and Escape closes it', async () => {
+    show()
+    await userEvent.click(reject())
+    expect(reason()).toHaveValue('')
+    expect(reason()).toHaveAttribute('placeholder', 'Наприклад, помилилися з розрахунком')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).not.toHaveAttribute('aria-disabled')
+    await userEvent.keyboard('{Escape}')
+    await formClosed()
+  })
+
+  it('spaces alone are no text to lose: closes without a question', async () => {
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), '  ')
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await formClosed()
+    expect(screen.queryByTestId('senior-share-reject-discard')).toBeNull()
+  })
+
+  it('a refusal without words of its own says that it was not rejected', async () => {
+    post.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не вдалося відхилити. Спробуйте ще раз трохи пізніше.',
+    )
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
+  })
+
+  it('no answer: the page hears that nobody knows whether the reason was stored', async () => {
+    post.mockRejectedValueOnce(new Error('lost'))
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    await waitFor(() => expect(onRejectStateChange).toHaveBeenLastCalledWith('unanswered'))
+  })
+
+  it('without a page to tell the answer goes through all the same', async () => {
+    const thrown = vi.fn()
+    process.on('unhandledRejection', thrown)
+    window.addEventListener('error', thrown)
+    show({ onActed: undefined })
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    await formClosed()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    process.off('unhandledRejection', thrown)
+    window.removeEventListener('error', thrown)
+    expect(thrown).not.toHaveBeenCalled()
+  })
+
   it('wants a reason, sends it trimmed and tells the page', async () => {
     show()
     await userEvent.click(reject())
@@ -169,7 +245,9 @@ describe('reject', () => {
     expect(button).toHaveTextContent(/^Відхилити$/)
     expect(screen.getByTestId(`senior-share-reject-project-${ID}-spinner`)).toBeInTheDocument()
     fireEvent.click(button)
-    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    const back = screen.getByRole('button', { name: 'Скасувати' })
+    expect(back).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(back)
     fireEvent.click(approve())
     expect(screen.queryByTestId('senior-share-reject-discard')).toBeNull()
     expect(reason()).toBeInTheDocument()
@@ -213,7 +291,9 @@ describe('reject', () => {
     await userEvent.click(reject())
     await userEvent.type(reason(), 'Ні')
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
-    const question = within(await screen.findByTestId('senior-share-reject-discard'))
+    const window_ = await screen.findByRole('alertdialog', { name: 'Закрити без збереження?' })
+    expect(window_).toHaveAccessibleDescription('Введене у формі буде втрачено.')
+    const question = within(screen.getByTestId('senior-share-reject-discard'))
     await userEvent.click(question.getByRole('button', { name: 'Повернутися до форми' }))
     expect(reason()).toHaveValue('Ні')
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))

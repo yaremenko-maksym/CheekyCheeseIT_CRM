@@ -535,6 +535,9 @@ describe('/project: the last payouts', () => {
     expect(rows[0]).toHaveTextContent(/травень 2026.*500 USDT.*Очікує/)
     expect(rows[1]).toHaveTextContent(/квітень 2026.*400 USDT.*Виплачено/)
     expect(rows[2]).toHaveTextContent(/березень 2026.*300 USDT.*Виплачено/)
+    // Paid is green, what is still to come is grey.
+    expect(within(rows[0]!).getByText('Очікує')).toHaveClass('bg-secondary')
+    expect(within(rows[1]!).getByText('Виплачено')).toHaveClass('text-green-400')
     expect(get).toHaveBeenCalledWith('/transactions', { params: { type: 'SALARY' } })
   })
 })

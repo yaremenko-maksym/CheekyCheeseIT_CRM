@@ -37,13 +37,19 @@ beforeEach(async () => {
     })
 })
 
+const onRejectStateChange = vi.fn()
 function show() {
   const client = new QueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   render(
     <QueryClientProvider client={client}>
       <I18nTestProvider>
-        <ProjectApprovalActions projectId="p1" companyName="Альфа" onActed={onActed} />
+        <ProjectApprovalActions
+          projectId="p1"
+          companyName="Альфа"
+          onActed={onActed}
+          onRejectStateChange={onRejectStateChange}
+        />
       </I18nTestProvider>
     </QueryClientProvider>,
   )
@@ -106,6 +112,15 @@ describe('confirm', () => {
     expect(screen.queryByRole('paragraph')).not.toBeInTheDocument()
   })
 
+  it('already decided elsewhere: the page is told, and no error is left beside the buttons', async () => {
+    show()
+    await userEvent.click(approve())
+    act(() => answer(409, { code: 'APPROVAL_ALREADY_DECIDED', message: 'x', statusCode: 409 }))
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('paragraph')).not.toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('a refusal is an error beside the buttons, and the card stays', async () => {
     const asked = show()
     await userEvent.click(approve())
@@ -142,6 +157,18 @@ describe('reject', () => {
     expect(toast.error).not.toHaveBeenCalled()
     expect(onActed).not.toHaveBeenCalled()
     expect(submit()).not.toHaveAttribute('aria-disabled')
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('unanswered')
+  })
+
+  it('a refusal is no doubt: the reason is still only typed', async () => {
+    show()
+    await userEvent.click(reject())
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
+    await userEvent.type(screen.getByTestId('project-approval-reject-reason'), 'дорого')
+    await userEvent.click(submit())
+    act(() => answer(404))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Підтвердження недоступне/)
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
   })
 })
 

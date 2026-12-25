@@ -189,8 +189,8 @@ describe('/legend: what it shows', () => {
     expect(await screen.findByText('Персону ще не заповнено')).toBeVisible()
     expect(screen.getByText('Кавер-сторі ще не заповнено')).toBeVisible()
     expect(screen.getByText('Записів ще немає')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Заповнити персону' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Заповнити кавер-сторі' })).toBeVisible()
+    for (const name of ['Заповнити персону', 'Заповнити кавер-сторі'])
+      expect(screen.getByRole('button', { name })).toHaveTextContent(/^Заповнити$/)
   })
 
   it.each(['presentedRole', 'presentedStack', 'backstory'] as const)(
@@ -242,6 +242,16 @@ describe('/legend: what it shows', () => {
     expect(screen.queryByTestId('legend-page')).toBeNull()
   })
 
+  it('sends them there as soon as it is known who they are', () => {
+    viewer.id = ''
+    const { again } = renderPage()
+    expect(route.navigate).not.toHaveBeenCalled()
+    viewer.id = 'senior-1'
+    viewer.role = 'SENIOR'
+    again()
+    expect(route.navigate).toHaveBeenCalledWith({ to: '/profile', replace: true })
+  })
+
   it.each(['JUNIOR', 'ADMIN', 'HR'])('lets a %s stay', async (role) => {
     viewer.role = role
     renderPage()
@@ -261,6 +271,13 @@ describe('/legend: what it shows', () => {
       Route as unknown as { options: { validateSearch: (s: unknown) => unknown } }
     ).options
     expect(validateSearch({ project: 'p1', other: 1 })).toEqual({ project: 'p1' })
+  })
+
+  it('names a cover story that is there «Редагувати»', async () => {
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Редагувати кавер-сторі' })).toHaveTextContent(
+      /^Редагувати$/,
+    )
   })
 
   it('names what is there «Редагувати» and what is not «Заповнити»', async () => {
@@ -405,6 +422,7 @@ describe('/legend: saving the persona', () => {
     await retype(name, '  ')
     await submit()
     expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть ПІБ персони')
+    expect(name).toBeInvalid()
     expect(name).toHaveFocus()
     expect(name).toHaveAccessibleDescription('Вкажіть ПІБ персони')
     expect(put).not.toHaveBeenCalled()
@@ -735,11 +753,44 @@ describe('/legend: a save that did not go through', () => {
     })
     await submit()
     const notice = await screen.findByTestId('project-write-unanswered')
+    // One for the page, one before the write: nobody has asked for the check yet.
+    const reads = () => get.mock.calls.filter(([url]) => url !== '/projects').length
+    expect(reads()).toBe(2)
     await submit()
     expect(put).toHaveBeenCalledTimes(1)
     await userEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
     await formClosed()
     expect(screen.getByTestId('legend-persona-block')).toHaveTextContent('АдресаKyiv')
+  })
+
+  it('text typed while the save was in doubt stays, over what the check found', async () => {
+    renderPage()
+    await openForm('Редагувати персону')
+    await retype(screen.getByLabelText('Адреса'), 'Kyiv')
+    put.mockImplementationOnce(async (_url: string, body: Partial<Legend>) => {
+      server = { ...LEGEND, ...body, fullName: 'Maksym Kit' }
+      throw failure(502)
+    })
+    await submit()
+    const notice = await screen.findByTestId('project-write-unanswered')
+    await userEvent.type(screen.getByLabelText('Хобі'), 'Go')
+    // The check compares only what was sent, so a name changed by somebody else is no obstacle.
+    await userEvent.click(within(notice).getByRole('button', { name: 'Перевірити' }))
+    await waitFor(() => expect(screen.getByLabelText('ПІБ')).toHaveValue('Maksym Kit'))
+    expect(screen.getByLabelText('Адреса')).toHaveValue('Kyiv')
+    expect(screen.getByLabelText('Хобі')).toHaveValue('Go')
+  })
+
+  it('an entry without an answer asks for nothing until the check', async () => {
+    renderPage()
+    await openForm('Додати запис')
+    await userEvent.type(screen.getByLabelText('Запис'), 'Call')
+    post.mockRejectedValueOnce(failure(502))
+    await submit()
+    await userEvent.click(await screen.findByTestId('legend-entry-confirm-add'))
+    expect(await screen.findByTestId('project-write-unanswered')).toBeVisible()
+    expect(get.mock.calls.filter(([url]) => url !== '/projects')).toHaveLength(1)
+    expect(screen.getByTestId('feedback')).toHaveTextContent(/^$/)
   })
 
   it.each([
