@@ -22,7 +22,7 @@ import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 // The preview panes load files too; they have their own tests.
 vi.mock('../pdf-preview', () => ({ PdfPreview: () => null }))
 vi.mock('../document-image', () => ({ DocumentImage: () => null }))
@@ -395,25 +395,30 @@ describe('the link the details ask for on their own does not hold a download', (
   })
 })
 
-it('a document restored from its details can be downloaded there', async () => {
-  const [, testId, details] = VIEWS[1]
-  get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
-  // A refusal: without an answer the document may be restored already, and that is said otherwise.
-  const refused = Object.assign(new Error('403'), { response: { status: 403 } })
-  vi.mocked(api.post).mockRejectedValueOnce(refused).mockResolvedValue({ data: image })
-  const restore = await show(
-    details({ ...image, deletedAt: '2026-01-02T00:00:00.000Z' }),
-    'document-detail-restore',
-  )
-  await act(async () => fireEvent.click(restore))
-  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
-  expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
+it.each([
+  ['a refusal', Object.assign(new Error('403'), { response: { status: 403 } }), 'error'],
+  // It may be restored already, so the outcome is told as unknown.
+  ['no answer', new Error('500'), 'warning'],
+] as const)(
+  'a document restored from its details after %s can be downloaded there',
+  async (_name, failure, told) => {
+    const [, testId, details] = VIEWS[1]
+    get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+    vi.mocked(api.post).mockRejectedValueOnce(failure).mockResolvedValue({ data: image })
+    const restore = await show(
+      details({ ...image, deletedAt: '2026-01-02T00:00:00.000Z' }),
+      'document-detail-restore',
+    )
+    await act(async () => fireEvent.click(restore))
+    await waitFor(() => expect(toast[told]).toHaveBeenCalledOnce())
+    expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
 
-  await act(async () => fireEvent.click(restore))
-  fireEvent.click(await screen.findByTestId(testId))
-  await waitFor(() => expect(open).toHaveBeenCalledOnce())
-  expect(restore).not.toBeInTheDocument()
-})
+    await act(async () => fireEvent.click(restore))
+    fireEvent.click(await screen.findByTestId(testId))
+    await waitFor(() => expect(open).toHaveBeenCalledOnce())
+    expect(restore).not.toBeInTheDocument()
+  },
+)
 
 it('archived again after a restore, it offers no download', async () => {
   const [, testId] = VIEWS[1]
