@@ -1011,7 +1011,9 @@ is active only when `NODE_ENV=development`).
      one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. A run
      cancelled by hand can leave its script working on the server: the next deploy script waits
      for it up to 10 minutes, then stops with `another deploy is still running`.
-     An urgent rollback: cancel the running deploy by hand, then start the rollback.
+     An urgent rollback: start the rollback first, then cancel the running deploy by hand. In
+     the other order the cancel starts the run that already waits and the rollback queues behind
+     it. Hold merges until the rollback runs: a later merge replaces a waiting rollback.
    - A docs-only change (every file is markdown, under `.claude/` or under `docs/`) does not
      deploy: `deploy.yml` has a matching `paths-ignore`, and both merge paths (auto-merge and
      Owner Verdict) skip the dispatch (backlog 144). A renamed file counts under its old and new

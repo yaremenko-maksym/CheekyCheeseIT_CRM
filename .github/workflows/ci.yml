@@ -3029,6 +3029,7 @@ jobs:
           echo "=== API LOG ===" && cat /tmp/api.log || true
           echo "=== WEB LOG ===" && cat /tmp/web.log || true
           echo "=== LANDING LOG ===" && cat /tmp/landing.log || true
+          echo "=== POSTGRES LOG ===" && docker logs e2e-postgres || true
 
       - name: Stop S3 stand
         if: always() && steps.scope.outputs.code == 'true'
