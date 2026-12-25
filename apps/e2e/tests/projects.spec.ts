@@ -5,6 +5,7 @@ import { jsonValid } from './fixtures/route-helpers'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
 import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
+import { userProfileSchema } from '../../../packages/shared/src/schemas/users'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 import {
   archiveImpactSchema,
@@ -970,7 +971,9 @@ test.describe('Project detail v2', () => {
   test('detail-nobody-to-add: the heading and the reason do not push each other out', async ({
     asAdmin: page,
   }) => {
-    await page.route(new RegExp(`${API_RE}/users$`), (r) => r.fulfill({ json: [] }))
+    await page.route(new RegExp(`${API_RE}/users$`), (r) =>
+      jsonValid(r, userProfileSchema.array(), []),
+    )
     await serve(page, (r) => giveDetail(r))
     await page.setViewportSize({ width: 375, height: 900 })
     await open(page)

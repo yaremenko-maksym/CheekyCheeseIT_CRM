@@ -26,6 +26,8 @@
 
 import { test, expect, USERS, PROJECTS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { projectSchema } from '../../../packages/shared/src/schemas/projects'
 
 // Origin-agnostic API path prefix — matches both direct (:3001) and proxied (:3000/:3020) origins.
 // RegExp patterns built from this prefix match on path only, so they work regardless of dev port.
@@ -345,7 +347,9 @@ test.describe('AC1 — JUNIOR hub /project', () => {
         id: i === 0 ? JUNIOR_PROJECT_ID : `a0000000-0000-4000-8000-00000000009${i}`,
         companyName,
       }))
-      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) => r.fulfill({ json: mine }))
+      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) =>
+        jsonValid(r, projectSchema.array(), mine),
+      )
       await page.goto('/project')
       await expect(page.getByTestId('project-switcher').getByRole('button')).toHaveCount(count)
       await page.evaluate(() => document.fonts.ready.then(() => undefined))
