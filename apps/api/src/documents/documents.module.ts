@@ -18,6 +18,7 @@ import { AuthModule } from '../auth/auth.module'
 import { CompressionService } from './compression.service'
 import { DocumentAccessLogRetentionCronService } from './document-access-log-retention.cron'
 import { DocumentsController } from './documents.controller'
+import { DocumentsReconciliationCronService } from './documents-reconciliation.cron'
 import { DocumentsReconciliationService } from './documents-reconciliation.service'
 import { DocumentsService } from './documents.service'
 import { S3Service } from './s3.service'
@@ -30,6 +31,7 @@ import { S3Service } from './s3.service'
     S3Service,
     CompressionService,
     DocumentsReconciliationService,
+    DocumentsReconciliationCronService,
     DocumentAccessLogRetentionCronService,
   ],
   exports: [DocumentsService, S3Service, CompressionService, DocumentsReconciliationService],
