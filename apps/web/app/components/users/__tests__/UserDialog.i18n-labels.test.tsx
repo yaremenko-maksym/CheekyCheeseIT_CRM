@@ -26,6 +26,7 @@ import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadedProfile } from '@/test/loaded-profile'
 import { i18n } from '@lingui/core'
 import type { TeamDto, UserProfileDto } from '@crm/shared'
 
@@ -95,6 +96,11 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+vi.mock('@/hooks/use-user-profile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-user-profile')>()),
+  useUser: loadedProfile,
+}))
 
 // Flexible per-queryKey `useQuery` mock — lets individual tests supply just
 // the fixture their scenario needs (vacant drop-teams, a junior's active

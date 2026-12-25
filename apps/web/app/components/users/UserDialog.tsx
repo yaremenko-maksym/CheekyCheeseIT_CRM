@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { CreateWizardStepper } from './CreateWizardStepper'
 import { WizardStep2 } from './user-dialog/WizardStep2'
 import { WizardStep3 } from './user-dialog/WizardStep3'
@@ -92,7 +93,13 @@ export function UserDialog(props: UserDialogProps) {
   const open = isCreate ? props.open : !!props.user
   const listUser = isEdit ? props.user : null
 
-  const { editingUser, fullProfileLoadedId } = useEditingUser({ isEdit, open, listUser })
+  const { editingUser, fullProfileLoadedId, loadFailed, retryLoad } = useEditingUser({
+    isEdit,
+    open,
+    listUser,
+  })
+  // The list row lacks the address, the salary and the requisites: a save from it would clear them.
+  const profileMissing = isEdit && fullProfileLoadedId === null
 
   const hrOnly = isCreate ? !!props.hrOnly : false
   const defaultsOf = (user: typeof editingUser) => buildUserDialogDefaults(user, { hrOnly })
@@ -380,7 +387,9 @@ export function UserDialog(props: UserDialogProps) {
         t`Створити`
     : updateMutation.isPending
       ? t`Зберігаємо…`
-      : t`Зберегти`
+      : profileMissing && !loadFailed
+        ? t`Завантаження…`
+        : t`Зберегти`
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -501,13 +510,32 @@ export function UserDialog(props: UserDialogProps) {
             {/* end step-1 form grid */}
           </CrmDialogBody>
 
+          {loadFailed && (
+            <div
+              role="alert"
+              className="mx-6 mt-3 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+            >
+              <div>
+                <p className="font-medium text-destructive">
+                  <Trans>Не вдалося завантажити профіль</Trans>
+                </p>
+                <p>
+                  <Trans>Показано лише дані зі списку. Зберегти можна після завантаження.</Trans>
+                </p>
+              </div>
+              <Button size="sm" variant="outline" onClick={retryLoad}>
+                <Trans>Повторити</Trans>
+              </Button>
+            </div>
+          )}
+
           <UserDialogFooter
             form={form}
             // A MANAGER create is one step: the footer shows the plain submit button.
             isCreate={isCreate && !oneStepCreate}
             currentStep={currentStep}
             setCurrentStep={setCurrentStep}
-            isPending={isPending}
+            isPending={isPending || profileMissing}
             submitLabel={submitLabel}
             createPending={createMutation.isPending}
             onClose={handleClose}

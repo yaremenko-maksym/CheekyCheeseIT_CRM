@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@lingui/core'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadedProfile } from '@/test/loaded-profile'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
 function render(ui: ReactElement, options?: RenderOptions) {
@@ -71,6 +72,11 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+
+vi.mock('@/hooks/use-user-profile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-user-profile')>()),
+  useUser: loadedProfile,
+}))
 
 // Real mutation lifecycle (onSuccess sets the wizard's created user id); aux queries return nothing.
 vi.mock('@tanstack/react-query', async (importOriginal) => {

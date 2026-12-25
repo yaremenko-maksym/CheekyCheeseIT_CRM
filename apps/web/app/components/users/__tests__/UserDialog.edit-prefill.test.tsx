@@ -56,6 +56,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 const mockGet = vi.fn()
+const send = vi.fn((_data: Record<string, unknown>) => Promise.resolve())
 vi.mock('@/lib/axios', () => ({
   api: {
     post: vi.fn(),
@@ -132,7 +133,11 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQueryClient: vi
       .fn()
       .mockReturnValue({ invalidateQueries: vi.fn().mockResolvedValue(undefined) }),
-    useMutation: vi.fn().mockReturnValue({ mutate: vi.fn(), isPending: false }),
+    useMutation: vi.fn().mockReturnValue({
+      mutate: vi.fn(),
+      mutateAsync: (data: Record<string, unknown>) => send(data),
+      isPending: false,
+    }),
   }
 })
 
@@ -263,6 +268,64 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
     rerender(dialog(slimListItem))
     await waitFor(() => expect(screen.getByTestId('user-dialog-name')).toHaveValue('Змінено іншим'))
+  })
+
+  const save = () => screen.getByTestId('user-dialog-submit')
+  const LOAD_FAILED = 'Не вдалося завантажити профіль'
+
+  // GET /users has no address, name, salary or requisites: a save from the list row would clear them.
+  it('saves nothing before the full profile came, and the stored values after it', async () => {
+    const user = { ...fullProfileResponse.user, monthlySalary: '1500.00' }
+    mockUseUser.mockReturnValue(pending)
+    const { rerender } = render(dialog(slimListItem))
+    expect(save()).toBeDisabled()
+    expect(save()).toHaveTextContent('Завантаження…')
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull()
+
+    mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
+    rerender(dialog(slimListItem))
+    expect(save()).toBeEnabled()
+    expect(save()).toHaveTextContent('Зберегти')
+    fireEvent.click(save())
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
+    const sent = send.mock.calls[0]?.[0] ?? {}
+    expect(sent).toMatchObject({
+      registrationAddress: 'м. Київ, вул. Хрещатик, 1',
+      legalFullName: 'Іваненко Іван Іванович',
+      monthlySalary: 1500,
+    })
+    expect(Object.keys(sent).filter((k) => /^(bank|wallet|payment)/.test(k))).toEqual([])
+  })
+
+  it('a failed load is said with a retry, and Save opens only after it succeeds', () => {
+    const refetch = vi.fn()
+    const failed = { ...pending, isLoading: false, isError: true, refetch }
+    mockUseUser.mockReturnValue({ ...failed, isFetching: false })
+    const { rerender } = render(dialog(slimListItem))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Не вдалося завантажити профільПоказано лише дані зі списку. Зберегти можна після завантаження.',
+    )
+    expect(save()).toBeDisabled()
+    expect(save()).toHaveTextContent('Зберегти')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledOnce()
+    mockUseUser.mockReturnValue({ ...failed, isFetching: true })
+    rerender(dialog(slimListItem))
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull()
+    expect(save()).toBeDisabled()
+    expect(save()).toHaveTextContent('Завантаження…')
+
+    mockUseUser.mockReturnValue({ ...answer, isError: false, isFetching: false })
+    rerender(dialog(slimListItem))
+    expect(save()).toBeEnabled()
+  })
+
+  it('a failed refresh of a loaded profile takes nothing away', () => {
+    mockUseUser.mockReturnValue({ ...answer, isError: true, isFetching: false })
+    render(dialog(slimListItem))
+    expect(save()).toBeEnabled()
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull()
   })
 
   it.each([
