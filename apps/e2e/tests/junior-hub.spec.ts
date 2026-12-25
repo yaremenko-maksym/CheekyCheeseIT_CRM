@@ -28,6 +28,7 @@ import type { Locator } from '@playwright/test'
 import { test, expect, USERS, PROJECTS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
+import { transactionSchema } from '../../../packages/shared/src/schemas/finance'
 import { projectSchema } from '../../../packages/shared/src/schemas/projects'
 
 // Origin-agnostic API path prefix — matches both direct (:3001) and proxied (:3000/:3020) origins.
@@ -313,38 +314,66 @@ test.describe('AC1 — JUNIOR hub /project', () => {
     await expect(page.getByTestId('quick-links-bar')).toHaveCount(0)
   })
 
-  for (const width of [375, 1024, 1440]) {
+  for (const width of [375, 768, 1024, 1440]) {
     test(`${width}px: the blocks arrive where their bars stood`, async ({ asJunior: page }) => {
       const uk = await loadMessages('uk')
       await page.setViewportSize({ width, height: 900 })
       await mockJuniorProjectsAndLegend(page)
-      let release = () => {}
-      const gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), async (r) => {
-        await gate
-        await r.fallback()
-      })
+      // The month and the amount decide whether a payout takes two lines on a phone: here they are the
+      // ones of its bar, so what is compared is the layout on whatever font there is.
+      await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+        jsonValid(
+          r,
+          transactionSchema.array(),
+          [SALARY_TX_PAID, SALARY_TX_VALIDATED, SALARY_TX_PENDING].map((tx) => ({
+            ...tx,
+            salaryMonth: '2026-05',
+            amount: '1200',
+          })),
+        ),
+      )
+      /** Holds the answers of these addresses until it is called. */
+      const hold = async (path: string) => {
+        let release = () => {}
+        const gate = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        await page.route(new RegExp(`${API_RE}/${path}(\\?.*)?$`), async (r) => {
+          await gate
+          await r.fallback()
+        })
+        return release
+      }
+      const giveBlocks = await hold(
+        '(projects/[^/]+/(legend|hr-contact|credentials)|users/me/salary-meta|transactions)',
+      )
+      const giveProject = await hold('projects')
       await page.goto('/project')
       const place = async (box: Locator) => {
         await expect(box).toBeVisible()
         const { x, y, width: wide } = (await box.boundingBox())!
         return [x, y, wide].map(Math.round)
       }
+      /** Left edge, top and width of each block, the left column first. */
+      const blocks = async (testId: string) => {
+        const all = page.getByTestId(testId).locator('> div > *')
+        await expect(all).toHaveCount(6)
+        return Promise.all((await all.all()).map(place))
+      }
       const bars = page.getByRole('status', { name: assertInCatalog(uk, 'Завантаження проєкту') })
-      const columns = (testId: string) => page.getByTestId(testId).locator('> div')
       await expect(bars).toBeVisible()
       await page.evaluate(() => document.fonts.ready.then(() => undefined))
       const identity = await place(bars.locator('> *').first())
-      const left = await place(columns('project-blocks-loading').first())
-      const right = await place(columns('project-blocks-loading').last())
-      release()
+      const stood = await blocks('project-blocks-loading')
+      giveProject()
       expect(await place(page.getByTestId('project-identity'))).toEqual(identity)
-      expect(await place(columns('project-blocks').first())).toEqual(left)
-      // Without the top: in one column this half stands under blocks whose height the answer decides.
-      const [x, , wide] = await place(columns('project-blocks').last())
-      expect([x, wide]).toEqual([right[0], right[2]])
+      expect(await blocks('project-blocks'), 'the cards with bars of their own').toEqual(stood)
+      giveBlocks()
+      for (const filled of ['persona-fullname', 'hr-fullname', 'salary-rate-amount']) {
+        await expect(page.getByTestId(filled)).toBeVisible()
+      }
+      await expect(page.getByTestId('salary-tx-row')).toHaveCount(3)
+      expect(await blocks('project-blocks'), 'the cards with their data').toEqual(stood)
     })
   }
 

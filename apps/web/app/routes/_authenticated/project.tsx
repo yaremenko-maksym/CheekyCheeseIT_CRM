@@ -10,6 +10,7 @@ import {
   MyHr,
   MyPayouts,
   MySalary,
+  PayoutBars,
   PersonaSenior,
   ProjectFacts,
 } from '@/components/my-project/MyProjectBlocks'
@@ -32,17 +33,31 @@ function MyProjectRoute() {
   return denied || !user ? null : <MyProject key={user.id} />
 }
 
+/** One bar for each block below, in the same order and as high as the block is with the usual data. */
 const SKELETON = (
   <>
     <Skeleton className="h-15 w-full rounded-xl" />
     <div className={TWO_COLUMNS} data-testid="project-blocks-loading">
       <div className={COLUMN}>
-        <Skeleton className="h-52 w-full rounded-xl" />
-        <Skeleton className="h-28 w-full rounded-xl" />
+        <Skeleton data-testid="bar-facts" className="h-[220px] w-full rounded-xl" />
+        <Skeleton data-testid="bar-persona" className="h-[115px] w-full rounded-xl" />
+        <Skeleton
+          data-testid="bar-hr"
+          className="h-[197px] w-full rounded-xl lg:pointer-fine:h-[205px]"
+        />
       </div>
       <div className={COLUMN}>
-        <Skeleton className="h-28 w-full rounded-xl" />
-        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton data-testid="bar-salary" className="h-[120px] w-full rounded-xl" />
+        {/* The frame and the heading of a card, and the rows of payouts, unseen, for their height. */}
+        <Skeleton
+          data-testid="bar-payouts"
+          className="w-full rounded-xl px-[17px] pb-[5px] pt-[49px]"
+        >
+          <div className="invisible">
+            <PayoutBars />
+          </div>
+        </Skeleton>
+        <Skeleton data-testid="bar-passwords" className="h-[175px] w-full rounded-xl" />
       </div>
     </div>
   </>

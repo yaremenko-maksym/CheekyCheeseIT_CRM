@@ -304,6 +304,14 @@ describe('/project: no project to show', () => {
       act(() => vi.advanceTimersByTime(200))
       expect(screen.getByRole('status', { name: 'Завантаження проєкту' })).toBeInTheDocument()
       expect(screen.getByTestId('project-blocks-loading')).toHaveClass(...TWO_COLUMNS)
+      expect(screen.getAllByTestId(/^bar-/).map((bar) => bar.dataset.testid)).toEqual([
+        'bar-facts',
+        'bar-persona',
+        'bar-hr',
+        'bar-salary',
+        'bar-payouts',
+        'bar-passwords',
+      ])
     } finally {
       vi.useRealTimers()
     }
@@ -337,6 +345,29 @@ describe('/project: one block at a time', () => {
       await waitFor(() => expect(screen.queryByTestId(`${id}-error`)).toBeNull())
     },
   )
+
+  it('a payout on its way takes the room of a real one, unseen and unheard', async () => {
+    replies.payouts = () => new Promise(() => {})
+    renderPage()
+    const bars = await screen.findByTestId('payouts-loading')
+    expect(bars).toHaveAttribute('aria-hidden', 'true')
+    expect(within(bars).queryAllByRole('listitem')).toEqual([])
+    const classes = within(bars)
+      .getAllByRole('listitem', { hidden: true })
+      .map((row) => row.className)
+    cleanup()
+    replies.payouts = async () => [payout(3, 'PAID'), payout(4, 'PAID'), payout(5, 'PAID')]
+    renderPage()
+    const rows = await screen.findAllByTestId('salary-tx-row')
+    expect(classes).toEqual(rows.map((row) => row.className))
+  })
+
+  it('the contacts on their way have a bar for the person and one for each way to write', async () => {
+    replies.hr = () => new Promise(() => {})
+    renderPage()
+    const card = await screen.findByTestId('hr-loading')
+    expect(within(card).getAllByTestId('bar-row')).toHaveLength(2)
+  })
 
   it('says nothing of a failure while the first answer is on its way', async () => {
     replies.salary = () => new Promise(() => {})

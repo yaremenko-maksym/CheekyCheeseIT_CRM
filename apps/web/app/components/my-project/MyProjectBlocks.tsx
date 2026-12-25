@@ -2,12 +2,13 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { BookOpen } from 'lucide-react'
-import { formatDate, formatNumber, type ProjectDto } from '@crm/shared'
+import { formatDate, formatNumber, type ProjectDto, type TransactionDto } from '@crm/shared'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLegend } from '@/hooks/use-legend'
 import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { InfoRow, NotSet, Section } from '@/routes/_authenticated/projects/components/Section'
 import { Loaded } from './Loaded'
@@ -60,6 +61,21 @@ const personSkeleton = (
     <Skeleton className="h-4 w-40 max-w-full" />
   </div>
 )
+
+/** The bar of one line of a list, in the height that line takes. */
+function BarRow({ className }: { className: string }) {
+  return (
+    <div
+      data-testid="bar-row"
+      className={cn('flex items-center border-t border-border/60', className)}
+    >
+      <Skeleton className="h-4 w-52 max-w-full" />
+    </div>
+  )
+}
+
+// Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+const CONTACT_BAR = 'h-[41px] lg:pointer-fine:h-[45px]'
 
 export function ProjectFacts({ project }: { project: ProjectDto }) {
   const { t } = useLingui()
@@ -121,7 +137,13 @@ export function MyHr({ projectId }: { projectId: string }) {
         query={contact}
         testId="hr"
         failure={<Trans>Не вдалося завантажити контакти HR.</Trans>}
-        skeleton={personSkeleton}
+        skeleton={
+          <div data-testid="hr-loading">
+            {personSkeleton}
+            <BarRow className={CONTACT_BAR} />
+            <BarRow className={CONTACT_BAR} />
+          </div>
+        }
       >
         {(hr) =>
           hr && (hr.displayName || hr.telegram || hr.phone) ? (
@@ -172,7 +194,7 @@ export function MySalary() {
         query={meta}
         testId="salary"
         failure={<Trans>Не вдалося завантажити зарплату.</Trans>}
-        skeleton={<Skeleton className="mb-3 h-[58px] w-48" />}
+        skeleton={<Skeleton className="mb-3 h-[54px] w-48" />}
       >
         {({ monthlySalary, salaryCurrency, changedAt }) =>
           monthlySalary == null ? (
@@ -208,9 +230,55 @@ export function MySalary() {
   )
 }
 
-export function MyPayouts() {
+type Payout = Pick<TransactionDto, 'salaryMonth' | 'createdAt' | 'amount' | 'currency' | 'status'>
+
+function PayoutRow({ tx, testId }: { tx: Payout; testId?: string }) {
   const { t } = useLingui()
   const locale = useLocale()
+  const paid = tx.status === 'PAID' || tx.status === 'VALIDATED'
+  return (
+    <li
+      data-testid={testId}
+      className="grid grid-cols-[minmax(0,1fr)_max-content_92px] items-center gap-x-3 border-t border-border/60 py-2.5 text-[15px] leading-5"
+    >
+      <span className="text-muted-foreground first-letter:uppercase">
+        {formatDate(tx.salaryMonth ? `${tx.salaryMonth}-01` : tx.createdAt, locale, 'monthYear')}
+      </span>
+      <span className="text-right tabular-nums">
+        {formatNumber(Number(tx.amount), locale)} {tx.currency}
+      </span>
+      <span className="text-right">
+        <Badge variant={paid ? 'paid' : 'pending'}>{paid ? t`Виплачено` : t`Очікує`}</Badge>
+      </span>
+    </li>
+  )
+}
+
+const SAMPLE_PAYOUT: Payout = {
+  salaryMonth: '2026-05',
+  createdAt: '2026-05-31T00:00:00.000Z',
+  amount: '1200',
+  currency: 'USD',
+  status: 'PAID',
+}
+
+/** Three rows with sample words nobody sees or hears: on a phone the month wraps as a real one does. */
+export function PayoutBars() {
+  return (
+    <ul
+      aria-hidden
+      data-testid="payouts-loading"
+      // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+      className="animate-pulse motion-reduce:animate-none *:relative *:*:invisible *:after:absolute *:after:inset-y-3 *:after:left-0 *:after:w-52 *:after:max-w-full *:after:rounded-md *:after:bg-muted"
+    >
+      {[0, 1, 2].map((row) => (
+        <PayoutRow key={row} tx={SAMPLE_PAYOUT} />
+      ))}
+    </ul>
+  )
+}
+
+export function MyPayouts() {
   const payouts = useSalaryPayouts()
   return (
     <Section title={<Trans>Останні виплати</Trans>} testId="salary-tx-list">
@@ -218,7 +286,7 @@ export function MyPayouts() {
         query={payouts}
         testId="payouts"
         failure={<Trans>Не вдалося завантажити виплати.</Trans>}
-        skeleton={<Skeleton className="mb-3 h-28 w-full" />}
+        skeleton={<PayoutBars />}
       >
         {(rows) =>
           rows.length === 0 ? (
@@ -227,32 +295,9 @@ export function MyPayouts() {
             </p>
           ) : (
             <ul>
-              {rows.map((tx) => {
-                const paid = tx.status === 'PAID' || tx.status === 'VALIDATED'
-                return (
-                  <li
-                    key={tx.id}
-                    data-testid="salary-tx-row"
-                    className="grid grid-cols-[minmax(0,1fr)_max-content_92px] items-center gap-x-3 border-t border-border/60 py-2.5 text-[15px] leading-5"
-                  >
-                    <span className="text-muted-foreground first-letter:uppercase">
-                      {formatDate(
-                        tx.salaryMonth ? `${tx.salaryMonth}-01` : tx.createdAt,
-                        locale,
-                        'monthYear',
-                      )}
-                    </span>
-                    <span className="text-right tabular-nums">
-                      {formatNumber(Number(tx.amount), locale)} {tx.currency}
-                    </span>
-                    <span className="text-right">
-                      <Badge variant={paid ? 'paid' : 'pending'}>
-                        {paid ? t`Виплачено` : t`Очікує`}
-                      </Badge>
-                    </span>
-                  </li>
-                )
-              })}
+              {rows.map((tx) => (
+                <PayoutRow key={tx.id} testId="salary-tx-row" tx={tx} />
+              ))}
             </ul>
           )
         }
