@@ -14,7 +14,7 @@ Not checked: Gemini and Groq, providers of the extraction worker's router. No Ac
 
 What a green check does not prove:
 
-- OpenRouter proves the key, the catalogue and the free path only: that one of the first three free models answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- OpenRouter proves the key, the catalogue and the free path only: that one of up to three free models, each from a different vendor, answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
 - Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
 
 Each provider runs as its own step, with its own timeout and only its own secrets. One provider

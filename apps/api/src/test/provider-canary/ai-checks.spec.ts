@@ -22,10 +22,37 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
   })
 
   it('picks at most three, each once', () => {
-    const ids = ['d', 'b', 'a', 'c'].map((n) => `vendor/${n}:free`)
+    const ids = ['d', 'b', 'a', 'c'].map((n) => `vendor-${n}/${n}:free`)
     expect(
       pickFreeModels(ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx }))),
-    ).toEqual(['vendor/a:free', 'vendor/b:free', 'vendor/c:free'])
+    ).toEqual(['vendor-a/a:free', 'vendor-b/b:free', 'vendor-c/c:free'])
+  })
+
+  it('picks each vendor once: two google models, one liquid, one nvidia give google, liquid, nvidia', () => {
+    expect(
+      pickFreeModels([
+        { id: 'google/gemma-b:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'google/gemma-a:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'liquid/lfm:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'nvidia/nemo:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+      ]),
+    ).toEqual(['google/gemma-a:free', 'liquid/lfm:free', 'nvidia/nemo:free'])
+  })
+
+  it('two vendors that share a first letter are both picked', () => {
+    expect(
+      pickFreeModels([
+        { id: 'mistral/m:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'meta/m:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+      ]),
+    ).toEqual(['meta/m:free', 'mistral/m:free'])
+  })
+
+  it('a catalog whose free models are all one vendor picks one id', () => {
+    const ids = ['c', 'a', 'b'].map((n) => `vendor/${n}:free`)
+    expect(
+      pickFreeModels(ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx }))),
+    ).toEqual(['vendor/a:free'])
   })
 
   it('a zero-priced model without the :free suffix is not picked', () => {
@@ -97,7 +124,7 @@ describe('openRouterCheck', () => {
   })
 
   describe('with four free models listed', () => {
-    const free = (name: string) => `vendor/${name}:free`
+    const free = (name: string) => `vendor-${name}/${name}:free`
     const listed = {
       data: ['a', 'b', 'c', 'd'].map((name) => ({
         id: free(name),
@@ -245,7 +272,7 @@ describe('openRouterCheck', () => {
       const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
       return stepLines('openrouter', result)
     }
-    const three = modelsOf(['vendor/a:free', 'vendor/b:free', 'vendor/c:free'])
+    const three = modelsOf(['alpha/a:free', 'beta/b:free', 'gamma/c:free'])
 
     it('a catalog 500 prints the catalog step with 500', async () => {
       expect(await linesOf(three, () => reply(200, {}), reply(500, {}))).toEqual([
@@ -255,15 +282,15 @@ describe('openRouterCheck', () => {
 
     it('a 404 on all three models prints three lines', async () => {
       expect(await linesOf(three, () => reply(404, {}))).toEqual([
-        'provider=openrouter step=vendor/a:free status=404',
-        'provider=openrouter step=vendor/b:free status=404',
-        'provider=openrouter step=vendor/c:free status=404',
+        'provider=openrouter step=alpha/a:free status=404',
+        'provider=openrouter step=beta/b:free status=404',
+        'provider=openrouter step=gamma/c:free status=404',
       ])
     })
 
     it('a chat 400 prints the model with 400', async () => {
       expect(await linesOf(three, () => reply(400, {}))).toEqual([
-        'provider=openrouter step=vendor/a:free status=400',
+        'provider=openrouter step=alpha/a:free status=400',
       ])
     })
 
@@ -272,12 +299,12 @@ describe('openRouterCheck', () => {
         await linesOf(three, () => {
           throw new TypeError('fetch failed')
         }),
-      ).toEqual(['provider=openrouter step=vendor/a:free status=0'])
+      ).toEqual(['provider=openrouter step=alpha/a:free status=0'])
     })
 
     it('a model that failed before a model that passed prints nothing: the check is ok', async () => {
       const good = reply(200, chat(JSON.stringify({ extractionVersion: '1', records: [record] })))
-      expect(await linesOf(three, (m) => (m === 'vendor/a:free' ? reply(503, {}) : good))).toEqual(
+      expect(await linesOf(three, (m) => (m === 'alpha/a:free' ? reply(503, {}) : good))).toEqual(
         [],
       )
     })
