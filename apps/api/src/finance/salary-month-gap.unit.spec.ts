@@ -135,6 +135,16 @@ function makeService(data: StubData = {}): {
           )
         },
       },
+      users: {
+        findMany: async () =>
+          (data.hrAccountantEmployees ?? []).filter((u) => u.id === claimedReceiverId),
+      },
+      projectMembers: {
+        findMany: async () =>
+          (data.activeMembers ?? []).filter(
+            (m) => (m['user'] as { id: string } | null)?.id === claimedReceiverId,
+          ),
+      },
     },
     insert: (table: unknown) => ({
       values: (values: Record<string, unknown>) => {

@@ -299,6 +299,48 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
     expect(await db.$count(notifications, eq(notifications.dedupeKey, ADMIN_KEY))).toBe(0)
   }, 60_000)
 
+  it('a salary changed or a person archived after the list was read counts as it is now', async () => {
+    const listHr = salaryService.resolveHrAccountantSalaryReceivers.bind(salaryService)
+    const listJuniors = salaryService.resolveJuniorSalaryPopulation.bind(salaryService)
+    const set = (id: string, change: Partial<typeof users.$inferInsert>) =>
+      db.update(users).set(change).where(eq(users.id, id))
+    vi.spyOn(salaryService, 'resolveHrAccountantSalaryReceivers').mockImplementation(
+      async (month, one) => {
+        const list = await listHr(month, one)
+        if (!one) {
+          await set(HR_ID, { monthlySalary: '1550' })
+          await set(HR_2_ID, { archivedAt: new Date() })
+        }
+        return list
+      },
+    )
+    vi.spyOn(salaryService, 'resolveJuniorSalaryPopulation').mockImplementation(
+      async (month, one) => {
+        const list = await listJuniors(month, one)
+        if (!one) await set(JUNIOR_ID, { monthlySalary: '950' })
+        return list
+      },
+    )
+    try {
+      await svc.createMonthlySalaries(MONTH)
+
+      const booked = await db
+        .select({ receiverId: transactions.receiverId, amount: transactions.amount })
+        .from(transactions)
+        .where(
+          and(eq(transactions.salaryMonth, MONTH), inArray(transactions.receiverId, RECEIVER_IDS)),
+        )
+      const amounts = Object.fromEntries(booked.map((r) => [r.receiverId, Number(r.amount)]))
+      expect(amounts).toEqual({ [HR_ID]: 1550, [JUNIOR_ID]: 950 })
+      // The month of the archived person stays open: nobody holds its marker.
+      expect(await markers(HR_2_ID)).toBe(0)
+    } finally {
+      await set(HR_ID, { monthlySalary: '1500' })
+      await set(HR_2_ID, { archivedAt: null })
+      await set(JUNIOR_ID, { monthlySalary: '900' })
+    }
+  }, 60_000)
+
   it('a first run that fails as a whole is recovered by the next tick', async () => {
     vi.spyOn(salaryService, 'resolveHrAccountantSalaryReceivers').mockRejectedValueOnce(
       new Error('connection terminated'),

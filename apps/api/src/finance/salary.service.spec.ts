@@ -5,11 +5,13 @@
  * this file pins the extracted seams directly, with expected values taken from
  * literal rosters (never recomputed by the code under test).
  */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
+import type { SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { SalaryService } from './salary.service'
 
 type Row = Record<string, unknown>
@@ -257,6 +259,25 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     })
     const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => r.id)).toEqual(['jr-b', 'jr-a'])
+  })
+})
+
+describe('SalaryService: one receiver, on the transaction that books the salary (backlog 505)', () => {
+  it('reads that person only, and on that transaction', async () => {
+    const pool = makeService({})
+    const tx = makeService({}).db.db as unknown as DrizzleTx
+    const one = { dbtx: tx, receiverId: 'person-1' }
+    await pool.svc.resolveHrAccountantSalaryReceivers('2026-05', one)
+    await pool.svc.resolveJuniorSalaryPopulation('2026-05', one)
+
+    const paramsOf = (findMany: unknown) =>
+      new PgDialect().sqlToQuery(
+        (vi.mocked(findMany as Mock).mock.calls[0]![0] as Row).where as SQL,
+      ).params
+    expect(paramsOf(tx.query.users.findMany)).toEqual(['HR', 'person-1'])
+    expect(paramsOf(tx.query.projectMembers.findMany)).toEqual(['person-1'])
+    expect(pool.db.db.query.users.findMany).not.toHaveBeenCalled()
+    expect(pool.db.db.query.projectMembers.findMany).not.toHaveBeenCalled()
   })
 })
 

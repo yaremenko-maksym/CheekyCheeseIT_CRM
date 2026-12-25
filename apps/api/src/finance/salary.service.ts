@@ -32,6 +32,9 @@ import { managerReadScope } from './manager-money-scope.util'
 import { createdAfterMonth, previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
+/** Ask a population resolver about one person, inside the transaction that books their salary. */
+type OneSalaryReceiver = { dbtx: DrizzleTx; receiverId: string }
+
 /** One junior the monthly cron accrues a salary for. */
 export type JuniorSalaryReceiver = {
   id: string
@@ -203,8 +206,13 @@ export class SalaryService {
    *
    * A person whose account was created after `month` ended did not work in it, so neither
    * resolver returns them (`createdAfterMonth`). An ADMIN can still record that salary by hand.
+   *
+   * `one` asks the same question about a single person on the caller's transaction (backlog 505).
    */
-  async resolveHrAccountantSalaryReceivers(month: string): Promise<
+  async resolveHrAccountantSalaryReceivers(
+    month: string,
+    one?: OneSalaryReceiver,
+  ): Promise<
     Array<{
       id: string
       email: string
@@ -213,8 +221,12 @@ export class SalaryService {
       monthlySalary: string
     }>
   > {
-    const employees = await this.db.db.query.users.findMany({
-      where: and(eq(users.role, 'HR'), isNull(users.archivedAt)),
+    const employees = await (one?.dbtx ?? this.db.db).query.users.findMany({
+      where: and(
+        eq(users.role, 'HR'),
+        isNull(users.archivedAt),
+        one && eq(users.id, one.receiverId),
+      ),
     })
 
     const receivers: Array<{
@@ -286,13 +298,18 @@ export class SalaryService {
    * check below rather than living in the query. `project.status` is read
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
+   *
+   * `one`: see `resolveHrAccountantSalaryReceivers`.
    */
-  async resolveJuniorSalaryPopulation(month: string): Promise<{
+  async resolveJuniorSalaryPopulation(
+    month: string,
+    one?: OneSalaryReceiver,
+  ): Promise<{
     receivers: JuniorSalaryReceiver[]
     withoutSalary: JuniorWithoutSalary[]
   }> {
-    const activeMembers = await this.db.db.query.projectMembers.findMany({
-      where: isNull(projectMembers.leftAt),
+    const activeMembers = await (one?.dbtx ?? this.db.db).query.projectMembers.findMany({
+      where: and(isNull(projectMembers.leftAt), one && eq(projectMembers.userId, one.receiverId)),
       with: {
         user: true,
         project: { with: { financeSettings: true } },

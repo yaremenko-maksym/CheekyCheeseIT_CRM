@@ -526,11 +526,16 @@ describe('createMonthlySalaries — #7: resolve any admin as author', () => {
     const insertValues = vi.fn()
     let findManyCall = 0
     let findFirstWhereArg: unknown
+    let claimed: unknown
     const dbtx = {
-      query: { transactions: { findFirst: () => Promise.resolve(undefined) } },
+      query: {
+        transactions: { findFirst: () => Promise.resolve(undefined) },
+        users: { findMany: async () => opts.employees.filter((e) => e.id === claimed) },
+      },
       insert: (table: unknown) => ({
         values: (v: unknown) => {
           if (table === salaryMonthInitializations) {
+            claimed = (v as { receiverId: string }).receiverId
             return {
               onConflictDoNothing: () => ({
                 returning: () => Promise.resolve([{ id: 'marker-1' }]),
