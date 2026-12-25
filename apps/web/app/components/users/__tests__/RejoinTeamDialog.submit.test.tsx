@@ -7,7 +7,7 @@
  *
  * Mocked at the boundaries only (axios, toast); react-query is real.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -97,11 +97,12 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
 
   it('offers the teams the rejoin accepts and posts the chosen one', async () => {
     answer(() => Promise.resolve({ data: [TEAM] }))
-    renderDialog()
+    const qc = renderDialog()
     const join = screen.getByTestId('rejoin-team-mode-join-drop')
     expect(join).toBeDisabled()
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
     await waitFor(() => expect(join).toBeEnabled())
+    expect(qc.getQueryData(['teams', 'rejoin-options'])).toEqual([TEAM])
     expect(api.get).not.toHaveBeenCalledWith('/teams')
 
     fireEvent.click(join)
@@ -139,9 +140,9 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
 
   it('tells an empty list from a failed read', async () => {
     answer(() => Promise.resolve({ data: [] }))
-    const { unmount } = renderDialog()
+    renderDialog()
     expect(await screen.findByText(EMPTY)).toBeInTheDocument()
-    unmount()
+    cleanup()
 
     answer(() => Promise.reject(new Error('down')))
     renderDialog()
