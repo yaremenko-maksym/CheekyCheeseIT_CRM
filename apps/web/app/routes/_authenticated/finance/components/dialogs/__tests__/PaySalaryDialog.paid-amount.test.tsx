@@ -410,7 +410,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
-      'знаків після крапки',
+      'знаків після коми',
     )
     expect(paySalaryMock).not.toHaveBeenCalled()
   })

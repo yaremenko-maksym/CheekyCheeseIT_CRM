@@ -1,5 +1,5 @@
 /** «Копіювати хеш» (§3.8): in the detail and in the desktop table of a JUNIOR. */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { TransactionDto } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -109,6 +109,18 @@ describe('the table of a JUNIOR', () => {
     expect(onDetail).not.toHaveBeenCalled()
     fireEvent.keyDown(screen.getByRole('row', { name: /^Відкрити транзакцію/ }), { key: 'Enter' })
     expect(onDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('the row is named by its month, and by its day when it has none', () => {
+    table()
+    expect(screen.getByRole('row', { name: /^Відкрити транзакцію за/ })).toHaveAccessibleName(
+      'Відкрити транзакцію за листопад 2026 р.',
+    )
+    cleanup()
+    table({ salaryMonth: null })
+    expect(screen.getByRole('row', { name: /^Відкрити транзакцію за/ })).toHaveAccessibleName(
+      'Відкрити транзакцію за 09.11.2026',
+    )
   })
 
   it('a row without a hash offers nothing to copy', () => {

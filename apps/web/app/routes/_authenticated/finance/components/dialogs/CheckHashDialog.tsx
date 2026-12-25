@@ -27,6 +27,7 @@ import {
   type OnChainHashInspection,
 } from '../../api'
 import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../../constants'
+import { ROW_WRITE_NETWORK_MODE } from '../../row-writes'
 
 // Read by strings the API sends, so a value this build does not know yet has no label.
 const typeLabels: Partial<Record<string, MessageDescriptor>> = TYPE_LABEL_MESSAGES
@@ -113,6 +114,7 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
 
   const lookup = useMutation({ mutationFn: (hash: string) => financeApi.inspectOnChainHash(hash) })
   const release = useMutation({
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: (data: ReleaseOnChainHashDto) => financeApi.releaseOnChainHash(data),
     // On the mutation itself, so the outcome is reported even if the window was closed.
     onSuccess: () => toast.success(t`Хеш звільнено`),

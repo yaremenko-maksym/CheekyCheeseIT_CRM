@@ -394,7 +394,7 @@ function FinancePage() {
     )
   }
 
-  // HR view
+  // HR and JUNIOR: their own salaries
   if (isHr || isJunior) {
     return (
       <div className="flex flex-col h-full" data-testid="finance-page">

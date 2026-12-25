@@ -62,7 +62,6 @@ const ACTIVE_FILTERS = msg`Фільтри, активних: {count}`
 const BATCH = 50
 const SEARCH_DEBOUNCE_MS = 250
 
-/** The grouped-rows card shared by the phone / tablet lists. */
 export interface TransactionListProps {
   transactions: TransactionDto[]
   loading: boolean

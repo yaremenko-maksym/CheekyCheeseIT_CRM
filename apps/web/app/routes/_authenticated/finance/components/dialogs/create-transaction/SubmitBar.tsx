@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { AlertCircle, HelpCircle, Loader2, RotateCw, Send, Trash2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
-import { isBusy, type CreateDraft } from '../../../create-drafts'
+import { isBusy, isRefusedForGood, type CreateDraft } from '../../../create-drafts'
 import { OfflineWriteError, SessionUncheckedError } from '../../../row-writes'
 
 /** The one next step for the last send. */
@@ -23,6 +23,8 @@ export function SubmitBar({
 }) {
   const isSending = isBusy(draft)
   const isPending = isSending || isHeld
+  const isWaiting = isHeld && !isSending
+  const waits = <Trans>Спершу завершиться попереднє збереження.</Trans>
   // While a request is on its way the bar keeps the look the tap found, so nothing moves.
   const [settled, setSettled] = useState<CreateDraft>()
   if (draft && !isSending && settled !== draft) setSettled(draft)
@@ -32,41 +34,44 @@ export function SubmitBar({
 
   return (
     <div className="w-full space-y-3">
-      <Button
-        onClick={onPrimary}
-        aria-disabled={isPending}
-        aria-busy={isPending}
-        className="relative h-11 w-full text-base font-semibold aria-disabled:opacity-60"
-        data-testid="create-transaction-submit"
-        data-track="transaction-create"
-      >
-        {/* The spinner takes the place of the icon beside the label, so the label never moves. */}
-        <span className="relative">
-          {isPending ? (
-            <Loader2
-              className="absolute -left-6 top-1 animate-spin"
-              aria-hidden
-              data-testid="create-transaction-spinner"
-            />
-          ) : (
-            Icon && (
-              <Icon
-                className="absolute -left-6 top-1"
+      {isWaiting && <p className="text-sm text-muted-foreground">{waits}</p>}
+      {!(look && isRefusedForGood(look)) && (
+        <Button
+          onClick={onPrimary}
+          aria-disabled={isPending}
+          aria-busy={isPending}
+          className="relative h-11 w-full text-base font-semibold aria-disabled:opacity-60"
+          data-testid="create-transaction-submit"
+          data-track="transaction-create"
+        >
+          {/* The spinner takes the place of the icon beside the label, so the label never moves. */}
+          <span className="relative">
+            {isPending ? (
+              <Loader2
+                className="absolute -left-6 top-1 animate-spin"
                 aria-hidden
-                data-testid="create-transaction-submit-icon"
+                data-testid="create-transaction-spinner"
               />
-            )
-          )}
-          {!look ? (
-            <Trans>Зберегти</Trans>
-          ) : !isUnknown ? (
-            <Trans>Повторити збереження</Trans>
-          ) : (
-            <Trans>Надіслати ще раз</Trans>
-          )}
-        </span>
-        {finePointer && <KeyHint>⌘↵</KeyHint>}
-      </Button>
+            ) : (
+              Icon && (
+                <Icon
+                  className="absolute -left-6 top-1"
+                  aria-hidden
+                  data-testid="create-transaction-submit-icon"
+                />
+              )
+            )}
+            {!look ? (
+              <Trans>Зберегти</Trans>
+            ) : !isUnknown ? (
+              <Trans>Повторити збереження</Trans>
+            ) : (
+              <Trans>Надіслати ще раз</Trans>
+            )}
+          </span>
+          {finePointer && <KeyHint>⌘↵</KeyHint>}
+        </Button>
+      )}
       {look && (
         <Button
           variant="ghost"
@@ -80,7 +85,8 @@ export function SubmitBar({
         </Button>
       )}
       <p role="status" className="sr-only">
-        {isPending &&
+        {isWaiting && waits}
+        {isSending &&
           (draft?.isChecking ? <Trans>Перевіряємо вхід</Trans> : <Trans>Зберігаємо</Trans>)}
       </p>
     </div>
@@ -123,6 +129,11 @@ export function OutcomeAlert({ draft }: { draft: CreateDraft }) {
         <p>
           {isUnchecked ? (
             <Trans>Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз.</Trans>
+          ) : isUnknown && getApiErrorCode(draft.error) ? (
+            <Trans>
+              Сервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга
+              не з’явиться.
+            </Trans>
           ) : isUnknown ? (
             <Trans>
               Відповідь не надійшла. Надішліть ще раз: якщо транзакцію вже збережено, друга не

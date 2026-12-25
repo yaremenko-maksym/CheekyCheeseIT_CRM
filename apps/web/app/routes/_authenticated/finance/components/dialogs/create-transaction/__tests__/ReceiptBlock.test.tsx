@@ -110,7 +110,7 @@ afterEach(() => {
 
 describe('the empty picker', () => {
   it.each([
-    [true, 'Перетягніть файл сюди або оберіть'],
+    [true, 'Перетягніть файл сюди або виберіть'],
     [false, 'Камера, фото або файл'],
   ])('fine pointer %s: says how to add a file', (finePointer, hint) => {
     open({ finePointer })

@@ -2,6 +2,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { amountFieldText } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,7 @@ import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { since, tagForLost, useCheckedList } from '../check-list'
 import { openPrefilled } from '../create-drafts'
 import { dropSendMarker, lostSends, type LostSend } from '../create-send-markers'
-import { signedMoney } from '../draft-view'
+import { viewerMoney } from '../draft-view'
 import { tValues } from '../constants'
 import { CheckedRows, moment } from './dialogs/create-transaction/CheckedRows'
 import { ConfirmCard } from './dialogs/create-transaction/ConfirmCard'
@@ -96,7 +97,8 @@ function FailedAlert({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
-  const amount = signedMoney(first.amount, first.currency, locale)
+  const role = useAuth().user?.role
+  const amount = viewerMoney(first.amount, first.currency, locale, role)
   const text = amountFieldText(String(Math.abs(first.amount)))
   const time = moment(first.t, locale)
   const isOne = count === 1
@@ -155,7 +157,8 @@ function SentAlert({
     .map((tx) => tagForLost(tx, lost, offset))
   const hasSimilar = rows.some((row) => row.tag === 'similar')
   const [first] = lost
-  const amount = first && signedMoney(first.amount, first.currency, locale)
+  const role = useAuth().user?.role
+  const amount = first && viewerMoney(first.amount, first.currency, locale, role)
   const time = moment(earliest, locale)
   const close = isSettled ? onForget : onLater
 

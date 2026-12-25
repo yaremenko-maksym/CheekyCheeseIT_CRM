@@ -300,6 +300,8 @@ describe('TransactionsTable', () => {
     const [typeSelect, statusSelect] = screen.getAllByRole('combobox')
     expect(typeSelect).toHaveTextContent('Усі типи')
     expect(statusSelect).toHaveTextContent('Усі статуси')
+    // Its longest label needs more room than the other filters have.
+    expect(statusSelect).toHaveClass('max-w-60')
   })
 
   it('shows «Скинути» for a type-only or status-only filter, not for a search (P6)', async () => {

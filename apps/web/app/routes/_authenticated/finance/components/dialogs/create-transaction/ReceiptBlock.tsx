@@ -212,7 +212,7 @@ export function ReceiptBlock({
                   </span>
                   <span className="block text-[13px] leading-[18px] text-muted-foreground">
                     {finePointer ? (
-                      <Trans>Перетягніть файл сюди або оберіть</Trans>
+                      <Trans>Перетягніть файл сюди або виберіть</Trans>
                     ) : (
                       <Trans>Камера, фото або файл</Trans>
                     )}

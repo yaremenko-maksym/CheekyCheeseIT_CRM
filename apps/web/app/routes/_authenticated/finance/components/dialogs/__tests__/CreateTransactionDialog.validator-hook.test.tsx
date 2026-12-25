@@ -67,7 +67,7 @@ describe('amount', () => {
 
   it.each([
     ['600000', 'Сума не може перевищувати 500 000'],
-    ['1.1234567', 'Не більше 6 знаків після крапки. Інакше суму буде округлено'],
+    ['1.1234567', 'Не більше 6 знаків після коми. Інакше суму буде округлено'],
   ])('%s is refused with the limit it breaks', (amount, message) => {
     expect(validate({ amount, type: 'EXPENSE' }).amount).toBe(message)
     expect(validate({ amount, type: 'SENIOR_INCOME' }).amount).toBe(message)

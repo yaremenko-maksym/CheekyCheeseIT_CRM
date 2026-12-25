@@ -166,7 +166,7 @@ export function rowPlace(
 
 export type DayGroup<Row> = { day: string; rows: Row[] }
 
-const dayOf = (row: { txDate: string | null; createdAt: string }): string =>
+export const dayOf = (row: { txDate: string | null; createdAt: string }): string =>
   transactionBusinessDay(row.txDate, row.createdAt) ?? ''
 
 /** Consecutive rows of one Kyiv business day; the caller's order is kept (date sort). */

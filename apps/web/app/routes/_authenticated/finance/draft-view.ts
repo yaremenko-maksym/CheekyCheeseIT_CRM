@@ -14,10 +14,22 @@ export const signedMoney = (
   decimals?: number,
 ): string => `${signed < 0 ? '−' : '+'}${formatMoney(Math.abs(signed), currency, locale, decimals)}`
 
+/** An unsaved amount as its person reads it: a MANAGER sees no sign, as on his saved rows. */
+export const viewerMoney = (
+  signed: number,
+  currency: Currency,
+  locale: Locale,
+  role: string | undefined,
+): string =>
+  role === 'MANAGER'
+    ? formatMoney(Math.abs(signed), currency, locale)
+    : signedMoney(signed, currency, locale)
+
 export const draftMoney = (
   draft: Pick<CreateDraft, 'type' | 'amount' | 'currency'>,
   locale: Locale,
-): string => signedMoney(signedAmount(draft.type, draft.amount), draft.currency, locale)
+  role: string | undefined,
+): string => viewerMoney(signedAmount(draft.type, draft.amount), draft.currency, locale, role)
 
 /** «14:32» on the device's clock. */
 export const clock = (at: number, locale: Locale): string =>

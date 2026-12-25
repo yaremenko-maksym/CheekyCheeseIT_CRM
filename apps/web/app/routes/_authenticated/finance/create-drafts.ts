@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAuth } from '@/context/auth'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 import { holdReload } from '@/lib/reload-guard'
 import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { dropSendMarker, writeSendMarker } from './create-send-markers'
@@ -81,10 +81,16 @@ const KEPT_KINDS: ReadonlySet<DialogTxType> = new Set(['EXPENSE', 'ADMIN_INCOME'
 let openKeys: readonly { slot: string; key: string; unanswered: number }[] = []
 const slotOf = (draft: CreateDraft): string => `${draft.userId} ${draft.type}`
 
-const keyFor = (draft: CreateDraft): string =>
-  draft.keys[draft.type] ??
-  openKeys.findLast((open) => open.slot === slotOf(draft))?.key ??
-  crypto.randomUUID()
+/**
+ * One key per person and kind, as on `main`: a new or corrected form takes the key of a create that
+ * has no known answer before a key of its own. Only a lost create repeats its own request.
+ */
+function keyFor(draft: CreateDraft): string {
+  const own = draft.keys[draft.type]
+  if (draft.phase === 'unknown' && own) return own
+  const open = openKeys.findLast((other) => other.slot === slotOf(draft))
+  return open?.key ?? own ?? crypto.randomUUID()
+}
 
 /** Counts the attempts under a key whose outcome is unknown: one more is sent, or one is refused. */
 function countAttempt(draft: CreateDraft, by: 1 | -1): void {
@@ -201,12 +207,13 @@ async function run(draft: CreateDraft): Promise<void> {
     mark('sent')
     answer = await sending.send(sending.key)
   } catch (error) {
+    const isKept = KEPT_KINDS.has(sending.type)
     // The key is taken by other data or by a deleted row: this request can never be written.
-    const isConflict =
-      KEPT_KINDS.has(sending.type) &&
-      getApiErrorCode(error) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
-    const isLost = classifyWriteError(error) === 'unknown'
-    const unknown = !isConflict && (maybeSaved || isLost)
+    const isConflict = isKept && getApiErrorCode(error) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+    // As on `main`, no 5xx settles a key that outlives its form, whatever reason it carries.
+    const isLost =
+      classifyWriteError(error) === 'unknown' || (isKept && Number(getAxiosStatus(error)) >= 500)
+    const unknown = !isConflict && !isSpentSalaryKey(error) && (maybeSaved || isLost)
     const offline = error instanceof OfflineWriteError
     mark(unknown ? 'sent' : 'failed')
     put({
@@ -305,6 +312,12 @@ export function keepDraftEdits(
   if (draft?.phase === 'failed' && !draft.isChecking)
     put({ ...draft, ...edits, amount: Number.isNaN(edits.amount) ? draft.amount : edits.amount })
 }
+
+const isSpentSalaryKey = (error: unknown): boolean =>
+  getApiErrorCode(error) === 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT'
+
+/** Its key is spent and a salary keeps its key: no send of this draft can succeed, only a new form. */
+export const isRefusedForGood = (draft: CreateDraft): boolean => isSpentSalaryKey(draft.error)
 
 /** The drafts that wait for the person: not saved, or not known to be. */
 export const isUnresolved = (draft: CreateDraft): boolean =>

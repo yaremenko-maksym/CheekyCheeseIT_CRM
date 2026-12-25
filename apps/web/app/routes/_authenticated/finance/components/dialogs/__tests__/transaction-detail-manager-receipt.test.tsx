@@ -54,7 +54,10 @@ describe('TransactionDetailDialog — MANAGER receipt on his rows (SO-1, QA-MED-
   it('his authored handover: the receipt and the replace button', async () => {
     renderDetail(MANAGER_DTO.authoredHandoverOwnLink)
     expect(await screen.findByTestId('receipt-panel-external')).toBeInTheDocument()
-    expect(screen.getByTestId('detail-attach-receipt')).toHaveTextContent('Замінити чек')
+    const attach = screen.getByTestId('detail-attach-receipt')
+    expect(attach).toHaveTextContent('Замінити чек')
+    // 44 px on a phone by width, and on a tablet by its pointer.
+    expect(attach).toHaveClass('h-11', 'sm:pointer-coarse:h-11')
   })
 
   it('his salary he paid (not the author): the receipt, no attach button', async () => {

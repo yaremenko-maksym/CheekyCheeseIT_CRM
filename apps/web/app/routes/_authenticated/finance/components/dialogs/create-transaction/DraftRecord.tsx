@@ -1,6 +1,7 @@
 import type React from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatDate, formatMonthLabel } from '@crm/shared'
+import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import type { CreateDraft } from '../../../create-drafts'
 import { clock, draftMoney } from '../../../draft-view'
@@ -10,6 +11,7 @@ import { typeLabel } from './shared'
 export function DraftRecord({ draft }: { draft: CreateDraft }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const role = useAuth().user?.role
   const { form, names, type } = draft
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(
     draft.sentAt,
@@ -28,7 +30,9 @@ export function DraftRecord({ draft }: { draft: CreateDraft }) {
   return (
     <div className="space-y-5 pb-2" data-testid="create-transaction-record">
       <div className="space-y-1 text-center sm:text-left">
-        <p className="text-[34px] font-bold leading-10 tabular-nums">{draftMoney(draft, locale)}</p>
+        <p className="text-[34px] font-bold leading-10 tabular-nums">
+          {draftMoney(draft, locale, role)}
+        </p>
         <p className="text-base">{typeLabel(type, i18n)}</p>
       </div>
       <p className="text-[13px] leading-5 text-muted-foreground">

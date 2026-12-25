@@ -33,9 +33,16 @@ describe('money and time', () => {
     expect(plain(signedMoney(-1250.5, 'USD', 'uk'))).toBe('−1 250,50 USD')
     expect(plain(signedMoney(1250.5, 'USD', 'en'))).toBe('+1,250.50 USD')
     expect(signedMoney(0, 'USD', 'en')).toMatch(/^\+/)
-    expect(plain(draftMoney({ type: 'EXPENSE', amount: 12, currency: 'EUR' }, 'uk'))).toBe(
-      '−12,00 EUR',
-    )
+  })
+
+  it.each([
+    ['ADMIN', '−12,00 EUR'],
+    ['SENIOR', '−12,00 EUR'],
+    ['MANAGER', '12,00 EUR'],
+    [undefined, '−12,00 EUR'],
+  ])('an unsaved amount for %s: %s', (role, text) => {
+    const expense = { type: 'EXPENSE', amount: 12, currency: 'EUR' } as const
+    expect(plain(draftMoney(expense, 'uk', role))).toBe(text)
   })
 
   it('the time has two digits each and 24 hours, also after midnight', () => {

@@ -6,7 +6,8 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: { get } }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm' } }) }))
+const me = vi.hoisted(() => ({ id: 'adm', role: 'ADMIN' }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: me }) }))
 vi.mock('@/hooks/use-device-class', async (original) => ({
   ...(await original<object>()),
   useDeviceClass: () => 'desktop',
@@ -43,6 +44,7 @@ async function show() {
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.useFakeTimers({ now: NOON + 10_000, shouldAdvanceTime: true })
+  me.role = 'ADMIN'
   localStorage.clear()
   forgetOwnSends()
   resetCreateDrafts()
@@ -366,4 +368,16 @@ it('a page that is gone before the markers are read says nothing', async () => {
   unmount()
   await act(async () => {})
   expect(screen.queryByTestId('lost-sent')).not.toBeInTheDocument()
+})
+
+it.each([
+  ['ADMIN', '−100,00 USD'],
+  ['MANAGER', '100,00 USD'],
+])('the amount a %s reads: %s', async (role, text) => {
+  me.role = role
+  lose('a', { phase: 'failed' })
+  await show()
+  const card = plain(screen.getByTestId('lost-failed'))
+  expect(card).toContain(text)
+  expect(card.includes('−')).toBe(role === 'ADMIN')
 })

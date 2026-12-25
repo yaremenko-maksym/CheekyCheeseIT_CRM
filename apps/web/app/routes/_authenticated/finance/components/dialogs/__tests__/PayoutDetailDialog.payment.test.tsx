@@ -202,6 +202,7 @@ describe('the optional hash of a manual confirmation', () => {
   it('a malformed hash is refused on submit and nothing is sent', async () => {
     renderDialog()
     const field = await manualField()
+    expect(screen.getByTestId('payout-detail-manual-submit')).toHaveClass('pointer-coarse:h-11')
     type(field, SHORT_HASH)
     expectNoFieldError(field)
 

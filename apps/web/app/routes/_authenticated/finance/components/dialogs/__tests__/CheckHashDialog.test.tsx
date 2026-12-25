@@ -6,7 +6,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const inspectOnChainHash = vi.fn()
@@ -546,6 +546,23 @@ describe('CheckHashDialog — closing', () => {
     setOpen(true)
     expect(result()).toBeEmptyDOMElement()
     expectNoClaimControls()
+  })
+
+  it('without a connection a release fails at once and is never sent later', async () => {
+    releaseOnChainHash.mockRejectedValue(new Error('Network Error'))
+    await lookUp(claim())
+    await user.type(reasonInput(), 'because')
+    onlineManager.setOnline(false)
+    try {
+      await user.click(releaseButton())
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      const before = releaseOnChainHash.mock.calls.length
+      await act(async () => onlineManager.setOnline(true))
+      expect(releaseOnChainHash).toHaveBeenCalledTimes(before)
+      expect(toast.success).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('a release that finishes after closing still reports, and the next opening is empty', async () => {

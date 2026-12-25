@@ -38,7 +38,7 @@ msgstr "No salary"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
 msgid "Причина зміни дати (необов’язково)"
-msgstr "Reason for the date change (optional)"
+msgstr "Reason for changing the date (optional)"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
@@ -1565,7 +1565,7 @@ msgstr "Currency"
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 msgid "Не вдалося перевірити"
-msgstr "Couldn’t check"
+msgstr "Could not check"
 
 #: apps/web/app/components/job-queue/write-notices.tsx
 msgid "Дані змінилися, картка оновлюється сама. Перевірте її й повторіть."
@@ -1636,7 +1636,7 @@ msgstr "New ones appear after the next source update."
 #: apps/web/app/routes/_authenticated/finance/components/SalaryList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/SalaryTable.tsx
 msgid "Не вдалося завантажити виплати"
-msgstr "Couldn’t load payments"
+msgstr "Could not load your salary payments"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Не вдалося завантажити партнерські рахунки"
@@ -1658,10 +1658,6 @@ msgstr "Variable {{{0}}} added"
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Вкажіть вилку зарплати у формі редагування перед публікацією"
 msgstr "Specify the salary range in the edit form before publishing"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
-msgid "Перетягніть файл сюди або оберіть"
-msgstr "Drop a file here or choose one"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "(необов’язково в dev-режимі)"
@@ -1872,7 +1868,6 @@ msgid "Усі типи"
 msgstr "All types"
 
 #: apps/web/app/components/documents/document-status-badge.tsx
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Підтверджено"
 msgstr "Validated"
 
@@ -5715,7 +5710,7 @@ msgstr "Search for an action or section"
 
 #: apps/web/app/routes/_authenticated/finance/components/CopyHashButton.tsx
 msgid "Не вдалося скопіювати. Виділіть хеш вручну."
-msgstr "Could not copy. Select the hash by hand."
+msgstr "Could not copy. Select the hash manually."
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Цю вакансію не знайдено"
@@ -5844,7 +5839,7 @@ msgstr "Hour"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TxDateField.tsx
 msgid "Причина зміни дати (обов’язково)"
-msgstr "Reason for the date change (required)"
+msgstr "Reason for changing the date (required)"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Податок"
@@ -6297,7 +6292,7 @@ msgstr "The PDF could not be created. Try again."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 msgid "Не вдалося завантажити списки для форми"
-msgstr "Couldn’t load the lists for the form"
+msgstr "Could not load the lists for the form"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
@@ -6410,7 +6405,7 @@ msgstr "Start typing: React, Node.js…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 msgid "Не вдалося прочитати транзакцію. Змінити її поки не можна."
-msgstr "Couldn’t read the transaction. It can’t be edited yet."
+msgstr "Could not read the transaction. It can’t be edited yet."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
@@ -7770,7 +7765,7 @@ msgstr "Every action is unavailable while the check runs."
 
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 msgid "Не вдалося завантажити транзакції"
-msgstr "Couldn’t load transactions"
+msgstr "Could not load transactions"
 
 #: apps/web/app/components/documents/pdf-preview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -8665,6 +8660,10 @@ msgstr "Close"
 msgid "10 цифр"
 msgstr "10 digits"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
+msgid "Перетягніть файл сюди або виберіть"
+msgstr "Drop a file here or choose one"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "5 розробників, 2 QA, 1 PM"
 msgstr "5 devs, 2 QA, 1 PM"
@@ -8826,7 +8825,7 @@ msgstr "Add member"
 msgid "Причина видалення: <0>{0}</0>"
 msgstr "Deletion reason: <0>{0}</0>"
 
-#. placeholder {0}: salaryTx.salaryMonth ?? salaryTx.createdAt
+#. placeholder {0}: periodOf(salaryTx)
 #: apps/web/app/routes/_authenticated/finance/components/SalaryTable.tsx
 msgid "Відкрити транзакцію за {0}"
 msgstr "Open the transaction for {0}"
@@ -8999,7 +8998,7 @@ msgstr "Address"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Не вдалося поділитися. Скопіюйте посилання з адресного рядка."
-msgstr "Couldn’t share. Copy the link from the address bar."
+msgstr "Could not share. Copy the link from the address bar."
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Оберіть, які листи отримувати. У застосунку сповіщення приходять завжди"
@@ -9273,6 +9272,10 @@ msgstr "The date moved by more than {days, plural, one {# day} other {# days}}. 
 msgid "Підтверджує {senior}"
 msgstr "Awaiting {senior}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Сервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться."
+msgstr "The server reported an error. Send it again: if it was already saved, no second one will appear."
+
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 msgid "Нерелевантна"
 msgstr "Not relevant"
@@ -9443,7 +9446,7 @@ msgstr "Uploaded file"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 msgid "Не вдалося перевірити, що збережено. Змінити транзакцію поки не можна."
-msgstr "Couldn’t check what was saved. The transaction can’t be changed yet."
+msgstr "Could not check what was saved. The transaction can’t be changed yet."
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Пропозицію скасовано — діє {percent}%"
@@ -9497,10 +9500,6 @@ msgstr "Active"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Перевіряємо"
 msgstr "Checking"
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
-msgstr "“{text}” can be read two ways. Write {whole}, or a number with no more than {maxDecimals} decimals."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
@@ -9944,7 +9943,7 @@ msgstr "Creating…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/CheckedRows.tsx
 msgid "Не вдалося оновити список"
-msgstr "Couldn’t refresh the list"
+msgstr "Could not refresh the list"
 
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 msgid "Відновити все"
@@ -11303,6 +11302,10 @@ msgstr "Link URL"
 msgid "Чт"
 msgstr "Thu"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Спершу завершиться попереднє збереження."
+msgstr "The previous save has to finish first."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть цільову посаду"
 msgstr "Enter the target role"
@@ -12226,7 +12229,7 @@ msgstr "Company account deposit"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Не вдалося завантажити доходи"
-msgstr "Couldn’t load the income"
+msgstr "Could not load the income"
 
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
@@ -13492,7 +13495,7 @@ msgstr "The vacancy’s title and description for the landing page in other lang
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 msgid "Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз."
-msgstr "Your sign-in couldn’t be checked, so nothing was sent. Try again."
+msgstr "Could not check your sign-in, so nothing was sent. Try again."
 
 #: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "Показати всі місяці"
@@ -13624,7 +13627,7 @@ msgstr "Create a senior and form a team."
 
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 msgid "Не вдалося оновити. Показано дані станом на {stamp}."
-msgstr "Couldn’t refresh. Showing data as of {stamp}."
+msgstr "Could not refresh. Showing data as of {stamp}."
 
 #: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/shell/CommandPalette.tsx
@@ -15167,6 +15170,10 @@ msgstr "Copy the script:"
 msgid "Виберіть команду й вкажіть причину."
 msgstr "Choose a team and give a reason."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після коми."
+msgstr "“{text}” can be read two ways. Write an amount up to {limit}, with no more than {maxDecimals} decimals."
+
 #. placeholder {0}: impact.hrAccountantsOnTeam ?? 0
 #. placeholder {1}: impact.juniorsAffected ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -15453,6 +15460,11 @@ msgstr "Status on source"
 msgid "Прикріпіть чек або вкажіть посилання на підтвердження"
 msgstr "Attach a receipt or provide a confirmation link"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgctxt "transfer status"
+msgid "Підтверджено"
+msgstr "Confirmed"
+
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 msgid "Журнал"
 msgstr "Journal"
@@ -15516,7 +15528,7 @@ msgstr "Signing secret"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше."
-msgstr "Couldn’t load the payout data. Try again a little later."
+msgstr "Could not load the payout data. Try again a little later."
 
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
@@ -15885,10 +15897,6 @@ msgstr "Result unknown, {amount}, sent at {time}. Open"
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 msgid "HR команди лишаються в її складі — додавати їх заново не потрібно."
 msgstr "The team's HR stay on the team — you don't need to add them again."
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після крапки."
-msgstr "“{text}” can be read two ways. Write an amount up to {limit}, with no more than {maxDecimals} decimals."
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід сеньйора (USDT)"
@@ -16486,6 +16494,10 @@ msgstr "Name in the resume header"
 msgid "Чек не завантажився: немає з’єднання"
 msgstr "The receipt was not uploaded: no connection"
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після коми."
+msgstr "“{text}” can be read two ways. Write {whole}, or a number with no more than {maxDecimals} decimals."
+
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Щоб почати роботу, виконайте кілька кроків"
 msgstr "Complete a few steps to get started"
@@ -16521,7 +16533,7 @@ msgstr "Could not confirm the payment"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Не вдалося завантажити перекази"
-msgstr "Couldn’t load the transfers"
+msgstr "Could not load the transfers"
 
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Відхилених проєктів немає"

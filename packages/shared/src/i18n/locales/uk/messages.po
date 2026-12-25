@@ -1659,10 +1659,6 @@ msgstr "Змінну {{{0}}} додано"
 msgid "Вкажіть вилку зарплати у формі редагування перед публікацією"
 msgstr "Вкажіть вилку зарплати у формі редагування перед публікацією"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
-msgid "Перетягніть файл сюди або оберіть"
-msgstr "Перетягніть файл сюди або оберіть"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "(необов’язково в dev-режимі)"
 msgstr "(необов’язково в dev-режимі)"
@@ -1872,7 +1868,6 @@ msgid "Усі типи"
 msgstr "Усі типи"
 
 #: apps/web/app/components/documents/document-status-badge.tsx
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Підтверджено"
 msgstr "Підтверджено"
 
@@ -8665,6 +8660,10 @@ msgstr "Закрити"
 msgid "10 цифр"
 msgstr "10 цифр"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
+msgid "Перетягніть файл сюди або виберіть"
+msgstr "Перетягніть файл сюди або виберіть"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "5 розробників, 2 QA, 1 PM"
 msgstr "5 розробників, 2 QA, 1 PM"
@@ -8826,7 +8825,7 @@ msgstr "Додати учасника"
 msgid "Причина видалення: <0>{0}</0>"
 msgstr "Причина видалення: <0>{0}</0>"
 
-#. placeholder {0}: salaryTx.salaryMonth ?? salaryTx.createdAt
+#. placeholder {0}: periodOf(salaryTx)
 #: apps/web/app/routes/_authenticated/finance/components/SalaryTable.tsx
 msgid "Відкрити транзакцію за {0}"
 msgstr "Відкрити транзакцію за {0}"
@@ -9273,6 +9272,10 @@ msgstr "Дату змінено більш ніж на {days, plural, one {# д�
 msgid "Підтверджує {senior}"
 msgstr "Підтверджує {senior}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Сервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться."
+msgstr "Сервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться."
+
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 msgid "Нерелевантна"
 msgstr "Нерелевантна"
@@ -9497,10 +9500,6 @@ msgstr "Активний"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Перевіряємо"
 msgstr "Перевіряємо"
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
-msgstr "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
@@ -11302,6 +11301,10 @@ msgstr "Адреса посилання"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Чт"
 msgstr "Чт"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Спершу завершиться попереднє збереження."
+msgstr "Спершу завершиться попереднє збереження."
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Вкажіть цільову посаду"
@@ -15167,6 +15170,10 @@ msgstr "Скопіюйте скрипт:"
 msgid "Виберіть команду й вкажіть причину."
 msgstr "Виберіть команду й вкажіть причину."
 
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після коми."
+msgstr "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після коми."
+
 #. placeholder {0}: impact.hrAccountantsOnTeam ?? 0
 #. placeholder {1}: impact.juniorsAffected ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -15452,6 +15459,11 @@ msgstr "Статус на джерелі"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріпіть чек або вкажіть посилання на підтвердження"
 msgstr "Прикріпіть чек або вкажіть посилання на підтвердження"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgctxt "transfer status"
+msgid "Підтверджено"
+msgstr "Підтверджено"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 msgid "Журнал"
@@ -15885,10 +15897,6 @@ msgstr "Результат невідомий, {amount}, надіслано о {
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 msgid "HR команди лишаються в її складі — додавати їх заново не потрібно."
 msgstr "HR команди лишаються в її складі — додавати їх заново не потрібно."
-
-#: apps/web/app/lib/amount-text-error.ts
-msgid "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після крапки."
-msgstr "Суму «{text}» можна прочитати по-різному. Напишіть суму до {limit}, де не більше {maxDecimals} знаків після крапки."
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід сеньйора (USDT)"
@@ -16485,6 +16493,10 @@ msgstr "Ім’я в шапці резюме"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
 msgid "Чек не завантажився: немає з’єднання"
 msgstr "Чек не завантажився: немає з’єднання"
+
+#: apps/web/app/lib/amount-text-error.ts
+msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після коми."
+msgstr "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після коми."
 
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Щоб почати роботу, виконайте кілька кроків"
@@ -17282,7 +17294,7 @@ msgstr "Сума не може перевищувати 500 000"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TRANSACTION_AMOUNT_TOO_MANY_DECIMALS"
-msgstr "Не більше 6 знаків після крапки. Інакше суму буде округлено"
+msgstr "Не більше 6 знаків після коми. Інакше суму буде округлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

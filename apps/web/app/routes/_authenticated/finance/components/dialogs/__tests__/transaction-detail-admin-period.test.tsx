@@ -53,7 +53,8 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
   it('control: the same row without adminPeriod offers replace receipt and quick payout', async () => {
     renderDetail(ROW)
     expect(await screen.findByTestId('detail-attach-receipt')).toBeInTheDocument()
-    expect(screen.getByTestId('detail-quick-payout')).toBeInTheDocument()
+    for (const id of ['detail-quick-payout', 'detail-close'])
+      expect(screen.getByTestId(id)).toHaveClass('min-h-11', 'sm:pointer-coarse:min-h-11')
     expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
   })
 

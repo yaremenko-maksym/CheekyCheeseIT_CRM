@@ -72,7 +72,7 @@ describe('VacancySalaryFields — validateAmount boundary (CI-MUT, fix-round A)'
   it.each([
     [
       'uk',
-      'Суму «20.125» можна прочитати по-різному. Напишіть 20125 або число, де не більше 2 знаків після крапки.',
+      'Суму «20.125» можна прочитати по-різному. Напишіть 20125 або число, де не більше 2 знаків після коми.',
     ],
     ['en', '“20.125” can be read two ways. Write 20125, or a number with no more than 2 decimals.'],
   ] as const)('%s: the hint offers only amounts this field takes', async (locale, message) => {

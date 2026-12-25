@@ -60,10 +60,10 @@ const read = (data: unknown, over = {}) => ({
   ...over,
 })
 const page = (items: unknown[]) => read({ items, total: items.length })
-const show = () =>
+const show = (search = {}) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DropFinancePage search={{}} onSearchChange={() => {}} />
+      <DropFinancePage search={search} onSearchChange={() => {}} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -168,5 +168,69 @@ describe('the lists on the phone', () => {
     show()
     expect(within(screen.getByTestId('drop-incomes-table')).getByRole('table')).toBeInTheDocument()
     expect(screen.getByTestId('drop-income-row-a')).toHaveTextContent('20.12.2026')
+  })
+})
+
+describe('touch sizes', () => {
+  const COARSE = 'pointer-coarse:h-11'
+
+  it.each(['mobile', 'desktop'])('every control of the page is 44 px on touch (%s)', (kind) => {
+    device.current = kind
+    incomes.mockReturnValue(read({ items: [income('a', '2026-12-20')], total: 45 }))
+    show({ income: 'paid' })
+    for (const name of ['Попередня', 'Наступна', 'Скинути фільтри'])
+      expect(screen.getByRole('button', { name })).toHaveClass(COARSE)
+    for (const id of ['drop-register-income-btn', 'drop-filter-status', 'drop-filter-period'])
+      expect(screen.getByTestId(id)).toHaveClass(COARSE)
+  })
+
+  it('so is the reset under an empty filtered list', () => {
+    show({ income: 'paid' })
+    const resets = screen.getAllByRole('button', { name: 'Скинути фільтри' })
+    expect(resets).toHaveLength(2)
+    for (const reset of resets) expect(reset).toHaveClass(COARSE)
+  })
+})
+
+describe('the room a row has', () => {
+  const LISTS = ['drop-incomes-table', 'drop-payments-history']
+  beforeEach(() => {
+    incomes.mockReturnValue(page([income('a', '2026-12-20')]))
+    payments.mockReturnValue(read([payment('p')]))
+  })
+
+  it.each(['mobile', 'tablet'])('no card and no page padding around the lists on a %s', (kind) => {
+    device.current = kind
+    show()
+    for (const id of LISTS) {
+      expect(screen.getByTestId(id)).toHaveClass('-mx-6')
+      expect(screen.getByTestId(id)).not.toHaveClass('bg-card')
+    }
+    expect(screen.getByTestId('drop-income-status-a')).toHaveClass('h-[18px]')
+  })
+
+  it('the desktop keeps the cards and the full badge', () => {
+    device.current = 'desktop'
+    show()
+    for (const id of LISTS) expect(screen.getByTestId(id)).toHaveClass('bg-card')
+    expect(screen.getByTestId('drop-income-status-a')).not.toHaveClass('h-[18px]')
+  })
+})
+
+describe('a transfer', () => {
+  it.each(['mobile', 'desktop'])('its hash can be copied (%s)', (kind) => {
+    device.current = kind
+    payments.mockReturnValue(read([payment('p'), payment('q', { txHash: null })]))
+    show()
+    const row = within(screen.getByTestId('drop-payment-row-p'))
+    expect(row.getByRole('button', { name: 'Копіювати хеш' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('drop-payment-row-q')).queryByTestId('copy-hash')).toBeNull()
+  })
+
+  it('a confirmed one reads «Confirmed» in English', async () => {
+    await loadCatalog('en')
+    payments.mockReturnValue(read([payment('p')]))
+    show()
+    expect(screen.getByTestId('drop-payment-row-p')).toHaveTextContent('Confirmed')
   })
 })

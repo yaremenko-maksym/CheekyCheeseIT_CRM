@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { isUnresolved, openDraft, useCreateDrafts, type CreateDraft } from '../create-drafts'
@@ -68,7 +69,7 @@ export function PinnedDrafts({ className }: { className?: string }) {
 function DraftRow({ draft }: { draft: CreateDraft }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const amount = draftMoney(draft, locale)
+  const amount = draftMoney(draft, locale, useAuth().user?.role)
   const time = clock(draft.sentAt, locale)
   const isUnknown = draft.phase === 'unknown'
   const isUnchecked = draft.error instanceof SessionUncheckedError

@@ -212,6 +212,29 @@ describe('CreateTransactionDialog — MANAGER EXPENSE (owner 2026-12-12)', () =>
     expect(body).toMatchObject({ expenseScope: 'PROJECT', payerAdminId: 'adm-1' })
   })
 
+  it('the payer of one expense does not pass into the next form', async () => {
+    const dialog = (open: boolean) => <CreateTransactionDialog open={open} onClose={() => {}} />
+    const view = render(dialog(true), { wrapper: I18nTestProvider })
+    pickKind('expense')
+    await pickProject()
+    fireEvent.click(screen.getByTestId('create-transaction-expense-payer-trigger'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Максим' }))
+    expect(await postedExpenseBody()).toMatchObject({ payerAdminId: 'adm-1' })
+    view.rerender(dialog(false))
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-transaction-dialog')).not.toBeInTheDocument(),
+    )
+    vi.mocked(api.post).mockClear()
+
+    view.rerender(dialog(true))
+    pickKind('expense')
+    expect(screen.getByTestId('create-transaction-expense-payer-trigger')).toHaveTextContent(
+      'Я (Kostya)',
+    )
+    await pickProject()
+    expect(await postedExpenseBody()).not.toHaveProperty('payerAdminId')
+  })
+
   it('picking himself back as payer omits payerAdminId', async () => {
     openExpense()
     await pickProject()

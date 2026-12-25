@@ -18,6 +18,7 @@ import {
   forgetForeignFiles,
   useForgetForeignFiles,
   getCreateDraft,
+  isRefusedForGood,
   isUnresolved,
   keepDraftEdits,
   openDraft,
@@ -47,6 +48,13 @@ const session = {
   knownUserId: vi.fn<() => string | null | undefined>(),
 }
 const settle = () => act(async () => {})
+const salaryConflict = () =>
+  http(409, {
+    statusCode: 409,
+    code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
+    params: {},
+    message: 'Not saved',
+  })
 const goOffline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
 
 beforeEach(() => {
@@ -335,6 +343,89 @@ describe.each(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'] as const)('the key o
     expect(new Set(keys(server)).size).toBe(1)
   })
 
+  it('a server error with a reason settles nothing either: the draft waits, a new form has the OLD key', async () => {
+    const server = answers()
+    const id = create(server.send)
+    await server.fail(
+      http(500, {
+        statusCode: 500,
+        code: 'FINANCE_TRANSACTION_NOT_FOUND',
+        params: {},
+        message: 'Failed',
+      }),
+    )
+    expect(phaseOf(id)).toBe('unknown')
+    discardDraft(id)
+    create(server.send, { amount: 7 })
+    expect(keys(server)[1]).toBe(keys(server)[0])
+  })
+
+  it('a refused form corrected after a lost create goes under the key of the lost one', async () => {
+    const server = answers()
+    const refused = create(server.send)
+    await server.fail(http(400))
+    const lost = create(server.send, { amount: 7 })
+    await server.fail(noAnswer(), 1)
+    await correct(refused, server.send)
+    const [first, second, third] = keys(server)
+    expect(second).not.toBe(first)
+    expect(third).toBe(second)
+    // The server answers with the row it wrote for the lost one: the key is spent.
+    await server.ok(2)
+    create(server.send)
+    expect(keys(server)[3]).not.toBe(second)
+    expect(phaseOf(lost)).toBe('unknown')
+  })
+
+  it.each([
+    ['a success', null],
+    ['a conflict', conflict()],
+    ['a refusal', http(400)],
+  ])('%s that comes late to an old key leaves the newer key alone', async (_what, failure) => {
+    const server = answers()
+    create(server.send)
+    // The second goes under the same key, for the first has no answer yet, and spends it.
+    create(server.send, { amount: 7 })
+    await server.ok(1)
+    create(server.send, { amount: 8 })
+    const [old, same, newer] = keys(server)
+    expect(same).toBe(old)
+    expect(newer).not.toBe(old)
+    await (failure ? server.fail(failure, 0) : server.ok(0))
+    create(server.send, { amount: 9 })
+    expect(keys(server)[3]).toBe(newer)
+  })
+
+  it('two lost creates with a key each: a new form tries both before a key of its own', async () => {
+    const server = answers()
+    const first = create(server.send)
+    await server.fail(noAnswer())
+    // The server has a row under the first key, so other data gets a key of its own.
+    const second = create(server.send, { amount: 7 })
+    await server.fail(conflict(), 1)
+    await correct(second, server.send)
+    await server.fail(noAnswer(), 2)
+    // Each lost one repeats its own request, whatever other key is open.
+    sendAgain(first)
+    await settle()
+    await server.fail(noAnswer(), 3)
+    sendAgain(second)
+    await settle()
+    await server.fail(noAnswer(), 4)
+    const [a, , b, repeatedA, repeatedB] = keys(server)
+    expect(b).not.toBe(a)
+    expect([repeatedA, repeatedB]).toEqual([a, b])
+
+    const third = create(server.send, { amount: 9 })
+    await server.fail(conflict(), 5)
+    await correct(third, server.send)
+    await server.fail(conflict(), 6)
+    await correct(third, server.send)
+    const [, , , , , once, twice, own] = keys(server)
+    expect(new Set([once, twice])).toEqual(new Set([a, b]))
+    expect([a, b]).not.toContain(own)
+  })
+
   it('a lost answer keeps its key after the draft is deleted', async () => {
     const server = answers()
     const id = create(server.send)
@@ -481,10 +572,44 @@ describe.each(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'] as const)('the key o
 it('a salary with a taken key keeps it, as on main', async () => {
   const { send, fail } = answers()
   const id = sendCreate('adm', content({ send }))
-  await fail(http(409, { code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT' }))
+  await fail(salaryConflict())
   sendCorrected(id, content({ send }))
   await settle()
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+})
+
+it('a lost salary whose key is taken is refused for good, under the same key', async () => {
+  const { send, fail } = answers()
+  const id = sendCreate('adm', content({ send }))
+  await fail(noAnswer())
+  expect(isRefusedForGood(getCreateDraft(id)!)).toBe(false)
+  sendAgain(id)
+  await settle()
+  await fail(salaryConflict(), 1)
+  expect(phaseOf(id)).toBe('failed')
+  expect(isRefusedForGood(getCreateDraft(id)!)).toBe(true)
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+})
+
+it('a salary refused for another reason can be corrected', async () => {
+  const { send, fail } = answers()
+  const id = sendCreate('adm', content({ send }))
+  await fail(http(400))
+  expect(isRefusedForGood(getCreateDraft(id)!)).toBe(false)
+})
+
+it('a server error with a reason leaves a salary open for a correction, as on main', async () => {
+  const { send, fail } = answers()
+  const id = sendCreate('adm', content({ send }))
+  await fail(
+    http(500, {
+      statusCode: 500,
+      code: 'FINANCE_TRANSACTION_NOT_FOUND',
+      params: {},
+      message: 'Failed',
+    }),
+  )
+  expect(phaseOf(id)).toBe('failed')
 })
 
 describe('what the person does with a kept draft', () => {

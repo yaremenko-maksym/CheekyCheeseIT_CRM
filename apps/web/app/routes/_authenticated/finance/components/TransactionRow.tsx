@@ -424,7 +424,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
                 onClick={() => onRestore(tx)}
                 data-testid={`tx-row-restore-${tx.id}`}
               >
@@ -436,7 +436,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
                 onClick={() => onValidate(tx)}
                 data-testid={`tx-row-validate-${tx.id}`}
               >
@@ -448,7 +448,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="default"
                 size="sm"
-                className="h-7 px-2 text-xs bg-primary/90 text-primary-foreground hover:bg-primary"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 bg-primary/90 text-primary-foreground hover:bg-primary"
                 onClick={() => onInitiatePayout(tx.id)}
                 data-testid={`tx-row-initiate-payout-${tx.id}`}
               >
@@ -460,7 +460,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="default"
                 size="sm"
-                className="h-7 px-2 text-xs bg-primary/90 text-primary-foreground hover:bg-primary"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 bg-primary/90 text-primary-foreground hover:bg-primary"
                 onClick={() => onOpenPayoutDetail(tx.payoutRequestId!)}
                 data-testid={`row-pay-payout-${tx.id}`}
               >
@@ -472,7 +472,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
                 onClick={() => onConfirmPayout(tx)}
                 data-testid={`confirm-payout-button-${tx.id}`}
               >
@@ -484,7 +484,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
                 onClick={() => onEdit(tx)}
                 data-testid={`tx-row-edit-${tx.id}`}
               >
@@ -496,7 +496,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-green-400 hover:text-green-300 hover:bg-green-500/10"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-green-400 hover:text-green-300 hover:bg-green-500/10"
                 onClick={() => onPaySalary(tx)}
                 data-testid={`tx-row-pay-salary-${tx.id}`}
               >
@@ -507,7 +507,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-muted-foreground hover:text-foreground hover:bg-muted/60"
                 onClick={() => onAddSalaryPart(tx)}
                 data-testid={`tx-row-add-salary-part-${tx.id}`}
               >
@@ -519,7 +519,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-green-400 hover:text-green-300 hover:bg-green-500/10"
+                className="h-7 px-2 text-xs pointer-coarse:h-11 text-green-400 hover:text-green-300 hover:bg-green-500/10"
                 onClick={() => onSettleSeniorPayout(tx)}
                 data-testid={`tx-row-settle-senior-payout-${tx.id}`}
               >
@@ -530,7 +530,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                className="h-7 w-7 p-0 pointer-coarse:size-11 text-muted-foreground hover:text-foreground hover:bg-muted/60"
                 onClick={() => onAdminEdit(tx)}
                 title={t`Редагувати`}
               >
@@ -541,7 +541,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                className="h-7 w-7 p-0 pointer-coarse:size-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                 onClick={() => onDelete(tx)}
                 title={t`Видалити`}
               >
@@ -558,7 +558,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
                   variant="ghost"
                   size="sm"
                   className={cn(
-                    'h-7 w-7 p-0',
+                    'h-7 w-7 p-0 pointer-coarse:size-11',
                     hasReceipt
                       ? 'text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10'
                       : 'text-muted-foreground hover:text-foreground hover:bg-muted/60',

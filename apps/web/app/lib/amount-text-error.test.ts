@@ -31,7 +31,7 @@ describe('amountTextError', () => {
   })
 
   it.each([
-    ['20.125', '20125 або число, де не більше 2 знаків після крапки'],
+    ['20.125', '20125 або число, де не більше 2 знаків після коми'],
     ['20.120', '20120 або 20.12'],
   ])('%j where the field takes two decimals: only amounts it accepts', (text, offered) => {
     expect(i18n._(amountTextError(text, 2)!)).toBe(
@@ -41,7 +41,7 @@ describe('amountTextError', () => {
 
   it('offers the limit itself where the other reading has too many decimals', () => {
     expect(i18n._(amountTextError('600.125', 2, 600_125)!)).toBe(
-      'Суму «600.125» можна прочитати по-різному. Напишіть 600125 або число, де не більше 2 знаків після крапки.',
+      'Суму «600.125» можна прочитати по-різному. Напишіть 600125 або число, де не більше 2 знаків після коми.',
     )
   })
 
@@ -50,7 +50,7 @@ describe('amountTextError', () => {
     ['500,000', undefined, '500000 або 500'],
     ['500,001', undefined, '500,0010 або суму до 500000'],
     ['600.500', 2, '600.5 або суму до 500000'],
-    ['600.125', 2, 'суму до 500000, де не більше 2 знаків після крапки'],
+    ['600.125', 2, 'суму до 500000, де не більше 2 знаків після коми'],
   ])(
     '%j where the field takes at most 500000: only amounts it accepts',
     (text, decimals, offered) => {

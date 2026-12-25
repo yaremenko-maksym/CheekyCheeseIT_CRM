@@ -13,7 +13,11 @@ vi.mock('@tanstack/react-router', async (orig) => ({
   useNavigate: () => vi.fn(),
   useRouterState: () => '/finance',
 }))
-const { get } = vi.hoisted(() => ({ get: vi.fn() }))
+const { get, device } = vi.hoisted(() => ({ get: vi.fn(), device: { current: 'desktop' } }))
+vi.mock('@/hooks/use-device-class', async (orig) => ({
+  ...(await orig<object>()),
+  useDeviceClass: () => device.current,
+}))
 vi.mock('@/lib/axios', () => ({ api: { get } }))
 
 import { DropFinancePage } from '../components/DropFinancePage'
@@ -30,6 +34,7 @@ const page = (search: FinanceSearch = {}, client = new QueryClient()) =>
   )
 const OLD = '00000000-0000-4000-8000-00000000000a'
 const INC = '00000000-0000-4000-8000-00000000000b'
+const YESTERDAY = '00000000-0000-4000-8000-00000000000c'
 const income = (over: object = {}) => ({
   id: INC,
   companyName: 'Orbit LLC',
@@ -57,6 +62,7 @@ const register = () => screen.getByTestId('drop-register-income-btn')
 beforeEach(async () => {
   await loadCatalog('uk')
   localStorage.clear()
+  device.current = 'desktop'
   resetCreateDrafts()
   get.mockReset().mockReturnValue(new Promise(() => {}))
 })
@@ -231,6 +237,29 @@ describe('an income on its way in his list', () => {
     await screen.findByTestId(`drop-income-row-${OLD}`)
     send({ form: { txDate } })
     expect(waiting()).toHaveLength(n)
+  })
+
+  it('by touch a backdated one stands under its own day, and leaves it once it is booked', async () => {
+    device.current = 'mobile'
+    const today = income({ id: OLD, amount: 7 })
+    const yesterday = income({ id: YESTERDAY, amount: 8, txDate: '2026-12-19T12:00:00.000Z' })
+    serve([today, yesterday])
+    const client = new QueryClient()
+    page({}, client)
+    await screen.findByTestId(`drop-income-row-${OLD}`)
+    const days = () =>
+      within(screen.getByTestId('drop-incomes-table'))
+        .getAllByRole('region')
+        .map((day) => day.getAttribute('aria-label'))
+    const server = send({ form: { txDate: '2026-12-19' } })
+    expect(waiting()).toHaveLength(1)
+    expect(days()).toEqual(['Сьогодні', 'Вчора'])
+    serve([today, income({ txDate: '2026-12-19T12:00:00.000Z' }), yesterday])
+    await server.ok(0, { id: INC })
+    act(() => void client.invalidateQueries())
+    await screen.findByTestId(`drop-income-row-${INC}`)
+    expect(days()).toEqual(['Сьогодні', 'Вчора'])
+    expect(waiting()).toHaveLength(0)
   })
 
   it('is not repeated on the next page', async () => {

@@ -1,4 +1,5 @@
 import { Trans } from '@lingui/react/macro'
+import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import type { CreateDraft } from '../../../create-drafts'
 import { draftMoney } from '../../../draft-view'
@@ -16,7 +17,7 @@ export function DiscardDraftConfirm({
   onKeep: () => void
   onDiscard: () => void
 }) {
-  const amount = draftMoney(draft, useLocale())
+  const amount = draftMoney(draft, useLocale(), useAuth().user?.role)
   return (
     <ConfirmCard
       open={open}

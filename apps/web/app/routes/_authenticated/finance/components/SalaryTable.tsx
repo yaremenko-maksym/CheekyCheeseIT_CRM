@@ -24,6 +24,10 @@ export function SalaryTable({
 }: SalaryListProps & { isSkeletonShown: boolean; showHash: boolean }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const periodOf = (tx: (typeof rows)[number]) =>
+    tx.salaryMonth
+      ? formatMonthLabel(tx.salaryMonth, locale)
+      : formatTxOrCreated(tx.txDate, tx.createdAt, locale)
   return (
     <Card>
       <CardContent className="p-0">
@@ -68,7 +72,7 @@ export function SalaryTable({
                       key={salaryTx.id}
                       className="border-b border-border/50 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       tabIndex={0}
-                      aria-label={t`Відкрити транзакцію за ${salaryTx.salaryMonth ?? salaryTx.createdAt}`}
+                      aria-label={t`Відкрити транзакцію за ${periodOf(salaryTx)}`}
                       onClick={() => onDetail(salaryTx)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {

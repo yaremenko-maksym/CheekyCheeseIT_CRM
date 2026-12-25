@@ -576,7 +576,7 @@ export function TransactionDetailDialog({
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
+                className="min-h-11 sm:min-h-8 sm:pointer-coarse:min-h-11"
                 onClick={onClose}
                 data-testid="detail-close"
               >
@@ -585,7 +585,7 @@ export function TransactionDetailDialog({
               {!d.readOnly && canQuickPayout && onQuickPayout && (
                 <Button
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
+                  className="min-h-11 sm:min-h-8 sm:pointer-coarse:min-h-11"
                   onClick={() => onQuickPayout(row)}
                   data-testid="detail-quick-payout"
                 >
@@ -814,7 +814,7 @@ function TransactionDetailBody({
           <Button
             variant="outline"
             size="sm"
-            className="w-full sm:w-auto h-11 sm:h-9"
+            className="w-full sm:w-auto h-11 sm:h-9 sm:pointer-coarse:h-11"
             onClick={onAttach}
             data-testid="detail-attach-receipt"
           >

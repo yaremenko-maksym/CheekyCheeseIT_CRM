@@ -122,6 +122,7 @@ function FilterSelect({
   placeholder,
   options,
   toggle,
+  className,
 }: {
   value: string
   onChange: (v: string) => void
@@ -129,6 +130,7 @@ function FilterSelect({
   options: { value: string; label: string }[]
   /** A switch folded into the listbox (§3.3 docked panel); selecting it never changes `value`. */
   toggle?: { label: string; pressed: boolean; onToggle: () => void } | undefined
+  className?: string
 }) {
   return (
     <Select
@@ -136,7 +138,12 @@ function FilterSelect({
       // Stryker disable next-line OptionalChaining: the toggle item is rendered only with `toggle`, so `?.` never meets undefined
       onValueChange={(v) => (v === TOGGLE_VALUE ? toggle?.onToggle() : onChange(v))}
     >
-      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44 @max-[800px]:min-w-20 pointer-coarse:h-11">
+      <SelectTrigger
+        className={cn(
+          'h-8 text-xs w-auto min-w-32 max-w-44 @max-[800px]:min-w-20 pointer-coarse:h-11',
+          className,
+        )}
+      >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -435,6 +442,7 @@ export function TransactionsTable({
             />
             <FilterSelect
               // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
+              className="max-w-60"
               value={search.status ?? 'all'}
               onChange={(v) => {
                 onSearchChange(

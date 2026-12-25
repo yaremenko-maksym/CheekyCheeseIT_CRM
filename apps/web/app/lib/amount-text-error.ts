@@ -24,9 +24,9 @@ export function amountTextError(
     const limit = Math.floor(maxAmount)
     if (decimalPlacesOf(Number(point)) > maxDecimals) {
       if (whole > limit) {
-        return msg`Суму «${text}» можна прочитати по-різному. Напишіть суму до ${limit}, де не більше ${maxDecimals} знаків після крапки.`
+        return msg`Суму «${text}» можна прочитати по-різному. Напишіть суму до ${limit}, де не більше ${maxDecimals} знаків після коми.`
       }
-      return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або число, де не більше ${maxDecimals} знаків після крапки.`
+      return msg`Суму «${text}» можна прочитати по-різному. Напишіть ${whole} або число, де не більше ${maxDecimals} знаків після коми.`
     }
     const decimal = text.includes(',') ? point.replace('.', ',') : point
     if (whole > limit) {

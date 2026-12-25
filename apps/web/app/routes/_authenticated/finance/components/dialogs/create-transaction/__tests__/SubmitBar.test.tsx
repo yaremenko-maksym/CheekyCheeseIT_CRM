@@ -59,11 +59,14 @@ describe('SubmitBar', () => {
     expect(submit()).toHaveAttribute('aria-busy', 'true')
     expect(submit()).toHaveFocus()
     expect(screen.getByTestId('create-transaction-spinner')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Зберігаємо')
+    // Nothing of this form is on its way yet, so both places say what it waits for.
+    expect(screen.getAllByText('Спершу завершиться попереднє збереження.')).toHaveLength(2)
+    expect(screen.getByRole('status')).toHaveTextContent('Спершу завершиться попереднє збереження.')
     // The draft itself is at rest, so it may still be deleted.
     expect(discard()?.getAttribute('aria-disabled')).toBe(d && 'false')
     view.rerender(bar(d))
     expect(submit()).toHaveAttribute('aria-disabled', 'false')
+    expect(screen.queryByText('Спершу завершиться попереднє збереження.')).toBeNull()
   })
 
   it.each([
@@ -89,6 +92,22 @@ describe('SubmitBar', () => {
       'Невідомо, чи транзакцію збереженоВідповідь не надійшла. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться.',
     ],
     [
+      'a server error with a reason, for a key that is kept',
+      draft({
+        type: 'EXPENSE',
+        phase: 'unknown',
+        error: http(500, {
+          statusCode: 500,
+          code: 'FINANCE_TRANSACTION_NOT_FOUND',
+          params: {},
+          message: 'Failed',
+        }),
+      }),
+      'Надіслати ще раз',
+      'send',
+      'Невідомо, чи транзакцію збереженоСервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться.',
+    ],
+    [
       'a resend that did not go: the sign-in was not checked',
       draft({ phase: 'unknown', error: new SessionUncheckedError() }),
       'Надіслати ще раз',
@@ -107,6 +126,25 @@ describe('SubmitBar', () => {
     expect(submit()).toHaveAccessibleName(label)
     expect(screen.getByTestId('create-transaction-submit-icon')).toHaveClass(`lucide-${icon}`)
     expect(alert()).toHaveTextContent(text)
+    fireEvent.click(discard()!)
+    expect(onDiscard).toHaveBeenCalledTimes(1)
+  })
+
+  it('its own send on the way says «Зберігаємо», not that it waits for another', () => {
+    render(bar(draft({ phase: 'saving' }), false, true), { wrapper: I18nTestProvider })
+    expect(screen.getByRole('status')).toHaveTextContent('Зберігаємо')
+    expect(screen.queryByText('Спершу завершиться попереднє збереження.')).toBeNull()
+  })
+
+  it('a salary whose key is taken offers only to delete the draft', () => {
+    const error = http(409, {
+      statusCode: 409,
+      code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
+      params: {},
+      message: 'Not saved',
+    })
+    show(draft({ phase: 'failed', error }))
+    expect(screen.queryByTestId('create-transaction-submit')).toBeNull()
     fireEvent.click(discard()!)
     expect(onDiscard).toHaveBeenCalledTimes(1)
   })

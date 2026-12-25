@@ -721,7 +721,7 @@ export function PayoutPaymentForm({
                 onClick={submitManual}
                 isPending={manualMutation.isPending}
                 disabled={payMutation.isPending}
-                className="w-full mt-1"
+                className="w-full mt-1 pointer-coarse:h-11"
                 data-testid="payout-detail-manual-submit"
               >
                 <Trans>Підтвердити вручну</Trans>

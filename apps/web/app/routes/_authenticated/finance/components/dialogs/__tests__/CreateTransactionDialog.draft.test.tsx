@@ -92,7 +92,6 @@ import { CreateTransactionDialog } from '../CreateTransactionDialog'
 import { pickKind } from './pick-kind'
 
 const byId = (id: string) => screen.getByTestId(`create-transaction-${id}`)
-const description = () => screen.getByRole('textbox', { name: /^Опис/ })
 const queryId = (id: string) => screen.queryByTestId(`create-transaction-${id}`)
 const amount = () => screen.getByTestId('amount-currency-amount-input')
 const type = (value: string) => fireEvent.change(amount(), { target: { value } })
@@ -521,6 +520,18 @@ describe('a draft on its way, opened', () => {
     expect(byId('record')).toHaveTextContent('Олег')
   })
 
+  it('a MANAGER reads the amount without a sign, in the record and before a delete', async () => {
+    env.me = { id: 'mgr', role: 'MANAGER', displayName: 'Ірина' }
+    await sendSalary()
+    await server.fail(noAnswer())
+    reopenDraft()
+    expect(plain(byId('record').textContent)).toContain('100,00 USD')
+    expect(byId('record').textContent).not.toContain('−')
+    fireEvent.click(byId('discard-draft'))
+    const question = screen.getByText(/^Видалити чернетку .*\?$/)
+    expect(plain(question.textContent)).toBe('Видалити чернетку 100,00 USD?')
+  })
+
   it('«Закрити» asks nothing', async () => {
     await sendSalary()
     reopenDraft()
@@ -671,6 +682,34 @@ describe('a draft with an unknown result, opened', () => {
     expect(byId('submit-error')).toHaveTextContent('Невідомо, чи транзакцію збережено')
     expect(byId('submit-error')).toHaveTextContent('друга не з’явиться')
     expect(byId('submit')).toHaveTextContent('Надіслати ще раз')
+  })
+
+  it('sent again and refused for good, it gives the reason and can only be deleted', async () => {
+    await unknown()
+    submit()
+    await checked()
+    await server.fail(
+      http(409, {
+        statusCode: 409,
+        code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
+        params: {},
+        message: 'Not saved',
+      }),
+      1,
+    )
+    reopenDraft()
+    expect(byId('submit-error')).toHaveTextContent('Транзакцію не збережено')
+    expect(byId('submit-error')).toHaveTextContent('вже є запис з іншими даними')
+    expect(byId('record')).toBeInTheDocument()
+    expect(queryId('submit')).not.toBeInTheDocument()
+    fireEvent.keyDown(byId('record'), { key: 'Enter', metaKey: true })
+    await checked()
+    expect(write).toHaveBeenCalledTimes(2)
+    const id = draftId()
+    expect(getCreateDraft(id)).toBeDefined()
+    fireEvent.click(byId('discard-draft'))
+    fireEvent.click(byId('discard-act'))
+    expect(getCreateDraft(id)).toBeUndefined()
   })
 
   it('shows what happened above the record', async () => {

@@ -12,7 +12,8 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: object) => unknown }) =>
     select({ location: { pathname: route.path } }),
 }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm' } }) }))
+const me = vi.hoisted(() => ({ id: 'adm', role: 'ADMIN' }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: me }) }))
 vi.mock('@/lib/reload-guard', () => ({ holdReload: () => () => {} }))
 
 import { resetCreateDrafts, sendAgain, sendCreate, useSheetRequest } from '../../create-drafts'
@@ -72,6 +73,7 @@ beforeEach(async () => {
   resetCreateDrafts()
   clearSavedRow()
   route.path = '/finance'
+  me.role = 'ADMIN'
   route.navigate.mockClear()
   return () => vi.useRealTimers()
 })
@@ -287,4 +289,15 @@ describe('the create button', () => {
     expect(within(button).getByText('2')).toBe(badge())
     expect(button).toHaveAccessibleName('Нова транзакція 2 чернетки потребують уваги')
   })
+})
+
+it('a MANAGER sees no sign: the pill, what it announces, the pinned row', async () => {
+  me.role = 'MANAGER'
+  show()
+  await failed(32)
+  for (const el of [pill(), live(), rows()[0]!]) {
+    expect(plain(el)).toContain('100,00 USD')
+    expect(plain(el)).not.toMatch(/[−+]/)
+  }
+  expect(pill().getAttribute('aria-label')).not.toMatch(/[−+]/)
 })

@@ -3,6 +3,7 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { isUnresolved, openDraft, useCreateDrafts, useForgetForeignFiles } from '../create-drafts'
@@ -32,6 +33,7 @@ export function MoneyPill() {
   useForgetForeignEdits()
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const role = useAuth().user?.role
   const navigate = useNavigate()
   const isOnFinance = useRouterState({ select: (s) => s.location.pathname === FINANCE })
   const savedRow = useSavedRowRequest()
@@ -63,7 +65,7 @@ export function MoneyPill() {
           latest.phase === 'unknown'
             ? t`Невідомо, чи транзакцію збережено`
             : t`Транзакцію не збережено`,
-          draftMoney(latest, locale),
+          draftMoney(latest, locale, role),
           clock(latest.settledAt ?? latest.sentAt, locale),
           ...(latest.error instanceof SessionUncheckedError ? [i18n._(NOT_CHECKED)] : []),
         ].join(', ')}
@@ -83,7 +85,7 @@ export function MoneyPill() {
     )
   if (!top) return announcement
 
-  const amount = draftMoney(top, locale)
+  const amount = draftMoney(top, locale, role)
   const kind = i18n._(typeLabelMessage(top.type))
   const time = clock(top.sentAt, locale)
   const isSeveral = unresolved.length > 1

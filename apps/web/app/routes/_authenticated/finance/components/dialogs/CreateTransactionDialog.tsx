@@ -24,6 +24,7 @@ import {
   discardDraft,
   getCreateDraft,
   isBusy,
+  isRefusedForGood,
   isUnresolved,
   keepDraftEdits,
   sendAgain,
@@ -294,7 +295,10 @@ function CreateTransactionForm({
   const isSending = isBusy(draft)
   // Sent values are a record nobody can edit. A form that waits for its own answer keeps its
   // place instead, so nothing jumps.
-  const isRecord = draft?.phase === 'unknown' || (isSending && !isSentFromHere)
+  const isRecord =
+    draft?.phase === 'unknown' ||
+    (draft !== undefined && isRefusedForGood(draft)) ||
+    (isSending && !isSentFromHere)
   // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6).
   // Leaving the page asks first too. A draft holds what is in it, so nothing is asked about it.
   const blocker = useLeaveGuard(open && dirty && !draft)
@@ -695,7 +699,7 @@ function CreateTransactionForm({
 
   const singleKind = availableTypes.length === 1
   const typedAmount = hasPositiveAmount
-    ? draftMoney({ type, amount: amtNum, currency: effectiveCurrency }, locale)
+    ? draftMoney({ type, amount: amtNum, currency: effectiveCurrency }, locale, user?.role)
     : null
 
   return (

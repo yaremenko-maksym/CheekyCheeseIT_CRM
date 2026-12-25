@@ -292,7 +292,7 @@ describe.each(EDITS)('the amount in the $name edit', (kind) => {
   it.each([
     ['', 'Вкажіть коректну суму'],
     ['600000', 'Сума не може перевищувати 500 000'],
-    ['1.1234567', 'Не більше 6 знаків після крапки. Інакше суму буде округлено'],
+    ['1.1234567', 'Не більше 6 знаків після коми. Інакше суму буде округлено'],
   ])('"%s" is refused on its field, and the error goes with the first edit', (text, message) => {
     open(kind, kind.tx)
     fill(amount(), text)

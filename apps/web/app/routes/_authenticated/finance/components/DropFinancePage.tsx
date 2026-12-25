@@ -9,7 +9,7 @@
  * All data from drop-namespaced hooks (NOT persisted to IndexedDB).
  * See design spec docs/design/drop-role-ux.md §4.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowUpRight, CheckCircle, CircleCheck, Clock, Plus, XCircle } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -17,18 +17,14 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { formatMoney, formatNumber } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
+import { dayOf } from '../list-view'
+import { CopyHashButton } from './CopyHashButton'
 import { DayGroups } from './DayGroups'
 import { ReadState } from './ListStateNotices'
 import { periodToDates, type Period } from '../utils/period'
 import { patchSearch, type FinanceSearch } from '../finance-search'
 import { useLocale } from '@/lib/i18n'
-import type {
-  DropIncomeDto,
-  DropIncomeStatus,
-  DropPaymentDto,
-  Locale,
-  ProjectDto,
-} from '@crm/shared'
+import type { DropIncomeDto, DropIncomeStatus, Locale, ProjectDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -97,7 +93,15 @@ const INCOME_STATUS_MESSAGES = {
   rejected: msg`Відхилено`,
 } satisfies Record<DropIncomeStatus, MessageDescriptor>
 
-function IncomeStatusBadge({ status, id }: { status: DropIncomeStatus; id: string }) {
+function IncomeStatusBadge({
+  status,
+  id,
+  size = 'default',
+}: {
+  status: DropIncomeStatus
+  id: string
+  size?: 'default' | 'compact'
+}) {
   const { i18n } = useLingui()
   const config: Record<
     DropIncomeStatus,
@@ -125,7 +129,12 @@ function IncomeStatusBadge({ status, id }: { status: DropIncomeStatus; id: strin
   }
   const { variant, icon } = config[status]
   return (
-    <Badge variant={variant} data-testid={`drop-income-status-${id}`} className="text-xs">
+    <Badge
+      variant={variant}
+      size={size}
+      data-testid={`drop-income-status-${id}`}
+      className="text-xs"
+    >
       {icon}
       {i18n._(INCOME_STATUS_MESSAGES[status])}
     </Badge>
@@ -157,7 +166,7 @@ function IncomeModelBadge({ model }: { model: DropIncomeDto['model'] }) {
 // room for.
 const PAYMENT_STATUS_MESSAGES = {
   pending: msg`Очікує`,
-  confirmed: msg`Підтверджено`,
+  confirmed: msg({ context: 'transfer status', message: 'Підтверджено' }),
   failed: msg`Не пройшов`,
 } satisfies Record<DropPaymentStatus, MessageDescriptor>
 
@@ -196,6 +205,7 @@ function DropIncomeRows({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
+  // One section per day: a backdated row on its way stands among the rows of its own day.
   const rows = [
     ...waiting.map((row) => ({ txDate: row.txDate, createdAt: row.createdAt, row, income: null })),
     ...incomes.map((income) => ({
@@ -204,7 +214,7 @@ function DropIncomeRows({
       row: null,
       income,
     })),
-  ]
+  ].sort((a, b) => dayOf(b).localeCompare(dayOf(a)))
   return (
     <DayGroups rows={rows}>
       {({ row, income }) =>
@@ -218,7 +228,7 @@ function DropIncomeRows({
                   {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}
                 </span>
               }
-              trailing={<IncomeStatusBadge status={income.status} id={income.id} />}
+              trailing={<IncomeStatusBadge status={income.status} id={income.id} size="compact" />}
             />
           </li>
         ) : (
@@ -242,6 +252,31 @@ const waitingAmount = (row: WaitingIncome, locale: Locale): string =>
       ? fmtUsd(Number(row.amount), locale)
       : formatMoney(row.amount, row.currency, locale)
   }`
+
+/** A finger gets the rows in the full width of the page, as in the main list; a mouse gets the card. */
+function ListCard({
+  isTouch,
+  testId,
+  header,
+  children,
+}: {
+  isTouch: boolean
+  testId: string
+  header: ReactNode
+  children: ReactNode
+}) {
+  return isTouch ? (
+    <div className="-mx-6" data-testid={testId}>
+      <div className="px-4 pb-2">{header}</div>
+      {children}
+    </div>
+  ) : (
+    <Card className="border-border/40 bg-card" data-testid={testId}>
+      <CardHeader className="pb-2 pt-4 px-5">{header}</CardHeader>
+      <CardContent className="px-0 pb-4">{children}</CardContent>
+    </Card>
+  )
+}
 
 // ── DropIncomesTable ───────────────────────────────────────────────────────────
 
@@ -332,8 +367,10 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
   const totalPages = Math.ceil(total / PAGE_SIZE)
 
   return (
-    <Card className="border-border/40 bg-card" data-testid="drop-incomes-table">
-      <CardHeader className="pb-2 pt-4 px-5">
+    <ListCard
+      isTouch={isTouch}
+      testId="drop-incomes-table"
+      header={
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {t`МОЇ ДОХОДИ`}
@@ -348,7 +385,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
               }}
             >
               <SelectTrigger
-                className="h-8 text-xs w-auto min-w-32"
+                className="h-8 text-xs w-auto min-w-32 pointer-coarse:h-11"
                 data-testid="drop-filter-status"
               >
                 {
@@ -374,7 +411,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
               }}
             >
               <SelectTrigger
-                className="h-8 text-xs w-auto min-w-36"
+                className="h-8 text-xs w-auto min-w-36 pointer-coarse:h-11"
                 data-testid="drop-filter-period"
               >
                 {
@@ -394,7 +431,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs text-muted-foreground"
+                className="h-8 text-xs text-muted-foreground pointer-coarse:h-11"
                 onClick={resetFilters}
               >
                 {t`Скинути фільтри`}
@@ -402,80 +439,84 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
             )}
           </div>
         </div>
-      </CardHeader>
-
-      <CardContent className="px-0 pb-4">
-        <ReadState
-          loading={isLoading}
-          error={isError}
-          updatedAt={dataUpdatedAt}
-          onRetry={() => void refetch()}
-          errorTitle={t`Не вдалося завантажити доходи`}
-          skeleton={
-            <div className="px-5 space-y-2">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-12 rounded-md" />
-              ))}
-            </div>
-          }
-        >
-          {incomes.length === 0 && waiting.length === 0 ? (
-            <div className="px-5 py-8 text-center">
-              <p className="text-sm text-muted-foreground">
-                {hasFilters ? t`Немає доходів за обраними фільтрами` : t`Доходів ще немає`}
-              </p>
-              {hasFilters && (
-                <Button variant="ghost" size="sm" className="mt-2 text-xs" onClick={resetFilters}>
-                  {t`Скинути фільтри`}
-                </Button>
-              )}
-            </div>
-          ) : isTouch ? (
-            <DropIncomeRows incomes={incomes} waiting={waiting} companyOf={companyOf} />
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-xs">{t`Дата`}</TableHead>
-                    <TableHead className="text-xs">{t`Компанія`}</TableHead>
-                    <TableHead className="text-right text-xs">{t`Сума`}</TableHead>
-                    <TableHead className="text-xs">{t`Тип`}</TableHead>
-                    <TableHead className="text-xs">{t`Статус`}</TableHead>
-                    <TableHead className="text-xs">{t`Дія`}</TableHead>
+      }
+    >
+      <ReadState
+        loading={isLoading}
+        error={isError}
+        updatedAt={dataUpdatedAt}
+        onRetry={() => void refetch()}
+        errorTitle={t`Не вдалося завантажити доходи`}
+        skeleton={
+          <div className="px-5 space-y-2">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-12 rounded-md" />
+            ))}
+          </div>
+        }
+      >
+        {incomes.length === 0 && waiting.length === 0 ? (
+          <div className="px-5 py-8 text-center">
+            <p className="text-sm text-muted-foreground">
+              {hasFilters ? t`Немає доходів за обраними фільтрами` : t`Доходів ще немає`}
+            </p>
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2 text-xs pointer-coarse:h-11"
+                onClick={resetFilters}
+              >
+                {t`Скинути фільтри`}
+              </Button>
+            )}
+          </div>
+        ) : isTouch ? (
+          <DropIncomeRows incomes={incomes} waiting={waiting} companyOf={companyOf} />
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-xs">{t`Дата`}</TableHead>
+                  <TableHead className="text-xs">{t`Компанія`}</TableHead>
+                  <TableHead className="text-right text-xs">{t`Сума`}</TableHead>
+                  <TableHead className="text-xs">{t`Тип`}</TableHead>
+                  <TableHead className="text-xs">{t`Статус`}</TableHead>
+                  <TableHead className="text-xs">{t`Дія`}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {waiting.map((row) => (
+                  <TableRow key={row.id} aria-busy data-testid="drop-income-waiting">
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
+                      {formatTxOrCreated(row.txDate, row.createdAt, locale)}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {companyOf(row.projectId) ?? row.projectName}
+                    </TableCell>
+                    <TableCell className="text-right text-sm font-semibold tabular-nums">
+                      {waitingAmount(row, locale)}
+                      <span className="block text-[10px] font-normal text-muted-foreground">
+                        {t`Валовий дохід`}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <IncomeModelBadge model="declared" />
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{t`Зберігаємо`}</TableCell>
+                    <TableCell />
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {waiting.map((row) => (
-                    <TableRow key={row.id} aria-busy data-testid="drop-income-waiting">
-                      <TableCell className="text-xs text-muted-foreground tabular-nums">
-                        {formatTxOrCreated(row.txDate, row.createdAt, locale)}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {companyOf(row.projectId) ?? row.projectName}
-                      </TableCell>
-                      <TableCell className="text-right text-sm font-semibold tabular-nums">
-                        {waitingAmount(row, locale)}
-                        <span className="block text-[10px] font-normal text-muted-foreground">
-                          {t`Валовий дохід`}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <IncomeModelBadge model="declared" />
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{t`Зберігаємо`}</TableCell>
-                      <TableCell />
-                    </TableRow>
-                  ))}
-                  {incomes.map((income) => (
-                    <TableRow key={income.id} data-testid={`drop-income-row-${income.id}`}>
-                      <TableCell className="text-xs text-muted-foreground tabular-nums">
-                        {formatTxOrCreated(income.txDate, income.createdAt, locale)}
-                      </TableCell>
-                      <TableCell className="text-sm">{income.companyName}</TableCell>
-                      <TableCell className="text-right text-sm font-semibold tabular-nums">
-                        +{fmtUsd(income.amount, locale)}
-                        {/* task-drop-sees-own-obligations (security-review PR #523
+                ))}
+                {incomes.map((income) => (
+                  <TableRow key={income.id} data-testid={`drop-income-row-${income.id}`}>
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
+                      {formatTxOrCreated(income.txDate, income.createdAt, locale)}
+                    </TableCell>
+                    <TableCell className="text-sm">{income.companyName}</TableCell>
+                    <TableCell className="text-right text-sm font-semibold tabular-nums">
+                      +{fmtUsd(income.amount, locale)}
+                      {/* task-drop-sees-own-obligations (security-review PR #523
                           round 1, MED-5): `amount` means TWO DIFFERENT things
                           depending on `model` — a declared row's amount is the
                           GROSS client payment (before the drop's share is split
@@ -484,56 +525,55 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
                           both under one "Сумма" header without this label would
                           let a drop compare a $5,000 gross row against a $40
                           share row as if they were the same kind of number. */}
-                        <span
-                          className="block text-[10px] font-normal text-muted-foreground"
-                          data-testid={`drop-income-amount-kind-${income.id}`}
-                        >
-                          {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <IncomeModelBadge model={income.model} />
-                      </TableCell>
-                      <TableCell>
-                        <IncomeStatusBadge status={income.status} id={income.id} />
-                      </TableCell>
-                      <TableCell />
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </ReadState>
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-end gap-2 px-5 pt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              {t`Попередня`}
-            </Button>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {page} / {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              {t`Наступна`}
-            </Button>
+                      <span
+                        className="block text-[10px] font-normal text-muted-foreground"
+                        data-testid={`drop-income-amount-kind-${income.id}`}
+                      >
+                        {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <IncomeModelBadge model={income.model} />
+                    </TableCell>
+                    <TableCell>
+                      <IncomeStatusBadge status={income.status} id={income.id} />
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </ReadState>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-end gap-2 px-5 pt-3">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs pointer-coarse:h-11"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+          >
+            {t`Попередня`}
+          </Button>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {page} / {totalPages}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs pointer-coarse:h-11"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            {t`Наступна`}
+          </Button>
+        </div>
+      )}
+    </ListCard>
   )
 }
 
@@ -544,86 +584,90 @@ function DropPaymentsHistory() {
   const locale = useLocale()
   const isTouch = useDeviceClass() !== 'desktop'
   const { data: payments = [], isLoading, isError, dataUpdatedAt, refetch } = useDropPayments()
-  const hash = (p: DropPaymentDto) => (
+  const hash = (txHash: string) => (
     // In full: a finger cannot open a tooltip.
-    <span className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-      {p.txHash}
+    <span className="flex items-center gap-1">
+      <span className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        {txHash}
+      </span>
+      <CopyHashButton hash={txHash} />
     </span>
   )
 
   return (
-    <Card className="border-border/40 bg-card" data-testid="drop-payments-history">
-      <CardHeader className="pb-2 pt-4 px-5">
+    <ListCard
+      isTouch={isTouch}
+      testId="drop-payments-history"
+      header={
         <div className="flex items-center gap-2">
           <ArrowUpRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {t`ПЛАТЕЖІ НА КОМПАНІЮ`}
           </span>
         </div>
-      </CardHeader>
-      <CardContent className="px-0 pb-4">
-        <ReadState
-          loading={isLoading}
-          error={isError}
-          updatedAt={dataUpdatedAt}
-          onRetry={() => void refetch()}
-          errorTitle={t`Не вдалося завантажити перекази`}
-          skeleton={
-            <div className="space-y-2 px-5" data-testid="drop-payments-history-skeleton">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full rounded-lg" />
-              ))}
-            </div>
-          }
-        >
-          {payments.length === 0 ? (
-            <p className="px-5 py-2 text-sm text-muted-foreground">{t`Переказів ще не було`}</p>
-          ) : isTouch ? (
-            <DayGroups rows={payments}>
-              {(p) => (
-                <li key={p.id} data-testid={`drop-payment-row-${p.id}`}>
-                  <ListRow
-                    title={t`Переказ`}
-                    meta={`−${fmtUsd(p.amount, locale)}`}
-                    trailing={<PaymentStatusBadge status={p.status} />}
-                  />
-                  {(p.txHash || p.status === 'failed') && (
-                    <div className="space-y-1 px-4 pb-3 text-[13px]">
-                      {p.status === 'failed' && <PaymentFailedText />}
-                      {p.txHash && hash(p)}
-                    </div>
-                  )}
-                </li>
-              )}
-            </DayGroups>
-          ) : (
-            <ul className="space-y-3 px-5">
-              {payments.map((p) => (
-                <li
-                  key={p.id}
-                  className="flex items-center gap-3 flex-wrap"
-                  data-testid={`drop-payment-row-${p.id}`}
-                >
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {formatTxOrCreated(p.txDate, p.createdAt, locale)}
-                  </span>
-                  <span className="text-sm font-semibold tabular-nums">
-                    −{fmtUsd(p.amount, locale)}
-                  </span>
-                  {p.txHash ? (
-                    hash(p)
-                  ) : (
-                    <span className="text-xs text-muted-foreground">{t`Без хешу`}</span>
-                  )}
-                  <PaymentStatusBadge status={p.status} />
-                  {p.status === 'failed' && <PaymentFailedText />}
-                </li>
-              ))}
-            </ul>
-          )}
-        </ReadState>
-      </CardContent>
-    </Card>
+      }
+    >
+      <ReadState
+        loading={isLoading}
+        error={isError}
+        updatedAt={dataUpdatedAt}
+        onRetry={() => void refetch()}
+        errorTitle={t`Не вдалося завантажити перекази`}
+        skeleton={
+          <div className="space-y-2 px-5" data-testid="drop-payments-history-skeleton">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full rounded-lg" />
+            ))}
+          </div>
+        }
+      >
+        {payments.length === 0 ? (
+          <p className="px-5 py-2 text-sm text-muted-foreground">{t`Переказів ще не було`}</p>
+        ) : isTouch ? (
+          <DayGroups rows={payments}>
+            {(p) => (
+              <li key={p.id} data-testid={`drop-payment-row-${p.id}`}>
+                <ListRow
+                  title={t`Переказ`}
+                  meta={`−${fmtUsd(p.amount, locale)}`}
+                  trailing={<PaymentStatusBadge status={p.status} />}
+                />
+                {(p.txHash || p.status === 'failed') && (
+                  <div className="space-y-1 px-4 pb-3 text-[13px]">
+                    {p.status === 'failed' && <PaymentFailedText />}
+                    {p.txHash && hash(p.txHash)}
+                  </div>
+                )}
+              </li>
+            )}
+          </DayGroups>
+        ) : (
+          <ul className="space-y-3 px-5">
+            {payments.map((p) => (
+              <li
+                key={p.id}
+                className="flex items-center gap-3 flex-wrap"
+                data-testid={`drop-payment-row-${p.id}`}
+              >
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatTxOrCreated(p.txDate, p.createdAt, locale)}
+                </span>
+                <span className="text-sm font-semibold tabular-nums">
+                  −{fmtUsd(p.amount, locale)}
+                </span>
+                {p.txHash ? (
+                  hash(p.txHash)
+                ) : (
+                  <span className="text-xs text-muted-foreground">{t`Без хешу`}</span>
+                )}
+                <PaymentStatusBadge status={p.status} />
+                {p.status === 'failed' && <PaymentFailedText />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </ReadState>
+    </ListCard>
   )
 }
 
@@ -655,7 +699,7 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
               size="sm"
               onClick={() => setShowCreate(true)}
               data-testid="drop-register-income-btn"
-              className="relative"
+              className="relative pointer-coarse:h-11"
             >
               <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
               {t`Зареєструвати дохід`}
