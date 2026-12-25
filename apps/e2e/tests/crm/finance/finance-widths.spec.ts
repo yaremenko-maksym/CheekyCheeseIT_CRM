@@ -1,0 +1,153 @@
+/**
+ * finance-widths.spec.ts: widths and heights no unit test can see. The company name of a DROP income
+ * takes two lines at most and its row is as high as its skeleton; the status filter shows its longest
+ * label whole. Each is asked with an overlay scrollbar and with a classic one of 15 px. Mocked.
+ */
+import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
+import type { Page } from '@playwright/test'
+import { mockRolePages } from '../../fixtures/role-pages'
+
+const NAME = 'Європейська Технологічна Компанія Партнер Дім' // 45 characters
+const NOW = '2026-12-15T09:00:00.000Z'
+
+/** The scrollbar of a desktop browser on Linux or Windows; macOS and phones lay it over the page. */
+async function setGutter(page: Page, gutter: number) {
+  if (gutter)
+    await page.addStyleTag({
+      content: `*::-webkit-scrollbar { width: ${gutter}px; height: ${gutter}px; }`,
+    })
+  await page.evaluate(() => document.fonts.load('15px Inter', 'Європейська'))
+}
+
+test.describe('the incomes of a DROP by touch', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const gutter of [0, 15])
+    for (const width of [320, 375, 768])
+      test(`${width}, scrollbar ${gutter}: the name fits and nothing moves on load`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 812 })
+        await page.clock.setFixedTime(NOW)
+        await mockRolePages(page, 'DROP')
+        const items = [
+          ['Atlas Shop', 'pending'],
+          [NAME, 'pending'],
+          [NAME, 'paid'],
+          ['Atlas Shop', 'paid'],
+        ].map(([companyName, status], i) => ({
+          id: `e5000000-0000-4000-8000-00000000000${i}`,
+          companyName,
+          amount: 1000,
+          currency: 'USDT',
+          txDate: null,
+          status,
+          model: 'declared',
+          createdAt: NOW,
+        }))
+        let answer = () => {}
+        const answered = new Promise<void>((done) => (answer = done))
+        await page.route(new RegExp(`${API_RE}/finance/drop/me/incomes(\\?.*)?$`), async (r) => {
+          await answered
+          await r.fulfill({ json: { items, total: items.length, page: 1, limit: 20 } })
+        })
+        await page.goto('/finance')
+        await expect(page.getByTestId('drop-incomes-skeleton')).toBeVisible()
+        await setGutter(page, gutter)
+
+        // `clientHeight` leaves out the line between two rows, which the first one does not have.
+        const measured = () =>
+          page.getByTestId('drop-incomes-table').evaluate((list) =>
+            [...list.querySelectorAll('li')].map((row) => ({
+              top: Math.round(row.getBoundingClientRect().top - list.getBoundingClientRect().top),
+              height: row.clientHeight,
+            })),
+          )
+        const [skeleton] = await measured()
+        answer()
+        const rows = page.locator('[data-testid^="drop-income-row-"]')
+        await expect(rows).toHaveCount(items.length)
+        const loaded = await measured()
+        expect(loaded[0]).toEqual(skeleton)
+        // One height per number of name lines, whatever the status is.
+        const [short, long, longPaid, shortPaid] = loaded.map((row) => row.height)
+        expect([longPaid, shortPaid]).toEqual([long, short])
+
+        const names = await page.getByText(NAME, { exact: true }).evaluateAll((els) =>
+          els.map((el) => {
+            const text = el.firstChild!
+            const range = document.createRange()
+            const lines: string[] = []
+            let last = NaN
+            for (let i = 0; i < text.textContent!.length; i++) {
+              range.setStart(text, i)
+              range.setEnd(text, i + 1)
+              const top = Math.round(range.getBoundingClientRect().top)
+              if (top !== last) lines.push('')
+              last = top
+              lines[lines.length - 1] += text.textContent!.charAt(i)
+            }
+            return lines
+          }),
+        )
+        expect(names).toHaveLength(2)
+        for (const lines of names) {
+          expect(lines.length).toBeLessThanOrEqual(width === 768 ? 1 : 2)
+          // A line ends at a space, never inside a word.
+          for (const line of lines.slice(0, -1)) expect(line).toMatch(/ $/)
+        }
+        expect(
+          await page
+            .getByTestId('drop-finance-scroll')
+            .evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBe(0)
+      })
+})
+
+for (const { locale, all, longest } of [
+  { locale: 'uk', all: 'Усі статуси', longest: 'Очікує підтвердження адміном (готівка)' },
+  { locale: 'en', all: 'All statuses', longest: 'Awaiting admin confirmation (cash)' },
+] as const)
+  for (const gutter of [0, 15])
+    test(`${locale}, scrollbar ${gutter}: the longest status is whole and the toolbar holds`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      // `MockUser` has the literal locale of its first entry; the app takes both.
+      await mockAuthAs(page, { ...USERS.admin, locale } as typeof USERS.admin)
+      await page.goto('/finance')
+      const toolbar = page.getByTestId('finance-toolbar')
+      await toolbar.getByRole('combobox').filter({ hasText: all }).click()
+      await page.getByRole('option', { name: longest, exact: true }).click()
+      const status = toolbar.getByRole('combobox').filter({ hasText: longest })
+      await expect(status).toBeVisible()
+      await setGutter(page, gutter)
+
+      for (const width of [1440, 1280, 1024]) {
+        await page.setViewportSize({ width, height: 900 })
+        const seen = await toolbar.evaluate((bar) => {
+          const controls = [...bar.querySelectorAll('button, input')].filter(
+            (el) => el.getBoundingClientRect().width > 1,
+          )
+          // The text of a list is clipped by its own box, so its need is read from the text itself.
+          const cut = controls.filter((el) => {
+            if (el.getAttribute('role') !== 'combobox') return el.scrollWidth - el.clientWidth > 1
+            const label = el.querySelector('span')!
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const need = [...range.getClientRects()].reduce((sum, r) => sum + r.width, 0)
+            return need - label.getBoundingClientRect().width > 1
+          })
+          const middle = (el: Element) => {
+            const r = el.getBoundingClientRect()
+            return Math.round(r.top + r.height / 2)
+          }
+          return {
+            cut: cut.map((el) => el.textContent),
+            lines: new Set(controls.map(middle)).size,
+            spill: bar.scrollWidth - bar.clientWidth,
+          }
+        })
+        expect(seen, `${width}`).toEqual({ cut: [], lines: 1, spill: 0 })
+      }
+    })
