@@ -69,7 +69,7 @@ it('a refused income is named on the button and waits above his list', async () 
   const server = answers()
   act(() => void sendCreate('drp', content({ type: 'DROP_INCOME', send: server.send })))
   await server.fail(http(500))
-  expect(register()).toHaveAccessibleName(/^Зареєструвати дохід, ./)
+  expect(register()).toHaveAccessibleName('Зареєструвати дохід 1 чернетка потребує уваги')
   expect(screen.getAllByTestId('draft-row')).toHaveLength(1)
 })
 
