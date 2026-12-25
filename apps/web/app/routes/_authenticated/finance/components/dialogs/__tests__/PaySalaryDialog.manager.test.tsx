@@ -398,6 +398,18 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
   })
 
+  it('does not blame a typed reason when something else is missing', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    await screen.findByTestId('receipt-input-url-field')
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error-receipt')).toBeInTheDocument()
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+
   it('cancel clears a typed reason', async () => {
     currentUser = ADMIN
     await openOldRow()

@@ -24,6 +24,7 @@ export function BackdateReasonField({
   const id = `${idPrefix}-backdate-reason`
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the input is always rendered, so the ref is set when the effect runs
     if (error) inputRef.current?.focus()
   }, [error])
   return (
