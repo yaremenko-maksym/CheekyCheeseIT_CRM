@@ -50,7 +50,7 @@ const Page = Route.options.component!
 // The smallest accepted shape: the prefix and 24 bytes of Base64.
 const SECRET = `whsec_${btoa('x'.repeat(24))}`
 const NAME_REQUIRED = 'Введіть назву підключення'
-const SECRET_INVALID = 'Секрет має починатися з whsec_ і містити 24–64 байти Base64'
+const SECRET_INVALID = 'Signing secret має починатися з whsec_ і містити 24–64 байти Base64'
 
 const CONNECTIONS_KEY = ['meeting-recorder', 'connections']
 const OTHER_KEY = ['something-else']
@@ -226,7 +226,9 @@ describe('create dialog', () => {
     await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await closed()
-    expect(toast.error).toHaveBeenCalledWith('Підключення створено, але секрет не вдалося зберегти')
+    expect(toast.error).toHaveBeenCalledWith(
+      'Підключення створено, але signing secret не вдалося зберегти',
+    )
   })
 
   it('cancel drops the values and the errors', async () => {
@@ -315,7 +317,7 @@ describe('secret dialog', () => {
     const request = pending<void>()
     recorderApi.setConnectionSecret.mockReturnValueOnce(request.promise)
     const user = setup()
-    const dialog = await openFromMenu(user, 1, 'Налаштувати секрет')
+    const dialog = await openFromMenu(user, 1, 'Налаштувати signing secret')
     const secret = within(dialog).getByLabelText('Новий signing secret')
     expectFieldError(secret, null)
     expect(secret).toHaveAttribute('value', '')
@@ -345,7 +347,7 @@ describe('secret dialog', () => {
   it('a failed save keeps the dialog open with an empty field', async () => {
     recorderApi.setConnectionSecret.mockRejectedValueOnce(new Error('x'))
     const user = setup()
-    const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
+    const dialog = await openFromMenu(user, 0, 'Налаштувати signing secret')
     await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
     await user.click(button(dialog, 'Зберегти'))
     await waitFor(() =>
@@ -375,7 +377,9 @@ describe('reset pairing dialog', () => {
     await act(async () => request.resolve({}))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(recorderApi.resetConnectionPairing.mock.calls).toEqual([['c-1']])
-    expect(toast.success).toHaveBeenCalledWith('Прив’язку скинуто. Налаштуйте новий секрет.')
+    expect(toast.success).toHaveBeenCalledWith(
+      'Прив’язку скинуто. Налаштуйте новий signing secret.',
+    )
     expectOnlyConnectionsRefreshed()
   })
 

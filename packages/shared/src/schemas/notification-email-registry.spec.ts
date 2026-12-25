@@ -278,13 +278,13 @@ const GOLDEN_PARAMETERISED: ReadonlyArray<
     'shareConfirmSubjectProject',
     { projectName: 'Alpha' },
     'Запит на зміну частки за проєктом «Alpha»',
-    'Request to change your share on the project “Alpha”',
+    'Proposed change to your share on the project “Alpha”',
   ],
   [
     'shareConfirmLine1Project',
     { projectName: 'Alpha' },
     'Вам пропонують змінити вашу частку за проєктом «Alpha».',
-    'You are being asked to change your share on the project “Alpha”.',
+    'A change to your share on the project “Alpha” has been proposed.',
   ],
   [
     'acceptedProject',
@@ -343,12 +343,12 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
   [
     'shareConfirmSubjectBase',
     'Запит на зміну частки за замовчуванням',
-    'Request to change your default share',
+    'Proposed change to your default share',
   ],
   [
     'shareConfirmLine1Base',
     'Вам пропонують змінити частку за замовчуванням.',
-    'You are being asked to change your default share.',
+    'A change to your default share has been proposed.',
   ],
   [
     'shareConfirmLine2',
@@ -362,7 +362,7 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
     'Your contract is ready and waiting for your signature.',
   ],
   ['approvalConfirmedSubject', 'Вашу пропозицію прийнято', 'Your proposal was accepted'],
-  ['approvalRejectedSubject', 'Вашу пропозицію відхилено', 'Your proposal was declined'],
+  ['approvalRejectedSubject', 'Вашу пропозицію відхилено', 'Your proposal was rejected'],
   ['approvalReasonLine', 'Причина — у CRM.', 'The reason is in the CRM.'],
   [
     'acceptedProjectUntitled',

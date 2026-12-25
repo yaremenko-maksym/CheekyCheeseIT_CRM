@@ -154,7 +154,7 @@ describe('CreateInterviewDialog — stage field', () => {
     renderDialog()
     const labels = (await openStagePicker()).map((o) => o.textContent)
     expect(labels).toEqual([
-      'Надіслано',
+      'Подано',
       'HR-скринінг',
       'Англійська',
       'Технічна',

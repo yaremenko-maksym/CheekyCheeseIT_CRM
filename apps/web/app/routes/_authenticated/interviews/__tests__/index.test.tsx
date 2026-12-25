@@ -538,11 +538,11 @@ describe('/interviews — loading and first paint', () => {
     vi.mocked(api.get).mockRejectedValue(new Error('down'))
     renderPage()
     await screen.findByRole('alert')
-    expect(screen.getByRole('radio', { name: 'Надіслано' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Подано' })).toBeInTheDocument()
 
     serve([card('i-1', { stage: 'SUBMITTED' })])
     await userEvent.setup().click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
-    expect(await screen.findByRole('radio', { name: 'Надіслано 1' })).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: 'Подано 1' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Архів 0' })).toBeInTheDocument()
   })
 

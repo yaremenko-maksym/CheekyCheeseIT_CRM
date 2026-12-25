@@ -410,7 +410,7 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
   RESUME_AI_INVALID_ANSWER:
     'The resume could not be recognized correctly. Check the fields and fill them in by hand.',
   RESUME_AI_UNAVAILABLE:
-    'The recognition service is unavailable. Try later or fill in the resume by hand.',
+    'The recognition service is unavailable. Try again later or fill in the resume by hand.',
   RESUME_AI_QUOTA_EXCEEDED: 'The daily limit of free AI requests is used up.',
   RESUME_AI_ERROR: 'The recognition service returned an error. Fill in the resume by hand.',
   RESUME_NO_TEXT:
@@ -442,13 +442,13 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
   RESUME_RENDER_TIMEOUT:
     'The PDF could not be built: the layout did not finish within {seconds} s.',
   RESUME_RENDER_TEMPLATE_FAILED:
-    'The PDF could not be built from the resume template. Check the layout or contact an administrator.',
-  RESUME_RENDER_FAILED: 'The resume PDF could not be built. Try later.',
+    'The PDF could not be built from the resume template. Check the layout or contact an admin.',
+  RESUME_RENDER_FAILED: 'The resume PDF could not be built. Try again later.',
   RESUME_RENDER_BLANK_PAGE:
-    'The resume template built a blank page. It probably holds a character the available fonts cannot draw. Check the layout or contact an administrator.',
+    'The resume template built a blank page. It probably holds a character the available fonts cannot draw. Check the layout or contact an admin.',
   RESUME_RENDER_MISSING_GLYPHS:
-    'The resume template holds characters the available fonts cannot draw: {glyphs}. Choose another template or contact an administrator.',
-  RESUME_RENDER_STORAGE_FAILED: 'The PDF was built but not saved to storage. Try later.',
+    'The resume template holds characters the available fonts cannot draw: {glyphs}. Choose another template or contact an admin.',
+  RESUME_RENDER_STORAGE_FAILED: 'The PDF was built but not saved to storage. Try again later.',
   RESUME_DOCX_CONTENT_TOO_LARGE:
     'The text inside the DOCX is larger than {mb} MB, which does not look like a resume.',
   RESUME_PDF_TOO_BUSY:
@@ -457,9 +457,9 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
     'Some resume data was recognized incorrectly. Check the fields and fill them in by hand.',
   RESUME_ERROR_DETAILS_UNAVAILABLE: 'No details are available for this error.',
   TAILORED_RESUME_CONFLICT:
-    'A resume for this job is already being prepared or changed. Refresh the page and try again.',
+    'A resume for this vacancy is already being prepared or changed. Refresh the page and try again.',
   TAILORED_RESUME_DAILY_CAP:
     'The team has used up its daily limit of resume generations. Try again tomorrow.',
   TAILORED_RESUME_NOT_ELIGIBLE:
-    "A resume for this job cannot be generated: {eligibility, select, NO_VERIFIED_RESUME {the senior has no verified resume} NON_ENGLISH {the resume must be in English} NON_LATIN_NAME {the senior's name must be in Latin letters} POSTING_PENDING {the job text is still loading} other {the conditions are not met}}.",
+    "A resume for this vacancy cannot be generated: {eligibility, select, NO_VERIFIED_RESUME {the senior has no verified resume} NON_ENGLISH {the resume must be in English} NON_LATIN_NAME {the senior's name must be in Latin letters} POSTING_PENDING {the vacancy text is still loading} other {the conditions are not met}}.",
 }

@@ -52,7 +52,7 @@ export const VACANCIES_ERROR_MESSAGES: Record<VacanciesErrorCode, MessageDescrip
   VACANCY_INVALID_STATUS_TRANSITION: /* i18n */ {
     id: 'api-error.VACANCY_INVALID_STATUS_TRANSITION',
     message:
-      'Неприпустимий перехід статусу вакансії: {from, select, DRAFT {Чернетка} PUBLISHED {Опублікована} CLOSED {Закрита} other {{from}}} → {to, select, DRAFT {Чернетка} PUBLISHED {Опублікована} CLOSED {Закрита} other {{to}}}',
+      'Статус вакансії не можна змінити з «{from, select, DRAFT {Чернетка} PUBLISHED {Опублікована} CLOSED {Закрита} other {{from}}}» на «{to, select, DRAFT {Чернетка} PUBLISHED {Опублікована} CLOSED {Закрита} other {{to}}}». Оновіть сторінку й виберіть інший статус',
   },
   VACANCY_NOT_FOUND: /* i18n */ {
     id: 'api-error.VACANCY_NOT_FOUND',
@@ -69,12 +69,12 @@ export const VACANCIES_ERROR_MESSAGES: Record<VacanciesErrorCode, MessageDescrip
 }
 
 export const VACANCIES_ERROR_FALLBACK_EN: Record<VacanciesErrorCode, string> = {
-  ADMIN_HR_ONLY: 'Only an administrator or HR can do this',
+  ADMIN_HR_ONLY: 'Only an admin or HR can do this',
   VACANCY_CLOSE_BEFORE_DELETE: 'Close the published vacancy first',
   VACANCY_CLOSED: 'This vacancy is closed',
   VACANCY_HAS_APPLICATIONS: "Can't delete a vacancy that has applications",
   VACANCY_INVALID_STATUS_TRANSITION:
-    'Invalid vacancy status transition: {from, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{from}}} → {to, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{to}}}',
+    'The vacancy status can’t change from {from, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{from}}} to {to, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{to}}}. Refresh the page and choose another status',
   VACANCY_NOT_FOUND: 'Vacancy not found',
   VACANCY_SALARY_RANGE_REQUIRED: 'Set the salary range: min, max, currency and period',
   VACANCY_SLUG_EXISTS: 'A vacancy with slug {slug} already exists',

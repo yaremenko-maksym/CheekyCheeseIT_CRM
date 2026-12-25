@@ -28,7 +28,7 @@ const CommandDialog = ({ children, ...props }: DialogProps) => {
       <DialogContent className="overflow-hidden p-0">
         {/* A11y: visually-hidden title and description are required by Radix Dialog */}
         <DialogTitle className="sr-only">
-          <Trans>Командне меню</Trans>
+          <Trans>Палітра команд</Trans>
         </DialogTitle>
         <DialogDescription className="sr-only">
           <Trans>Пошук і виконання команд</Trans>
