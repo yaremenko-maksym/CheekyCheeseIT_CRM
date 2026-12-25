@@ -123,7 +123,7 @@ export function DocumentsTouchList({
   owners: ReadonlyMap<string, string>
   handlers: DocumentHandlers
 }) {
-  const { t, i18n } = useLingui()
+  const { i18n } = useLingui()
   const [mounting, startTransition] = useTransition()
   const root = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
