@@ -81,6 +81,14 @@ export class PayoutConfirmationService {
     if (tx.status !== 'PENDING')
       throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
 
+    // The checks above read the row outside the write, so the UPDATE repeats them: a decision or a
+    // delete that committed in between wins.
+    const stillPending = and(
+      eq(transactions.id, id),
+      eq(transactions.status, 'PENDING'),
+      isNull(transactions.deletedAt),
+    )
+
     // task-soft-delete-and-money-audit (AC5): "проверка и отклонение" —
     // written INSIDE the same transaction as the status flip so a
     // validate/reject can never happen without its journal entry.
@@ -111,12 +119,10 @@ export class PayoutConfirmationService {
             validatedAt: now,
             updatedAt: now,
           })
-          .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+          .where(stillPending)
           .returning({ receiptExternalUrl: transactions.receiptExternalUrl })
         const [validated] = updated
-        if (!validated) {
-          throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
-        }
+        if (!validated) throw await this.lostDecisionRefusal(dbtx, id)
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
         const txHash = normalizeOnChainTxHash(validated.receiptExternalUrl)
@@ -153,11 +159,9 @@ export class PayoutConfirmationService {
             rejectionReason,
             updatedAt: new Date(),
           })
-          .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
+          .where(stillPending)
           .returning({ id: transactions.id })
-        if (updated.length === 0) {
-          throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
-        }
+        if (updated.length === 0) throw await this.lostDecisionRefusal(dbtx, id)
 
         await dbtx.insert(transactionAuditLog).values({
           actorId: effectiveActorId,
@@ -181,6 +185,18 @@ export class PayoutConfirmationService {
         currentUser,
       )
     }
+  }
+
+  /** Why a validate or a reject matched no row: the income was deleted, or decided by another call. */
+  private async lostDecisionRefusal(dbtx: DrizzleTx, id: string) {
+    const [row] = await dbtx
+      .select({ deletedAt: transactions.deletedAt })
+      .from(transactions)
+      .where(eq(transactions.id, id))
+      .limit(1)
+    return row && !row.deletedAt
+      ? apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
+      : apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
   }
 
   // ── Manual payout confirmation (Drop role - phase 3, spec §8.4) ──────────

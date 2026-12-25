@@ -1208,6 +1208,13 @@ jobs:
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: steps.scope.outputs.run == 'true'
+        # Docker Hub times out now and then (backlog 581): the builder image comes from its
+        # mirror, and base images are asked there first, with Docker Hub as the fallback.
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build API image (apps/api/Dockerfile)
         if: steps.scope.outputs.run == 'true'
@@ -1900,21 +1907,26 @@ jobs:
         run: |
           if [ "$EVENT" = "pull_request" ]; then CODE="$PR_CODE"; else CODE=true; fi
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "Run scope: event=$EVENT code=$CODE"
+          # The gate is PR-only (see its step), so its setup is too: a push to main
+          # needs only the checkout and the suppression scan (backlog 372).
+          GATE=false
+          if [ "$EVENT" = "pull_request" ] && [ "$CODE" = "true" ]; then GATE=true; fi
+          echo "gate=$GATE" >> "$GITHUB_OUTPUT"
+          echo "Run scope: event=$EVENT code=$CODE gate=$GATE"
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.gate == 'true'
         with:
           version: 7.32.4
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.gate == 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.gate == 'true'
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -1924,26 +1936,26 @@ jobs:
       # for why the gate needs it too.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.gate == 'true'
         with:
           path: ~/.cache/crm-typst-bin
           key: typst-${{ runner.os }}-${{ hashFiles('apps/api/Dockerfile') }}
 
       - name: Install Typst (version + checksum parsed from apps/api/Dockerfile)
-        if: steps.scope.outputs.code == 'true' && steps.typst-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.typst-cache.outputs.cache-hit != 'true'
         run: scripts/devops/install-typst-from-dockerfile.sh "$HOME/.cache/crm-typst-bin"
 
       - name: Add Typst to PATH
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.gate == 'true'
         run: echo "$HOME/.cache/crm-typst-bin" >> "$GITHUB_PATH"
 
-      - if: steps.scope.outputs.code == 'true'
+      - if: steps.scope.outputs.gate == 'true'
         run: pnpm install --frozen-lockfile
 
       # Full build needed so vite generates routeTree.gen.ts before the
       # gate's per-mutant vitest runs import it — see this job's header
       # comment above for why.
-      - if: steps.scope.outputs.code == 'true'
+      - if: steps.scope.outputs.gate == 'true'
         run: pnpm build
 
       # ── Mutation gate (moved from `quality`, task-infra-split-mutation-gate,
@@ -2019,14 +2031,14 @@ jobs:
       # nightly. Exceeding it is still RED with an explicit message, never a
       # silent skip — see the script's TIME BUDGET section.
       - name: Mutation gate (changed code only)
-        if: steps.scope.outputs.code == 'true' && github.event_name == 'pull_request'
+        if: steps.scope.outputs.gate == 'true'
         env:
           MUTATION_BUDGET_SECONDS: ${{ matrix.package.budget }}
           MUTATION_PACKAGES: ${{ matrix.package.name }}
         run: node scripts/devops/mutation-gate.mjs --changed
 
       - name: Upload mutation report
-        if: always() && steps.scope.outputs.code == 'true' && github.event_name == 'pull_request'
+        if: always() && steps.scope.outputs.gate == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-report-pr-${{ github.event.pull_request.number }}-${{ matrix.package.slug }}
@@ -2222,14 +2234,14 @@ jobs:
             # tests/infra-network-log.spec.ts (redesign v2, task 0.14): the
             # measuring fixtures' own self-test — static fixture HTML served
             # through `page.route`, no web app, no API, no DB, the same
-            # zero-live-call shape as the mocked specs above. It is ALSO the
-            # only file in the `webkit-iphone` project's `testMatch` (see
-            # apps/e2e/playwright.config.ts), which is why every legacy shard
-            # is pinned to `--project=chromium` in the run step below: without
-            # that pin Playwright matches this file in BOTH the `chromium` and
-            # `webkit-iphone` projects, and every chromium leg would try to
-            # launch a WebKit binary that only the `webkit-iphone` shard
-            # installs. The Chromium copy still matters — it is the only place
+            # zero-live-call shape as the mocked specs above. Like shell-v2 and
+            # legacy-in-shell below, it is ALSO in the `webkit-iphone` project's
+            # `testMatch` (see apps/e2e/playwright.config.ts), which is why every
+            # legacy shard is pinned to `--project=chromium` in the run step
+            # below: without that pin Playwright runs these files in BOTH
+            # projects, and a chromium leg would try to launch a WebKit binary
+            # that only the `webkit-iphone` shard installs. The Chromium copy
+            # still matters — it is the only place
             # the INP test runs (`test.skip` outside Chromium).
             #
             # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): legacy
@@ -2409,7 +2421,11 @@ jobs:
             # team.spec.ts is mock-only (asAdmin /
             # mockAuthAs + page.route, no loginViaApi), so the drop-* real-API writes here cannot
             # reach it; ~64 s. Predicted leg specs ~151 s.
-            files: tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/payout-admin-wallet.spec.ts
+            # tests/a11y-pages.spec.ts (task-audit-hardening I1): axe on every shell page of every role,
+            # mock-only (mockAuthAs + page.route). Here because this is the chromium leg with the least
+            # spec time: mean 128 s over eight runs in December 2026 (drop-lifecycle 146, misc 147,
+            # roles-jobs 150, finance 155, auth-nav 163, projects 180, cache-docs-money 221). It adds ~107 s.
+            files: tests/a11y-pages.spec.ts tests/pending-settlement.spec.ts tests/drop-role-end-to-end.spec.ts tests/rbac-matrix-smoke.spec.ts tests/drop-share-usdt-income.spec.ts tests/drop-share-usdt-gates.spec.ts tests/project-payment-type-and-drop-share.spec.ts tests/drop-share-slider.spec.ts tests/transaction-receipts.spec.ts tests/drop-payout-currency.spec.ts tests/drop-backend-rbac-api.spec.ts tests/drop-confirm-payout-edges.spec.ts tests/drop-confirm-payout.spec.ts tests/drop-confirm-payout-rbac.spec.ts tests/drop-junior-unlock.spec.ts tests/drop-distribution.spec.ts tests/drop-distribution-edge.spec.ts tests/project-draft-status.spec.ts tests/drop-income-ui.spec.ts tests/team.spec.ts tests/payout-admin-wallet.spec.ts
           - name: drop-lifecycle
             # New shard, 2026-08-18 (PR #573, backlog item 139) — the
             # team-lifecycle half of the same 12-file KNOWN_UNSHARDED sweep
@@ -2461,12 +2477,19 @@ jobs:
           - name: landing
             files: tests/landing/
           # `webkit-iphone`: the mobile-Safari Playwright project (redesign v2,
-          # task 0.14) — see apps/e2e/playwright.config.ts. Its `testMatch`
-          # names only tests/infra-network-log.spec.ts, so this leg runs
-          # exactly that one mocked spec (no backend of its own: page.route +
-          # static fixture HTML; its INP test self-skips outside Chromium,
-          # the 3 network-log tests are browser-agnostic) in WebKit — proof
-          # that the mobile project is actually runnable, not config-only.
+          # task 0.14) — see apps/e2e/playwright.config.ts. The leg runs what
+          # that project's `testMatch` names; the `files:` list below repeats it,
+          # and the shard-coverage guard fails when the two differ:
+          #   * tests/infra-network-log.spec.ts: the measuring fixtures on
+          #     static HTML (its INP test self-skips outside Chromium).
+          #   * tests/shell-v2.spec.ts, tests/legacy-in-shell.spec.ts: the
+          #     mobile shell and the legacy surfaces in it, real seeded login.
+          #   * tests/interviews-v2.spec.ts, tests/interviews-v2-phone.spec.ts:
+          #     the interviews board.
+          #   * tests/role-flows-phone.spec.ts (task-audit-hardening I3): every
+          #     page and the main write of each role, mock-only. Only this leg
+          #     runs it: it taps, and the `chromium` project has no touch. It
+          #     adds ~74 s.
           # Two shard-specific branches below are the only extra behaviour:
           #   * Install Playwright browsers (and the cached-run deps step)
           #     install WebKit instead of Chromium. The browser cache key
@@ -2479,28 +2502,11 @@ jobs:
           # other legs and joins the `E2E Tests` aggregate for free, and so
           # existing job names — which branch protection keys on — are
           # untouched; the templated name yields `E2E (webkit-iphone)`.
-          # tests/legacy-in-shell.spec.ts (redesign v2, Task 0.13): the same
-          # mobile-shell surface, matched by the `webkit-iphone` project.
           - name: webkit-iphone
-            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts
-    services:
-      postgres:
-        image: mirror.gcr.io/library/postgres:16-alpine
-        env:
-          POSTGRES_DB: crm_ci
-          POSTGRES_USER: crm_user
-          POSTGRES_PASSWORD: password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      # S3-стенд (RustFS) поднимается через `docker run` в шаге ниже, а не
-      # `services:` — бакет нужно забутстрапить сразу после старта сервера,
-      # это делаем в том же шаге (см. "Start S3 stand + bucket").
-
+            files: tests/infra-network-log.spec.ts tests/shell-v2.spec.ts tests/legacy-in-shell.spec.ts tests/interviews-v2.spec.ts tests/interviews-v2-phone.spec.ts tests/role-flows-phone.spec.ts
+    # No `services:` here: they start before the first step, so a docs-only PR would
+    # pull images and could fail on that pull (backlog 144). Postgres and the S3
+    # stand start in steps below, behind the scope check.
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://crm_user:password@localhost:5432/crm_ci
@@ -2604,6 +2610,27 @@ jobs:
 
       - if: steps.scope.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
+
+      - name: Start Postgres
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          image=mirror.gcr.io/library/postgres:16-alpine
+          # After three failed pulls `docker run` tries once more and fails the step.
+          for i in 1 2 3; do
+            docker pull -q "$image" && break
+            echo "Pull $i of $image failed"
+            sleep $((i * 10))
+          done
+          docker run -d --name e2e-postgres -p 5432:5432 \
+            -e POSTGRES_DB=crm_ci -e POSTGRES_USER=crm_user -e POSTGRES_PASSWORD=password "$image"
+          # `-h 127.0.0.1`: during init the image runs a temporary server on the socket only.
+          for i in {1..30}; do
+            if docker exec e2e-postgres pg_isready -h 127.0.0.1 -U crm_user -d crm_ci; then exit 0; fi
+            sleep 2
+          done
+          docker logs e2e-postgres
+          echo "::error::Postgres did not become ready within 60s"
+          exit 1
 
       # landing shard never touches document/S3 flows — skip the S3 stand
       # container for that leg only (every other leg keeps it, unchanged).
@@ -2984,9 +3011,9 @@ jobs:
             pnpm --filter @crm/e2e exec playwright test --project=webkit-iphone
           else
             # `--project=chromium` is required, not cosmetic: legacy shards would
-            # otherwise also match tests/infra-network-log.spec.ts through the
-            # `webkit-iphone` project's `testMatch` (see the auth-nav shard
-            # comment above) and try to launch WebKit, which only the
+            # otherwise also run the files that the `webkit-iphone` project's
+            # `testMatch` shares with them (see the auth-nav shard comment
+            # above) and try to launch WebKit, which only the
             # `webkit-iphone` leg installs. Every spec in a legacy shard list is
             # a `chromium`-project spec, so this pin is behaviour-preserving for
             # all of them.
@@ -3011,6 +3038,7 @@ jobs:
           echo "=== API LOG ===" && cat /tmp/api.log || true
           echo "=== WEB LOG ===" && cat /tmp/web.log || true
           echo "=== LANDING LOG ===" && cat /tmp/landing.log || true
+          echo "=== POSTGRES LOG ===" && docker logs e2e-postgres || true
 
       - name: Stop S3 stand
         if: always() && steps.scope.outputs.code == 'true'

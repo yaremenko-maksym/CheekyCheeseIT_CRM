@@ -106,6 +106,49 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/**/*role*',
   // project money fields, roster and per-role projection: RBAC and money in files whose names say neither
   'apps/api/src/projects/**',
+  'apps/api/src/contracts/**', // contract access per role, legal data of a person
+  // role checks in files whose names do not say so (backlog 584b): every endpoint's `@Roles`, the
+  // folders where most services check the caller's role, and the single files elsewhere
+  'apps/api/src/**/*.controller.ts',
+  'apps/api/src/**/*access*',
+  'apps/api/src/**/*scope*',
+  'apps/api/src/admin/**',
+  'apps/api/src/documents/**',
+  'apps/api/src/interviews/**',
+  'apps/api/src/invoices/**',
+  'apps/api/src/legends/**',
+  'apps/api/src/manager-share/**',
+  'apps/api/src/onboarding/**',
+  'apps/api/src/pending/**',
+  'apps/api/src/teams/**',
+  'apps/api/src/users/**',
+  'apps/api/src/common/decorators/**',
+  'apps/api/src/common/impersonation-denial.ts',
+  'apps/api/src/common/manager-assign.ts',
+  'apps/api/src/common/manager-write-lock.ts',
+  'apps/api/src/integrations/meeting-recorder/meeting-recorder.service.ts',
+  'apps/api/src/job-sourcing/admin/job-source-admin.service.ts',
+  'apps/api/src/job-sourcing/job-sourcing.service.ts',
+  'apps/api/src/job-sourcing/queue/block-pick.service.ts',
+  'apps/api/src/job-sourcing/queue/job-queue.service.ts',
+  'apps/api/src/job-sourcing/queue/queue-actions.service.ts',
+  'apps/api/src/job-sourcing/queue/queue-recompute.service.ts',
+  'apps/api/src/job-sourcing/queue/team-triage-actions.ts',
+  'apps/api/src/job-sourcing/store/canonical.store.ts',
+  'apps/api/src/resumes/resumes.service.ts',
+  'apps/api/src/tailored-resumes/tailored-resumes.service.ts',
+  'apps/api/src/vacancies/applications.service.ts',
+  'apps/api/src/vacancies/vacancies.service.ts',
+  'apps/api/src/zod-exception.filter.ts', // which error details a role sees
+  'apps/api/src/app.module.ts', // registers the global guards and their order
+  'apps/api/src/approvals/**', // who may decide a request
+  'apps/api/src/common/interceptors/**', // who the audit log names, impersonation included
+  'apps/api/src/integrations/meeting-recorder/media/recording-media-guards.ts',
+  'apps/api/src/integrations/meeting-recorder/media/recording-media-upload.service.ts',
+  'apps/api/src/job-sourcing/funnel/evaluate.ts', // `projectionsForViewer`
+  'apps/api/src/job-sourcing/funnel/tech-match.ts', // `forViewer`
+  'apps/api/src/job-sourcing/queue/queue-read-sql.ts',
+  'apps/api/src/tos/tos.service.ts',
   'apps/api/src/database/privileges/**',
   'apps/api/src/database/*privilege*',
   'packages/shared/src/schemas/view-permissions.ts',
@@ -131,6 +174,8 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/job-sourcing/providers/reporting-provider.ts',
   'apps/api/src/job-sourcing/providers/sources/quota-provider.ts', // `withSecrets`
   'apps/api/src/job-sourcing/providers/api-json.provider.ts', // outbound header allowlist
+  'apps/api/src/job-sourcing/providers/api-json.page-attempt.ts',
+  'apps/api/src/job-sourcing/providers/api-json.collect-pages.ts',
   'apps/api/src/config/http-logger-serializers.ts',
   // redactors and sanitizers whose file names say neither (SR-M-2)
   'packages/*/src/**/*sanitiz*',
@@ -138,7 +183,30 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/resumes/verification/content-gates.ts', // `redactAll`
   'apps/api/src/tailored-resumes/tailored-prepare.ts', // `redactRun`
   'apps/api/src/tailored-resumes/tailored-generate.ts', // `sanitizeRun`
-  'apps/api/src/users/audit-log.service.ts', // `REDACTED_TOKEN`
+  // the rest of the contact redaction, and every caller that decides what is redacted (backlog 584b)
+  'apps/api/src/job-sourcing/structuring/contact-strip.ts',
+  'apps/api/src/job-sourcing/structuring/prompt-envelope.ts',
+  'apps/api/src/job-sourcing/structuring/jev-structuring.ts',
+  'apps/api/src/job-sourcing/providers/sources/fixture-privacy-scan.ts',
+  'apps/api/src/job-sourcing/runtime/job-run-ending.ts',
+  'apps/api/src/job-sourcing/runtime/job-run-worker.ts',
+  'apps/api/src/extraction-worker/link-contract.ts',
+  'packages/shared/src/utils/normalize-unicode.ts',
+  'apps/api/src/resumes/verification/name-transliteration.ts',
+  'apps/api/src/resumes/verification/recheck-flag.ts',
+  'apps/api/src/resumes/verification/render-gates.ts',
+  'apps/api/src/resumes/resume-erase.ts',
+  'apps/api/src/tailored-resumes/tailored-analysis.ts',
+  'apps/api/src/tailored-resumes/tailored-review.ts',
+  'apps/api/src/telemetry/route.ts',
+  'apps/api/src/telemetry/session-hash.ts',
+  'apps/api/src/telemetry/telemetry-errors.service.ts',
+  'apps/api/src/telemetry/telemetry-exception.filter.ts',
+  // the request to a provider itself, and signing or encryption (backlog 584b)
+  'apps/api/src/job-sourcing/http/**',
+  'apps/api/src/job-sourcing/queue/queue-cursor.ts',
+  'apps/api/src/common/crypto/**',
+  'packages/shared/src/schemas/resume-contact-text.ts', // patterns the contact redaction uses
   'packages/shared/src/schemas/meeting-recorder.ts', // `sanitizeMeetingRecorderRecording`
   // code on main that already puts a credential into an outbound request, or checks an inbound
   // bearer (SR-M-4): measured with CREDENTIAL_LINE_RE over the tree, named one by one
