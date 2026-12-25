@@ -83,6 +83,19 @@ describe('AdminEditTransactionDialog — MED-2: unchanged legacy http:// receipt
     adminUpdateTransactionMock.mockClear()
   })
 
+  it('a stored transaction link typed away and back shows no error, a changed one does', () => {
+    renderDialog({ ...LEGACY_HTTP_TX, receiptExternalUrl: 'https://etherscan.io/tx/0xold' })
+    const link = screen.getByTestId('receipt-input-url-field')
+    const typeAndLeave = (value: string) => {
+      fireEvent.change(link, { target: { value } })
+      fireEvent.blur(link)
+    }
+    typeAndLeave('https://etherscan.io/tx/0xnew')
+    expect(link).toHaveAttribute('aria-invalid', 'true')
+    typeAndLeave('https://etherscan.io/tx/0xold')
+    expect(link).toHaveAttribute('aria-invalid', 'false')
+  })
+
   it('editing only the amount succeeds — receipt fields are omitted from the payload', async () => {
     renderDialog(LEGACY_HTTP_TX)
 

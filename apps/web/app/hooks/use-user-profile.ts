@@ -26,6 +26,7 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // rename of the key must reach these two invalidations too, and a literal
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
 /**
@@ -110,12 +111,13 @@ export function useUpdateMe() {
     mutationKey: ['update-me'],
     mutationFn: (data: UpdateProfileDto) =>
       api.patch('/users/me', data).then((r) => r.data),
-    onSuccess: () => {
+    // On any outcome here and in the writes below: an error can follow a saved edit (USER_SAVED_VIEW_UNAVAILABLE).
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
       // Refresh /auth/me — avatar / displayName feed the global header dropdown.
       qc.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(t`Збережено`)
     },
+    onSuccess: () => toast.success(t`Збережено`),
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося зберегти профіль. Спробуйте ще раз`)),
   })
@@ -128,10 +130,11 @@ export function useUpdateMeRequisites() {
     mutationKey: ['update-me-requisites'],
     mutationFn: (data: PaymentRequisites) =>
       api.patch('/users/me/requisites', data).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
-      toast.success(t`Реквізити оновлено`)
+    // Not returned: the mutation would wait for the refetch.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
     },
+    onSuccess: () => toast.success(t`Реквізити оновлено`),
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося оновити реквізити. Спробуйте ще раз`)),
   })
@@ -143,10 +146,11 @@ export function useAdminSetNote(userId: string) {
   return useMutation({
     mutationFn: (data: SetNoteDto) =>
       api.patch(`/users/${userId}/note`, data).then((r) => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      toast.success(t`Нотатку збережено`)
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['user-profile', userId] })
     },
+    onSuccess: () => toast.success(t`Нотатку збережено`),
+    onError: (e: Error) => toast.error(getApiErrorMessage(e)),
   })
 }
 
@@ -157,12 +161,12 @@ export function useArchiveUser(userId: string) {
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['users-admin'] })
-      toast.success(t`Користувача заархівовано`)
     },
+    onSuccess: () => toast.success(t`Користувача заархівовано`),
     onError: (err: unknown) => {
       toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
     },
@@ -431,17 +435,19 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
   // `toastMessage` instead.
   const { t } = useLingui()
-  return useMutation({
+  const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
-    onSuccess: () => {
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       qc.invalidateQueries({ queryKey: ['users'] })
       qc.invalidateQueries({ queryKey: ['users-admin'] })
       if (role === 'SENIOR' || role === 'DROP') {
         qc.invalidateQueries({ queryKey: ['teams'] })
       }
+    },
+    onSuccess: () => {
       const toastMessage =
         role === 'SENIOR'
           ? t`Сеньйора та команду відновлено`
@@ -453,4 +459,5 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),
   })
+  return useOneAtATime(mutation)
 }

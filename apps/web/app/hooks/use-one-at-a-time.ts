@@ -27,7 +27,6 @@ export function useOneAtATime<TData, TError, TVariables, TContext>(
       unseen.current = sent
       return sent
     },
-    // Stryker disable next-line ArrayDeclaration: react-query keeps one `mutateAsync` for the life of the component
     [send],
   )
   const mutate = useCallback<typeof mutation.mutate>(
@@ -35,7 +34,6 @@ export function useOneAtATime<TData, TError, TVariables, TContext>(
       // The refusal is told by the mutation's own `onError`.
       mutateAsync(...call).catch(() => {})
     },
-    // Stryker disable next-line ArrayDeclaration: `mutateAsync` above never changes
     [mutateAsync],
   )
   return { ...mutation, mutate, mutateAsync } as typeof mutation

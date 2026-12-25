@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
-import type { AxiosError } from 'axios'
+import type { AxiosError, AxiosResponse } from 'axios'
 import type {
   AdminUpdateUserDto,
   CreateDropDto,
@@ -13,8 +13,9 @@ import type {
 } from '@crm/shared'
 import type { z } from 'zod'
 import { toast } from 'sonner'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import type { WizardStep } from './useCreateWizard'
 
 /** The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). */
@@ -83,6 +84,14 @@ export function useUserDialogMutations({
     fallback: string,
   ): string => getApiErrorMessage(err, fallback)
 
+  // Also called on USER_SAVED_VIEW_UNAVAILABLE: the write behind that error is saved.
+  const refreshLists = () => {
+    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    void queryClient.invalidateQueries({ queryKey: ['users'] })
+    void queryClient.invalidateQueries({ queryKey: ['teams'] })
+    void queryClient.invalidateQueries({ queryKey: ['projects'] })
+  }
+
   const createMutation = useMutation({
     mutationFn: (data: CreateUserDto | z.output<typeof managerCreateUserSchema>) =>
       api.post<UserProfileDto>('/users', data),
@@ -91,10 +100,7 @@ export function useUserDialogMutations({
       // task-manager-share-slider AC 8: a MANAGER signs no contract, so his create ends at step 1 too.
       if (closeOnCreate || variables.role === 'MANAGER') {
         // The contract endpoints are ADMIN-only, so a MANAGER's create ends at step 1.
-        void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-        void queryClient.invalidateQueries({ queryKey: ['users'] })
-        void queryClient.invalidateQueries({ queryKey: ['teams'] })
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+        refreshLists()
         toast.success(isJoinDrop ? t`Сеньйора додано до команди дропа` : t`Користувача створено`, {
           duration: 4500,
         })
@@ -114,6 +120,7 @@ export function useUserDialogMutations({
       }
     },
     onError: (err: AxiosError<{ message?: string }>) => {
+      if (isUserSavedViewUnavailable(err)) refreshLists()
       // 409 → duplicate email toast, dialog stays open. See `explainUserMutationError`.
       toast.error(
         explainUserMutationError(
@@ -132,10 +139,7 @@ export function useUserDialogMutations({
     mutationFn: (data: CreateDropDto | z.output<typeof managerCreateDropSchema>) =>
       api.post<CreateDropResponseDto>('/users/drops', data),
     onSuccess: (res) => {
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+      refreshLists()
       // Drop role - phase 1 fix (AC8): explicit duration so the toast lives
       // through the team-detail navigation (sonner defaults to 4s, but we
       // close the dialog + navigate in the same tick — the previous render
@@ -146,6 +150,7 @@ export function useUserDialogMutations({
       void navigate({ to: '/team/$teamId', params: { teamId: res.data.teamId } })
     },
     onError: (err: AxiosError<{ message?: string }>) => {
+      if (isUserSavedViewUnavailable(err)) refreshLists()
       toast.error(
         explainUserMutationError(
           err,
@@ -166,6 +171,7 @@ export function useUserDialogMutations({
       setCurrentStep(2)
     },
     onError: (err: AxiosError<{ message?: string }>) => {
+      if (isUserSavedViewUnavailable(err)) refreshLists()
       toast.error(
         explainUserMutationError(
           err,
@@ -199,14 +205,24 @@ export function useUserDialogMutations({
     // existing ADMIN-only setter after the profile PATCH (no second write path).
     mutationFn: async ({ managerSharePercent, ...data }: EditUserSubmit) => {
       const id = editingUser!.id
-      const res = await api.patch<UserProfileDto>(`/users/${id}`, data)
-      if (managerSharePercent !== undefined) {
+      const saveShare = async () => {
+        if (managerSharePercent === undefined) return
         try {
           await api.patch(`/users/${id}/manager-share`, { managerSharePercent })
         } catch (err) {
+          if (isUserSavedViewUnavailable(err)) throw err
           throw new ManagerShareNotSavedError(err as AxiosError<{ message?: string }>)
         }
       }
+      let res: AxiosResponse<UserProfileDto>
+      try {
+        res = await api.patch<UserProfileDto>(`/users/${id}`, data)
+      } catch (err) {
+        // The profile is saved behind this error: send the share too before saying "saved".
+        if (isUserSavedViewUnavailable(err)) await saveShare()
+        throw err
+      }
+      await saveShare()
       return res
     },
     // PR #1611 round 1 (CR-M-2): a failed share PATCH comes after a saved profile PATCH, so the
@@ -262,11 +278,11 @@ export function useUserDialogMutations({
   })
 
   return {
-    createMutation,
-    createDropMutation,
-    wizardUpdateMutation,
-    markReadyMutation,
-    updateMutation,
+    createMutation: useOneAtATime(createMutation),
+    createDropMutation: useOneAtATime(createDropMutation),
+    wizardUpdateMutation: useOneAtATime(wizardUpdateMutation),
+    markReadyMutation: useOneAtATime(markReadyMutation),
+    updateMutation: useOneAtATime(updateMutation),
     explainUserMutationError,
   }
 }

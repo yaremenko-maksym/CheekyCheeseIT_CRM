@@ -425,4 +425,25 @@ describe('DouRssProvider.normalize', () => {
     expect(posting?.descriptionMd).toContain('Real text')
     expect(posting?.descriptionMd).not.toContain('alert')
   })
+
+  it('caps every field without splitting a surrogate pair at the cut', () => {
+    // A letter outside the BMP, so the company normaliser keeps it as well.
+    const at = (max: number, fill: string) => `${fill.repeat(max - 1)}𠀀tail`
+    const [posting] = provider.normalize(
+      parseRssItems(
+        douFeed([
+          {
+            title: `${at(500, 'a')} в ${at(255, 'b')}, ${at(500, 'c')}`,
+            link: 'https://jobs.dou.ua/companies/epam/vacancies/4/',
+          },
+        ]),
+      ),
+    )
+    expect(posting).toMatchObject({
+      title: 'a'.repeat(499),
+      companyName: 'b'.repeat(254),
+      companyNameNormalized: 'b'.repeat(254),
+      location: 'c'.repeat(499),
+    })
+  })
 })

@@ -257,18 +257,20 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
         ) : null}
 
         <div className="mt-auto flex flex-wrap gap-1 pt-3">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void download()}
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            aria-disabled={isDownloading || undefined}
-            data-testid="document-download"
-            data-track="document-download"
-          >
-            <Download className="mr-1 h-4 w-4" />
-            <Trans>Завантажити</Trans>
-          </Button>
+          {!isDeleted ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void download()}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              aria-disabled={isDownloading || undefined}
+              data-testid="document-download"
+              data-track="document-download"
+            >
+              <Download className="mr-1 h-4 w-4" />
+              <Trans>Завантажити</Trans>
+            </Button>
+          ) : null}
 
           {canSoftDelete ? (
             <Button

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -170,7 +171,7 @@ export function PaySalaryDialog({
     mutation.reset()
   }
 
-  const mutation = useMutation({
+  const request = useMutation({
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -196,6 +197,7 @@ export function PaySalaryDialog({
       resetState()
     },
   })
+  const mutation = useOneAtATime(request)
 
   function handleClose() {
     onClose()

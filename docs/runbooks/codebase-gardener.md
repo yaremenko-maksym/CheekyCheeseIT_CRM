@@ -122,7 +122,36 @@ and the 3 slowest jobs); routing and `second-opinion` lines.
    skill `decomposing-large-code`; characterization tests first; behaviour unchanged; one seam = one
    PR; security-reviewer when the file is in a critical zone. Generated or data files (snapshots,
    manifest definitions, `routeTree.gen.ts`) are measured but not split. Re-measure the list each run
-   (`git ls-files` + `wc -l`, non-test `.ts/.tsx` >800 lines).
+   (`git ls-files` + `wc -l`, non-test `.ts/.tsx/.mjs` >800 lines).
+
+   **Over 800 and whole on purpose** (assessed 2026-12-25; reopen one only when its reason stops being true):
+   - `ledger-catalog.snapshot.ts`: generated data, a spec fails when it drifts.
+   - `job-run-ledger.ts`: the only writer of the run ledger, enforced by `ownership/write-gate.spec.ts`;
+     taking the reads out still leaves it over the limit.
+   - `manifest.definitions.ts`: declarative source list, and the review gates name this path as a
+     credentials file.
+   - `schema/job-queue.ts`: table declarations under one header that states their access, append-only and
+     retention contract.
+   - `pending-settlement.service.ts`: one money flow (settle) that reads top to bottom.
+   - `manager-cash-write.policy.ts`: one policy, the small rules of what a MANAGER may write in cash;
+     the security review reads them together.
+   - `api-errors/auth-users-projects.ts`: declarative error codes, params and texts.
+   - `flow-gate.mjs` and `check-owner-approval.mjs`: merge gates that `flow-gate.yml` runs from a sparse
+     checkout of `main`, each as one file without relative imports; a new module would also have to be added
+     to that checkout list.
+   - `check-pnpm-audit.mjs`: one gate, and more than a third of its lines are comments.
+   - The scripts under `docs/design/screens/**/assets/src`: they draw the mockups and are not product code.
+
+   **Wait for the redesign, then measure again:** `OverviewTab.tsx` (#1857 cuts it to a small file),
+   `TransactionDetailDialog.tsx` (#1859 rewrites it and it stays over the limit), `integrations.index.tsx`
+   (redesign wave 7, Admin; no PR open on 2026-12-25). If the redesign is dropped, split them.
+
+   **To split:** `scripts/devops/mutation-gate.mjs` (go on with the seam that `lib/mutation-classify.mjs`
+   began: pure parts to `scripts/devops/lib`, guard tests unchanged) and
+   `apps/landing/scripts/prerender.mjs`. The landing script's build checks (the `assert…` functions) and
+   sitemap/robots builders are pure, already exported and already tested; `main`, capture and the rate
+   limiter stay. `prerender.mjs` keeps re-exporting them, so the specs do not change.
+
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on
    critical paths (the signal is surviving mutants).

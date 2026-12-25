@@ -458,7 +458,7 @@ test.describe('Users page refactor (PR 2)', () => {
     //   deterministic signal emitted in the same React commit that mounts the
     //   listbox — waiting for it eliminates the race (verified 20/20 locally).
 
-    test('TechAutocomplete: Escape closes dropdown but NOT the dialog; second Escape closes dialog', async ({
+    test('TechAutocomplete: Escape never closes the dialog from the field; from another field it does', async ({
       asAdmin: page,
     }) => {
       await page.goto('/users')
@@ -469,6 +469,8 @@ test.describe('Users page refactor (PR 2)', () => {
       await page.getByTestId('users-create-button').click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
+      const name = dialog.getByTestId('user-dialog-name')
+      await name.fill('Escape keeps me')
 
       const techInput = dialog.locator('input[placeholder*="вводити"]').first()
       await techInput.focus()
@@ -484,10 +486,20 @@ test.describe('Users page refactor (PR 2)', () => {
       await page.keyboard.press('Escape')
       await expect(techInput).toHaveAttribute('aria-expanded', 'false')
       await expect(listbox).toHaveCount(0)
-      // Dialog must still be open.
-      await expect(dialog).toBeVisible()
+      // The dialog must still be OPEN, not merely on screen: a closing one stays visible during
+      // its exit animation, so `toBeVisible` alone passed while the form was being lost.
+      await expect(dialog).toHaveAttribute('data-state', 'open')
 
-      // Second Escape — no dropdown open, event bubbles to Radix Dialog → closes it.
+      // Second Escape in the now empty field: still not the dialog's.
+      await page.keyboard.press('Escape')
+      // Once no animation runs any more, a dialog that had started to close would be gone.
+      await expect.poll(() => dialog.evaluate((el) => el.getAnimations().length)).toBe(0)
+      await expect(dialog).toHaveAttribute('data-state', 'open')
+      await expect(name).toHaveValue('Escape keeps me')
+
+      // From any other field Escape closes the dialog.
+      await name.focus()
+      await expect(name).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
     })

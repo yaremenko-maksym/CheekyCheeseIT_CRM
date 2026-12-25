@@ -133,7 +133,9 @@ const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
 
 /**
  * The free models the canary may use, in order: production's selector over the listed catalog,
- * restricted to `:free` ids and a zero prompt price. Fails closed: no free model means no chat call.
+ * restricted to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`),
+ * because a vendor throttles its models together and the attempts must not share one limit.
+ * Fails closed: no free model means no chat call.
  */
 export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
   const picked: string[] = []
@@ -146,7 +148,8 @@ export function pickFreeModels(catalog: readonly OpenRouterModel[]): string[] {
     })
     if (next === null) break
     picked.push(next.id)
-    left = left.filter((m) => m.id !== next.id)
+    const vendor = next.id.split('/')[0]
+    left = left.filter((m) => m.id.split('/')[0] !== vendor)
   }
   return picked
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -296,7 +297,7 @@ export function SettleSeniorPayoutDialog({
     setAccountError(null)
   }
 
-  const mutation = useMutation({
+  const request = useMutation({
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -348,6 +349,7 @@ export function SettleSeniorPayoutDialog({
     },
     onError: (err) => toast.error(getApiErrorMessage(err)),
   })
+  const mutation = useOneAtATime(request)
 
   // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
   // from before a close. A close sets no row and a switch another, so this one reset covers both
