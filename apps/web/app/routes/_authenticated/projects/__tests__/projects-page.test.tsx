@@ -500,12 +500,13 @@ describe('views and accounts', () => {
     )
   })
 
-  it('the one who owes a decision gets its buttons', async () => {
+  it('the one who owes a decision gets its buttons, without an icon', async () => {
     viewer.id = ANNA
     route.search = { status: 'PENDING' }
     replies.active = ok([project('Alpha', { status: 'DRAFT' })])
     renderPage('SENIOR')
-    expect(await screen.findByTestId('project-approval-approve-Alpha')).toBeInTheDocument()
+    const approve = await screen.findByTestId('project-approval-approve-Alpha')
+    expect(approve.innerHTML).toBe('Підтвердити')
   })
 
   it('a missing reason is awaited only while the list is being read', async () => {

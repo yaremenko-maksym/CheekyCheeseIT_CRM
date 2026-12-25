@@ -159,8 +159,7 @@ export function ProjectsDeskTable({
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           className={cn(WIDE_COL, 'w-26')}
         />
-        {/* Fits the widest answer button, «Підтвердити» with its icon. */}
-        <col className="w-44" />
+        <col className="w-[150px]" />
       </colgroup>
       <thead className="sticky top-0 z-[3] bg-card">
         <tr>

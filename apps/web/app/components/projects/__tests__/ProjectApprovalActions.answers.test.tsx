@@ -3,7 +3,7 @@
  * focus, and an answer that never came is reported as neither success nor failure.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
@@ -38,7 +38,7 @@ beforeEach(async () => {
 })
 
 const onRejectStateChange = vi.fn()
-function show() {
+function show(props: { labelOnly?: boolean } = {}) {
   const client = new QueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   render(
@@ -49,6 +49,7 @@ function show() {
           companyName="Альфа"
           onActed={onActed}
           onRejectStateChange={onRejectStateChange}
+          {...props}
         />
       </I18nTestProvider>
     </QueryClientProvider>,
@@ -57,6 +58,7 @@ function show() {
 }
 const approve = () => screen.getByTestId('project-approval-approve-p1')
 const reject = () => screen.getByTestId('project-approval-reject-p1')
+const spinner = () => screen.getByTestId('project-approval-approve-p1-spinner')
 const submit = () => screen.getByTestId('project-approval-reject-submit')
 
 async function sendReject() {
@@ -76,6 +78,23 @@ describe('confirm', () => {
     expect(screen.queryByTestId('project-approval-approve-p1-spinner')).not.toBeInTheDocument()
   })
 
+  it('the approval has an icon, and `labelOnly` leaves the words alone', () => {
+    show()
+    expect(approve().innerHTML).toContain('<svg')
+    cleanup()
+    show({ labelOnly: true })
+    expect(approve().innerHTML).toBe('Підтвердити')
+    expect(approve()).toHaveAccessibleName('Підтвердити')
+  })
+
+  it('`labelOnly`: the spinner lies in the padding, so the width stays', async () => {
+    show({ labelOnly: true })
+    await userEvent.click(approve())
+    expect(spinner()).toHaveClass('absolute', 'motion-safe:animate-spin')
+    expect(approve()).toHaveClass('relative')
+    expect(approve()).toHaveTextContent(/^Підтвердити$/)
+  })
+
   it('a second press sends nothing; label and focus stay, and nothing can be rejected meanwhile', async () => {
     show()
     await userEvent.click(approve())
@@ -88,7 +107,8 @@ describe('confirm', () => {
       expect(button).toBeEnabled()
     }
     expect(approve()).toHaveTextContent(/^Підтвердити$/)
-    expect(screen.getByTestId('project-approval-approve-p1-spinner')).toBeInTheDocument()
+    expect(spinner()).toHaveClass('motion-safe:animate-spin')
+    expect(spinner()).not.toHaveClass('absolute')
 
     act(() => answer(200, { status: 'ACTIVE' }))
     await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))

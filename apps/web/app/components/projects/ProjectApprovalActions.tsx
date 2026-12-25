@@ -23,6 +23,8 @@ export interface ProjectApprovalActionsProps {
    */
   onActed?: () => void
   onRejectStateChange?: (state: RejectState) => void
+  /** See `DecisionActions`. */
+  labelOnly?: boolean
   className?: string
 }
 
@@ -68,6 +70,7 @@ export function ProjectApprovalActions({
   companyName,
   onActed,
   onRejectStateChange,
+  labelOnly,
   className,
 }: ProjectApprovalActionsProps) {
   const { t } = useLingui()
@@ -96,6 +99,7 @@ export function ProjectApprovalActions({
         discard: 'project-approval-reject-discard',
       }}
       busy={approve.isPending || reject.isPending}
+      labelOnly={labelOnly}
       className={className}
       onRejectStateChange={onRejectStateChange}
       approve={{

@@ -135,6 +135,7 @@ function Answers({ project }: { project: ProjectDto }) {
       <ProjectApprovalActions
         projectId={project.id}
         companyName={project.companyName}
+        labelOnly
         className="justify-start"
       />
     </div>

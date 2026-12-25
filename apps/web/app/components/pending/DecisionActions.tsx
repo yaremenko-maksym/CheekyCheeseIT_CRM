@@ -45,6 +45,8 @@ export interface DecisionActionsProps {
   }
   /** The form goes with its row, so the page may have to tell what became of the reason. */
   onRejectStateChange?: ((state: RejectState) => void) | undefined
+  /** No icon at the approval, for a narrow column. */
+  labelOnly?: boolean | undefined
   className?: string | undefined
 }
 
@@ -55,6 +57,7 @@ export function DecisionActions({
   approve,
   reject,
   onRejectStateChange,
+  labelOnly,
   className,
 }: DecisionActionsProps) {
   const { t } = useLingui()
@@ -121,7 +124,7 @@ export function DecisionActions({
         </Button>
         <Button
           type="button"
-          className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+          className="relative h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
           onClick={press(approve.run)}
           aria-busy={approve.pending || undefined}
           aria-disabled={held || undefined}
@@ -129,11 +132,15 @@ export function DecisionActions({
         >
           {approve.pending ? (
             <Loader2
-              className="size-4 motion-safe:animate-spin"
+              className={cn(
+                'size-4 motion-safe:animate-spin',
+                // In the padding beside the label: the button keeps its width.
+                labelOnly && 'absolute left-0.5 size-3!',
+              )}
               aria-hidden
               data-testid={`${testIds.approve}-spinner`}
             />
-          ) : (
+          ) : labelOnly ? null : (
             <Check className="size-4" aria-hidden />
           )}
           {t`Підтвердити`}
