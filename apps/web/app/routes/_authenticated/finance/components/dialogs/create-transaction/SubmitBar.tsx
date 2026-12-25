@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { AlertCircle, HelpCircle, Loader2, RotateCw, Send, Trash2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
-import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
-import { isBusy, isRefusedForGood, type CreateDraft } from '../../../create-drafts'
+import { isBusy, isDeletedSince, isRefusedForGood, type CreateDraft } from '../../../create-drafts'
 import { OfflineWriteError, SessionUncheckedError } from '../../../row-writes'
 
 /** The one next step for the last send. */
@@ -101,6 +101,7 @@ export function OutcomeAlert({ draft }: { draft: CreateDraft }) {
   const isUnknown = draft.phase === 'unknown'
   const isUnchecked = draft.error instanceof SessionUncheckedError
   const isOffline = draft.error instanceof OfflineWriteError
+  const status = getAxiosStatus(draft.error)
   const Icon = isUnknown ? HelpCircle : AlertCircle
   return (
     <div
@@ -129,7 +130,18 @@ export function OutcomeAlert({ draft }: { draft: CreateDraft }) {
         <p>
           {isUnchecked ? (
             <Trans>Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз.</Trans>
-          ) : isUnknown && getApiErrorCode(draft.error) ? (
+          ) : isUnknown && status !== undefined && status < 500 ? (
+            // Only a repeat gets here: a first send that is refused is «not saved».
+            <>
+              {getApiErrorMessage(draft.error)}
+              <span className="block">
+                <Trans>
+                  Повторне надсилання відхилено. Перша спроба могла зберегтися, тому спершу
+                  перевірте список.
+                </Trans>
+              </span>
+            </>
+          ) : isUnknown && status !== undefined ? (
             <Trans>
               Сервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга
               не з’явиться.
@@ -141,6 +153,11 @@ export function OutcomeAlert({ draft }: { draft: CreateDraft }) {
             </Trans>
           ) : isOffline ? (
             <Trans>Немає з’єднання. Нічого не збережено; сума й чек залишились у формі.</Trans>
+          ) : isDeletedSince(draft) ? (
+            <Trans>
+              Цю зарплату вже було збережено, а потім видалено. Нового запису не створено. Якщо її
+              потрібно записати знову, видаліть чернетку й додайте нову транзакцію.
+            </Trans>
           ) : (
             getApiErrorMessage(draft.error)
           )}

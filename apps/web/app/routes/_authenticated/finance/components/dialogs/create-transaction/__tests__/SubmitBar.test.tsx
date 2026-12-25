@@ -23,6 +23,8 @@ const bar = (d?: CreateDraft, finePointer = false, isHeld = false) => (
 )
 const show = (d?: CreateDraft, finePointer?: boolean) =>
   render(bar(d, finePointer), { wrapper: I18nTestProvider })
+const ON_RECORD =
+  'Транзакцію не збереженоЗарплату не збережено: для цього співробітника й місяця вже є запис з іншими даними. Наявний запис в обліку залишається без змін.'
 const submit = () => screen.getByTestId('create-transaction-submit')
 const discard = () => screen.queryByTestId('create-transaction-discard-draft')
 const alert = () => screen.queryByRole('alert')
@@ -108,6 +110,28 @@ describe('SubmitBar', () => {
       'Невідомо, чи транзакцію збереженоСервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться.',
     ],
     [
+      'a server error without a reason',
+      draft({ phase: 'unknown', error: http(500) }),
+      'Надіслати ще раз',
+      'send',
+      'Невідомо, чи транзакцію збереженоСервер повідомив про помилку. Надішліть ще раз: якщо транзакцію вже збережено, друга не з’явиться.',
+    ],
+    [
+      'a repeat of a lost send that the server refuses',
+      draft({
+        phase: 'unknown',
+        error: http(400, {
+          statusCode: 400,
+          code: 'FINANCE_SALARY_RECEIVER_ARCHIVED',
+          params: {},
+          message: 'Failed',
+        }),
+      }),
+      'Надіслати ще раз',
+      'send',
+      /^Невідомо, чи транзакцію збереженоОтримувача заархівовано\. Створити зарплату не можнаПовторне надсилання відхилено\. Перша спроба могла зберегтися, тому спершу перевірте список\.$/,
+    ],
+    [
       'a resend that did not go: the sign-in was not checked',
       draft({ phase: 'unknown', error: new SessionUncheckedError() }),
       'Надіслати ще раз',
@@ -148,6 +172,29 @@ describe('SubmitBar', () => {
     fireEvent.click(discard()!)
     expect(onDiscard).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    [
+      'DELETED_PART',
+      'Транзакцію не збереженоЦю зарплату вже було збережено, а потім видалено. Нового запису не створено. Якщо її потрібно записати знову, видаліть чернетку й додайте нову транзакцію.',
+    ],
+    ['INTENT_MISMATCH', ON_RECORD],
+    ['LEGACY_INTENT_UNKNOWN', ON_RECORD],
+    [undefined, ON_RECORD],
+  ])(
+    'a salary refused for good, reason %s: names only the cause the answer gives',
+    (reason, text) => {
+      const error = http(409, {
+        statusCode: 409,
+        code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
+        params: {},
+        message: 'Not saved',
+        reason,
+      })
+      show(draft({ phase: 'failed', error }))
+      expect(alert()).toHaveTextContent(text)
+    },
+  )
 
   it('comes into view by the shortest way', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})

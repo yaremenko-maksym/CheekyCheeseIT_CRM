@@ -442,8 +442,8 @@ export function TransactionsTable({
               options={TYPE_OPTIONS}
             />
             <FilterSelect
-              // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
               className="max-w-70"
+              // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
               value={search.status ?? 'all'}
               onChange={(v) => {
                 onSearchChange(

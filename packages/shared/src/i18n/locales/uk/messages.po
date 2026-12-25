@@ -8904,6 +8904,10 @@ msgstr "Шаблон"
 msgid "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
 msgstr "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Цю зарплату вже було збережено, а потім видалено. Нового запису не створено. Якщо її потрібно записати знову, видаліть чернетку й додайте нову транзакцію."
+msgstr "Цю зарплату вже було збережено, а потім видалено. Нового запису не створено. Якщо її потрібно записати знову, видаліть чернетку й додайте нову транзакцію."
+
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
 msgstr "Очікують вашого рішення"
@@ -11178,6 +11182,10 @@ msgstr "Раніше подано: {earlier}."
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скинути прив’язку?"
 msgstr "Скинути прив’язку?"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Повторне надсилання відхилено. Перша спроба могла зберегтися, тому спершу перевірте список."
+msgstr "Повторне надсилання відхилено. Перша спроба могла зберегтися, тому спершу перевірте список."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx

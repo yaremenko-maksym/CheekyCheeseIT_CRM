@@ -8904,6 +8904,10 @@ msgstr "Template"
 msgid "Запис зникне з цієї співбесіди та повернеться до списку неприв’язаних записів."
 msgstr "The recording will be removed from this interview and returned to the list of unlinked recordings."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Цю зарплату вже було збережено, а потім видалено. Нового запису не створено. Якщо її потрібно записати знову, видаліть чернетку й додайте нову транзакцію."
+msgstr "This salary was saved and then deleted. No new record was created. If it must be recorded again, delete the draft and add a new transaction."
+
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Очікують вашого рішення"
 msgstr "Awaiting your decision"
@@ -11178,6 +11182,10 @@ msgstr "Previously submitted: {earlier}."
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скинути прив’язку?"
 msgstr "Reset binding?"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
+msgid "Повторне надсилання відхилено. Перша спроба могла зберегтися, тому спершу перевірте список."
+msgstr "The repeat was refused. The first attempt may have been saved, so check the list first."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx

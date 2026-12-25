@@ -319,6 +319,12 @@ const isSpentSalaryKey = (error: unknown): boolean =>
 /** Its key is spent and a salary keeps its key: no send of this draft can succeed, only a new form. */
 export const isRefusedForGood = (draft: CreateDraft): boolean => isSpentSalaryKey(draft.error)
 
+/** The salary its key wrote was deleted since; the only cause of `isRefusedForGood` the page can name. */
+export const isDeletedSince = (draft: CreateDraft): boolean =>
+  isRefusedForGood(draft) &&
+  (draft.error as { response: { data: { reason?: unknown } } }).response.data.reason ===
+    'DELETED_PART'
+
 /** The drafts that wait for the person: not saved, or not known to be. */
 export const isUnresolved = (draft: CreateDraft): boolean =>
   draft.phase === 'failed' || draft.phase === 'unknown'

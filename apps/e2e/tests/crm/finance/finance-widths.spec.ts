@@ -6,6 +6,8 @@
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
 import type { Page } from '@playwright/test'
 import { mockRolePages } from '../../fixtures/role-pages'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { paginatedDropIncomesSchema } from '../../../../../packages/shared/src/schemas/finance/reports'
 
 const NAME = 'Європейська Технологічна Компанія Партнер Дім' // 45 characters
 const NOW = '2026-12-15T09:00:00.000Z'
@@ -49,7 +51,12 @@ test.describe('the incomes of a DROP by touch', () => {
         const answered = new Promise<void>((done) => (answer = done))
         await page.route(new RegExp(`${API_RE}/finance/drop/me/incomes(\\?.*)?$`), async (r) => {
           await answered
-          await r.fulfill({ json: { items, total: items.length, page: 1, limit: 20 } })
+          await jsonValid(r, paginatedDropIncomesSchema, {
+            items,
+            total: items.length,
+            page: 1,
+            limit: 20,
+          })
         })
         await page.goto('/finance')
         await expect(page.getByTestId('drop-incomes-skeleton')).toBeVisible()
