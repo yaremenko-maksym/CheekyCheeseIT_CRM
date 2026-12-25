@@ -192,14 +192,14 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.getByText('Зверніться до адміністратора.')).toBeInTheDocument()
   })
 
-  // Backlog 338: a NULL-txDate PAYOUT row's minimum is the KYIV day of
-  // createdAt — the server floor — in every zone (21:30Z = next day in Kyiv).
   it('asks the payer for a day only when the payment is simulated', () => {
     renderDialog()
     fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
     expect(screen.getByTestId('payout-detail-txdate')).toBeInTheDocument()
   })
 
+  // Backlog 338: a NULL-txDate PAYOUT row's minimum is the KYIV day of
+  // createdAt — the server floor — in every zone (21:30Z = next day in Kyiv).
   it('NULL txDate: the payout payment minimum is the Kyiv day of createdAt', () => {
     currentRole = 'ADMIN'
     PAYOUT.transactions = [

@@ -8,7 +8,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { kyivDayOf, kyivToday } from '@crm/shared'
+import { kyivToday } from '@crm/shared'
 
 const MANAGER = { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' }
 const ADMIN = { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }
@@ -335,7 +335,8 @@ describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
 })
 
 describe('PaySalaryDialog: a day older than the backdating window', () => {
-  const daysAgo = (days: number) => kyivDayOf(new Date(Date.now() - days * 86_400_000))
+  const daysAgo = (days: number) =>
+    new Date(Date.parse(kyivToday()) - days * 86_400_000).toISOString().slice(0, 10)
   const reasonField = () => screen.queryByLabelText('Причина давньої дати')
 
   async function openOldRow() {
@@ -354,9 +355,11 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     const field = reasonField()!
     expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
     expect(field).not.toHaveAttribute('aria-invalid')
+    expect(field).not.toHaveFocus()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
+    expect(field).toHaveFocus()
     expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
     expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(paySalaryMock).not.toHaveBeenCalled()

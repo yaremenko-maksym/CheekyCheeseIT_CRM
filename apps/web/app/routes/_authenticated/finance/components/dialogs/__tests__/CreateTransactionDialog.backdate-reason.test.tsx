@@ -5,7 +5,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { kyivDayOf } from '@crm/shared'
+import { kyivToday } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 let role = 'ADMIN'
@@ -46,7 +46,8 @@ vi.mock('@/components/ui/date-picker', () => ({
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
-const daysAgo = (days: number) => kyivDayOf(new Date(Date.now() - days * 86_400_000))
+const daysAgo = (days: number) =>
+  new Date(Date.parse(kyivToday()) - days * 86_400_000).toISOString().slice(0, 10)
 const pickDay = (day: string) =>
   fireEvent.change(screen.getByTestId('tx-date'), { target: { value: day } })
 const reasonField = () => screen.queryByLabelText('Причина давньої дати')
@@ -83,9 +84,11 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     const field = reasonField()!
     expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
     expect(field).not.toHaveAttribute('aria-invalid')
+    expect(field).not.toHaveFocus()
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
+    expect(field).toHaveFocus()
     expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
     expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(createSalary).not.toHaveBeenCalled()
