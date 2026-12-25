@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable, Optional } from '@nestjs/common'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { receiptMandatoryError } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -15,7 +15,6 @@ import { consumeTxHash, findConsumedTxHash, txHashOrRefuse } from './onchain-tx'
 import {
   assertCashWriterRole,
   assertManagerCashScope,
-  assertManagerOwnReplay,
   assertManagerProjectInScope,
   assertManagerProjectLive,
 } from './manager-cash-write.policy'
@@ -29,7 +28,7 @@ import {
 } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
-import { findTransactionCreateReplay, replayConflict } from './transaction-create-replay'
+import { findTransactionCreateReplay } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
@@ -164,25 +163,6 @@ export class AdminIncomeService {
       where: eq(users.id, receiverId),
     })
     return namedIncomeReceiver(receiver, projectManagerId, actorRole)
-  }
-
-  /**
-   * D-INCOME fix round 1: a USDT income replay keeps the BIZ-19 silent answer for every field but
-   * the party. A MANAGER replays only his own row (403 first); then the receiver the write would
-   * book must match the stored row and the stored funding must be NULL (a historical company-pool
-   * row under this key is another intent, C1), else 409 INTENT_MISMATCH, for every actor. Postgres
-   * stores a uuid in lower case.
-   */
-  private usdtIncomeReplay(
-    currentUser: SessionUser,
-    submittedReceiverId: string,
-    row: typeof transactions.$inferSelect,
-  ): { id: string } {
-    assertManagerOwnReplay(currentUser, row)
-    if (row.receiverId !== submittedReceiverId.toLowerCase() || row.fundingSource !== null) {
-      throw replayConflict('INTENT_MISMATCH', row.id)
-    }
-    return { id: row.id }
   }
 
   /**
@@ -525,29 +505,25 @@ export class AdminIncomeService {
     // with the named receiver below (pre-check, then under lock).
     assertCashWriterRole(currentUser)
 
-    // PR #367 (MED-1): idempotency replay guard. A double-submit (double click /
-    // network retry) carries the SAME key — return the EXISTING ADMIN_INCOME row
-    // WITHOUT re-declaring income or re-booking company obligations. The RBAC gate
-    // runs FIRST (defense-in-depth): a non-admin replaying a key still gets 403,
-    // never a leaked row. This is a plain SELECT (no lock) — the genuine
-    // concurrent race where two submits both miss it is caught by the partial
-    // unique index (23505) at the tail of this method.
-    //
-    // Key = INTENT (same contract as dividend BIZ-19): replaying a key with a
-    // DIFFERENT payload (amount/project/notes/...) still returns the FIRST
-    // committed row — a silent no-op, not a 409; the new payload is ignored.
-    // Acceptable by design: the caller is an ADMIN or a MANAGER replaying his own row, and the dialog generates
-    // a fresh UUID per open, so a key/payload mismatch can only come from a
-    // stale client retry, where returning the original row is the safe answer.
-    // Fix round 1 (D-INCOME): the party is the exception — another receiver or funding is a 409
-    // (`usdtIncomeReplay`); backlog 530 tracks the other fields.
-    const replay = await this.db.db.query.transactions.findFirst({
-      where: and(
-        eq(transactions.type, 'ADMIN_INCOME'),
-        eq(transactions.idempotencyKey, data.idempotencyKey),
-      ),
-    })
-    if (replay) return this.usdtIncomeReplay(currentUser, data.receiverId, replay)
+    // PR #367 (MED-1): a double-submit or a network retry carries the SAME key: return the
+    // existing row, book nothing again. Both income routes share the key and the replay rules
+    // (backlog 530/531), so a retry that lands here after the project turned USDT is compared with
+    // the row the other route wrote. Plain SELECT: the race where two submits both miss it is
+    // caught by the partial unique index (23505) at the tail of this method.
+    const findReplay = () =>
+      findTransactionCreateReplay(this.db.db, 'ADMIN_INCOME', data.idempotencyKey, currentUser, {
+        amount: data.amount,
+        currency: 'USDT',
+        projectId: data.projectId,
+        receiverId: data.receiverId,
+        fundingSource: null,
+        notes: data.notes ?? null,
+        receiptDocumentId: data.receiptDocumentId ?? null,
+        receiptExternalUrl: data.receiptExternalUrl ?? null,
+        txDate: data.txDate,
+      })
+    const replay = await findReplay()
+    if (replay) return { id: replay.id }
     // SO-2: an unknown or another manager's project (a non-USDT one included) answers a MANAGER
     // the scope 403, before the receipt / project-status / payment-type answers below.
     await assertManagerProjectInScope(this.db.db, currentUser, data.projectId)
@@ -645,20 +621,13 @@ export class AdminIncomeService {
     // OD-HASH: the explorer link is the on-chain evidence for this income — record the hash
     // it points at on the row (MED-1) AND claim it, so the transfer backs exactly one record.
     const onChainTxHash = txHashOrRefuse(data.receiptExternalUrl)
-    const committedForKey = () =>
-      this.db.db.query.transactions.findFirst({
-        where: and(
-          eq(transactions.type, 'ADMIN_INCOME'),
-          eq(transactions.idempotencyKey, data.idempotencyKey),
-        ),
-      })
     // Audit H (F2): the same share rule as the drop payout path, before any write. A replay of a
     // row that already committed under this key still answers with that row.
     try {
       assertShareSumWithin100(seniorCut?.value ?? 0, dropSnapshot?.value ?? 0)
     } catch (err) {
-      const committed = await committedForKey()
-      if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
+      const committed = await findReplay()
+      if (committed) return { id: committed.id }
       throw err
     }
     try {
@@ -666,8 +635,8 @@ export class AdminIncomeService {
     } catch (err) {
       // A concurrent submit with this key may have committed (and claimed) since the early
       // replay lookup: answer it as the replay, not as a spent transfer.
-      const committed = await committedForKey()
-      if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
+      const committed = await findReplay()
+      if (committed) return { id: committed.id }
       throw err
     }
 
@@ -779,8 +748,8 @@ export class AdminIncomeService {
       // then rethrows. Re-read the committed winner on a FRESH connection (the
       // aborted dbtx is unusable) and return it: idempotent response, not a 500.
       if (isUniqueViolation(err)) {
-        const committed = await committedForKey()
-        if (committed) return this.usdtIncomeReplay(currentUser, data.receiverId, committed)
+        const committed = await findReplay()
+        if (committed) return { id: committed.id }
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
         // index in this transaction — `uq_consumed_tx_hashes_active_tx_hash`, i.e. the
         // receipt link points at a transfer already spent elsewhere (a payout, a

@@ -156,15 +156,29 @@ NGINX_ERROR_PAGE_SIGNATURE='<center>nginx</center>'
 # generated. Whatever the upstream itself returned (200 from a local stub,
 # 404 "Cannot POST" from the real Nest app, a real 413 JSON from the app's
 # own size check) counts as a pass; only nginx's own generated pages don't.
+#
+# A 502 is tried up to 3 times. The app answers 413 and closes the connection
+# while nginx may still be sending the body; nginx then sees a broken pipe and
+# answers 502 itself. It failed a healthy deploy on 2026-12-25. An app that is
+# down answers 502 every time and still fails; nginx's own 413 is not retried.
 check_passes_nginx() {
   local desc="$1" host="$2" mb="$3"
-  local out body code
-  out="$(curl -sS -k --max-time 20 -H "Host: $host" --data-binary @"$(payload "$mb")" \
-    -w '\n%{http_code}' "$ORIGIN/api/health" 2>/dev/null)"
-  code="${out##*$'\n'}"
-  body="${out%$'\n'"$code"}"
+  local out body code attempt
+  for attempt in 1 2 3; do
+    out="$(curl -sS -k --max-time 20 -H "Host: $host" --data-binary @"$(payload "$mb")" \
+      -w '\n%{http_code}' "$ORIGIN/api/health" 2>/dev/null)"
+    code="${out##*$'\n'}"
+    body="${out%$'\n'"$code"}"
+    [ "$code" = "502" ] || break
+    printf 'NOTE  %-70s attempt %s of 3: HTTP 502\n' "$desc" "$attempt"
+  done
 
-  if [[ "$body" != *"$NGINX_ERROR_PAGE_SIGNATURE"* ]]; then
+  # No answer has no nginx page either. curl then reports 000, or 100 when the
+  # connection dies after "100 Continue", so only a final status can pass.
+  if [[ "$code" -lt 200 ]]; then
+    FAIL=$((FAIL + 1))
+    printf 'FAIL  %-70s HTTP %s, no answer from the app\n' "$desc" "$code"
+  elif [[ "$body" != *"$NGINX_ERROR_PAGE_SIGNATURE"* ]]; then
     PASS=$((PASS + 1))
     printf 'PASS  %-70s HTTP %s, upstream responded: %.70s\n' "$desc" "$code" "$body"
   else
