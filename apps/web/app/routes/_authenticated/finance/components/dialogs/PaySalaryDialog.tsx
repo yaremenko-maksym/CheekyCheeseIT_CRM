@@ -11,6 +11,7 @@ import {
   transactionAmountError,
   transactionBusinessDay,
   formatDate,
+  formatMonthLabel,
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -341,7 +342,9 @@ export function PaySalaryDialog({
                 <span className="text-muted-foreground shrink-0">
                   <Trans>Місяць</Trans>
                 </span>
-                <span className="font-medium text-right">{tx.salaryMonth}</span>
+                <span className="font-medium text-right">
+                  {formatMonthLabel(tx.salaryMonth, locale)}
+                </span>
               </div>
             )}
             <div className="flex justify-between gap-3">
@@ -444,7 +447,7 @@ export function PaySalaryDialog({
                 {amountTouched && amountInput !== expectedAmount.toFixed(2) && (
                   <button
                     type="button"
-                    className="shrink-0 text-primary underline-offset-2 hover:underline"
+                    className="min-h-6 shrink-0 text-primary underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2"
                     onClick={() => {
                       setAmountTouched(false)
                       setAmountSubmitError(null)

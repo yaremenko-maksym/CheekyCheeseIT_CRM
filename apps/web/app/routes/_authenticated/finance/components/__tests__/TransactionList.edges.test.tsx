@@ -348,15 +348,18 @@ describe('TransactionList sort menu', () => {
 })
 
 describe('TransactionList rows', () => {
-  it('a deleted paid row: «Видалено» pill, dimmed', () => {
-    setup({ transactions: [tx({ id: 'd', deletedAt: '2026-12-01T10:00:00.000Z' })] })
+  it('a deleted paid row: «Видалено» pill, muted, no positive ink', () => {
+    setup({
+      transactions: [tx({ id: 'd', type: 'SENIOR_INCOME', deletedAt: '2026-12-01T10:00:00.000Z' })],
+    })
     expect(within(rows()[0]!).getByText('Видалено')).toBeInTheDocument()
-    expect(rows()[0]).toHaveClass('opacity-60')
+    expect(rows()[0]).toHaveClass('[&_[data-slot=list-row]]:text-muted-foreground')
+    expect(within(rows()[0]!).getByText(/^\+/)).not.toHaveClass('text-emerald-400')
   })
 
-  it('a live row is not dimmed', () => {
+  it('a live row is not muted', () => {
     setup({ transactions: [tx({ id: 'a' })] })
-    expect(rows()[0]).not.toHaveClass('opacity-60')
+    expect(rows()[0]).not.toHaveClass('[&_[data-slot=list-row]]:text-muted-foreground')
   })
 
   it('a paid row with a receipt: the clip, and no status pill', () => {

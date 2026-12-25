@@ -279,17 +279,18 @@ describe('DeskTable headers', () => {
 describe('DeskTable rows', () => {
   it('the selected row is raised; others are not', () => {
     setup({ selectedId: 'tx-1' })
-    expect(row('tx-1')).toHaveClass('bg-raised')
-    expect(row('tx-2')).not.toHaveClass('bg-raised')
+    expect(row('tx-1')).toHaveClass('bg-accent')
+    expect(row('tx-2')).not.toHaveClass('bg-accent')
     expect(trigger('tx-1')).toHaveClass('opacity-100')
     expect(trigger('tx-2')).not.toHaveClass('opacity-100')
   })
 
-  it('a deleted row is dimmed and marked', () => {
-    setup({ rows: [tx({ id: 'd', deletedAt: '2026-11-17T00:00:00.000Z' }), expense] })
-    expect(row('d')).toHaveClass('opacity-60')
+  it('a deleted row is muted and marked; its income loses the positive ink', () => {
+    setup({ rows: [{ ...income, id: 'd', deletedAt: '2026-11-17T00:00:00.000Z' }, expense] })
+    expect(row('d')).toHaveClass('text-muted-foreground')
+    expect(within(row('d')).getAllByRole('cell')[2]).not.toHaveClass('text-emerald-400')
     expect(row('d')).toHaveAttribute('data-tx-deleted', 'true')
-    expect(row('tx-2')).not.toHaveClass('opacity-60')
+    expect(row('tx-2')).not.toHaveClass('text-muted-foreground')
     expect(row('tx-2')).not.toHaveAttribute('data-tx-deleted')
   })
 

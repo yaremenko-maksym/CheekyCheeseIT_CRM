@@ -34,7 +34,7 @@ export function RowWriteUnknownBanner({
           type="button"
           size="sm"
           variant="outline"
-          className="h-11 sm:h-8"
+          className="h-11 sm:h-8 sm:pointer-coarse:h-11"
           // An edit is settled by a check of its own; after a reload only the fresh row can tell.
           onClick={edit ? () => void checkEdit(txId) : onRefresh}
           aria-disabled={edit?.isChecking}
@@ -47,7 +47,7 @@ export function RowWriteUnknownBanner({
             type="button"
             size="sm"
             variant="ghost"
-            className="h-11 sm:h-8"
+            className="h-11 sm:h-8 sm:pointer-coarse:h-11"
             onClick={() => acknowledgeRowWrite(txId)}
           >
             {t`Зрозуміло`}

@@ -285,6 +285,8 @@ export function RowActionMenu({
       onSelect={item.run}
       aria-disabled={item.disabledReason ? true : undefined}
       className={cn(
+        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        'pointer-coarse:min-h-11',
         item.kind === 'destructive' && 'text-destructive focus:text-destructive',
         item.disabledReason && 'items-start opacity-60',
       )}

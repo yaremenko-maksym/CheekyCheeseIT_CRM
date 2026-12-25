@@ -24,7 +24,12 @@ import {
 import { api } from '@/lib/axios'
 import { amountTextError, UNFINISHED_GROUP } from '@/lib/amount-text-error'
 import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
-import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import { FIELD } from '@/components/finance/write-dialog-styles'
+import {
+  convertAmount,
+  fmtRate,
+  type ExchangeRates,
+} from '@/routes/_authenticated/finance/constants'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
@@ -155,6 +160,9 @@ export function AmountCurrencyInput({
   // A rate that cannot convert (`usdUah: "0"`) is no rate: no hint, not "Infinity".
   // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD; it differs only for USD without rates, where `data` is undefined too.
   const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
+
+  const rate = fmtRate(currency, rates, locale)
+  const rateDate = rates ? fmtRateDate(rates.date, locale) : ''
 
   const textError = wholeNumber
     ? undefined
@@ -288,11 +296,7 @@ export function AmountCurrencyInput({
             )}
             {!isFetching && rates && (
               <>
-                <p>
-                  {currency === 'EUR'
-                    ? t`Курс НБУ на ${fmtRateDate(rates.date, locale)}: 1 EUR = ${(parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)} USD`
-                    : t`Курс НБУ на ${fmtRateDate(rates.date, locale)}: 1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
-                </p>
+                <p>{t`Курс НБУ на ${rateDate}: ${rate}`}</p>
                 {convertedUsd && <p>≈ {formatMoney(convertedUsd, 'USD', locale)}</p>}
               </>
             )}
@@ -327,7 +331,7 @@ export function AmountCurrencyInput({
             data-testid="amount-currency-amount-input"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            className={cn('h-9 text-sm', error && 'border-destructive', inputClassName)}
+            className={cn(FIELD, error && 'border-destructive', inputClassName)}
           />
         </div>
         <div className="space-y-1.5">
@@ -339,7 +343,7 @@ export function AmountCurrencyInput({
             onValueChange={(v) => onCurrencyChange(v as Currency)}
             disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
-            <SelectTrigger id={currencyId} className="h-9 text-sm">
+            <SelectTrigger id={currencyId} className={FIELD}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -369,7 +373,7 @@ export function AmountCurrencyInput({
         <div className="flex items-center gap-2 rounded-md border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-blue-400">
           <span className="font-medium">1 USDT = 1 USD</span>
           <span className="text-muted-foreground">
-            · <Trans>ERC-20, прив’язаний до долара</Trans>
+            <Trans>ERC-20, прив’язаний до долара</Trans>
           </span>
         </div>
       )}
@@ -387,20 +391,12 @@ export function AmountCurrencyInput({
           ) : rates ? (
             <>
               {convertedUsd && currency !== 'USD' && (
-                <span className="font-medium">
-                  ≈ {formatMoney(convertedUsd, 'USD', locale)}&nbsp;·&nbsp;
-                </span>
+                <span className="font-medium">≈ {formatMoney(convertedUsd, 'USD', locale)}</span>
               )}
               <span className={currency !== 'USD' ? 'text-muted-foreground' : 'font-medium'}>
-                {currency === 'EUR'
-                  ? `1 EUR = ${(parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)} USD`
-                  : currency === 'USD'
-                    ? '1 USD = 1 USD'
-                    : `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
+                {rate ?? '1 USD = 1 USD'}
               </span>
-              <span className="ml-auto text-muted-foreground/60">
-                {fmtRateDate(rates.date, locale)}
-              </span>
+              <span className="ml-auto text-muted-foreground/60">{rateDate}</span>
             </>
           ) : null}
         </div>

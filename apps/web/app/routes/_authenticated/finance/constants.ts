@@ -414,18 +414,24 @@ export function fmtUsd(
 
 /**
  * Human-readable conversion-rate line for detail dialogs, e.g.
- * «1 EUR = 1.0800 USD» or «1 USD = 41.50 UAH». Returns null for USD/USDT
+ * «1 EUR = 1,0800 USD» or «1 USD = 41,50 UAH», in the viewer's decimal mark. Returns null for USD/USDT
  * (no conversion happens) or when rates haven't loaded yet, so callers can
  * conditionally render the rate row.
  */
-export function fmtRate(currency: string, rates: ExchangeRates | undefined): string | null {
+export function fmtRate(
+  currency: string,
+  rates: ExchangeRates | undefined,
+  locale: Locale,
+): string | null {
   if (!rates) return null
+  const rate = (value: number, digits: number) =>
+    formatNumber(value, locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
   if (currency === 'EUR') {
     const eurUsd = parseFloat(rates.eurUah) / parseFloat(rates.usdUah)
-    return `1 EUR = ${eurUsd.toFixed(4)} USD`
+    return `1 EUR = ${rate(eurUsd, 4)} USD`
   }
   if (currency === 'UAH') {
-    return `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`
+    return `1 USD = ${rate(parseFloat(rates.usdUah), 2)} UAH`
   }
   return null
 }

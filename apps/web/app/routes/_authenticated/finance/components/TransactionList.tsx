@@ -361,7 +361,8 @@ export function TransactionList({
         data-list-row
         data-tx-id={tx.id}
         aria-busy={isOptimistic || undefined}
-        className={cn(tx.deletedAt && 'opacity-60')}
+        // The colour is muted, not the row: at 60 % opacity the small text fell under the 4.5:1 contrast.
+        className={cn(tx.deletedAt && '[&_[data-slot=list-row]]:text-muted-foreground')}
       >
         <SwipeRow
           tiles={
@@ -377,7 +378,11 @@ export function TransactionList({
             title={title || i18n._(TYPE_LABEL_MESSAGES[tx.type])}
             label={rowName}
             meta={
-              <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
+              <span
+                className={tone === 'positive' && !tx.deletedAt ? 'text-emerald-400' : undefined}
+              >
+                {figure}
+              </span>
             }
             type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
             project={place ?? undefined}

@@ -4,7 +4,7 @@ import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
 import { settleRowWrites } from '../../row-writes'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
-import { formatDate, formatMonthLabel } from '@crm/shared'
+import { formatDate, formatMonthLabel, formatNumber } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import {
   ExternalLink,
@@ -636,7 +636,7 @@ export function TransactionDetailPane({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8"
+            className="size-8 pointer-coarse:size-11"
             onClick={onClose}
             aria-label={t`Закрити`}
             data-testid="transaction-detail-pane-close"
@@ -952,7 +952,7 @@ function TransactionInfoBlock({
               so the owed currency is the left-hand side. */}
           {tx.exchangeRate != null && (
             <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
-              {t`Курс: 1 ${tx.originalCurrency ?? tx.currency} = ${Number(tx.exchangeRate).toFixed(4)} ${tx.currency}`}
+              {t`Курс: 1 ${tx.originalCurrency ?? tx.currency} = ${formatNumber(Number(tx.exchangeRate), locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${tx.currency}`}
             </span>
           )}
         </Row>
@@ -971,7 +971,7 @@ function TransactionInfoBlock({
       {(tx.currency === 'EUR' || tx.currency === 'UAH') && rates && (
         <Row icon={<RefreshCw className="h-4 w-4" />} label={t`Курс (USD)`}>
           <span className="text-muted-foreground text-xs">
-            {fmtRate(tx.currency, rates)}
+            {fmtRate(tx.currency, rates, locale)}
             <span className="ml-2">{t`НБУ`}</span>
           </span>
         </Row>

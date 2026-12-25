@@ -188,7 +188,7 @@ describe('TransactionDetailDialog — settle accumulator and payment fact', () =
     // be checked by the accountant this row exists for: it did not say what to
     // multiply by what, and a rate is indistinguishable from its reciprocal.
     // The dot is the module's rate convention (`fmtRate`), unchanged.
-    expect(fact.parentElement?.textContent).toContain('1 USD = 37.5000 USDT')
+    expect(fact.parentElement?.textContent).toContain('1 USD = 37,5000 USDT')
     expect(fact.parentElement?.textContent).not.toContain('×')
   })
 

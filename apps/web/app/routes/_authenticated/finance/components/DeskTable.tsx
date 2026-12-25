@@ -24,7 +24,7 @@ export interface DeskTableProps {
   currentUserId: string | null | undefined
   rates: ExchangeRates | undefined
   handlers: RowActionHandlers
-  /** The row whose side panel is open: `--raised`, a 2 px leading bar, `aria-selected`. */
+  /** The row whose side panel is open: `--accent`, a 2 px leading bar, `aria-selected`. */
   selectedId: string | null
   sort: FinanceSort
   dir: FinanceDir
@@ -152,7 +152,7 @@ export function DeskTable({
         onClick={() => onSort(key)}
         className={cn(
           // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-          'inline-flex min-h-6 items-center gap-1 rounded-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'inline-flex min-h-6 items-center gap-1 rounded-sm font-medium pointer-coarse:min-h-11 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           active && 'text-foreground',
         )}
       >
@@ -277,8 +277,8 @@ export function DeskTable({
                 className={cn(
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                   'group cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                  selected && 'bg-raised shadow-[inset_2px_0_0_var(--primary)] hover:bg-raised',
-                  tx.deletedAt && 'opacity-60',
+                  selected && 'bg-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-accent',
+                  tx.deletedAt && 'text-muted-foreground',
                 )}
               >
                 <td
@@ -312,7 +312,7 @@ export function DeskTable({
                     td,
                     // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                     'whitespace-nowrap text-right font-medium tabular-nums',
-                    figure.tone === 'positive' && 'text-emerald-400',
+                    figure.tone === 'positive' && !tx.deletedAt && 'text-emerald-400',
                   )}
                 >
                   {figure.text}

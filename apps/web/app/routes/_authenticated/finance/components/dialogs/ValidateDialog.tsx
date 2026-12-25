@@ -229,7 +229,7 @@ export function ValidateDialog({
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t`Курс (USD)`}</span>
                     <span className="text-xs text-muted-foreground">
-                      {fmtRate(tx.currency, rates)}
+                      {fmtRate(tx.currency, rates, locale)}
                       <span className="ml-1.5">{t`НБУ`}</span>
                     </span>
                   </div>

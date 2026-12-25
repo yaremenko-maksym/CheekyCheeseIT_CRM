@@ -146,13 +146,13 @@ describe('hero amount', () => {
 
   it('UAH: the NBU rate, and the sum in dollars once it is typed', async () => {
     hero({ currency: 'UAH', amount: '400' })
-    expect(await screen.findByText('Курс НБУ на 20.12.2026: 1 USD = 40.00 UAH')).toBeVisible()
+    expect(await screen.findByText('Курс НБУ на 20.12.2026: 1 USD = 40,00 UAH')).toBeVisible()
     expect(screen.getByText(/^≈ 10,00\sUSD$/)).toBeInTheDocument()
   })
 
   it('EUR without an amount: the rate alone', async () => {
     hero({ currency: 'EUR' })
-    expect(await screen.findByText('Курс НБУ на 20.12.2026: 1 EUR = 1.1000 USD')).toBeVisible()
+    expect(await screen.findByText('Курс НБУ на 20.12.2026: 1 EUR = 1,1000 USD')).toBeVisible()
     expect(screen.queryByText(/≈/)).not.toBeInTheDocument()
   })
 

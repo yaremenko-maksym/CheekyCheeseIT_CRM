@@ -89,7 +89,7 @@ function FilterBar({
           // `q` is capped at 200 by the URL schema; a longer text would never filter (CR-FIN-L-2).
           maxLength={200}
           enterKeyHint="search"
-          className="pl-8 h-8 text-sm"
+          className="pl-8 h-8 text-sm pointer-coarse:h-11 pointer-coarse:text-base"
           placeholder={t`Пошук транзакцій`}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
@@ -101,7 +101,7 @@ function FilterBar({
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 shrink-0 gap-1 text-muted-foreground @max-[800px]:px-2"
+          className="h-8 shrink-0 gap-1 text-muted-foreground @max-[800px]:px-2 pointer-coarse:h-11 pointer-coarse:min-w-11"
           onClick={onClear}
         >
           <X className="h-3.5 w-3.5" aria-hidden />
@@ -136,7 +136,7 @@ function FilterSelect({
       // Stryker disable next-line OptionalChaining: the toggle item is rendered only with `toggle`, so `?.` never meets undefined
       onValueChange={(v) => (v === TOGGLE_VALUE ? toggle?.onToggle() : onChange(v))}
     >
-      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44 @max-[800px]:min-w-20">
+      <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44 @max-[800px]:min-w-20 pointer-coarse:h-11">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -474,7 +474,7 @@ export function TransactionsTable({
                 type="button"
                 onClick={toggleDeleted}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
+                  'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center',
                   showDeleted
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
                     : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',

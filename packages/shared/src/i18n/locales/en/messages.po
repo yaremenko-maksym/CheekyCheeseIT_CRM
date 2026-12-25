@@ -594,6 +594,10 @@ msgstr "Contact your HR to get added to a project."
 msgid "Назва вакансії"
 msgstr "Vacancy title"
 
+#: apps/web/app/components/ui/amount-currency-input.tsx
+msgid "Курс НБУ на {rateDate}: {rate}"
+msgstr "NBU rate on {rateDate}: {rate}"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенерувати заново пункти, місце роботи {position}"
 msgstr "Regenerate the bullets, job {position}"
@@ -5302,12 +5306,6 @@ msgstr "Not a partner account: money the owner holds, shown for reference."
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Проєкти, де ви дроп"
 msgstr "Your projects as drop"
-
-#. placeholder {0}: fmtRateDate(rates.date, locale)
-#. placeholder {1}: parseFloat(rates.usdUah).toFixed(2)
-#: apps/web/app/components/ui/amount-currency-input.tsx
-msgid "Курс НБУ на {0}: 1 USD = {1} UAH"
-msgstr "NBU rate on {0}: 1 USD = {1} UAH"
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Повернути підписаний контракт у чернетку?"
@@ -13968,7 +13966,7 @@ msgid "Хто завантажив"
 msgstr "Uploaded by"
 
 #. placeholder {0}: tx.originalCurrency ?? tx.currency
-#. placeholder {1}: Number(tx.exchangeRate).toFixed(4)
+#. placeholder {1}: formatNumber(Number(tx.exchangeRate), locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 })
 #. placeholder {2}: tx.currency
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Курс: 1 {0} = {1} {2}"
@@ -15450,12 +15448,6 @@ msgstr "Status on source"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріпіть чек або вкажіть посилання на підтвердження"
 msgstr "Attach a receipt or provide a confirmation link"
-
-#. placeholder {0}: fmtRateDate(rates.date, locale)
-#. placeholder {1}: (parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)
-#: apps/web/app/components/ui/amount-currency-input.tsx
-msgid "Курс НБУ на {0}: 1 EUR = {1} USD"
-msgstr "NBU rate on {0}: 1 EUR = {1} USD"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 msgid "Журнал"

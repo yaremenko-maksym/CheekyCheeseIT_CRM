@@ -128,7 +128,7 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
       <div
         data-testid="swipe-row-content"
         className={cn(
-          'relative touch-pan-y bg-card',
+          'relative touch-pan-y bg-surface',
           drag === null && 'transition-transform duration-200 motion-reduce:transition-none',
         )}
         style={{ transform: `translateX(-${offset}px)` }}

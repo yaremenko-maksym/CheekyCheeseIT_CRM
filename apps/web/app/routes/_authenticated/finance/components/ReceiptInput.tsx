@@ -22,6 +22,7 @@ import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
+import { FIELD } from '@/components/finance/write-dialog-styles'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
@@ -394,7 +395,7 @@ export function ReceiptInput({
       {!urlOnly && (
         <div
           data-receipt-modes
-          className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden"
+          className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 pointer-coarse:h-11 p-0.5 overflow-hidden"
         >
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
           <m.div
@@ -455,7 +456,7 @@ export function ReceiptInput({
                 <div className="flex items-center gap-3 px-3 py-3">
                   <FileText className="h-8 w-8 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">
+                    <div className="text-sm font-medium [overflow-wrap:anywhere]">
                       {state.fileName || t`Документ`}
                     </div>
                     <div className="text-xs text-muted-foreground">{t`PDF-документ`}</div>
@@ -465,7 +466,7 @@ export function ReceiptInput({
                 <div className="flex items-center gap-3 px-3 py-3">
                   <FileImage className="h-8 w-8 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">
+                    <div className="text-sm font-medium [overflow-wrap:anywhere]">
                       {state.fileName || t`Документ`}
                     </div>
                     {/* Only an uploaded document is "uploaded": a pick still in
@@ -490,7 +491,7 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={clearFile}
-                    className="absolute top-1.5 right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-background/80 border border-border text-muted-foreground hover:text-foreground transition-colors pointer-coarse:size-11"
                     aria-label={t`Видалити файл`}
                   >
                     <X className="h-3 w-3" />
@@ -498,7 +499,7 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="absolute bottom-1.5 right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute bottom-1.5 right-1.5 min-h-6 rounded-md bg-background/80 border border-border px-2 py-0.5 text-xs pointer-coarse:min-h-11 pointer-coarse:px-3 text-muted-foreground hover:text-foreground transition-colors"
                   >
                     {t`Замінити`}
                   </button>
@@ -567,11 +568,7 @@ export function ReceiptInput({
             aria-invalid={!!shownError}
             aria-describedby={shownError ? errorId : undefined}
             placeholder={explorerOnly ? 'https://etherscan.io/tx/0x' : 'https://'}
-            className={cn(
-              // Stryker disable next-line StringLiteral: size classes only; happy-dom computes no layout.
-              'h-9 text-sm',
-              shownError && 'border-destructive ring-1 ring-destructive/40',
-            )}
+            className={cn(FIELD, shownError && 'border-destructive ring-1 ring-destructive/40')}
             data-testid="receipt-input-url-field"
           />
           {explorerOnly && (
