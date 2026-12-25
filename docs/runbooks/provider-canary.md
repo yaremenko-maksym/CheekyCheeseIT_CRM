@@ -56,22 +56,22 @@ A failed `openrouter` check prints, after its result line, one line per step tha
 provider=openrouter step=<catalog | model id> status=<HTTP status>
 ```
 
-`status` is the last HTTP status that step saw; `0` means no HTTP answer at all (network error or
-timeout). A retry (the check is tried twice on `provider_error`, `timeout` and `unreachable`) repeats
+`status` is the last HTTP status of that step's last call; `0` means that call got no HTTP answer
+(network error or timeout). A retry (the check is tried twice on `provider_error`, `timeout` and `unreachable`) repeats
 the lines, so one run can show the same steps twice. A passing check prints no step line. The line
 never holds a key, header, URL, body or error text, and a model id that is not plain letters, digits
-and `._:/-` (at most 80 characters, no `::`) is printed as `step=invalid`. The result file and the
+and `._:/-` (at most 80 characters, no `::`, no `://`) is printed as `step=invalid`. The result file and the
 Verdict step are unchanged.
 
-| Step line            | Usually means                                                                                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status=404`         | The model is gone, or hidden from this account. A 404 on every free model usually means the OpenRouter account's privacy settings do not allow free models |
-| `status=400`         | The request was refused. A 400 that names the model means the model is gone; otherwise the request shape or a model parameter changed                      |
-| `status=429`         | Rate limit of the free tier                                                                                                                                |
-| `status=5xx`         | OpenRouter or the model's host is failing                                                                                                                  |
-| `status=401/402/403` | The key is refused or out of credit (class `rejected`)                                                                                                     |
-| `status=200`         | HTTP was fine and the reply failed the production schema (class `schema_mismatch`)                                                                         |
-| `status=0`           | No answer: network error or timeout                                                                                                                        |
+| Step line            | Usually means                                                                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status=404`         | The model is gone, or hidden from this account. A 404 on every free model usually means the OpenRouter account's privacy settings do not allow free models                                                                                                |
+| `status=400`         | The request was refused. A 400 that names the model means the model is gone; otherwise the request shape or a model parameter changed                                                                                                                     |
+| `status=429`         | Rate limit of the free tier                                                                                                                                                                                                                               |
+| `status=5xx`         | OpenRouter or the model's host is failing                                                                                                                                                                                                                 |
+| `status=401/402/403` | The key is refused or out of credit (class `rejected`)                                                                                                                                                                                                    |
+| `status=200`         | HTTP answered, but the reply was not usable. The class on the result line says why: `schema_mismatch` (a wrong answer inside a valid reply), `provider_error` (broken outer shape, not JSON, or too large) or `timeout` (the body did not arrive in time) |
+| `status=0`           | No answer: network error or timeout                                                                                                                                                                                                                       |
 
 On an all-404 run the owner checks the OpenRouter account's privacy settings first.
 

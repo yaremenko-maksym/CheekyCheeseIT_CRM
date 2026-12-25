@@ -136,7 +136,15 @@ describe('openRouterCheck', () => {
       const { asked, result } = await attempt((model) =>
         model === free('c') ? reply(429, {}) : reply(503, {}),
       )
-      expect(result).toMatchObject({ outcome: 'failed', failure: 'rate_limited' })
+      expect(result).toEqual({
+        outcome: 'failed',
+        failure: 'rate_limited',
+        steps: [
+          { step: free('a'), status: 503 },
+          { step: free('b'), status: 503 },
+          { step: free('c'), status: 429 },
+        ],
+      })
       expect(asked).toEqual([free('a'), free('b'), free('c')])
     })
 
@@ -144,7 +152,14 @@ describe('openRouterCheck', () => {
       const { asked, result } = await attempt((model) =>
         model === free('a') ? reply(503, {}) : reply(401, {}),
       )
-      expect(result).toMatchObject({ outcome: 'failed', failure: 'rejected' })
+      expect(result).toEqual({
+        outcome: 'failed',
+        failure: 'rejected',
+        steps: [
+          { step: free('a'), status: 503 },
+          { step: free('b'), status: 401 },
+        ],
+      })
       expect(asked).toEqual([free('a'), free('b')])
     })
 
@@ -152,39 +167,50 @@ describe('openRouterCheck', () => {
       const { asked, result } = await attempt(() => {
         throw new TypeError('fetch failed')
       })
-      expect(result).toMatchObject({ outcome: 'failed', failure: 'provider_error' })
+      expect(result).toEqual({
+        outcome: 'failed',
+        failure: 'provider_error',
+        steps: [{ step: free('a'), status: 0 }],
+      })
       expect(asked).toEqual([free('a')])
     })
 
     it.each([
-      ['401', reply(401, {}), 'rejected', 1],
-      ['402', reply(402, {}), 'rejected', 1],
-      ['403', reply(403, {}), 'rejected', 1],
+      ['401', reply(401, {}), 'rejected', 1, 401],
+      ['402', reply(402, {}), 'rejected', 1, 402],
+      ['403', reply(403, {}), 'rejected', 1, 403],
       [
         '403 whose body names the model (only a 404 or a 400 marks a model gone)',
         reply(403, { error: { message: `${free('a')} is not available` } }),
         'rejected',
         1,
+        403,
       ],
-      ['a 400 that does not name the model', reply(400, {}), 'provider_error', 1],
+      ['a 400 that does not name the model', reply(400, {}), 'provider_error', 1, 400],
       [
         'an answer outside the schema',
         reply(200, chat('{"records":"nope"}')),
         'schema_mismatch',
         2,
+        200,
       ],
-    ])('%s never moves on to another model', async (_, answer, failure, calls) => {
+    ])('%s never moves on to another model', async (_, answer, failure, calls, status) => {
       const { asked, result } = await attempt(() => answer)
-      expect(result).toMatchObject({ outcome: 'failed', failure })
+      expect(result).toEqual({
+        outcome: 'failed',
+        failure,
+        steps: [{ step: free('a'), status }],
+      })
       expect(asked).toEqual(Array.from({ length: calls }, () => free('a')))
     })
   })
 
   it('a rate-limited catalog read is rate_limited', async () => {
     const fetchImpl: FetchLike = async () => reply(429, {})
-    expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toMatchObject({
+    expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
       outcome: 'failed',
       failure: 'rate_limited',
+      steps: [{ step: 'catalog', status: 429 }],
     })
   })
 
@@ -192,11 +218,10 @@ describe('openRouterCheck', () => {
     'a catalog read refused with %i is rejected, with no chat call',
     async (status) => {
       const fetchImpl = vi.fn<FetchLike>(async () => reply(status, {}))
-      expect(
-        await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' }),
-      ).toMatchObject({
+      expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
         outcome: 'failed',
         failure: 'rejected',
+        steps: [{ step: 'catalog', status }],
       })
       expect(fetchImpl).toHaveBeenCalledTimes(1)
     },
@@ -257,8 +282,27 @@ describe('openRouterCheck', () => {
       )
     })
 
+    it('a status of an earlier call is not printed for a later call that got no answer', async () => {
+      // The client asks again once when the first reply fails the schema; the second call throws.
+      let call = 0
+      const fetchImpl: FetchLike = async (url) => {
+        if (url.includes('/models')) return reply(200, modelsOf(['vendor/a:free']))
+        if (++call === 1) return reply(200, chat('{"records":"nope"}'))
+        throw new TypeError('fetch failed')
+      }
+      const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
+      expect(call).toBe(2)
+      expect(result).toEqual({
+        outcome: 'failed',
+        failure: 'provider_error',
+        steps: [{ step: 'vendor/a:free', status: 0 }],
+      })
+    })
+
     it.each([
-      ['a newline', 'vendor/a\n::error::x:free'],
+      ['a newline', 'vendor/a\nx:free'],
+      ['a newline and a double colon', 'vendor/a\n::error::x:free'],
+      ['a URL scheme', 'https://host.example/x:free'],
       ['a double colon', 'vendor/a::free'],
       ['a space', 'vendor/a :free'],
       ['more than 80 characters', `vendor/${'a'.repeat(80)}:free`],

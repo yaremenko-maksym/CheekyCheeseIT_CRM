@@ -75,8 +75,11 @@ export function formatResult(provider: string, result: CheckResult): string {
   return line
 }
 
-/** A step label from a remote catalog is printed only in this shape; a `::` would start a workflow command. */
-const STEP_LABEL = /^(?:[A-Za-z0-9._/-]|:(?!:))+$/
+/**
+ * A step label from a remote catalog is printed only in this shape: a `::` would start a workflow
+ * command, and a `://` would print a URL.
+ */
+const STEP_LABEL = /^(?:[A-Za-z0-9._/-]|:(?!:|\/\/))+$/
 const MAX_STEP_LABEL = 80
 const STEP_LINE = /^provider=[a-z0-9-]{1,40} step=\S{1,80} status=\d{1,3}$/
 

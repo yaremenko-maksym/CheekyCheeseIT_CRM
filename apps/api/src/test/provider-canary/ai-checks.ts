@@ -210,6 +210,8 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
             return null
           },
           fetchImpl: async (url, init) => {
+            // The client may ask a model twice: a call with no answer must not keep the first one's status.
+            seen.status = 0
             const response = await send(url, init)
             seen.status = response.status
             return response
