@@ -176,6 +176,18 @@ describe('the hash of the payment', () => {
     })
   })
 
+  it('two presses before the next render send one payment', async () => {
+    renderDialog()
+    type(await hashField(), HASH)
+    const button = screen.getByTestId('payout-detail-submit')
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(writes).toHaveLength(1)
+  })
+
   it('the Etherscan link opens the hash alone, also when the person pasted a whole link', async () => {
     renderDialog()
     const field = await hashField()
@@ -233,6 +245,18 @@ describe('the optional hash of a manual confirmation', () => {
       url: '/payout-requests/payout-a/manual-confirm',
       body: { txHash: HASH },
     })
+  })
+
+  it('two presses before the next render send one confirmation', async () => {
+    renderDialog()
+    await manualField()
+    const button = screen.getByTestId('payout-detail-manual-submit')
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(writes).toHaveLength(1)
   })
 
   it('an empty hash is allowed', async () => {

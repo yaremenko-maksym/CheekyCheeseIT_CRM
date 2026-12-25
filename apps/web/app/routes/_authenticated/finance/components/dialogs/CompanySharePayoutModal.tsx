@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { toast } from 'sonner'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
@@ -141,7 +143,7 @@ function ProjectRow({
           />
           <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
             <span
-              className="min-w-0 truncate text-xs text-muted-foreground"
+              className="min-w-0 text-xs text-muted-foreground"
               data-testid={`company-share-income-date-${tx.id}`}
             >
               <Trans>Дохід від {formatTxOrCreated(tx.txDate, tx.createdAt, locale)}</Trans>
@@ -202,6 +204,8 @@ export function CompanySharePayoutModal({
   const [selected, setSelected] = useState<Set<string>>(() => new Set(preselectedTxIds ?? []))
   const [payoutId, setPayoutId] = useState<string | null>(null)
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  /** A new number for every opening: the answer to a request sent by an earlier one must not change it. */
+  const [opening, setOpening] = useState(0)
 
   const step2Ref = useRef<HTMLDivElement>(null)
 
@@ -235,7 +239,7 @@ export function CompanySharePayoutModal({
 
   function handleClose() {
     paymentState.resetLocal()
-    createMutation.reset()
+    setOpening((n) => n + 1)
     onClose()
     setStep('select')
     setSelected(new Set())
@@ -246,10 +250,10 @@ export function CompanySharePayoutModal({
     onAutoClose: handleClose,
   })
 
-  const createMutation = useMutation({
+  const createMutation = useRowMutation(open ? `opening-${opening}` : undefined, {
     mutationFn: () =>
       financeApi.createPayoutRequest({ transactionIds: [...selected], txDate: payoutDate }),
-    onSuccess: (payout) => {
+    onSuccess: (payout, row) => {
       // Seed the cache with the mutation response so step 2 renders
       // instantly (no skeleton flash) while staying independently
       // refetch-able (design spec §7.1).
@@ -258,8 +262,12 @@ export function CompanySharePayoutModal({
       void qc.invalidateQueries({ queryKey: ['payout-requests'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       toast.success(t`Заявку на виплату створено`)
+      if (row !== 'open') return
       setPayoutId(payout.id)
       setStep('pay') // NOT onClose() — the modal stays open (owner's requirement).
+    },
+    onError: (err, row) => {
+      if (row !== 'open') toast.error(getApiErrorMessage(err))
     },
   })
 
@@ -320,7 +328,7 @@ export function CompanySharePayoutModal({
     })
   }
 
-  const createError = createMutation.error instanceof Error ? createMutation.error.message : null
+  const createError = createMutation.error ? getApiErrorMessage(createMutation.error) : null
 
   const isPaid = paymentState.isPaid
   // `PayoutRequestDto.status` is its OWN 'PENDING' | 'PAID' enum — distinct

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
@@ -38,13 +39,13 @@ export function DeleteTransactionDialog({
     onClose()
     setReason('')
   }
-  const deleteMutation = useMutation({
+  const deleteMutation = useRowMutation(tx?.id, {
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       financeApi.deleteTransaction(id, reason),
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      handleClose()
+      if (row === 'open') handleClose()
     },
     onError: (err) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`))

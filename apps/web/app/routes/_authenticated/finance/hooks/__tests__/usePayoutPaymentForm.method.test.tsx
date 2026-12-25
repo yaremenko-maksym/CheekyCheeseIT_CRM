@@ -29,9 +29,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       mutationFn: () => Promise<unknown>
       onSuccess?: () => void
     }) => ({
-      mutate: () => {
-        void mutationFn()
-      },
+      mutateAsync: () => mutationFn(),
       onSuccess,
       isPending: false,
       error: null,

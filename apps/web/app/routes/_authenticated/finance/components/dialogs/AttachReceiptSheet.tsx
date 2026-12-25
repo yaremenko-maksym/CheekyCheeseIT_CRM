@@ -13,8 +13,8 @@
  */
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -96,38 +96,44 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
   // the replace flow pre-fills the form from the tx's CURRENT receipt (effect
   // above) — confirming without editing it would resubmit the byte-identical
   // value. That has nothing to save, and for a legacy `http://` receipt the
-  // now-https-only write schema would 400 it even though nothing changed.
+  // now-https-only write schema would 400 it even though nothing changed: the
+  // button waits for a change.
   const receiptChanged =
     nextReceiptDocId !== (tx?.receiptDocumentId ?? null) ||
     nextReceiptExternalUrl !== (tx?.receiptExternalUrl ?? null)
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () =>
       financeApi.attachReceipt(tx!.id, {
         receiptDocumentId: nextReceiptDocId,
         receiptExternalUrl: nextReceiptExternalUrl,
       }),
-    onSuccess: () => {
-      toast.success(hasExisting ? t`Чек замінено` : t`Чек прикріплено`)
+    onSuccess: (_data, row) => {
+      // Over another row the toast would read as that row's answer.
+      if (row !== 'other') toast.success(hasExisting ? t`Чек замінено` : t`Чек прикріплено`)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['transaction', tx?.id] })
+      if (row !== 'open') return
       setConfirmOpen(false)
       onClose()
     },
-    onError: (err) => {
+    onError: (err, row) => {
+      if (row !== 'open') {
+        toast.error(getApiErrorMessage(err))
+        return
+      }
       // Outside a React event the render could come after the frame that scrolls.
       flushSync(() => setError(getApiErrorMessage(err)))
       scrollToReceiptError()
     },
   })
-  const mutation = useOneAtATime(request)
 
   function handleSubmit() {
     if (!hasNewReceipt) {
       setError(t`Прикріпіть чек або вкажіть посилання на підтвердження`)
       return
     }
-    const linkError = receiptChanged ? txLinkError(nextReceiptExternalUrl) : null
+    const linkError = txLinkError(nextReceiptExternalUrl)
     if (linkError) {
       setError(linkError)
       scrollToReceiptError()
@@ -140,25 +146,13 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
     mutation.mutate()
   }
 
-  // Confirm-step action (destructive "Заменить" in the AlertDialog below).
-  // If the admin confirmed WITHOUT actually changing the pre-filled value —
-  // nothing to replace — close quietly instead of round-tripping an
-  // unchanged value through the network (see receiptChanged above).
-  function handleConfirmedReplace() {
-    if (!receiptChanged) {
-      setConfirmOpen(false)
-      onClose()
-      return
-    }
-    mutation.mutate()
-  }
-
   return (
     <>
       <Sheet
         open={!!tx}
         onOpenChange={(v) => {
-          if (!v) onClose()
+          // The second of two fast presses lands on the overlay of the question that just opened.
+          if (!v && !confirmOpen) onClose()
         }}
       >
         <SheetContent
@@ -216,7 +210,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
             <Button
               className="h-11 sm:h-9"
               onClick={handleSubmit}
-              disabled={mutation.isPending || !hasNewReceipt}
+              disabled={mutation.isPending || !hasNewReceipt || !receiptChanged}
               data-testid="attach-receipt-sheet-submit"
             >
               {hasExisting ? t`Замінити` : t`Прикріпити`}
@@ -225,7 +219,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
         </SheetContent>
       </Sheet>
 
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <AlertDialog open={confirmOpen && !!tx} onOpenChange={setConfirmOpen}>
         <AlertDialogContent data-testid="attach-receipt-confirm-replace">
           <AlertDialogHeader>
             <AlertDialogTitle>{t`Замінити наявний чек?`}</AlertDialogTitle>
@@ -238,7 +232,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
               {t`Скасувати`}
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleConfirmedReplace}
+              onClick={() => mutation.mutate()}
               disabled={mutation.isPending}
               data-testid="attach-receipt-confirm-submit"
             >

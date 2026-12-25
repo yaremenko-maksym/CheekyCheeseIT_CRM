@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
+import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
@@ -77,7 +78,7 @@ export function EditSeniorIncomeDialog({
 
   const _myProjects = projects.filter((p) => p.seniorId === user?.id)
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -100,13 +101,16 @@ export function EditSeniorIncomeDialog({
         notes: notes || null,
       })
     },
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      onClose()
+      if (row === 'open') onClose()
+    },
+    onError: (err, row) => {
+      // The form shows the refusal of its own row; without the form somebody still has to say it.
+      if (row !== 'open') toast.error(getApiErrorMessage(err))
     },
   })
-  const mutation = useOneAtATime(request)
 
   // COPY-H-fin-3: `getApiErrorMessage` resolves an axios failure by its status — no raw
   // `.message` of an UNKNOWN shape ever reaches the screen.

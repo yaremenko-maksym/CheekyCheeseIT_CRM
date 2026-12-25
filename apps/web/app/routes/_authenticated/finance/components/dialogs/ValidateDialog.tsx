@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { useLingui, Plural } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { formatDate } from '@crm/shared'
@@ -109,13 +111,17 @@ export function ValidateDialog({
     }
   }
 
-  const mutation = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: ({ action }: { action: 'validate' | 'reject' }) =>
       financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      handleActionSuccess()
+      if (row === 'open') handleActionSuccess()
+    },
+    onError: (err, row) => {
+      // The dialog shows the refusal of its own row; without it somebody still has to say it.
+      if (row !== 'open') toast.error(getApiErrorMessage(err))
     },
   })
 

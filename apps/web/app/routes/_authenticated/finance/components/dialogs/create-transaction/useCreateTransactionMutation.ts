@@ -1,11 +1,11 @@
-import type { MutableRefObject } from 'react'
+import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../../api'
-import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
 import { expenseScopeFields, newCreateKey } from './shared'
@@ -69,6 +69,12 @@ export function useCreateTransactionMutation({
   resetForm,
 }: CreateTransactionMutationArgs) {
   const { t } = useLingui()
+  /** Names the form on the screen: `resetForm` renews this key whatever type was chosen. */
+  const form = salaryIdempotencyKey
+  const formOnScreen = useRef(form)
+  useLayoutEffect(() => {
+    formOnScreen.current = form
+  })
   /**
    * One submit, frozen: react-query re-reads the options while a request is pending or paused
    * offline, so everything that depends on what was sent travels as the mutation's variables.
@@ -210,7 +216,7 @@ export function useCreateTransactionMutation({
       }
       throw new Error('Unknown type')
     }
-    return { type, keyType, createKey, send }
+    return { type, keyType, createKey, send, form }
   }
   type Attempt = ReturnType<typeof freezeAttempt>
 
@@ -246,6 +252,11 @@ export function useCreateTransactionMutation({
         // Only a refusal settles the attempt; otherwise it stays unanswered.
         attempt.createKey.unanswered -= 1
       }
+      if (attempt.form !== formOnScreen.current) {
+        // The form that sent it is gone: tell the refusal, but not inside the form of today.
+        toast.error(getApiErrorMessage(err))
+        request.reset()
+      }
     },
     onSuccess: (_data, attempt) => {
       renewCreateKey(attempt)
@@ -256,6 +267,8 @@ export function useCreateTransactionMutation({
       if (attempt.type === 'DROP_INCOME') {
         toast.success(t`Дохід зареєстровано, очікує валідації`)
       }
+      // A late answer must not close or empty the form opened since.
+      if (attempt.form !== formOnScreen.current) return
       onClose()
       resetForm()
     },

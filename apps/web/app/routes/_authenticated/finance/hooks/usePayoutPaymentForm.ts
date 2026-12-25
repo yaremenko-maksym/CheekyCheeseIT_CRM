@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm/shared'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
@@ -121,7 +122,7 @@ export function usePayoutPaymentForm(
     void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
 
-  const payMutation = useMutation({
+  const payRequest = useMutation({
     mutationFn: () => {
       const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
       const trimmedHash = txHash.trim()
@@ -159,8 +160,9 @@ export function usePayoutPaymentForm(
       })
     },
   })
+  const payMutation = useOneAtATime(payRequest)
 
-  const manualMutation = useMutation({
+  const manualRequest = useMutation({
     mutationFn: () => {
       const trimmedNote = manualNote.trim()
       const trimmedHash = manualTxHash.trim()
@@ -185,6 +187,7 @@ export function usePayoutPaymentForm(
       })
     },
   })
+  const manualMutation = useOneAtATime(manualRequest)
 
   // The refusal of one payout must not greet the person in the dialog of the next one.
   const resetPayMutation = payMutation.reset

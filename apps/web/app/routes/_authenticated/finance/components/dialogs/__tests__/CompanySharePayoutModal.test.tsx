@@ -17,7 +17,7 @@
  * `createMutation.mutate()` genuinely runs the component's own mutationFn;
  * only the API boundary (`../../../api`) and `@/context/auth` are mocked.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -493,6 +493,8 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).toHaveTextContent(
       'Дохід від 01.07.2026',
     )
+    // On a 320 px screen the amount leaves too little room for one line: the date wraps, not cut.
+    expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).not.toHaveClass('truncate')
   })
 
   // task-i18n-stage3d-pr4 (mutation-gate). Pins the actual aria-label text
@@ -513,6 +515,46 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     currentUser = { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 26 }
     createPayoutRequestMock.mockReset()
     getPayoutRequestMock.mockReset()
+  })
+
+  it('two fast presses create one request', async () => {
+    createPayoutRequestMock.mockReturnValue(new Promise(() => {}))
+    renderModal({ preselectedTxIds: [TX_A1.id] })
+    const create = screen.getByTestId('company-share-create-payout')
+    // Both presses come before the render that disables the button.
+    act(() => {
+      create.click()
+      create.click()
+    })
+    await waitFor(() => expect(create).toBeDisabled())
+    expect(createPayoutRequestMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('an answer that comes after the modal was closed and opened again does not change it', async () => {
+    let answer = (_payout: PayoutRequestDto) => {}
+    createPayoutRequestMock.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    const qc = new QueryClient()
+    const page = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <CompanySharePayoutModal open={open} onClose={vi.fn()} validatedTxs={[TX_A1]} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(page(true), { wrapper: I18nTestProvider })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    rerender(page(false))
+    rerender(page(true))
+
+    await act(async () => answer(makePayout()))
+
+    // The first step is still on the screen, with its button ready.
+    expect(screen.getByTestId('company-share-create-payout')).toBeEnabled()
+    expect(getPayoutRequestMock).not.toHaveBeenCalled()
   })
 
   it('after a successful create, the modal stays open and shows the step-2 payment form', async () => {
