@@ -56,6 +56,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR — active member of the DROP-type team, alongside an active SENIOR.
 // This is the reported bug's exact repro shape.
@@ -67,6 +68,7 @@ const HR_DROP: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR in an UNRELATED team — must never see SENIOR_DROP's board.
 const HR_OTHER: SessionUser = {
@@ -77,6 +79,7 @@ const HR_OTHER: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR who LEFT the drop-team (their own team_members.leftAt is set).
 const HR_LEFT: SessionUser = {
@@ -87,6 +90,7 @@ const HR_LEFT: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_DROP: SessionUser = {
   id: 'c2000000-0000-4000-aa00-000000000005',
@@ -96,6 +100,7 @@ const SENIOR_DROP: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // Was in the drop-team, left it — must not surface for HR_DROP any more.
 const SENIOR_LEFT: SessionUser = {
@@ -106,6 +111,7 @@ const SENIOR_LEFT: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // Active SENIOR, not on ANY team in this fixture — visible to ADMIN only.
 const SENIOR_PLAIN: SessionUser = {
@@ -116,6 +122,7 @@ const SENIOR_PLAIN: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: 'c2000000-0000-4000-aa00-000000000008',
@@ -125,6 +132,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: 'c2000000-0000-4000-aa00-000000000010',
@@ -134,6 +142,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // SR-M-1 (PR #662 round 2): HR whose ONLY team contains an archived senior
 // (still an ACTIVE team_members row — archiving never sets leftAt) and
@@ -147,6 +156,7 @@ const HR_SEES_ARCHIVED: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_DROP = 'c2000000-0000-4000-bb00-000000000001' // type='DROP' — the repro team

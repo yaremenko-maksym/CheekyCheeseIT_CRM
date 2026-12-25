@@ -55,6 +55,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR in a team WITH senior1 → can see senior1's board.
 const HR: SessionUser = {
@@ -65,6 +66,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR in NO team → empty team-scope → both interview KPI = 0.
 const HR_NO_TEAM: SessionUser = {
@@ -75,6 +77,7 @@ const HR_NO_TEAM: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_IN_TEAM: SessionUser = {
   id: 'b0000000-0000-4000-aa00-000000000003',
@@ -84,6 +87,7 @@ const SENIOR_IN_TEAM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // Senior NOT in HR's team → his interviews must NOT count for HR (but DO for ADMIN).
 const SENIOR_OUT_TEAM: SessionUser = {
@@ -94,6 +98,7 @@ const SENIOR_OUT_TEAM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: 'b0000000-0000-4000-aa00-000000000005',
@@ -103,6 +108,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: 'b0000000-0000-4000-aa00-000000000007',
@@ -112,6 +118,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_ID = 'b0000000-0000-4000-bb00-000000000001'
