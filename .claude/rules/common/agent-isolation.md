@@ -115,6 +115,8 @@ The first command in any write-agent's session:
 git rev-parse --show-toplevel     # must match the issued worktree
 ```
 
+Run it again after a resume, a cut answer or a context summary: the harness may put you back in another directory.
+
 No match → rule 7 (stop + report). This match is the only signal: trust only a fact obtained by a command.
 Signals inherited from the parent (the `CLAUDE.md` path, the scratchpad path, the memory dir) belong to the
 parent and are not checked, and a `locked` worktree is the normal state of your own directory.
