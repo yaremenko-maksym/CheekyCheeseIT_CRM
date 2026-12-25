@@ -34,9 +34,10 @@ import { withPeriodMonth } from './period-month.util'
  *        response (existing row), NOT a 500, still exactly ONE income + set.
  *   AC4b out-of-band row with the key (early-SELECT hit) → service returns it and
  *        books NO obligations (early-return skips bookAdminObligations).
- *   AC5  fix round 1 (D-INCOME): the same key naming another party (receiver or
- *        funding) → 409 INTENT_MISMATCH, still ONE income; another amount with the
- *        same party keeps the BIZ-19 silent replay.
+ *   AC5  the same key with another receiver or another amount → 409 INTENT_MISMATCH,
+ *        still ONE income (backlog 531: the replay rules of `createAdminIncome`).
+ *   AC6  both income routes share the key (backlog 530/531): a retry that reaches the
+ *        other route after the project's payment type changed is refused, never a second income.
  *
  * Run against a scratch DB (NEVER the live crm_db):
  *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa \
@@ -84,7 +85,9 @@ const TEST_OWN_USERS = [SENIOR, DROP]
 const TEST_OWN_USER_IDS = TEST_OWN_USERS.map((u) => u.id)
 
 const USDT_DROP_PROJECT = 'de550000-0000-4000-dd00-000000000001'
-const MY_PROJECT_IDS = [USDT_DROP_PROJECT]
+// Its senior is the ADMIN himself and it has no drop: the only shape `createAdminIncome` accepts.
+const SWITCHED_PROJECT = 'de550000-0000-4000-dd00-000000000002'
+const MY_PROJECT_IDS = [USDT_DROP_PROJECT, SWITCHED_PROJECT]
 
 const DROP_SHARE = 5
 
@@ -254,6 +257,17 @@ describe.skipIf(!hasDatabaseUrl())(
             currency: 'USDT',
             rate: 1000,
             paymentType: 'USDT',
+          },
+          {
+            id: SWITCHED_PROJECT,
+            name: 'USDT Idem Switched Project',
+            companyName: 'USDT Idem SwitchedCorp',
+            domain: 'fintech',
+            startDate: new Date('2025-01-01'),
+            seniorId: MAKSYM_ID,
+            currency: 'USDT',
+            rate: 1000,
+            paymentType: 'FOP',
           },
         ])
         .onConflictDoNothing()
@@ -476,8 +490,8 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await obligationsFor(DROP.id)).toBe(0)
     }, 30_000)
 
-    // ── AC5: the replay compares the party (fix round 1, D-INCOME) ─────────────
-    it('AC5: same key, another party → 409 INTENT_MISMATCH and ONE income; another amount replays', async () => {
+    // ── AC5: the replay compares the submission (backlog 531) ──────────────────
+    it('AC5: same key, another receiver or amount → 409 INTENT_MISMATCH and ONE income', async () => {
       const key = randomUUID()
       const body = {
         projectId: USDT_DROP_PROJECT,
@@ -489,17 +503,55 @@ describe.skipIf(!hasDatabaseUrl())(
       const first = await svc.declareUsdtProjectIncome(body, ADMIN_MAKSYM)
 
       // KOSTYA: another receiver. (S2: the company-pool funding variant is AC4c.)
-      await expect(
-        svc.declareUsdtProjectIncome({ ...body, receiverId: KOSTYA_ID }, ADMIN_MAKSYM),
-      ).rejects.toMatchObject({
-        status: 409,
-        response: { reason: 'INTENT_MISMATCH', existingTransactionId: first.id },
-      })
-      const again = await svc.declareUsdtProjectIncome({ ...body, amount: 2000 }, ADMIN_MAKSYM)
+      for (const other of [{ receiverId: KOSTYA_ID }, { amount: 2000 }]) {
+        await expect(
+          svc.declareUsdtProjectIncome({ ...body, ...other }, ADMIN_MAKSYM),
+        ).rejects.toMatchObject({
+          status: 409,
+          response: { reason: 'INTENT_MISMATCH', existingTransactionId: first.id },
+        })
+      }
 
-      expect(again.id).toBe(first.id)
       expect(await countTxType('ADMIN_INCOME', USDT_DROP_PROJECT)).toBe(1)
       expect(await obligationsFor(SENIOR.id)).toBe(1)
     }, 30_000)
+
+    // ── AC6: one key across both income routes (backlog 530/531) ───────────────
+    it.each(['FOP', 'USDT'] as const)(
+      'AC6: an income booked while the project was %s, retried on the other route → 409, ONE income',
+      async (bookedAs) => {
+        const common = { projectId: SWITCHED_PROJECT, amount: 1000, idempotencyKey: randomUUID() }
+        const setPaymentType = (paymentType: 'FOP' | 'USDT') =>
+          dbSvc.db.update(projects).set({ paymentType }).where(eq(projects.id, SWITCHED_PROJECT))
+        const routes = {
+          FOP: () =>
+            svc.createAdminIncome(
+              { ...common, currency: 'UAH', receiptExternalUrl: 'https://drive.google.com/file/x' },
+              ADMIN_MAKSYM,
+            ),
+          USDT: () =>
+            svc.declareUsdtProjectIncome(
+              {
+                ...common,
+                receiverId: MAKSYM_ID,
+                receiptExternalUrl: 'https://etherscan.io/address/0xusdtincomeidempotencyspec',
+              },
+              ADMIN_MAKSYM,
+            ),
+        }
+        const other = bookedAs === 'FOP' ? 'USDT' : 'FOP'
+
+        await setPaymentType(bookedAs)
+        const first = await routes[bookedAs]()
+        await setPaymentType(other)
+
+        await expect(routes[other]()).rejects.toMatchObject({
+          status: 409,
+          response: { reason: 'INTENT_MISMATCH', existingTransactionId: first.id },
+        })
+        expect(await countTxType('ADMIN_INCOME', SWITCHED_PROJECT)).toBe(1)
+      },
+      30_000,
+    )
   },
 )
