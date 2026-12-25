@@ -89,12 +89,10 @@
     "label-content-name-mismatch": 1
   },
   "/legend @1440": {
-    "color-contrast": 4,
-    "label-content-name-mismatch": 3
+    "label-content-name-mismatch": 2
   },
   "/legend @375": {
-    "color-contrast": 4,
-    "label-content-name-mismatch": 2
+    "label-content-name-mismatch": 1
   },
   "/pending @1440": {
     "label-content-name-mismatch": 2
@@ -130,36 +128,15 @@
     "label-content-name-mismatch": 2
   },
   "/project @1440": {
-    "color-contrast": 3,
     "label-content-name-mismatch": 2
   },
   "/project @375": {
-    "color-contrast": 3,
     "label-content-name-mismatch": 1
   },
-  "/projects @1440 ADMIN": {
-    "button-name": 2,
-    "color-contrast": 4,
-    "label-content-name-mismatch": 2
-  },
-  "/projects @1440 HR": {
-    "button-name": 1,
-    "color-contrast": 4,
-    "label-content-name-mismatch": 2
-  },
-  "/projects @1440 MANAGER": {
-    "button-name": 1,
-    "color-contrast": 4,
-    "label-content-name-mismatch": 2
-  },
-  "/projects @1440 SENIOR": {
-    "button-name": 1,
-    "color-contrast": 4,
+  "/projects @1440": {
     "label-content-name-mismatch": 2
   },
   "/projects @375": {
-    "button-name": 2,
-    "color-contrast": 2,
     "label-content-name-mismatch": 1
   },
   "/stats @1440 ADMIN": {
