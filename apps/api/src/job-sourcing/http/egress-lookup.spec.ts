@@ -28,6 +28,10 @@ describe('isForbiddenAddress', () => {
     ['::ffff:192.168.1.1', true],
     ['::ffff:c0a8:101', true],
     ['::ffff:127.0.0.1', true],
+    ['64:ff9b::a00:5', true],
+    ['64:ff9b::1:0:0', false],
+    ['2002:a00:5::1', true],
+    ['2003::1', false],
     ['not-an-ip', true],
     ['', true],
     ['93.184.216.34', false],
@@ -68,14 +72,18 @@ function run(options: dns.LookupOptions): Promise<LookupResult> {
 describe('guardedLookup', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it.each(['127.0.0.1', '10.0.0.5', '::ffff:192.168.1.1', 'fd00::1'])(
-    'refuses a host resolving to %s',
-    async (ip) => {
-      stubResolution([{ address: ip, family: ip.includes(':') ? 6 : 4 }])
-      const { err } = await run({ all: true })
-      expect(err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
-    },
-  )
+  it.each([
+    '127.0.0.1',
+    '10.0.0.5',
+    '::ffff:192.168.1.1',
+    'fd00::1',
+    '64:ff9b::a00:5',
+    '2002:a00:5::1',
+  ])('refuses a host resolving to %s', async (ip) => {
+    stubResolution([{ address: ip, family: ip.includes(':') ? 6 : 4 }])
+    const { err } = await run({ all: true })
+    expect(err?.code).toBe('EGRESS_FORBIDDEN_ADDRESS')
+  })
 
   it('refuses when ANY resolved address is forbidden (no partial use)', async () => {
     stubResolution([

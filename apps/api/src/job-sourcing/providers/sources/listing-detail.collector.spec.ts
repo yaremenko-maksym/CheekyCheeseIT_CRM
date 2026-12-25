@@ -509,6 +509,31 @@ describe('collectListingDetail', () => {
     expect(batch.requests.at(-1)?.error?.code).toBe('UPSTREAM')
   })
 
+  it('a detail 5xx is stepped over; three in a row end the run, an answer between resets (backlog 480)', async () => {
+    const down = { status: 500 }
+    const stepped = await run([robots(), list('a,b'), list(''), down, { bodyText: page('b') }])
+    expect(stepped.batch.observations).toHaveLength(1)
+    expect(stepped.batch.outcome).toBe('SUCCEEDED')
+    expect(stepped.batch.requests.at(-2)?.error?.code).toBe('UPSTREAM')
+
+    const ended = await run([robots(), list('a,b,c,d'), list(''), down, down, down])
+    expect(urls(ended.f).at(-1)).toBe(urlOf('c'))
+    expect(ended.batch.outcome).toBe('FAILED')
+
+    const gone = { status: 404 }
+    const reset = await run([
+      ...[robots(), list('a,b,c,d,e'), list('')],
+      ...[down, down, gone, down, { bodyText: page('e') }],
+    ])
+    expect(reset.batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('a listing 5xx ends the run at once', async () => {
+    const { batch, f } = await run([robots(), { status: 500 }])
+    expect(urls(f)).toEqual([ROBOTS, LIST_A])
+    expect(batch.outcome).toBe('FAILED')
+  })
+
   it.each([300, 301])('a listing %i fails closed as drift, before any detail', async (status) => {
     const { batch, f } = await run([robots(), { status }])
     expect(urls(f)).toEqual([ROBOTS, LIST_A])
