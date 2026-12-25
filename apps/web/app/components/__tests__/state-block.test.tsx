@@ -9,7 +9,7 @@ import {
   StateFrameContext,
 } from '@/components/state-block'
 
-type Frame = 'shell' | 'card' | null
+type Frame = 'shell' | 'page' | 'card' | null
 
 function show(frame: Frame, props: Partial<ComponentProps<typeof StateBlock>> = {}, shown = true) {
   const ui = (isShown: boolean) => (
@@ -37,6 +37,7 @@ const LARGE_TITLE = ['max-lg:order-first', 'max-lg:text-[28px]', 'max-lg:leading
 describe('StateBlock', () => {
   it.each<[Frame, { inset: boolean; largeTitle: boolean; ownMain: boolean }]>([
     ['shell', { inset: true, largeTitle: true, ownMain: false }],
+    ['page', { inset: false, largeTitle: true, ownMain: false }],
     ['card', { inset: false, largeTitle: true, ownMain: false }],
     [null, { inset: false, largeTitle: false, ownMain: true }],
   ])('frame %s: inset, title size below the desktop, landmark', (frame, want) => {
@@ -49,6 +50,11 @@ describe('StateBlock', () => {
     }
     expect(screen.queryAllByRole('main')).toHaveLength(want.ownMain ? 1 : 0)
     expect(screen.queryAllByText('CheekyCheeseIT CRM')).toHaveLength(want.ownMain ? 1 : 0)
+  })
+
+  it('the text leaves no single word on its last line', () => {
+    show('shell')
+    expect(screen.getByText('Text')).toHaveClass('text-pretty')
   })
 
   it('the title has the focus and is no Tab stop', () => {

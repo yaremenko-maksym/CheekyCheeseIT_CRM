@@ -126,6 +126,19 @@ test.describe('system states', () => {
     await expect(asAdmin.getByTestId('topbar-title')).toHaveText(assertInCatalog(uk, NOT_FOUND))
   })
 
+  test('an unknown path below the administration stands at the left edge of its tabs', async ({
+    asAdmin,
+  }) => {
+    await asAdmin.goto('/admin/nope/x')
+    await expect(h1(asAdmin)).toHaveText(assertInCatalog(uk, NOT_FOUND))
+    for (const width of [1440, 375]) {
+      await asAdmin.setViewportSize({ width, height: 900 })
+      const title = await h1(asAdmin).boundingBox()
+      const tabs = await asAdmin.getByTestId('admin-tabs-nav').boundingBox()
+      expect(Math.round(title!.x), `${width}`).toBe(Math.round(tabs!.x))
+    }
+  })
+
   test('a page that throws: the shell stays, another page opens, retry works', async ({
     asAdmin,
   }) => {

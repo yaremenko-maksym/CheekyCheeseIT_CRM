@@ -1,9 +1,9 @@
-import type { MouseEvent } from 'react'
+import { useContext, type MouseEvent } from 'react'
 import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { I18nProvider } from '@lingui/react'
 import { Trans } from '@lingui/react/macro'
 import { CloudAlert, RotateCw } from 'lucide-react'
-import { STATE_ACTION_CLASS, StateBlock } from '@/components/state-block'
+import { STATE_ACTION_CLASS, StateBlock, StateFrameContext } from '@/components/state-block'
 import { Button } from '@/components/ui/button'
 import { i18n } from '@/lib/i18n'
 import { isChunkLoadFailure } from '@/lib/preload-error'
@@ -15,6 +15,8 @@ import { queryClient } from '@/lib/query-client'
  */
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter()
+  // The wizard sends every other address back to itself, so there the way home leads nowhere.
+  const hasHome = useContext(StateFrameContext) !== 'card'
 
   const retry = (event: MouseEvent<HTMLButtonElement>) => {
     if (isChunkLoadFailure(error)) {
@@ -46,11 +48,13 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
               <RotateCw aria-hidden="true" />
               <Trans>Повторити</Trans>
             </Button>
-            <Button asChild variant="secondary" className={STATE_ACTION_CLASS}>
-              <Link to="/">
-                <Trans>На головну</Trans>
-              </Link>
-            </Button>
+            {hasHome && (
+              <Button asChild variant="secondary" className={STATE_ACTION_CLASS}>
+                <Link to="/">
+                  <Trans>На головну</Trans>
+                </Link>
+              </Button>
+            )}
           </>
         }
       />

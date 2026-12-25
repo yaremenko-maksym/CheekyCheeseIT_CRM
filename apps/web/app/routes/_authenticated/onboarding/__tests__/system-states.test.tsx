@@ -78,4 +78,10 @@ describe('a system state inside the onboarding wizard', () => {
     // The card has its own padding: the shell's inset is not added to it.
     expect(screen.getByRole('main').innerHTML).not.toContain('lg:pt-16')
   })
+
+  it('a broken step offers a repeat, not a way home that leads back to it', async () => {
+    open('/onboarding')
+    expect(await screen.findByRole('button', { name: 'Повторити' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'На головну' })).not.toBeInTheDocument()
+  })
 })

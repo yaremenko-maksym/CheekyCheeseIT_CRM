@@ -4,10 +4,10 @@ import { PublicColumn } from '@/components/public-column'
 import { cn } from '@/lib/utils'
 
 /**
- * The frame around the state, which has the `<main>` and the brand: `AppShell`, or the onboarding
- * card, which has its own padding too.
+ * The frame around the state, which has the `<main>` and the brand: `AppShell`, a section `page` in it
+ * that brings its own padding, or the onboarding `card`, which has its padding too and no way home.
  */
-export const StateFrameContext = createContext<'shell' | 'card' | null>(null)
+export const StateFrameContext = createContext<'shell' | 'page' | 'card' | null>(null)
 
 /** False while `AppShell` keeps its page hidden behind the skeleton: nothing in it can take the focus. */
 export const PageShownContext = createContext(true)
@@ -85,7 +85,9 @@ export function StateBlock({
       >
         {title}
       </h1>
-      <p className="max-w-[420px] text-[13px] leading-[18px] text-muted-foreground">{text}</p>
+      <p className="max-w-[420px] text-[13px] leading-[18px] text-pretty text-muted-foreground">
+        {text}
+      </p>
       <div className="mt-3.5 flex flex-wrap gap-2">{actions}</div>
     </div>
   )
