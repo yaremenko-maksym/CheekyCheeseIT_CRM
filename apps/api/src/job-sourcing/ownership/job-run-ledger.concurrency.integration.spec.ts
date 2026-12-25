@@ -128,12 +128,17 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
       }
     }
     // A and B are finished in the same block. An operation of theirs that comes after its run's
-    // finish is refused by the fence, by design. Everywhere else a fence is a defect.
-    const settleRacingFinish = (p: Promise<unknown>) =>
+    // finish is refused by the fence, by design. Everywhere else a fence is a defect, and so is an
+    // operation that is refused every time: the successes are counted, and asserted at the end.
+    const succeeded = { reserve: 0, reconcile: 0, pageOfA: 0, pageOfB: 0 }
+    const settleRacingFinish = (op: keyof typeof succeeded, p: Promise<unknown>) =>
       settle(
-        p.catch((err: unknown) => {
-          if (!isRunFenced(err)) throw err
-        }),
+        p.then(
+          () => (succeeded[op] += 1),
+          (err: unknown) => {
+            if (!isRunFenced(err)) throw err
+          },
+        ),
       )
     const ids = Array.from({ length: 6 }, (_, i) => `cc-${i}`)
 
@@ -203,15 +208,20 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
             }),
         ),
         settle(ledger.heartbeat(handleOf(runA))),
-        settleRacingFinish(meterA.reserve('REQUEST', 1)),
-        settleRacingFinish(meterA.markSent(r1).then(() => meterA.reconcile(r1, 'USED'))),
+        settleRacingFinish('reserve', meterA.reserve('REQUEST', 1)),
         settleRacingFinish(
+          'reconcile',
+          meterA.markSent(r1).then(() => meterA.reconcile(r1, 'USED')),
+        ),
+        settleRacingFinish(
+          'pageOfA',
           saveObservationPage(db, handleOf(runA), {
             observations: observed(ids, 'JSEARCH_API'),
             checkpoint: specCheckpoint(i + 1, 'jsearch_api-1'),
           }),
         ),
         settleRacingFinish(
+          'pageOfB',
           saveObservationPage(db, handleOf(runB), {
             observations: observed([...ids].reverse(), 'REMOTIVE_API'),
             checkpoint: specCheckpoint(i + 1),
@@ -249,6 +259,8 @@ describe.skipIf(!hasDatabaseUrl())('the lock-acquisition table, all at once (T3 
 
     expect(deadlocks).toEqual([])
     expect([...errors.entries()]).toEqual([])
+    // An operation that the fence refused in every iteration never raced: it is broken.
+    expect(Object.entries(succeeded).filter(([, n]) => n === 0)).toEqual([])
     // CR-M-2: A's account was claimed again inside the contended block, by exactly one of H1 / H2
     // every iteration (single flight per account) ...
     expect(onAccount.claimed).toBe(ITERATIONS)

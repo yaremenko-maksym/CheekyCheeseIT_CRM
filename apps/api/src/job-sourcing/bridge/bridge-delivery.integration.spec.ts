@@ -12,6 +12,7 @@ import { LedgerFixtures, SpecCatalog, specRegistry } from '../../test/ledger-fix
 import { hasDatabaseUrl } from '../../test/require-real-db'
 import { JobRunLedger } from '../ownership/job-run-ledger'
 import type { ClaimedRun } from '../ownership/job-run-ledger'
+import { MAX_DESCRIPTION_CHARS, htmlToMarkdown } from '../html-to-markdown'
 import type { NormalizedPosting } from '../job-source.provider'
 import {
   type BridgeRun,
@@ -237,6 +238,20 @@ describe.skipIf(!hasDatabaseUrl())('bridge delivery drains against Postgres (S6d
 
     // The observation mapper sees the complete array too.
     expect(mapDouObservations([first, second]).observations).toHaveLength(2)
+  })
+
+  it('T1: a second copy whose description was cut on an emoji does not fail the feed', async () => {
+    const s = await fx.source({ type: 'DOU_RSS', manifestId: null, hostKey: null })
+    const run = await claimRun(s)
+    const first = douPosting()
+    const cut = {
+      ...first,
+      descriptionMd: htmlToMarkdown(`<p>${'a'.repeat(MAX_DESCRIPTION_CHARS - 1)}😀 tail</p>`),
+    }
+
+    await enqueueLegacyPostings(db, run, [first, cut, douPosting()])
+
+    expect(await drainPostings(db, run, () => {})).toEqual({ created: 2, duplicate: 1, invalid: 0 })
   })
 
   it('T3: a CREATED posting inserts job_postings + a PENDING suggestion row; a re-drain skips the DONE row', async () => {
