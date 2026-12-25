@@ -2433,8 +2433,10 @@ def readings(seg, code=False, spelled=True):
         # Backlog 582: a glob with a `/` expands to paths, and a path never runs a builtin
         # (`pnpm --filter "./packages/*" build` is not `alias build`). seg.name is the basename,
         # so the raw text answers; a group may hold the `/` in one alternative (`{a/b,alias}`).
-        path = (not re.search(r"[{(]", seg.raw)
-                and 0 < seg.raw.count(seg.name) == seg.raw.count("/" + seg.name))
+        # Quotes and backslashes go first: `rea"d"* x /read*` still names the builtin.
+        raw = re.sub(r"\\\n|['\"\\]", "", seg.raw)
+        path = (not re.search(r"[{(]", raw)
+                and 0 < raw.count(seg.name) == raw.count("/" + seg.name))
         rest = [t for tok in seg.argv for t in _expand_token(tok, code)]
         out += [Segment(n, rest[:READING_ARGV_WINDOW], seg.payload, seg.wrappers, False,
                         seg.raw, seg.depth, seg.env, True, None)

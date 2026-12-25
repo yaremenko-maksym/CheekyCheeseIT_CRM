@@ -46,6 +46,9 @@ What the harness does **not** stop on its own: `cd <foreign worktree> && ls`, `g
 worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
 rationale file.)
 
+Accepted gap (backlog 582): `pre:edit-write:zone-of-write` sees only the edit tools, so no hook refuses a shell
+redirect or `sed -i` that writes to `apps/**` / `packages/**` in a clone.
+
 ### Checking the gates
 
 ```bash
