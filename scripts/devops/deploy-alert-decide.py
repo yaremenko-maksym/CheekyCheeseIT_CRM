@@ -4,9 +4,11 @@
 task-audit-hardening J7. A `Deploy` run ends `cancelled` for two different
 reasons, and only one of them is safe to ignore:
 
-  superseded  the next merge started a Deploy run on the same concurrency group
-              (`cancel-in-progress`). A job annotation says
-              "Canceling since a higher priority waiting request for <group> exists".
+  superseded  the next merge started a Deploy run on the same concurrency group. A run
+              that had jobs carries the annotation "Canceling since a higher priority
+              waiting request for <group> exists". A run replaced while it still waited
+              has no job and no annotation: there the proof is another run of the same
+              workflow (its group name is fixed) that started while this one waited.
   timed out   a job hit its own `timeout-minutes`. The job ends `cancelled`, the
               run ends `cancelled`, and a job annotation says "The job has exceeded
               the maximum execution time of <N>". Measured in run 51371263528.
@@ -18,8 +20,8 @@ Verdict (written to $GITHUB_OUTPUT when set, always printed):
                   cancelled for a reason this script cannot prove is supersession
                   (a manual cancel, an unreadable job list or annotation): in doubt
                   it alerts
-  result=skip     cancelled, and the annotation proves supersession on GROUP, and
-                  no job failed or timed out
+  result=skip     cancelled, the annotation (or, with no jobs, the newer run) proves
+                  supersession on GROUP, and no job failed or timed out
   failed_legs     the failed jobs, and each timed-out job as "<name> (timed out)"
 
 Env: RUN_CONCLUSION, RUN_ID, REPO, GROUP (the Deploy concurrency group),
@@ -63,8 +65,19 @@ def read_jobs(repo, run_id):
         return str(e)
 
 
-def decide(conclusion, group, jobs):
-    """(result, failed_legs, reason). `jobs` is read_jobs() output."""
+def replaced_while_waiting(repo, run_id):
+    """Did another run of the workflow start while this one waited? A reason string when a read failed."""
+    try:
+        me = gh_api(f"repos/{repo}/actions/runs/{run_id}")
+        runs = gh_api(f"repos/{repo}/actions/workflows/{me['workflow_id']}/runs?per_page=100")["workflow_runs"]
+        # UTC ISO timestamps: string order is time order.
+        return any(r["id"] != me["id"] and me["run_started_at"] < r["run_started_at"] <= me["updated_at"] for r in runs)
+    except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return str(e)
+
+
+def decide(conclusion, group, jobs, replaced=False):
+    """(result, failed_legs, reason). `jobs` is read_jobs() output, `replaced` replaced_while_waiting() output."""
     if conclusion == "success":
         return "success", "", "Deploy succeeded"
     if isinstance(jobs, str):
@@ -77,8 +90,10 @@ def decide(conclusion, group, jobs):
     mark = SUPERSEDED.format(group)
     if any(x.startswith(mark) for _, _, m in jobs for x in m):
         return "skip", "", f"Deploy cancelled: superseded on {group} (annotation)"
+    if not jobs and replaced is True:
+        return "skip", "", f"Deploy cancelled while it waited: replaced on {group} by a newer run"
     return ("failure", "Deploy cancelled, not superseded by a newer run (manual cancel or unknown cause)",
-            "Deploy cancelled with no supersession annotation: alerting")
+            "Deploy cancelled with no proof of supersession: alerting")
 
 
 def main():
@@ -92,10 +107,12 @@ def main():
         print(f"::error::deploy-alert-decide: conclusion {conclusion!r} is not handled")
         return 2
     jobs = [] if conclusion == "success" else read_jobs(env["REPO"], env["RUN_ID"])
-    result, legs, reason = decide(conclusion, env["GROUP"], jobs)
+    replaced = conclusion == "cancelled" and jobs == [] and replaced_while_waiting(env["REPO"], env["RUN_ID"])
+    result, legs, reason = decide(conclusion, env["GROUP"], jobs, replaced)
     legs = legs.replace("\r", " ").replace("\n", " ")  # one GITHUB_OUTPUT line per key
-    if isinstance(jobs, str):
-        print(f"::warning::deploy-alert-decide: {jobs}")
+    for problem in (jobs, replaced):
+        if isinstance(problem, str):
+            print(f"::warning::deploy-alert-decide: {problem}")
     print(f"deploy-alert-decide: result={result} legs={legs or '-'}: {reason}")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:

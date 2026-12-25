@@ -27,6 +27,7 @@ import {
   documentAccessLog,
   projectMembers,
   teamMembers,
+  transactionAuditLog,
   transactions,
   visibleProjects,
 } from '../database/schema'
@@ -259,6 +260,18 @@ function makeHarness(opts: HarnessOptions = {}) {
                     const liveOnly = new PgDialect().sqlToQuery(pred).sql.includes('deleted_at')
                     return owner && !(liveOnly && owner.deletedAt) ? [{ id: 't1' }] : []
                   },
+                }),
+              }
+            }
+            if (_table === transactionAuditLog) {
+              return {
+                innerJoin: () => ({
+                  where: () => ({
+                    limit: async () => {
+                      steps.push(`${via}: journal check`)
+                      return []
+                    },
+                  }),
                 }),
               }
             }
@@ -765,7 +778,13 @@ describe('DocumentsService.hardDelete', () => {
   it('lock, link check, storage, row delete: in this order and in one transaction', async () => {
     const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
     await h.service.hardDelete(ADMIN, 'd1')
-    expect(h.steps).toEqual(['tx: lock', 'tx: link check', 'storage', 'tx: row delete'])
+    expect(h.steps).toEqual([
+      'tx: lock',
+      'tx: link check',
+      'tx: journal check',
+      'storage',
+      'tx: row delete',
+    ])
   })
 
   it('storage fails → 503, the row stays', async () => {
@@ -789,7 +808,7 @@ describe('DocumentsService.softDelete', () => {
   it('locks and checks the link in one transaction', async () => {
     const h = makeHarness({ docs: [{ id: 'd1', ownerId: SENIOR.id }] })
     await h.service.softDelete(SENIOR, 'd1')
-    expect(h.steps).toEqual(['tx: lock', 'tx: link check'])
+    expect(h.steps).toEqual(['tx: lock', 'tx: link check', 'tx: journal check'])
   })
 
   it('an archived document of a live transaction: nothing to do, no refusal', async () => {
