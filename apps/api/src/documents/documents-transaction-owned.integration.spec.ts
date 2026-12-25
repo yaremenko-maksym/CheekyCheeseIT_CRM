@@ -7,6 +7,7 @@
  * 3. The document row is locked before the check, so a transaction that takes the document at the
  *    same moment is seen; the transaction row is never waited for, so voiding an invoice (which locks
  *    the transaction first, the document second) cannot deadlock with a delete.
+ * 4. The same for an earlier receipt that only the journal of the transaction still names.
  *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_test@127.0.0.1:55494/crm_test_x \
@@ -49,6 +50,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
   const s3 = { deleteOrThrow: vi.fn() }
 
   const clean = async () => {
+    await raw.query('DELETE FROM transaction_audit_log WHERE target_id = $1', [TX_ID])
     await raw.query('DELETE FROM transactions WHERE id = $1', [TX_ID])
     await raw.query('DELETE FROM documents WHERE id = $1', [DOC_ID])
     await raw.query('DELETE FROM users WHERE id = ANY($1)', [[ADMIN_ID, SENIOR_ID]])
@@ -264,5 +266,54 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
         client.release()
       }
     })
+  })
+
+  describe.each([
+    ['a receipt that was replaced', { oldDocId: DOC_ID }],
+    [
+      'the receipt of a payment that was reopened',
+      { before: { receiptDocumentId: DOC_ID }, after: {} },
+    ],
+  ])('%s', (_name, metadata) => {
+    const [RECEIPT] = KINDS
+    const journal = (entry: object) =>
+      raw.query(
+        `INSERT INTO transaction_audit_log (target_id, action, metadata) VALUES ($1, 'REPLACE', $2)`,
+        [TX_ID, entry],
+      )
+
+    it('the transaction is live: no delete, by the owner or permanently', async () => {
+      await seed(RECEIPT, { linked: false })
+      await journal(metadata)
+
+      await expect(service.softDelete(owner, DOC_ID)).rejects.toMatchObject(refused)
+      // The journal keeps ids as text: a request with the id in upper case is the same document.
+      await expect(service.softDelete(admin, DOC_ID.toUpperCase())).rejects.toMatchObject(refused)
+      expect(await document()).toBe('active')
+
+      await raw.query('UPDATE documents SET deleted_at = now() WHERE id = $1', [DOC_ID])
+      await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
+      expect(s3.deleteOrThrow).not.toHaveBeenCalled()
+    })
+
+    it('the transaction is deleted: it can be deleted, but not permanently', async () => {
+      await seed(RECEIPT, { linked: false, transactionDeleted: true })
+      await journal(metadata)
+
+      await service.softDelete(owner, DOC_ID)
+      expect(await document()).toBe('deleted')
+      await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
+    })
+  })
+
+  it('the journal names it only as the new receipt of a row that has another one now: it can be deleted', async () => {
+    await seed(KINDS[0], { linked: false })
+    await raw.query(
+      `INSERT INTO transaction_audit_log (target_id, action, metadata) VALUES ($1, 'ATTACH', $2)`,
+      [TX_ID, { oldDocId: null, newDocId: DOC_ID }],
+    )
+
+    await service.softDelete(owner, DOC_ID)
+    expect(await document()).toBe('deleted')
   })
 })

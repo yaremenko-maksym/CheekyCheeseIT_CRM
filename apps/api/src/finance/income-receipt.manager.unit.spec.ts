@@ -9,6 +9,7 @@ import { HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { IncomeReceiptService } from './income-receipt.service'
 import { isManagerReceiptBindable, type ManagerRowFacts } from './manager-cash-write.policy'
 
@@ -66,6 +67,7 @@ function make(
   const deleteDoc = vi.fn(() => ({ where: async () => undefined }))
   const audit: unknown[] = []
   const dbtx = {
+    select: liveReceiptSelect,
     delete: deleteDoc,
     insert: () => ({ values: async (v: unknown) => void audit.push(v) }),
     update: () => ({
