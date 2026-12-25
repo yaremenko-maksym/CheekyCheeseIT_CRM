@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common'
 import { ApprovalsModule } from '../approvals/approvals.module'
-import { AuthModule } from '../auth/auth.module'
 import { ContactModule } from '../contact/contact.module'
 import { DatabaseModule } from '../database/database.module'
 import { FinanceModule } from '../finance/finance.module'
@@ -35,7 +34,6 @@ import { TeamReconcileService } from './team-reconcile.service'
     // графа, он зависит только от DatabaseModule (см. его собственный
     // комментарий о том, почему из него убран AuthModule).
     NotificationsModule,
-    forwardRef(() => AuthModule),
     forwardRef(() => FinanceModule),
     forwardRef(() => TeamsModule),
     forwardRef(() => ProjectsModule),
