@@ -170,6 +170,14 @@ it('the contract of another person starts without the error of the first', async
   expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
 })
 
+it('a contract that fails after the switch does not take the next one off the screen', async () => {
+  const { switchTo } = await openDetails()
+  await switchTo(another)
+  await arrives(1)
+  await fails(0)
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+})
+
 it('opened again after an error, the same contract starts clean', async () => {
   const { toggle } = await openDetails()
   await fails(0)
