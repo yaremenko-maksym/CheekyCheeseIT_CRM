@@ -132,6 +132,18 @@ Page routes that the axe spec does not open are listed with their reasons in `NO
 
 ---
 
+## N. Screenshot comparison
+
+`tests/visual-pages.spec.ts` compares six pages at 1440 and 375 with committed images (CI leg `misc`, mocked API). The images are made by the CI browser, so the spec skips on a system that is not Linux.
+
+After a deliberate UI change the leg fails and uploads the new pictures. Copy them over the old ones with the run id of that leg, then look at each before you commit:
+
+```bash
+d=$(mktemp -d) && gh run download <run-id> -n visual-baselines-misc -D "$d" && cp "$d"/*.png apps/e2e/tests/visual-pages.spec.ts-snapshots/
+```
+
+---
+
 ## Summary
 
 - **Total existing spec files**: 57
