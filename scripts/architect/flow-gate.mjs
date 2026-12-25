@@ -106,6 +106,8 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/**/*role*',
   // project money fields, roster and per-role projection: RBAC and money in files whose names say neither
   'apps/api/src/projects/**',
+  'apps/api/src/contracts/**', // contract access per role, legal data of a person
+  'apps/api/src/users/user-create-input.util.ts', // what a role may set on a new user
   'apps/api/src/database/privileges/**',
   'apps/api/src/database/*privilege*',
   'packages/shared/src/schemas/view-permissions.ts',
@@ -131,6 +133,8 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/job-sourcing/providers/reporting-provider.ts',
   'apps/api/src/job-sourcing/providers/sources/quota-provider.ts', // `withSecrets`
   'apps/api/src/job-sourcing/providers/api-json.provider.ts', // outbound header allowlist
+  'apps/api/src/job-sourcing/providers/api-json.page-attempt.ts',
+  'apps/api/src/job-sourcing/providers/api-json.collect-pages.ts',
   'apps/api/src/config/http-logger-serializers.ts',
   // redactors and sanitizers whose file names say neither (SR-M-2)
   'packages/*/src/**/*sanitiz*',
@@ -139,6 +143,7 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/tailored-resumes/tailored-prepare.ts', // `redactRun`
   'apps/api/src/tailored-resumes/tailored-generate.ts', // `sanitizeRun`
   'apps/api/src/users/audit-log.service.ts', // `REDACTED_TOKEN`
+  'packages/shared/src/schemas/resume-contact-text.ts', // patterns the contact redaction uses
   'packages/shared/src/schemas/meeting-recorder.ts', // `sanitizeMeetingRecorderRecording`
   // code on main that already puts a credential into an outbound request, or checks an inbound
   // bearer (SR-M-4): measured with CREDENTIAL_LINE_RE over the tree, named one by one

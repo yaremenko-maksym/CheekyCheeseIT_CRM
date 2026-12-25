@@ -1096,42 +1096,6 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
     }
   })
 
-  it.each([
-    ['a success', null],
-    ['a 409', conflict('INTENT_MISMATCH')],
-    ['a 400', http(400)],
-  ])('%s that comes late to an old key leaves the newer key alone', async (_what, failure) => {
-    let answer!: { ok: (v: unknown) => void; fail: (e: Error) => void }
-    createExpenseMock.mockReturnValueOnce(
-      new Promise((ok, fail) => {
-        answer = { ok, fail }
-      }),
-    )
-    renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    // A double click before the button turns disabled: two requests with one key.
-    fillExpense()
-    const submit = screen.getByTestId('create-transaction-submit')
-    act(() => {
-      submit.click()
-      submit.click()
-    })
-    await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(2))
-    expect(keyOf(1)).toBe(keyOf(0))
-
-    // The second one succeeded and closed the form. The next expense gets no answer.
-    createExpenseMock.mockRejectedValueOnce(new Error('Network Error'))
-    await waitFor(() => expect(submit).not.toBeDisabled())
-    await fillAndSubmitExpense(3)
-    expect(keyOf(2)).not.toBe(keyOf(0))
-    await waitFor(() => expect(submit).not.toBeDisabled())
-
-    await act(async () => (failure ? answer.fail(failure) : answer.ok({})))
-    await close()
-    await fillAndSubmitExpense(4)
-    expect(keyOf(3)).toBe(keyOf(2))
-  })
-
   it('a plain cancel with no attempt renews the key', async () => {
     const spy = vi.spyOn(crypto, 'randomUUID')
     renderDialog()

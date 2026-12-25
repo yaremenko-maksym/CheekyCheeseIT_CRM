@@ -92,10 +92,11 @@ describe('UsersController user writes — what a MANAGER gets back (review round
     ])
   })
 
-  it('his viewer row is gone: 403, no projection', async () => {
+  it('his viewer row is gone after the write: the saved-view code, no projection', async () => {
     views.findById.mockResolvedValueOnce(undefined as never)
     await expect(controller.setNote(MANAGER, T, { note: 'n' })).rejects.toMatchObject({
-      status: 403,
+      status: 500,
+      response: { code: 'USER_SAVED_VIEW_UNAVAILABLE' },
     })
     expect(views.buildProfileView).not.toHaveBeenCalled()
   })
