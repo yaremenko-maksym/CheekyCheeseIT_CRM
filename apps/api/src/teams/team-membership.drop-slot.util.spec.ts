@@ -259,14 +259,14 @@ describe('addTeamMember', () => {
     const m = makeDeps({
       team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
       user: { id: 'u1', role: 'SENIOR', displayName: 'S' },
-      txRows: [[{ archivedAt: null }], [{ id: 'd0' }], [{ archivedAt: null }], [{ id: 'row-s0' }]],
+      txRows: [[{ archivedAt: null }], [{ id: 'd0' }], [{ archivedAt: null }], [{ userId: 's0' }]],
     })
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
       refusal(400, 'TEAM_ALREADY_HAS_SENIOR'),
     )
     expect(m.inserts).toHaveLength(0)
     const senior = m.txSelects[3]!
-    expect(senior).toMatchObject({ table: teamMembers, join: users, fields: ['id'] })
+    expect(senior).toMatchObject({ table: teamMembers, join: users, fields: ['userId'] })
     expect(render(senior.where!)).toMatchObject({
       sql: '("team_members"."team_id" = $1 and "users"."role" = $2 and "team_members"."left_at" is null)',
       params: ['T1', 'SENIOR'],

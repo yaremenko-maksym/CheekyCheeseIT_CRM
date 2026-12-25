@@ -4,11 +4,17 @@
  * (transaction-soft-delete.spec.ts) run through a permissive mock and so cannot
  * observe.
  */
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
-import { pendingObligations, transactionAuditLog, transactions, users } from '../database/schema'
+import {
+  documents,
+  pendingObligations,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import { OnChainClaimService } from './onchain-claim.service'
 import { TransactionTrashService } from './transaction-trash.service'
 
@@ -110,30 +116,51 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
       txHash: transactions.txHash,
       receiptExternalUrl: transactions.receiptExternalUrl,
       receiptDocumentId: transactions.receiptDocumentId,
+      invoiceDocumentId: transactions.invoiceDocumentId,
     })
   })
 
+  const archived = { deletedAt: new Date() }
+  const live = { deletedAt: null }
+  const REFUSED = { outcome: 'FINANCE_RESTORE_DOCUMENT_ARCHIVED 409', entries: 0 }
+  const RESTORED = { outcome: 'restored', entries: 1 }
   it.each([
-    ['is refused, no journal entry, when its receipt document is deleted', []],
-    ['comes back when its receipt document is live', [{}]],
-  ])('%s', async (_name, liveDocument) => {
-    const m = makeDb({
-      txRow: DELETED_ROW,
-      updatedRows: [{ id: TX_ID, receiptDocumentId: 'receipt-1' }],
-    })
-    const locked = vi.fn(async () => liveDocument)
-    Object.assign(m.dbtx, { select: () => ({ from: () => ({ where: () => ({ for: locked }) }) }) })
+    ['its receipt is archived', { receiptDocumentId: 'r1' }, [archived], REFUSED],
+    ['its invoice is archived', { invoiceDocumentId: 'i1' }, [archived], REFUSED],
+    [
+      'only one of the two is archived',
+      { receiptDocumentId: 'r1', invoiceDocumentId: 'i1' },
+      [live, archived],
+      REFUSED,
+    ],
+    ['its receipt is live', { receiptDocumentId: 'r1', invoiceDocumentId: null }, [live], RESTORED],
+  ])('%s: restored only with live documents, else 409 and no journal entry', async (...args) => {
+    const [, links, linked, expected] = args
+    const m = makeDb({ txRow: DELETED_ROW, updatedRows: [{ id: TX_ID, ...links }] })
+    const lock = vi.fn(async () => linked)
+    const where = vi.fn(() => ({ for: lock }))
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn(() => ({ from }))
+    Object.assign(m.dbtx, { select })
 
     const outcome = await new TransactionTrashService(m.db)
       .restoreTransactionRow(TX_ID, 'reason', ADMIN)
       .then(
         () => 'restored',
-        (e: { response: { code: string } }) => e.response.code,
+        (e: { response: { code: string; statusCode: number } }) =>
+          `${e.response.code} ${e.response.statusCode}`,
       )
 
-    const live = liveDocument.length > 0
-    expect(outcome).toBe(live ? 'restored' : 'FINANCE_RECEIPT_DOCUMENT_NOT_FOUND')
-    expect(m.values).toHaveBeenCalledTimes(live ? 1 : 0)
+    expect({ outcome, entries: m.values.mock.calls.length }).toEqual(expected)
+    expect(select).toHaveBeenCalledWith({ deletedAt: documents.deletedAt })
+    expect(from).toHaveBeenCalledWith(documents)
+    expect(where).toHaveBeenCalledWith(
+      inArray(
+        documents.id,
+        Object.values(links).filter((id) => id !== null),
+      ),
+    )
+    expect(lock).toHaveBeenCalledWith('share')
   })
 
   it('rejects when a concurrent restore already took the row (0 rows updated)', async () => {

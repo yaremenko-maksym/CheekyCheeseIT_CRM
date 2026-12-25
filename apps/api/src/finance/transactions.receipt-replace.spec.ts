@@ -70,6 +70,8 @@ interface DocRow {
 interface HarnessOpts {
   tx?: Partial<TxRow>
   doc?: Partial<DocRow> | null
+  /** The journal names the old receipt as the proof of an earlier payment. */
+  earlierReceipt?: boolean
 }
 
 function makeHarness(opts: HarnessOpts = {}) {
@@ -159,7 +161,14 @@ function makeHarness(opts: HarnessOpts = {}) {
             },
           }),
           delete: dbtxDelete,
-          select: liveReceiptSelect,
+          select: () => ({
+            from: () => ({
+              ...liveReceiptSelect().from(),
+              ...(opts.earlierReceipt && {
+                innerJoin: () => ({ where: () => ({ limit: async () => [{ id: 'journal-1' }] }) }),
+              }),
+            }),
+          }),
         }
         await cb(dbtx)
       }),
@@ -210,6 +219,14 @@ describe('TransactionsService.updateSeniorIncome — receipt replace-with-delete
     })
     await h.service.updateSeniorIncome('tx-1', { receiptDocumentId: 'same-doc-id' }, SENIOR)
     expect(h.dbtxDelete).not.toHaveBeenCalled()
+  })
+
+  it('keeps the old doc and its file when the journal names it as the proof of an earlier payment', async () => {
+    const h = makeHarness({ earlierReceipt: true })
+    await h.service.updateSeniorIncome('tx-1', { receiptDocumentId: 'new-doc-id' }, SENIOR)
+    expect(h.getLastSetValues()).toMatchObject({ receiptDocumentId: 'new-doc-id' })
+    expect(h.dbtxDelete).not.toHaveBeenCalled()
+    expect(h.deleteS3Keys).not.toHaveBeenCalled()
   })
 
   it('does NOT call dbtx.delete when old receipt was null', async () => {

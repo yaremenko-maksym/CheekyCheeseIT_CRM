@@ -10,6 +10,7 @@ import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { DocumentsService } from '../documents/documents.service'
 import { PendingSettlementService } from './pending-settlement.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -19,6 +20,7 @@ import type { EtherscanService } from './etherscan.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import {
   companyAccount,
+  documents,
   pendingObligations,
   projects,
   transactionAuditLog,
@@ -764,6 +766,66 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
     const closed = await derivativeFor(DROP.id)
     expect(closed.row.receiptExternalUrl).toBe(SECOND_RECEIPT)
     expect(closed.row.txDate?.toISOString()).toBe(`${SECOND_TX_DATE}T00:00:00.000Z`)
+  })
+
+  // Backlog 556. A USDT payment needs an explorer link now; rows from before that rule carry a file,
+  // and after a reopen the journal entry above is what names it.
+  describe('the receipt FILE of the first payment', () => {
+    const FILE = 'd0b70b00-0000-4000-ee00-000000000001'
+    const removeFile = () => dbSvc.db.delete(documents).where(eq(documents.id, FILE))
+    const file = () => dbSvc.db.query.documents.findFirst({ where: eq(documents.id, FILE) })
+
+    /** Paid with the file, then reopened by an edit of the income. */
+    async function reopenedDrop() {
+      const source = await paidDropOf100()
+      const { row } = await derivativeFor(DROP.id)
+      await dbSvc.db
+        .update(transactions)
+        .set({ receiptDocumentId: FILE, receiptExternalUrl: null })
+        .where(eq(transactions.id, row.id))
+      await editWithPreview(source.id, 1300)
+      return derivativeFor(DROP.id)
+    }
+
+    beforeEach(async () => {
+      await removeFile()
+      await dbSvc.db.insert(documents).values({
+        id: FILE,
+        ownerId: ADMIN.id,
+        uploadedBy: ADMIN.id,
+        category: 'RECEIPT',
+        name: 'first-payment.pdf',
+        s3Key: `spec/${FILE}.pdf`,
+        sizeBytes: 10,
+        mimeType: 'application/pdf',
+      })
+    })
+    afterEach(async () => {
+      await clearLedger()
+      await removeFile()
+    })
+
+    it('cannot be deleted by its owner once the remainder is paid', async () => {
+      const { obligation } = await reopenedDrop()
+      await settleDropFromCompany(obligation.id, SECOND_RECEIPT)
+      expect((await derivativeFor(DROP.id)).row.receiptDocumentId).toBeNull()
+
+      const docs = new DocumentsService(dbSvc, {} as never, {} as never, {} as never)
+      await expect(docs.softDelete(ADMIN, FILE)).rejects.toMatchObject({
+        response: { code: 'DOCUMENT_OWNED_BY_TRANSACTION', statusCode: 409 },
+      })
+      expect((await file())?.deletedAt).toBeNull()
+    })
+
+    it('stays when another receipt is attached to the reopened row', async () => {
+      const { row } = await reopenedDrop()
+      expect(row.receiptDocumentId).toBe(FILE)
+
+      await svc.attachOrReplaceReceipt(row.id, { receiptExternalUrl: SECOND_RECEIPT }, ADMIN)
+
+      expect((await derivativeFor(DROP.id)).row.receiptExternalUrl).toBe(SECOND_RECEIPT)
+      expect(await file()).toBeDefined()
+    })
   })
 
   // ── risk 12 — the closed row stays closed to a direct edit ───────────────

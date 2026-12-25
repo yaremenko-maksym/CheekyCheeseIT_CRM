@@ -16,10 +16,11 @@
 # It is NOT the same class of error as
 #   GraphQL: the base branch policy prohibits the merge (mergePullRequest)
 # (backlog item 40 / PR #503's failure mode — a required check genuinely
-# missing or not yet green). THAT one must fail fast: retrying it just
-# re-asks the same question for the length of the whole retry budget while
-# the answer stays no, and worse, it would report "gave up after N tries" —
-# a manufactured mystery — instead of the real, current, named reason.
+# missing or not yet green). THAT one gets ONE delayed retry, never the
+# whole budget: spending the budget re-asks a question whose answer stays
+# no. One retry is there because the refusal can also be stale: on PR #1127
+# it came one second after all five required checks were confirmed green, and
+# the same merge went through minutes later with nothing changed (backlog 336).
 #
 # Distinguish PURELY BY THE ERROR TEXT `gh pr merge` prints, not by exit
 # code — `gh` exits non-zero for both cases alike; there is no separate
@@ -27,8 +28,8 @@
 # below:
 #   RETRY:      "Base branch was modified" (GitHub's own GraphQL message;
 #               the transient race above).
-#   FAIL FAST:  "the base branch policy prohibits the merge" (branch
-#               protection genuinely not satisfied — backlog #40).
+#   RETRY ONCE: "the base branch policy prohibits the merge" (branch
+#               protection not satisfied, or not caught up yet).
 #   FAIL FAST:  anything else. An unrecognized error is exactly the case
 #               where blind retrying is LEAST justified — better to name it
 #               and stop than to spend the retry budget guessing.
@@ -39,11 +40,7 @@
 # two ways this can go wrong are NOT symmetric — a case-sensitive match
 # failing on the RETRY pattern just makes an occasional merge fail once and
 # need a manual re-label (annoying, visible, matches today's actual bug);
-# failing on the FAIL-FAST policy pattern is worse: the retry loop would
-# start blindly re-attempting a merge branch protection will never allow,
-# burning the whole retry budget while *looking* like it is doing
-# something, before still failing — the exact "mechanism stays in place,
-# does nothing" failure mode this fix exists to close. Lower-casing both
+# failing on the policy pattern loses the named reason. Lower-casing both
 # the haystack and the needles once, instead of relying on bash's
 # `nocasematch` shell option (a global, easy-to-forget-to-scope toggle),
 # keeps the fix local to the two comparisons that need it.
@@ -91,6 +88,8 @@
 #                  tests/lib/fake-gh.sh.
 #   MAX_ATTEMPTS   total attempts including the first (default: 4)
 #   RETRY_SLEEP_SECONDS  pause between retryable attempts (default: 5)
+#   POLICY_RETRY_SLEEP_SECONDS  pause before the single retry of a policy
+#                  refusal (default: 30)
 #   CALL_TIMEOUT_SECONDS  cap on a SINGLE `gh pr merge` invocation
 #                  (default: 60) — see "THE CALL ITSELF IS TIMEOUT-WRAPPED"
 #                  above.
@@ -108,7 +107,7 @@
 # Exit codes:
 #   0  merged (first try or after a retry).
 #   1  gave up — either a non-retryable error (fails on the FIRST attempt),
-#      or a retryable condition (the base-branch race, or a hung call) kept
+#      a policy refusal that its one retry did not clear, or a retryable condition (the base-branch race, or a hung call) kept
 #      recurring past MAX_ATTEMPTS.
 #
 # The caller (.github/workflows/auto-merge-on-label.yml's "Squash and
@@ -129,6 +128,7 @@ PR_NUMBER="${PR_NUMBER:?PR_NUMBER env var required}"
 GH_BIN="${GH_BIN:-gh}"
 MAX_ATTEMPTS="${MAX_ATTEMPTS:-4}"
 RETRY_SLEEP_SECONDS="${RETRY_SLEEP_SECONDS:-5}"
+POLICY_RETRY_SLEEP_SECONDS="${POLICY_RETRY_SLEEP_SECONDS:-30}"
 CALL_TIMEOUT_SECONDS="${CALL_TIMEOUT_SECONDS:-60}"
 MATCH_HEAD="${MATCH_HEAD:-}"
 PRE_ATTEMPT="${PRE_ATTEMPT:-}"
@@ -142,6 +142,7 @@ if [ -n "$MATCH_HEAD" ]; then
 fi
 
 attempt=1
+policy_retried=no
 last_out=""
 while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   if [ -n "$PRE_ATTEMPT" ] && ! bash "$PRE_ATTEMPT"; then
@@ -192,10 +193,15 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
       exit 1
       ;;
     *"the base branch policy prohibits the merge"*)
-      # (Matched case-insensitively above — see the CASE-INSENSITIVE header
-      # note for why this branch, specifically, must not be the one that
-      # silently degrades into a retry if GitHub ever re-cases this string.)
-      echo "::error::gh pr merge was refused by branch protection policy (not a transient error) — not retrying. This usually means a required check is not actually green/complete yet; see backlog #40 / scripts/devops/wait-required-checks.sh. Error:"
+      if [ "$policy_retried" = no ] && [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+        policy_retried=yes
+        echo "Attempt $attempt/$MAX_ATTEMPTS: refused by branch protection policy — retrying ONCE in ${POLICY_RETRY_SLEEP_SECONDS}s, GitHub can still be catching up with checks that just turned green:"
+        printf '%s\n' "$last_out"
+        sleep "$POLICY_RETRY_SLEEP_SECONDS"
+        attempt=$((attempt + 1))
+        continue
+      fi
+      echo "::error::gh pr merge was refused by branch protection policy — giving up after $attempt attempt(s). Usually a required check is missing or not green yet, or a review conversation is open. If everything on the PR is green, add merge-approved again. Error:"
       printf '%s\n' "$last_out"
       exit 1
       ;;
