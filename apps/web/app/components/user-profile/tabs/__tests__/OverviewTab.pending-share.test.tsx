@@ -469,6 +469,15 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('network down'))
   })
 
+  it('approve: a refusal is said once', async () => {
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 404 } })
+    renderTab(makeUser({ role: 'SENIOR', pendingSeniorShare: PENDING }), 'self')
+    const button = screen.getByTestId('pending-base-share-approve-button')
+    await userEvent.click(button)
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
   it('approve: the read before it gets no answer, so nothing goes and one toast says it', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('network down'))
     renderTab(makeUser({ role: 'SENIOR', pendingSeniorShare: PENDING }), 'self')

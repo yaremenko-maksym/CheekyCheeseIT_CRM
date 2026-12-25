@@ -301,8 +301,8 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
-// Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
 export const shareAnswerKey = (scope: PendingShareScope, id: string) => [
+  // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
   'senior-share-answer',
   scope,
   id,
@@ -356,16 +356,18 @@ export function useApproveSeniorShareChange(
     networkMode: 'always',
     mutationFn: async () => {
       assertOnline()
-      await assertShownProposal(readPendingItems, ({ mine }) =>
-        mine.some(
-          (item) =>
-            item.kind === 'SHARE_APPROVAL' &&
-            item.subjectType === (scope === 'user' ? 'USER' : 'PROJECT') &&
-            item.subjectId === id &&
-            item.pendingPercent === shown.percent &&
-            (shown.approvalId === undefined || item.approvalId === shown.approvalId),
-        ),
-      )
+      await assertShownProposal(readPendingItems, ({ mine }) => {
+        const now = mine
+          .filter((item) => item.kind === 'SHARE_APPROVAL')
+          .find(
+            (item) =>
+              item.subjectType === (scope === 'user' ? 'USER' : 'PROJECT') && item.subjectId === id,
+          )
+        return (
+          now?.pendingPercent === shown.percent &&
+          (shown.approvalId === undefined || now.approvalId === shown.approvalId)
+        )
+      })
       const response = await api.post<UserWithPermissionsResponse | ProjectDetailDto>(
         scope === 'user'
           ? `/users/${id}/senior-share/approve`

@@ -67,13 +67,11 @@ export function PendingShareApprovalBanner({
    * been withdrawn or replaced. The approved percent in force proves an approval; a refusal leaves
    * no trace that this page can read.
    */
-  const decided = (what: 'approve' | 'reject') => () =>
+  const decided = (approved: boolean) => () =>
     readProject(projectId).then((project) => {
       const open = project.pendingSeniorShare
       if (open && open.percent === pending.percent) return false
-      return what === 'approve' && project.seniorSharePercentOverride === pending.percent
-        ? true
-        : 'gone'
+      return approved && project.seniorSharePercentOverride === pending.percent ? true : 'gone'
     })
 
   const card = useRef<HTMLElement>(null)
@@ -81,6 +79,7 @@ export function PendingShareApprovalBanner({
 
   const approve = async () => {
     setSending('approve')
+    let notRead: string | null = null
     const result = await writer.send(
       async () => {
         await assertShownProposal(() => readProject(projectId), isShown)
@@ -89,16 +88,17 @@ export function PendingShareApprovalBanner({
         )
         return data
       },
-      decided('approve'),
-      (error) =>
+      decided(true),
+      (error) => {
+        if (!(error instanceof ShareProposalUnreadError))
+          return seniorShareErrorMessage(error, t`Не вдалося підтвердити`)
         // The block under the buttons says it.
-        error instanceof ShareProposalUnreadError
-          ? null
-          : seniorShareErrorMessage(error, t`Не вдалося підтвердити`),
+        notRead = error.message
+        return null
+      },
     )
     setSending(null)
-    const failed = result.kind === 'refused' ? result.error : null
-    setUnread(failed instanceof ShareProposalUnreadError ? failed.message : null)
+    setUnread(notRead)
     if (result.kind !== 'saved') return
     // `null` = the team overrides failed to load: the approval succeeded, the number is unknown.
     const percent = result.data.effectiveSeniorSharePercent
@@ -112,13 +112,13 @@ export function PendingShareApprovalBanner({
   const reject = async () => {
     if (!reason.trim()) {
       setMissing(true)
-      reasonField.current?.focus()
+      reasonField.current!.focus()
       return
     }
     setSending('reject')
     const result = await writer.send(
       () => api.post(`/projects/${projectId}/senior-share/reject`, { reason }),
-      decided('reject'),
+      decided(false),
       (error) => seniorShareErrorMessage(error, t`Не вдалося відхилити`),
     )
     setSending(null)

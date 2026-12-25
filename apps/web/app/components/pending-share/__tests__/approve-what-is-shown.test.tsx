@@ -47,6 +47,16 @@ function Profile() {
   return <button onClick={() => approve.mutate()}>Підтвердити</button>
 }
 
+/** The same project may also wait for an answer of another kind. */
+const projectApproval = {
+  ...pendingShare('project', ID, 40, SECOND),
+  kind: 'PROJECT_APPROVAL',
+  titleKind: 'PROJECT_APPROVAL',
+  actions: ['approve', 'reject', 'open'],
+  viewerSharePercent: null,
+  seniorName: null,
+}
+
 const inList = (scope: Scope) => ({
   screen: () => (
     <SeniorShareApprovalActions scope={scope} id={ID} approvalId={FIRST} percent={40} />
@@ -54,7 +64,11 @@ const inList = (scope: Scope) => ({
   url:
     scope === 'user' ? `/users/${ID}/senior-share/approve` : `/projects/${ID}/senior-share/approve`,
   read: '/pending',
-  same: lists(row(scope === 'user' ? 'project' : 'user', 15, SECOND), row(scope, 40)),
+  same: lists(
+    projectApproval,
+    row(scope === 'user' ? 'project' : 'user', 15, SECOND),
+    row(scope, 40),
+  ),
   others: [
     ['another percent', lists(row(scope, 20))],
     ['the same percent proposed anew', lists(row(scope, 40, SECOND))],
@@ -92,6 +106,7 @@ const PLACES = {
     same: lists(row('user', 40)),
     others: [
       ['another percent', lists(row('user', 20))],
+      ['the proposal of another person', lists(pendingShare('user', SECOND, 40, FIRST))],
       ['no proposal any more', lists()],
     ],
   },
@@ -163,6 +178,7 @@ describe.each(Object.entries(PLACES).filter(([name]) => name !== 'the profile'))
       let answer!: (value: object) => void
       api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
       const again = within(block).getByRole('button', { name: 'Повторити' })
+      expect(again).not.toHaveAttribute('aria-busy')
       await userEvent.click(again)
       // The block keeps its place and its focus until the answer is here.
       expect(again).toHaveAttribute('aria-busy', 'true')

@@ -513,6 +513,7 @@ describe('PendingShareApprovalBanner, an answer that never came', () => {
   it.each<[string, Now, string]>([
     ['the proposal is gone, by whose hand is not known', {}, NEUTRAL],
     ['another one waits', { pendingSeniorShare: other }, NEUTRAL],
+    ['the share is the proposed one all the same', { seniorSharePercentOverride: 55 }, NEUTRAL],
     ['still open', { pendingSeniorShare: PENDING }, LOST],
   ])('a refusal, %s', async (_, now, text) => {
     expect(await decideThenCheck('reject', now)).toEqual([text])
