@@ -29,7 +29,7 @@ import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
 import { isManagerSalaryReceiver } from './manager-cash-write.policy'
 import { managerReadScope } from './manager-money-scope.util'
-import { previousSalaryMonthKey } from './salary-month.util'
+import { createdAfterMonth, previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
 /** One junior the monthly cron accrues a salary for. */
@@ -200,8 +200,11 @@ export class SalaryService {
    * elsewhere. (The JUNIOR resolver needs no equivalent QUERY term — it
    * selects through `projectMembers` with `isNull(projectMembers.leftAt)`,
    * and archiving a junior sets that `leftAt`. See that resolver's comment.)
+   *
+   * A person whose account was created after `month` ended did not work in it, so neither
+   * resolver returns them (`createdAfterMonth`). An ADMIN can still record that salary by hand.
    */
-  async resolveHrAccountantSalaryReceivers(): Promise<
+  async resolveHrAccountantSalaryReceivers(month: string): Promise<
     Array<{
       id: string
       email: string
@@ -222,7 +225,7 @@ export class SalaryService {
       monthlySalary: string
     }> = []
     for (const emp of employees) {
-      if (!emp.monthlySalary) continue
+      if (!emp.monthlySalary || createdAfterMonth(emp, month)) continue
       receivers.push({
         id: emp.id,
         email: emp.email,
@@ -284,7 +287,7 @@ export class SalaryService {
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
    */
-  async resolveJuniorSalaryPopulation(): Promise<{
+  async resolveJuniorSalaryPopulation(month: string): Promise<{
     receivers: JuniorSalaryReceiver[]
     withoutSalary: JuniorWithoutSalary[]
   }> {
@@ -316,6 +319,7 @@ export class SalaryService {
       // `user.archivedAt` — see the method comment: a dismissed junior whose
       // membership was re-opened must not be accrued a new salary.
       if (!user || user.role !== 'JUNIOR' || user.archivedAt || !project) continue
+      if (createdAfterMonth(user, month)) continue
       // SR-H-1 — see the method comment: a DRAFT (never agreed) or REJECTED
       // (explicitly declined) project must not mint money, same Д2 rule
       // `assertProjectActive` enforces on the 4 income-creation entry
@@ -369,8 +373,8 @@ export class SalaryService {
    */
   async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
     const [hrAccountant, juniors] = await Promise.all([
-      this.resolveHrAccountantSalaryReceivers(),
-      this.resolveJuniorSalaryPopulation(),
+      this.resolveHrAccountantSalaryReceivers(month),
+      this.resolveJuniorSalaryPopulation(month),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [

@@ -215,6 +215,16 @@ const SOURCE_ROWS: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
     '{source}: {state, select, BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; запусків — {runs}; свіжість не вимірюється; запитів — {requests}; отримано — {megabytes} МБ.',
   ],
   [
+    'salaryAccrualFailedSubject',
+    'email.notification.SALARY_ACCRUAL_FAILED.subject',
+    'Зарплати не нараховано',
+  ],
+  [
+    'salaryAccrualFailedLine',
+    'email.notification.SALARY_ACCRUAL_FAILED.line',
+    'Після останньої автоматичної спроби частина людей залишилася без зарплати. Місяць і кількість — у CRM. Додайте ці зарплати вручну.',
+  ],
+  [
     'sharedAmountAndDetailsLine',
     'email.notification.shared.amountAndDetails',
     'Сума й деталі — у CRM.',
@@ -226,7 +236,7 @@ const SOURCE_ROWS: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
 
 describe('EMAIL_NOTIFICATION_MESSAGES — direct pins of id and uk source', () => {
   it('covers every key of the registry, no more, no fewer', () => {
-    expect(SOURCE_ROWS).toHaveLength(48)
+    expect(SOURCE_ROWS).toHaveLength(50)
     expect(Object.keys(M).sort()).toEqual(SOURCE_ROWS.map(([k]) => k).sort())
   })
   it.each(SOURCE_ROWS)('%s: id and uk source', (key, id, uk) => {

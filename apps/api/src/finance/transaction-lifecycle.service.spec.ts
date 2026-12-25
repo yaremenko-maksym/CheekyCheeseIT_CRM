@@ -43,10 +43,12 @@ function setup(row: Row | undefined, project: { companyName: string } | undefine
   const create = vi.fn().mockResolvedValue(null)
   const txFind = vi.fn().mockResolvedValue(row)
   const projFind = vi.fn().mockResolvedValue(project)
+  const admins = vi.fn().mockResolvedValue([{ id: 'admin-1' }, { id: 'admin-2' }])
   const db = {
     db: {
       query: { transactions: { findFirst: txFind }, projects: { findFirst: projFind } },
       insert,
+      select: () => ({ from: () => ({ where: admins }) }),
     },
   } as never
   const svc = new TransactionLifecycleService({ create } as never, db, invoices as never)
@@ -55,8 +57,32 @@ function setup(row: Row | undefined, project: { companyName: string } | undefine
   vi.spyOn(logger, 'error').mockImplementation((m: string) => {
     errors.push(m)
   })
-  return { svc, create, txFind, projFind, errors, invoices, auditValues, insert }
+  return { svc, create, txFind, projFind, errors, invoices, auditValues, insert, admins }
 }
+
+describe('TransactionLifecycleService.notifySalaryAccrualFailed', () => {
+  it('tells every active ADMIN once per month, with a link to finance', async () => {
+    const h = setup(undefined)
+    await h.svc.notifySalaryAccrualFailed('2026-11', 2)
+    expect(h.create.mock.calls.map(([input]) => input)).toEqual(
+      ['admin-1', 'admin-2'].map((userId) => ({
+        userId,
+        type: 'SALARY_ACCRUAL_FAILED',
+        title: NOTIFICATION_TITLES.SALARY_ACCRUAL_FAILED,
+        data: { month: '2026-11', count: 2 },
+        dedupeKey: 'SALARY_ACCRUAL_FAILED:2026-11',
+        link: '/finance',
+      })),
+    )
+  })
+
+  it('swallows a failure and logs it (best-effort)', async () => {
+    const h = setup(undefined)
+    h.admins.mockRejectedValueOnce(new Error('boom'))
+    await expect(h.svc.notifySalaryAccrualFailed('2026-11', 2)).resolves.toBeUndefined()
+    expect(h.errors).toEqual(['notifySalaryAccrualFailed: failed for month=2026-11'])
+  })
+})
 
 describe('TransactionLifecycleService.notifyTransactionAdded', () => {
   it('notifies the receiver once with amount/currency/projectName and a dedupe key', async () => {

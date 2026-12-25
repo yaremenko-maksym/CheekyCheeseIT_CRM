@@ -216,6 +216,11 @@ export const dataSchemas = {
     weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     sources: z.array(weeklySourceRowSchema).max(WEEKLY_REPORT_MAX_SOURCES),
   }),
+  // A count and no names: the text also goes out by email.
+  SALARY_ACCRUAL_FAILED: z.object({
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    count: z.number().int().positive(),
+  }),
 } satisfies Record<NewNotificationType, z.ZodType>
 
 export type NotificationDataByType = {

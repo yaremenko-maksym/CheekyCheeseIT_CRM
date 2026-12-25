@@ -6783,6 +6783,16 @@ msgstr "You were added to the project “{projectName}”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.line"
+msgstr "After the last automatic attempt some people still have no salary. The month and the number are in the CRM. Add these salaries by hand."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.subject"
+msgstr "Salaries not created"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SHARE_CONFIRM_REQUIRED.line1.base"
 msgstr "You are being asked to change your default share."
 
@@ -10899,6 +10909,11 @@ msgstr "Open project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.action.SALARY_ACCRUAL_FAILED"
+msgstr "Open finance"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.action.SHARE_CONFIRM_REQUIRED"
 msgstr "Open proposal"
 
@@ -11028,6 +11043,16 @@ msgstr "Project {projectName}"
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.PROJECT_MEMBER_ADDED.title"
 msgstr "You were added to a project"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.detail"
+msgstr "{count, plural, one {# person has} other {# people have}} no salary for {month}. Add it by hand"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.title"
+msgstr "Salaries not created"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts

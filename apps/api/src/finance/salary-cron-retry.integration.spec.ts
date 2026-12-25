@@ -9,6 +9,7 @@ import { MAKSYM_ID, type SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import {
+  notifications,
   projectMembers,
   projects,
   salaryMonthInitializations,
@@ -17,11 +18,13 @@ import {
   users,
 } from '../database/schema'
 import type { InvoicesService } from '../invoices/invoices.service'
-import type { NotificationsService } from '../notifications/notifications.service'
+import { NotificationsService } from '../notifications/notifications.service'
+import { makeTelemetryErrorsStub } from '../telemetry/__test-helpers__/telemetry-errors-stub'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { SalaryCronService } from './salary-cron.service'
 import { SalaryService } from './salary.service'
+import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import type { TransactionsService } from './transactions.service'
 
 /**
@@ -34,12 +37,15 @@ import type { TransactionsService } from './transactions.service'
 const CRON_DAY = new Date(2098, 3, 1)
 const MONTH = '2098-03'
 const MOVE_MONTH = '2098-02'
+const ADMIN_KEY = `SALARY_ACCRUAL_FAILED:${MONTH}`
 const HR_ID = 'fc610000-0000-4000-aa00-000000000001'
 const HR_2_ID = 'fc610000-0000-4000-aa00-000000000002'
 const JUNIOR_ID = 'fc610000-0000-4000-aa00-000000000003'
 const JUNIOR_NO_SALARY_ID = 'fc610000-0000-4000-aa00-000000000004'
 const PROJECT_ID = 'fc610000-0000-4000-aa00-000000000005'
-const USER_IDS = [HR_ID, HR_2_ID, JUNIOR_ID, JUNIOR_NO_SALARY_ID]
+/** Its account is created on the cron day, after MONTH ended. */
+const HR_LATE_ID = 'fc610000-0000-4000-aa00-000000000006'
+const USER_IDS = [HR_ID, HR_2_ID, JUNIOR_ID, JUNIOR_NO_SALARY_ID, HR_LATE_ID]
 const RECEIVER_IDS = [HR_ID, HR_2_ID, JUNIOR_ID]
 const ADMIN_ACTOR: SessionUser = {
   id: MAKSYM_ID,
@@ -59,7 +65,11 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
   let salaryService: SalaryService
   let cron: SalaryCronService
   let errorSpy: ReturnType<typeof vi.spyOn>
-  const notificationCreate = vi.fn((_input: { userId: string }) => Promise.resolve())
+  let realNotifications: NotificationsService
+  /** The real service behind a spy, so that a test can make one delivery fail. */
+  const notificationCreate = vi.fn((input: Parameters<NotificationsService['create']>[0]) =>
+    realNotifications.create(input),
+  )
 
   async function dropFault(): Promise<void> {
     await db.execute(sql`DROP TRIGGER IF EXISTS trg_salary_retry_fault ON transactions`)
@@ -103,7 +113,15 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
       .delete(salaryMonthInitializations)
       .where(inArray(salaryMonthInitializations.salaryMonth, months))
     await db.delete(transactions).where(inArray(transactions.salaryMonth, months))
+    await db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
+    await db.delete(notifications).where(eq(notifications.dedupeKey, ADMIN_KEY))
   }
+
+  const notified = (userId: string) =>
+    db.$count(
+      notifications,
+      and(eq(notifications.userId, userId), eq(notifications.type, 'TRANSACTION_ADDED')),
+    )
 
   function salaries(receiverId: string, month = MONTH) {
     return db
@@ -152,15 +170,22 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
     db = drizzle(pool, { schema }) as unknown as DatabaseService['db']
     const dbService = { db, pool } as unknown as DatabaseService
     salaryService = new SalaryService(dbService)
+    realNotifications = new NotificationsService(dbService, makeTelemetryErrorsStub())
+    const invoicesService = {
+      autoCreateForSalary: () => Promise.resolve(),
+    } as unknown as InvoicesService
+    const lifecycleService = new TransactionLifecycleService(
+      { create: notificationCreate } as unknown as NotificationsService,
+      dbService,
+      invoicesService,
+    )
     svc = makeTransactionsService({
       db: dbService,
       salaryService,
-      invoicesService: {
-        autoCreateForSalary: () => Promise.resolve(),
-      } as unknown as InvoicesService,
-      notificationsService: { create: notificationCreate } as unknown as NotificationsService,
+      invoicesService,
+      lifecycleService,
     })
-    cron = new SalaryCronService(svc, salaryService)
+    cron = new SalaryCronService(svc, salaryService, lifecycleService)
 
     await dropFault()
     await cleanup()
@@ -192,6 +217,7 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
         person(JUNIOR_ID, 'JUNIOR', '900'),
         person(JUNIOR_NO_SALARY_ID, 'JUNIOR', null),
       ])
+    await db.insert(users).values({ ...person(HR_LATE_ID, 'HR', '1700'), createdAt: CRON_DAY })
     await db.insert(projects).values({
       id: PROJECT_ID,
       name: 'Cron Retry Project',
@@ -245,6 +271,32 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
       expect(notificationCreate.mock.calls.filter(([input]) => input.userId === id)).toHaveLength(1)
     }
     expect(lastAttemptErrors()).toEqual([])
+  }, 60_000)
+
+  it('a notification lost after its salary was created is written later, once', async () => {
+    notificationCreate.mockRejectedValueOnce(new Error('connection terminated'))
+
+    await cron.handleMonthlySalaries()
+    const counts = async () => Promise.all(RECEIVER_IDS.map(notified))
+    // The sweep at the end of the same tick already repeats it.
+    expect(await counts()).toEqual([1, 1, 1])
+    for (const id of RECEIVER_IDS) expect(await salaries(id)).toHaveLength(1)
+
+    await db.delete(notifications).where(eq(notifications.userId, HR_ID))
+    await cron.handleMonthlySalaries()
+    await cron.handleLastAttempt()
+    expect(await counts()).toEqual([1, 1, 1])
+    for (const id of RECEIVER_IDS) expect(await salaries(id)).toHaveLength(1)
+  }, 60_000)
+
+  it('an account created after the month gets no salary for it and is not reported as failed', async () => {
+    await cron.handleMonthlySalaries()
+    await cron.handleLastAttempt()
+
+    expect(await salaries(HR_LATE_ID)).toHaveLength(0)
+    expect(await salaries(HR_ID)).toHaveLength(1)
+    expect(lastAttemptErrors()).toEqual([])
+    expect(await db.$count(notifications, eq(notifications.dedupeKey, ADMIN_KEY))).toBe(0)
   }, 60_000)
 
   it('a first run that fails as a whole is recovered by the next tick', async () => {
@@ -380,5 +432,15 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
     // A retry never fixes a junior without an amount: the gap report lists them.
     expect(lines[0]).not.toContain(JUNIOR_NO_SALARY_ID)
     expect(errorText()).not.toContain('@test.spec')
+
+    // The ADMIN is told once, even when the last attempt runs again.
+    await cron.handleLastAttempt()
+    const told = await db
+      .select({ type: notifications.type, data: notifications.data, link: notifications.link })
+      .from(notifications)
+      .where(and(eq(notifications.userId, MAKSYM_ID), eq(notifications.dedupeKey, ADMIN_KEY)))
+    expect(told).toEqual([
+      { type: 'SALARY_ACCRUAL_FAILED', data: { month: MONTH, count: 1 }, link: '/finance' },
+    ])
   }, 60_000)
 })
