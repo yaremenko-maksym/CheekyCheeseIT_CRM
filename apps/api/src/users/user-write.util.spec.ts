@@ -98,6 +98,8 @@ describe('updateUserRow — a roles write re-checks the SENIOR role in the state
     expect(whereSql(where())).not.toContain('"role"')
   })
 
+  type Refusal = { response?: { code?: string }; status?: number } | undefined
+
   function missed(current: { archivedAt: Date | null; role: string } | null) {
     return {
       update: () => ({ set: () => ({ where: () => ({ returning: async () => [] }) }) }),
@@ -106,19 +108,19 @@ describe('updateUserRow — a roles write re-checks the SENIOR role in the state
   }
 
   it('reads a missed roles write on a surviving non-SENIOR row as a 400, not a 404', async () => {
-    const err = await updateUserRow(missed({ archivedAt: null, role: 'JUNIOR' }), 'u1', ACTIVE, {
+    const err = (await updateUserRow(missed({ archivedAt: null, role: 'JUNIOR' }), 'u1', ACTIVE, {
       technicalRoles: ['CTO'],
       updatedAt: 1,
-    }).catch((e: unknown) => e as { response?: { code?: string }; status?: number })
+    }).catch((e: unknown) => e)) as Refusal
     expect(err?.response?.code).toBe('TECHNICAL_ROLES_SENIOR_ONLY')
     expect(err?.status).toBe(400)
   })
 
   it('reads a missed roles write on a vanished row as a 404', async () => {
-    const err = await updateUserRow(missed(null), 'u1', ACTIVE, {
+    const err = (await updateUserRow(missed(null), 'u1', ACTIVE, {
       technicalRoles: ['CTO'],
       updatedAt: 1,
-    }).catch((e: unknown) => e as { response?: { code?: string }; status?: number })
+    }).catch((e: unknown) => e)) as Refusal
     expect(err?.response?.code).toBe('USER_NOT_FOUND')
     expect(err?.status).toBe(404)
   })
@@ -126,10 +128,10 @@ describe('updateUserRow — a roles write re-checks the SENIOR role in the state
   it('reads a missed roles write on a row that is still SENIOR as a 404', async () => {
     // The re-check refuses only an actual demotion: a row that is still SENIOR and still there
     // did not lose the roles, so the miss has no better explanation than "no such row".
-    const err = await updateUserRow(missed({ archivedAt: null, role: 'SENIOR' }), 'u1', ACTIVE, {
+    const err = (await updateUserRow(missed({ archivedAt: null, role: 'SENIOR' }), 'u1', ACTIVE, {
       technicalRoles: ['CTO'],
       updatedAt: 1,
-    }).catch((e: unknown) => e as { response?: { code?: string }; status?: number })
+    }).catch((e: unknown) => e)) as Refusal
     expect(err?.response?.code).toBe('USER_NOT_FOUND')
     expect(err?.status).toBe(404)
   })
@@ -137,22 +139,22 @@ describe('updateUserRow — a roles write re-checks the SENIOR role in the state
   it('reports a demotion, not an archival refusal, when a roles-only write misses an archived row', async () => {
     // No entitlement field is being written, so the statement never carried the archival
     // predicate and an archival refusal would be a wrong diagnosis of this miss.
-    const err = await updateUserRow(
+    const err = (await updateUserRow(
       missed({ archivedAt: new Date(), role: 'JUNIOR' }),
       'u1',
       ACTIVE,
       { technicalRoles: ['CTO'], updatedAt: 1 },
-    ).catch((e: unknown) => e as { response?: { code?: string } })
+    ).catch((e: unknown) => e)) as Refusal
     expect(err?.response?.code).toBe('TECHNICAL_ROLES_SENIOR_ONLY')
   })
 
   it('keeps reporting an archival miss as the archived-entitlement refusal', async () => {
-    const err = await updateUserRow(
+    const err = (await updateUserRow(
       missed({ archivedAt: new Date(), role: 'SENIOR' }),
       'u1',
       ACTIVE,
       { monthlySalary: 100, technicalRoles: ['CTO'] },
-    ).catch((e: unknown) => e as { response?: { code?: string } })
+    ).catch((e: unknown) => e)) as Refusal
     expect(err?.response?.code).toBe('ENTITLEMENT_TARGET_ARCHIVED')
   })
 })

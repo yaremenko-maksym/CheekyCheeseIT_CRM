@@ -34,6 +34,8 @@ function capture(rows: unknown[] = [{ id: 'u1' }]) {
   return { db, where: () => where, updates: () => updates }
 }
 
+type Refusal = { response?: { code?: string }; status?: number } | undefined
+
 const query = (condition: unknown) => new PgDialect().sqlToQuery(condition as never)
 
 const row = (role: string, monthlySalary: string | null): Existing =>
@@ -41,9 +43,7 @@ const row = (role: string, monthlySalary: string | null): Existing =>
 
 async function refusal(existing: Existing, set: Record<string, unknown>) {
   const { db, updates } = capture()
-  const err = await updateUserRow(db, 'u1', existing, set).catch(
-    (e: unknown) => e as { response?: { code?: string }; status?: number },
-  )
+  const err = (await updateUserRow(db, 'u1', existing, set).catch((e: unknown) => e)) as Refusal
   return { err, updates: updates() }
 }
 
@@ -196,8 +196,8 @@ describe('updateUserRow — the salary rule is re-checked in the statement', () 
 
   const missErr = (current: Parameters<typeof missed>[0], existing: Existing, set: object) =>
     updateUserRow(missed(current), 'u1', existing, { ...set }).catch(
-      (e: unknown) => e as { response?: { code?: string }; status?: number },
-    )
+      (e: unknown) => e,
+    ) as Promise<Refusal>
 
   it('reads a miss on a row whose salary was cleared since the read as a 400', async () => {
     const current = { archivedAt: null, role: 'SENIOR', monthlySalary: null }
