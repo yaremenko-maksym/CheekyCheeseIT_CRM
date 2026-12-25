@@ -569,6 +569,14 @@ describe('close, restore, delete', () => {
     expect(env.track).toHaveBeenCalledWith('vacancy-delete')
   })
 
+  it('after a delete the focus goes to the next row, not to the page body', async () => {
+    await openPage()
+    await press(V_CLOSED, 'delete')
+    fireEvent.click(await screen.findByTestId(`vacancy-delete-confirm-${V_CLOSED}`))
+    await waitFor(() => expect(screen.queryByTestId(`vacancy-card-${V_CLOSED}`)).toBeNull())
+    await waitFor(() => expect(screen.getByTestId(`vacancy-title-link-${V_PUB}`)).toHaveFocus())
+  })
+
   it('a refused delete keeps the row', async () => {
     await openPage()
     api.delete.mockRejectedValueOnce(refusal(409))
@@ -822,15 +830,6 @@ describe('a control that goes with its own press leaves the focus on the page', 
     await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(screen.queryByTestId('stale-notice')).toBeNull())
     expect(page()).toHaveFocus()
-  })
-
-  it('a delete, whose row and menu go with it', async () => {
-    await openPage()
-    await press(V_CLOSED, 'delete')
-    fireEvent.click(await screen.findByTestId(`vacancy-delete-confirm-${V_CLOSED}`))
-    await waitFor(() => expect(screen.queryByTestId(`vacancy-card-${V_CLOSED}`)).toBeNull())
-    await waitFor(() => expect(screen.queryByTestId('vacancy-delete-dialog')).toBeNull())
-    await waitFor(() => expect(page()).toHaveFocus())
   })
 
   it('a check that settles the write', async () => {
