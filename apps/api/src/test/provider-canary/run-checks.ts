@@ -49,7 +49,11 @@ export async function runCheck(
   const first = await attempt(check, env)
   if (first.outcome !== 'failed' || !TRANSIENT.has(first.failure)) return first
   await wait(RETRY_WAIT_MS)
-  return attempt(check, env)
+  const second = await attempt(check, env)
+  // The log shows every failed step of both attempts, not only the last.
+  return second.outcome === 'failed' && first.steps
+    ? failed(second.failure, [...first.steps, ...(second.steps ?? [])])
+    : second
 }
 
 /** A throw or a hang becomes this provider's failure and never reaches the next provider. */
