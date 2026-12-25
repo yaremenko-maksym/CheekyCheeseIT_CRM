@@ -172,7 +172,7 @@ describe('TechAutocompleteInput — Escape key behaviour', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('takes the default action of Escape too: a full-screen window stays full screen', () => {
+  it('prevents the default action of Escape', () => {
     render(<Controlled />)
     // `false`: the default action was prevented.
     expect(fireEvent.keyDown(getInput(), { key: 'Escape' })).toBe(false)
