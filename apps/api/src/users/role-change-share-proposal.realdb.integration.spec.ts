@@ -45,8 +45,9 @@ const PROPOSED = 35
 
 const ADMIN_ID = '5c5a0000-0000-4000-aa00-000000000001'
 const PERSON_ID = '5c5a0000-0000-4000-aa00-000000000002'
-const IDS = [ADMIN_ID, PERSON_ID]
-type Role = 'ADMIN' | 'SENIOR'
+const MANAGER_ID = '5c5a0000-0000-4000-aa00-000000000003'
+const IDS = [ADMIN_ID, PERSON_ID, MANAGER_ID]
+type Role = 'ADMIN' | 'SENIOR' | 'MANAGER'
 const emailOf = (id: string) => `rcsp-${id.slice(-2)}@test.spec`
 
 let pool: Pool | null = null
@@ -113,7 +114,11 @@ function buildUsersService(db: DatabaseService): UsersService {
       useFactory: (db: DatabaseService) => new AuditLogService(db),
       inject: [DatabaseService],
     },
-    { provide: UsersAccessService, useValue: {} },
+    {
+      provide: UsersAccessService,
+      useFactory: (db: DatabaseService) => new UsersAccessService(db),
+      inject: [DatabaseService],
+    },
     { provide: PersonalEmailInviteMailerService, useValue: { sendInvite: async () => undefined } },
     {
       provide: APP_GUARD,
@@ -146,18 +151,20 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
     const body = (res.body ? res.json() : {}) as {
       code?: string
       role?: string
-      pendingSeniorSharePercent?: number | null
+      pendingSeniorShare?: { percent: number } | null
     }
     return { status: res.statusCode, body }
   }
   const admin = { id: ADMIN_ID, role: 'ADMIN' as const }
   const self = { id: PERSON_ID, role: 'SENIOR' as const }
+  const manager = { id: MANAGER_ID, role: 'MANAGER' as const }
 
   const ROLE_PATHS = [
     { via: 'PATCH /:id/role', path: '/role' },
     { via: 'PATCH /:id', path: '' },
   ]
-  const setRole = (path: string, role: string) => call('PATCH', path, admin, { role })
+  const setRole = (path: string, role: string, as: typeof admin | typeof manager = admin) =>
+    call('PATCH', path, as, { role })
   const PROPOSE_PATHS = [
     { door: 'PATCH /:id/salary', path: '/salary' },
     { door: 'PATCH /:id', path: '' },
@@ -244,7 +251,7 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
     Object.assign(app.get(UsersController), {
       usersService: moduleRef.get(UsersService),
       auditLogService: moduleRef.get(AuditLogService),
-      accessService: {},
+      accessService: moduleRef.get(UsersAccessService),
       inviteMailer: { sendInvite: async () => undefined },
     })
     db = moduleRef.get(DatabaseService).db
@@ -254,6 +261,9 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
     await clean()
     await db.insert(users).values([
       { id: ADMIN_ID, email: emailOf(ADMIN_ID), displayName: 'RCSP Admin', role: 'ADMIN' },
+      { id: MANAGER_ID, email: emailOf(MANAGER_ID), displayName: 'RCSP Manager', role: 'MANAGER' },
+    ])
+    await db.insert(users).values([
       {
         id: PERSON_ID,
         email: emailOf(PERSON_ID),
@@ -263,6 +273,8 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
         seniorSharePercent: ACTIVE,
         // JUNIOR and HR need a monthly salary; the row keeps one so only the proposal is judged.
         monthlySalary: '1000',
+        // On no team and no project, so the person is this manager's alone.
+        createdById: MANAGER_ID,
       },
     ])
   })
@@ -298,6 +310,32 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
             role: { before: 'SENIOR', after: 'JUNIOR' },
             pendingSeniorSharePercent: { before: PROPOSED, after: null },
           }),
+        },
+      ])
+    })
+
+    // For a person who is not a SENIOR the answer never carries a proposal, so the first `null` alone
+    // proves nothing; the answer that makes the person a SENIOR again would show one left behind.
+    it('the answer carries no proposal, also when the person becomes a SENIOR again', async () => {
+      expect((await propose()).body.pendingSeniorShare).toMatchObject({ percent: PROPOSED })
+      expect((await setRole(path, 'JUNIOR')).body.pendingSeniorShare).toBeNull()
+      // The change above cleared them, and a SENIOR needs at least one.
+      await setPerson({ technicalRoles: ['BACKEND_ENGINEER'] })
+      expect(await setRole(path, 'SENIOR')).toMatchObject({
+        status: 200,
+        body: { role: 'SENIOR', pendingSeniorShare: null },
+      })
+    })
+
+    it('a MANAGER who changes the role cancels the proposal too', async () => {
+      await propose()
+      expect((await setRole(path, 'JUNIOR', manager)).status).toBe(200)
+
+      await expectCancelled()
+      expect(await audit(path ? 'role_change' : 'profile_edit')).toMatchObject([
+        {
+          actorId: MANAGER_ID,
+          changes: { pendingSeniorSharePercent: { before: PROPOSED, after: null } },
         },
       ])
     })
@@ -347,6 +385,29 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
       await propose()
       await setPerson({ archivedAt: new Date() })
       expect(await setRole(path, 'JUNIOR')).toMatchObject({ status: 400 })
+      await expectStillPending()
+    })
+  })
+
+  describe('one save that changes the role and the share', () => {
+    const save = (role: string, seniorSharePercent: number) =>
+      call('PATCH', '', admin, { role, seniorSharePercent })
+
+    it('SENIOR -> JUNIOR: the share is ignored, the pending proposal is cancelled', async () => {
+      await propose()
+      expect(await save('JUNIOR', PROPOSED - 5)).toMatchObject({
+        status: 200,
+        body: { role: 'JUNIOR' },
+      })
+      await expectCancelled()
+    })
+
+    it('JUNIOR -> SENIOR: the share is proposed', async () => {
+      await setPerson({ role: 'JUNIOR' })
+      expect(await save('SENIOR', PROPOSED)).toMatchObject({
+        status: 200,
+        body: { role: 'SENIOR', pendingSeniorShare: { percent: PROPOSED } },
+      })
       await expectStillPending()
     })
   })

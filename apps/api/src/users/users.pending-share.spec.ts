@@ -251,14 +251,17 @@ describe('UsersService — SR-M-6: uniform lock order (users → approvals) on e
   })
 
   // Owner decision 2026-12-25: no proposal is opened or approved for a person who is not a SENIOR.
-  const gone = [['demoted', [{ role: 'HR' } as UserRow]] as const, ['deleted', []] as const]
-  it.each(gone)('propose for a person %s before the lock: 409', async (_name, rows) => {
+  const changed = 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'
+  it.each([
+    ['demoted', [{ role: 'HR' }], 409, changed],
+    ['deleted', [], 409, changed],
+    ['archived', [{ role: 'SENIOR', archivedAt: new Date() }], 400, 'ENTITLEMENT_TARGET_ARCHIVED'],
+  ])('propose for a person %s before the lock: refused', async (_name, rows, statusCode, code) => {
     const h = buildHarness({ pendingSeniorSharePercent: null })
-    h.setSelectForUpdateRows([...rows])
-    const refusal = { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 409 }
-    await expect(
-      h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR),
-    ).rejects.toMatchObject({ response: refusal })
+    h.setSelectForUpdateRows(rows as UserRow[])
+    const share = { seniorSharePercent: 80 }
+    const done = h.service.adminUpdateUser('senior-1', share, 'admin-1', ADMIN_ACTOR)
+    await expect(done).rejects.toMatchObject({ response: { code, statusCode } })
     expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
   })
 

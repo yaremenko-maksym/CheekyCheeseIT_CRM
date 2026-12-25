@@ -152,7 +152,9 @@ export class SeniorShareChangeService {
     }
     // `existing` was read before the lock: a role change committed since then has already cancelled
     // what was pending, so a proposal opened now would stay on a person who is no longer a SENIOR.
+    // An archive committed since then is refused like the one above.
     const [locked] = await lockUserRowsFirst(tx, [[existing.id, 'no key update']])
+    if (locked?.archivedAt) throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
     if (locked?.role !== 'SENIOR') {
       throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
     }

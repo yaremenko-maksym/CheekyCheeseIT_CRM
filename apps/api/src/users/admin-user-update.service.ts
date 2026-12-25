@@ -105,11 +105,10 @@ export interface AdminUserUpdateHelpers {
 }
 
 /**
- * Admin edit of a user (`PATCH /users/:id`), extracted verbatim from `UsersService.adminUpdateUser`.
- * Behavior-preserving leaf move: guard order, the single transaction and its write order
- * (users row -> share proposal -> WORK email -> team reconcile) are unchanged.
- * `changeRole`, `setAdminNote` and `updateRequisites` moved here verbatim from `UsersService` too
- * (review round 2 on PR #1559, CR2-M-1: the facade stays under 800 lines).
+ * Admin edit of a user (`PATCH /users/:id`), split out of `UsersService` together with `changeRole`,
+ * `setAdminNote` and `updateRequisites` (PR #1559, CR2-M-1: the facade stays under 800 lines).
+ * `adminUpdateUser` is one transaction, in this order: cancel of a pending share proposal when the
+ * role SENIOR is taken away, users row, new share proposal, WORK email, team reconcile.
  */
 export class AdminUserUpdateService {
   constructor(
@@ -380,7 +379,7 @@ export class AdminUserUpdateService {
   /**
    * Owner decision 2026-12-25: a write that takes the role SENIOR away cancels the person's pending
    * share proposal. Decided by the role read under the lock, not by `existing` (an ADMIN's can be
-   * stale). Before the users UPDATE, so its `.returning()` already has the cleared mirror column. A
+   * stale). Before the users UPDATE: after it that read would see the new role, not the old one. A
    * person known as a SENIOR is locked `FOR UPDATE` at once, as the cancel does: no lock upgrade.
    */
   private async cancelShareProposalOnLeavingSenior(
