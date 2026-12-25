@@ -9,13 +9,7 @@ import type {
 import { MONEY_SCALE, addCalendarMonths, kyivDayOf, managerFinanceSummarySchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import {
-  pendingObligations,
-  payoutRequests,
-  transactions,
-  users,
-  visibleProjects,
-} from '../database/schema'
+import { payoutRequests, transactions, users, visibleProjects } from '../database/schema'
 import { NbuCurrencyService } from './nbu-currency.service'
 import { convertToBase, type BalanceCurrency } from './balance.service'
 import { resolveSeniorCut } from './income-share-snapshot.util'
@@ -27,7 +21,7 @@ import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { getOwnSalaryStates } from './salary-status.helper'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
-import { type TxWithRelations } from './transaction-mapper.util'
+import { readSummaryLedger, type SummaryLedgerRow } from './summary-ledger'
 import { getIncomeComplianceOverview } from './income-compliance.util'
 import {
   computeDropAggregate,
@@ -90,17 +84,11 @@ export class SummaryService {
     // so the prod USDT/USD ledger totals are unchanged to the cent.
     const rates = await this.nbuCurrency.getRates()
 
-    // task-soft-delete-and-money-audit (AC4): the single most consequential
-    // filter in this task — every totalIncome/totalExpenses/totalSalaries/
-    // adminBalances/dropBalances figure below derives from `allTxs`.
-    const allTxs = (await this.db.db.query.transactions.findMany({
-      where: isNull(transactions.deletedAt),
-      with: {
-        sender: { columns: { displayName: true } },
-        receiver: { columns: { displayName: true } },
-        project: { columns: { name: true } },
-      },
-    })) as TxWithRelations[]
+    // task-soft-delete-and-money-audit (AC4): every figure below derives from these rows. A
+    // deleted row cannot appear: they come from the `nonDeletedTransactions` view. Rows that no
+    // figure tells apart arrive folded into one with their sum (backlog 368), so nothing here
+    // may count rows by length.
+    const allTxs = await readSummaryLedger(this.db.db)
 
     const paid = allTxs.filter((tx) => tx.status === 'PAID')
 
@@ -110,27 +98,19 @@ export class SummaryService {
     // payout) or the admin-USDT ADMIN_INCOME. Counting the settlement slice too
     // double-counts, REGARDLESS of funding: the previous fix only excluded
     // company-funded settlements, missing the ADMIN_PERSONAL case (funding=null).
-    // Discriminator: a SENIOR_INCOME whose id closes a pending_obligation. Only a
-    // "real" external SENIOR_INCOME (never a settlement) counts toward income.
-    const closingTxRows = await this.db.db
-      .select({ id: pendingObligations.closingTransactionId })
-      .from(pendingObligations)
-      .where(isNotNull(pendingObligations.closingTransactionId))
-    const settlementTxIds = new Set(
-      closingTxRows
-        .map((r) => r.id)
-        .filter((id): id is string => typeof id === 'string' && id.length > 0),
-    )
-
+    // Discriminator: a SENIOR_INCOME whose id closes a pending_obligation
+    // (`closesObligation`). Only a "real" external SENIOR_INCOME (never a
+    // settlement) counts toward income.
+    //
     // The income set of totalIncome and the monthly income series. C4: count a
     // SENIOR_INCOME only when it is NOT a settlement of a company/admin IOU (its gross
     // was already counted as the linked DROP_INCOME / admin-USDT ADMIN_INCOME). Real
     // external income (not a closing transaction) still counts, at any funding.
-    const isIncome = (tx: TxWithRelations): boolean =>
+    const isIncome = (tx: SummaryLedgerRow): boolean =>
       tx.type === 'ADMIN_INCOME' ||
-      (tx.type === 'SENIOR_INCOME' && !settlementTxIds.has(tx.id)) ||
+      (tx.type === 'SENIOR_INCOME' && !tx.closesObligation) ||
       tx.type === 'DROP_INCOME'
-    const countsForTotals = (tx: TxWithRelations): boolean =>
+    const countsForTotals = (tx: SummaryLedgerRow): boolean =>
       tx.status === 'PAID' && (isIncome(tx) || tx.type === 'EXPENSE' || tx.type === 'SALARY')
 
     // Manager-role plan PR 7b part 3 (AC 9, rest; design §4.6 currency): EVERY figure below —
@@ -155,7 +135,7 @@ export class SummaryService {
     // membership itself stays `countsForHolding` / `countsForDropAggregate`.
     const adminIds = new Set(admins.map((admin) => admin.id))
     const dropIds = new Set(drops.map((drop) => drop.id))
-    const parties = (ids: ReadonlySet<string | null>, tx: TxWithRelations): string[] =>
+    const parties = (ids: ReadonlySet<string | null>, tx: SummaryLedgerRow): string[] =>
       [tx.senderId, tx.receiverId].filter((id): id is string => ids.has(id))
     const rowRates = await holdingRowRates(
       allTxs,
@@ -169,7 +149,7 @@ export class SummaryService {
       rates,
       'getSummary',
     )
-    const toBase = (tx: TxWithRelations): number =>
+    const toBase = (tx: SummaryLedgerRow): number =>
       convertToBase(
         parseFloat(tx.amount),
         tx.currency as BalanceCurrency,

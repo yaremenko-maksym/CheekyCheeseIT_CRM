@@ -4,7 +4,7 @@
  * `transaction-read.util` (the single-row read).
  */
 
-import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, or, sql, type AnyColumn } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
@@ -67,12 +67,27 @@ export async function listTransactionsForViewer(
       )
     : and(isNull(transactions.deletedAt), managerReadScope(currentUser.id, formerPartner))
 
+  // Backlog 368: leave in the database every row the filters below would drop anyway. They stay
+  // the rule (this only narrows the read). Compared as text, because a filter comes from the query
+  // string: a value that is no uuid and no enum label must match nothing, not fail the cast.
+  const isText = (column: AnyColumn, value: string) => sql`${column}::text = ${value}`
+  const hasParty = (id: string) =>
+    or(eq(transactions.senderId, id), eq(transactions.receiverId, id))
+  const narrowed = and(
+    showDeleted ? undefined : isNull(transactions.deletedAt),
+    privileged ? undefined : hasParty(currentUser.id),
+    partyUserId ? hasParty(partyUserId) : undefined,
+    seniorId
+      ? or(isText(transactions.senderId, seniorId), isText(transactions.receiverId, seniorId))
+      : undefined,
+    projectId ? isText(transactions.projectId, projectId) : undefined,
+    filters?.type ? isText(transactions.type, filters.type) : undefined,
+    filters?.status ? isText(transactions.status, filters.status) : undefined,
+    filters?.month ? eq(transactions.salaryMonth, filters.month) : undefined,
+  )
+
   const allTxs = (await db.query.transactions.findMany({
-    ...(isManager
-      ? { where: managerWhere }
-      : showDeleted
-        ? {}
-        : { where: isNull(transactions.deletedAt) }),
+    where: isManager ? managerWhere : narrowed,
     // CR-809-M-6: order by the BUSINESS date, falling back to `created_at`
     // for the rows that predate #809 (and for any type that never carries a
     // `tx_date`). The list renders `txDate ?? createdAt` as "the date" and

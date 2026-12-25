@@ -17,9 +17,14 @@
  * The service is instantiated with a minimal stub for DatabaseService that
  * returns controlled data — no real Postgres connection required.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+
+// The folding read is covered by summary-ledger.spec.ts and ledger-reads-parity.integration.spec.ts.
+vi.mock('./summary-ledger', () => ({
+  readSummaryLedger: (db: { summaryLedger: () => unknown }) => db.summaryLedger(),
+}))
 
 // ── Session user factory ────────────────────────────────────────────────────
 
@@ -61,7 +66,7 @@ function makeStub(
   adminUsers: UserStub[] = [],
   // task-drop-share-override-and-receiver (C4): ids of SENIOR_INCOME rows that
   // are settlements (they close a pending_obligation) and must be excluded from
-  // income. getSummary reads these via db.select({id}).from(pendingObligations).
+  // income. The ledger read marks them with `closesObligation`.
   closingTxIds: string[] = [],
 ) {
   // getSummary calls users.findMany twice, in this order:
@@ -73,17 +78,6 @@ function makeStub(
   const dbStub = {
     db: {
       query: {
-        transactions: {
-          findMany: () =>
-            Promise.resolve(
-              txs.map((tx) => ({
-                ...tx,
-                sender: tx.senderId ? { displayName: `sender-${tx.senderId}` } : null,
-                receiver: tx.receiverId ? { displayName: `receiver-${tx.receiverId}` } : null,
-                project: null,
-              })),
-            ),
-        },
         users: {
           findMany: (_args: unknown) => {
             callCount += 1
@@ -92,13 +86,10 @@ function makeStub(
           },
         },
       },
-      // C4 closing-transaction lookup: db.select({id}).from(pendingObligations)
-      //   .where(isNotNull(closingTransactionId)) → [{ id }].
-      select: () => ({
-        from: () => ({
-          where: () => Promise.resolve(closingTxIds.map((id) => ({ id }))),
-        }),
-      }),
+      summaryLedger: () =>
+        Promise.resolve(
+          txs.map((tx) => ({ ...tx, closesObligation: closingTxIds.includes(tx.id) })),
+        ),
     },
   }
   return makeTransactionsService({ db: dbStub as never })

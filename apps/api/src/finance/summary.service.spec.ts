@@ -24,12 +24,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { roleSchema, type SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { collectParamValues, compileWhere } from './__test-helpers__/drizzle-where-introspection'
-import { nonDeletedTransactions, pendingObligations, visibleProjects } from '../database/schema'
+import { nonDeletedTransactions, visibleProjects } from '../database/schema'
 import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
 import { CRON_ELIGIBLE_SALARY_ROLES as REEXPORTED } from './transactions.service'
 import { SummaryService } from './summary.service'
 import { resolveTransactionDate } from './transaction-date.util'
 import type { NbuCurrencyService } from './nbu-currency.service'
+
+// The folding read is covered by summary-ledger.spec.ts and ledger-reads-parity.integration.spec.ts.
+vi.mock('./summary-ledger', () => ({
+  readSummaryLedger: (db: { summaryLedger: () => unknown }) => db.summaryLedger(),
+}))
 
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): SessionUser {
   return {
@@ -195,7 +200,6 @@ function makeDb(data: DbData = {}) {
     usersFindMany: [] as Array<{ params: unknown[]; columns?: unknown; where?: unknown }>,
     usersFindFirst: [] as Array<{ where?: unknown }>,
     payoutsFindMany: [] as Array<{ where?: unknown }>,
-    pendingSelectArg: undefined as unknown,
     salaryWhere: undefined as unknown,
   }
   const db = {
@@ -227,12 +231,15 @@ function makeDb(data: DbData = {}) {
       },
       teamMembers: { findMany: () => Promise.resolve(data.teamMembers ?? []) },
     },
-    select: (arg?: unknown) => ({
+    summaryLedger: () =>
+      Promise.resolve(
+        (data.txs ?? []).map((tx) => ({
+          ...tx,
+          closesObligation: data.closingIds?.includes(tx['id']) ?? false,
+        })),
+      ),
+    select: () => ({
       from: (table: unknown) => {
-        if (table === pendingObligations) {
-          cap.pendingSelectArg = arg
-          return { where: () => Promise.resolve((data.closingIds ?? []).map((id) => ({ id }))) }
-        }
         if (table === visibleProjects) {
           const rows = data.projects ?? []
           return Object.assign(Promise.resolve(rows), {
@@ -345,11 +352,11 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
     const { svc, cap } = makeDb({
       txs: mainLedger(),
       admins: ADMINS,
-      closingIds: [null, '', 'settle-1'],
+      closingIds: ['settle-1'],
     })
     const r = await svc.getSummary(user('ADMIN'))
 
-    // income: 1000 + 400 + 300 + 50 ('' id is NOT a settlement) + 5 (4 EUR*50/40)
+    // income: 1000 + 400 + 300 + 50 + 5 (4 EUR*50/40)
     //         + 100 (4000 UAH/40); the 260 settlement slice is excluded.
     expect(r.totalIncome).toBe(1855)
     expect(r.totalExpenses).toBe(120.5) // the PENDING 999 is ignored
@@ -378,12 +385,8 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
       },
     ])
 
-    // the closing-transaction lookup selects exactly the `id` column
-    expect(Object.keys(cap.pendingSelectArg as object)).toEqual(['id'])
     // role-scoped user reads bind the exact role literal
     expect(cap.usersFindMany.map((c) => c.params)).toEqual([['ADMIN'], ['DROP']])
-    // the ledger read is soft-delete scoped
-    expect(compileWhere(cap.txFindMany[0]!.where).sql).toContain('"deleted_at" is null')
   })
 
   it('marks an admin balance stale when one of its rows needed a stale or fallback rate', async () => {

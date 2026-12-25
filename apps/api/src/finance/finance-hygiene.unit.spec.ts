@@ -106,7 +106,7 @@ function makeBalanceService(transactions: MockTx[] = []): BalanceService {
       // security-review PR #456 round 2: getAdminBalance/getSeniorBalance now
       // read the `nonDeletedTransactions` VIEW via `.select().from(...)`.
       select: () => ({
-        from: async () => transactions,
+        from: () => ({ where: async () => transactions }),
       }),
     },
   } as never

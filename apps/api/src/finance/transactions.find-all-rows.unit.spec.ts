@@ -151,6 +151,31 @@ describe('TransactionsService.findAll: the query', () => {
     )
   })
 
+  const party = '("transactions"."sender_id" = $ or "transactions"."receiver_id" = $)'
+  const live = '"transactions"."deleted_at" is null'
+  it.each<[string, string, Filters, string | undefined, unknown[]]>([
+    ['the whole live ledger', 'ADMIN', {}, live, []],
+    ['the deleted rows too', 'ADMIN', { includeDeleted: true }, undefined, []],
+    ['his own rows', 'SENIOR', { includeDeleted: true }, `(${live} and ${party})`, [ME, ME]],
+    ['the party', 'ADMIN', { partyUserId: OTHER }, `(${live} and ${party})`, [OTHER, OTHER]],
+    [
+      'the other filters, compared as text so that a bad value fails no cast',
+      'ADMIN',
+      { seniorId: 'no-uuid', projectId: 'P', type: 'T', status: 'S', month: '2026-11' },
+      `(${live} and ("transactions"."sender_id"::text = $ or "transactions"."receiver_id"::text = $)` +
+        ' and "transactions"."project_id"::text = $ and "transactions"."type"::text = $' +
+        ' and "transactions"."status"::text = $ and "transactions"."salary_month" = $)',
+      ['no-uuid', 'no-uuid', 'p', 'T', 'S', '2026-11'],
+    ],
+  ])('asks the database for %s', async (_name, role, filters, sql, params) => {
+    const { where } = (await list(role, [], filters)).args
+    const sent = where ? compileWhere(where) : undefined
+    expect({ sql: sent?.sql.replace(/\$\d+/g, '$'), params: sent?.params ?? [] }).toEqual({
+      sql,
+      params,
+    })
+  })
+
   it('reads who bound the receipt for a MANAGER only', async () => {
     const { args } = await list('MANAGER', [])
     expect(args.with).toEqual({

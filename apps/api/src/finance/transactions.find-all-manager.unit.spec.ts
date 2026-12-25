@@ -425,9 +425,10 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     for (const role of ['ADMIN', 'HR', 'SENIOR']) {
       const { svc, findMany, select } = setup([])
       await svc.findAll({ ...manager, role } as SessionUser)
-      expect(compileWhere(findMany.mock.calls[0]?.[0].where)).toEqual(
-        compileWhere(isNull(transactions.deletedAt)),
-      )
+      const { sql, params } = compileWhere(findMany.mock.calls[0]?.[0].where)
+      expect(sql).toContain('"transactions"."deleted_at" is null')
+      expect(sql).not.toContain('payment_type')
+      expect(params).toEqual(role === 'ADMIN' ? [] : [manager.id, manager.id])
       expect(select).not.toHaveBeenCalled()
     }
   })
