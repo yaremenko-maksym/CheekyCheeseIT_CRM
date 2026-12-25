@@ -83,11 +83,16 @@ Verdict step are unchanged.
 | `status=200`         | HTTP answered, but the reply was not usable. The class on the result line says why: `schema_mismatch` (a wrong answer inside a valid reply), `provider_error` (broken outer shape, not JSON, or too large) or `timeout` (the body did not arrive in time) |
 | `status=0`           | No answer: network error or timeout                                                                                                                                                                                                                       |
 
-On an all-404 run, look first for a `zdr` line. Then two candidates stand equal. (a) The model may have no
-endpoint that accepts `data_collection: deny`, which every canary call sends. The public list covers
-zero-retention endpoints, a stricter control, so not being on the list does not settle (a) either way.
-(b) The model is gone (a 400 naming it, or no longer in the catalogue). Third, the OpenRouter account's
-privacy settings: check them when a listed model also answers 404.
+On an all-404 run, look first for a `zdr` line: it means the public list of zero-retention endpoints
+could not be used. Then check, for each model that answered 404:
+
+1. **The model is gone:** it is no longer in the catalogue, or another run got a 400 that names it.
+2. **The model has no endpoint that accepts `data_collection: deny`**, which every canary call sends.
+   Zero retention is a stricter control than `deny`, so a model on the list should have such an endpoint
+   and this cause is unlikely for it. For a model that is not on the list the cause stays open: the list
+   does not show endpoints that accept `deny` but keep data for a while.
+3. **The privacy settings of the OpenRouter account:** check them when a listed model answers 404 and is
+   still in the catalogue.
 
 ## How a red run reaches someone
 
