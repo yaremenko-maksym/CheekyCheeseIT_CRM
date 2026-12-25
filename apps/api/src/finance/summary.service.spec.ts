@@ -569,7 +569,7 @@ describe('Kyiv month windows at 23:30Z on 31 Oct (UTC October, Kyiv already Nove
   it('senior stats file a row written 22:30Z on 31 Oct (Kyiv-day txDate) under November', async () => {
     freeze(BOUNDARY)
     const written = new Date('2026-10-31T22:30:00Z')
-    const { svc, cap } = makeDb({
+    const { svc } = makeDb({
       selfUser: { seniorSharePercent: 100 },
       projects: [{ id: 'p1', name: 'A', companyName: 'Acme', seniorSharePercentOverride: null }],
       txs: [
@@ -726,7 +726,7 @@ describe('SummaryService.getSeniorSummary — figures', () => {
 
   it('wraps the window over a year boundary (January)', async () => {
     freeze('2026-01-10T00:00:00Z')
-    const { svc, cap } = makeDb({
+    const { svc } = makeDb({
       selfUser: { seniorSharePercent: 26 },
       txs: [
         {

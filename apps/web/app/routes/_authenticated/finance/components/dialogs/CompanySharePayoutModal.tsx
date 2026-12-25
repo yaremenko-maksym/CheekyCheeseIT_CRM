@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { TransactionDto } from '@crm/shared'
 import { formatDate, kyivToday, transactionBusinessDay } from '@crm/shared'
 import { useAuth } from '@/context/auth'
+import { translateApiError } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -35,6 +36,8 @@ import { PayoutPaymentForm } from './PayoutPaymentForm'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
 
 type Step = 'select' | 'pay'
+
+const IMPERSONATION_EXPLANATION_ID = 'company-share-explain-impersonating'
 
 // Backlog 338: the income's business day — the floor `PayoutRequestService`
 // enforces (`txDate` day, or the KYIV day of `createdAt`). '' for an
@@ -197,6 +200,8 @@ export function CompanySharePayoutModal({
   const { user } = useAuth()
   const locale = useLocale()
   const canManualConfirm = user?.role === 'ADMIN'
+  // Backlog 216: POST /payout-requests answers 403 under "log in as".
+  const impersonating = Boolean(user?.impersonating)
 
   const [step, setStep] = useState<Step>('select')
   const [selected, setSelected] = useState<Set<string>>(() => new Set(preselectedTxIds ?? []))
@@ -629,6 +634,18 @@ export function CompanySharePayoutModal({
                   ))}
 
                 {createError && <SubmitErrorBanner message={createError} />}
+
+                {impersonating && (
+                  <div
+                    id={IMPERSONATION_EXPLANATION_ID}
+                    role="alert"
+                    data-testid="company-share-impersonating-banner"
+                    className="rounded-md border border-amber-300/30 bg-amber-300/5 p-4 text-sm text-amber-300"
+                  >
+                    <AlertTriangle className="mr-2 inline h-4 w-4" aria-hidden="true" />
+                    {translateApiError('PAYOUT_REQUEST_IMPERSONATION', undefined)}
+                  </div>
+                )}
               </div>
             </CrmDialogBody>
 
@@ -643,7 +660,8 @@ export function CompanySharePayoutModal({
               <Button
                 data-testid="company-share-create-payout"
                 onClick={() => createMutation.mutate()}
-                disabled={selected.size === 0 || createMutation.isPending}
+                disabled={selected.size === 0 || createMutation.isPending || impersonating}
+                aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
                 className="max-sm:min-h-11"
               >
                 {createMutation.isPending ? (

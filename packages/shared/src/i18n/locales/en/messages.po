@@ -4198,6 +4198,11 @@ msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Only an admin can change the project's payment type"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/base.ts
+msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
+msgstr "You're signed in as another employee — only they can create their payout request. To act as yourself, click “Return to your profile”"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PERSONAL_EMAIL_ALREADY_VERIFIED"
 msgstr "The personal email is already verified — there's no need to send another invitation"

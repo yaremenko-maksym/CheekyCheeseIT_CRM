@@ -4198,6 +4198,11 @@ msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Тип оплати проєкту змінює лише адміністратор"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/base.ts
+msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
+msgstr "Ви увійшли як інший співробітник — створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PERSONAL_EMAIL_ALREADY_VERIFIED"
 msgstr "Особистий email уже підтверджено — повторне запрошення не потрібне"
