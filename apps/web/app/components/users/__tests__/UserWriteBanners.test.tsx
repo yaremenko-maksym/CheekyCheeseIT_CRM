@@ -269,6 +269,13 @@ describe('the one action', () => {
     expect(onShowInList).toHaveBeenCalledExactlyOnceWith(EMAIL)
     expect(findWrite('w')).toBeUndefined()
   })
+
+  it('a found user without a known e-mail: the list opens with an empty search', () => {
+    put({ kind: 'create', state: 'exists', userId: null, email: undefined })
+    const { onShowInList } = show()
+    fireEvent.click(act$())
+    expect(onShowInList).toHaveBeenCalledExactlyOnceWith('')
+  })
 })
 
 describe('«Перевірити»', () => {
@@ -282,11 +289,13 @@ describe('«Перевірити»', () => {
     show()
     expect(act$()).toHaveTextContent('Перевірити')
     expect(act$()).not.toHaveAttribute('aria-disabled')
+    expect(act$()).not.toHaveAttribute('aria-busy')
     fireEvent.click(act$())
     fireEvent.click(act$())
     expect(onCheck).toHaveBeenCalledOnce()
     expect(act$()).toHaveTextContent('Перевірити')
     expect(act$()).toHaveAttribute('aria-disabled', 'true')
+    expect(act$()).toHaveAttribute('aria-busy', 'true')
     await act(async () => answer(() => patchWrite('w', { state: 'unchanged' })))
     expect(banner('edit', 'unchanged')).toBeInTheDocument()
   })
@@ -309,6 +318,15 @@ describe('«Перевірити»', () => {
     expect(message?.message).toBe(done ? said : undefined)
     expect(refreshed.mock.calls).toEqual(done ? [[{ queryKey: ['users-admin'] }]] : [])
     expect(Boolean(snack())).toBe(done)
+  })
+
+  it('an archived user whose name is not known is said without a name', async () => {
+    get.mockResolvedValue(row('2026-12-23T10:00:00Z'))
+    put({ kind: 'archive', state: 'unknown', name: undefined })
+    show([])
+    fireEvent.click(act$())
+    await waitFor(() => expect(findWrite('w')).toBeUndefined())
+    expect(feedback()[0]?.message.message).toBe('Користувача архівовано')
   })
 })
 

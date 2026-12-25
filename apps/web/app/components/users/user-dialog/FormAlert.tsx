@@ -56,8 +56,11 @@ export function FormAlert({
       data-testid={testId}
       className={cn('mb-4 flex scroll-mt-4 gap-3 rounded-lg border p-3 text-sm outline-none', box)}
     >
-      {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
-      <Icon aria-hidden className={cn('mt-0.5 h-4 w-4 shrink-0', icon)} />
+      <Icon
+        aria-hidden
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        className={cn('mt-0.5 h-4 w-4 shrink-0', icon)}
+      />
       <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
         <p className="font-medium">{title}</p>
         {children ? <div className="text-muted-foreground">{children}</div> : null}

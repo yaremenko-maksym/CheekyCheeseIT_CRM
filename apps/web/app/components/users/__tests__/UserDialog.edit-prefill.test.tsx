@@ -208,6 +208,8 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     // Identity fields come from the slim list-item — render is instant.
     expect(screen.getByTestId('user-dialog-email')).toHaveValue('junior@example.com')
     expect(screen.getByTestId('user-dialog-name')).toHaveValue('Джуніор Тест')
+    // Open at once: only «Зберегти» waits for the profile.
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
   })
 
   // manager-role plan PR 2: isSelfAdminEdit is true only for the viewer's own ADMIN row. A
@@ -270,6 +272,17 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     const phone = screen.getByDisplayValue('+380')
     fireEvent.change(phone, { target: { value: '+380671234567' } })
     mockUseUser.mockReturnValue(answer)
+    rerender(dialog(slimListItem))
+    await screen.findByDisplayValue('Іваненко Іван Іванович')
+    expect(phone).toHaveValue('+380 67 123 4567')
+  })
+
+  it('the bare dial code the empty field writes by itself does not hide the stored phone', async () => {
+    mockUseUser.mockReturnValue(pending)
+    const { rerender } = render(dialog(slimListItem))
+    const phone = screen.getByDisplayValue('+380')
+    const user = { ...fullProfileResponse.user, phone: '+380671234567' }
+    mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
     rerender(dialog(slimListItem))
     await screen.findByDisplayValue('Іваненко Іван Іванович')
     expect(phone).toHaveValue('+380 67 123 4567')

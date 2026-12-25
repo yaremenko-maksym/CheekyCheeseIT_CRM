@@ -295,8 +295,11 @@ export function UserWriteBanners({
             )}
           >
             <div className="flex min-w-0 flex-1 gap-2.5">
-              {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
-              <Icon aria-hidden className={cn('mt-0.5 h-4 w-4 shrink-0', icon)} />
+              <Icon
+                aria-hidden
+                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                className={cn('mt-0.5 h-4 w-4 shrink-0', icon)}
+              />
               <div className="min-w-0 [overflow-wrap:break-word]">
                 <p className="font-medium">
                   <WriteTitle write={write} name={nameOf(write)} />

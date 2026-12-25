@@ -1472,6 +1472,8 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       let answer!: (value: unknown) => void
       get.mockReturnValue(new Promise((resolve) => (answer = resolve)))
       expect(check()).toHaveClass('pointer-coarse:h-11')
+      expect(check()).not.toHaveAttribute('aria-disabled')
+      expect(check()).not.toHaveAttribute('aria-busy')
       fireEvent.click(check())
       expect(check()).toHaveTextContent('Перевірити')
       expect(check()).toHaveAttribute('aria-disabled', 'true')
