@@ -139,6 +139,20 @@ describe('ContactForm', () => {
     })
   })
 
+  it('a name of spaces only is refused, it would be sent empty (backlog 576)', async () => {
+    const submitSpy = vi.spyOn(api, 'submitContact').mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/^Name/), '   ')
+    await user.type(screen.getByLabelText(/^Email/), 'ada@example.com')
+    await user.type(screen.getByLabelText(/What are you building\?/), 'We need a senior team.')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+
+    expect(await screen.findByText('Please enter your name.')).toBeTruthy()
+    expect(submitSpy).not.toHaveBeenCalled()
+  })
+
   it('company не передаётся вовсе, если поле пустое (не company: undefined)', async () => {
     const submitSpy = vi.spyOn(api, 'submitContact').mockResolvedValue({ ok: true })
     const user = userEvent.setup()

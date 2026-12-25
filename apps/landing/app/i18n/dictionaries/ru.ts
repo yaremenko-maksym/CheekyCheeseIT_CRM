@@ -287,6 +287,12 @@ export const ru: Dictionary = {
   vacancyCard: {
     viewRole: 'Смотреть вакансию',
   },
+  notFound: {
+    seoTitle: 'Страница не найдена — CheekyCheeseIT',
+    h1: 'Страница не найдена',
+    body: 'Такой страницы нет, или её перенесли.',
+    backHome: 'На главную',
+  },
   vacancy: {
     notFoundSeoTitle: 'Вакансия не найдена — CheekyCheeseIT Careers',
     notFoundSeoDescription: 'Эта вакансия больше недоступна.',
@@ -345,7 +351,7 @@ export const ru: Dictionary = {
       githubLabel: 'Ссылка на GitHub',
       coverLetterLabel: 'Сопроводительное письмо',
       namePlaceholder: 'Ada Lovelace',
-      emailPlaceholder: 'you@domain.com',
+      emailPlaceholder: 'you@mail.com',
       telegramPlaceholder: '@handle',
       linkedinPlaceholder: 'https://…',
       githubPlaceholder: 'https://github.com/…',
@@ -375,6 +381,7 @@ export const ru: Dictionary = {
       successBodyAfter:
         '. Рассматриваем каждый отклик и ответим в течение нескольких рабочих дней.',
       successBrowseMore: 'Смотреть другие вакансии',
+      emailFallback: 'Резюме также можно отправить на',
       apiErrorValidation:
         'Не удалось отправить отклик. Проверьте введённые данные и попробуйте снова.',
       apiErrorTooLarge: 'Файл резюме больше 5 МБ. Сожмите его и попробуйте снова.',

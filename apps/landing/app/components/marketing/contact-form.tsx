@@ -137,11 +137,12 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
 
   const validateFields = (): FieldErrors => {
     const errors: FieldErrors = {}
+    // Trimmed, as they are sent.
     const result = clientFieldsSchema.safeParse({
-      name,
-      company: company || undefined,
-      email,
-      message,
+      name: name.trim(),
+      company: company.trim() || undefined,
+      email: email.trim(),
+      message: message.trim(),
     })
     if (!result.success) {
       for (const issue of result.error.issues) {

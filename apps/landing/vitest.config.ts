@@ -58,7 +58,7 @@ export default defineConfig({
     testTimeout: worktree ? 30000 : 15000,
     ...(worktree && {
       pool: 'forks',
-      poolOptions: { forks: { maxForks: 2 } },
+      maxWorkers: 2,
     }),
     coverage: {
       provider: 'v8',

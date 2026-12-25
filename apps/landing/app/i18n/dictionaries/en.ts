@@ -319,6 +319,12 @@ export const en: Dictionary = {
   vacancyCard: {
     viewRole: 'View role',
   },
+  notFound: {
+    seoTitle: 'Page not found — CheekyCheeseIT',
+    h1: 'Page not found',
+    body: 'The page you’re looking for doesn’t exist or has moved.',
+    backHome: 'Back home',
+  },
   vacancy: {
     notFoundSeoTitle: 'Role not found — CheekyCheeseIT Careers',
     notFoundSeoDescription: 'This role is no longer available.',
@@ -365,7 +371,7 @@ export const en: Dictionary = {
       githubLabel: 'GitHub URL',
       coverLetterLabel: 'Cover letter',
       namePlaceholder: 'Ada Lovelace',
-      emailPlaceholder: 'you@domain.com',
+      emailPlaceholder: 'you@mail.com',
       telegramPlaceholder: '@handle',
       linkedinPlaceholder: 'https://…',
       githubPlaceholder: 'https://github.com/…',
@@ -394,6 +400,7 @@ export const en: Dictionary = {
       successBodyBefore: "— we've got your application for",
       successBodyAfter: '. We review every one and reply within a few business days.',
       successBrowseMore: 'Browse more roles',
+      emailFallback: 'You can also email your CV to',
       apiErrorValidation:
         'Something went wrong sending your application. Please check your details and try again.',
       apiErrorTooLarge: 'Your CV file is larger than 5 MB. Please compress it and try again.',

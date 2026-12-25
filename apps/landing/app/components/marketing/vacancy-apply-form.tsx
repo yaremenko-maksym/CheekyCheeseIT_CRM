@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from '@tanstack/react-router'
 import { Check, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
@@ -12,6 +13,7 @@ import { useSubmitAnswer } from '@/lib/use-submit-answer'
 import { useThrottledUploadPercent } from '@/lib/use-throttled-upload-percent'
 import { useTurnstile } from '@/lib/use-turnstile'
 import { cn } from '@/lib/utils'
+import { CONTACT_EMAIL } from '@/content/home'
 import { DEFAULT_LOCALE, type Locale } from '@/i18n/locale'
 import type { Dictionary } from '@/i18n/dictionary'
 import { careersRoutePath } from '@/i18n/routes'
@@ -52,6 +54,14 @@ function apiErrorMessage(kind: SubmitApplicationErrorKind | undefined, dict: Dic
       return t.apiErrorValidation
   }
 }
+
+/** Failures the visitor cannot fix in the form: the banner also offers the email address. */
+const EMAIL_FALLBACK_KINDS: ReadonlySet<SubmitApplicationErrorKind> = new Set([
+  'turnstile',
+  'rate-limited',
+  'unavailable',
+  'network',
+])
 
 type FormStatus = 'idle' | 'submitting' | 'success' | 'error'
 
@@ -105,6 +115,7 @@ export function VacancyApplyForm({
   const [fileError, setFileError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [bannerMessage, setBannerMessage] = useState<string | null>(null)
+  const [offerEmail, setOfferEmail] = useState(false)
   const {
     percent: uploadPercent,
     report: reportUploadPercent,
@@ -172,12 +183,13 @@ export function VacancyApplyForm({
 
   const validateFields = (): FieldErrors => {
     const errors: FieldErrors = {}
+    // Trimmed, as they are sent.
     const result = clientFieldsSchema.safeParse({
-      fullName,
-      email,
-      telegram: telegram || undefined,
-      linkedinUrl: linkedinUrl || undefined,
-      githubUrl: githubUrl || undefined,
+      fullName: fullName.trim(),
+      email: email.trim(),
+      telegram: telegram.trim() || undefined,
+      linkedinUrl: linkedinUrl.trim() || undefined,
+      githubUrl: githubUrl.trim() || undefined,
       coverLetter: sentCoverLetter || undefined,
     })
     if (!result.success) {
@@ -196,6 +208,7 @@ export function VacancyApplyForm({
   const fail = (kind: SubmitApplicationErrorKind | undefined) => {
     setStatus('error')
     setBannerMessage(apiErrorMessage(kind, dict))
+    setOfferEmail(kind !== undefined && EMAIL_FALLBACK_KINDS.has(kind))
     showAnswer()
     resetTurnstile()
   }
@@ -208,9 +221,14 @@ export function VacancyApplyForm({
 
     const errors = validateFields()
     const missingFile = !file
-    if (missingFile) setFileError((prev) => prev ?? t.errorFile)
     if (Object.keys(errors).length > 0 || missingFile || fileError) {
-      setFieldErrors(errors)
+      const form = e.currentTarget
+      // The marks must be in the DOM before the first wrong field, in reading order, takes focus.
+      flushSync(() => {
+        setFieldErrors(errors)
+        if (missingFile) setFileError((prev) => prev ?? t.errorFile)
+      })
+      form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
     }
 
@@ -229,9 +247,9 @@ export function VacancyApplyForm({
     const formData = new FormData()
     formData.set('fullName', fullName.trim())
     formData.set('email', email.trim())
-    if (telegram) formData.set('telegram', telegram.trim())
-    if (linkedinUrl) formData.set('linkedinUrl', linkedinUrl.trim())
-    if (githubUrl) formData.set('githubUrl', githubUrl.trim())
+    if (telegram.trim()) formData.set('telegram', telegram.trim())
+    if (linkedinUrl.trim()) formData.set('linkedinUrl', linkedinUrl.trim())
+    if (githubUrl.trim()) formData.set('githubUrl', githubUrl.trim())
     if (sentCoverLetter) formData.set('coverLetter', sentCoverLetter)
     formData.set('turnstileToken', turnstileToken)
     formData.set('website', website) // honeypot — empty unless a bot filled it
@@ -262,7 +280,21 @@ export function VacancyApplyForm({
           role="alert"
           className="mb-5 flex scroll-mt-[82px] items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/12 p-3.5 text-[0.92rem] text-destructive focus:outline-none"
         >
-          <span>{bannerMessage}</span>
+          <span>
+            {bannerMessage}
+            {offerEmail && (
+              <>
+                {' '}
+                {t.emailFallback}{' '}
+                <a
+                  href={`mailto:${CONTACT_EMAIL}`}
+                  className="font-medium underline underline-offset-2"
+                >
+                  {CONTACT_EMAIL}
+                </a>
+              </>
+            )}
+          </span>
         </div>
       )}
 
