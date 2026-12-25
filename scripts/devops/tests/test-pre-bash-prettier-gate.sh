@@ -465,4 +465,12 @@ assert_green "control: a formatted top-level push passes and prettier really ran
   --contains "[shim prettier] --check apps/web/x.ts" \
   -- run_hook "$CLEAN"
 
+# ── the prefilter: a letter written as a JSON \u00xx still reaches the real check ──
+run_hook_escaped() { # $1 = repo; the command decodes to `git push`
+  (cd "$1" && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git p\u0075sh"}}' | bash "$HOOK")
+}
+assert_red "a push spelled with a JSON escape is still gated" \
+  --contains '"decision": "block"' \
+  -- run_hook_escaped "$DIRTY"
+
 guard_test_summary "test-pre-bash-prettier-gate.sh"
