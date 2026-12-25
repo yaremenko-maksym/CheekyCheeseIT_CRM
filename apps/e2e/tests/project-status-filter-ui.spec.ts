@@ -33,7 +33,6 @@ import {
   createSeniorProjectViaAPI,
   rejectProjectViaAPI,
   approveProjectViaAPI,
-  findUserByEmailViaApi,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
@@ -46,20 +45,6 @@ function uniqueSuffix(): string {
 
 async function deleteProjectViaAPI(page: import('@playwright/test').Page, projectId: string) {
   await page.request.delete(`${REAL_API}/projects/${projectId}`).catch(() => undefined)
-}
-
-/**
- * CR-M-5 (PR #646 fix-round 5, MED). AABB rect-intersection — same three
- * call sites this file already had (QA-H-1's overlap test, CR-H-2's label
- * test, COPY-H-5's badge test), each with its OWN byte-identical copy
- * (fix-round 4 added the third). Module-scope, one definition, three
- * callers — behavior unchanged, only the duplication removed.
- */
-function intersects(
-  a: { x: number; y: number; width: number; height: number },
-  b: { x: number; y: number; width: number; height: number },
-): boolean {
-  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 
 test.describe('Project status filter — AC1 (tabs) + AC2 (visibility)', () => {
@@ -476,86 +461,6 @@ test.describe('Project status filter — AC5 (responsive)', () => {
       }
     } finally {
       await deleteProjectViaAPI(page, projectId)
-    }
-  })
-
-  /**
-   * The fullest row there is: a drop-project seen by the invited senior, with both names in the
-   * caption and both buttons. `scrollWidth` cannot see two cells painted over each other, so the
-   * boxes of the pieces themselves are compared.
-   */
-  test('no piece of a pending row covers another, is cut, or leaves the row, at any width', async ({
-    page,
-  }) => {
-    const suffix = uniqueSuffix()
-    const dropEmail = `ac5-overlap-${suffix}@cheekycheese.dev`
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const { dropId } = await createDropViaAPI(page, {
-      email: dropEmail,
-      displayName: `AC5 Overlap Drop ${suffix}`,
-    })
-    let projectId: string | undefined
-
-    try {
-      await onboardDropViaAPI(page, { dropId, dropEmail })
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
-      const project = await createDropProjectViaAPI(page, {
-        dropId,
-        seniorEmail: SEED_EMAILS.seniorA,
-        companyName: `Cross-border International Settlement Company ${suffix}`,
-        skipApproval: true,
-      })
-      projectId = project.projectId
-
-      await loginViaApi(page, SEED_EMAILS.seniorA)
-      await page.goto('/projects?status=PENDING')
-      const row = page.getByTestId(`project-row-${projectId}`)
-      const pieces = {
-        company: row.getByRole('link', { name: /^Cross-border/ }),
-        rate: row.getByTestId(`project-row-${projectId}-rate`),
-        status: row.getByTestId(`project-row-${projectId}-status-pending`),
-        caption: row.getByTestId(`project-row-${projectId}-status-caption`),
-        approve: row.getByTestId(`project-approval-approve-${projectId}`),
-        reject: row.getByTestId(`project-approval-reject-${projectId}`),
-      }
-
-      for (const width of [320, 375, 768, 1024, 1100, 1280, 1440]) {
-        await page.setViewportSize({ width, height: 900 })
-        await settled(page)
-        const rowBox = (await row.boundingBox())!
-        const boxes: [string, NonNullable<Awaited<ReturnType<typeof row.boundingBox>>>][] = []
-        for (const [name, piece] of Object.entries(pieces)) {
-          await expect(piece, `${name} at ${width}px`).toBeVisible()
-          // The painted text, not the grid cell around it.
-          const box = await piece.evaluate((node) => {
-            const range = document.createRange()
-            range.selectNodeContents(node)
-            const r =
-              node.tagName === 'BUTTON'
-                ? node.getBoundingClientRect()
-                : range.getBoundingClientRect()
-            return { x: r.x, y: r.y, width: r.width, height: r.height }
-          })
-          expect(box.x, `${name} starts in the row at ${width}px`).toBeGreaterThanOrEqual(rowBox.x)
-          expect(box.x + box.width, `${name} ends in the row at ${width}px`).toBeLessThanOrEqual(
-            rowBox.x + rowBox.width + 1,
-          )
-          const cut = await piece.evaluate((node) => node.scrollWidth - node.clientWidth)
-          expect(cut, `px of ${name} cut off at ${width}px`).toBeLessThanOrEqual(1)
-          for (const [other, otherBox] of boxes) {
-            expect(intersects(box, otherBox), `${name} covers ${other} at ${width}px`).toBe(false)
-          }
-          boxes.push([name, box])
-        }
-        const target = width < 1024 ? 44 : 24
-        for (const button of [pieces.approve, pieces.reject]) {
-          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(target)
-        }
-      }
-    } finally {
-      await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
-      if (projectId) await deleteProjectViaAPI(page, projectId)
-      await cleanupDropViaAPI(page, dropId)
     }
   })
 

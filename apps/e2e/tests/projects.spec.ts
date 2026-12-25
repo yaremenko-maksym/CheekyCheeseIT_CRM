@@ -4,6 +4,7 @@ import { onEveryWidth } from './fixtures/screen-check'
 import { jsonValid } from './fixtures/route-helpers'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
+import { settled } from '../fixtures/settled'
 import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 import { userProfileSchema } from '../../../packages/shared/src/schemas/users'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
@@ -547,6 +548,21 @@ const REFUSED = [
   }),
 ]
 
+/** The row with the most in it: both names in the caption and both answers. */
+const FULLEST = listRow(5, {
+  companyName: 'Cross-border International Settlement Company 1766840000000',
+  status: 'DRAFT',
+  dropId: DROP_ID,
+  dropName: 'Marta Drop-Kowalska 1766840000000',
+})
+
+function intersects(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+}
+
 /** Answers in the shape the real API gives; `jsonValid` fails the test when a mock drifts from it. */
 const giveList = (r: Route, rows: unknown[]) => jsonValid(r, projectSchema.array(), rows)
 const giveDetail = (r: Route, over: Record<string, unknown> = {}) =>
@@ -666,6 +682,55 @@ test.describe('Projects list v2', () => {
     await page.goto('/projects?status=PENDING')
     await expect(page.getByTestId('projects-list')).toBeVisible()
     await onEveryWidth(page, 'list-senior', content(page))
+  })
+
+  // `scrollWidth` cannot see two cells painted over each other, so the boxes of the pieces are compared.
+  test('list-senior: no piece of the fullest row covers another, is cut, or leaves the row', async ({
+    asSenior: page,
+  }) => {
+    await serve(page, (r) => giveList(r, [FULLEST]))
+    await page.goto('/projects?status=PENDING')
+    const row = page.getByTestId(`project-row-${FULLEST.id}`)
+    const pieces = {
+      company: row.getByRole('link', { name: /^Cross-border/ }),
+      rate: row.getByTestId(`project-row-${FULLEST.id}-rate`),
+      status: row.getByTestId(`project-row-${FULLEST.id}-status-pending`),
+      caption: row.getByTestId(`project-row-${FULLEST.id}-status-caption`),
+      approve: row.getByTestId(`project-approval-approve-${FULLEST.id}`),
+      reject: row.getByTestId(`project-approval-reject-${FULLEST.id}`),
+    }
+    await expect(pieces.caption).toContainText(FULLEST.dropName!)
+    await expect(pieces.caption).toContainText(FULLEST.seniorName!)
+    for (const width of [320, 375, 768, 1024, 1100, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await settled(page)
+      const rowBox = (await row.boundingBox())!
+      const boxes: [string, NonNullable<Awaited<ReturnType<typeof row.boundingBox>>>][] = []
+      for (const [name, piece] of Object.entries(pieces)) {
+        await expect(piece, `${name} at ${width}px`).toBeVisible()
+        // The painted text, not the grid cell around it.
+        const box = await piece.evaluate((node) => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const r = (node.tagName === 'BUTTON' ? node : range).getBoundingClientRect()
+          return { x: r.x, y: r.y, width: r.width, height: r.height }
+        })
+        expect(box.x, `${name} starts in the row at ${width}px`).toBeGreaterThanOrEqual(rowBox.x)
+        expect(box.x + box.width, `${name} ends in the row at ${width}px`).toBeLessThanOrEqual(
+          rowBox.x + rowBox.width + 1,
+        )
+        const cut = await piece.evaluate((node) => node.scrollWidth - node.clientWidth)
+        expect(cut, `px of ${name} cut off at ${width}px`).toBeLessThanOrEqual(1)
+        for (const [other, otherBox] of boxes) {
+          expect(intersects(box, otherBox), `${name} covers ${other} at ${width}px`).toBe(false)
+        }
+        boxes.push([name, box])
+      }
+      const target = width < 1024 ? 44 : 24
+      for (const button of [pieces.approve, pieces.reject]) {
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(target)
+      }
+    }
   })
 
   const openCreate = async (page: Page, width: number) => {

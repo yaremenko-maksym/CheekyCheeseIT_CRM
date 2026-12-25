@@ -165,7 +165,7 @@ test.describe('/pending — AC4: project approval actions', () => {
 
       await expect(row).toBeHidden()
       await expect(
-        page.getByText(assertInCatalog(uk, 'Проєкт відхилено, адмін побачить причину')),
+        page.getByText(assertInCatalog(uk, 'Проєкт відхилено, адміністратор побачить причину')),
       ).toBeVisible()
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
