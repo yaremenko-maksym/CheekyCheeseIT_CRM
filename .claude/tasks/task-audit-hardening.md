@@ -142,6 +142,39 @@ Goal: a mock that the real API could not return fails the test.
   interpreter needs one distinct verdict line, the env reader does not hold the lock, the backup credentials
   reach only the two `aws` calls (through their `budget` wrapper), and the exit path always cleans up and prints its one verdict line.
 
+### F2 follow-up: the HTTP status behind a failed OpenRouter check
+
+Goal: the canary log says why the OpenRouter check failed. Run 51703184130 on `main` printed only
+`openrouter: provider_error`, which does not tell a 404 (the account's privacy settings hide the free
+models), a 400, a 5xx and a network error apart. Code: `openRouterCheck` in
+`apps/api/src/test/provider-canary/ai-checks.ts`, `canary-result.ts`, `run-checks.ts`, `main.ts`.
+
+Acceptance criteria:
+
+1. A failed OpenRouter check logs, after its unchanged result line, one line per failed step
+   (`provider=openrouter step=<catalog | model id> status=<n>`): the step and the last HTTP status that
+   call saw, `0` meaning no HTTP answer. A call that got no answer never shows the status of an earlier
+   call. A check that succeeds prints nothing extra. All failed steps are shown, both attempts of a retried
+   check included.
+2. Nothing else reaches the line: no key, header, URL, response body or error text. A model id is printed
+   only if it is letters, digits and `._:/-` (at most 80 characters, no `::`, no `://`), otherwise the
+   fixed word `invalid`, which also keeps a workflow command out of the log.
+3. No change to when the check passes or fails, nor to its result class, result line or result file.
+4. Unit specs next to the code: catalog 500, chat 404 on three models, chat 400, a network error (status 0),
+   a successful check, a model id with a newline, `::` or `://`, the key, a 200 followed by a call with no
+   answer, the retry merge and `main`; each assertion proven red by a named mutation.
+5. `docs/runbooks/provider-canary.md` says how to read the line and what 404, 400, 0 and the other
+   statuses usually mean (404 on every free model usually means the OpenRouter account's privacy settings
+   do not allow free models). The header comment of `provider-canary.yml` matches the new output.
+
+Assumptions:
+
+- A1: the extra lines go to the log only, not into the result file, so the result-line vocabulary and its
+  parser stay untouched.
+- A1: a 200 on a step that still failed is printed (`status=200`): HTTP answered, and the class on the
+  result line says why the reply was unusable.
+- A1: a retried check repeats its lines (no attempt number); the runbook says so.
+
 ## G. Money writes: replay and concurrency
 
 - G1. `POST /transactions/manager-payout` takes an idempotency key like its siblings (backlog 529): replay
@@ -860,8 +893,10 @@ Review set 1 of PR #1867 added to these criteria:
 
 - To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
   status is the outcome of the step.
-- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
-  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 1 (SR-M-2, CR-L-2): a line that holds the adjacent words `gh pr merge`, or names
+  `gh-merge-pr-with-retry.sh` in another form than `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
+  line, is refused in every job. Any other way to merge (`gh api`, an option between the words) is not
+  recognised (#1873).
 - To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
   empty item elsewhere is refused.
 

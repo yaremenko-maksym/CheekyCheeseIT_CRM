@@ -6,14 +6,14 @@
  * exercise ONE entity type through the real hook. Pins the per-entity-type
  * success text and the error-message-present/absent branches.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({
-  api: { delete: vi.fn(), post: vi.fn() },
+  api: { delete: vi.fn(), get: vi.fn(), post: vi.fn() },
 }))
 
 vi.mock('sonner', () => ({
@@ -22,7 +22,12 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import { useArchiveEntity, useUnarchiveEntity, type EntityType } from '../use-archive'
+import {
+  useArchiveEntity,
+  useArchiveImpact,
+  useUnarchiveEntity,
+  type EntityType,
+} from '../use-archive'
 
 function MutationProbe<TVariables>({
   hook,
@@ -229,7 +234,37 @@ describe('useUnarchiveEntity — error toast', () => {
   })
 })
 
+it('useUnarchiveEntity: two presses before the next render send one request', async () => {
+  ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+  renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})
+  const button = screen.getByTestId('fire')
+  act(() => {
+    button.click()
+    button.click()
+  })
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  expect(api.post).toHaveBeenCalledTimes(1)
+  expect(toast.success).toHaveBeenCalledTimes(1)
+})
+
 describe('offline', () => {
+  it('useArchiveImpact: the failure shows at once, the reconnect loads the consequences', async () => {
+    onlineManager.setOnline(false)
+    const get = api.get as ReturnType<typeof vi.fn>
+    get.mockRejectedValue({})
+    // One retry: see below.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } })
+    const { result } = renderHook(() => useArchiveImpact('project', 'e-1'), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+
+    const impact = { type: 'project', activeMembersCount: 4 }
+    get.mockResolvedValue({ data: impact })
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(result.current.data).toEqual(impact))
+  })
+
   // One retry, so that a mode which waits for the network between the tries fails here too.
   it.each([
     [

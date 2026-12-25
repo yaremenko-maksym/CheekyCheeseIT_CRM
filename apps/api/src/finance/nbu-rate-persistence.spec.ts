@@ -782,6 +782,24 @@ describe('the cache prices only its own day and the weekend after it', () => {
       delete PUBLISHED['20261119']
     }
   })
+
+  it('a Monday answered with a wrongly dated day shows those numbers, not the Friday cache', async () => {
+    await svc.getRates() // Friday 20261120: seeds the cache, rightly dated
+    vi.setSystemTime(new Date('2026-11-23T09:00:00Z')) // Monday, no Sunday published
+    PUBLISHED['20261123'] = { usd: 42.3, eur: 45.3 }
+    try {
+      answeredAsFor = { '20261123': { USD: '18.11.2026' } }
+      expect(await svc.getRates()).toEqual({
+        usdUah: '42.3000',
+        usdtUah: '42.3000',
+        eurUah: '45.3000',
+        date: '20261123',
+        stale: true,
+      })
+    } finally {
+      delete PUBLISHED['20261123']
+    }
+  })
 })
 
 describe('fix round 4 — the cooldown map evicts the oldest entry first (CR-M-7)', () => {

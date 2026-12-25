@@ -2,7 +2,7 @@
  * Manager-role plan PR 7b (item 5): a MANAGER reaches the cash actions the API now allows him —
  * pay a SALARY and settle a company IOU on his own snapshot. His rows arrive masked (no parties),
  * so the row gates on type + status only; the server refuses a row outside his snapshot with a
- * localized 403. Confirm payout stays ADMIN: the masked row carries no `payoutRequestId`.
+ * localized 403. Confirm payout follows the `canConfirmPayout` answer the server puts on the row.
  */
 import { describe, expect, it, vi, beforeAll } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -188,6 +188,37 @@ describe('TransactionRow — MANAGER settles a company IOU (PR 7b)', () => {
     expect(screen.getByTestId(ID)).toBeInTheDocument()
   })
 
+  // #1721: a cached answer or an older API carries no flag: the action stays and the server decides.
+  it.each([
+    ['a null flag', { canSettlePendingPayout: null }],
+    ['a true flag', { canSettlePendingPayout: true }],
+  ])('MANAGER sees settle with %s', (_label, over) => {
+    renderRow(iou(over), 'MANAGER')
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
+  it.each(['SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'] as const)(
+    'MANAGER does not see settle on a %s the server would refuse him (an archived project)',
+    (type) => {
+      renderRow(iou({ type, canSettlePendingPayout: false }), 'MANAGER')
+      expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+    },
+  )
+
+  it('the rows the API really sends: offered on the live project, not on the archived one', () => {
+    const { settleableIou, archivedIou } = MANAGER_DTO
+    renderRow(settleableIou, 'MANAGER')
+    renderRow(archivedIou, 'MANAGER')
+    const id = (tx: { id: string }) => `tx-row-settle-senior-payout-${tx.id}`
+    expect(screen.getByTestId(id(settleableIou))).toBeInTheDocument()
+    expect(screen.queryByTestId(id(archivedIou))).not.toBeInTheDocument()
+  })
+
+  it('ADMIN sees settle whatever the flag says', () => {
+    renderRow(iou({ canSettlePendingPayout: false }), 'ADMIN')
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
   it.each(['SENIOR', 'HR', 'DROP'])('%s does not see settle', (role) => {
     renderRow(iou(), role)
     expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
@@ -203,14 +234,39 @@ describe('TransactionRow — MANAGER settles a company IOU (PR 7b)', () => {
 })
 
 // Owner decision 2026-12-15: a MANAGER confirms a payout too. His masked row (no snapshot, no
-// period, no payout request) cannot tell the write scope, so the API decides it (403).
+// period, no payout request) cannot tell the write scope, so the API answers it on the row (#1721).
 describe('TransactionRow — MANAGER confirms a PENDING_PAYMENT payout (owner 2026-12-15)', () => {
   const ID = `confirm-payout-button-${TX_ID}`
   const payout = (o: Partial<TransactionDto> = {}) =>
     makeTx({ type: 'PAYOUT', status: 'PENDING_PAYMENT', ...o })
 
-  it('MANAGER sees confirm payout on his masked PENDING_PAYMENT PAYOUT row', () => {
-    renderRow(payout(), 'MANAGER')
+  // A cached answer or an older API carries no flag: the action stays and the server decides.
+  it.each([
+    ['without the flag', {}],
+    ['with a null flag', { canConfirmPayout: null }],
+    ['with a true flag', { canConfirmPayout: true }],
+  ])('MANAGER sees confirm payout on his masked PENDING_PAYMENT PAYOUT row %s', (_label, over) => {
+    renderRow(payout(over), 'MANAGER')
+    expect(screen.getByTestId(ID)).toBeInTheDocument()
+  })
+
+  it('MANAGER does not see it where the server would refuse him (an archived project)', () => {
+    renderRow(payout({ canConfirmPayout: false }), 'MANAGER')
+    expect(screen.queryByTestId(ID)).not.toBeInTheDocument()
+  })
+
+  it('the rows the API really sends: offered on the live payout, not on the archived one', () => {
+    const { confirmablePayout, archivedPayout } = MANAGER_DTO
+    renderRow(confirmablePayout, 'MANAGER')
+    renderRow(archivedPayout, 'MANAGER')
+    expect(screen.getByTestId(`confirm-payout-button-${confirmablePayout.id}`)).toBeInTheDocument()
+    expect(
+      screen.queryByTestId(`confirm-payout-button-${archivedPayout.id}`),
+    ).not.toBeInTheDocument()
+  })
+
+  it('ADMIN sees it whatever the flag says', () => {
+    renderRow(payout({ canConfirmPayout: false }), 'ADMIN')
     expect(screen.getByTestId(ID)).toBeInTheDocument()
   })
 

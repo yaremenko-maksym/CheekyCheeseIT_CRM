@@ -25,6 +25,7 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // rename of the key must reach these two invalidations too, and a literal
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
 /**
@@ -412,7 +413,7 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
   // `toastMessage` instead.
   const { t } = useLingui()
-  return useMutation({
+  const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
@@ -434,4 +435,5 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),
   })
+  return useOneAtATime(mutation)
 }

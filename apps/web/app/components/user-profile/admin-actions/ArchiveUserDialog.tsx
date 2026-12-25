@@ -59,7 +59,8 @@ export function ArchiveUserDialog({
   // whenever there is no data yet, fetching or paused — not `isLoading`)
   // drives the skeleton; `impactReady` additionally requires the resolved
   // data to actually BE a user-shaped impact before the button unlocks.
-  const impactReady = isUserArchiveImpact(impact)
+  // A failed refresh keeps the older impact in the cache, but shows the error instead of it.
+  const impactReady = isUserArchiveImpact(impact) && !isError
 
   // `isPending` reaches the button with the next render; a second click can come before it.
   const inFlight = useRef(false)

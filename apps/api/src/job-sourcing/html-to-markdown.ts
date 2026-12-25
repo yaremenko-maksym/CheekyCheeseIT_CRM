@@ -34,6 +34,15 @@
 /** Descriptions longer than this are truncated (a job ad is never this long). */
 export const MAX_DESCRIPTION_CHARS = 20_000
 
+/** `.slice` that never leaves a lone high surrogate at the cut (jsonb refuses one with 22P02). */
+export function safeSlice(value: string, max: number): string {
+  if (value.length <= max) return value
+  let cut = value.slice(0, max)
+  const last = cut.charCodeAt(cut.length - 1)
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1)
+  return cut
+}
+
 const HTML_ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',
@@ -60,6 +69,7 @@ function decodeHtmlEntities(value: string): string {
       const isHex = body[1] === 'x' || body[1] === 'X'
       const code = Number.parseInt(isHex ? body.slice(2) : body.slice(1), isHex ? 16 : 10)
       if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return match
+      if (code >= 0xd800 && code <= 0xdfff) return match // a lone surrogate, see `safeSlice`
       try {
         return String.fromCodePoint(code)
       } catch {
@@ -381,6 +391,6 @@ export function htmlToMarkdown(html: string | null | undefined): string {
     .trim()
 
   return normalized.length > MAX_DESCRIPTION_CHARS
-    ? `${normalized.slice(0, MAX_DESCRIPTION_CHARS)}…`
+    ? `${safeSlice(normalized, MAX_DESCRIPTION_CHARS)}…`
     : normalized
 }
