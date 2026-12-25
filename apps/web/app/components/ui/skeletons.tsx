@@ -17,7 +17,13 @@ function Bar({ width }: { width: string }) {
  * A money row's placeholder: the loaded row's own grid (OD-4), so the height and every track match.
  * `lead` adds the 36 px tile the loaded list shows from 552 px, or from `leadFrom`; under it there is none.
  */
-export function RowSkeleton({ lead = false, leadFrom }: { lead?: boolean; leadFrom?: LeadFrom }) {
+export function RowSkeleton({
+  lead = false,
+  leadFrom = 552,
+}: {
+  lead?: boolean
+  leadFrom?: LeadFrom
+}) {
   return (
     <div aria-hidden="true" data-slot="skeleton-row" className={ROW_ROOT_CLASS}>
       <RowGrid

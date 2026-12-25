@@ -52,7 +52,7 @@ describe('MoneyRow', () => {
     )
     expect(screen.getByTestId('status')).toHaveTextContent('Очікує валідації')
     // The label alone: with an icon the longest one is cut.
-    expect(screen.queryByRole('button', { name: 'Оплатити' }).querySelector('svg')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Оплатити' }).children).toHaveLength(0)
   })
 
   it.each([
