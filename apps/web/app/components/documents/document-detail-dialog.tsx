@@ -113,45 +113,42 @@ function formatMessageFor(mimeType: string): MessageDescriptor {
 // Contract blob hook (for employee_contract virtual docs)
 // ---------------------------------------------------------------------------
 
-interface ContractBlobState {
-  blobUrl: string | null
-  isLoading: boolean
-  hasError: boolean
-}
-
-const NO_BLOB: ContractBlobState = { blobUrl: null, isLoading: false, hasError: false }
-
 /**
  * Загружает PDF контракта через same-origin API (/api/users/:id/contract/pdf).
  * Не кешируется в SW (no-store). Revoke при закрытии.
  */
-function useContractBlob(userId: string | undefined, open: boolean): ContractBlobState {
-  const [state, setState] = useState<ContractBlobState>(NO_BLOB)
+function useContractBlob(userId: string | undefined, open: boolean) {
+  // `blobUrl: null`: it did not load.
+  const [result, setResult] = useState<{ userId: string; blobUrl: string | null } | null>(null)
 
   useEffect(() => {
     if (!open || !userId) return
     const controller = new AbortController()
     let revokeBlob: (() => void) | undefined
-    setState({ ...NO_BLOB, isLoading: true })
     fetchContractPdfBlob(userId, controller.signal).then(
       ({ blobUrl, revoke }) => {
         if (controller.signal.aborted) return revoke()
         revokeBlob = revoke
-        setState({ ...NO_BLOB, blobUrl })
+        setResult({ userId, blobUrl })
       },
       () => {
-        if (!controller.signal.aborted) setState({ ...NO_BLOB, hasError: true })
+        if (!controller.signal.aborted) setResult({ userId, blobUrl: null })
       },
     )
-    // Closed, or the contract of another person: this file is not the one on the screen any more.
     return () => {
       controller.abort()
       revokeBlob?.()
-      setState(NO_BLOB)
+      setResult(null)
     }
   }, [open, userId])
 
-  return state
+  // The render that brings another person still holds the result of the one before.
+  const own = result?.userId === userId ? result : null
+  return {
+    blobUrl: own?.blobUrl ?? null,
+    isLoading: own === null,
+    hasError: own !== null && own.blobUrl === null,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -169,7 +166,9 @@ export function DocumentDetailDialog({
   const [confirmSoftDelete, setConfirmSoftDelete] = useState(false)
   const [confirmHardDelete, setConfirmHardDelete] = useState(false)
 
-  const isDeleted = doc?.deletedAt != null
+  // The opener keeps the row it was clicked with, so after a restore `doc` still says "archived".
+  const [restoredDoc, setRestoredDoc] = useState<Document | null>(null)
+  const isDeleted = doc?.deletedAt != null && doc !== restoredDoc
   const isReceipt = doc?.category === 'RECEIPT'
   const isInvoice = doc?.category === 'INVOICE'
   const isImage = doc?.mimeType.startsWith('image/') ?? false
@@ -464,7 +463,7 @@ export function DocumentDetailDialog({
             {canRestore ? (
               <Button
                 variant="outline"
-                onClick={() => restore.mutate(doc.id)}
+                onClick={() => restore.mutate(doc.id, { onSuccess: () => setRestoredDoc(doc) })}
                 disabled={restore.isPending}
                 data-testid="document-detail-restore"
               >

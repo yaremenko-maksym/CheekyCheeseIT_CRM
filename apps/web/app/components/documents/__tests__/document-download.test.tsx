@@ -15,7 +15,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 // The preview panes load files too; they have their own tests.
 vi.mock('../pdf-preview', () => ({ PdfPreview: () => null }))
@@ -171,7 +171,8 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
   })
 
   it('a refusal after a success opens nothing, the old link neither', async () => {
-    get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+    const link = { url: 'https://files.test/scan', expiresAt: '2999-01-01T00:00:00.000Z' }
+    get.mockResolvedValue({ data: link })
     const button = await clickDownload(view(image), testId)
     await waitFor(() => expect(open).toHaveBeenCalledOnce())
     await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
@@ -196,17 +197,16 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
 
 it('keeps the contract in memory until the download has started, then lets it go', async () => {
   get.mockResolvedValue({ data: new Blob(['%PDF']) })
-  const button = await show(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1])
-  // The test moves the clock: on a busy machine a real second passes between two lines.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  fireEvent.click(button)
-  await act(() => vi.advanceTimersByTimeAsync(0))
-  expect(saved).toHaveLength(1)
-  expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-  vi.advanceTimersByTime(999)
-  expect(URL.revokeObjectURL).not.toHaveBeenCalled()
-  vi.advanceTimersByTime(1)
-  expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:contract')
+  // An address of its own: the downloads of the tests above are let go a second later, maybe now.
+  vi.mocked(URL.createObjectURL).mockReturnValue('blob:kept')
+  await clickDownload(<DocumentCard doc={contract} viewer={admin} />, VIEWS[0][1], () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+  })
+  await vi.advanceTimersByTimeAsync(999)
+  expect(saved).toEqual(['blob:kept Contract.pdf'])
+  expect(URL.revokeObjectURL).not.toHaveBeenCalledWith('blob:kept')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kept')
 })
 
 it('a contract cannot be asked for twice while it is on its way', async () => {
@@ -307,6 +307,102 @@ it('offline the failure is told at once, and nothing opens later', async () => {
   } finally {
     onlineManager.setOnline(true)
   }
+})
+
+describe('the link the details ask for on their own does not hold a download', () => {
+  const [, detailsButton, details] = VIEWS[2]
+
+  afterEach(() => onlineManager.setOnline(true))
+
+  async function toldNotBusyAndOnline(button: HTMLElement) {
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    // Back online the details may get their link; the file must not open by itself.
+    get.mockResolvedValue({ data: { url: 'https://files.test/file', expiresAt: '' } })
+    await act(async () => onlineManager.setOnline(true))
+  }
+
+  it.each([
+    ['a scan', image],
+    ['a PDF', pdf],
+  ])('details of %s, opened offline', async (_kind, doc) => {
+    onlineManager.setOnline(false)
+    get.mockRejectedValue(new Error('Network Error'))
+    await toldNotBusyAndOnline(await clickDownload(details(doc), detailsButton))
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('the card, after its details were opened offline and closed', async () => {
+    function CardAndDetails() {
+      const [detailsOpen, setDetailsOpen] = useState(true)
+      return (
+        <>
+          <DocumentCard doc={image} viewer={admin} />
+          <DocumentDetailDialog
+            open={detailsOpen}
+            onOpenChange={setDetailsOpen}
+            doc={image}
+            viewer={admin}
+          />
+        </>
+      )
+    }
+    onlineManager.setOnline(false)
+    get.mockRejectedValue(new Error('Network Error'))
+    const button = await clickDownload(<CardAndDetails />, VIEWS[0][1], () => {
+      fireEvent.click(screen.getByTestId('document-detail-close'))
+    })
+    await toldNotBusyAndOnline(button)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('the network goes while the details wait for their link', async () => {
+    let drop: (error: Error) => void = () => undefined
+    get.mockReturnValueOnce(new Promise((_resolve, reject) => (drop = reject)))
+    const button = await show(details(image), detailsButton)
+    await waitFor(() => expect(get).toHaveBeenCalledOnce())
+    get.mockRejectedValue(new Error('Network Error'))
+    onlineManager.setOnline(false)
+    await act(async () => fireEvent.click(button))
+    await act(async () => drop(new Error('Network Error')))
+    await toldNotBusyAndOnline(button)
+    expect(open).not.toHaveBeenCalled()
+  })
+})
+
+it('a document restored from its details can be downloaded there', async () => {
+  const [, testId, details] = VIEWS[2]
+  get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+  vi.mocked(api.post).mockRejectedValueOnce(new Error('500')).mockResolvedValue({ data: image })
+  const restore = await show(
+    details({ ...image, deletedAt: '2026-01-02T00:00:00.000Z' }),
+    'document-detail-restore',
+  )
+  await act(async () => fireEvent.click(restore))
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+  expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
+
+  await act(async () => fireEvent.click(restore))
+  fireEvent.click(await screen.findByTestId(testId))
+  await waitFor(() => expect(open).toHaveBeenCalledOnce())
+  expect(restore).not.toBeInTheDocument()
+})
+
+it('archived again after a restore, it offers no download', async () => {
+  const [, testId] = VIEWS[2]
+  vi.mocked(api.post).mockResolvedValue({ data: image })
+  get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+  let setDoc: (doc: Document) => void = () => undefined
+  function Details() {
+    const [doc, change] = useState<Document>({ ...image, deletedAt: '2026-01-02T00:00:00.000Z' })
+    setDoc = change
+    return <DocumentDetailDialog open onOpenChange={() => undefined} doc={doc} viewer={admin} />
+  }
+  const restore = await show(<Details />, 'document-detail-restore')
+  await act(async () => fireEvent.click(restore))
+  await screen.findByTestId(testId)
+  act(() => setDoc({ ...image, deletedAt: '2026-01-03T00:00:00.000Z' }))
+  expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
 })
 
 it.each([VIEWS[0], VIEWS[1]])(

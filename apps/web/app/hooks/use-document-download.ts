@@ -45,13 +45,19 @@ export function useDocumentDownload(doc: Document | null, fileName: string) {
         // The browser needs the URL until the download has started.
         setTimeout(revoke, 1000)
       } else {
-        const { url } = await queryClient.fetchQuery({
-          ...documentUrlQuery(doc.id),
+        const { queryKey, ...query } = documentUrlQuery(doc.id)
+        const link = await queryClient.fetchQuery({
+          ...query,
+          // Its own key: it must not join the link request of the details, which waits offline.
+          // Stryker disable next-line StringLiteral: any one more part keeps this key apart from the key of the details
+          queryKey: [...queryKey, 'download'],
           staleTime: 0,
           // Offline it fails and says so at once; the default waits and opens the file much later.
           networkMode: 'always',
         })
-        window.open(url, '_blank', 'noopener,noreferrer')
+        // A preview that failed loads again with the new link.
+        queryClient.setQueryData(queryKey, link)
+        window.open(link.url, '_blank', 'noopener,noreferrer')
       }
     } catch {
       toast.error(t`Файл не завантажено. Спробуйте ще раз`)

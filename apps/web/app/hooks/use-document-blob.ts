@@ -36,7 +36,7 @@ export function useDocumentBlob(
 ): UseDocumentBlobResult {
   const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
-  const [hasError, setHasError] = useState(false)
+  const [failedId, setFailedId] = useState<string | null>(null)
 
   // Храним revoke чтобы вызвать при смене дока или закрытии.
   const revokeRef = useRef<(() => void) | null>(null)
@@ -65,7 +65,7 @@ export function useDocumentBlob(
       abortRef.current = controller
 
       setIsLoading(true)
-      setHasError(false)
+      setFailedId(null)
       // Revoke предыдущий blob перед новой загрузкой
       revokeCurrent()
       loadedForRef.current = null
@@ -94,7 +94,7 @@ export function useDocumentBlob(
       } catch (err: unknown) {
         if (err instanceof Error && err.name === 'AbortError') return
         if (controller.signal.aborted) return
-        setHasError(true)
+        setFailedId(id)
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false)
@@ -126,7 +126,7 @@ export function useDocumentBlob(
       revokeCurrent()
       setLoaded(null)
       setIsLoading(false)
-      setHasError(false)
+      setFailedId(null)
       loadedForRef.current = null
     }
   }, [open, docId, revokeCurrent])
@@ -146,10 +146,10 @@ export function useDocumentBlob(
   }, [abortRefStable, revokeRefStable])
 
   return {
-    // Until the file of another document has loaded, the previous one is not its file.
+    // Until the file of another document has loaded, the previous one is not its file, nor is its error.
     blobUrl: loaded !== null && loaded.id === docId ? loaded.url : null,
     isLoading: isLoading || (open && Boolean(docId) && urlQuery.isLoading),
-    hasError,
+    hasError: failedId !== null && failedId === docId,
     filename: originalName,
   }
 }
