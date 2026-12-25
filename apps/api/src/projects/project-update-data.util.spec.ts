@@ -134,7 +134,7 @@ describe('buildProjectUpdateData', () => {
 
   it('copies plain scalar fields', () => {
     const r = buildProjectUpdateData(
-      { name: 'N', companyName: 'C', domain: 'd.io', rate: 12, currency: 'USD' },
+      { name: 'N', companyName: 'C', domain: 'd.io' as never, rate: 12, currency: 'USD' },
       undefined,
     )
     expect(r).toMatchObject({

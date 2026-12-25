@@ -12,7 +12,7 @@
  * mock echoing back whatever the test configured.
  */
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { ApprovalGroupStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { ProjectAccessService } from './project-access.service'
 import { projectFinanceSettings, projects, transactions } from '../database/schema'
@@ -32,6 +32,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorUser: SessionUser = {
   id: 'senior-1',
@@ -41,6 +42,7 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface ProjectRow {
@@ -144,7 +146,7 @@ function buildHarness(
   const lockOrder: string[] = []
   // PR #1623 fix round 3 (SR-M-3): the users row the transaction's FK writes reference, first.
   vi.mocked(lockUserRowFirst).mockImplementation(async (tx, userId) => {
-    lockOrder.push(`users:key-share:${userId}${tx === txHandle ? '' : ':wrong-tx'}`)
+    lockOrder.push(`users:key-share:${userId}${(tx as unknown) === txHandle ? '' : ':wrong-tx'}`)
   })
 
   const makeUpdateChain = (
@@ -255,7 +257,7 @@ function buildHarness(
     rejectInTx: vi.fn(async () => {
       lockOrder.push('approvals:rejectInTx')
     }),
-    getStatus: vi.fn(async () => 'PENDING' as const),
+    getStatus: vi.fn(async (): Promise<ApprovalGroupStatus> => 'PENDING'),
     // task-648-fix-round-1 (SR-H-1): default succeeds, matching this
     // harness's own `getStatus: 'PENDING'` default (a live proposal exists
     // to cancel in most of this file's scenarios).
@@ -804,7 +806,8 @@ describe('ProjectsService.findOne — pendingSeniorShare (JUNIOR skip-the-lookup
       email: 'j@x.com',
       avatarUrl: null,
       avatarDocumentId: null,
-      seniorSharePercent: null,
+      seniorSharePercent: null as unknown as number,
+      locale: 'uk',
     }
     const result = await h.service.findOne('proj-1', juniorUser)
     expect(result.pendingSeniorShare).toBeNull()
@@ -1073,7 +1076,8 @@ describe('ProjectsService.update — SR-L-4: pending lookup gated by role, like 
     email: 'hr@x.com',
     avatarUrl: null,
     avatarDocumentId: null,
-    seniorSharePercent: null,
+    seniorSharePercent: null as unknown as number,
+    locale: 'uk',
   }
 
   // HR can PATCH a project it manages but cannot see the pending share. The
