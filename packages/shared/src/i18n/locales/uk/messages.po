@@ -11488,10 +11488,6 @@ msgstr "Шапка резюме"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Пошук за ім’ям, email, Telegram, технологіями…"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Очікують валідації"
-msgstr "Очікують валідації"
-
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Завантажуємо контракт…"
@@ -11809,6 +11805,10 @@ msgstr "Цільова посада"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
+
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Очікують валідації або виплати"
+msgstr "Очікують валідації або виплати"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
