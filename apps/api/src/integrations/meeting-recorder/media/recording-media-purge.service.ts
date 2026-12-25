@@ -369,7 +369,11 @@ export class RecordingMediaPurgeService {
       }
     }
 
-    // After the work: a count that fails must not cost this batch its run.
+    if (completed > 0) {
+      this.logger.log(`Meeting Recorder media purge retry: completed ${completed} artifact(s)`)
+    }
+
+    // After the work and its log line: a count that fails must not cost this batch either.
     if (this.retryCursor !== null) {
       const left = await this.db.db.$count(recordingMediaArtifacts, purgingAfter(this.retryCursor))
       if (left > 0) {
@@ -388,10 +392,7 @@ export class RecordingMediaPurgeService {
   @Cron('*/5 * * * *', { waitForCompletion: true })
   async retryPendingPurgesOnSchedule(): Promise<void> {
     try {
-      const completed = await this.retryPendingPurges()
-      if (completed > 0) {
-        this.logger.log(`Meeting Recorder media purge retry: completed ${completed} artifact(s)`)
-      }
+      await this.retryPendingPurges()
     } catch (error) {
       this.logger.error(
         'Meeting Recorder media purge retry scan failed; will retry',
