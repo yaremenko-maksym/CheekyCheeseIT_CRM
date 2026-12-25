@@ -115,7 +115,8 @@ export class TransactionLifecycleService {
         },
         // Статус входит в ключ: проверка и последующее отклонение — два разных
         // события об одной строке, и второе обязано доехать.
-        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}`,
+        // The time of the decision too: a resubmitted income can be rejected again.
+        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}:${row.validatedAt?.toISOString()}`,
       })
     } catch (notifyErr) {
       this.logger.error(

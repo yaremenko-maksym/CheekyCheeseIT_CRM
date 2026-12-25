@@ -32,6 +32,7 @@ import {
 } from './admin-edit-tx-date.helper'
 import { EditCascadeService } from './edit-cascade.service'
 import { isRegistryConflict } from './finance-predicates.util'
+import { receiptUnchanged } from './manager-cash-write.policy'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
@@ -593,6 +594,8 @@ export class AdminEditService {
               // edit. Same statement, same column, same reason as
               // `settleByAdmin`'s flip (pending-settlement.service.ts).
               sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${tx.settledAmount}::numeric`,
+              // The journal below names the receipt this edit takes away.
+              receiptDocChanged || receiptUrlChanged ? receiptUnchanged(tx) : undefined,
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
             ),

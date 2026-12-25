@@ -88,6 +88,12 @@ export class PayoutConfirmationService {
       eq(transactions.status, 'PENDING'),
       isNull(transactions.deletedAt),
     )
+    // The journal takes these from the row the UPDATE wrote: an amount edit may have committed since.
+    const decided = {
+      type: transactions.type,
+      amount: transactions.amount,
+      currency: transactions.currency,
+    }
 
     // task-soft-delete-and-money-audit (AC5): "проверка и отклонение" —
     // written INSIDE the same transaction as the status flip so a
@@ -120,12 +126,13 @@ export class PayoutConfirmationService {
             updatedAt: now,
           })
           .where(stillPending)
-          .returning({ receiptExternalUrl: transactions.receiptExternalUrl })
-        const [validated] = updated
-        if (!validated) throw await this.lostDecisionRefusal(dbtx, id)
+          .returning({ ...decided, receiptExternalUrl: transactions.receiptExternalUrl })
+        const [row] = updated
+        if (!row) throw await this.lostDecisionRefusal(dbtx, id)
+        const { receiptExternalUrl, ...validated } = row
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
-        const txHash = normalizeOnChainTxHash(validated.receiptExternalUrl)
+        const txHash = normalizeOnChainTxHash(receiptExternalUrl)
         if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
           throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
@@ -134,7 +141,7 @@ export class PayoutConfirmationService {
           actorId: effectiveActorId,
           targetId: id,
           action: 'VALIDATE',
-          metadata: { type: tx.type, amount: tx.amount, currency: tx.currency },
+          metadata: validated,
         })
       })
 
@@ -160,19 +167,15 @@ export class PayoutConfirmationService {
             updatedAt: new Date(),
           })
           .where(stillPending)
-          .returning({ id: transactions.id })
-        if (updated.length === 0) throw await this.lostDecisionRefusal(dbtx, id)
+          .returning(decided)
+        const [rejected] = updated
+        if (!rejected) throw await this.lostDecisionRefusal(dbtx, id)
 
         await dbtx.insert(transactionAuditLog).values({
           actorId: effectiveActorId,
           targetId: id,
           action: 'REJECT',
-          metadata: {
-            type: tx.type,
-            amount: tx.amount,
-            currency: tx.currency,
-            rejectionReason,
-          },
+          metadata: { ...rejected, rejectionReason },
         })
       })
 

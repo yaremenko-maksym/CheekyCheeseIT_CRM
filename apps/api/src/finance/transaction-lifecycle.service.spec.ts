@@ -15,6 +15,7 @@ interface Row {
   currency: string
   receiverId: string | null
   projectId: string | null
+  validatedAt?: Date | null
 }
 
 function makeRow(over: Partial<Row> = {}): Row {
@@ -24,6 +25,7 @@ function makeRow(over: Partial<Row> = {}): Row {
     currency: 'USD',
     receiverId: 'recv-1',
     projectId: 'proj-1',
+    validatedAt: new Date('2026-12-01T10:00:00.000Z'),
     ...over,
   }
 }
@@ -124,7 +126,7 @@ describe('TransactionLifecycleService.notifyTransactionStatusChanged', () => {
       subjectType: 'TRANSACTION',
       subjectId: 'tx-1',
       data: { amount: '10.00', currency: 'USD', status: 'VALIDATED', rejectionReasonPreview: null },
-      dedupeKey: 'TRANSACTION_STATUS_CHANGED:tx-1:VALIDATED',
+      dedupeKey: 'TRANSACTION_STATUS_CHANGED:tx-1:VALIDATED:2026-12-01T10:00:00.000Z',
     })
   })
 
@@ -133,7 +135,7 @@ describe('TransactionLifecycleService.notifyTransactionStatusChanged', () => {
     await h.svc.notifyTransactionStatusChanged('tx-1', 'REJECTED', 'bad receipt', ACTOR)
     expect(h.create.mock.calls[0]?.[0]).toMatchObject({
       data: { status: 'REJECTED', rejectionReasonPreview: 'bad receipt' },
-      dedupeKey: 'TRANSACTION_STATUS_CHANGED:tx-1:REJECTED',
+      dedupeKey: 'TRANSACTION_STATUS_CHANGED:tx-1:REJECTED:2026-12-01T10:00:00.000Z',
     })
     const blank = setup(makeRow())
     await blank.svc.notifyTransactionStatusChanged('tx-1', 'REJECTED', '   ', ACTOR)

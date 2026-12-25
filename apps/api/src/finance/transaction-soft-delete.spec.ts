@@ -90,7 +90,7 @@ function makeDb(opts: {
   // `.where(...).returning(...)` and checks the affected row count (delete↔
   // write TOCTOU close) — the mock chain must expose `.returning()` too.
   const updateWhereMock = vi.fn().mockReturnValue({
-    returning: vi.fn().mockResolvedValue([{ id: TX_ID }]),
+    returning: vi.fn().mockResolvedValue([{ type: 'EXPENSE', amount: '777', currency: 'USD' }]),
   })
   const updateSetMock = vi.fn().mockReturnValue({ where: updateWhereMock })
   const dbtxUpdateMock = vi.fn().mockReturnValue({ set: updateSetMock })
@@ -276,7 +276,8 @@ describe('adminDeleteTransaction — soft-delete mechanics + journal (AC1, AC5)'
   })
 
   it('writes exactly one DELETE journal entry, atomically with the state change', async () => {
-    const mocks = makeDb({ txRow: makeTxRow({ type: 'EXPENSE', amount: '777', currency: 'USD' }) })
+    // The row read before says 700: the journal takes the amount the UPDATE found.
+    const mocks = makeDb({ txRow: makeTxRow({ type: 'EXPENSE', amount: '700', currency: 'USD' }) })
     const svc = makeService(mocks)
 
     await svc.adminDeleteTransaction(TX_ID, 'test reason', ADMIN_USER)

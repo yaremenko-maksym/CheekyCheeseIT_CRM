@@ -45,7 +45,9 @@ function makeDb(opts: {
   txRow?: Record<string, unknown> | undefined
   updatedRows?: Array<Record<string, unknown>>
 }) {
-  const returning = vi.fn().mockResolvedValue(opts.updatedRows ?? [{ id: TX_ID }])
+  const returning = vi
+    .fn()
+    .mockResolvedValue(opts.updatedRows ?? [{ type: 'EXPENSE', amount: '777', currency: 'USD' }])
   const where = vi.fn().mockReturnValue({ returning })
   const set = vi.fn().mockReturnValue({ where })
   const update = vi.fn().mockReturnValue({ set })
@@ -88,16 +90,40 @@ describe('TransactionTrashService.adminDeleteTransaction', () => {
       where: eq(pendingObligations.sourceTransactionId, TX_ID),
     })
     expect(m.where).toHaveBeenCalledWith(
-      and(eq(transactions.id, TX_ID), isNull(transactions.deletedAt)),
+      and(
+        eq(transactions.id, TX_ID),
+        isNull(transactions.deletedAt),
+        isNull(transactions.payoutRequestId),
+      ),
     )
-    expect(m.returning).toHaveBeenCalledWith({ id: transactions.id })
+    expect(m.returning).toHaveBeenCalledWith({
+      type: transactions.type,
+      amount: transactions.amount,
+      currency: transactions.currency,
+    })
   })
 
-  it('rejects when a concurrent delete already took the row (0 rows updated)', async () => {
+  it.each([
+    [
+      'a concurrent delete took the row',
+      [{ deletedAt: new Date() }],
+      'FINANCE_TRANSACTION_ALREADY_DELETED',
+    ],
+    ['the row is gone', [], 'FINANCE_TRANSACTION_ALREADY_DELETED'],
+    [
+      'a payout request took the income',
+      [{ deletedAt: null }],
+      'FINANCE_DELETE_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
+    ],
+  ])('0 rows updated, %s: 400, no journal', async (_label, rows, code) => {
     const m = makeDb({ txRow: LIVE_ROW, updatedRows: [] })
+    const where = vi.fn(async () => rows)
+    Object.assign(m.dbtx, { select: () => ({ from: () => ({ where }) }) })
     await expect(
       new TransactionTrashService(m.db).adminDeleteTransaction(TX_ID, 'reason', ADMIN),
-    ).rejects.toMatchObject({ response: { code: 'FINANCE_TRANSACTION_ALREADY_DELETED' } })
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(where).toHaveBeenCalledWith(eq(transactions.id, TX_ID))
+    expect(m.values).not.toHaveBeenCalled()
   })
 })
 
