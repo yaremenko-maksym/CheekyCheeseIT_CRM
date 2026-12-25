@@ -46,7 +46,9 @@ export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?
   )
 }
 
-const Value = () => <Skeleton className="my-1 h-3.5 w-40 max-w-full sm:h-3" />
+const Value = ({ className }: { className?: string }) => (
+  <Skeleton className={cn('my-1 h-3.5 w-40 max-w-full sm:h-3', className)} />
+)
 
 /**
  * The sections of a team before it is there: the real titles, keys and tracks, empty values. `drop`:
@@ -73,7 +75,8 @@ export function TeamLoadingSkeleton({ facts, drop }: { facts: boolean; drop: boo
               <Value />
             </RecordField>
             <RecordField label={<Trans>Статус</Trans>}>
-              <Value />
+              {/* The badge is 2 px higher than a line of text. */}
+              <Value className="h-4 sm:h-3.5" />
             </RecordField>
             <RecordField label={<Trans>Створено</Trans>}>
               <Value />

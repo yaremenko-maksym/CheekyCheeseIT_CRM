@@ -70,7 +70,7 @@ export function MembersCard({
                 userId={member.userId}
                 viewerRole={viewerRole ?? 'JUNIOR'}
                 nonNavigable={closed}
-                className={cn(TEAM_ROW, closed ? 'min-h-0 px-4 pb-0' : ROW_LINK)}
+                className={cn(!closed && ROW_LINK, TEAM_ROW, closed && 'min-h-0 px-4 pb-0')}
               >
                 <UserAvatar
                   avatarDocumentId={member.avatarDocumentId}

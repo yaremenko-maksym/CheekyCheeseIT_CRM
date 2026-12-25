@@ -275,7 +275,9 @@ test.describe('Team page', () => {
       )
 
       await page.goto('/team/non-existent-id')
-      await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
+      await expect(
+        page.getByTestId('team-not-found').getByText(assertInCatalog(uk, 'Команду не знайдено')),
+      ).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'До списку команд'))).toBeVisible()
     })
   })
@@ -503,7 +505,8 @@ test.describe('Team page', () => {
       const nameInput = page.getByPlaceholder(assertInCatalog(uk, 'Назва команди'))
       await nameInput.fill('New Name')
       await page.getByRole('button', { name: new RegExp(assertInCatalog(uk, 'Зберегти')) }).click()
-      await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible()
+      // The form says it itself, there is no toast. A 500 does not tell whether it was saved.
+      await expect(page.getByTestId('section-edit-unknown')).toBeVisible()
       // The form keeps what was typed, and the failed save leaves no uncaught error.
       await expect(nameInput).toHaveValue('New Name')
       expect(pageErrors).toEqual([])
@@ -710,7 +713,8 @@ test.describe('Team page', () => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/team?q=Alpha')
       await row(page).getByTestId('team-name').click()
-      await expect(frame(page)).toBeFocused()
+      // Beside the table the panel takes no focus by itself: whoever works in it closes it.
+      await page.getByTestId('team-close').focus()
       await page.keyboard.press('Escape')
       await expect(page).toHaveURL('/team?q=Alpha')
       await expect(row(page).getByTestId('team-name')).toBeFocused()
@@ -1178,6 +1182,8 @@ test.describe('Team page', () => {
             await held
             await jsonValid(r, teamSchema, {
               ...TEAM,
+              // A DROP has a team of a drop, and its grey lines count on that.
+              type: viewer.role === 'DROP' ? 'DROP' : TEAM.type,
               members: TEAM.members.map((m) => ({
                 ...m,
                 techStack: null,
@@ -1312,7 +1318,9 @@ test.describe('Team page', () => {
       await page.goto('/team/non-existent-id')
 
       // Even with early return (error state), hooks should be compliant
-      await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
+      await expect(
+        page.getByTestId('team-not-found').getByText(assertInCatalog(uk, 'Команду не знайдено')),
+      ).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'До списку команд'))).toBeVisible()
 
       await settled(page)

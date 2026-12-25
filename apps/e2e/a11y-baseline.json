@@ -153,27 +153,23 @@
     "label-content-name-mismatch": 1
   },
   "/team @1440 ADMIN": {
-    "button-name": 1,
     "label-content-name-mismatch": 2
   },
   "/team @1440 DROP": {
     "label-content-name-mismatch": 2,
-    "target-size": 3
+    "target-size": 2
   },
   "/team @1440 HR": {
-    "button-name": 1,
     "label-content-name-mismatch": 2
   },
   "/team @1440 MANAGER": {
-    "button-name": 1,
     "label-content-name-mismatch": 2
   },
   "/team @1440 SENIOR": {
     "label-content-name-mismatch": 2,
-    "target-size": 3
+    "target-size": 2
   },
   "/team @375": {
-    "button-name": 1,
     "label-content-name-mismatch": 1
   },
   "/users @1440": {

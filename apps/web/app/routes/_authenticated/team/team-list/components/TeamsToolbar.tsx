@@ -125,7 +125,7 @@ export function TeamsToolbar({
   const filtering = (search.q ?? '').trim() !== ''
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       {online || total === undefined ? null : (
         <p
           role="status"
@@ -145,7 +145,7 @@ export function TeamsToolbar({
             onChange={(next) => onSearchChange({ status: next })}
           />
         ) : null}
-        <div className="relative min-w-[200px] flex-1 lg:flex-[0_1_280px]">
+        <div className="relative min-w-[200px] flex-1 lg:max-w-[280px] lg:basis-[200px]">
           <Search
             aria-hidden
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -225,8 +225,9 @@ export function TeamsToolbar({
         <p
           role="status"
           data-testid="teams-count"
-          // Phone and tablet frames have no room for it: there it is only read out.
-          className="max-lg:sr-only ml-auto shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums"
+          // Phone and tablet frames, and a table beside a team, have no room for it: there it is
+          // only read out.
+          className="max-lg:sr-only @max-[680px]:sr-only ml-auto shrink-0 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums"
         >
           {!total ? '' : filtering ? t`${shown} з ${total}` : i18n._(COUNT.id, { n: total })}
         </p>

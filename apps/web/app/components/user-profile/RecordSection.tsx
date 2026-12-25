@@ -53,7 +53,7 @@ export function SectionAction({
       aria-label={label}
       onClick={onClick}
       data-testid={testId}
-      className="-mr-2 h-11 px-2 text-[13px] font-semibold"
+      className="h-11 pr-0 pl-2 text-[13px] font-semibold"
     >
       {children}
     </Button>
