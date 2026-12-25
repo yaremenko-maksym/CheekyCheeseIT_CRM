@@ -320,6 +320,8 @@ test.describe('admin sections', () => {
     await expect(links).toHaveCount(6)
     const boxes = async () =>
       Promise.all((await links.all()).map(async (link) => (await link.boundingBox())!))
+    // A font that arrives between the two measurements changes the size by itself.
+    await page.evaluate(() => document.fonts.ready.then(() => null))
     const before = await boxes()
     for (const section of ['company', 'tos', 'login-as', 'integrations', 'sources']) {
       await page.getByTestId(`admin-templates-tab-${section}`).click()
