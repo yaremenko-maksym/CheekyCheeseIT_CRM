@@ -578,7 +578,7 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueScopeService against Postgres (Task 
           kind: 'EVALUATED',
           opportunityId: ids[opp],
           status: 'NO_MATCH',
-          layer1: { roleFamily: { value: roleFamily } },
+          layer1: { roleFamily: { value: roleFamily }, seniority: { value: 'SENIOR' } },
           projections: [],
           audit: { ...audit, excluded: [] },
         }) as unknown as Evaluated
@@ -822,6 +822,40 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueScopeService against Postgres (Task 
         await expect(visible(await resolve('hrA', 'HR'), 'oppSub')).resolves.toBeUndefined()
       })
 
+      it('backlog 573: a posting whose EXPIRY has passed is a 404 through its subscription', async () => {
+        const a = await resolve('hrA', 'HR')
+        const q = (text: string, params: unknown[]) => session.admin.query(text, params)
+        const { rows } = await q(
+          `SELECT source_record_id FROM job_opportunity_sources
+            WHERE opportunity_id = $1 AND unlinked_at IS NULL`,
+          [ids['oppSubSourceMatch']],
+        )
+        const revise = async (hash: string, expiry: Date) => {
+          const rev = await q(
+            `INSERT INTO job_source_record_revisions
+               (source_record_id, adapter_version, normalizer_version, content_hash, normalized, original_identity)
+             VALUES ($1, 'a', 'n', $2, $3::jsonb, '{}') RETURNING id`,
+            [
+              rows[0].source_record_id,
+              hash.repeat(64),
+              JSON.stringify({
+                dates: [
+                  { semantics: 'EXPIRY', status: 'OK', raw: 'x', value: expiry.toISOString() },
+                ],
+              }),
+            ],
+          )
+          await q(`UPDATE job_source_records SET latest_revision_id = $2 WHERE id = $1`, [
+            rows[0].source_record_id,
+            rev.rows[0].id,
+          ])
+        }
+        await revise('3', new Date(Date.now() + 86_400_000))
+        await expect(visible(a, 'oppSubSourceMatch')).resolves.toBeUndefined()
+        await revise('5', new Date(Date.now() - 60_000))
+        await expectNotFound(visible(a, 'oppSubSourceMatch'))
+      })
+
       it('the real writer persists the family: 404 before, visible after, 404 once it is UNKNOWN', async () => {
         const opp = 'oppSubRecomputed'
         const db = session.databaseService.db
@@ -839,7 +873,7 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueScopeService against Postgres (Task 
             revisionId: '1',
             evaluatedAt: '2026-11-05T10:00:00.000Z',
             status: 'NO_MATCH',
-            layer1: { roleFamily: { value: roleFamily } },
+            layer1: { roleFamily: { value: roleFamily }, seniority: { value: 'SENIOR' } },
             projections: [],
             trace: [],
             audit: { excluded: [], noTeamAccess: [], ignoredExclusionIds: [] },

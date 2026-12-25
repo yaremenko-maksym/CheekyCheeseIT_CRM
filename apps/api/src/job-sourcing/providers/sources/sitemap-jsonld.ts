@@ -31,6 +31,7 @@ import { createMeteredFetch, type Failure } from './metered-fetch'
 import {
   hasDeclaredSitemap,
   isNotRobotsFile,
+  MAX_FAILED_DETAILS,
   MAX_REDIRECTED_DETAILS,
   ROBOTS_MAX_BYTES,
   ROBOTS_PRODUCT_TOKEN,
@@ -69,10 +70,10 @@ export type { SitemapJob, SitemapResult, SitemapJsonLdSite } from './sitemap-cho
  * (`ctx.heldIdentityKeys`), and fetches the detail page of at most `maxDetails` of the rest, in the
  * site's own newest-first order. A held posting is never re-fetched.
  *
- * COVERAGE IS NEVER FULL. The run reads the sitemap whole but the details of only the unseen part,
- * so it ends `PAGE_CAP` with no query: SUCCEEDED, PARTIAL coverage. It must never claim
- * FULL_INVENTORY or WINDOW, because the postings it did not re-read would then be closed or
- * expired by the availability reconcilers.
+ * COVERAGE. The sitemap is the inventory once every allowed part of it was read: a held posting it
+ * lists is present although its page is not re-read, so such a run is FULL_INVENTORY and a posting
+ * the sitemap no longer lists is closed (`presence.listingComplete`, backlog 470). Any other run is
+ * PARTIAL.
  */
 
 /** The most child sitemaps a sitemap index may name, each one request. */
@@ -612,6 +613,7 @@ export async function collectSitemapJsonLd(
   // Bad pages that count toward drift: only those of postings created within DRIFT_WINDOW_MS.
   let recentInvalid = 0
   let redirects = 0
+  let failed = 0
   const nowMs = ctx.now().getTime()
   for (const job of detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)) {
     page += 1
@@ -624,12 +626,14 @@ export async function collectSitemapJsonLd(
       true,
       true,
     )
-    // shortcut: a lasting 5xx ends the run here (shared metered fetch), so a newest job that keeps
-    // answering one blocks every page after it, every run; upgrade with the backlog item.
     if (!fetched.ok) {
+      // Already reported. One page the host cannot serve must not hide every page after it.
+      if (fetched.status !== null && fetched.status >= 500 && ++failed < MAX_FAILED_DETAILS)
+        continue
       stop = fetched.stop
       break
     }
+    failed = 0
     // H-5: exactly ONE request report per fetch, carrying the error the page ended with.
     const fetchedAt = ctx.now()
     const reportPage = (error: Failure | null) =>
