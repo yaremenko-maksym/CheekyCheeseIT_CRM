@@ -122,6 +122,8 @@ export function makeHarness(opts: {
   user?: unknown
   /** Rows returned by successive `update().returning()` calls; then the `confirmPayoutDbtx` defaults. */
   updateReturns?: unknown[][]
+  /** What another session committed on the row after the pre-read; default nothing. */
+  committedMeanwhile?: object
   /** Batch rows of an archived project the scope read finds (MANAGER only); default none. */
   archivedBatchRows?: unknown[]
 }): Harness {
@@ -135,7 +137,12 @@ export function makeHarness(opts: {
   const transaction = vi.fn(
     async (cb: (tx: ReturnType<typeof confirmPayoutDbtx>) => Promise<unknown>) =>
       cb(
-        confirmPayoutDbtx(opts.txRows?.[0] as object, updates, inserts, () => updateQueue.shift()),
+        confirmPayoutDbtx(
+          { ...(opts.txRows?.[0] as object), ...opts.committedMeanwhile },
+          updates,
+          inserts,
+          () => updateQueue.shift(),
+        ),
       ),
   )
   const selectChain = {
