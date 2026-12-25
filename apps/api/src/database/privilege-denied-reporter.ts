@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common'
 import type { Pool } from 'pg'
 import { DatabaseService } from './database.service'
@@ -54,6 +55,17 @@ import { PG_INSUFFICIENT_PRIVILEGE, dbIdentifier, findPgError } from './pg-error
  * only other `onModuleInit` makes an HTTP fetch, no query).
  * Changing a token here is a change to the alert: tell whoever owns it.
  */
+
+/*
+ * THE JOURNAL (backlog 245). The log line above can be forged: request text reaches Nest's text
+ * log. A request cannot write a file, so in production the same line also goes to this file inside
+ * the container, one `{"ts","line"}` JSON record each, and the deploy fails on an entry. The path
+ * and the leading `{"ts":"<ISO time>"` are read by scripts/devops/deploy-stack-on-vps.sh: change
+ * both together (tests/test-check-api-permission-denied.sh pins the path on both sides).
+ */
+export const PRIVILEGE_JOURNAL_PATH = '/tmp/crm-db-privilege-denied.jsonl'
+/** Per process start; a flood must not fill the container's disk. */
+export const PRIVILEGE_JOURNAL_MAX_LINES = 1000
 
 type Fn = (...args: unknown[]) => unknown
 type Context = 'pool' | 'client'
@@ -144,9 +156,34 @@ export class PrivilegeDeniedReporter implements OnApplicationBootstrap {
   constructor(private readonly database: DatabaseService) {}
 
   onApplicationBootstrap(): void {
+    const journal = process.env.NODE_ENV === 'production' ? this.openJournal() : null
     // `DatabaseService.db` is declared as a plain `NodePgDatabase`, whose type omits the
     // `$client` that `drizzle(pool)` really returns (measured: `db.$client === pool`).
     const { $client } = this.database.db as unknown as { $client: Pool }
-    installPrivilegeDeniedReporter($client, (line) => this.logger.error(line))
+    installPrivilegeDeniedReporter($client, (line) => {
+      this.logger.error(line)
+      journal?.(line)
+    })
+  }
+
+  /** Creates the journal (its presence is what tells the deploy it can be read) and returns its writer. */
+  private openJournal(): (line: string) => void {
+    let left = PRIVILEGE_JOURNAL_MAX_LINES
+    const append = (text: string): void => {
+      try {
+        appendFileSync(PRIVILEGE_JOURNAL_PATH, text, { mode: 0o600 })
+      } catch (err) {
+        left = 0 // One report is enough: the log line above still goes out for every 42501.
+        this.logger.warn(
+          `privilege journal not writable: ${String((err as NodeJS.ErrnoException).code)}`,
+        )
+      }
+    }
+    append('')
+    return (line) => {
+      if (left <= 0) return
+      left -= 1
+      append(`${JSON.stringify({ ts: new Date().toISOString(), line })}\n`)
+    }
   }
 }

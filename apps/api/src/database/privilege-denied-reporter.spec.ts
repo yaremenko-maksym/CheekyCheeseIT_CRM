@@ -1,13 +1,21 @@
 import 'reflect-metadata'
+import { appendFileSync } from 'node:fs'
 import { Logger } from '@nestjs/common'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { alertContractPattern, alertPattern } from './__test-helpers__/alert-patterns'
 import { DatabaseModule } from './database.module'
 import {
+  PRIVILEGE_JOURNAL_MAX_LINES,
+  PRIVILEGE_JOURNAL_PATH,
   PrivilegeDeniedReporter,
   installPrivilegeDeniedReporter,
   privilegeDeniedLine,
 } from './privilege-denied-reporter'
+
+vi.mock('node:fs', async (original) => ({
+  ...(await original<typeof import('node:fs')>()),
+  appendFileSync: vi.fn(),
+}))
 
 describe('DatabaseModule wiring', () => {
   // vitest cannot resolve constructor parameters by type, so a provider that is written but
@@ -83,6 +91,70 @@ describe('PrivilegeDeniedReporter lifecycle', () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+})
+
+describe('PrivilegeDeniedReporter journal', () => {
+  const append = vi.mocked(appendFileSync)
+
+  beforeEach(() => {
+    append.mockReset()
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  function boot(nodeEnv: string): () => Promise<unknown> {
+    vi.stubEnv('NODE_ENV', nodeEnv)
+    const pool = {
+      query: vi.fn(() => Promise.reject(drizzleWrapped(denied(), ['a@b.example']))),
+      connect: vi.fn(),
+    }
+    new PrivilegeDeniedReporter({ db: { $client: pool } } as never).onApplicationBootstrap()
+    return () => (pool.query as () => Promise<unknown>)()
+  }
+
+  it('creates an empty journal at bootstrap, so the deploy can tell "clean" from "not there"', () => {
+    boot('production')
+    expect(append.mock.calls).toEqual([[PRIVILEGE_JOURNAL_PATH, '', { mode: 0o600 }]])
+  })
+
+  it('appends one record per 42501: the time first, then the contract line, no parameter value', async () => {
+    const query = boot('production')
+    await query().catch(() => undefined)
+
+    const written = String(append.mock.calls[1]?.[1])
+    // The deploy reads the time by position: characters 8-26.
+    expect(written).toMatch(/^\{"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z",/)
+    expect(written.endsWith('}\n')).toBe(true)
+    expect((JSON.parse(written) as { line: string }).line).toBe(
+      'db_privilege_denied sqlstate=42501 table=document_access_log ctx=pool',
+    )
+    expect(append).toHaveBeenCalledTimes(2)
+  })
+
+  it('writes no file outside production', async () => {
+    await boot('test')().catch(() => undefined)
+    expect(append).not.toHaveBeenCalled()
+  })
+
+  it('a journal that cannot be written changes nothing for the caller and is tried once', async () => {
+    append.mockImplementation(() => {
+      throw Object.assign(new Error('read-only'), { code: 'EROFS' })
+    })
+    const query = boot('production')
+    await expect(query()).rejects.toThrow('Failed query')
+    expect(append).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops at the cap', async () => {
+    const query = boot('production')
+    for (let i = 0; i < PRIVILEGE_JOURNAL_MAX_LINES + 5; i += 1)
+      await query().catch(() => undefined)
+    expect(append).toHaveBeenCalledTimes(1 + PRIVILEGE_JOURNAL_MAX_LINES)
   })
 })
 

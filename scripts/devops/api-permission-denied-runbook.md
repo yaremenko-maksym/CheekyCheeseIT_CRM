@@ -76,14 +76,13 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
 
 ## What the gate can and cannot trust
 
-- **Nothing in the deploy scan can fail a deploy any more: it is report-only.** Both the contract
+- **The deploy fails on the journal (below) and never on a log line.** The log scan is report-only: both the contract
   line and the unanchored text patterns (`permission denied`, `must be owner|superuser`) are
   counted and printed as warnings ("... NOT gating"). A gate a stranger can trip is worse than no
   gate: it blocks releases on demand and teaches people to disable it. The owner is still reached
   by the standing watch. What stays fatal is our own tooling failing to **look** (an unreadable
   log, no `python3`, a filter that fails its canary): no request can cause those, and "could not
-  look" must not read as "nothing there". **Gating returns when the signal moves to a channel a
-  request cannot write** (the journal, below).
+  look" must not read as "nothing there". The same goes for a journal that cannot be read.
 - **Why:** Nest's text log lines are not filtered, and they carry decoded request data. Measured on
   a real stack (Nest 11, Fastify 5, drizzle-orm 0.45.2, node-postgres, Postgres 16): a public route
   whose slug reaches a query makes Drizzle put `params:` into its error message, Nest logs that
@@ -94,7 +93,7 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
   `%20` and `%5B` supply both once decoded into a message. A stranger can also choose the table
   name from the public list, so the forged row looks genuine. So the standing watch can still be
   turned red by a stranger (a false alarm, not a suppression), which is why the deploy scan no
-  longer gates on it. This is a known, open gap until the journal below exists.
+  longer gates on it. For the watch this is a known, open gap until it reads the journal below.
 - **The decision (PR #1041 review): the journal is the channel; a secret in the log line is not.**
   A nonce in the line would be a bearer secret in the one stream this repository publishes: the
   deploy prints `docker compose logs --tail=50 api` into a **public** Actions log on a health-check
@@ -104,11 +103,12 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
   leak, rotate or mask, and the signal stops depending on log formatting (which cost four review
   rounds and three HIGH findings). It also survives log rotation, which a grep never did.
 - **The journal, in one paragraph:** the API's privilege chokepoint (PR #1042), in addition to its
-  log line, appends one validated JSON record (`ts`, `table` restricted to `[A-Za-z0-9_$.]`, `ctx`
-  from a fixed set) to a size-capped file inside the container; a write failure never affects the
-  request. The scanner reads it with a fixed `docker compose exec -T api cat <journal path>`. Write
-  side and read side are designed **together**, in one task across #1042's chokepoint and these
-  scripts, not negotiated between two PRs. The deploy gate fails on the journal only once it exists.
+  log line, appends one JSON record (`ts`, `line`, where the line's `table` is restricted to
+  `[A-Za-z0-9_$.]` and `ctx` is from a fixed set) to `/tmp/crm-db-privilege-denied.jsonl` inside the
+  container, in production only, at most 1000 records per process start; a write failure never
+  affects the request. The deploy counts the records written since it started and fails when there
+  is one. A container with no journal (an image older than it, so a rollback) gives a warning, not a
+  red deploy. **The standing watch does not read the journal yet:** see the precondition below.
 - **Two costs accepted with eyes open:**
   1. **The journal is lost when the container is recreated** (a deploy). The deploy's own scan
      reads the new container's journal after boot, so that window is covered; what happened in the
