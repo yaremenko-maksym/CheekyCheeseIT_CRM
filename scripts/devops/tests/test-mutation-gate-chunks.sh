@@ -160,6 +160,16 @@ assert_green "ci.yml: the web initial-run limit reaches the chunks only" \
 grep -v "chunk: '3/4'" "$CI" >"$ROOT/missing.yml"
 assert_red "a missing web chunk is caught" --contains '1/4 2/4 4/4' -- check_chunks "$ROOT/missing.yml"
 
+# The run script of the `Plan this chunk` step, outside a PR: says why, and marks the chunk empty.
+awk '/^      - name: Plan this chunk$/{step=1} step && /^        run: \|/{run=1; next} run && !/^          /{exit} run{print substr($0, 11)}' \
+  "$CI" >"$ROOT/plan.sh"
+plan_on_push() {
+  : >"$ROOT/out"
+  EVENT=push MUTATION_CHUNK=2/4 GITHUB_OUTPUT="$ROOT/out" bash "$ROOT/plan.sh" && cat "$ROOT/out"
+}
+assert_green "a web chunk outside a PR says it mutates nothing and skips install and build" \
+  --contains 'Web chunk 2/4: event=push has no PR diff' --contains 'empty=true' -- plan_on_push
+
 # The run script of `Mutation Gate`, executed with each result a matrix can have.
 awk '/^  mutation_summary:/{job=1} job && /^        run: \|/{run=1; next} run && !/^          /{exit} run{print substr($0, 11)}' \
   "$CI" >"$ROOT/summary.sh"

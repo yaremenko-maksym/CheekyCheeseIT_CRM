@@ -733,11 +733,17 @@ the graph's on the three PRs whose initial run finished:
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
 full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
 reaches 87-97% of the whole run in the four larger PRs above. The limit of the web chunks is the
-`web_dry_run_minutes` line in the matrix of the `mutation` job.
+`web_dry_run_minutes` line in the matrix of the `mutation` job; set it to 20 to go back to the limit of the other
+packages.
 
-**Nothing is green without having looked.** Each leg prints its file count and the count of every chunk. An empty
-chunk prints `has 0 changed files` and skips install and build (`--plan-only` decides that). A chunk with files and
-no report exits 2. `Mutation Gate` is red unless every leg succeeded.
+**Nothing is green without having looked.** Each leg with changed web files prints its file count and the count of
+every chunk. An empty chunk prints `has 0 changed files` and skips install and build (`--plan-only` decides that). On
+a push to `main` and on a manual run there is no PR diff: each web leg prints `has no PR diff, so nothing is mutated`
+and skips them too. A chunk with files and no report exits 2. `Mutation Gate` is red unless every leg succeeded.
+
+**`Stryker produced no report` in a chunk whose files have mutants.** When no test imports any file of the chunk, the
+initial run finds 0 tests and Stryker writes no report. The red is correct: nothing checked this code. Add a test
+that imports the file.
 
 ## Nightly rotation (`MUTATION_ROTATION`, backlog 150)
 

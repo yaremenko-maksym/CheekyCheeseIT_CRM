@@ -1911,26 +1911,40 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE"
 
+      # An empty chunk skips everything up to the gate step, which always runs on a PR: it says
+      # "0 changed files", or goes red without Stryker if this plan was wrong. Outside a PR the
+      # gate does not run, so every web chunk is empty. This Node setup has no pnpm cache on
+      # purpose: the cache step fails the job at its end when nothing was installed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.scope.outputs.code == 'true' && matrix.package.chunk
+        with:
+          node-version: '22'
+
+      - name: Plan this chunk
+        id: plan
+        if: steps.scope.outputs.code == 'true' && matrix.package.chunk
+        env:
+          EVENT: ${{ github.event_name }}
+          MUTATION_PACKAGES: ${{ matrix.package.name }}
+          MUTATION_CHUNK: ${{ matrix.package.chunk }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            node scripts/devops/mutation-gate.mjs --changed --plan-only
+          else
+            echo "Web chunk $MUTATION_CHUNK: event=$EVENT has no PR diff, so nothing is mutated. Install and build are skipped."
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code == 'true' && steps.plan.outputs.empty != 'true'
         with:
           version: 7.32.4
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code == 'true' && steps.plan.outputs.empty != 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
-
-      # An empty chunk skips install and build. The gate step itself always runs: it says
-      # "0 changed files", or goes red without Stryker if this plan was wrong.
-      - name: Plan this chunk
-        id: plan
-        if: steps.scope.outputs.code == 'true' && github.event_name == 'pull_request' && matrix.package.chunk
-        env:
-          MUTATION_PACKAGES: ${{ matrix.package.name }}
-          MUTATION_CHUNK: ${{ matrix.package.chunk }}
-        run: node scripts/devops/mutation-gate.mjs --changed --plan-only
 
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.scope.outputs.code == 'true' && steps.plan.outputs.empty != 'true'
