@@ -747,6 +747,10 @@ msgstr "Сума всіх оплачених операційних витрат
 msgid "Вибір команди"
 msgstr "Вибір команди"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+msgid "Залишок після часток"
+msgstr "Залишок після часток"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Видалити місце роботи {position}"
 msgstr "Видалити місце роботи {position}"
@@ -8018,10 +8022,6 @@ msgstr "Логотип компанії"
 msgid "Ваша частка: {0}%"
 msgstr "Ваша частка: {0}%"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Партнерам (50 / 50)"
-msgstr "Партнерам (50 / 50)"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -8513,10 +8513,6 @@ msgstr "Заповніть, щоб позначити контракт гото�
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Що ви зробили і з яким результатом"
 msgstr "Що ви зробили і з яким результатом"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Ефективний склад<0>(HR — з поточної команди сеньйора)</0>"
-msgstr "Ефективний склад<0>(HR — з поточної команди сеньйора)</0>"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
@@ -13018,6 +13014,10 @@ msgstr "{n, plural, one {Максимум # символ} few {Максимум 
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Копіювати пароль"
 msgstr "Копіювати пароль"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+msgid "Поточний склад<0>(HR — з поточної команди сеньйора)</0>"
+msgstr "Поточний склад<0>(HR — з поточної команди сеньйора)</0>"
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Для ролі «{roleLabel}» доступні лише виплати в USDT ERC-20."
