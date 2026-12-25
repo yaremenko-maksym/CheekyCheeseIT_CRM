@@ -813,6 +813,10 @@ test.describe('Finance — выплата зарплаты (ADMIN)', () => {
   test('ADMIN: выплачивает зарплату с чеком (explorer-ссылка)', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_SALARY_PENDING])
+    // The payer list is `/finance/cash-parties`; its default mock does not hold this viewer.
+    await asAdmin.route('**/api/finance/cash-parties', (r) =>
+      r.fulfill({ json: [{ id: USERS.admin.id, displayName: USERS.admin.displayName }] }),
+    )
     await asAdmin.goto('/finance')
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Розрахуватися') }).click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()

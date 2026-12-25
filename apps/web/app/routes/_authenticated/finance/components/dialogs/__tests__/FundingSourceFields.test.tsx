@@ -16,8 +16,8 @@ vi.mock('@/lib/axios', () => ({
   api: { get: (...args: unknown[]) => getMock(...(args as [string])) },
 }))
 
-// Manager finance parity: a MANAGER's payer list reads `/finance/cash-parties` (the manager's
-// own id is filtered out even if the API ever returned it).
+// Every payer list reads `/finance/cash-parties` (a manager's own id is filtered out of his list
+// even if the API ever returned it).
 const getCashPartiesMock = vi.fn().mockResolvedValue([
   { id: 'admin-a', displayName: 'Адмін А' },
   { id: 'manager-id', displayName: 'Менеджер' },
@@ -52,14 +52,6 @@ function renderFields(props: {
   )
 }
 
-const ADMINS = {
-  data: [
-    { id: 'admin-a', displayName: 'Адмін А', role: 'ADMIN' },
-    { id: 'admin-b', displayName: 'Адмін Б', role: 'ADMIN' },
-    { id: 'hr-1', displayName: 'HR', role: 'HR' },
-  ],
-}
-
 beforeEach(async () => {
   await loadCatalog('uk')
   getMock.mockClear()
@@ -69,7 +61,6 @@ beforeEach(async () => {
 
 describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
   it('renders no company account option and no company balance hint', async () => {
-    getMock.mockResolvedValueOnce(ADMINS)
     renderFields({ account: '' })
     await screen.findByTestId('fsf-account-admin-admin-a')
     expect(screen.queryByTestId('fsf-account-company')).not.toBeInTheDocument()
@@ -79,14 +70,12 @@ describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
   })
 
   it('with no account picked yet, no payer is marked selected', async () => {
-    getMock.mockResolvedValueOnce(ADMINS)
     renderFields({ account: '' })
     expect(await screen.findByTestId('fsf-account-admin-admin-a')).not.toHaveClass('border-primary')
     expect(screen.getByTestId('fsf-account-admin-admin-b')).not.toHaveClass('border-primary')
   })
 
   it('marks only the picked admin as selected', async () => {
-    getMock.mockResolvedValueOnce(ADMINS)
     renderFields({ account: 'admin-b' })
     expect(await screen.findByTestId('fsf-account-admin-admin-b')).toHaveClass('border-primary')
     expect(screen.getByTestId('fsf-account-admin-admin-a')).toHaveClass('bg-muted/20')
@@ -94,7 +83,6 @@ describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
   })
 
   it('the currency select is never locked: enabled with a picked admin and a non-USDT value', async () => {
-    getMock.mockResolvedValueOnce(ADMINS)
     renderFields({ account: 'admin-a', hideCurrency: false })
     await screen.findByTestId('fsf-account-admin-admin-a')
     const trigger = screen.getByTestId('fsf-currency-trigger')
@@ -104,41 +92,27 @@ describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
 })
 
 describe('FundingSourceFields — payer list (manager finance parity)', () => {
-  it('ADMIN: reads the users-all cache CreateTransactionDialog shares (one request)', () => {
-    getMock.mockImplementationOnce(() => new Promise(() => {}))
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    qc.setQueryData(['users-all'], ADMINS.data)
-    render(
-      <QueryClientProvider client={qc}>
-        <FundingSourceFields
-          account=""
-          onSelectAccount={() => {}}
-          hideCurrency
-          testIdPrefix="fsf"
-        />
-      </QueryClientProvider>,
-      { wrapper: I18nTestProvider },
-    )
-    expect(screen.getByTestId('fsf-account-admin-admin-b')).toBeInTheDocument()
-  })
-
-  it('ADMIN: partners come from /users filtered to ADMIN, and nothing else', async () => {
-    getMock.mockResolvedValueOnce({
-      data: [
-        { id: 'admin-a', displayName: 'Адмін А', role: 'ADMIN' },
-        { id: 'hr-1', displayName: 'HR', role: 'HR' },
-      ],
-    })
+  // `/users` also holds archived ADMINs, whom the server refuses as payers (backlog 542).
+  it('ADMIN: the cards are the cash parties, his own one marked; /users is not read', async () => {
+    currentUser = { id: 'admin-b', displayName: 'Адмін Б', role: 'ADMIN' }
+    getCashPartiesMock.mockResolvedValueOnce([
+      { id: 'admin-a', displayName: 'Адмін А' },
+      { id: 'admin-b', displayName: 'Адмін Б' },
+    ])
     renderFields({ account: '' })
     expect(await screen.findByTestId('fsf-account-admin-admin-a')).toHaveTextContent(
       'З особистого рахунку партнера',
     )
-    expect(screen.queryByTestId('fsf-account-admin-hr-1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('fsf-account-admin-admin-b')).toHaveTextContent(
+      'З вашого особистого рахунку',
+    )
     expect(screen.getAllByTestId(/^fsf-account-/).map((el) => el.dataset.testid)).toEqual([
       'fsf-account-section',
       'fsf-account-admin-admin-a',
+      'fsf-account-admin-admin-b',
     ])
-    expect(getCashPartiesMock).not.toHaveBeenCalled()
+    expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
+    expect(getMock).not.toHaveBeenCalled()
   })
 
   it('MANAGER: himself first, then the cash-party ADMINs; /users is not read', async () => {
@@ -178,7 +152,7 @@ describe('FundingSourceFields — payer list (manager finance parity)', () => {
   })
 })
 
-// MQA-2 (fix round 3): a failed cash-party list shows an alert with a retry (MANAGER only).
+// MQA-2 (fix round 3): a failed cash-party list shows an alert with a retry.
 describe('FundingSourceFields — cash-parties load error', () => {
   it('MANAGER: a failed list shows the payers error, a retry refetches and clears it', async () => {
     currentUser = MANAGER
@@ -194,20 +168,9 @@ describe('FundingSourceFields — cash-parties load error', () => {
     expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()
   })
 
-  it('ADMIN: no payers error — the cash parties are never queried', async () => {
-    getCashPartiesMock.mockRejectedValue(new Error('network'))
-    try {
-      renderFields({ account: '' })
-      await waitFor(() => expect(getMock).toHaveBeenCalled())
-      expect(getCashPartiesMock).not.toHaveBeenCalled()
-      expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()
-    } finally {
-      getCashPartiesMock.mockReset()
-      getCashPartiesMock.mockResolvedValue([
-        { id: 'admin-a', displayName: 'Адмін А' },
-        { id: 'manager-id', displayName: 'Менеджер' },
-        { id: 'admin-b', displayName: 'Адмін Б' },
-      ])
-    }
+  it('ADMIN: a failed list shows the same payers error', async () => {
+    getCashPartiesMock.mockRejectedValueOnce(new Error('network'))
+    renderFields({ account: '' })
+    expect(await screen.findByTestId('fsf-payers-error')).toBeInTheDocument()
   })
 })
