@@ -128,7 +128,7 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 The pages come from `fixtures/shell-destinations.ts`, checked against the menu that the app renders. After an accessibility fix, rewrite the baseline with `pnpm --filter @crm/e2e a11y:baseline` (it refuses to run in CI). The command refuses to raise a count or add a rule unless it gets `--allow-growth`; no check stops that flag or an edit by hand, so the reader of the diff looks for numbers that went up.
 
-Not walked: the admin sections other than contracts (company, terms, sign in as, integrations, sources), the detail pages of a project, a profile and a vacancy, `/interviews/unmatched`, `/onboarding`, and `/team/$teamId` for the roles that get a list.
+Not walked: the admin sections other than the contract list (company, terms, sign in as, integrations, sources), the contract editor (`/admin/contracts/$role`), the detail pages of a project, a profile and a vacancy, `/interviews/unmatched`, `/onboarding`, and `/team/$teamId` for the roles that get a list.
 
 ---
 

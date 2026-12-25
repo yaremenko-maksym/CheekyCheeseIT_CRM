@@ -22,7 +22,8 @@ zero files, not a ghost entry.
 
 Also compares the `webkit-iphone` leg's `files:` with that project's `testMatch` in
 apps/e2e/playwright.config.ts: the leg runs what `testMatch` names, so a spec that is only in
-`files:` would look gated and run nowhere.
+`files:` would look gated and run nowhere. The same holds for a spec that another leg lists and the
+`chromium` project's `testIgnore` excludes.
 
 Tests: scripts/devops/tests/test-check-e2e-shard-coverage.sh — positive AND
 negative cases, including the two ways a spec can LOOK covered without being run
@@ -34,6 +35,7 @@ Run: python3 scripts/devops/check-e2e-shard-coverage.py
 import os
 import sys
 import re
+from fnmatch import fnmatch
 
 # ---------------------------------------------------------------------------
 # Root of the repo — resolve relative to this script location
@@ -199,17 +201,68 @@ def resolve_sharded_specs(sharded_patterns, all_specs):
     return resolved
 
 
-def webkit_drift():
-    """Spec names that only one of the leg's `files:` and the project's `testMatch` has."""
+# What a leg runs besides, or instead of, the `chromium` project (the run step in ci.yml).
+OTHER_PROJECT_GLOB = {
+    "webkit-iphone": "*",
+    "landing": "**/landing/**",
+    "cache-docs-money": "**/cache/**",
+}
+
+
+def parse_legs():
+    """{leg name: the tokens of its `files:`} from ci.yml, whatever stands between the two keys."""
+    legs, name = {}, None
     with open(CI_YML, encoding="utf-8") as f:
-        leg = re.search(r"- name: webkit-iphone\n(?:\s*#.*\n)*\s+files:\s+(.+)", f.read())
-    if not leg:
-        return []
-    with open(PLAYWRIGHT_CONFIG, encoding="utf-8") as f:
-        match = re.search(r"name: 'webkit-iphone',\s+testMatch: \[(.*?)\]", f.read(), re.DOTALL)
-    # one entry per line, so a commented-out entry does not count
-    matched = re.findall(r"^\s*'\*\*/([^']+)'", match.group(1), re.MULTILINE) if match else []
-    return sorted({os.path.basename(p) for p in leg.group(1).split()} ^ set(matched))
+        for line in f:
+            if m := re.match(r"\s*- name:\s*(.+?)\s*(?: #.*)?$", line):
+                name = m.group(1).strip("'\"")
+            elif m := re.match(r"\s+files:\s+(.+?)\s*(?: #.*)?$", line):
+                legs[name] = m.group(1).split()
+    return legs
+
+
+def project_problems(all_specs):
+    """Specs that a leg lists and its Playwright project does not run, one message per problem."""
+    config = ""
+    if os.path.isfile(PLAYWRIGHT_CONFIG):
+        with open(PLAYWRIGHT_CONFIG, encoding="utf-8") as f:
+            config = f.read()
+    legs = parse_legs()
+    problems = []
+
+    has_webkit = re.search(r"^\s*name: ['\"]webkit-iphone['\"]", config, re.MULTILINE)
+    if has_webkit and "webkit-iphone" not in legs:
+        problems.append(
+            "playwright.config.ts has a `webkit-iphone` project, but no leg `- name: webkit-iphone` with a\n"
+            "`files:` line was found in ci.yml: the two lists cannot be compared."
+        )
+    elif "webkit-iphone" in legs:
+        match = re.search(r"name: 'webkit-iphone',\s+testMatch: \[(.*?)\]", config, re.DOTALL)
+        # one entry per line, so a commented-out entry does not count
+        matched = re.findall(r"^\s*'\*\*/([^']+)'", match.group(1), re.MULTILINE) if match else []
+        drift = {os.path.basename(p) for p in legs["webkit-iphone"]} ^ set(matched)
+        if drift:
+            problems.append(
+                "the webkit-iphone leg's `files:` in ci.yml and that project's `testMatch` in\n"
+                "playwright.config.ts name different specs; only one of them has:\n  "
+                + "\n  ".join(sorted(drift))
+                + "\nThe leg runs what `testMatch` names. Add the spec to both, or remove it from both."
+            )
+
+    if re.search(r"^\s*name: 'chromium'", config, re.MULTILINE):
+        ignore = re.search(r"name: 'chromium',.*?testIgnore: \[(.*?)\]", config, re.DOTALL)
+        if not ignore:
+            problems.append("no `testIgnore: [...]` found in the `chromium` project of playwright.config.ts.")
+        globs = re.findall(r"'([^']+)'", ignore.group(1)) if ignore else []
+        for leg, tokens in legs.items():
+            other = OTHER_PROJECT_GLOB.get(leg, "")
+            for spec in sorted(resolve_sharded_specs(tokens, all_specs)):
+                if any(fnmatch(spec, g) for g in globs) and not fnmatch(spec, other):
+                    problems.append(
+                        "the leg {} lists {}, which the `chromium` project ignores\n"
+                        "(`testIgnore` in playwright.config.ts): the leg does not run it.".format(leg, spec)
+                    )
+    return problems
 
 
 def main():
@@ -318,15 +371,10 @@ def main():
         print()
         print("Rule: every spec must be either gated in CI or exempted with a real, non-deferral reason.")
 
-    drift = webkit_drift()
-    if drift:
+    for problem in project_problems(all_specs):
         failed = True
         print()
-        print("FAIL: the webkit-iphone leg's `files:` in ci.yml and that project's `testMatch` in")
-        print("apps/e2e/playwright.config.ts name different specs; only one of them has:")
-        for f in drift:
-            print("  {}".format(f))
-        print("The leg runs what `testMatch` names. Add the spec to both, or remove it from both.")
+        print("FAIL: " + problem)
 
     if failed:
         return 1

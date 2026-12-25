@@ -282,4 +282,27 @@ assert_red "CHEAT: webkit-iphone testMatch entry commented out -> red" \
   --contains "name different specs" \
   -- run_guard "$(make_webkit_case webkit-commented "        // '**/$SPEC',")"
 
+RENAMED_ROOT="$(make_webkit_case webkit-renamed "        '**/$SPEC',")"
+sed -i.bak 's/name: webkit-iphone/name: webkit-phone/' "$RENAMED_ROOT/.github/workflows/ci.yml"
+assert_red "webkit-iphone: the project exists and its leg is not found -> red" \
+  --contains "cannot be compared" \
+  -- run_guard "$RENAMED_ROOT"
+
+# Other ways to write the same leg: they must be read, not skipped.
+QUOTED_ROOT="$(make_webkit_case webkit-quoted "")"
+sed -i.bak "s/name: webkit-iphone/name: 'webkit-iphone' # phone\\
+            browser: webkit/" "$QUOTED_ROOT/.github/workflows/ci.yml"
+assert_red "webkit-iphone: drift is seen with a quoted name, a comment and a key before files: -> red" \
+  --contains "name different specs" \
+  --contains "$SPEC" \
+  -- run_guard "$QUOTED_ROOT"
+
+IGNORED_ROOT="$(make_case chromium-ignored "$SHARDED_YML" "tests/$SPEC")"
+printf "      name: 'chromium',\n      testIgnore: ['**/cache/**', '**/%s'],\n" "$SPEC" \
+  >"$IGNORED_ROOT/apps/e2e/playwright.config.ts"
+assert_red "a chromium leg lists a spec that the chromium project ignores -> red" \
+  --contains "which the \`chromium\` project ignores" \
+  --contains "$SPEC" \
+  -- run_guard "$IGNORED_ROOT"
+
 guard_test_summary "test-check-e2e-shard-coverage.sh"
