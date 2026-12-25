@@ -37,6 +37,11 @@
  * enclosing `.insert(transactions)` or `replaceReceiptAtomic(` call,
  * searched backward) instead of a co-occurring literal.
  *
+ * KNOWN LIMITS OF THE SCAN: it needs a literal `status: ... 'PENDING'` in one of
+ * the `SCANNED_FILES`. It does not see an insert that leaves `status` out (the
+ * column default is PENDING), nor a plain
+ * `.update(transactions).set({ status: 'PENDING' })` outside `replaceReceiptAtomic(`.
+ *
  * TWO PARTS BELOW:
  *   1. An ENUMERATING completeness scan (same technique as
  *      `archived-entitlement.unit.spec.ts`'s `collectUsersWriters`) — proves
