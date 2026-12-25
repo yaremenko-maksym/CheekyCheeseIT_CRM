@@ -19,6 +19,20 @@ vi.hoisted(() => {
 let role = 'SENIOR'
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'user-1', role } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: (props: {
+    value: string
+    onChange: (value: string) => void
+    'data-testid'?: string
+  }) => (
+    <input
+      type="date"
+      value={props.value}
+      data-testid={props['data-testid']}
+      onChange={(event) => props.onChange(event.target.value)}
+    />
+  ),
+}))
 
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
@@ -276,6 +290,21 @@ describe('the optional hash of a manual confirmation', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]?.body).toMatchObject({ method: 'CASH' })
     expect(writes[0]?.body).not.toHaveProperty('txHash')
+  })
+
+  it('a date the server takes only with a reason: asks for it, then sends it', async () => {
+    renderDialog()
+    await manualField()
+    expect(screen.queryByTestId('payout-payment-backdate-reason')).not.toBeInTheDocument()
+    type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
+    submitManual()
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(writes).toHaveLength(0)
+    type(screen.getByTestId('payout-payment-backdate-reason'), ' paid in June ')
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    submitManual()
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]?.body).toMatchObject({ txDate: '2026-06-21', backdateReason: 'paid in June' })
   })
 })
 

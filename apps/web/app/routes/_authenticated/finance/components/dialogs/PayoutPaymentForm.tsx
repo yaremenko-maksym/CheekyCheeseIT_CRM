@@ -20,6 +20,7 @@ import { getApiErrorCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
+import { BackdateReasonField } from './BackdateReasonField'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -100,6 +101,10 @@ export function PayoutPaymentForm({
     payoutDate,
     setPayoutDate,
     payoutMinDate,
+    needsBackdateReason,
+    backdateReason,
+    setBackdateReason,
+    backdateReasonError,
     payMutation,
     payError,
     manualMutation,
@@ -383,6 +388,15 @@ export function PayoutPaymentForm({
                 </p>
               )}
             </div>
+          )}
+
+          {!isPaid && canManualConfirm && needsBackdateReason && (
+            <BackdateReasonField
+              idPrefix="payout-payment"
+              value={backdateReason}
+              onChange={setBackdateReason}
+              error={backdateReasonError}
+            />
           )}
 
           {/* TX hash — input (PENDING) or read-only display (PAID) */}
