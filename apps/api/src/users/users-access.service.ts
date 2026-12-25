@@ -453,7 +453,7 @@ export class UsersAccessService {
   /**
    * JUNIOR viewing a SENIOR or DROP: true if the JUNIOR is an active project_member
    * on a non-archived project where projects.seniorId = targetId OR projects.dropId = targetId.
-   * Mirrors LegendsService.juniorCanViewLegend.
+   * Same active-membership rule as LegendsService.juniorCanAccess.
    */
   private async isJuniorUnderLegendSubject(juniorId: string, targetId: string): Promise<boolean> {
     // Step 1: collect active project IDs for this JUNIOR. task-project-draft-

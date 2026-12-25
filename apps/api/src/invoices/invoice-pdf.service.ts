@@ -117,7 +117,7 @@ export interface InvoiceCounterpartyInfo {
 
 /**
  * Subset of `Transaction` columns + joined fields needed for the PDF. We
- * accept an inline interface (rather than `TransactionWithRelations`) so the
+ * accept an inline interface (rather than a Drizzle row type) so the
  * service stays decoupled from Drizzle types; `invoices.service.ts` (Round 3)
  * will shape this object from a Drizzle query result.
  */

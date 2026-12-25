@@ -29,8 +29,8 @@ export function isUsdPegPair(a: BalanceCurrency, b: BalanceCurrency): boolean {
 
 /**
  * BIZ-03 (HIGH) — canonical whitelist of currencies a SENIOR IOU may be
- * settled in. Every IOU is booked in USDT (see `bookAdminObligations` /
- * `createIous` in transactions.service.ts); the downstream balance readers
+ * settled in. Every IOU is booked in USDT (see `bookAdminObligations` in
+ * `admin-obligations.util.ts`); the downstream balance readers
  * (getSeniorBalance / getTotalEarned / getSummary) convert the RESOLVED
  * currency LABEL via `convertToBase`, which is only value-preserving for
  * USD/USDT (1:1 short-circuit) — UAH/EUR triangulate through NBU rates and

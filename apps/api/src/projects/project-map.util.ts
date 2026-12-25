@@ -73,7 +73,7 @@ export function mapProjectToDto(
 ) {
   // task-team-senior-share-override. Compute effective share + source for
   // the UI. The resolver mirrors the snapshot logic in
-  // TransactionsService.createSeniorIncome / PaymentChannelService so the
+  // TransactionsService.createSeniorIncome / createDropIncome so the
   // value rendered here equals the value that *would* be stamped on the
   // next income created against this project.
   const senior = project.senior
@@ -274,8 +274,8 @@ export function mapProjectToDto(
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
     // Members allowlist: JUNIOR sees an empty array — they know they are a
-    // member via project access, but must not see the full roster (senior/HR/
-    // accountant identities). SENIOR viewers have JUNIOR identity redacted
+    // member via project access, but must not see the full roster (senior/HR
+    // identities). SENIOR viewers have JUNIOR identity redacted
     // (RBAC rule #1) but see all other members.
     members: isJuniorViewer
       ? []

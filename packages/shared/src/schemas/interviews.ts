@@ -201,7 +201,7 @@ export const mySalaryStatusSchema = z
 //   - NOT_CONFIGURED     — `users.monthlySalary` is not set for this person.
 //   - NOT_CRON_ELIGIBLE  — `monthlySalary` IS set, but this person's ROLE is
 //                          not one `createMonthlySalaries` processes at all
-//                          (only HR/ACCOUNTANT/JUNIOR are cron-eligible —
+//                          (only HR/JUNIOR are cron-eligible —
 //                          SENIOR/DROP can only ever get a MANUALLY created
 //                          salary). Distinct from AWAITING_CREATION: there is
 //                          no cron run, past or future, that will ever fill

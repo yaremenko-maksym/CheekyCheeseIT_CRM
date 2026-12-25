@@ -201,7 +201,7 @@ export class SalaryService {
    * selects through `projectMembers` with `isNull(projectMembers.leftAt)`,
    * and archiving a junior sets that `leftAt`. See that resolver's comment.)
    */
-  async resolveHrAccountantSalaryReceivers(): Promise<
+  async resolveHrSalaryReceivers(): Promise<
     Array<{
       id: string
       email: string
@@ -368,13 +368,13 @@ export class SalaryService {
    * unauthenticated-by-itself plumbing.
    */
   async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
-    const [hrAccountant, juniors] = await Promise.all([
-      this.resolveHrAccountantSalaryReceivers(),
+    const [hrs, juniors] = await Promise.all([
+      this.resolveHrSalaryReceivers(),
       this.resolveJuniorSalaryPopulation(),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
-      ...hrAccountant.map((r) => ({
+      ...hrs.map((r) => ({
         userId: r.id,
         displayName: r.displayName,
         role: r.role,

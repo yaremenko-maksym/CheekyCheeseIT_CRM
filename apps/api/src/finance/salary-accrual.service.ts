@@ -44,7 +44,7 @@ export class SalaryAccrualService {
    */
   async createMonthlySalaries(month: string, actor?: SessionUser, cronDayStart?: Date) {
     // Create PENDING salary for HR
-    const hrAccountantReceivers = await this.salaryService.resolveHrAccountantSalaryReceivers()
+    const hrReceivers = await this.salaryService.resolveHrSalaryReceivers()
 
     // Resolve WHO creates these rows (`createdBy`).
     //
@@ -157,8 +157,8 @@ export class SalaryAccrualService {
         return inserted?.id ?? null
       })
 
-    const hrAccountantFailures: string[] = []
-    for (const emp of hrAccountantReceivers) {
+    const hrFailures: string[] = []
+    for (const emp of hrReceivers) {
       try {
         const insertedId = await createAutomaticSalary({
           receiverId: emp.id,
@@ -176,12 +176,12 @@ export class SalaryAccrualService {
           `createMonthlySalaries: failed for employee ${emp.id} month=${month}${dbErrorLogSuffix(err)}`,
           safeErrorStack(err),
         )
-        hrAccountantFailures.push(emp.id)
+        hrFailures.push(emp.id)
       }
     }
-    if (hrAccountantFailures.length > 0) {
+    if (hrFailures.length > 0) {
       this.logger.error(
-        `createMonthlySalaries: ${hrAccountantFailures.length} HR salary(ies) failed for month=${month}. Failed employee ids: ${hrAccountantFailures.join(', ')}`,
+        `createMonthlySalaries: ${hrFailures.length} HR salary(ies) failed for month=${month}. Failed employee ids: ${hrFailures.join(', ')}`,
       )
     }
 

@@ -232,9 +232,9 @@ export class TransactionsService {
 
   /**
    * Public wrapper around the senior-share resolver — pre-fetches the active
-   * teams for the senior, then calls the pure resolver. Exposed so callers
-   * outside this service (e.g. PaymentChannelService for drop-projects) can
-   * snapshot a `{ value, source }` pair with the same hierarchy semantics.
+   * teams for the senior, then calls the pure resolver. Returns a
+   * `{ value, source }` pair; the finance services call the util of the same
+   * name directly.
    *
    * Drop-project route: the senior in question is the project's *assigned
    * senior* (project.seniorId), and the team membership lookup is keyed on

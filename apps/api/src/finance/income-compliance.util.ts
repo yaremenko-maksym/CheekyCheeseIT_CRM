@@ -150,7 +150,7 @@ export async function getIncomeComplianceOverview(
   // task-compliance-overview-pending-types:
   //   - self-declared income (SENIOR_INCOME / ADMIN_INCOME / DROP_INCOME):
   //     VALIDATED|PAID → received; PENDING → pendingValidation (awaiting the
-  //     accountant). PENDING_PAYMENT is ALSO reachable here — see the
+  //     ADMIN). PENDING_PAYMENT is ALSO reachable here — see the
   //     type-aware classification below, NOT a generic one.
   //   - a company-booked OBLIGATION not yet paid (SENIOR_PENDING_PAYOUT /
   //     DROP_PENDING_PAYOUT, status PENDING_PAYMENT) → accrued (awaiting the

@@ -1,7 +1,7 @@
 /**
  * InvoicesService — Round 3 of the Invoice Signing Epic.
  *
- * Business model (see docs/specs/pm-brief-invoice-signing.md):
+ * Business model (see .claude/briefs/pm-brief-invoice-signing.md):
  *
  *   1. Two transaction flows trigger invoice generation:
  *      a. SENIOR_INCOME — when the SENIOR pays out the 74% share (existing

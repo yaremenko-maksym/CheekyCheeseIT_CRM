@@ -55,7 +55,7 @@ function makeService(opts: {
   return { svc: new SalaryService(db), db, select }
 }
 
-describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
+describe('SalaryService.resolveHrSalaryReceivers', () => {
   it('returns only employees with a monthlySalary, mapped to the receiver shape', async () => {
     const { svc } = makeService({
       employees: [
@@ -70,7 +70,7 @@ describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
         { id: 'hr-2', email: 'nosal@x.io', displayName: 'Nina', role: 'HR', monthlySalary: null },
       ],
     })
-    expect(await svc.resolveHrAccountantSalaryReceivers()).toEqual([
+    expect(await svc.resolveHrSalaryReceivers()).toEqual([
       { id: 'hr-1', email: 'hr@x.io', displayName: 'Hana', role: 'HR', monthlySalary: '1000.00' },
       {
         id: 'ac-1',

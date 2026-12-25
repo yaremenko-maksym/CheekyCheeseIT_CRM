@@ -17,7 +17,7 @@ function make(withoutSalary: Array<Record<string, unknown>>) {
     },
   }
   const salary = {
-    resolveHrAccountantSalaryReceivers: vi.fn(async () => []),
+    resolveHrSalaryReceivers: vi.fn(async () => []),
     resolveJuniorSalaryPopulation: vi.fn(async () => ({ receivers: [], withoutSalary })),
   }
   const svc = new SalaryPaymentService(db as never, salary as never, {} as never)

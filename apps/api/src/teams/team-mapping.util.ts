@@ -205,8 +205,8 @@ export function mapTeam(
 }
 
 /**
- * Drop-team variant: returns DROP owner + active SENIOR (if any) + HR(s)
- * + accountant. JUNIORs are NOT computed via project_members (drop-teams
+ * Drop-team variant: returns DROP owner + active SENIOR (if any) + HR(s).
+ * JUNIORs are NOT computed via project_members (drop-teams
  * don't propagate juniors through the senior — Phase 2 will add the
  * drop-project distribution; for now juniors remain a senior-team
  * concept only).

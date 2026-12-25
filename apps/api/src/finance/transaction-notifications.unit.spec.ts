@@ -532,10 +532,10 @@ describe('«транзакция добавлена» — системное с�
     opts: { insertReturns: { id: string }[]; juniors?: boolean },
   ) {
     const internals = (h.svc as unknown as { salaryService: object }).salaryService as unknown as {
-      resolveHrAccountantSalaryReceivers: () => Promise<unknown[]>
+      resolveHrSalaryReceivers: () => Promise<unknown[]>
       resolveJuniorSalaryPopulation: () => Promise<{ receivers: unknown[]; withoutSalary: [] }>
     }
-    vi.spyOn(internals, 'resolveHrAccountantSalaryReceivers').mockResolvedValue([
+    vi.spyOn(internals, 'resolveHrSalaryReceivers').mockResolvedValue([
       { id: 'hr-1', email: 'hr@example.com', monthlySalary: '1000.00' },
     ])
     vi.spyOn(internals, 'resolveJuniorSalaryPopulation').mockResolvedValue({

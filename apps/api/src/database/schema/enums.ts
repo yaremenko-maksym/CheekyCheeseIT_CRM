@@ -159,9 +159,9 @@ export const pendingObligationStatusEnum = pgEnum('pending_obligation_status', [
 
 export const transactionStatusEnum = pgEnum('transaction_status', [
   'PENDING', // Awaiting action (senior_income awaits validation; salary awaits payment)
-  'VALIDATED', // Accountant/admin confirmed senior_income; senior can now create payout
+  'VALIDATED', // ADMIN confirmed senior_income; senior can now create payout
   'PENDING_PAYMENT', // Senior created payout request, awaiting payment
-  'REJECTED', // Accountant/admin rejected; senior must edit and resubmit
+  'REJECTED', // ADMIN rejected; senior must edit and resubmit
   'PAID', // Completed/paid
   'LOCKED', // Junior salary locked until senior has validated income for the month
   // Drop role - phase 4-B round 2. Cash channel placeholder — set on the PAYOUT

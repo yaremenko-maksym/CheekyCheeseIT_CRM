@@ -1,7 +1,7 @@
 /**
  * CompressionService — server-side file compression for documents uploads.
  *
- * Two-pass strategy (see pm-brief.md "Compression policy"):
+ * Two-pass strategy:
  *
  *   Pass 1 (always):
  *     image/jpeg  → sharp .rotate().resize(2048).jpeg({quality:85, mozjpeg, progressive})

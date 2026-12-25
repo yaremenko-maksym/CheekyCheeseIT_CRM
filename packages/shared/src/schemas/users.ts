@@ -70,8 +70,8 @@ export const userProfileSchema = z.object({
    *
    * task-648-fix-round-2 (SR-bm-1): gated by `fields.sharePending`, NOT by
    * `fields.share` as this doc previously claimed. The two differ on purpose
-   * and the difference is the whole point of QA-HIGH-1: ACCOUNTANT and HR
-   * DO get `fields.share` (payroll need-to-know for the ACTIVE percent) but
+   * and the difference is the whole point of QA-HIGH-1: HR
+   * DOES get `fields.share` (payroll need-to-know for the ACTIVE percent) but
    * must NOT learn that a change is even proposed. See
    * `UsersAccessService.getViewPermissions` and `UsersService.
    * buildProfileView`.
@@ -333,7 +333,7 @@ export const createUserSchema = z
     bankUahBankName: z.string().nullable().optional(),
     /**
      * Legal full name (Cyrillic, order: Surname First Patronymic).
-     * REQUIRED at creation for contract-eligible roles (SENIOR/HR/JUNIOR/ACCOUNTANT/DROP)
+     * REQUIRED at creation for contract-eligible roles (SENIOR/HR/JUNIOR/DROP)
      * via superRefine below (A3-3 / A2c). When set, used in MSA contract
      * interpolation instead of displayName.
      */

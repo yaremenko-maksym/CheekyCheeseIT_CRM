@@ -38,7 +38,7 @@
 -- written to a log line. `last_error` holds a SANITIZED reason only
 -- (`Resend API HTTP 429`, an error class name) — Resend's raw response body
 -- quotes back the rejected recipient, which this codebase does not log
--- anywhere (see personal-email-invite-mailer.service.ts `safeErrorReason`).
+-- anywhere (see mailer-retry.util.ts `safeErrorReason`).
 --
 -- How to apply
 -- ------------

@@ -69,7 +69,7 @@ export type ProjectStatus = z.infer<typeof projectStatusSchema>
  * obligations to senior/drop. UI labels are Ukrainian: FOP→'ФОП',
  * GIG_CONTRACT→'гіг-контракт', USDT→'USDT'.
  *
- * Field-scoped RBAC: only ADMIN/ACCOUNTANT may set it (service throws
+ * Field-scoped RBAC: only ADMIN may set it (service throws
  * ForbiddenException for HR/SENIOR/JUNIOR) — same pattern as
  * seniorSharePercentOverride. Masked to `null` for JUNIOR viewers (Q5).
  */
@@ -181,7 +181,7 @@ export const projectSchema = z.object({
   /**
    * task-drop-share-override-and-receiver (Part A). Per-project DROP share %
    * override (0-100). NULL = use the drop's global default. Editable only by
-   * ADMIN/ACCOUNTANT. Null for senior-only projects / JUNIOR viewers.
+   * ADMIN. Null for senior-only projects / JUNIOR viewers.
    */
   dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
   /**
@@ -204,7 +204,7 @@ export const projectSchema = z.object({
   effectiveDropShareSource: z.enum(['PROJECT', 'USER_DEFAULT']).nullable().optional(),
   /**
    * Masked to `null` for JUNIOR viewers (finance data-hiding, RBAC A01).
-   * Non-null for all other roles (ADMIN / SENIOR / HR / ACCOUNTANT).
+   * Non-null for all other roles (ADMIN / SENIOR / HR / DROP / MANAGER).
    */
   rate: z.number().nullable(),
   /**
@@ -214,7 +214,7 @@ export const projectSchema = z.object({
   currency: currencySchema.nullable(),
   // Per-project SENIOR share % override (0-100). NULL = use senior's
   // global default (see `seniorSharePercentDefault` below). Editable only
-  // by ADMIN and ACCOUNTANT (enforced in projects.service.ts).
+  // by ADMIN (enforced in projects.service.ts).
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable(),
   // Computed on the backend: snapshot of `users.seniorSharePercent` for the
   // project's senior. Used by the UI as a hint ("default X%") when the
@@ -306,7 +306,7 @@ export const projectSchema = z.object({
 })
 
 // Computed `effectiveTeam` returned by GET /projects/:id — see spec §5.2
-// HR/Accountant pulled dynamically from senior's current team_members (not snapshot at archive).
+// HRs pulled dynamically from senior's current team_members (not snapshot at archive).
 //
 // IMPORTANT: `effectiveTeam` is exposed on the DETAIL endpoint only (GET /projects/:id) —
 // the list endpoint (GET /projects) returns the base `projectSchema` without this field.
@@ -324,7 +324,7 @@ export const effectiveTeamSchema = z.object({
        * task-admin-as-senior: when the project's senior is an ADMIN user,
        * non-privileged viewers (SENIOR/HR/DROP) must not navigate to the
        * admin's profile (it returns 403 for them). Backend sets this to
-       * `false` for those viewers; ADMIN/ACCOUNTANT get `true`.
+       * `false` for those viewers; ADMIN gets `true`.
        * Defaults to `true` for regular SENIOR-projects (backward-compat).
        */
       profileNavigable: z.boolean().default(true),
@@ -365,7 +365,7 @@ export const effectiveTeamSchema = z.object({
 // Detail shape returned by `GET /projects/:id`. Extends the base `projectSchema`
 // with the computed `effectiveTeam` view. Frontend uses this in detail-page routes
 // and in any cascading action UI (admin actions, unarchive modals) where it needs
-// the current HR/Accountant pair without a separate fetch.
+// the current HRs without a separate fetch.
 export const projectDetailSchema = projectSchema.extend({
   effectiveTeam: effectiveTeamSchema.optional(),
 })
@@ -433,7 +433,7 @@ export const archiveImpactSchema = z.union([
     // be "enumerated" in the modal's copy.
     projectNames: z.array(z.string()).optional(),
     // owner decision 2026-08-19 (AC9): these two counts NO LONGER mean "will
-    // be removed" — HR/ACCOUNTANT/JUNIOR keep their membership through a
+    // be removed" — HR/JUNIOR keep their membership through a
     // SENIOR/DROP cascade archive (only the team/projects themselves gain
     // `archivedAt`). Kept as "how many people are on the affected
     // team/projects" — still useful for the warning copy.
@@ -575,7 +575,7 @@ export const createProjectSchema = z
     seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
     // task-drop-share-override-and-receiver (Part A). Per-project DROP share %
     // override. Same field-scoped RBAC as seniorSharePercentOverride (only
-    // ADMIN/ACCOUNTANT — service throws for HR/SENIOR/JUNIOR). Applies only to
+    // ADMIN — service throws for HR/SENIOR/JUNIOR). Applies only to
     // drop-projects; ignored (no drop) otherwise. `null`/absent = drop's global
     // default (`users.dropSharePercent` → 5).
     dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
@@ -610,12 +610,12 @@ export const updateProjectSchema = z
     dropId: z.string().uuid().nullable().optional(),
     rate: projectRateSchema.optional(),
     currency: currencySchema.optional(),
-    // Only ADMIN/ACCOUNTANT may include this field — service throws
+    // Only ADMIN may include this field — service throws
     // ForbiddenException for HR/SENIOR/JUNIOR if it is present (even null).
     seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
     // task-drop-share-override-and-receiver (Part A). Per-project DROP share %
     // override. Field-scoped RBAC identical to seniorSharePercentOverride
-    // (ADMIN/ACCOUNTANT only). `null` clears (→ drop's global default),
+    // (ADMIN only). `null` clears (→ drop's global default),
     // `number` sets, `undefined` (absent) = leave unchanged. Service applies
     // implicit-null-reset (value === effective drop default → stored as null).
     dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),

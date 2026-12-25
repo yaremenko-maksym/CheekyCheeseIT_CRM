@@ -640,7 +640,7 @@ export class InterviewsService {
      * SR-M-1 (PR #662 round 2): shared "not archived" predicate for the
      * ADMIN and HR branches below. Archiving a SENIOR intentionally leaves
      * `teamMembers.leftAt` untouched for them AND for their team's
-     * HR/accountant (see `UsersService.archive`'s own docblock — resetting
+     * HR (see `UsersService.archive`'s own docblock — resetting
      * it would break salary accrual for the rest of the team), so
      * `getAccessibleSeniorIds` alone cannot tell an archived senior apart
      * from an active one. The ADMIN branch used to filter `users.archivedAt`

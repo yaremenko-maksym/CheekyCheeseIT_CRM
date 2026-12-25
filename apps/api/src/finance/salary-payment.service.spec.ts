@@ -92,7 +92,7 @@ interface Harness {
   salary: {
     assertSalaryReceiverNotArchived: ReturnType<typeof vi.fn>
     salaryReceiverNotArchivedFilter: ReturnType<typeof vi.fn>
-    resolveHrAccountantSalaryReceivers: ReturnType<typeof vi.fn>
+    resolveHrSalaryReceivers: ReturnType<typeof vi.fn>
     resolveJuniorSalaryPopulation: ReturnType<typeof vi.fn>
     resolveSalaryMonthGap: ReturnType<typeof vi.fn>
     movedSalaryReceiverIds: ReturnType<typeof vi.fn>
@@ -272,7 +272,7 @@ function make(
   const salary = {
     assertSalaryReceiverNotArchived: vi.fn(async () => undefined),
     salaryReceiverNotArchivedFilter: vi.fn(() => NOT_ARCHIVED),
-    resolveHrAccountantSalaryReceivers: vi.fn(async () => opts.hr ?? []),
+    resolveHrSalaryReceivers: vi.fn(async () => opts.hr ?? []),
     resolveJuniorSalaryPopulation: vi.fn(async () => ({
       receivers: opts.junior ?? [],
       withoutSalary: [],
@@ -1110,7 +1110,7 @@ describe('SalaryPaymentService.backfillSalaryMonth', () => {
       response: { code: 'FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN' },
       status: 403,
     })
-    expect(h.salary.resolveHrAccountantSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveHrSalaryReceivers).not.toHaveBeenCalled()
     expect(h.salary.resolveSalaryMonthGap).not.toHaveBeenCalled()
   })
 

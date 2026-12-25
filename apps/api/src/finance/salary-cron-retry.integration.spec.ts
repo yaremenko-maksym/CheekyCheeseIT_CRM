@@ -248,7 +248,7 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
   }, 60_000)
 
   it('a first run that fails as a whole is recovered by the next tick', async () => {
-    vi.spyOn(salaryService, 'resolveHrAccountantSalaryReceivers').mockRejectedValueOnce(
+    vi.spyOn(salaryService, 'resolveHrSalaryReceivers').mockRejectedValueOnce(
       new Error('connection terminated'),
     )
 

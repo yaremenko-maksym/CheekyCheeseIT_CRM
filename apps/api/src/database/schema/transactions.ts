@@ -483,7 +483,7 @@ export const transactions = pgTable(
      *     WHERE type = 'DROP_INCOME' AND idempotency_key IS NOT NULL;
      */
     idempotencyKey: uuid('idempotency_key'),
-    // Accountant/admin validation fields (for SENIOR_INCOME)
+    // ADMIN validation fields (for SENIOR_INCOME)
     validatedBy: uuid('validated_by').references(() => users.id, { onDelete: 'set null' }),
     validatedAt: timestamp('validated_at', { withTimezone: true }),
     rejectionReason: varchar('rejection_reason', { length: 500 }),

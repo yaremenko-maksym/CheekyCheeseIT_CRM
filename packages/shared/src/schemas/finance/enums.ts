@@ -6,9 +6,9 @@ import { z } from 'zod'
 
 export const transactionTypeSchema = z.enum([
   'ADMIN_INCOME', // Admin income from own project — no validation needed
-  'SENIOR_INCOME', // Senior income — requires accountant/admin validation
+  'SENIOR_INCOME', // Senior income — requires ADMIN validation
   'EXPENSE', // Company expense (receiverLabel = category)
-  'SALARY', // Salary to HR/ACCOUNTANT/JUNIOR
+  'SALARY', // Salary; `SALARY_ELIGIBLE_ROLES` lists who may receive one
   'ADMIN_TRANSFER', // Balance equalization between Maksym and Kostya
   'PAYOUT', // Senior pays CheekyCheeseIT (linked to payout_request)
   'PAYOUT_ADMIN', // Auto-created 50/50 split to each admin after payout
@@ -16,9 +16,9 @@ export const transactionTypeSchema = z.enum([
   // and is the financial pass-through for the senior. These mirror
   // SENIOR_INCOME/PAYOUT but live in their own type so the senior path stays
   // 1:1 with pre-phase-2 behavior. See drop-role-and-finance-spec.md §8.1.
-  'DROP_INCOME', // Drop income from project — requires accountant/admin validation
+  'DROP_INCOME', // Drop income from project — requires ADMIN validation
   'PAYOUT_DROP', // Auto-created drop share after payPayoutRequest on a drop-project
-  // Drop role - phase 3. Manual payout confirmation (spec §8.4): ACCOUNTANT/ADMIN
+  // Drop role - phase 3. Manual payout confirmation (spec §8.4): ADMIN/MANAGER
   // confirms that an off-platform PAYOUT actually landed on a specific admin
   // partner. Distinct from PAYOUT_ADMIN (which is the automated 50/50 split
   // from payPayoutRequest) so the manual safety-net flow stays separable from
@@ -56,7 +56,7 @@ export const transactionTypeSchema = z.enum([
   // their share when a DROP_INCOME's receiver is an ADMIN (money landed on the
   // admin, not on the drop). Mirror of SENIOR_PENDING_PAYOUT: a visible IOU row
   // (status=PENDING_PAYMENT) paired with a pending_obligations row
-  // (creditor=DROP, debtor=COMPANY), settled by ACCOUNTANT/ADMIN via
+  // (creditor=DROP, debtor=COMPANY), settled by ADMIN/MANAGER via
   // settleByAdmin. Kept LAST for a clean additive `ALTER TYPE ... ADD VALUE`.
   'DROP_PENDING_PAYOUT',
   // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
@@ -66,9 +66,9 @@ export type TransactionType = z.infer<typeof transactionTypeSchema>
 
 export const transactionStatusSchema = z.enum([
   'PENDING', // Awaiting action
-  'VALIDATED', // Accountant/admin confirmed
+  'VALIDATED', // ADMIN confirmed
   'PENDING_PAYMENT', // Senior created payout request, awaiting payment
-  'REJECTED', // Accountant/admin rejected; senior must edit and resubmit
+  'REJECTED', // ADMIN rejected; senior must edit and resubmit
   'PAID', // Completed
   'LOCKED', // Junior salary locked until senior has validated income
   // Drop role - phase 4-B round 2 (DEPRECATED in Phase 4 refactor).
@@ -237,7 +237,7 @@ export function accountsForSalaryMonth(origin: SalaryOrigin | null | undefined):
 export const COMPANY_ACCOUNT_RECEIVER = 'COMPANY_ACCOUNT'
 
 // ---------------------------------------------------------------------------
-// Manual payout confirmation (Phase 8 v2) — ADMIN/ACCOUNTANT only.
+// Manual payout confirmation (Phase 8 v2) — ADMIN only.
 // ---------------------------------------------------------------------------
 //
 // Escape hatch for when a payout was settled OFF the on-chain happy path:

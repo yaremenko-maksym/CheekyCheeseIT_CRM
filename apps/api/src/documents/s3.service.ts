@@ -18,8 +18,7 @@
  * categories, but a `public, immutable, max-age=1y` response header used to
  * override that intent — the BYTES themselves sat in the browser's disk
  * cache (and were legally cacheable by any intermediate proxy) for a full
- * year regardless of how fast the link itself expired. See pm-brief.md
- * "Caching strategy" for the original (pre-hardening) reasoning.
+ * year regardless of how fast the link itself expired.
  *
  * Presigned URL TTL is 24h (86400s, see DEFAULT_PRESIGN_TTL_SEC). Browser
  * cache + immutable Cache-Control means a single real S3 GET per document

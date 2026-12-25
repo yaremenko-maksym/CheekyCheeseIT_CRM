@@ -17,7 +17,7 @@ import { getManagerDocumentScope, managerVisibilityClauses } from './document-ma
  * no access to anything matching the filters (so we can short-circuit to
  * `[]` without a query).
  *
- * Visibility (from pm-brief.md "RBAC матрица для GET", team-scoping per
+ * Visibility (team-scoping per
  * task-file-storage-hardening §1 / owner decision 2026-08-01, corrected
  * per security-review round 1 (HIGH-1) and round 2 (owner
  * decision 2026-08-03) — see `docs/business/modules/documents.md` for the
