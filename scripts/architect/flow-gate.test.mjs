@@ -2879,6 +2879,27 @@ test('SR-M-2: redactors and sanitizers whose file names say neither are critical
   }
 })
 
+test('backlog 584: contracts, user input and the split provider files require Security-Review', () => {
+  for (const p of [
+    'apps/api/src/contracts/signed-contracts.service.ts',
+    'apps/api/src/users/user-create-input.util.ts',
+    'apps/api/src/job-sourcing/providers/api-json.page-attempt.ts',
+    'apps/api/src/job-sourcing/providers/api-json.collect-pages.ts',
+    'packages/shared/src/schemas/resume-contact-text.ts',
+  ]) {
+    const r = ev(good({ files: [p, API_SPEC] }))
+    assert.equal(status(r, 'Security-Review'), 'missing', p)
+  }
+  // negative controls: siblings of the named files
+  for (const p of [
+    'apps/api/src/users/users.service.ts',
+    'apps/api/src/job-sourcing/providers/api-json.types.ts',
+    'packages/shared/src/schemas/resume.ts',
+  ]) {
+    assert.equal(isCritical(p), false, p)
+  }
+})
+
 test('CR-L-2: a file only a `*redact*` glob matches requires Security-Review on its own', () => {
   for (const p of ['apps/api/src/config/log-redactor.ts', 'packages/shared/src/pii-redact.ts']) {
     assert.equal(isCritical(p), true, p)
