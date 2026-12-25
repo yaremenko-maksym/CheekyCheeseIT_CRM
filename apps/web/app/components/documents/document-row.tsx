@@ -165,18 +165,20 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
 
       {/* Actions */}
       <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto">
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void download()}
-          className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-          aria-disabled={isDownloading || undefined}
-          data-testid="document-row-download"
-          data-track="document-download"
-          aria-label={t`Завантажити`}
-        >
-          <Download className="h-4 w-4" />
-        </Button>
+        {!isDeleted ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void download()}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            aria-disabled={isDownloading || undefined}
+            data-testid="document-row-download"
+            data-track="document-download"
+            aria-label={t`Завантажити`}
+          >
+            <Download className="h-4 w-4" />
+          </Button>
+        ) : null}
 
         {canSoftDelete ? (
           <Button

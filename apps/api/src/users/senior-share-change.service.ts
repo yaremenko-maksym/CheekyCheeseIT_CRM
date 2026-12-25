@@ -11,6 +11,7 @@ import { ApprovalsService } from '../approvals/approvals.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ARCHIVED_ENTITLEMENT_CODE, changedEntitlementFields } from './archived-entitlement'
 import { assertManagerMayWriteUser } from './manager-user-writes'
+import { readAfterUserWrite } from './saved-view.util'
 import { loadUserById } from './user-read.util'
 import { updateUserRow } from './user-write.util'
 import { UserProfileService, SENIOR_SHARE_SUBJECT_TYPE } from './user-profile.service'
@@ -222,9 +223,7 @@ export class SeniorShareChangeService {
     )
     // SR-M-3 (task-648-fix-round-1): route through the allow-list, not a
     // raw row — same reasoning as approve/reject below.
-    const viewer = await loadUserById(this.db.db, currentUser.id)
-    if (!viewer) throw new ForbiddenException()
-    return this.profile.buildProfileView(viewer, id, currentUser.impersonatorId)
+    return this.viewAfterWrite(id, currentUser)
   }
 
   /**
@@ -294,9 +293,7 @@ export class SeniorShareChangeService {
     // approve is called by the SENIOR themselves (self-view), and the raw
     // row includes `adminNote`/`googleId`, neither ever meant to reach a
     // non-admin caller (users-access.service.ts / SEC-09's own inventory).
-    const viewer = await loadUserById(this.db.db, currentUser.id)
-    if (!viewer) throw new ForbiddenException()
-    return this.profile.buildProfileView(viewer, id, currentUser.impersonatorId)
+    return this.viewAfterWrite(id, currentUser)
   }
 
   /**
@@ -347,8 +344,15 @@ export class SeniorShareChangeService {
     )
     // SR-M-3 (task-648-fix-round-1): same allow-list reasoning as
     // approveSeniorShareChange above.
-    const viewer = await loadUserById(this.db.db, currentUser.id)
-    if (!viewer) throw new ForbiddenException()
-    return this.profile.buildProfileView(viewer, id, currentUser.impersonatorId)
+    return this.viewAfterWrite(id, currentUser)
+  }
+
+  /** The caller's own view of the target, read after the transaction above has committed. */
+  private viewAfterWrite(id: string, currentUser: SessionUser) {
+    return readAfterUserWrite(async () => {
+      const viewer = await loadUserById(this.db.db, currentUser.id)
+      if (!viewer) throw new ForbiddenException()
+      return this.profile.buildProfileView(viewer, id, currentUser.impersonatorId)
+    })
   }
 }

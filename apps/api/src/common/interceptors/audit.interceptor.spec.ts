@@ -8,9 +8,12 @@
  * the redacted token (п.1 enforced by the real AuditLogService.diff).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { of, lastValueFrom } from 'rxjs'
-import type { CallHandler, ExecutionContext } from '@nestjs/common'
+import { DrizzleQueryError } from 'drizzle-orm'
+import { of, lastValueFrom, throwError } from 'rxjs'
+import { HttpException, HttpStatus, type CallHandler, type ExecutionContext } from '@nestjs/common'
 import type { Reflector } from '@nestjs/core'
+import { apiError } from '../api-error'
+import { captureRejection } from '../testing/capture-rejection'
 import { AuditInterceptor } from './audit.interceptor'
 import { AuditLogService, REDACTED_TOKEN } from '../../users/audit-log.service'
 import type { AuditChange } from '@crm/shared'
@@ -224,6 +227,35 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
     expect(loggerErrorSpy.mock.calls[0]![0]).toContain('Failed to persist audit record')
   })
 
+  it('a failed audit insert is logged through the shared log helpers, without parameter values', async () => {
+    const cause = Object.assign(new Error('null value: private-value'), {
+      name: 'PostgresError',
+      code: '23502',
+      detail: 'Failing row contains (private-value).',
+      table_name: 'audit_log',
+    })
+    recordSpy.mockRejectedValue(
+      new DrizzleQueryError('insert into "audit_log" values ($1)', ['private-value'], cause),
+    )
+    usersService.findById
+      .mockResolvedValueOnce(makeUser({ displayName: 'Old Name' }))
+      .mockResolvedValueOnce(makeUser({ displayName: 'New Name' }))
+    const logged = vi.spyOn(interceptor['logger'], 'error').mockImplementation(() => undefined)
+
+    const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+    expect(await lastValueFrom(await interceptor.intercept(ctx, makeCallHandler()))).toBe(
+      'response',
+    )
+
+    expect(logged).toHaveBeenCalledOnce()
+    const [message, stack] = logged.mock.calls[0]! as [string, string]
+    expect(message).toMatch(
+      /^\[AuditInterceptor\] Failed to persist audit record for target=user-uuid action=profile_edit\. .*23502/,
+    )
+    expect(stack).toMatch(/^Error\n\s+at /)
+    expect(message + stack).not.toContain('private-value')
+  })
+
   // ── MED (security-audit authz-hardening): impersonation attribution ───────
   //
   // Under impersonation, req.user (the JWT payload — see jwt.guard.ts) carries
@@ -296,5 +328,138 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
     }
     expect(call.actorId).toBe('actor-uuid')
     expect(call.changes).not.toHaveProperty('__impersonation')
+  })
+
+  it.each([
+    ['before', undefined, makeUser()],
+    ['after', makeUser(), undefined],
+  ])('the row read %s the write is missing: the answer stands, no row', async (_name, b, a) => {
+    usersService.findById.mockResolvedValueOnce(b).mockResolvedValueOnce(a)
+    const observable = await interceptor.intercept(
+      makeExecutionContext('actor-uuid', 'user-uuid'),
+      makeCallHandler(),
+    )
+    expect(await lastValueFrom(observable)).toBe('response')
+    expect(recordSpy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no session user', undefined, null, {}],
+    [
+      'an impersonating admin',
+      { id: 'user-uuid', role: 'SENIOR', impersonatorId: 'admin-uuid' },
+      'admin-uuid',
+      { __impersonation: { before: null, after: true } },
+    ],
+  ])('a legal name change by %s: both rows carry the actor', async (_name, user, actorId, flag) => {
+    usersService.findById
+      .mockResolvedValueOnce(makeUser({ legalFullName: 'Іваненко Іван' }))
+      .mockResolvedValueOnce(makeUser({ legalFullName: 'Петренко Петро' }))
+    const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+    ctx.switchToHttp().getRequest<{ user: unknown }>().user = user
+    await lastValueFrom(await interceptor.intercept(ctx, makeCallHandler()))
+
+    const changes = {
+      legalFullName: { before: REDACTED_TOKEN, after: REDACTED_TOKEN },
+      ...flag,
+    }
+    expect(recordSpy.mock.calls).toEqual([
+      [{ actorId, targetId: 'user-uuid', action: 'legal_name_change', changes }],
+      [{ actorId, targetId: 'user-uuid', action: 'profile_edit', changes }],
+    ])
+  })
+
+  describe('the handler answers USER_SAVED_VIEW_UNAVAILABLE (#1880)', () => {
+    const saved = apiError('USER_SAVED_VIEW_UNAVAILABLE', HttpStatus.INTERNAL_SERVER_ERROR)
+    const run = async (err: unknown, user?: Record<string, unknown>) => {
+      const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+      if (user) ctx.switchToHttp().getRequest<{ user: unknown }>().user = user
+      const observable = await interceptor.intercept(ctx, { handle: () => throwError(() => err) })
+      return captureRejection(() => lastValueFrom(observable))
+    }
+    const edited = () =>
+      usersService.findById
+        .mockResolvedValueOnce(makeUser({ role: 'JUNIOR' }))
+        .mockResolvedValueOnce(makeUser({ role: 'HR' }))
+
+    it('the interceptor also records the row for this code and rethrows it unchanged', async () => {
+      edited()
+      expect(await run(saved)).toBe(saved)
+      expect(recordSpy).toHaveBeenCalledExactlyOnceWith({
+        actorId: 'actor-uuid',
+        targetId: 'user-uuid',
+        action: 'profile_edit',
+        changes: { role: { before: 'JUNIOR', after: 'HR' } },
+      })
+    })
+
+    it('the row carries the original admin and the flag under impersonation', async () => {
+      edited()
+      const user = { id: 'user-uuid', role: 'SENIOR', impersonatorId: 'admin-uuid' }
+      expect(await run(saved, user)).toBe(saved)
+      expect(recordSpy).toHaveBeenCalledExactlyOnceWith({
+        actorId: 'admin-uuid',
+        targetId: 'user-uuid',
+        action: 'profile_edit',
+        changes: {
+          role: { before: 'JUNIOR', after: 'HR' },
+          __impersonation: { before: null, after: true },
+        },
+      })
+    })
+
+    it.each([
+      ['another code', apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)],
+      ['a text response', new HttpException('USER_SAVED_VIEW_UNAVAILABLE', 500)],
+      ['a plain error', new Error('boom')],
+      ['a foreign value with the same code', { code: 'USER_SAVED_VIEW_UNAVAILABLE' }],
+    ])('%s: rethrown, no second read and no row', async (_name, err) => {
+      edited()
+      expect(await run(err)).toBe(err)
+      expect(usersService.findById).toHaveBeenCalledOnce()
+      expect(recordSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the read of the target after the write fails', () => {
+    const saved = apiError('USER_SAVED_VIEW_UNAVAILABLE', HttpStatus.INTERNAL_SERVER_ERROR)
+    const flag = { __impersonation: { before: null, after: true } }
+
+    it.each([
+      ['the answer of the handler', undefined, 'admin-uuid', flag],
+      ['the answer of the handler', undefined, 'actor-uuid', {}],
+      ['the saved-view error', saved, 'admin-uuid', flag],
+      ['the saved-view error', saved, 'actor-uuid', {}],
+    ])('the caller gets %s, the row says so (%#)', async (_name, err, actorId, extra) => {
+      usersService.findById
+        .mockResolvedValueOnce(makeUser())
+        .mockRejectedValueOnce(new Error('private-value'))
+      const logged = vi.spyOn(interceptor['logger'], 'error').mockImplementation(() => undefined)
+      const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+      if (actorId === 'admin-uuid') {
+        ctx.switchToHttp().getRequest<{ user: unknown }>().user = {
+          id: 'user-uuid',
+          role: 'SENIOR',
+          impersonatorId: actorId,
+        }
+      }
+      const handle = () => (err ? throwError(() => err) : of('response'))
+      const observable = await interceptor.intercept(ctx, { handle })
+
+      expect(await lastValueFrom(observable).catch((e: unknown) => e)).toBe(err ?? 'response')
+      expect(recordSpy).toHaveBeenCalledExactlyOnceWith({
+        actorId,
+        targetId: 'user-uuid',
+        action: 'profile_edit',
+        changes: { __afterUnread: { before: null, after: true }, ...extra },
+      })
+      expect(logged).toHaveBeenCalledOnce()
+      const [message, stack] = logged.mock.calls[0]! as [string, string]
+      expect(message).toBe(
+        '[AuditInterceptor] User write saved, but its state after the write could not be read (action=profile_edit).',
+      )
+      expect(stack).toMatch(/^Error\n\s+at /)
+      expect(stack).not.toContain('private-value')
+    })
   })
 })

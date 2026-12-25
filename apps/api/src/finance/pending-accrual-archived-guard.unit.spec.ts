@@ -40,7 +40,9 @@
  * KNOWN LIMITS OF THE SCAN: it needs a literal `status: ... 'PENDING'` in one of
  * the `SCANNED_FILES`. It does not see an insert that leaves `status` out (the
  * column default is PENDING), nor a plain
- * `.update(transactions).set({ status: 'PENDING' })` outside `replaceReceiptAtomic(`.
+ * `.update(transactions).set({ status: 'PENDING' })` outside `replaceReceiptAtomic(`,
+ * nor a row object built before its `.insert(transactions)`, nor a literal more than
+ * 25 lines below its insert.
  *
  * TWO PARTS BELOW:
  *   1. An ENUMERATING completeness scan (same technique as

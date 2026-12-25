@@ -18,7 +18,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePendingTransactionsList'
 import { UserArchiveImpact } from '@/components/archive/UserArchiveImpact'
 import { isUserArchiveImpact } from '@/hooks/use-archive'
@@ -58,7 +58,42 @@ export function ArchiveUserConfirmDialog({
     queryFn: () => api.get<ArchiveImpact>(`/users/${user!.id}/archive-impact`).then((r) => r.data),
     enabled: !!user,
     staleTime: 0,
+    // As in `useArchiveImpact`: offline it fails with a text, and loads after the reconnect.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
+
+  const refreshLists = () => {
+    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    // task-archive-pending-modal (AC7): DROP cascades team+projects exactly
+    // like SENIOR — both need the same invalidation.
+    //
+    // security-review PR #584 round 3: `onSuccess` reads `user` from
+    // WHATEVER render was current when the mutation settled, not the
+    // render active at `.mutate()` time (TanStack Query v5 stores the
+    // latest options on every render and invokes the CURRENT callback on
+    // settle — @tanstack/query-core's `createMutation`/`setOptions`).
+    // `mutationFn`'s `user!.id` below is captured once, at call time,
+    // inside the async function already in flight — it does NOT prove
+    // anything about what `onSuccess` sees later. Without a guard, a
+    // dismiss gesture mid-mutation (Cancel, Escape, overlay click) could
+    // re-render this component with `user=null` before the delete
+    // resolves, and `onSuccess` would then run against that null. The
+    // `<Dialog>` below now refuses to close while `mutation.isPending`
+    // (Cancel is disabled AND `onOpenChange` ignores Escape/overlay
+    // dismissal during the pending window), so `user` cannot become null
+    // between `.mutate()` and this callback firing — `?.` stays as
+    // defence-in-depth for a state this component's OWN interaction
+    // surface can no longer produce, not a line this test suite can drive
+    // to a genuinely different outcome (the component's own guards make
+    // it unreachable, not the old — incorrect — "mutationFn already
+    // proved it" reasoning this replaces).
+    // Stryker disable next-line OptionalChaining: `user` is provably non-null here — see the long comment above (the dialog's own dismiss-guard makes it unreachable, not the old "mutationFn already proved it" reasoning).
+    if (user?.role === 'SENIOR' || user?.role === 'DROP') {
+      void queryClient.invalidateQueries({ queryKey: ['teams'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    }
+  }
 
   const inFlight = useRef(false)
   const mutation = useMutation({
@@ -66,35 +101,7 @@ export function ArchiveUserConfirmDialog({
     networkMode: 'always',
     mutationFn: () => api.delete(`/users/${user!.id}`),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      // task-archive-pending-modal (AC7): DROP cascades team+projects exactly
-      // like SENIOR — both need the same invalidation.
-      //
-      // security-review PR #584 round 3: `onSuccess` reads `user` from
-      // WHATEVER render was current when the mutation settled, not the
-      // render active at `.mutate()` time (TanStack Query v5 stores the
-      // latest options on every render and invokes the CURRENT callback on
-      // settle — @tanstack/query-core's `createMutation`/`setOptions`).
-      // `mutationFn`'s `user!.id` above is captured once, at call time,
-      // inside the async function already in flight — it does NOT prove
-      // anything about what `onSuccess` sees later. Without a guard, a
-      // dismiss gesture mid-mutation (Cancel, Escape, overlay click) could
-      // re-render this component with `user=null` before the delete
-      // resolves, and `onSuccess` would then run against that null. The
-      // `<Dialog>` below now refuses to close while `mutation.isPending`
-      // (Cancel is disabled AND `onOpenChange` ignores Escape/overlay
-      // dismissal during the pending window), so `user` cannot become null
-      // between `.mutate()` and this callback firing — `?.` stays as
-      // defence-in-depth for a state this component's OWN interaction
-      // surface can no longer produce, not a line this test suite can drive
-      // to a genuinely different outcome (the component's own guards make
-      // it unreachable, not the old — incorrect — "mutationFn already
-      // proved it" reasoning this replaces).
-      // Stryker disable next-line OptionalChaining: `user` is provably non-null here — see the long comment above (the dialog's own dismiss-guard makes it unreachable, not the old "mutationFn already proved it" reasoning).
-      if (user?.role === 'SENIOR' || user?.role === 'DROP') {
-        void queryClient.invalidateQueries({ queryKey: ['teams'] })
-        void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      }
+      refreshLists()
       // Role stands in the accusative case (uk) — "Сеньйора й команду
       // заархівовано" reads as a completed passive action and stays the same
       // regardless of the archived person's gender, unlike an adjective
@@ -112,6 +119,7 @@ export function ArchiveUserConfirmDialog({
       handleClose()
     },
     onError: (err: unknown) => {
+      if (isUserSavedViewUnavailable(err)) refreshLists()
       toast.error(getApiErrorMessage(err, t`Не вдалося архівувати користувача — спробуйте ще раз`))
     },
     onSettled: () => {
@@ -144,7 +152,8 @@ export function ArchiveUserConfirmDialog({
   // additionally requires the resolved data to actually BE a user-shaped
   // impact before the button unlocks, closing both gaps at once rather than
   // just the one state that was reported.
-  const impactReady = isUserArchiveImpact(impact)
+  // A failed refresh keeps the older impact in the cache, but shows the error instead of it.
+  const impactReady = isUserArchiveImpact(impact) && !isError
   // SPEC-H-1 (fix-round D): moved out of the JSX expression it used to sit
   // in — a `{/* Stryker disable */}` comment inside JSX is NOT recognized
   // as a Stryker directive in this codebase (verified empirically against a

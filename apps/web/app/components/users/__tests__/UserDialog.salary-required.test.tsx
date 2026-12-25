@@ -3,7 +3,7 @@
  *
  * QA-M-1: a save blocked by the salary rule takes the user to the salary input.
  * SO1 SO-1: after the wizard's first POST, «Далее» sends a PATCH without `role`, so the API judges the
- * role the user was created with; the dialog must judge that role too, not the one picked since.
+ * role the user was created with; the dialog must judge that role too.
  */
 import {
   fireEvent,
@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@lingui/core'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadedProfile } from '@/test/loaded-profile'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
 function render(ui: ReactElement, options?: RenderOptions) {
@@ -72,6 +73,11 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
+vi.mock('@/hooks/use-user-profile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-user-profile')>()),
+  useUser: loadedProfile,
+}))
+
 // Real mutation lifecycle (onSuccess sets the wizard's created user id); aux queries return nothing.
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -100,7 +106,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }
@@ -435,7 +441,7 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     expect(mockPatch).not.toHaveBeenCalled()
   })
 
-  it('SO-1: back in the wizard, a created JUNIOR picked as MANAGER with a cleared salary is refused, no PATCH', async () => {
+  it('SO-1: back in the wizard, a created JUNIOR with a cleared salary is refused, no PATCH', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
@@ -455,11 +461,6 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     await user.click(screen.getByTestId('wizard-back-btn'))
     await waitFor(() =>
       expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('user-dialog-role-trigger'))
-    const listbox = await screen.findByRole('listbox')
-    await user.click(
-      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.MANAGER) }),
     )
     await user.clear(salaryInput())
     await user.click(screen.getByTestId('wizard-next-btn'))

@@ -35,6 +35,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadedProfile } from '@/test/loaded-profile'
 
 // task-i18n-stage3a (Task 1) blast-radius: `UserDialog` renders the shared
 // `TechAutocompleteInput`/`PhoneInput` (`components/ui/`), which now call
@@ -100,7 +101,7 @@ vi.mock('@/hooks/use-user-profile', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/use-user-profile')>()
   return {
     ...actual,
-    useUser: () => ({ data: undefined, isLoading: false, error: null }),
+    useUser: loadedProfile,
   }
 })
 
@@ -132,7 +133,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }
