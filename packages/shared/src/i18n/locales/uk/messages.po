@@ -1485,6 +1485,7 @@ msgstr "Учасник / Проєкт"
 msgid "Новий користувач"
 msgstr "Новий користувач"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Доходи в роботі"
 msgstr "Доходи в роботі"
@@ -1663,6 +1664,10 @@ msgstr "Кінець не може бути раніше за початок"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
 msgstr "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Завантажуємо платників…"
+msgstr "Завантажуємо платників…"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
@@ -9236,6 +9241,7 @@ msgstr "З’явилися оновлення."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Вкажіть, чому дата така давня"
 msgstr "Вкажіть, чому дата така давня"
 
@@ -11819,7 +11825,6 @@ msgstr "Цільова посада"
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Очікують валідації або виплати"
 msgstr "Очікують валідації або виплати"
