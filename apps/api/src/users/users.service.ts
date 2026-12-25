@@ -696,7 +696,7 @@ export class UsersService {
   // Drop role - phase 1: createDrop + archiveDrop
   //
   // These methods are aditional to the existing `createUser`/`archive`
-  // contract. Existing senior/HR/junior/admin flows are
+  // contract. Existing senior/HR/junior/accountant/admin flows are
   // unchanged — only new entry points are added.
   // ──────────────────────────────────────────────────────────────────────────
 
