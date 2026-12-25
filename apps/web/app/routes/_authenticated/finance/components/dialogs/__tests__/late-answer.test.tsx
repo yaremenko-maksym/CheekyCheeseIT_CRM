@@ -78,7 +78,7 @@ interface Case {
   Dialog: DialogOfRow
   row?: Record<string, unknown>
   /** Fills the form and presses its button. */
-  press: () => void | Promise<void>
+  press: () => unknown
   button: string
   /** What a success says; the rest of the dialogs say nothing. */
   says?: string
