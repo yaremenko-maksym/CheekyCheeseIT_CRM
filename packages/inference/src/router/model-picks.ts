@@ -188,7 +188,7 @@ export function restNonAlive(args: {
   held: readonly BusyDeadEntry[]
   probation: readonly ProbationEntry[]
   /** The probation records this run started from. */
-  probationBefore: readonly ProbationEntry[]
+  probationBefore: readonly ProbationEntry[] | undefined
   pinnedOnly: boolean
   today: string
 }): { held: BusyDeadEntry[]; probation: ProbationEntry[] } {
@@ -199,7 +199,7 @@ export function restNonAlive(args: {
       .map((a) => a.model),
   )
   const failedBefore = new Set(
-    args.probationBefore.filter((r) => r.aliveStreak === 0).map((r) => r.model),
+    args.probationBefore?.filter((r) => r.aliveStreak === 0).map((r) => r.model),
   )
   const retried = args.answers
     .filter((a) => a.verdict === 'dead' && resting.has(a.model) && args.before.includes(a.model))
