@@ -24,24 +24,28 @@ import {
 } from './tailored-render'
 
 type Item = ResumeContent['experience'][number]
-const item = (company: string, bullets: string[]): Item => ({
-  company,
-  role: 'Dev',
-  location: null,
-  period: 'Mar 2021 – Present',
-  bullets,
-})
-const withItems = (...items: Item[]): ResumeContent => ({
-  ...EMPTY_RESUME_CONTENT,
-  headline: 'Senior Backend Engineer',
-  location: 'Lisbon, Portugal',
-  workFormat: 'remote',
-  summary: 'Backend engineer who builds APIs.',
-  skills: ['Postgres', 'TypeScript'],
-  experience: items,
-  education: [{ institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' }],
-  languages: [{ name: 'English', level: 'C1' }],
-})
+const item = (company: string, bullets: string[]): Item =>
+  ({
+    company,
+    role: 'Dev',
+    location: null,
+    period: 'Mar 2021 – Present',
+    bullets,
+  }) as Item
+const withItems = (...items: Item[]): ResumeContent =>
+  ({
+    ...EMPTY_RESUME_CONTENT,
+    headline: 'Senior Backend Engineer',
+    location: 'Lisbon, Portugal',
+    workFormat: 'remote',
+    summary: 'Backend engineer who builds APIs.',
+    skills: ['Postgres', 'TypeScript'],
+    experience: items,
+    education: [
+      { institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' },
+    ],
+    languages: [{ name: 'English', level: 'C1' }],
+  }) as ResumeContent
 const texts = (c: ResumeContent) => c.experience.map((i) => i.bullets)
 
 describe('constants', () => {
@@ -195,10 +199,11 @@ const SCORES = new Map([
 ])
 const bulletCount = (c: ResumeContent) => c.experience.reduce((n, i) => n + i.bullets.length, 0)
 const finding = (check: string, page: number) => ({ check, page, detail: 'model text' })
-const confirmed = (check: string): VisualReply[] => [
-  { kind: 'ok', findings: [finding(check, 0)] },
-  { kind: 'ok', findings: [finding(check, 0)] },
-]
+const confirmed = (check: string): VisualReply[] =>
+  [
+    { kind: 'ok', findings: [finding(check, 0)] },
+    { kind: 'ok', findings: [finding(check, 0)] },
+  ] as unknown as VisualReply[]
 
 function deps(world: { pages?: (input: ResumeRenderInput) => number; vision?: VisualReply[] }) {
   const replies = [...(world.vision ?? [])]

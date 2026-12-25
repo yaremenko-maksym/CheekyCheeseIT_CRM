@@ -77,7 +77,7 @@ const BASE: ResumeContent = {
   ],
   education: [{ institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' }],
   languages: [{ name: 'English', level: 'C1' }],
-}
+} as unknown as ResumeContent
 const prepared = (content: ResumeContent = BASE) => ({
   ...assemblePrepared({
     base: {
@@ -231,9 +231,11 @@ describe('TailoredRunner.run', () => {
       'RENDERING',
       'VISUAL_CHECK',
     ])
-    expect(vi.mocked(setStage).mock.calls.every((c) => c[0] === p.db.db && c[2] === 'run-1')).toBe(
-      true,
-    )
+    expect(
+      vi
+        .mocked(setStage)
+        .mock.calls.every((c) => (c[0] as unknown) === p.db.db && c[2] === 'run-1'),
+    ).toBe(true)
     expect(prepareTailoring).toHaveBeenCalledWith(expect.objectContaining({ db: p.db, s3: p.s3 }), {
       rowId: 'row-1',
       runId: 'run-1',
