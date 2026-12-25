@@ -254,8 +254,15 @@ test.describe('requests', () => {
     page.on('request', (r) => {
       if (/^\/api\/(documents|users|projects)/.test(new URL(r.url()).pathname)) calls.push(r.url())
     })
-    for (const width of [900, 375, 1440]) {
+    // The old layout has three rows too. Without its frame the new one is not there yet, and the
+    // search field would be replaced while `fill` types into it.
+    for (const [width, frame] of [
+      [900, 'tablet-rail'],
+      [375, 'mobile-tab-bar'],
+      [1440, 'desktop-sidebar'],
+    ] as const) {
       await page.setViewportSize({ width, height: 900 })
+      await expect(page.getByTestId(frame)).toBeVisible()
       await expect(rowsOf(page)).toHaveCount(3)
     }
     await page.getByTestId('documents-search').fill('скан')
