@@ -79,16 +79,20 @@ describe('TransactionsService.findAll: the rows a role keeps', () => {
 })
 
 describe('TransactionsService.findAll: the viewer', () => {
-  // The mapper decides by the viewer it gets: only an ADMIN may read who the company side was.
+  // The mapper decides by the viewer it gets: only an ADMIN may read who the company side was,
+  // and any other viewer reads only himself as the author.
   it.each([
     ['ADMIN', OTHER],
     ['SENIOR', null],
-  ])('%s gets the ADMIN sender as %s', async (role, senderId) => {
+  ])('%s gets the ADMIN sender as %s and himself as the author', async (role, senderId) => {
     const fromAdmin = row('tx', {
       receiverId: ME,
+      createdBy: ME,
       sender: { displayName: 'Admin', role: 'ADMIN' },
     })
-    expect((await list(role, [fromAdmin])).out).toEqual([expect.objectContaining({ senderId })])
+    expect((await list(role, [fromAdmin])).out).toEqual([
+      expect.objectContaining({ senderId, createdBy: ME }),
+    ])
   })
 
   it('a MANAGER gets himself back as the author of his own row only', async () => {
