@@ -591,11 +591,11 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
 describe('Kyiv month windows at 23:30Z on 31 Oct (UTC October, Kyiv already November)', () => {
   const BOUNDARY = '2026-10-31T23:30:00Z'
 
-  it("getSeniorSummary keys salaryMonth on the Kyiv month of now at 22:30Z on a month's last day", async () => {
+  it("getSeniorSummary keys salaryMonth on the month before the Kyiv month of now, at 22:30Z on a month's last day", async () => {
     freeze('2026-10-31T22:30:00Z')
     const { svc, cap } = makeDb({ selfUser: { seniorSharePercent: 100 }, projects: [], txs: [] })
     await svc.getSeniorSummary(user('SENIOR'))
-    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-11'])
+    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-10'])
   })
 
   it('senior stats file a row written 22:30Z on 31 Oct (Kyiv-day txDate) under November', async () => {
@@ -640,9 +640,9 @@ describe('Kyiv month windows at 23:30Z on 31 Oct (UTC October, Kyiv already Nove
     expect(hist.at(-2)).toEqual({ month: '2026-10', amount: 10 })
     expect(hist[0]!.month).toBe('2026-04')
     expect(r.earningsStats.companyIncomeProgress).toEqual({ received: 1, total: 1 })
-    // backlog 338 (a): the salary lookup key is the KYIV month of `now`, like
-    // the incomes in the same response (22:30Z on 31 Oct = Kyiv 1 Nov).
-    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-11'])
+    // backlog 338 (a), 304: the salary lookup key is the month before the KYIV
+    // month of `now` (22:30Z on 31 Oct = Kyiv 1 Nov), as the create form opens on.
+    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-10'])
   })
 })
 
@@ -744,7 +744,7 @@ describe('SummaryService.getSeniorSummary — figures', () => {
     })
 
     // salary lookup is bound to this UTC month, zero-padded, for the caller
-    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-03'])
+    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-02'])
     // paid-income read binds exactly type / status / receiver
     expect(collectParamValues(cap.txFindMany[0]!.where)).toEqual([
       'SENIOR_INCOME',
@@ -781,7 +781,7 @@ describe('SummaryService.getSeniorSummary — figures', () => {
     expect(r.earningsStats.monthlyHistory[0]!.month).toBe('2025-06')
     expect(r.earningsStats.monthlyHistory[7]).toEqual({ month: '2026-01', amount: 0 })
     expect(r.earningsStats.monthlyHistory[6]!.month).toBe('2025-12')
-    expect(compileWhere(cap.salaryWhere).params).toContain('2026-01')
+    expect(compileWhere(cap.salaryWhere).params).toContain('2025-12')
   })
 
   it('share % falls back selfUser -> session user -> 40 default', async () => {

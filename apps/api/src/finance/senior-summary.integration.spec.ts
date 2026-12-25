@@ -263,7 +263,8 @@ describe.skipIf(!hasDatabaseUrl())(
     const lastKey = addCalendarMonths(`${thisKey}-01`, -1).slice(0, 7)
     const thisMonth = new Date(`${thisKey}-15T00:00:00Z`)
     const lastMonth = new Date(`${lastKey}-15T00:00:00Z`)
-    const salaryMonth = thisKey
+    // The salary lookup uses the month the create form opens on: the previous one.
+    const salaryMonth = lastKey
 
     async function cleanup(db: DatabaseService['db']): Promise<void> {
       // Order matters: payout_requests + transactions FK → projects/users.
@@ -576,7 +577,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(body.pendingPayouts.amount).toBeCloseTo(1000, 6)
     })
 
-    it('mySalaryState: own current-month salary in its REAL currency (UAH, no $-hardcode)', async () => {
+    it('mySalaryState: own previous-month salary in its REAL currency (UAH, no $-hardcode)', async () => {
       const body = await summaryAs(SENIOR_A)
       expect(body.mySalaryState.state).toBe('EXISTS')
       if (body.mySalaryState.state !== 'EXISTS') throw new Error('unreachable')
