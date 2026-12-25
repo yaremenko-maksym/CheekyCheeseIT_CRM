@@ -36,7 +36,7 @@ const compile = (s: SQL | undefined) => {
 
 interface Call {
   kind: 'select' | 'update' | 'softDelete'
-  cols?: Record<string, unknown>
+  cols?: Record<string, unknown> | undefined
   table?: unknown
   where?: SQL
   lock?: unknown
