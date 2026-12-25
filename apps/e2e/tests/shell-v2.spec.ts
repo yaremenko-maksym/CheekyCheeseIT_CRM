@@ -20,28 +20,7 @@ import { loginViaApi } from './fixtures/api-helpers/auth'
 import { SEED_EMAILS } from './fixtures/api-helpers/common'
 import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
 import { settled } from '../fixtures/settled'
-
-interface Dest {
-  label: string
-  path: string
-}
-
-const D = {
-  dashboard: { label: 'Дашборд', path: '/' },
-  pending: { label: 'Чекають рішення', path: '/pending' },
-  project: { label: 'Мій проєкт', path: '/project' },
-  finance: { label: 'Фінанси', path: '/finance' },
-  stats: { label: 'Статистика', path: '/stats' },
-  users: { label: 'Користувачі', path: '/users' },
-  team: { label: 'Команда', path: '/team' },
-  projects: { label: 'Проєкти', path: '/projects' },
-  interviews: { label: 'Співбесіди', path: '/interviews' },
-  documents: { label: 'Документи', path: '/documents' },
-  legend: { label: 'Легенда', path: '/legend' },
-  vacancies: { label: 'Вакансії', path: '/vacancies' },
-  jobQueue: { label: 'Черга зовнішніх вакансій', path: '/job-queue' },
-  admin: { label: 'Адмін', path: '/admin' },
-} satisfies Record<string, Dest>
+import { D, SHELL, type Dest } from '../fixtures/shell-destinations'
 
 interface RoleCase {
   name: string
@@ -51,29 +30,10 @@ interface RoleCase {
   more: Dest[]
 }
 
-// shell-v2 §1 (ACCOUNTANT is retired on main and has no case).
+// shell-v2 §1 (ACCOUNTANT is retired on main and has no case; MANAGER: manager-role.spec.ts).
 const ROLES: RoleCase[] = [
-  {
-    name: 'ADMIN',
-    email: SEED_EMAILS.admin,
-    tabs: [D.finance, D.users, D.stats, D.admin],
-    more: [
-      D.dashboard,
-      D.pending,
-      D.team,
-      D.projects,
-      D.interviews,
-      D.documents,
-      D.vacancies,
-      D.jobQueue,
-    ],
-  },
-  {
-    name: 'SENIOR',
-    email: SEED_EMAILS.seniorA,
-    tabs: [D.dashboard, D.finance, D.team, D.projects],
-    more: [D.pending, D.interviews, D.documents],
-  },
+  { name: 'ADMIN', email: SEED_EMAILS.admin, ...SHELL.ADMIN },
+  { name: 'SENIOR', email: SEED_EMAILS.seniorA, ...SHELL.SENIOR },
   {
     name: 'SENIOR-teamless',
     email: SEED_EMAILS.seniorA,
@@ -81,24 +41,9 @@ const ROLES: RoleCase[] = [
     tabs: [D.dashboard, D.finance, D.team, D.documents],
     more: [D.pending],
   },
-  {
-    name: 'JUNIOR',
-    email: SEED_EMAILS.juniorA,
-    tabs: [D.project, D.finance, D.legend, D.documents],
-    more: [D.pending],
-  },
-  {
-    name: 'HR',
-    email: SEED_EMAILS.hrA,
-    tabs: [D.dashboard, D.interviews, D.vacancies, D.team],
-    more: [D.finance, D.pending, D.projects, D.documents, D.jobQueue],
-  },
-  {
-    name: 'DROP',
-    email: 'marta.drop@cheekycheese.dev',
-    tabs: [D.dashboard, D.finance, D.documents, D.team],
-    more: [D.pending],
-  },
+  { name: 'JUNIOR', email: SEED_EMAILS.juniorA, ...SHELL.JUNIOR },
+  { name: 'HR', email: SEED_EMAILS.hrA, ...SHELL.HR },
+  { name: 'DROP', email: 'marta.drop@cheekycheese.dev', ...SHELL.DROP },
 ]
 
 const SHOTS = process.env['SHELL_SCREENSHOTS_DIR']
