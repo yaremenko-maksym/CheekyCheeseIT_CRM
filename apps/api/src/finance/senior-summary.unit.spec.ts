@@ -538,6 +538,19 @@ describe('getSeniorSummary — activeProjects share% resolution (AC1)', () => {
     })
     expect(r.activeProjects.items[1]!.sharePercent).toBe(26)
   })
+
+  // The income of such a project is stamped 0 (`resolveSeniorCut`), so the card says 0 too.
+  it('an ADMIN who is the senior of a project gets no senior cut', async () => {
+    const svc = makeService({
+      selfUser: { seniorSharePercent: 26 },
+      projects: [
+        { id: 'p1', name: 'Proj One', companyName: 'Acme', seniorSharePercentOverride: 40 },
+        { id: 'p2', name: 'Proj Two', companyName: 'Globex', seniorSharePercentOverride: null },
+      ],
+    })
+    const r = await svc.getSeniorSummary(user('ADMIN'))
+    expect(r.activeProjects.items).toMatchObject([{ sharePercent: 0 }, { sharePercent: 0 }])
+  })
 })
 
 describe('getSeniorSummary — mySalaryState / mySalaryStatus mapping', () => {

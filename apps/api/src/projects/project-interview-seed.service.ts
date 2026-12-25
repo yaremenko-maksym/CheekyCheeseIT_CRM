@@ -16,6 +16,7 @@ import { resolveTeamManagerId } from '../common/manager-scope'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 import { NotificationsService } from '../notifications/notifications.service'
 import { PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
+import { bindLogoDocument } from './project-logo.util'
 
 /**
  * Seeds a DRAFT project (plus its approval proposal, senior notification and
@@ -111,6 +112,7 @@ export class ProjectInterviewSeedService {
       .returning()
 
     if (!created) return created
+    await bindLogoDocument(conn, project?.logoDocumentId, created.id)
     // CR-H-1: a new project with a senior and a client changes that senior's derived exclusions.
     // On `conn`: the caller's transaction (`InterviewsService.move`, the only caller, passes one).
     await markProjectClientDirty(conn, created.id, 'project.create')
