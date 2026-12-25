@@ -17,7 +17,7 @@ import { MAKSYM_ID } from './api-helpers/common'
 
 // A TransactionDto as loadTransactionForViewer sends it. shortcut: a fixed UUID, not the URL id,
 // because several specs use non-UUID ids like 'tx-1' that the real API would refuse with 400.
-const MOCK_TRANSACTION = {
+export const MOCK_TRANSACTION = {
   id: 'e2000000-0000-4000-8000-000000000001',
   type: 'SENIOR_INCOME',
   status: 'PENDING',
@@ -49,7 +49,7 @@ const MOCK_TRANSACTION = {
 }
 
 // A PayoutRequestDto as payout-request-read.service findPayoutRequest sends it.
-const MOCK_PAYOUT_REQUEST = {
+export const MOCK_PAYOUT_REQUEST = {
   id: 'e2000000-0000-4000-8000-000000000002',
   seniorId: MAKSYM_ID,
   seniorName: 'Maksym Yaremenko',
