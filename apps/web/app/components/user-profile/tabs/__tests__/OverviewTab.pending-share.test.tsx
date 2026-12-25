@@ -20,6 +20,7 @@ import { I18nProvider } from '@lingui/react'
 import { i18n } from '@lingui/core'
 import type { PendingSeniorShare, UserProfileDto, ViewPermissions } from '@crm/shared'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { pendingAnswer, pendingShare } from '@/test/pending-share'
 import { OverviewTab } from '../OverviewTab'
 
 // task-i18n-stage2 (Task 7): `mode='self'` now also mounts
@@ -414,6 +415,10 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // The approval reads the proposal again before it goes.
+    vi.mocked(api.get).mockResolvedValue(
+      pendingAnswer(pendingShare('user', USER_ID, 55, 'c0000000-0000-4000-8000-000000000001')),
+    )
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { user: { seniorSharePercent: CONFIRMED_PERCENT }, permissions: {}, data: {} },
     })

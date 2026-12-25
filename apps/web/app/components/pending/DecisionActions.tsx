@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { Check, Loader2 } from 'lucide-react'
+import { BlockFailure } from '@/components/projects/BlockFailure'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
@@ -25,7 +26,13 @@ export interface DecisionActionsProps {
   }
   /** Either answer is on its way: both buttons keep label, width and focus and only ignore the press. */
   busy: boolean
-  approve: { pending: boolean; error: string | null; run: () => void }
+  approve: {
+    pending: boolean
+    error: string | null
+    /** The check before the approval got no answer, nothing was sent. The retry does it all again. */
+    unread?: string | null
+    run: () => void
+  }
   reject: {
     pending: boolean
     error: string | null
@@ -132,6 +139,17 @@ export function DecisionActions({
           {t`Підтвердити`}
         </Button>
       </div>
+      {approve.unread ? (
+        <div className="relative z-[2] pt-2">
+          <BlockFailure
+            testId="share-approve-unread"
+            busy={approve.pending}
+            onRetry={press(approve.run)}
+          >
+            {approve.unread}
+          </BlockFailure>
+        </div>
+      ) : null}
       {approve.error === null ? null : (
         <p className="pt-1 text-[13px] leading-[18px] text-destructive lg:text-right">
           {approve.error}

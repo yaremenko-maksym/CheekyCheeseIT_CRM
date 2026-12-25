@@ -47,6 +47,10 @@ import { toast } from 'sonner'
 beforeEach(async () => {
   await loadCatalog('uk')
   clearWrites()
+  // The approval reads the proposal again before it goes.
+  vi.mocked(api.get)
+    .mockReset()
+    .mockResolvedValue({ data: { pendingSeniorShare: PENDING } })
 })
 
 const PROJECT_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -460,6 +464,7 @@ describe('PendingShareApprovalBanner, an answer that never came', () => {
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
+    vi.mocked(api.get).mockResolvedValue({ data: { pendingSeniorShare: pending } })
     if (what === 'approve')
       await userEvent.click(screen.getByTestId('pending-share-approve-button'))
     else {
@@ -468,6 +473,7 @@ describe('PendingShareApprovalBanner, an answer that never came', () => {
       await userEvent.click(screen.getByTestId('pending-share-reject-confirm'))
     }
     const ask = await screen.findByRole('button', { name: 'Перевірити' })
+    vi.mocked(api.get).mockClear()
     vi.setSystemTime(Date.now() + wait)
     vi.mocked(api.get).mockResolvedValue({
       data: { pendingSeniorShare: null, seniorSharePercentOverride: null, ...now },

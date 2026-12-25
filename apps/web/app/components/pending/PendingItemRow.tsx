@@ -160,6 +160,8 @@ function Actions({ item, zone, onActed, onRejectStateChange }: PendingItemRowPro
       <SeniorShareApprovalActions
         scope={shareScopeOf(item)}
         id={item.subjectId}
+        approvalId={item.approvalId}
+        percent={item.pendingPercent}
         onActed={onActed}
         onRejectStateChange={onRejectStateChange}
         className={DECISION}

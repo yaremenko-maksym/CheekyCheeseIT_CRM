@@ -4,17 +4,20 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { pendingAnswer, pendingShare } from '@/test/pending-share'
 
-const { post, toast } = vi.hoisted(() => ({
+const { get, post, toast } = vi.hoisted(() => ({
+  get: vi.fn(),
   post: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
 }))
-vi.mock('@/lib/axios', () => ({ api: { post, get: vi.fn() } }))
+vi.mock('@/lib/axios', () => ({ api: { post, get } }))
 vi.mock('sonner', () => ({ toast }))
 
 import { SeniorShareApprovalActions } from '../SeniorShareApprovalActions'
 
-const ID = 'p-1'
+const ID = 'b0000000-0000-4000-8000-000000000001'
+const SHOWN = { approvalId: 'c0000000-0000-4000-8000-000000000001', percent: 40 }
 const failure = (status: number) =>
   Object.assign(new Error('failed'), { isAxiosError: true, response: { status, data: {} } })
 const onActed = vi.fn()
@@ -28,6 +31,7 @@ function show(props: Partial<React.ComponentProps<typeof SeniorShareApprovalActi
         key={key}
         scope="project"
         id={ID}
+        {...SHOWN}
         onActed={onActed}
         onRejectStateChange={onRejectStateChange}
         {...props}
@@ -47,6 +51,12 @@ const formClosed = () =>
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.resetAllMocks()
+  get.mockResolvedValue(
+    pendingAnswer(
+      pendingShare('project', ID, SHOWN.percent, SHOWN.approvalId),
+      pendingShare('user', ID, SHOWN.percent, SHOWN.approvalId),
+    ),
+  )
   post.mockResolvedValue({ data: {} })
 })
 afterEach(() => vi.restoreAllMocks())
@@ -86,13 +96,13 @@ describe('approve', () => {
     const client = new QueryClient()
     render(
       <QueryClientProvider client={client}>
-        <SeniorShareApprovalActions scope="user" id="u-1" />
+        <SeniorShareApprovalActions scope="user" id={ID} {...SHOWN} />
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
-    fireEvent.click(screen.getByTestId('senior-share-approve-user-u-1'))
+    fireEvent.click(screen.getByTestId(`senior-share-approve-user-${ID}`))
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
-    expect(post).toHaveBeenCalledWith('/users/u-1/senior-share/approve')
+    expect(post).toHaveBeenCalledWith(`/users/${ID}/senior-share/approve`)
   })
 
   it('on its way: label and focus stay, and neither button does anything', async () => {

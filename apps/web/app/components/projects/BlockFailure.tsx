@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
 
 /** One block of the page got no answer. The rest of the page stays; the retry asks for this block only. */
@@ -10,7 +10,7 @@ export function BlockFailure({
 }: {
   testId: string
   busy: boolean
-  onRetry: () => void
+  onRetry: MouseEventHandler
   children: ReactNode
 }) {
   return (

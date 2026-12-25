@@ -7417,6 +7417,10 @@ msgstr "Конвертація валюти"
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 
+#: apps/web/app/components/pending-share/share-proposal.ts
+msgid "Не вдалося звірити пропозицію з сервером. Нічого не надіслано."
+msgstr "Не вдалося звірити пропозицію з сервером. Нічого не надіслано."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
 msgstr "ATS не прочитав PDF"
@@ -15476,6 +15480,10 @@ msgstr "Нова команда сеньйора. Оберіть склад ни
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "готово"
 msgstr "готово"
+
+#: apps/web/app/components/pending-share/share-proposal.ts
+msgid "Пропозиція щодо частки змінилася. Нічого не надіслано, перегляньте поточні дані."
+msgstr "Пропозиція щодо частки змінилася. Нічого не надіслано, перегляньте поточні дані."
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx

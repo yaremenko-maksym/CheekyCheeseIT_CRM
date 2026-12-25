@@ -179,6 +179,8 @@ describe('a senior share that waits for an answer', () => {
     expect(JSON.parse(screen.getByTestId('share-actions').textContent!)).toEqual({
       scope: 'project',
       id: 'subj-1',
+      approvalId: SHARE.approvalId,
+      percent: 31,
     })
     fireEvent.doubleClick(screen.getByTestId('share-actions'))
     expect(onRejectStateChange).toHaveBeenCalledWith(true)

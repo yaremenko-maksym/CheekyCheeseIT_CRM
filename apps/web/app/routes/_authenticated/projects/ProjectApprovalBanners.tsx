@@ -2,6 +2,11 @@ import { useId, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
 import { api } from '@/lib/axios'
+import {
+  assertShownProposal,
+  ShareProposalUnreadError,
+} from '@/components/pending-share/share-proposal'
+import { BlockFailure } from '@/components/projects/BlockFailure'
 import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
 import {
@@ -49,6 +54,13 @@ export function PendingShareApprovalBanner({
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const [sending, setSending] = useState<'approve' | 'reject' | null>(null)
+  /** Outlives the retry, so its button keeps the place and the focus. */
+  const [unread, setUnread] = useState<string | null>(null)
+
+  /** The API takes no id, so the numbers on the screen tell one proposal from another. */
+  const isShown = ({ pendingSeniorShare: open }: ProjectDetailDto) =>
+    open?.percent === pending.percent &&
+    open.effectivePercentAfterApproval === pending.effectivePercentAfterApproval
 
   /**
    * What became of a decision without an answer. A closed proposal alone proves nothing: it may have
@@ -70,14 +82,23 @@ export function PendingShareApprovalBanner({
   const approve = async () => {
     setSending('approve')
     const result = await writer.send(
-      () =>
-        api
-          .post<ProjectDetailDto>(`/projects/${projectId}/senior-share/approve`)
-          .then((r) => r.data),
+      async () => {
+        await assertShownProposal(() => readProject(projectId), isShown)
+        const { data } = await api.post<ProjectDetailDto>(
+          `/projects/${projectId}/senior-share/approve`,
+        )
+        return data
+      },
       decided('approve'),
-      (error) => seniorShareErrorMessage(error, t`Не вдалося підтвердити`),
+      (error) =>
+        // The block under the buttons says it.
+        error instanceof ShareProposalUnreadError
+          ? null
+          : seniorShareErrorMessage(error, t`Не вдалося підтвердити`),
     )
     setSending(null)
+    const failed = result.kind === 'refused' ? result.error : null
+    setUnread(failed instanceof ShareProposalUnreadError ? failed.message : null)
     if (result.kind !== 'saved') return
     // `null` = the team overrides failed to load: the approval succeeded, the number is unknown.
     const percent = result.data.effectiveSeniorSharePercent
@@ -173,6 +194,15 @@ export function PendingShareApprovalBanner({
           <Trans>Відхилити</Trans>
         </PendingButton>
       </div>
+      {unread === null ? null : (
+        <BlockFailure
+          testId="share-approve-unread"
+          busy={sending === 'approve'}
+          onRetry={() => void approve()}
+        >
+          {unread}
+        </BlockFailure>
+      )}
 
       <ProjectConfirm
         open={rejectOpen}
