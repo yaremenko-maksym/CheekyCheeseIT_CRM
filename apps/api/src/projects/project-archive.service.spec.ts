@@ -42,7 +42,7 @@ function makeHarness(selectResults: unknown[][]) {
   const chain = (result: unknown) => {
     const c: Record<string, unknown> = {}
     let table: unknown
-    for (const m of ['innerJoin', 'where']) c[m] = () => c
+    for (const m of ['innerJoin', 'where', 'orderBy', 'limit']) c[m] = () => c
     c.from = (t: unknown) => {
       table = t
       return c
@@ -211,6 +211,7 @@ describe('ProjectArchiveService.unarchive', () => {
   const project = { id: 'p1', seniorId: 's1', archivedAt }
   const senior = (over: Record<string, unknown> = {}) => ({
     id: 's1',
+    role: 'SENIOR',
     displayName: 'Sen',
     archivedAt: null,
     ...over,
@@ -233,13 +234,7 @@ describe('ProjectArchiveService.unarchive', () => {
   })
 
   it('unarchives a clean project (no cascade), restoring nothing else, auditing with before=previous', async () => {
-    const h = makeHarness([
-      [project],
-      [senior()],
-      [project],
-      [{ teamId: 't1' }],
-      [{ id: 't1', name: 'Team', archivedAt: null }],
-    ])
+    const h = makeHarness([[project], [senior()], [project]])
     const result = await h.service.unarchive('p1', impersonated)
 
     expect(result).toBe(FOUND)
@@ -260,7 +255,7 @@ describe('ProjectArchiveService.unarchive', () => {
   })
 
   it('actor is the session user when not impersonating', async () => {
-    const h = makeHarness([[project], [senior()], [project], [], []])
+    const h = makeHarness([[project], [senior()], [project]])
     await h.service.unarchive('p1', admin)
     expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'admin-1' }), h.tx)
   })
@@ -295,19 +290,12 @@ describe('ProjectArchiveService.unarchive', () => {
     })
   })
 
-  it('409s on an archived team alone (senior active)', async () => {
-    const h = makeHarness([
-      [project],
-      [senior()],
-      [project],
-      [{ teamId: 't1' }],
-      [{ id: 't1', name: 'Team', archivedAt: new Date() }],
-    ])
-    const err: unknown = await h.service.unarchive('p1', admin).catch((e: unknown) => e)
-    expect((err as ConflictException).getResponse()).toEqual({
-      requiresCascade: true,
-      entities: [{ type: 'team', id: 't1', name: 'Team' }],
-    })
+  it('asks nothing about an active senior and looks up no team, an archived one stays archived (SO7-4)', async () => {
+    const h = makeHarness([[project], [senior()], [project]])
+    await expect(h.service.unarchive('p1', admin)).resolves.toBe(FOUND)
+    // the project pre-read, then the senior and the project under their locks
+    expect(h.rec.selectArgs).toHaveLength(3)
+    expect(h.rec.updates.map((u) => u.table)).toEqual([projects])
   })
 
   it('cascade with archived senior pair-unarchives inside the same tx, attributed to the real operator', async () => {
@@ -321,7 +309,7 @@ describe('ProjectArchiveService.unarchive', () => {
     ])
     await h.service.unarchive('p1', impersonated, true)
     expect(h.unarchivePairTx).toHaveBeenCalledTimes(1)
-    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'real-admin', impersonated)
+    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'real-admin', impersonated, 't1')
     expect(h.rec.updates).toHaveLength(1)
     expect(h.record).toHaveBeenCalledTimes(1)
     // R9-M-1: the senior's dirty mark (advisory lock) comes after the project row and audit writes.
@@ -331,14 +319,8 @@ describe('ProjectArchiveService.unarchive', () => {
     )
   })
 
-  it('cascade=true with an active senior does not pair-unarchive (archived team only)', async () => {
-    const h = makeHarness([
-      [project],
-      [senior()],
-      [project],
-      [{ teamId: 't1' }],
-      [{ id: 't1', name: 'Team', archivedAt: new Date() }],
-    ])
+  it('cascade=true with an active senior does not pair-unarchive', async () => {
+    const h = makeHarness([[project], [senior()], [project]])
     vi.mocked(markSeniorDirty).mockClear()
     await h.service.unarchive('p1', admin, true)
     expect(h.unarchivePairTx).not.toHaveBeenCalled()
@@ -354,16 +336,10 @@ describe('ProjectArchiveService.unarchive', () => {
     expect(h.rec.selectArgs).toHaveLength(3)
   })
 
-  it('tolerates a senior with no team membership', async () => {
-    const h = makeHarness([[project], [senior()], [project], []])
-    await expect(h.service.unarchive('p1', admin)).resolves.toBe(FOUND)
-    expect(h.rec.selectArgs).toHaveLength(4)
-  })
-
-  it('tolerates a membership whose team row is missing', async () => {
-    const h = makeHarness([[project], [senior()], [project], [{ teamId: 't1' }], []])
-    await expect(h.service.unarchive('p1', admin)).resolves.toBe(FOUND)
-    expect(h.rec.selectArgs).toHaveLength(5)
+  it('an archived senior without a team to restore: the restore expects none', async () => {
+    const h = makeHarness([[project], [senior({ archivedAt: new Date() })], [project], []])
+    await expect(h.service.unarchive('p1', admin, true)).resolves.toBe(FOUND)
+    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'admin-1', admin, null)
   })
 })
 
@@ -399,7 +375,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
   const archivedAt = new Date('2026-01-02T03:04:05.000Z')
   const mine = { id: 'p1', seniorId: 's1', managerId: 'm-1', archivedAt }
   const foreign = { ...mine, managerId: 'm-2' }
-  const sen = { id: 's1', displayName: 'Sen', archivedAt: new Date() }
+  const sen = { id: 's1', role: 'SENIOR', displayName: 'Sen', archivedAt: new Date() }
   const scopeErr = (code: string) =>
     expect.objectContaining({ response: expect.objectContaining({ code }) })
 
@@ -411,7 +387,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
   })
 
   it('unarchive locks the senior row, then the project row (CD-2: users before projects), before the cascade reads', async () => {
-    const h = makeHarness([[mine], [{ ...sen, archivedAt: null }], [mine], []])
+    const h = makeHarness([[mine], [{ ...sen, archivedAt: null }], [mine]])
     await expect(h.service.unarchive('p1', mgr)).resolves.toBe(FOUND)
     expect(h.rec.locks).toEqual(['update', 'update'])
     expect(h.rec.lockTables).toEqual([users, projects])
@@ -449,14 +425,8 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
     expect(other.rec.locks).toEqual([])
   })
 
-  it("unarchives his project with nothing to cascade, though its senior sits on another manager's team", async () => {
-    const h = makeHarness([
-      [mine],
-      [{ ...sen, archivedAt: null }],
-      [mine],
-      [{ teamId: 't1' }],
-      [{ id: 't1', name: 'Team', managerId: 'm-2', archivedAt: null }],
-    ])
+  it('unarchives his project with nothing to cascade: no scope read for an active senior', async () => {
+    const h = makeHarness([[mine], [{ ...sen, archivedAt: null }], [mine]])
     await expect(h.service.unarchive('p1', mgr)).resolves.toBe(FOUND)
     expect(h.rec.updates).toEqual([
       { table: projects, values: expect.objectContaining({ archivedAt: null }) },
@@ -485,7 +455,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
       [{ managerId: 'm-1' }],
     ])
     await h.service.unarchive('p1', mgr, true)
-    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'm-1', mgr)
+    expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'm-1', mgr, 't1')
   })
 
   it('refuses the cascade (403, no 409 naming entities) when the team is not his', async () => {
@@ -495,6 +465,7 @@ describe('ProjectArchiveService — MANAGER (#1615 g3)', () => {
       [mine],
       [{ teamId: 't1' }],
       [{ id: 't1', name: 'Team', managerId: 'm-2', archivedAt: new Date() }],
+      [{ managerId: 'm-2' }],
     ])
     const err: unknown = await h.service.unarchive('p1', mgr).catch((e: unknown) => e)
     expect((err as HttpException).getStatus()).toBe(403)

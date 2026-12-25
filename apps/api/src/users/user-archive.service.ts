@@ -26,7 +26,7 @@ import {
   assertUnarchiveCascadeInScope,
   type WriteActor,
 } from './manager-user-writes'
-import { dropTeamIdOf, seniorRegularTeamId } from './team-lookup.util'
+import { dropTeamIdOf, pairRestoreTeam, seniorRegularTeamId } from './team-lookup.util'
 import { withDeadlockRetry } from '../database/pg-errors'
 
 @Injectable()
@@ -332,14 +332,15 @@ export class UserArchiveService {
    * its last row write (R9-M-1), so the advisory lock is never taken before a project row.
    *
    * With `expectedTeamId`, a pair whose team is another one is refused (PR #1798, CR-L-3): a restore
-   * of an older archived team must not answer success and bring a different team back.
+   * of an older archived team must not answer success and bring a different team back. `null` expects
+   * a user without a team to restore.
    */
   async unarchivePairTx(
     tx: DrizzleTx,
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
-    expectedTeamId?: string,
+    expectedTeamId?: string | null,
   ): Promise<void> {
     // Review round 3 on PR #1559 (SO-R3-1): the row lock `archive()` takes, so two concurrent
     // unarchives of one user serialise and the second meets `archivedAt` already cleared.
@@ -357,19 +358,7 @@ export class UserArchiveService {
     // active while he is archived; a row with `leftAt` is stale). SENIOR: his archived regular team,
     // never a drop team (review round 3 on PR #1559, SO-R2-3). DROP: his drop team, and
     // `dropTeamIdOf` answers a live one first, so he never ends up on two live ones.
-    const teamId =
-      user.role === 'SENIOR'
-        ? await seniorRegularTeamId(tx, id, true)
-        : user.role === 'DROP'
-          ? await dropTeamIdOf(tx, id)
-          : null
-    const team = teamId
-      ? await tx
-          .select()
-          .from(teams)
-          .where(eq(teams.id, teamId))
-          .then((rows) => rows[0])
-      : undefined
+    const team = await pairRestoreTeam(tx, user)
     const userArchivedAt = user.archivedAt
     const teamArchivedAt = team?.archivedAt
     // A drop restored before his team followed him is active on an archived team, and his archive
@@ -377,7 +366,7 @@ export class UserArchiveService {
     if (!userArchivedAt && !(user.role === 'DROP' && teamArchivedAt)) {
       throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
     }
-    if (expectedTeamId !== undefined && teamId !== expectedTeamId) {
+    if (expectedTeamId !== undefined && (team?.id ?? null) !== expectedTeamId) {
       throw apiError('TEAM_RESTORES_ANOTHER_TEAM', HttpStatus.CONFLICT)
     }
 
