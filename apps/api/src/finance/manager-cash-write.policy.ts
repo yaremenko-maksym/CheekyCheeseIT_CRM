@@ -217,6 +217,16 @@ export function managerReceiptWriteGuard(
   )
 }
 
+/** What the UPDATE of a receipt attach or replace re-asserts for `user`: "replace after PAID is ADMIN only" too. */
+export function receiptWriteGuard(
+  user: CashActor,
+  prev: { receiptDocumentId: string | null; receiptExternalUrl: string | null },
+): SQL | undefined {
+  if (user.role === 'MANAGER') return managerReceiptWriteGuard(user, prev)
+  const hadReceipt = prev.receiptDocumentId !== null || prev.receiptExternalUrl !== null
+  return user.role !== 'ADMIN' && hadReceipt ? ne(transactions.status, 'PAID') : undefined
+}
+
 /**
  * Two reads of one row agree on the receipt and the status a MANAGER's receipt write decides from
  * (fix round 6, SR-H-1). A write that committed between them makes them disagree, and the caller

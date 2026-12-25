@@ -169,7 +169,7 @@ describe('validateTransaction — validate', () => {
       metadata: { type: 'SENIOR_INCOME', amount: '1000', currency: 'USD' },
     })
     expect(h.notify).toHaveBeenCalledTimes(1)
-    expect(h.notify).toHaveBeenCalledWith('inc-1', 'VALIDATED', null, ADMIN)
+    expect(h.notify).toHaveBeenCalledWith('inc-1', 'VALIDATED', null, ADMIN, NOW)
   })
 
   it('stamps the REAL operator (impersonator) on validatedBy and the journal', async () => {
@@ -294,7 +294,7 @@ describe('validateTransaction — reject', () => {
         rejectionReason: 'blurry receipt',
       },
     })
-    expect(h.notify).toHaveBeenCalledWith('inc-1', 'REJECTED', 'blurry receipt', ADMIN)
+    expect(h.notify).toHaveBeenCalledWith('inc-1', 'REJECTED', 'blurry receipt', ADMIN, NOW)
   })
 
   it('stamps the REAL operator (impersonator) on a reject', async () => {

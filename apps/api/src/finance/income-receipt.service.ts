@@ -6,7 +6,7 @@ import {
   Logger,
   forwardRef,
 } from '@nestjs/common'
-import { and, eq, isNull, type SQL } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
 import type { SessionUser, TransactionStatus } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -24,7 +24,7 @@ import {
   isManagerReceiptBindable,
   loadManagerRowFacts,
   managerOutOfScopeError,
-  managerReceiptWriteGuard,
+  receiptWriteGuard,
   receiptUnchanged,
   sameReceiptState,
 } from './manager-cash-write.policy'
@@ -80,8 +80,8 @@ export class IncomeReceiptService {
     // Refuse when the row no longer has the status the caller decided on.
     expectedStatus?: TransactionStatus,
     runInTx?: (dbtx: DrizzleTx) => Promise<void>,
-    // SO-3: a MANAGER's scope predicate, re-asserted by the UPDATE itself (no write on 0 rows).
-    managerScope?: SQL,
+    // Whose receipt rules the UPDATE re-asserts itself (`receiptWriteGuard`; no write on 0 rows).
+    writer?: SessionUser,
   ): Promise<void> {
     const oldDocId = prev.receiptDocumentId
     // Fetch the old document's S3 keys BEFORE the transaction (post-commit
@@ -116,21 +116,24 @@ export class IncomeReceiptService {
             isNull(transactions.deletedAt),
             expectedStatus && eq(transactions.status, expectedStatus),
             receiptUnchanged(prev),
-            managerScope,
+            writer && receiptWriteGuard(writer, prev),
           ),
         )
         .returning({ id: transactions.id })
       if (!updated) {
+        if (writer?.role === 'MANAGER') {
+          // Scope first: only a MANAGER who still has the row hears of its new status.
+          const facts = await loadManagerRowFacts(dbtx, writer.id, txId)
+          if (!facts || facts.deletedAt || !expectedStatus || facts.status === expectedStatus) {
+            throw managerOutOfScopeError()
+          }
+          throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+        }
         const [row] = await dbtx
           .select({ status: transactions.status, deletedAt: transactions.deletedAt })
           .from(transactions)
           .where(eq(transactions.id, txId))
-        const live = row && !row.deletedAt
-        // A MANAGER hears of a lost scope or receipt as his scope refusal, of a new status as that.
-        if (managerScope && !(live && expectedStatus && row.status !== expectedStatus)) {
-          throw managerOutOfScopeError()
-        }
-        throw live
+        throw row && !row.deletedAt
           ? apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
           : apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
       }
@@ -252,11 +255,8 @@ export class IncomeReceiptService {
   // resetting the status back to PENDING for re-validation. Ownership is
   // enforced via `tx.receiverId === currentUser.id`.
   //
-  // Unlike senior-income resubmission, we do NOT perform the receipt-replace-
-  // with-delete step here because DROP income receipts are less common and the
-  // same XOR semantics apply through the standard path. The pattern mirrors
-  // updateSeniorIncome but intentionally omits the document hard-delete
-  // optimisation (safe to add later if needed).
+  // Like the senior path it goes through replaceReceiptAtomic: a replaced
+  // receipt document is deleted, unless it proves an earlier payment.
 
   async updateDropIncome(
     id: string,
@@ -506,7 +506,7 @@ export class IncomeReceiptService {
             },
           })
         },
-        managerReceiptWriteGuard(currentUser, prev),
+        currentUser,
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the

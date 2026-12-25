@@ -87,6 +87,7 @@ export class TransactionLifecycleService {
     status: 'VALIDATED' | 'REJECTED',
     rejectionReason: string | null,
     currentUser: SessionUser,
+    decidedAt: Date,
   ): Promise<void> {
     try {
       const row = await this.db.db.query.transactions.findFirst({
@@ -115,8 +116,9 @@ export class TransactionLifecycleService {
         },
         // Статус входит в ключ: проверка и последующее отклонение — два разных
         // события об одной строке, и второе обязано доехать.
-        // The time of the decision too: a resubmitted income can be rejected again.
-        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}:${row.validatedAt?.toISOString()}`,
+        // The time of the decision too: a resubmitted income can be rejected again. Taken from the
+        // write, because by now a resubmit may have cleared it on the row.
+        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}:${decidedAt.toISOString()}`,
       })
     } catch (notifyErr) {
       this.logger.error(

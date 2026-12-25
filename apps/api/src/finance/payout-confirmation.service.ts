@@ -100,6 +100,8 @@ export class PayoutConfirmationService {
     // validate/reject can never happen without its journal entry.
     const effectiveActorId = currentUser.impersonatorId ?? currentUser.id
 
+    const now = new Date()
+
     if (action === 'validate') {
       // task-drop-payout-company-account: SENIOR_INCOME and DROP_INCOME now share
       // the SAME validate semantics — validate ONLY flips status to VALIDATED. No
@@ -110,7 +112,6 @@ export class PayoutConfirmationService {
       // legacy of the removed payment-channel flow) — that diverged from the
       // senior path and could double-book a payout against the same income. Both
       // paths are now identical, removing that drift.
-      const now = new Date()
       await this.db.db.transaction(async (dbtx) => {
         // security-review PR #456 (MED-1): re-assert deleted_at IS NULL inside
         // the write + check the affected row count (delete↔validate TOCTOU).
@@ -150,7 +151,7 @@ export class PayoutConfirmationService {
 
       // Позиция 6: получатель дохода ЖДЁТ этого перехода. После коммита —
       // строка уже проверена, и уведомление не может опередить факт.
-      await this.lifecycle.notifyTransactionStatusChanged(id, 'VALIDATED', null, currentUser)
+      await this.lifecycle.notifyTransactionStatusChanged(id, 'VALIDATED', null, currentUser, now)
     } else {
       if (!rejectionReason)
         throw apiError('FINANCE_REJECTION_REASON_REQUIRED', HttpStatus.BAD_REQUEST)
@@ -162,9 +163,9 @@ export class PayoutConfirmationService {
           .set({
             status: 'REJECTED',
             validatedBy: effectiveActorId,
-            validatedAt: new Date(),
+            validatedAt: now,
             rejectionReason,
-            updatedAt: new Date(),
+            updatedAt: now,
           })
           .where(stillPending)
           .returning(decided)
@@ -186,6 +187,7 @@ export class PayoutConfirmationService {
         'REJECTED',
         rejectionReason,
         currentUser,
+        now,
       )
     }
   }

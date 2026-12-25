@@ -265,6 +265,19 @@ describe.skipIf(!hasDatabaseUrl())('a write that waited for another one (real DB
     })
   })
 
+  it('an author replaces a receipt while the income becomes paid: refused, the receipt stays', async () => {
+    await seed('SENIOR_INCOME', 'VALIDATED')
+
+    expect(
+      await behind(`status = 'PAID'`, () =>
+        service.attachOrReplaceReceipt(TX_ID, { receiptExternalUrl: NEW_LINK }, senior),
+      ),
+    ).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+
+    expect(await row()).toMatchObject({ status: 'PAID', link: OLD_LINK })
+    expect(await journal()).toEqual([])
+  })
+
   it('control: an edit that writes no receipt does not mind a new one', async () => {
     await seed('SENIOR_INCOME', 'VALIDATED')
 

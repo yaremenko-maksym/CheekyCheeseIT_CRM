@@ -24,7 +24,6 @@ const ADMIN: SessionUser = {
 type TxRow = {
   id: string
   type: string
-  validatedAt: Date
   status: string
   amount: string
   currency: string
@@ -45,7 +44,6 @@ function makeTxRow(over: Partial<TxRow> = {}): TxRow {
     senderId: 'drop-1',
     projectId: 'proj-1',
     deletedAt: null,
-    validatedAt: new Date('2026-12-01T10:00:00.000Z'),
     ...over,
   }
 }
@@ -325,7 +323,7 @@ describe('«статус транзакции изменился»', () => {
       title: 'Решение по доходу',
       subjectType: 'TRANSACTION',
       subjectId: 'tx-1',
-      dedupeKey: 'TRANSACTION_STATUS_CHANGED:tx-1:VALIDATED:2026-12-01T10:00:00.000Z',
+      dedupeKey: expect.stringMatching(/^TRANSACTION_STATUS_CHANGED:tx-1:VALIDATED:.+Z$/),
     })
     expect(h.created[0]?.['data']).toMatchObject({
       status: 'VALIDATED',
@@ -343,7 +341,7 @@ describe('«статус транзакции изменился»', () => {
     expect(h.created).toHaveLength(1)
     expect(h.created[0]).toMatchObject({
       userId: 'senior-1',
-      dedupeKey: 'TRANSACTION_STATUS_CHANGED:tx-1:REJECTED:2026-12-01T10:00:00.000Z',
+      dedupeKey: expect.stringMatching(/^TRANSACTION_STATUS_CHANGED:tx-1:REJECTED:.+Z$/),
     })
     expect(h.created[0]?.['data']).toMatchObject({
       status: 'REJECTED',
