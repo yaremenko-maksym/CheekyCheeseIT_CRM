@@ -48,6 +48,7 @@ describe('parseUsersSearch (spec §2.1, M9)', () => {
     expect(parseUsersSearch({ archived: 'false' })).toEqual({})
     // An explicit status wins over the legacy flag.
     expect(parseUsersSearch({ archived: true, status: 'all' })).toEqual({ status: 'all' })
+    expect(parseUsersSearch({ archived: true, status: 'active' })).toEqual({})
   })
 
   it('isLegacyArchivedLink spots only the old parameter', () => {

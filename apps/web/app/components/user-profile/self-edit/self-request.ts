@@ -140,6 +140,6 @@ const FIELD_SAVED: Record<string, MessageDescriptor> = {
 /** Names what was saved: the field, or the section when several fields went together. */
 export function savedMessage({ path, body }: SelfRequest): MessageDescriptor {
   if (path === '/users/me/requisites') return msg`Реквізити збережено`
-  const [field = '', ...more] = Object.keys(body)
-  return (more.length === 0 && FIELD_SAVED[field]) || msg`Контакти збережено`
+  const fields = Object.keys(body)
+  return (fields.length === 1 && FIELD_SAVED[fields[0]!]) || msg`Контакти збережено`
 }

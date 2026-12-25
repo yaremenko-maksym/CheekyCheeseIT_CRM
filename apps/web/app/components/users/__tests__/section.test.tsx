@@ -22,6 +22,17 @@ describe('FieldNote', () => {
       `Ваше: ${roles.map((role) => i18n._(role)).join(', ')}`,
     )
   })
+
+  it('says so when the field was left empty', async () => {
+    await loadCatalog('uk')
+    render(
+      <FieldNotesContext value={{ phone: [''] }}>
+        <FieldNote name="phone" />
+      </FieldNotesContext>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('field-note-phone')).toHaveTextContent('Ваше: Не вказано')
+  })
 })
 
 describe('Section', () => {

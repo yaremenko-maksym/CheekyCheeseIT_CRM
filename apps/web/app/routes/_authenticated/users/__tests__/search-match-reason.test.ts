@@ -16,6 +16,10 @@ describe('searchMatchReason', () => {
     expect(searchMatchReason(user, 'koval')).toBeNull()
     expect(searchMatchReason(user, 'anna')).toBeNull()
     expect(searchMatchReason(user, 'x.test')).toBeNull()
+    // One shown field is enough, also when a hidden one matches too.
+    const shown = { ...user, telegram: '@zed' }
+    expect(searchMatchReason({ ...shown, displayName: 'Zed' }, 'zed')).toBeNull()
+    expect(searchMatchReason({ ...shown, email: 'zed@x.test' }, 'zed')).toBeNull()
   })
 
   it('names Telegram when only the handle matches', () => {

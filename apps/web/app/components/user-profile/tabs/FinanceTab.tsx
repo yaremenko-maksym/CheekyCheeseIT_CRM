@@ -43,6 +43,7 @@ import { TransactionDetailDialog } from '@/routes/_authenticated/finance/compone
 // Roles for which «всего заработано с нами» is a meaningful figure (people the
 // company actually pays: senior payouts / drop shares / junior+HR salary).
 // ADMIN targets are intentionally excluded — admins are partners, not payees.
+// Stryker disable next-line ArrayDeclaration: equivalent, without an answer the skeleton or the failure shows, never these rows
 const NONE: TransactionDto[] = []
 const EARNED_TARGET_ROLES: ReadonlyArray<Role> = ['SENIOR', 'DROP', 'JUNIOR', 'HR']
 
@@ -295,7 +296,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
                 className="h-8 gap-1 text-muted-foreground pointer-coarse:min-h-11"
                 onClick={() => {
                   // This button goes away with the filters.
-                  searchField.current?.focus()
+                  searchField.current!.focus()
                   setSearch('')
                   setTypeFilter('all')
                   setStatusFilter('all')

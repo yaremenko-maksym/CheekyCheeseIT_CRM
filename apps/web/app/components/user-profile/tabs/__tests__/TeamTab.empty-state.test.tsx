@@ -16,7 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -62,6 +62,17 @@ describe('TeamTab — honest empty state', () => {
     getMock.mockReturnValueOnce(new Promise(() => {}))
     renderTab('u-1')
     expect(screen.queryByText('Немає даних про склад команди')).not.toBeInTheDocument()
+  })
+
+  it('opened offline it has no roster and says the same', () => {
+    onlineManager.setOnline(false)
+    try {
+      renderTab('u-1')
+      expect(screen.getByText('Немає даних про склад команди')).toBeInTheDocument()
+      expect(getMock).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('a member leads to his own profile', async () => {

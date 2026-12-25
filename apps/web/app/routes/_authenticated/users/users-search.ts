@@ -176,8 +176,8 @@ export function searchMatchReason(
   query: string,
 ): SearchMatchReason | null {
   const q = query.trim().toLowerCase()
-  if (!q) return null
   const has = (text: string | null | undefined) => !!text && text.toLowerCase().includes(q)
+  // An empty query is in every name, so it needs no reason either.
   if (has(u.displayName) || has(u.email)) return null
   if (has(u.telegram)) return { kind: 'telegram', text: u.telegram as string }
   const tech = Array.isArray(u.techStack) ? u.techStack.join(', ') : null

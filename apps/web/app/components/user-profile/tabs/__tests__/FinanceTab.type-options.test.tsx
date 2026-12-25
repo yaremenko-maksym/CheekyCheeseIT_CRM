@@ -30,7 +30,7 @@
  * on `TYPE_OPTIONS`/`STATUS_OPTIONS` already documents).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Role } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -70,12 +70,13 @@ import { FinanceTab } from '../FinanceTab'
 
 function renderTab(targetRole: Role) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <FinanceTab userId={TARGET_ID} targetRole={targetRole} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return qc
 }
 
 describe('FinanceTab — TYPE_OPTIONS/STATUS_OPTIONS render with the real label maps', () => {
@@ -107,5 +108,16 @@ describe('FinanceTab — TYPE_OPTIONS/STATUS_OPTIONS render with the real label 
     // throwing.
     expect(screen.getByText('Усі типи')).toBeInTheDocument()
     expect(screen.getByText('Усі статуси')).toBeInTheDocument()
+  })
+
+  it('a failed refresh says that the rows are not fresh, a good one says nothing', async () => {
+    viewerRole = 'ADMIN'
+    const client = renderTab('SENIOR')
+    await waitFor(() => expect(screen.getByPlaceholderText('Пошук')).toBeEnabled())
+    expect(screen.queryByTestId('profile-stale')).toBeNull()
+    getMock.mockRejectedValue(new Error('Network Error'))
+    await act(() => client.invalidateQueries({ queryKey: ['profile-transactions'] }))
+    expect(await screen.findByTestId('profile-stale')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Пошук')).toBeInTheDocument()
   })
 })

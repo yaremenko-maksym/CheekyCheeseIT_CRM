@@ -21,15 +21,18 @@ export function useCoarsePointer(): boolean {
  */
 export function useElementWidth(ref: RefObject<HTMLElement | null>): number | null {
   const [width, setWidth] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const measure = () => setWidth(el.clientWidth || null)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
+  useLayoutEffect(
+    () => {
+      const el = ref.current
+      if (!el) return
+      const measure = () => setWidth(el.clientWidth || null)
+      measure()
+      const observer = new ResizeObserver(measure)
+      observer.observe(el)
+      return () => observer.disconnect()
+    },
     // Stryker disable next-line ArrayDeclaration: a ref object keeps its identity, so the `[ref]` dependency never changes
-  }, [ref])
+    [ref],
+  )
   return width
 }
