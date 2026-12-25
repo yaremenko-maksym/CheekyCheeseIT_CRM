@@ -167,8 +167,40 @@ plan_on_push() {
   : >"$ROOT/out"
   EVENT=push MUTATION_CHUNK=2/4 GITHUB_OUTPUT="$ROOT/out" bash "$ROOT/plan.sh" && cat "$ROOT/out"
 }
-assert_green "a web chunk outside a PR says it mutates nothing and skips install and build" \
+assert_green "a web chunk outside a PR says it mutates nothing and writes empty=true" \
   --contains 'Web chunk 2/4: event=push has no PR diff' --contains 'empty=true' -- plan_on_push
+
+# $1 = workflow file. Red unless each setup step of the `mutation` job carries both conditions:
+# main's `gate` (a PR with code changes) and the chunk's `empty`.
+check_setup_steps() {
+  node -e "
+const text = require('fs').readFileSync(process.argv[1], 'utf8')
+const job = text.slice(text.indexOf('\n  mutation:\n'), text.indexOf('\n  mutation_summary:\n'))
+const steps = job.split(/^      - /m).slice(1)
+const GATE = \"steps.scope.outputs.gate == 'true'\"
+const BOTH = GATE + \" && steps.plan.outputs.empty != 'true'\"
+const setup = {
+  'Node setup of the web chunks': ['uses: actions/setup-node@', GATE + ' && matrix.package.chunk'],
+  'pnpm setup': ['uses: pnpm/action-setup@', BOTH],
+  'Node with the pnpm cache': [\"cache: 'pnpm'\", BOTH],
+  '.turbo cache': ['path: .turbo', BOTH],
+  'Typst cache': ['id: typst-cache', BOTH],
+  'Typst install': ['install-typst-from-dockerfile.sh', BOTH + \" && steps.typst-cache.outputs.cache-hit != 'true'\"],
+  'Typst PATH': ['name: Add Typst to PATH', BOTH],
+  'pnpm install': ['run: pnpm install --frozen-lockfile', BOTH],
+  'pnpm build': ['run: pnpm build', BOTH],
+}
+let bad = 0
+for (const [name, [mark, want]] of Object.entries(setup)) {
+  const step = steps.find((t) => t.includes(mark))
+  const got = step && (/^(?: {8})?if: (.*)\$/m.exec(step) || [])[1]
+  if (got !== want) { bad++; console.log('BAD ' + name + ': if: ' + got) }
+}
+console.log(Object.keys(setup).length - bad + ' of ' + Object.keys(setup).length + ' setup steps guarded')
+process.exit(bad ? 1 : 0)" "$1"
+}
+assert_green "every setup step of the mutation job carries both gate and empty" \
+  --contains '9 of 9 setup steps guarded' -- check_setup_steps "$CI"
 
 # The run script of `Mutation Gate`, executed with each result a matrix can have.
 awk '/^  mutation_summary:/{job=1} job && /^        run: \|/{run=1; next} run && !/^          /{exit} run{print substr($0, 11)}' \
