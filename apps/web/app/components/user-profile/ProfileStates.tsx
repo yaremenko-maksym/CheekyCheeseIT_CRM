@@ -177,14 +177,17 @@ function Retry({ query }: { query: { refetch: () => Promise<unknown> } }) {
   const [retrying, setRetrying] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   // When it helped, the pressed button goes away: the focus stays with the page or the pane.
-  useLayoutEffect(() => {
-    const own = button.current
-    return () => {
-      if (document.activeElement !== own) return
-      own?.closest<HTMLElement>('[data-focus-holder]')?.focus({ preventScroll: true })
-    }
+  useLayoutEffect(
+    () => {
+      const own = button.current!
+      return () => {
+        if (document.activeElement !== own) return
+        own.closest<HTMLElement>('[data-focus-holder]')?.focus({ preventScroll: true })
+      }
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent, a constant list runs once
-  }, [])
+    [],
+  )
   return (
     <RetryButton
       ref={button}

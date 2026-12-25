@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils'
 export interface SwipeAction {
   label: string
   icon: LucideIcon
-  tone: 'default' | 'destructive'
   /** Absent: the label is the reason why there is no action. */
   run?: () => void
+  tone?: 'destructive'
 }
 
 const ACTION_PX = 88
@@ -22,7 +22,7 @@ const ACTION_PX = 88
 const START_PX = 10
 
 const FILL = {
-  default: 'bg-secondary text-secondary-foreground active:brightness-125',
+  plain: 'bg-secondary text-secondary-foreground active:brightness-125',
   // `--destructive-solid` of the foundation: white text on `--destructive` has 3.58:1 only.
   destructive: 'bg-[oklch(0.52_0.2_24)] text-white active:brightness-110',
 }
@@ -169,7 +169,7 @@ export function SwipeRow({
                   'w-[88px]',
                   // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
                   'flex flex-col items-center justify-center gap-1 px-1 text-[13px] font-medium',
-                  FILL[tone],
+                  FILL[tone ?? 'plain'],
                 )}
               >
                 <Icon aria-hidden className="h-5 w-5" />

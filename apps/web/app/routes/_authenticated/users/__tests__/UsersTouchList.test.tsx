@@ -1666,6 +1666,76 @@ describe('UsersTouchList: review fixes', () => {
   })
 })
 
+describe('UsersTouchList: small things of a row and of the list', () => {
+  it('beside the pane a row is the one of a phone: a button, its menu, no added date, no swipe', () => {
+    setup({
+      device: 'tablet',
+      onPick: vi.fn(),
+      search: { sort: 'added' },
+      selectedId: 'u-1',
+      all: [makeUser(), makeUser({ id: 'u-2', displayName: 'Ігор', role: 'ADMIN' })],
+    })
+    expect(screen.getByTestId('users-touch-list')).toHaveAttribute('data-rows', 'phone')
+    const picked = within(screen.getByTestId('user-row-u-1'))
+    const other = within(screen.getByTestId('user-row-u-2'))
+    expect(picked.getByRole('button', { name: /^Олена/ })).toHaveAttribute('aria-current', 'true')
+    expect(other.getByRole('button', { name: /^Ігор/ })).not.toHaveAttribute('aria-current')
+    expect(picked.getByRole('button', { name: /^Дії/ })).toBeInTheDocument()
+    expect(other.queryByRole('button', { name: /^Дії/ })).toBeNull()
+    expect(screen.queryByTestId('user-added-u-1')).toBeNull()
+    expect(screen.queryByTestId('user-swipe-actions')).toBeNull()
+  })
+
+  it('a phone row has a sheet instead of a menu', () => {
+    setup()
+    expect(screen.queryByRole('button', { name: /^Дії/ })).toBeNull()
+    expect(screen.getByTestId('users-filter-row')).toHaveClass('overflow-x-auto')
+    // `use-return-focus` looks for it.
+    expect(screen.getByTestId('user-row-u-1')).toHaveAttribute('data-list-row', 'true')
+  })
+
+  it.each([
+    ['mobile', 'phone'],
+    ['tablet', null],
+  ] as const)('%s: rows of a phone %s, only code can focus the heading', (device, rows) => {
+    setup({ device })
+    expect(screen.getByTestId('users-touch-list').getAttribute('data-rows')).toBe(rows)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('tabindex', '-1')
+  })
+
+  it.each([
+    [{ q: '  zzz ' }, 'Немає користувачів, що відповідають пошуку «zzz».'],
+    [{ role: 'HR' }, /^Немає користувачів із роллю «/],
+  ] as const)('nothing found for %o: says what was asked', (search, text) => {
+    setup({ search, filtered: [] })
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it('nobody at all: no count', () => {
+    setup({ all: [] })
+    expect(screen.getByTestId('users-count')).toBeEmptyDOMElement()
+  })
+
+  it.each([
+    [['TypeScript, NestJS and PostgreSQL'], true],
+    [['Go'], false],
+    [null, false],
+  ])('a tablet row with the stack %j: a second line %s', (techStack, wraps) => {
+    setup({ device: 'tablet', all: [makeUser({ role: 'JUNIOR', techStack })] })
+    expect(/min-h-5 flex-wrap/.test(screen.getByTestId('user-row-u-1').innerHTML)).toBe(wraps)
+  })
+
+  it.each([
+    ['the own row', { id: ME, role: 'ADMIN' }, true],
+    ['another one', {}, false],
+  ] as const)('the sheet of %s: «Архівувати» is dimmed %s', async (_, user, dimmed) => {
+    setup({ all: [makeUser(user)] })
+    fireEvent.contextMenu(screen.getByRole('link'))
+    const label = await screen.findByText('Архівувати користувача')
+    expect(label.classList.contains('text-muted-foreground')).toBe(dimmed)
+  })
+})
+
 // SP-M-2 (PR #1857): the swipe of users.md §2.2.
 describe('UsersTouchList: swipe on a phone row', () => {
   const content = () => screen.getByTestId('user-swipe-content')

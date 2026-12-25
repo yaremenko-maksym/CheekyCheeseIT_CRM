@@ -447,7 +447,7 @@ export function UsersTouchList({
           onRetry={onRetry}
           onSearchChange={onSearchChange}
           onCreate={onCreate}
-          takeFocus={() => heading.current?.focus()}
+          takeFocus={() => heading.current!.focus()}
         />
       )
     if (!users) {
@@ -499,7 +499,7 @@ export function UsersTouchList({
         {filtered.map((user) => (
           <UsersTouchRow
             key={user.id}
-            device={phoneRows ? 'mobile' : device}
+            phone={phoneRows}
             user={user}
             meId={meId}
             query={query}
@@ -565,7 +565,7 @@ export function UsersTouchList({
                 type="button"
                 aria-label={t`Очистити пошук`}
                 onClick={() => {
-                  searchBox.current?.focus()
+                  searchBox.current!.focus()
                   onSearchChange({ q: undefined }, { replace: true })
                 }}
                 className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

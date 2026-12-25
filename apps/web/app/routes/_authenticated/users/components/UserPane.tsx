@@ -94,13 +94,17 @@ export function UserPane({
 
   // «Зняти вибір» goes away with the pane, and so does «Архівувати»: the focus goes to the list.
   // A layout effect: its cleanup runs while the pane is still in the document.
-  useLayoutEffect(() => {
-    const own = pane.current!
-    return () => {
-      if (own.contains(document.activeElement))
-        document.querySelector<HTMLElement>('[data-testid="users-touch-search"]')?.focus()
-    }
-  }, [])
+  useLayoutEffect(
+    () => {
+      const own = pane.current!
+      return () => {
+        if (own.contains(document.activeElement))
+          document.querySelector<HTMLElement>('[data-testid="users-touch-search"]')?.focus()
+      }
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent, a constant list runs once
+    [],
+  )
 
   return (
     <section

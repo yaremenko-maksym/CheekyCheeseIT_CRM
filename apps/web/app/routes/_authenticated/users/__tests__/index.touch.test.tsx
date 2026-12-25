@@ -65,7 +65,9 @@ vi.mock('@tanstack/react-router', async (orig) => {
     ...real,
     useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => navigateMock,
-    Link: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+    Link: (props: { children?: ReactNode; to?: string; params?: { userId?: string } }) => (
+      <a data-to={`${props.to} ${props.params?.userId}`}>{props.children}</a>
+    ),
     createFileRoute: () => (options: unknown) => ({
       options,
       useSearch: () => useSyncExternalStore(address.subscribe, address.get),
@@ -75,11 +77,15 @@ vi.mock('@tanstack/react-router', async (orig) => {
 })
 
 const unarchive = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }))
+const askUnarchive = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/axios', () => ({ api: { get: apiGet, delete: apiDelete } }))
 
 vi.mock('@/hooks/use-user-profile', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-user-profile')>()),
-  useGuardedUnarchive: () => unarchive,
+  useGuardedUnarchive: (...asked: unknown[]) => {
+    askUnarchive(...asked)
+    return unarchive
+  },
 }))
 
 vi.mock('@/components/users/ArchiveUserConfirmDialog', async (orig) => {
@@ -1029,6 +1035,7 @@ describe('/users on a wide tablet', () => {
       const id = /^\/users\/([^/?]+)$/.exec(url)?.[1]
       if (!id) return Promise.resolve({ data: rows })
       const answer = profiles[id]
+      if (answer === 'on its way') return new Promise(() => {})
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve({ data: answer })
     })
   })
@@ -1070,6 +1077,7 @@ describe('/users on a wide tablet', () => {
     renderRoute(960)
     await pick('h-1')
     const again = await within(pane()).findByRole('button', { name: /Повторити/ })
+    const focused = vi.spyOn(HTMLElement.prototype, 'focus')
     expect(within(pane()).getByText('hanna@example.com')).toBeInTheDocument()
     expect(within(pane()).getByText('Відкрити профіль')).toBeInTheDocument()
     profiles['h-1'] = { user: HR, permissions: PERMISSIONS }
@@ -1080,6 +1088,99 @@ describe('/users on a wide tablet', () => {
     expect(profileCalls()).toHaveLength(2)
     // R2-DS-L-1: the pressed button is gone, the focus is not.
     expect(pane()).toHaveFocus()
+    expect(focused.mock.lastCall).toEqual([{ preventScroll: true }])
+    focused.mockRestore()
+  })
+
+  it('a retry that helps leaves a focus that has moved on alone', async () => {
+    profiles['h-1'] = new Error('down')
+    renderRoute(960)
+    await pick('h-1')
+    const again = await within(pane()).findByRole('button', { name: /Повторити/ })
+    profiles['h-1'] = { user: HR, permissions: PERMISSIONS }
+    fireEvent.click(again)
+    act(() => again.focus())
+    act(() => again.blur())
+    const taken = vi.spyOn(pane(), 'focus')
+    await waitFor(() =>
+      expect(within(pane()).queryByRole('button', { name: /Повторити/ })).toBeNull(),
+    )
+    expect(taken).not.toHaveBeenCalled()
+  })
+
+  it('a pick keeps the focus in the list; only code can focus the pane', async () => {
+    renderRoute(960)
+    const button = async (id: string) =>
+      within(await screen.findByTestId(`user-row-${id}`)).getByRole('button', { name: /,/ })
+    await pick('h-1')
+    expect(await button('h-1')).toHaveFocus()
+    expect(pane()).toHaveAttribute('tabindex', '-1')
+    await within(pane()).findByText('Відкрити профіль')
+    expect(await button('h-1')).toHaveFocus()
+    await pick('u-1')
+    expect(await button('u-1')).toHaveFocus()
+    // The search field would bring the keyboard up. Only a call tells it: React gives a focus that
+    // was taken during its commit back.
+    const taken = vi.spyOn(screen.getByTestId('users-touch-search'), 'focus')
+    fireEvent.click(await button('h-1'))
+    expect(pane()).toHaveAccessibleName('Ганна Кадри')
+    expect(taken).not.toHaveBeenCalled()
+  })
+
+  it('a pane that goes away with the search field takes nothing down', async () => {
+    renderRoute(960)
+    await pick('h-1')
+    act(() => address.set({ q: 'Олена' }))
+    const clear = await screen.findByRole('button', { name: 'Зняти вибір' })
+    screen.getByTestId('users-touch-search').removeAttribute('data-testid')
+    await userEvent.click(clear)
+    expect(screen.getByTestId('user-pane-empty')).toBeInTheDocument()
+  })
+
+  it('says when the user was added and leads to the profile once it has answered', async () => {
+    profiles['h-1'] = 'on its way'
+    profiles['u-1'] = {
+      user: { ...USER, createdAt: new Date().toISOString() },
+      permissions: PERMISSIONS,
+    }
+    renderRoute(960)
+    await pick('h-1')
+    expect(within(pane()).getByText(/^Додано \S/)).toBeInTheDocument()
+    expect(within(pane()).queryByText('Відкрити профіль')).toBeNull()
+    await pick('u-1')
+    expect(await within(pane()).findByText('Відкрити профіль')).toHaveAttribute(
+      'data-to',
+      '/profile/$userId u-1',
+    )
+    expect(within(pane()).getByText('Додано щойно')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['BANK_UAH', ['requisites'], true],
+    ['BANK_UAH', ['overview'], false],
+    [null, ['requisites'], false],
+  ])('paid by %s, tabs %s: payout details %s', async (paymentMethod, tabs, shown) => {
+    profiles['h-1'] = { user: { ...HR, paymentMethod }, permissions: { ...PERMISSIONS, tabs } }
+    renderRoute(960)
+    await pick('h-1')
+    await within(pane()).findByText('Відкрити профіль')
+    expect(within(pane()).queryByText('Реквізити для виплат') !== null).toBe(shown)
+  })
+
+  it('one cannot archive oneself, and the menu says so', async () => {
+    const own = { ...HR, id: 'viewer-1', role: 'ADMIN' }
+    rows.push(own)
+    profiles['viewer-1'] = { user: own, permissions: PERMISSIONS }
+    try {
+      renderRoute(960)
+      await pick('viewer-1')
+      await userEvent.click(within(pane()).getByTestId('user-pane-more'))
+      expect(await screen.findByRole('menuitem', { name: /Архівувати/ })).toHaveTextContent(
+        'Не можна архівувати себе',
+      )
+    } finally {
+      rows.length = 2
+    }
   })
 
   it('a search that hides the picked user leaves the pane; «Зняти вибір» empties it', async () => {
@@ -1107,6 +1208,7 @@ describe('/users on a wide tablet', () => {
     await userEvent.click(edit)
     expect(screen.getByRole('dialog', { name: 'edit-stub' })).toHaveTextContent('Ганна Кадри')
     await userEvent.click(screen.getByRole('button', { name: 'close-edit-stub' }))
+    await waitFor(() => expect(edit).toHaveFocus())
     await userEvent.click(within(pane()).getByRole('button', { name: 'Дії: Ганна Кадри' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Архівувати' }))
     expect(screen.getByRole('alertdialog', { name: 'archive-stub' })).toHaveTextContent(
@@ -1200,11 +1302,76 @@ describe('/users on a wide tablet', () => {
       expect(within(pane()).getByTestId('user-pane-edit')).toBeInTheDocument()
     })
 
+    it('gone from the list, the user is what the profile says', async () => {
+      const qc = await open('h-1')
+      profiles['h-1'] = {
+        user: { ...HR, archivedAt: ARCHIVED.archivedAt },
+        permissions: PERMISSIONS,
+      }
+      await askProfile(qc, 'h-1')
+      await new Promise((later) => setTimeout(later, 5))
+      act(() =>
+        qc.setQueriesData<typeof rows>({ queryKey: ['users-admin'] }, (old) =>
+          old?.filter((row) => row.id !== 'h-1'),
+        ),
+      )
+      expect(await within(pane()).findByTestId('user-pane-restore')).toBeInTheDocument()
+    })
+
+    it('told by both in the same moment, the profile stands', async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+      try {
+        const qc = await open('h-1')
+        await listOf(qc, ARCHIVED.archivedAt, 'h-1')
+        // The list row says it by now.
+        await waitFor(() => expect(screen.getByTestId('user-row-h-1')).toHaveTextContent(/архів/i))
+        expect(within(pane()).getByTestId('user-pane-more')).toBeInTheDocument()
+        expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull()
+      } finally {
+        now.mockRestore()
+      }
+    })
+
+    it('the focus does not scroll the pane', async () => {
+      const qc = await open('a-1')
+      act(() => within(pane()).getByTestId('user-pane-restore').focus())
+      const focused = vi.spyOn(HTMLElement.prototype, 'focus')
+      await listOf(qc, null, 'a-1')
+      await waitFor(() => expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull())
+      expect(focused.mock.calls).toEqual([[{ preventScroll: true }]])
+      focused.mockRestore()
+    })
+
+    it('«Відновити» brings this user back, and says so while it waits', async () => {
+      const qc = await open('a-1')
+      const restore = () => within(pane()).getByTestId('user-pane-restore')
+      expect(askUnarchive).toHaveBeenCalledWith('a-1', { name: 'Ігор Архів', role: 'SENIOR' })
+      expect(askUnarchive.mock.calls.flat()).not.toContainEqual({})
+      expect(restore()).not.toHaveAttribute('aria-disabled')
+      expect(restore()).not.toHaveAttribute('aria-busy')
+      unarchive.mutate.mockClear()
+      await userEvent.click(restore())
+      expect(unarchive.mutate).toHaveBeenCalledOnce()
+      unarchive.isPending = true
+      try {
+        await askProfile(qc, 'a-1')
+        act(() => address.set({ status: 'all', q: 'Ігор' }))
+        await waitFor(() => expect(restore()).toHaveAttribute('aria-disabled', 'true'))
+        expect(restore()).toHaveAttribute('aria-busy', 'true')
+        unarchive.mutate.mockClear()
+        await userEvent.click(restore())
+        expect(unarchive.mutate).not.toHaveBeenCalled()
+      } finally {
+        unarchive.isPending = false
+      }
+    })
+
     it('a focus elsewhere is left alone', async () => {
       const qc = await open('a-1')
       act(() => within(pane()).getByTestId('user-pane-restore').focus())
       act(() => screen.getByTestId('users-touch-search').focus())
       await listOf(qc, null, 'a-1')
+      await waitFor(() => expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull())
       expect(screen.getByTestId('users-touch-search')).toHaveFocus()
     })
   })

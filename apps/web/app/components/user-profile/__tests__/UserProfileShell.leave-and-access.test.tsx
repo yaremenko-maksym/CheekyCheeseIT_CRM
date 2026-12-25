@@ -18,9 +18,9 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }))
 vi.mock('@/lib/axios', () => ({ api: http }))
-const viewer = vi.hoisted(() => ({ role: 'ADMIN' }))
+const viewer = vi.hoisted(() => ({ role: 'ADMIN' as string | null }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'admin-1', role: viewer.role } }),
+  useAuth: () => ({ user: viewer.role && { id: 'admin-1', role: viewer.role } }),
   isStillSignedInAs: () => Promise.resolve(true),
 }))
 vi.mock('@/context/onboarding', () => ({
@@ -154,6 +154,7 @@ describe('a refresh of a profile that did load', () => {
   it.each([
     ['ADMIN', 'Можливо, користувача архівовано. Перевірте фільтр «Архів» у списку'],
     ['HR', 'Можливо, посилання застаріло або профіль недоступний.'],
+    [null, 'Можливо, посилання застаріло або профіль недоступний.'],
   ] as const)('a dead link tells the %s what he can do about it', async (role, text) => {
     viewer.role = role
     profile = () => Promise.reject(refusal(404))

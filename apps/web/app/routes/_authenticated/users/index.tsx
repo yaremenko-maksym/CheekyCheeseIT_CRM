@@ -65,11 +65,14 @@ function UsersPage() {
   // Old links keep working: the validated search already says `status=archived`; rewriting it
   // drops `archived` from the address bar without a history entry. Read from `window.location`
   // (the raw address), because the validated search no longer carries `archived`.
-  useEffect(() => {
-    const raw = Object.fromEntries(new URLSearchParams(window.location.search))
-    if (isLegacyArchivedLink(raw)) void navigate({ search: (prev) => prev, replace: true })
+  useEffect(
+    () => {
+      const raw = Object.fromEntries(new URLSearchParams(window.location.search))
+      if (isLegacyArchivedLink(raw)) void navigate({ search: (prev) => prev, replace: true })
+    },
     // Stryker disable next-line ArrayDeclaration: equivalent, the router keeps one navigate for the route
-  }, [navigate])
+    [navigate],
+  )
 
   if (!me) return null
 

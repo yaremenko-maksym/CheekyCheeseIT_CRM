@@ -22,7 +22,8 @@ import { searchMatchReason, usersRelativeDate } from '../users-search'
 import { SwipeRow, type SwipeAction } from './SwipeRow'
 
 export interface UsersTouchRowProps {
-  device: 'mobile' | 'tablet'
+  /** The two-line row of a phone; otherwise the one of a tablet. */
+  phone: boolean
   user: UserProfileDto
   meId: string
   query: string
@@ -280,7 +281,7 @@ const PHONE_ROW =
 
 /** One user of the phone or tablet list (spec §2.1 phone row, §2.3 tablet row). */
 export function UsersTouchRow({
-  device,
+  phone,
   user,
   meId,
   query,
@@ -361,7 +362,7 @@ export function UsersTouchRow({
     </span>
   )
 
-  if (device === 'tablet') {
+  if (!phone) {
     // The legacy row's field choice: a SENIOR is described by technical roles, anyone else by the stack.
     const stack =
       user.role === 'SENIOR'
@@ -376,7 +377,7 @@ export function UsersTouchRow({
     // The handle and the whole chips are on the row; anything else that matched is named (M13).
     const hidden =
       reason?.kind === 'tech' &&
-      !shown.some((chip) => chip.toLowerCase().includes(query.trim().toLowerCase()))
+      !shown.some((chip) => chip.toLowerCase().includes(query.toLowerCase()))
     return (
       <li
         {...rowProps}
@@ -496,13 +497,12 @@ export function UsersTouchRow({
     swipeActions.push({
       label: t({ context: 'user row action', message: 'Змінити' }),
       icon: Pencil,
-      tone: 'default',
       run: () => onEdit(user),
     })
   if (actions.archive !== 'hidden')
     swipeActions.push(
       archiveRefused
-        ? { label: t`Не можна архівувати себе`, icon: Ban, tone: 'default' }
+        ? { label: t`Не можна архівувати себе`, icon: Ban }
         : {
             label: t`Архівувати`,
             icon: Archive,
@@ -514,7 +514,6 @@ export function UsersTouchRow({
     swipeActions.push({
       label: t`Відновити`,
       icon: ArchiveRestore,
-      tone: 'default',
       run: restoreNow,
     })
 
@@ -594,73 +593,72 @@ export function UsersTouchRow({
         ) : null}
         {actions.restore ? restoreButton : onPick && hasActions ? menu : null}
       </SwipeRow>
-      {hasActions && !onPick ? (
-        <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={t`Дії з користувачем`}>
-          <div className="flex flex-col pb-2">
-            <Link
-              to="/profile/$userId"
-              params={{ userId: user.id }}
-              onClick={closeSheet}
+      {/* Opened only by a hold, which a row without actions and a row of the pane do not have. */}
+      <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={t`Дії з користувачем`}>
+        <div className="flex flex-col pb-2">
+          <Link
+            to="/profile/$userId"
+            params={{ userId: user.id }}
+            onClick={closeSheet}
+            className={SHEET_ACTION}
+          >
+            <Trans>Відкрити профіль</Trans>
+          </Link>
+          {actions.edit ? (
+            <button
+              type="button"
               className={SHEET_ACTION}
+              onClick={() => {
+                closeSheet()
+                onEdit(user)
+              }}
             >
-              <Trans>Відкрити профіль</Trans>
-            </Link>
-            {actions.edit ? (
-              <button
-                type="button"
-                className={SHEET_ACTION}
-                onClick={() => {
-                  closeSheet()
-                  onEdit(user)
-                }}
-              >
-                <Trans>Редагувати</Trans>
-              </button>
-            ) : null}
-            {actions.archive !== 'hidden' ? (
-              <button
-                type="button"
-                className={SHEET_ACTION}
-                aria-disabled={archiveRefused || undefined}
-                onClick={() => {
-                  if (archiveRefused) return
-                  closeSheet()
-                  onArchive(user)
-                }}
-              >
-                <span className={cn(archiveRefused && 'text-muted-foreground')}>
-                  <Trans>Архівувати користувача</Trans>
+              <Trans>Редагувати</Trans>
+            </button>
+          ) : null}
+          {actions.archive !== 'hidden' ? (
+            <button
+              type="button"
+              className={SHEET_ACTION}
+              aria-disabled={archiveRefused || undefined}
+              onClick={() => {
+                if (archiveRefused) return
+                closeSheet()
+                onArchive(user)
+              }}
+            >
+              <span className={cn(archiveRefused && 'text-muted-foreground')}>
+                <Trans>Архівувати користувача</Trans>
+              </span>
+              {archiveRefused ? (
+                <span className="text-sm text-muted-foreground">
+                  <Trans>Не можна архівувати себе</Trans>
                 </span>
-                {archiveRefused ? (
-                  <span className="text-sm text-muted-foreground">
-                    <Trans>Не можна архівувати себе</Trans>
-                  </span>
+              ) : null}
+            </button>
+          ) : null}
+          {actions.restore ? (
+            <button
+              type="button"
+              className={SHEET_ACTION}
+              aria-disabled={restore.isPending || undefined}
+              aria-busy={restore.isPending || undefined}
+              onClick={() => {
+                if (restore.isPending) return
+                closeSheet()
+                restoreNow()
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <Trans>Відновити з архіву</Trans>
+                {restore.isPending ? (
+                  <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
                 ) : null}
-              </button>
-            ) : null}
-            {actions.restore ? (
-              <button
-                type="button"
-                className={SHEET_ACTION}
-                aria-disabled={restore.isPending || undefined}
-                aria-busy={restore.isPending || undefined}
-                onClick={() => {
-                  if (restore.isPending) return
-                  closeSheet()
-                  restoreNow()
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <Trans>Відновити з архіву</Trans>
-                  {restore.isPending ? (
-                    <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-                  ) : null}
-                </span>
-              </button>
-            ) : null}
-          </div>
-        </BottomSheet>
-      ) : null}
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </BottomSheet>
     </li>
   )
 }
