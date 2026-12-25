@@ -92,6 +92,12 @@ assert_red "app down: 502 on every attempt -> red" \
   --contains "nginx's OWN error page" \
   -- run_case app-down
 
+assert_red "a 502 and then no answer at all -> red" \
+  --contains "attempt 1 of 3: HTTP 502" \
+  --contains "4 failed" \
+  --contains "no answer from the app" \
+  -- run_case bad-gateway-then-silent
+
 assert_red "nginx body cap missing: oversized bodies reach the app -> red" \
   --contains "expected nginx's 413 backstop" \
   -- run_case no-body-limit

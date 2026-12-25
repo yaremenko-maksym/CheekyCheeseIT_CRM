@@ -559,11 +559,16 @@ class Handler(BaseHTTPRequestHandler):
             remaining -= len(chunk)
         # `bad-gateway-once`: the broken pipe race, one 502 and then healthy.
         # `app-down`: every request that reaches the upstream is a 502.
+        # `bad-gateway-then-silent`: one 502, then no answer at all.
         if ARGS.flaw == "app-down" or (
-            ARGS.flaw == "bad-gateway-once" and not Handler.bad_gateway_sent
+            ARGS.flaw in ("bad-gateway-once", "bad-gateway-then-silent")
+            and not Handler.bad_gateway_sent
         ):
             Handler.bad_gateway_sent = True
             self.send_body(502, NGINX_ERROR_PAGE.format(code=502, reason="Bad Gateway"), [])
+            return
+        if ARGS.flaw == "bad-gateway-then-silent":
+            self.close_without_response()
             return
         self.send_body(200, '{"status":"ok"}', [], content_type="application/json")
 

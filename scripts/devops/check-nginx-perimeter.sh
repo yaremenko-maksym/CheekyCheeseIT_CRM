@@ -173,7 +173,12 @@ check_passes_nginx() {
     printf 'NOTE  %-70s attempt %s of 3: HTTP 502\n' "$desc" "$attempt"
   done
 
-  if [[ "$body" != *"$NGINX_ERROR_PAGE_SIGNATURE"* ]]; then
+  # No answer has no nginx page either. curl then reports 000, or 100 when the
+  # connection dies after "100 Continue", so only a final status can pass.
+  if [[ "$code" -lt 200 ]]; then
+    FAIL=$((FAIL + 1))
+    printf 'FAIL  %-70s HTTP %s, no answer from the app\n' "$desc" "$code"
+  elif [[ "$body" != *"$NGINX_ERROR_PAGE_SIGNATURE"* ]]; then
     PASS=$((PASS + 1))
     printf 'PASS  %-70s HTTP %s, upstream responded: %.70s\n' "$desc" "$code" "$body"
   else
