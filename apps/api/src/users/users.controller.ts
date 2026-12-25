@@ -51,7 +51,7 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
-import { withoutManagerShare } from './profile-view.util'
+import { toProfileResponse } from './profile-view.util'
 import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import {
@@ -152,7 +152,8 @@ export class UsersController {
     if (dto.role === 'DROP') {
       throw apiError('DROP_CREATE_VIA_DEDICATED_ENDPOINT', HttpStatus.FORBIDDEN)
     }
-    return this.usersService.createUser(adminCreateUserInput(dto, currentUser))
+    const user = await this.usersService.createUser(adminCreateUserInput(dto, currentUser))
+    return this.profileResponse(currentUser, user.id)
   }
 
   /**
@@ -165,7 +166,7 @@ export class UsersController {
    * HR-settable. SENIOR is the only role HR may create — checked on the raw
    * body first so a non-SENIOR attempt is a 403, not a schema 400.
    */
-  private createSeniorAsHr(currentUser: SessionUser, body: unknown) {
+  private async createSeniorAsHr(currentUser: SessionUser, body: unknown) {
     const requestedRole =
       typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
     if (requestedRole !== 'SENIOR') throw apiError('HR_SENIOR_ONLY_CREATION', HttpStatus.FORBIDDEN)
@@ -174,9 +175,8 @@ export class UsersController {
     if (dto.managerId !== undefined && dto.teamMode === 'JOIN_DROP_TEAM') {
       throw apiError('HR_MANAGER_ID_NEW_TEAM_ONLY', HttpStatus.BAD_REQUEST)
     }
-    return this.usersService
-      .createUser(hrCreateUserInput(dto, currentUser))
-      .then(withoutManagerShare)
+    const user = await this.usersService.createUser(hrCreateUserInput(dto, currentUser))
+    return this.profileResponse(currentUser, user.id)
   }
 
   /**
@@ -194,7 +194,7 @@ export class UsersController {
     }
     const dto = managerCreateUserSchema.parse(body)
     const user = await this.usersService.createUser(managerCreateUserInput(dto, currentUser))
-    return this.managerView(currentUser, user.id)
+    return this.profileResponse(currentUser, user.id)
   }
 
   // ─────────────────── Drop role - phase 1 endpoints ───────────────────
@@ -210,7 +210,10 @@ export class UsersController {
   async createDrop(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     if (currentUser.role === 'MANAGER') return this.createDropAsManager(currentUser, body)
     const dto = createDropSchema.parse(body)
-    return this.usersService.createDrop(adminCreateDropInput(dto), currentUser)
+    return this.dropResponse(
+      currentUser,
+      await this.usersService.createDrop(adminCreateDropInput(dto), currentUser),
+    )
   }
 
   /**
@@ -219,8 +222,18 @@ export class UsersController {
    */
   private async createDropAsManager(currentUser: SessionUser, body: unknown) {
     const dto = managerCreateDropSchema.parse(body)
-    const created = await this.usersService.createDrop(managerCreateDropInput(dto), currentUser)
-    return { ...created, user: await this.managerView(currentUser, created.user.id) }
+    return this.dropResponse(
+      currentUser,
+      await this.usersService.createDrop(managerCreateDropInput(dto), currentUser),
+    )
+  }
+
+  /** Audit hardening §K: `createDropResponseSchema` — the caller's read of the drop and the team id. */
+  private async dropResponse(currentUser: SessionUser, created: { user: User; teamId: string }) {
+    return {
+      user: await this.profileResponse(currentUser, created.user.id),
+      teamId: created.teamId,
+    }
   }
 
   /**
@@ -269,12 +282,11 @@ export class UsersController {
   @AuditLog('profile_edit')
   async updateMe(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     const dto = updateProfileSchema.parse(body)
-    return this.usersService
-      .updateProfile(
-        currentUser.id,
-        compact(dto) as Parameters<typeof this.usersService.updateProfile>[1],
-      )
-      .then(withoutManagerShare)
+    await this.usersService.updateProfile(
+      currentUser.id,
+      compact(dto) as Parameters<typeof this.usersService.updateProfile>[1],
+    )
+    return this.profileResponse(currentUser, currentUser.id)
   }
 
   @Patch('me/requisites')
@@ -287,12 +299,11 @@ export class UsersController {
     ) {
       throw apiError('SENIOR_ADMIN_USDT_ONLY', HttpStatus.FORBIDDEN)
     }
-    return this.usersService
-      .updateRequisites(
-        currentUser.id,
-        dto as Parameters<typeof this.usersService.updateRequisites>[1],
-      )
-      .then(withoutManagerShare)
+    await this.usersService.updateRequisites(
+      currentUser.id,
+      dto as Parameters<typeof this.usersService.updateRequisites>[1],
+    )
+    return this.profileResponse(currentUser, currentUser.id)
   }
 
   @Get(':id')
@@ -372,18 +383,18 @@ export class UsersController {
   }
 
   /**
-   * Review round 1 on PR #1559 (SR-H-1): a write by a MANAGER answers with the allow-list his
-   * profile view gives (`buildProfileView`), never the raw row (requisites, googleId, …).
+   * Audit hardening §K: every user-returning write answers `userProfileSchema` — the caller's own
+   * read of the target (`GET /users/:id`, or `GET /users/me` for himself), for every role.
    */
-  private async managerView(currentUser: SessionUser, id: string) {
+  private async profileResponse(currentUser: SessionUser, id: string) {
     const viewer = await this.usersService.findById(currentUser.id)
     if (!viewer) throw new ForbiddenException()
-    return (await this.usersService.buildProfileView(viewer, id)).user
+    return toProfileResponse((await this.usersService.buildProfileView(viewer, id)).user)
   }
 
-  /** The raw row to an ADMIN, the profile-view projection to a MANAGER (SR-H-1). */
-  private async writeResult(currentUser: SessionUser, user: User) {
-    return currentUser.role === 'MANAGER' ? this.managerView(currentUser, user.id) : user
+  /** The senior-share routes answer the read view; its `user` is cut to the schema like above. */
+  private withProfileResponse<T extends { user: object }>(view: T) {
+    return { ...view, user: toProfileResponse(view.user) }
   }
 
   @Patch(':id')
@@ -405,7 +416,7 @@ export class UsersController {
       currentUser.id,
       currentUser,
     )
-    return this.writeResult(currentUser, user)
+    return this.profileResponse(currentUser, user.id)
   }
 
   @Patch(':id/role')
@@ -422,7 +433,7 @@ export class UsersController {
     await this.assertManagerUserWrite(currentUser, id)
     const dto = changeRoleSchema.parse(body)
     const user = await this.usersService.changeRole(id, dto.role, currentUser.id, currentUser)
-    return this.writeResult(currentUser, user)
+    return this.profileResponse(currentUser, user.id)
   }
 
   @Patch(':id/salary')
@@ -441,7 +452,7 @@ export class UsersController {
       currentUser.id,
       currentUser,
     )
-    return this.writeResult(currentUser, user)
+    return this.profileResponse(currentUser, user.id)
   }
 
   /**
@@ -464,7 +475,9 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    return this.usersService.approveSeniorShareChange(id, currentUser)
+    return this.usersService
+      .approveSeniorShareChange(id, currentUser)
+      .then((view) => this.withProfileResponse(view))
   }
 
   /**
@@ -480,7 +493,9 @@ export class UsersController {
     @CurrentUser() currentUser: SessionUser,
   ) {
     const { reason } = rejectPendingShareSchema.parse(body)
-    return this.usersService.rejectSeniorShareChange(id, reason, currentUser)
+    return this.usersService
+      .rejectSeniorShareChange(id, reason, currentUser)
+      .then((view) => this.withProfileResponse(view))
   }
 
   /**
@@ -502,13 +517,19 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    return this.usersService.cancelSeniorShareChange(id, currentUser)
+    return this.usersService
+      .cancelSeniorShareChange(id, currentUser)
+      .then((view) => this.withProfileResponse(view))
   }
 
   @Patch(':id/requisites')
   @Roles('ADMIN')
   @AuditLog('requisites_edit')
-  async changeRequisites(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async changeRequisites(
+    @CurrentUser() currentUser: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
     const dto = changeRequisitesSchema.parse(body)
     const target = await this.usersService.findById(id)
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.FORBIDDEN)
@@ -518,10 +539,11 @@ export class UsersController {
     ) {
       throw apiError('SENIOR_ADMIN_USDT_ONLY', HttpStatus.FORBIDDEN)
     }
-    return this.usersService.updateRequisites(
+    await this.usersService.updateRequisites(
       id,
       dto as Parameters<typeof this.usersService.updateRequisites>[1],
     )
+    return this.profileResponse(currentUser, id)
   }
 
   @Patch(':id/note')
@@ -535,7 +557,7 @@ export class UsersController {
     await this.assertManagerUserWrite(currentUser, id)
     const dto = setNoteSchema.parse(body)
     const user = await this.usersService.setAdminNote(id, dto.note, currentUser)
-    return this.writeResult(currentUser, user)
+    return this.profileResponse(currentUser, user.id)
   }
 
   /**
@@ -643,7 +665,9 @@ export class UsersController {
     }
     const user = await this.usersService.archive(id, currentUser.id, currentUser)
     // SR-H-1: the archived user may leave his read scope, so a MANAGER gets the id and the date only.
-    return currentUser.role === 'MANAGER' ? { id: user.id, archivedAt: user.archivedAt } : user
+    return currentUser.role === 'MANAGER'
+      ? { id: user.id, archivedAt: user.archivedAt }
+      : this.profileResponse(currentUser, user.id)
   }
 
   @Post(':id/unarchive')
@@ -652,7 +676,8 @@ export class UsersController {
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.usersService.unarchive(id, currentUser.id)
+    await this.usersService.unarchive(id, currentUser.id)
+    return this.profileResponse(currentUser, id)
   }
 
   @Get(':id/archive-impact')

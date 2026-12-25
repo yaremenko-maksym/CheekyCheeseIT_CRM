@@ -55,6 +55,15 @@ export const teamSchema = z.object({
   members: z.array(teamMemberSchema),
 })
 
+/**
+ * Audit hardening §K: what `PATCH /teams/:id` and `POST /teams/:id/rotate-senior` answer: the team
+ * row without its roster, plus `managerId` (the API's `TEAM_RESPONSE_COLUMNS` must equal these keys).
+ */
+export const teamWriteResponseSchema = teamSchema.omit({ members: true }).extend({
+  managerId: z.string().uuid().nullable(),
+})
+export type TeamWriteResponseDto = z.infer<typeof teamWriteResponseSchema>
+
 // Action types for team audit log (mirror of user_audit_log).
 export const teamAuditActionSchema = z.enum([
   'team_created',
