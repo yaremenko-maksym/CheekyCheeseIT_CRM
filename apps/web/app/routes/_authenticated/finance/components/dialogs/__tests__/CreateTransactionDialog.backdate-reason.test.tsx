@@ -91,7 +91,7 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
-    expect(field).toHaveFocus()
+    await waitFor(() => expect(field).toHaveFocus())
     expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
     expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(createSalary).not.toHaveBeenCalled()
@@ -104,6 +104,33 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
       txDate: daysAgo(40),
       backdateReason: 'late invoice',
     })
+  })
+
+  it('moves the focus to the empty reason on every submit, not only the first', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    // The closed select gives its trigger the focus back in a later task.
+    await waitFor(() =>
+      expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveFocus(),
+    )
+    const submit = screen.getByTestId('create-transaction-submit')
+    for (let press = 0; press < 2; press++) {
+      submit.focus()
+      fireEvent.click(submit)
+      await waitFor(() => expect(reasonField()).toHaveFocus())
+    }
+    expect(createSalary).not.toHaveBeenCalled()
+  })
+
+  it('clears the server refusal of the old day when the day changes', async () => {
+    createSalary.mockRejectedValueOnce(new Error('Too old'))
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(await screen.findByText('Too old')).toBeInTheDocument()
+    pickDay(daysAgo(3))
+    await waitFor(() => expect(screen.queryByText('Too old')).not.toBeInTheDocument())
   })
 
   it('takes spaces alone as no reason', async () => {

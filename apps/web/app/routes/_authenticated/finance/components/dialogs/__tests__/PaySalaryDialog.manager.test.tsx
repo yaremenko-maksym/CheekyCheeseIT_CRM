@@ -354,7 +354,7 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
-    expect(field).toHaveFocus()
+    await waitFor(() => expect(field).toHaveFocus())
     expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
     expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -367,6 +367,31 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
       txDate: daysAgo(40),
       backdateReason: 'paid in cash',
     })
+  })
+
+  // QA1926-L-4
+  it('moves the focus to the empty reason on every submit, not only the first', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    const submit = screen.getByTestId('pay-salary-submit')
+    for (let press = 0; press < 2; press++) {
+      submit.focus()
+      fireEvent.click(submit)
+      await waitFor(() => expect(reasonField()).toHaveFocus())
+    }
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  // QA1926-L-3
+  it('clears the server refusal of the old day when the day changes', async () => {
+    paySalaryMock.mockRejectedValueOnce(new Error('Too old'))
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent('Too old')
+    pickDay(daysAgo(3))
+    await waitFor(() => expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument())
   })
 
   it('takes spaces alone as no reason', async () => {

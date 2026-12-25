@@ -743,3 +743,96 @@ describe('ConfirmPayoutDialog — recipient list failure and empty states (CR-L-
     expect(screen.queryByTestId('confirm-payout-recipients-error')).not.toBeInTheDocument()
   })
 })
+
+// QA1926-L-2: the endpoint takes a reason, so the dialog must be able to give one.
+describe('ConfirmPayoutDialog: a day older than the backdating window', () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.parse(kyivToday()) - days * 86_400_000).toISOString().slice(0, 10)
+  const reasonField = () => screen.queryByLabelText('Причина давньої дати')
+  const pickDay = (day: string) =>
+    fireEvent.change(screen.getByTestId('confirm-payout-txdate'), { target: { value: day } })
+  const submit = () => fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+
+  async function openCash() {
+    render(
+      <ConfirmPayoutDialog
+        tx={makeTx({ txDate: `${daysAgo(60)}T00:00:00.000Z` })}
+        onClose={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    await pickRecipient('admin-b')
+  }
+
+  it('asks an ADMIN for the reason, confirms only with one and sends it', async () => {
+    await openCash()
+    pickDay(daysAgo(40))
+    expect(reasonField()).toBeValid()
+    for (const reason of ['', '   ']) {
+      fireEvent.change(reasonField()!, { target: { value: reason } })
+      screen.getByTestId('confirm-payout-submit').focus()
+      submit()
+      expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+      expect(reasonField()).toBeInvalid()
+      await waitFor(() => expect(reasonField()).toHaveFocus())
+    }
+    expect(confirmPayoutMock).not.toHaveBeenCalled()
+
+    fireEvent.change(reasonField()!, { target: { value: ' paid in cash ' } })
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    submit()
+    await waitFor(() => expect(confirmPayoutMock).toHaveBeenCalledTimes(1))
+    expect(confirmPayoutMock).toHaveBeenCalledWith('tx-1', {
+      recipientAdminId: 'admin-b',
+      method: 'CASH',
+      txDate: daysAgo(40),
+      backdateReason: 'paid in cash',
+    })
+  })
+
+  it('shows a wrong hash and the missing reason in one submit', async () => {
+    await openCash()
+    fireEvent.click(screen.getByTestId('confirm-payout-method-crypto'))
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: 'nope' } })
+    pickDay(daysAgo(40))
+    submit()
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(screen.getByTestId('confirm-payout-tx-hash')).toBeInvalid()
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    submit()
+    expect(confirmPayoutMock).not.toHaveBeenCalled()
+  })
+
+  it('asks from the first day outside the window; a recent day drops the reason and its error', async () => {
+    await openCash()
+    pickDay(daysAgo(31))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(32))
+    submit()
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    pickDay(daysAgo(33))
+    expect(reasonField()).toBeValid()
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    pickDay(daysAgo(3))
+    submit()
+    await waitFor(() => expect(confirmPayoutMock).toHaveBeenCalledTimes(1))
+    expect(confirmPayoutMock.mock.lastCall![1]).not.toHaveProperty('backdateReason')
+  })
+
+  it('cancel clears a typed reason', async () => {
+    await openCash()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('confirm-payout-cancel'))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(40))
+    expect(reasonField()).toHaveValue('')
+  })
+
+  it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
+    currentUser = MANAGER_USER
+    await openCash()
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toBeInTheDocument()
+  })
+})
