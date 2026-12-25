@@ -587,6 +587,7 @@ describe.skipIf(!hasDatabaseUrl())('JobQueueScopeService against Postgres (Task 
         kind: 'EXCLUDED',
         opportunityId: ids[opp] as string,
         roleFamily: 'UNKNOWN',
+        seniority: 'UNKNOWN',
         reasons: [],
         audit: {
           ...audit,

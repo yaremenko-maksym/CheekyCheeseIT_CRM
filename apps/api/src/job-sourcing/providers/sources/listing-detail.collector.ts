@@ -399,8 +399,7 @@ export async function collectListingDetail<T extends ListingItem>(
     if (fetched === null) break
     if (!fetched.ok) {
       // Already reported. One page the host cannot serve must not hide every page after it.
-      if (fetched.status !== null && fetched.status >= 500 && ++failed < MAX_FAILED_DETAILS)
-        continue
+      if ((fetched.status ?? 0) >= 500 && ++failed < MAX_FAILED_DETAILS) continue
       stop = fetched.stop
       break
     }
