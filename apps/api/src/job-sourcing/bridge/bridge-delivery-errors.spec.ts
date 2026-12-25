@@ -1,37 +1,57 @@
-import { describe, expect, it } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedPosting } from '../job-source.provider'
 import { RunFencedError } from '../ownership/run-ownership'
 import {
   PostingUnresolvableError,
   bridgeResultCounts,
-  firstPerFingerprint,
+  enqueueLegacyPostings,
   isTerminalDeliveryError,
+  type BridgeRun,
 } from './bridge-delivery'
 
-describe('firstPerFingerprint (within-feed twin → first-write-wins)', () => {
-  const p = (fingerprint: string, descriptionMd: string): NormalizedPosting =>
-    ({
+describe('enqueueLegacyPostings', () => {
+  it('stamps each row with its feed position in microseconds on top of now() (T3 drains by created_at)', async () => {
+    const posting = { sourceType: 'DOU_RSS', fingerprint: 'fp-x', title: 'A' } as NormalizedPosting
+    const run: BridgeRun = {
+      handle: {
+        runId: '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b',
+        ownerToken: '1c1c1c1c-1c1c-4c1c-8c1c-1c1c1c1c1c1c',
+        fencingEpoch: 1,
+      },
+      sourceId: 'src-1',
       sourceType: 'DOU_RSS',
-      externalId: fingerprint,
-      url: `https://jobs.dou.ua/${fingerprint}/`,
-      title: 'T',
-      companyName: 'C',
-      companyNameNormalized: 'c',
-      location: null,
-      descriptionMd,
-      publishedAt: null,
-      fingerprint,
-    }) as NormalizedPosting
+    }
+    const values = vi.fn((_rows: { createdAt: SQL }[]) => ({
+      onConflictDoNothing: async () => undefined,
+    }))
+    const source = {
+      from: () => source,
+      where: () => source,
+      limit: async () => [{ type: 'DOU_RSS' }],
+    }
+    const tx = {
+      execute: async () => ({ rows: [{ id: run.handle.runId }] }),
+      select: () => source,
+      insert: () => ({ values }),
+    }
+    const db = { transaction: (work: (t: typeof tx) => Promise<void>) => work(tx) }
 
-  it('keeps the FIRST occurrence of each fingerprint, in array order', () => {
-    const out = firstPerFingerprint([p('a', 'first'), p('b', 'x'), p('a', 'edited')])
-    expect(out.map((x) => x.fingerprint)).toEqual(['a', 'b'])
-    expect(out.find((x) => x.fingerprint === 'a')!.descriptionMd).toBe('first')
-  })
+    await enqueueLegacyPostings(db as never, run, [
+      posting,
+      { ...posting, title: 'B' },
+      { ...posting, title: 'C' },
+    ])
 
-  it('passes an already-unique list through unchanged', () => {
-    const list = [p('a', '1'), p('b', '2')]
-    expect(firstPerFingerprint(list)).toEqual(list)
+    const dialect = new PgDialect()
+    const stamps = values.mock.calls[0]![0].map((row) => dialect.sqlToQuery(row.createdAt))
+    expect(stamps.map(({ sql, params }) => ({ sql, params }))).toEqual(
+      [0, 1, 2].map((position) => ({
+        sql: "now() + $1 * interval '1 microsecond'",
+        params: [position],
+      })),
+    )
   })
 })
 

@@ -1,5 +1,5 @@
 import type { JobExclusionDto, JobSourceType } from '@crm/shared'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '../../database/schema'
 import {
@@ -170,22 +170,14 @@ function payloadToPosting(payload: unknown): NormalizedPosting {
 }
 
 /**
- * First-write-wins over a within-feed TWIN: when the provider array carries the same fingerprint
- * twice (the same vacancy with an edited description), keep only the FIRST occurrence — exactly what
- * `persistPostings` does flag-off (the first is created, the rest are duplicates). Two rows for one
- * fingerprint would otherwise share a `created_at` and let T3's "enqueue order" drain pick the second
- * (losing first-write-wins). The observation store (T2) still sees the complete array; this dedupe is
- * the legacy consumer's only.
- */
-export function firstPerFingerprint(postings: readonly NormalizedPosting[]): NormalizedPosting[] {
-  const seen = new Set<string>()
-  return postings.filter((p) => (seen.has(p.fingerprint) ? false : (seen.add(p.fingerprint), true)))
-}
-
-/**
- * T1 — enqueue one LEGACY_POSTING delivery row per posting (first-per-fingerprint, see above), one
- * transaction, `ON CONFLICT (consumer, identity, version) DO NOTHING`. An item the observation
- * validator would refuse still enqueues here: the legacy feed never depends on the store.
+ * T1 — enqueue one LEGACY_POSTING delivery row per posting, one transaction, `ON CONFLICT (consumer,
+ * identity, version) DO NOTHING`. An item the observation validator would refuse still enqueues here:
+ * the legacy feed never depends on the store.
+ *
+ * Two copies of one vacancy in a feed (same fingerprint, edited text) are two rows, as in
+ * `persistPostings`: the first copy the database accepts is created, a later one is a duplicate. So a
+ * refused first copy does not take a valid second one with it. Rows of one transaction share `now()`,
+ * so each gets its feed position in microseconds on top: T3 drains by `created_at`.
  */
 export async function enqueueLegacyPostings(
   db: Db,
@@ -193,14 +185,13 @@ export async function enqueueLegacyPostings(
   postings: readonly NormalizedPosting[],
 ): Promise<void> {
   if (postings.length === 0) return
-  const unique = firstPerFingerprint(postings)
   await db.transaction(async (tx) => {
     await assertOwned(tx, run.handle)
     await assertLegacyBridgeRun(tx, run)
     await tx
       .insert(jobBridgeDeliveries)
       .values(
-        unique.map((p) => ({
+        postings.map((p, position) => ({
           sourceId: run.sourceId,
           provider: run.sourceType,
           consumer: 'LEGACY_POSTING' as const,
@@ -208,6 +199,7 @@ export async function enqueueLegacyPostings(
           contentVersion: contentVersion(p),
           payload: p,
           enqueuedByRun: run.handle.runId,
+          createdAt: sql`now() + ${position} * interval '1 microsecond'`,
         })),
       )
       .onConflictDoNothing({
