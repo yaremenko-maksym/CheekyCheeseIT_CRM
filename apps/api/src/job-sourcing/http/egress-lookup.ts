@@ -27,6 +27,9 @@ for (const [network, prefix] of [
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],
+  // Both carry an IPv4 address inside (NAT64, 6to4), a private one included.
+  ['64:ff9b::', 96],
+  ['2002::', 16],
 ] as const) {
   FORBIDDEN.addSubnet(network, prefix, 'ipv6')
 }

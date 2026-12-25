@@ -37,6 +37,7 @@ import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import * as schema from '../database/schema'
 import {
   approvals,
+  documents,
   jobDirtyWork,
   notifications,
   projectAuditLog,
@@ -220,6 +221,7 @@ async function wipe(): Promise<void> {
   await db.delete(projectMembers).where(inArray(projectMembers.projectId, projectIds))
   await db.delete(approvals).where(inArray(approvals.subjectId, projectIds))
   await db.delete(projects).where(inArray(projects.id, projectIds))
+  await db.delete(documents).where(inArray(documents.ownerId, USER_IDS))
   await db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
   await db.delete(teams).where(inArray(teams.id, TEAM_IDS))
   await db.delete(users).where(inArray(users.id, USER_IDS))
@@ -814,6 +816,75 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       await expect(call).resolves.toMatchObject({ name: NEW_PROJECT.name })
       await raced
       expect(await stored()).toEqual(SAVED)
+    })
+  })
+
+  describe('two creates with one uploaded logo (backlog 570)', () => {
+    const LOGO_ID = '17162000-0000-4000-dd00-000000000001'
+    const create = (client: Client, name: string) =>
+      service(client).create(
+        {
+          name,
+          companyName: name,
+          domain: 'Other',
+          startDate: '2026-01-01',
+          seniorId: FOREIGN_SENIOR_ID,
+          rate: 1000,
+          currency: 'USD',
+          logoDocumentId: LOGO_ID,
+        },
+        ADMIN,
+      )
+    const made = () =>
+      first.svc.db
+        .select({ id: projects.id, name: projects.name })
+        .from(projects)
+        .where(eq(projects.seniorId, FOREIGN_SENIOR_ID))
+    const logoProject = async () =>
+      (await first.svc.db.select().from(documents).where(eq(documents.id, LOGO_ID)))[0]?.projectId
+
+    beforeEach(() =>
+      first.svc.db.insert(documents).values({
+        id: LOGO_ID,
+        ownerId: ADMIN_ID,
+        uploadedBy: ADMIN_ID,
+        category: 'LOGO',
+        name: 'logo.png',
+        s3Key: 'spec/17162-logo.png',
+        sizeBytes: 1,
+        mimeType: 'image/png',
+      }),
+    )
+
+    it('one after the other: the logo belongs to the first project, the second is refused', async () => {
+      const project = await create(first, 'I17162 logo one')
+      expect(await logoProject()).toBe(project.id)
+      await expect(create(second, 'I17162 logo two')).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'LOGO_DOCUMENT_WRONG_PROJECT' },
+      })
+    })
+
+    it('a logo in use from before the binding is not taken from its project', async () => {
+      await create(first, 'I17162 logo one')
+      await first.svc.db.update(documents).set({ projectId: null }).where(eq(documents.id, LOGO_ID))
+      await expect(create(second, 'I17162 logo two')).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'LOGO_DOCUMENT_WRONG_PROJECT' },
+      })
+      expect(await logoProject()).toBeNull()
+      expect((await made()).map((r) => r.name)).toEqual(['I17162 logo one'])
+    })
+
+    it('at one time: the second waits, is refused and leaves no project', async () => {
+      const outcome = await race(
+        () => create(first, 'I17162 logo one'),
+        () => create(second, 'I17162 logo two'),
+      )
+      expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_WRONG_PROJECT'))
+      const rows = await made()
+      expect(rows.map((r) => r.name)).toEqual(['I17162 logo one'])
+      expect(await logoProject()).toBe(rows[0]!.id)
     })
   })
 

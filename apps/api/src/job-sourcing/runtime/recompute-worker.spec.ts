@@ -697,7 +697,7 @@ describe('createRecomputeSteps: OPPORTUNITY (AC 1, 2, 3)', () => {
     it('enqueues nothing when EVALUATED has no projection (no senior wanted it)', async () => {
       evaluate.mockReturnValueOnce({
         kind: 'EVALUATED',
-        layer1: { roleFamily: { value: 'SOFTWARE' } },
+        layer1: { roleFamily: { value: 'SOFTWARE' }, seniority: { value: 'SENIOR' } },
         projections: [],
         audit: { excluded: [] },
       } as unknown as ReturnType<typeof funnel.evaluate>)
