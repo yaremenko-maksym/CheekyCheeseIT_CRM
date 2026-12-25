@@ -10,13 +10,21 @@ type UseUserDialogDataArgs = {
   isCreate: boolean
   isEdit: boolean
   editingUser: UserProfileDto | null
+  /** The account this wizard has created: the team and project it took stay in the lists. */
+  createdUserId: string | null
 }
 
 /**
  * Auxiliary data for UserDialog: the HR / project / team
  * queries plus the collections derived from them.
  */
-export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUserDialogDataArgs) {
+export function useUserDialogData({
+  open,
+  isCreate,
+  isEdit,
+  editingUser,
+  createdUserId,
+}: UseUserDialogDataArgs) {
   // ── Auxiliary data: HR / project list ────────────────────────
   const { data: allUsers } = useQuery({
     queryKey: ['users-admin'],
@@ -84,9 +92,9 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
       (t) =>
         t.type === 'DROP' &&
         !t.archivedAt &&
-        !t.members.some((m) => m.role === 'SENIOR' && !m.leftAt),
+        !t.members.some((m) => m.role === 'SENIOR' && !m.leftAt && m.userId !== createdUserId),
     )
-  }, [dropTeamsForJoin])
+  }, [dropTeamsForJoin, createdUserId])
 
   // For JUNIOR projects display in Edit
   const juniorActiveProjects = useMemo(() => {
@@ -103,9 +111,11 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
     if (!projects) return []
     return projects.filter((p) => {
       if (p.archivedAt) return false
-      return !p.members.some((m) => m.role === 'JUNIOR' && m.leftAt === null)
+      return !p.members.some(
+        (m) => m.role === 'JUNIOR' && m.leftAt === null && m.userId !== createdUserId,
+      )
     })
-  }, [projects])
+  }, [projects, createdUserId])
 
   return {
     allUsers,

@@ -82,7 +82,8 @@ with fallbacks.
 
 On every UI task: run the test widths → assert no horizontal page scroll
 (`document.scrollWidth <= clientWidth`), key blocks visible/reachable, touch targets ≥44px below 1024 px,
-sidebar→Sheet works. Mobile+desktop screenshots in the PR/Mode B.
+sidebar→Sheet works. Mobile+desktop screenshots in the PR/Mode B; take the 320
+one of the full page (`fullPage: true`), because defects below the fold do not show in a viewport shot.
 
 ## Related rules
 

@@ -82,6 +82,11 @@ export function getApiErrorCode(err: unknown): ApiErrorCode | null {
   return parseApiErrorEnvelope(err)?.code ?? null
 }
 
+/** A user write that IS saved, only its answer could not be built: refetch, and never say "not saved". */
+export function isUserSavedViewUnavailable(err: unknown): boolean {
+  return getApiErrorCode(err) === 'USER_SAVED_VIEW_UNAVAILABLE'
+}
+
 /**
  * Translates one envelope code through the Lingui catalog.
  *

@@ -207,7 +207,7 @@ function SeniorBlock({
     >
       {teamHeading !== null && (
         <h4 className="text-xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">
-          <Trans>Команда «{teamHeading}»</Trans>
+          {teamHeading}
         </h4>
       )}
       <div className="flex min-w-0 items-start gap-3">

@@ -14,6 +14,7 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -100,7 +101,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
     nextReceiptDocId !== (tx?.receiptDocumentId ?? null) ||
     nextReceiptExternalUrl !== (tx?.receiptExternalUrl ?? null)
 
-  const mutation = useMutation({
+  const request = useMutation({
     mutationFn: () =>
       financeApi.attachReceipt(tx!.id, {
         receiptDocumentId: nextReceiptDocId,
@@ -119,6 +120,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
       scrollToReceiptError()
     },
   })
+  const mutation = useOneAtATime(request)
 
   function handleSubmit() {
     if (!hasNewReceipt) {
@@ -195,6 +197,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                 }}
                 explorerOnly={isExplorerOnly}
                 transactionId={tx.id}
+                storedUrl={tx.receiptExternalUrl}
                 error={error ?? undefined}
                 errorTestId="attach-receipt-sheet-error"
               />

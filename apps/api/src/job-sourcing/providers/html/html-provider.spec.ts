@@ -2115,6 +2115,14 @@ describe('one egress: admitted and paced before anything is reserved (CR-M-2, CR
       vi.useRealTimers()
     })
 
+    /**
+     * Until the run waits in the host gap: its deadline timer and the gate's own are both set. Moving
+     * the fake clock before that leaves the gate's timer beyond the move, and the run never ends.
+     */
+    async function inHostGap(): Promise<void> {
+      while (vi.getTimerCount() < 2) await new Promise((resolve) => setImmediate(resolve))
+    }
+
     /** A day-long Crawl-delay from page 2 / the first detail on, a 10 s deadline, a real gate. */
     function slowHost(routes: Record<string, Reply>) {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -2141,7 +2149,10 @@ describe('one egress: admitted and paced before anything is reserved (CR-M-2, CR
         hostGate: new InMemoryHostGate(undefined, undefined, () => 0),
       })
       const running = p.collectHtml(config(), w.ctx)
-      await vi.advanceTimersByTimeAsync(10_000)
+      await inHostGap()
+      await vi.advanceTimersByTimeAsync(5_000)
+      await inHostGap()
+      await vi.advanceTimersByTimeAsync(5_000)
       const r = await running
       expect(w.sent).toEqual([page1, detailUrl('a'), detailUrl('b')])
       expect(r.detail).toMatchObject({ fetched: 2, stop: null })
@@ -2160,7 +2171,9 @@ describe('one egress: admitted and paced before anything is reserved (CR-M-2, CR
         hostGate: new InMemoryHostGate(undefined, undefined, () => 0),
       })
       const running = p.collectHtml(config(), w.ctx)
+      await inHostGap()
       await vi.advanceTimersByTimeAsync(5_000)
+      await inHostGap()
       expect(w.sent).toEqual([page1, detailUrl('a')])
       await vi.advanceTimersByTimeAsync(5_000)
       const r = await running
@@ -2174,6 +2187,7 @@ describe('one egress: admitted and paced before anything is reserved (CR-M-2, CR
         [page1]: { bodyText: listing([item('a', 'https://o.example/a')], 'c2') },
       })
       const running = p.collectHtml(config(), w.ctx)
+      await inHostGap()
       await vi.advanceTimersByTimeAsync(10_000)
       const r = await running
       expect(w.sent).toEqual([page1])
@@ -2188,6 +2202,7 @@ describe('one egress: admitted and paced before anything is reserved (CR-M-2, CR
     it('a detail whose wait reaches the deadline stops the stage DEADLINE, nothing reserved', async () => {
       const { w, p } = slowHost(twoItems())
       const running = p.collectHtml(config(), w.ctx)
+      await inHostGap()
       await vi.advanceTimersByTimeAsync(10_000)
       const r = await running
       expect(w.sent).toEqual([page1])
