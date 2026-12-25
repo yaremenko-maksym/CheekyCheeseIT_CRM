@@ -1108,6 +1108,26 @@ shopt -s globstar
 shopt -s nullglob extglob
 set -- *.ts
 ROWS
+# Backlog 582: ordinary commands the alias rule misread as a shell option it could not read.
+allowed "582, not an alias" 3<<'ROWS'
+pnpm --filter "./packages/*" build > $S/a.log 2>&1
+pnpm --filter "@crm/api^..." build > $S/a.log 2>&1
+printf '%s\n' "$out" > /tmp/o.txt
+S=/tmp/x; bash "$S/run.sh" a b
+ROWS
+refused "582, the option word stays unreadable" 3<<'ROWS'
+S=/tmp/x; bash $S/run.sh
+S=/tmp/x; bash ""$S/run.sh""
+S=/tmp/x; bash $S""/run.sh "$S/run.sh"
+S=/tmp/x; bash ''$S/run.sh "$S/run.sh"
+S=/tmp/x; flock "$S/run.sh" bash $S/run.sh
+S=/tmp/x; xargs -a "$S/run.sh" bash $S/run.sh
+bash "$S"
+printf > f -v "$x" y
+printf -v "$x" y
+expand_al* x
+{alias,x} ls='rm -rf /etc'
+ROWS
 # #1304: a git config key git later runs as a command, written by `git config` or into
 # a config file.
 refused "#1304, git config stores a command" 3<<'ROWS'

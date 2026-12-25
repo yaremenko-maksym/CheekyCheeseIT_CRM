@@ -89,14 +89,14 @@ by giving up on the thing that cannot be mechanised:
   stream, and a hook only ever runs because the stream has just spoken — by construction it is
   never present during the dangerous stretch.
 - **It measures the blast radius instead**, which is decidable from git alone: substantial
-  uncommitted work in a worktree with no commit of its own is exactly the state in which a cut costs
+  uncommitted work in a worktree is exactly the state in which a cut costs
   everything rather than a re-read. That is cut 3, and it is the only one of the five whose cost was
   unbounded.
 - **PostToolUse, not PreToolUse.** A refusal on a large write would discard content the agent had
   just spent the silent stretch producing — it would charge for the thing it protects. Exit 2 from a
   PostToolUse hook feeds the demand to the model after the write has landed, so the remedy is
   `git commit && git push` and not a re-emission.
-- **It fires at most once per agent.** The first commit silences it for the session. The demand it
+- **It speaks until the lines are committed.** Until backlog 133 the first commit silenced it for the session, which left every later stretch unprotected. The demand it
   makes is the cheapest possible one, and after it the cadence is the rule's business again.
 
 ### Rejected: a `pre:agent:dispatch` injection of the cadence
