@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
 import { loadCatalog } from '@/test/i18n'
@@ -544,6 +545,106 @@ describe('«Завантажити»', () => {
     expect(button).toHaveFocus()
     expect(openWindow).not.toHaveBeenCalled()
   })
+
+  describe('without a network', () => {
+    const lost = () => {
+      if (!onlineManager.isOnline()) throw new Error('Network Error')
+      return { url: 'https://s3.test/late', expiresAt: '2999-01-01' }
+    }
+    afterEach(() => onlineManager.setOnline(true))
+
+    async function toldOnceAndNothingLater() {
+      await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(FAILED))
+      await act(async () => onlineManager.setOnline(true))
+      expect(openWindow).not.toHaveBeenCalled()
+      expect(saved).toEqual([])
+      expect(toast.error).toHaveBeenCalledOnce()
+    }
+
+    it('in the menu of a row: says so at once, and nothing opens later', async () => {
+      server.get[`/documents/${SCAN}/download`] = lost
+      renderPage(DocumentsPage, 'ADMIN')
+      await screen.findByRole('button', { name: 'Паспорт.jpg' })
+      onlineManager.setOnline(false)
+      await menu('Паспорт.jpg', 'Завантажити')
+      await toldOnceAndNothingLater()
+      expect(requests(`/documents/${SCAN}/download`)).toHaveLength(1)
+    })
+
+    it.each([
+      ['Резюме.pdf', CV],
+      ['Паспорт.jpg', SCAN],
+    ])('in the preview of %s, opened offline: the same', async (name, id) => {
+      server.get[`/documents/${id}/download`] = lost
+      server.get[`/documents/${id}/preview`] = lost
+      renderPage(DocumentsPage, 'ADMIN')
+      await screen.findByRole('button', { name })
+      onlineManager.setOnline(false)
+      await openRow(name)
+      const button = await screen.findByTestId('document-detail-download')
+      await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+      fireEvent.click(button)
+      await toldOnceAndNothingLater()
+    })
+  })
+
+  it('in the preview: a download after a failed preview loads the preview again', async () => {
+    const works = server.get[`/documents/${CV}/download`]!
+    server.get[`/documents/${CV}/download`] = down
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await screen.findByTestId('document-preview-failed', undefined, LATER)
+    server.get[`/documents/${CV}/download`] = works
+    fireEvent.click(screen.getByTestId('document-detail-download'))
+    await waitFor(() => expect(openWindow).toHaveBeenCalledOnce())
+    expect(await screen.findByRole('link', { name: 'Відкрити' })).toBeInTheDocument()
+    expect(screen.queryByTestId('document-preview-failed')).toBeNull()
+  })
+
+  describe('of an archived document', () => {
+    const list = (deletedAt: string | null) => () => [
+      doc(CV, 'RESUME', 'Резюме.pdf', { deletedAt }),
+      doc('contract-viewer', 'CONTRACT', 'Договір.pdf', { source: 'employee_contract', deletedAt }),
+    ]
+    const AWAY = '2026-01-02T00:00:00.000Z'
+    const archive = async () => fireEvent.click(await screen.findByTestId('documents-archive'))
+
+    it.each(['mobile', 'desktop'] as const)(
+      'is not offered in its row or its preview, and is back after a restore (%s)',
+      async (device) => {
+        screenState.device = device
+        server.get['/documents'] = list(AWAY)
+        renderPage(DocumentsPage, 'ADMIN')
+        await archive()
+        await userEvent.click(await screen.findByRole('button', { name: 'Дії: Резюме.pdf' }))
+        await screen.findByRole('menuitem', { name: 'Відновити' })
+        expect(screen.queryByRole('menuitem', { name: 'Завантажити' })).toBeNull()
+        await userEvent.keyboard('{Escape}')
+
+        await openRow('Резюме.pdf')
+        const restore = await screen.findByTestId('document-detail-restore')
+        expect(screen.queryByTestId('document-detail-download')).toBeNull()
+
+        server.get['/documents'] = list(null)
+        fireEvent.click(restore)
+        await waitFor(() => expect(requests('/documents').length).toBeGreaterThan(1))
+        await waitFor(() => expect(screen.queryByTestId('document-detail')).toBeNull())
+        await archive()
+        await openRow('Резюме.pdf')
+        expect(await screen.findByTestId('document-detail-download')).toBeInTheDocument()
+      },
+    )
+
+    it('a contract offers no restore either: the API does not know its id', async () => {
+      server.get['/documents'] = list(AWAY)
+      renderPage(DocumentsPage, 'ADMIN')
+      await archive()
+      await openRow('Договір.pdf')
+      expect(await screen.findByTestId('document-detail')).toBeInTheDocument()
+      expect(screen.queryByTestId('document-detail-restore')).toBeNull()
+      expect(screen.queryByTestId('document-detail-download')).toBeNull()
+    })
+  })
 })
 
 describe('a link that has run out', () => {
@@ -585,6 +686,30 @@ describe('a link that has run out', () => {
     expect(opened.opener).toBeNull()
     expect(opened.close).not.toHaveBeenCalled()
     expect(requests(`/documents/${SCAN}/preview`)).toHaveLength(2)
+  })
+
+  it('offline: a failure at once, and the tab gets no file later', async () => {
+    issue()
+    const opened = tab()
+    openWindow.mockReturnValueOnce(opened)
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Паспорт.jpg')
+    await screen.findByRole('img')
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 29.5 * MINUTE)
+    server.get[`/documents/${SCAN}/preview`] = () => {
+      throw new Error('Network Error')
+    }
+    onlineManager.setOnline(false)
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Відкрити' }))
+      await waitFor(() => expect(opened.close).toHaveBeenCalledOnce())
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Не вдалося відкрити файл. Спробуйте ще раз',
+      )
+      expect(opened.location.replace).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('a failure closes the empty tab and is shown', async () => {

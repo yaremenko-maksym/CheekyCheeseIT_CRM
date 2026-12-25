@@ -51,6 +51,8 @@ interface PreviewFile {
   expiresAt: string | undefined
   /** The bytes are already here, so «Завантажити» saves them without another request. */
   local: boolean
+  /** Those bytes are on their way right now. Offline they are not: a press then says so at once. */
+  fetching: boolean
   loading: boolean
   failed: boolean
 }
@@ -61,6 +63,8 @@ const LOADING = {
   expiresAt: undefined,
   // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
   local: false,
+  // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
+  fetching: true,
   // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
   loading: true,
   // Stryker disable next-line BooleanLiteral: lives for one commit, until the loader's first effect reports
@@ -85,9 +89,11 @@ function FileLoader({ doc, onFile }: { doc: Document; onFile: (file: PreviewFile
   const url = pdf ? blob.blobUrl : (view.data?.url ?? null)
   const failed = pdf ? blob.hasError : view.isError && !view.data
   const expiresAt = view.data?.expiresAt
+  const fetching = pdf && blob.isLoading && url === null
+  const loading = url === null && !failed
   useEffect(() => {
-    onFile({ id: doc.id, url, expiresAt, local: pdf, loading: url === null && !failed, failed })
-  }, [onFile, doc.id, url, expiresAt, pdf, failed])
+    onFile({ id: doc.id, url, expiresAt, local: pdf, fetching, loading, failed })
+  }, [onFile, doc.id, url, expiresAt, pdf, fetching, loading, failed])
   return null
 }
 
@@ -177,7 +183,11 @@ export function DocumentPreview({
     // would hide the tab from us, so the link back is cut by hand.
     const tab = window.open('', '_blank')
     try {
-      const fresh = await client.fetchQuery(documentPreviewUrlOptions(doc.id))
+      const fresh = await client.fetchQuery({
+        ...documentPreviewUrlOptions(doc.id),
+        // Offline it fails at once; the default waits and fills the empty tab much later.
+        networkMode: 'always',
+      })
       if (tab) {
         tab.opener = null
         tab.location.replace(fresh.url)
@@ -197,10 +207,10 @@ export function DocumentPreview({
             data-testid="document-detail-download"
             // Not `disabled`: a browser drops the focus of a disabled button to <body>.
             className={cn(ACTION, 'aria-disabled:pointer-events-none aria-disabled:opacity-50')}
-            // While the preview loads it is on its way to the same file.
-            aria-disabled={file.loading || isDownloading || undefined}
+            // While the preview reads a PDF it is on its way to the same file.
+            aria-disabled={file.fetching || isDownloading || undefined}
             onClick={() => {
-              if (file.loading) return
+              if (file.fetching) return
               if (file.local && file.url) saveBlobUrl(file.url, name)
               else void download()
             }}
@@ -208,7 +218,7 @@ export function DocumentPreview({
             <Download aria-hidden className="mr-2 h-4 w-4" />
             <Trans>Завантажити</Trans>
           </Button>
-        ) : (
+        ) : actions.restore ? (
           <Button
             type="button"
             data-testid="document-detail-restore"
@@ -220,7 +230,7 @@ export function DocumentPreview({
             <RotateCcw aria-hidden className="mr-2 h-4 w-4" />
             <Trans>Відновити</Trans>
           </Button>
-        )}
+        ) : null}
         {archived ? null : file.local && file.url ? (
           <Button asChild variant="secondary" className={ACTION}>
             <a href={file.url} target="_blank" rel="noopener noreferrer">

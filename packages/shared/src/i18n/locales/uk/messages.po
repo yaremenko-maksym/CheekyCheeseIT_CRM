@@ -16261,6 +16261,7 @@ msgstr "Замінити token"
 msgid "Прибрати {0}"
 msgstr "Прибрати {0}"
 
+#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentPreview.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
