@@ -1,5 +1,6 @@
 import {
   InferenceClient,
+  boundedRequest,
   fetchOpenRouterCatalog,
   selectModel,
   type FetchLike,
@@ -137,10 +138,11 @@ const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
 /** OpenRouter's public list of the endpoints that keep no data. It takes no key. */
 const NO_RETENTION_URL = 'https://openrouter.ai/api/v1/endpoints/zdr'
 /** A side input: a list read past this gives up, and the check goes on in the catalogue's order. */
-const NO_RETENTION_TIMEOUT_MS = 15_000
-const noRetentionListSchema = z.object({
-  data: z.array(z.object({ model_id: z.string(), status: z.number() })),
-})
+export const NO_RETENTION_TIMEOUT_MS = 15_000
+/** The list is about 1.3 MB today (1,189 entries); the cap leaves room for it to grow. */
+const NO_RETENTION_MAX_BYTES = 4 * 1024 * 1024
+const noRetentionListSchema = z.object({ data: z.array(z.unknown()) })
+const noRetentionEntrySchema = z.object({ model_id: z.string(), status: z.number() })
 
 const vendorOf = (id: string): string => id.split('/')[0] ?? id
 
@@ -184,40 +186,40 @@ export function pickFreeModels(
 
 /**
  * The models OpenRouter lists as keeping no data, whose endpoint is up (status 0 or more; negative is
- * down). No key is sent: the list is public. A failure (network, status, shape, or a read past
- * NO_RETENTION_TIMEOUT_MS) gives an empty set and the status it failed with, for the log only.
+ * down). No key is sent: the list is public. A malformed entry is skipped; the read fails only when
+ * the body is not JSON, `data` is not an array, or no entry of a non-empty list fits the shape. A
+ * failure gives an empty set and the status it failed with (0 for a timeout or a network error), for
+ * the log only.
  */
 async function readNoRetentionModels(
   send: FetchLike,
 ): Promise<{ readonly ids: ReadonlySet<string>; readonly failedStatus?: number }> {
-  const controller = new AbortController()
-  let status = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  // Raced against each step, so a transport that ignores the abort signal still ends the read.
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort()
-      reject(new Error('endpoint list read timed out'))
-    }, NO_RETENTION_TIMEOUT_MS)
+  const res = await boundedRequest({
+    url: NO_RETENTION_URL,
+    method: 'GET',
+    timeoutMs: NO_RETENTION_TIMEOUT_MS,
+    maxBytes: NO_RETENTION_MAX_BYTES,
+    fetchImpl: send,
   })
-  try {
-    const response = await Promise.race([
-      send(NO_RETENTION_URL, { method: 'GET', signal: controller.signal }),
-      expired,
-    ])
-    status = response.status
-    if (status !== 200) return { ids: new Set<string>(), failedStatus: status }
-    const body = JSON.parse(await Promise.race([response.text(), expired])) as unknown
-    const parsed = noRetentionListSchema.safeParse(body)
-    if (!parsed.success) return { ids: new Set<string>(), failedStatus: status }
-    return {
-      ids: new Set(parsed.data.data.filter((e) => e.status >= 0).map((e) => e.model_id)),
-    }
-  } catch {
-    return { ids: new Set<string>(), failedStatus: status }
-  } finally {
-    clearTimeout(timer)
+  if (res.kind !== 'ok') {
+    return { ids: new Set<string>(), failedStatus: res.kind === 'timeout' ? 0 : (res.status ?? 0) }
   }
+  let body: unknown
+  try {
+    body = JSON.parse(res.text)
+  } catch {
+    return { ids: new Set<string>(), failedStatus: res.status }
+  }
+  const list = noRetentionListSchema.safeParse(body)
+  if (!list.success) return { ids: new Set<string>(), failedStatus: res.status }
+  const entries = list.data.data.flatMap((raw) => {
+    const entry = noRetentionEntrySchema.safeParse(raw)
+    return entry.success ? [entry.data] : []
+  })
+  if (entries.length === 0 && list.data.data.length > 0) {
+    return { ids: new Set<string>(), failedStatus: res.status }
+  }
+  return { ids: new Set(entries.filter((e) => e.status >= 0).map((e) => e.model_id)) }
 }
 
 /**

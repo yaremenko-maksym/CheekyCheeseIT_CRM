@@ -5,6 +5,9 @@ import { stepLines } from './canary-result'
 
 // Every transport is stubbed: the production clients run, no provider is called.
 type Reply = Awaited<ReturnType<FetchLike>>
+type Init = Parameters<FetchLike>[1]
+/** The answer to the endpoint list read; it gets the request's init, so it can honour the abort signal. */
+type ZdrRead = (init: Init) => Reply | Promise<Reply>
 const reply = (status: number, body: unknown): Reply => ({
   status,
   body: null,
@@ -246,13 +249,10 @@ describe('openRouterCheck', () => {
      * Runs one attempt; `answer` gives each model's chat reply, `zdr` the endpoint list read.
      * Returns the models asked, in order.
      */
-    const attempt = async (
-      answer: (model: string) => Reply,
-      zdr: () => Reply | Promise<Reply> = () => emptyList(),
-    ) => {
+    const attempt = async (answer: (model: string) => Reply, zdr: ZdrRead = () => emptyList()) => {
       const asked: string[] = []
       const fetchImpl: FetchLike = async (url, init) => {
-        if (url === ZDR_URL) return zdr()
+        if (url === ZDR_URL) return zdr(init)
         if (url.includes('/models')) return reply(200, listed)
         const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
         asked.push(model)
@@ -261,8 +261,9 @@ describe('openRouterCheck', () => {
       const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
       return { asked, result }
     }
+    // The live entries carry more keys (provider_name and the rest): the optional one is the one used here.
     const zdrOf =
-      (...entries: { model_id: string; status: number }[]) =>
+      (...entries: { model_id: string; status: number; provider_name?: string }[]) =>
       () =>
         reply(200, { data: entries })
 
@@ -350,7 +351,7 @@ describe('openRouterCheck', () => {
       ['a 500', () => reply(500, {}), 500],
       ['a body that is not JSON', () => reply(200, 'not json'), 200],
       ['a body of another shape', () => reply(200, { data: 'nope' }), 200],
-      ['an entry without model_id', () => reply(200, { data: [{ status: 0 }] }), 200],
+      ['a list whose only entry has no model_id', () => reply(200, { data: [{ status: 0 }] }), 200],
     ])(
       'a list read that fails with %s: the check goes on in today’s order, and the step is logged',
       async (_, zdr, status) => {
@@ -369,29 +370,76 @@ describe('openRouterCheck', () => {
       },
     )
 
-    it('a list read that hangs gives up after 15 s, and the check goes on in today’s order', async () => {
+    /**
+     * Runs an attempt whose list read is `zdr`, on fake timers, and pins the bound: the read is still
+     * pending just before NO_RETENTION_TIMEOUT_MS, and given up at it. `zdr` gets `onAbort` to call when
+     * its signal aborts, as a real fetch or body stream does.
+     */
+    const giveUpAtTheBound = async (
+      zdr: (init: Init, onAbort: () => void) => Reply | Promise<Reply>,
+    ) => {
       vi.useFakeTimers()
       try {
+        let gaveUp = false
         const running = attempt(
           () => reply(503, {}),
-          () => new Promise<never>(() => {}),
+          (init) =>
+            zdr(init, () => {
+              gaveUp = true
+            }),
         )
+        // The literals pin the 15 s bound itself: a constant moved to 16 s must turn these red.
+        await vi.advanceTimersByTimeAsync(14_999)
+        expect(gaveUp).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(gaveUp).toBe(true)
         await vi.runAllTimersAsync()
-        const { asked, result } = await running
-        expect(result).toEqual({
-          outcome: 'failed',
-          failure: 'provider_error',
-          steps: [
-            { step: 'zdr', status: 0 },
-            { step: free('a'), status: 503 },
-            { step: free('b'), status: 503 },
-            { step: free('c'), status: 503 },
-          ],
-        })
-        expect(asked).toEqual([free('a'), free('b'), free('c')])
+        return await running
       } finally {
         vi.useRealTimers()
       }
+    }
+    const listGivenUp = {
+      outcome: 'failed',
+      failure: 'provider_error',
+      steps: [
+        { step: 'zdr', status: 0 },
+        { step: free('a'), status: 503 },
+        { step: free('b'), status: 503 },
+        { step: free('c'), status: 503 },
+      ],
+    }
+
+    it('a list read that hangs before the response is given up at 15 s, and the check goes on in today’s order', async () => {
+      const { asked, result } = await giveUpAtTheBound(
+        (init, onAbort) =>
+          new Promise<Reply>((_, reject) =>
+            init?.signal?.addEventListener('abort', () => {
+              onAbort()
+              reject(new DOMException('aborted', 'AbortError'))
+            }),
+          ),
+      )
+      expect(result).toEqual(listGivenUp)
+      expect(asked).toEqual([free('a'), free('b'), free('c')])
+    })
+
+    it('a list read whose body hangs is given up at 15 s, and the check goes on in today’s order', async () => {
+      const { asked, result } = await giveUpAtTheBound((init, onAbort) => {
+        init?.signal?.addEventListener('abort', onAbort)
+        return { status: 200, body: new ReadableStream<Uint8Array>(), text: async () => '' }
+      })
+      expect(result).toEqual(listGivenUp)
+      expect(asked).toEqual([free('a'), free('b'), free('c')])
+    })
+
+    it('one malformed entry does not void the list: the good entry is asked first', async () => {
+      const { asked, result } = await attempt(
+        (model) => (model === free('d') ? reply(503, {}) : good),
+        () => reply(200, { data: [{ status: 0 }, { model_id: free('d'), status: 0 }] }),
+      )
+      expect(result).toEqual({ outcome: 'ok', count: 1 })
+      expect(asked).toEqual([free('d'), free('a')])
     })
 
     it('a 401 on the list read does not reject the key: the chat calls still run in today’s order', async () => {

@@ -14,7 +14,7 @@ Not checked: Gemini and Groq, providers of the extraction worker's router. No Ac
 
 What a green check does not prove:
 
-- OpenRouter proves the key, the catalogue and the free path only: that one of up to three free models, each from a different vendor, answers, not the model production resolves. The free models that OpenRouter lists as keeping no data are tried first, so a green run most likely shows a model that accepts production's no-retention request, though not necessarily the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- OpenRouter proves the key, the catalogue and the free path only: that one of up to three free models, each from a different vendor, answers. Every canary chat call sends `data_collection: deny`, so a green run shows a free model that accepts that request, not the model production resolves. The free models that OpenRouter lists as keeping no data are tried first. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
 - Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
 
 Each provider runs as its own step, with its own timeout and only its own secrets. One provider
@@ -56,8 +56,15 @@ A failed `openrouter` check prints, after its result line, one line per step tha
 provider=openrouter step=<catalog | zdr | model id> status=<HTTP status>
 ```
 
-`zdr` is the read of the endpoint list that keeps no data: a failure of that read only changes the
-order of the models, so its line never changes the result by itself.
+`zdr` is the read of OpenRouter's public list of the endpoints that keep no data: a failure of that read
+only changes the order of the models, so its line never changes the result by itself.
+
+The table below is for `catalog` and model steps. For `step=zdr` read this instead: `200` means the list
+came back malformed (not JSON, `data` not an array, or no entry of a non-empty list fits the shape), not a
+refused key and not a missing model. `401`, `402` and `403` are not a refused key either: the list is read
+without a key, so the chat calls still run in their usual order. `404` means the list read itself was not
+found, again not a refused key and not a missing model. `429`, `5xx` and `0` (no answer in 15 s) mean the
+list is down or limited; the check goes on in the catalogue's order.
 
 `status` is the last HTTP status of that step's last call; `0` means that call got no HTTP answer
 (network error or timeout). A retry (the check is tried twice on `provider_error`, `timeout` and `unreachable`) repeats
@@ -68,7 +75,7 @@ Verdict step are unchanged.
 
 | Step line            | Usually means                                                                                                                                                                                                                                             |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `status=404`         | The model is gone, or hidden from this account. A 404 on every free model usually means the OpenRouter account's privacy settings do not allow free models                                                                                                |
+| `status=404`         | For a model step: no endpoint accepts `data_collection: deny`, which every canary call sends (check this first), or the model is gone. Not a refused key                                                                                                  |
 | `status=400`         | The request was refused. A 400 that names the model means the model is gone; otherwise the request shape or a model parameter changed                                                                                                                     |
 | `status=429`         | Rate limit of the free tier                                                                                                                                                                                                                               |
 | `status=5xx`         | OpenRouter or the model's host is failing                                                                                                                                                                                                                 |
@@ -76,7 +83,11 @@ Verdict step are unchanged.
 | `status=200`         | HTTP answered, but the reply was not usable. The class on the result line says why: `schema_mismatch` (a wrong answer inside a valid reply), `provider_error` (broken outer shape, not JSON, or too large) or `timeout` (the body did not arrive in time) |
 | `status=0`           | No answer: network error or timeout                                                                                                                                                                                                                       |
 
-On an all-404 run the owner checks the OpenRouter account's privacy settings first.
+On an all-404 run, check in this order. First, look for a `zdr` line, and whether the models the run asked
+are on the public list of endpoints that keep no data: a model that is not on it has no endpoint that
+accepts `data_collection: deny`, the first cause to check, because every canary call sends it. Second, a
+model that is gone (a 400 naming it, or no longer in the catalogue). Third, the OpenRouter account's privacy
+settings: check them when a listed model also answers 404.
 
 ## How a red run reaches someone
 
