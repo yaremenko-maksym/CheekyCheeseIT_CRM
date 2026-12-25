@@ -139,33 +139,11 @@ anywhere and lives only on the owner's machine. 59 findings rest on a single dis
 3. ~~**Dead `verifyTransaction`**~~ — **CLOSED, verified 2026-08-31.**
    The symbol is not in the repository at all — zero matches across all packages. Already removed.
    Previous text: (MED-5 from review #438) — no prod callers, delete.
-4. **Check on prod the company-share amounts for drops.** The old dialog computed the share by the SENIOR's
-   percent even for drop income (confirmed from the code during review #445). If drops paid
-   through it, the amounts diverge.
-
-   **The only unclosed one of the five product items (verified 2026-08-31).** Cannot be fixed by code:
-   needs a look at real data, and the prod database is available only to the owner — there is no SSH to the server,
-   the MCP looks at the local QA database.
-
-   The query is ready, read-only, changes nothing:
-
-   ```sql
-   SELECT id, created_at, amount, currency,
-          senior_share_percent, drop_share_percent
-     FROM transactions
-    WHERE type = 'DROP_INCOME'
-      AND deleted_at IS NULL
-    ORDER BY created_at;
-   ```
-
-   **How to read it.** The standard drop share is 5, the senior's is 26 (default values). Sign of the defect:
-   in a **drop**-income row the share was computed by the senior's percent, i.e. `drop_share_percent`
-   is empty or equals the senior's percent. Empty rows are legitimate for old records — a gap
-   by itself does not prove an error, so look at the **amount**: does the actually
-   withheld share match 5% or 26%.
-
-   If discrepancies are found — fix the data as a separate task, via verified SQL in the deploy
-   pipeline (there is no direct access to the server).
+4. ~~**Check on prod the company-share amounts for drops.**~~ **CLOSED 2026-12-25, checked on production
+   (read-only, aggregates).** The question was whether the old dialog, which used the SENIOR's percent for drop
+   income too, left wrong amounts behind. It did not: the drop incomes there are old records without a share and
+   without a payout made from them, and every payout to a drop that names its income is 5% of it at the rate of the
+   day, not 26%. No data fix is needed.
 
 ## Access rights
 
@@ -303,7 +281,7 @@ anywhere and lives only on the owner's machine. 59 findings rest on a single dis
 19. **The ban on raw access to the table covers three modules**, a new module will be unbanned
     by default. Plus the database-level view permits writes — the protection is purely type-level.
 
-    **Partly done (2026-12-24).** The raw transactions ban in apps/api/eslint.config.mjs covers src except named owner files, and 2026-10-18_db_grants.sql gives crm_app SELECT on non_deleted_transactions. **Left:** Confirm that the production API connects as crm_app; this was not established from the files read.
+    **Partly done (2026-12-24).** The raw transactions ban in apps/api/eslint.config.mjs covers src except named owner files, and 2026-10-18_db_grants.sql gives crm_app SELECT on non_deleted_transactions. **Left:** the grant binds nothing until the API logs in as `crm_app`: that is step 4 of `docs/architecture/2026-10-17-db-least-privilege-roles.md`, not done yet (looked at on 2026-12-25). It is a change of the production configuration, so the owner decides when; item 245 (a refused access must reach somebody) comes first.
 
 ## Systemic — found 2026-08-01
 
@@ -10643,11 +10621,14 @@ Source: second-opinion review of stage S5; PR #1722.
 - The income dates of the payout dialog are cut at 320 px (QA of #1733, not looked at again).
 - The card «Доходи в роботі» on the DROP dashboard counts pending and validated incomes, its caption names only the
   pending ones (QA-LOW-12 of #1733).
+- Two fast presses can still send two requests on: validate, delete, restore, edit by an ADMIN, check hash, confirm
+  payout, pay payout and new payout request. PR #1906 closed this for the other finance forms with `useOneAtATime`.
+  The server side of delete, restore, edit by an ADMIN and check hash was not read.
 
 **Verify:** Per point; for the first, answer 403 to the settle request in a component test and expect the list query
-to be invalidated.
+to be invalidated; for the last, call the button's click twice in one tick and expect one request.
 
-Source: PR #1895, PR #1883 and PR #1733.
+Source: PR #1895, PR #1883, PR #1733 and PR #1906.
 
 ## 561. Monthly salary accrual: three cases nobody is told about (2026-12-25)
 
