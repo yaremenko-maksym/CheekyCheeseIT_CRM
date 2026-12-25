@@ -129,7 +129,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }
@@ -238,7 +238,7 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     expect('managerSharePercent' in body).toBe(false)
   })
 
-  it('a JUNIOR the wizard already created stays a JUNIOR when MANAGER is picked after Back', async () => {
+  it('a JUNIOR the wizard already created cannot become a MANAGER after Back', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     await fillBasics(user, 'junior@example.com')
@@ -249,9 +249,14 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     )
 
     await user.click(screen.getByTestId('wizard-back-btn'))
-    await selectRole(user, label('MANAGER'))
+    await waitFor(() =>
+      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
+    )
+    await user.click(screen.getByTestId('user-dialog-role-trigger'))
 
-    // the wizard PATCH sends no role, so the stored JUNIOR keeps the wizard and the salary
+    // the wizard PATCH sends no role, so the picker is closed and the wizard and the salary stay
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByTestId('user-dialog-role-trigger')).toHaveTextContent(label('JUNIOR'))
     expect(screen.getByTestId('wizard-step-1')).toBeTruthy()
     expect(screen.queryByRole('slider', { name: 'Частка менеджера у відсотках' })).toBeNull()
     expect(screen.getByTestId('amount-currency-amount-input')).toBeTruthy()

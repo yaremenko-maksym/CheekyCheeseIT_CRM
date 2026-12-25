@@ -26,6 +26,8 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface TeamSectionProps {
   form: Pick<AnyForm, 'Field' | 'Subscribe'>
   isCreate: boolean
+  /** The create is sent: later saves of the wizard carry no team mode, team or project. */
+  locked?: boolean | undefined
   isEdit: boolean
   hrUsers: UserProfileDto[]
   selectedHrIds: string[]
@@ -48,6 +50,7 @@ interface TeamSectionProps {
 export function TeamSection({
   form,
   isCreate,
+  locked,
   isEdit,
   hrUsers,
   selectedHrIds,
@@ -101,6 +104,7 @@ export function TeamSection({
                       <RadioGroup
                         value={field.state.value}
                         onValueChange={(v) => field.handleChange(v as TeamMode)}
+                        disabled={locked}
                         className="grid gap-2"
                         data-testid="user-dialog-team-mode"
                       >
@@ -219,6 +223,7 @@ export function TeamSection({
                               <Select
                                 value={field.state.value || ''}
                                 onValueChange={(v) => field.handleChange(v)}
+                                disabled={locked}
                               >
                                 <SelectTrigger data-testid="user-dialog-drop-team-trigger">
                                   <SelectValue placeholder={t`— оберіть команду дропа —`} />
@@ -273,6 +278,7 @@ export function TeamSection({
                         <Select
                           value={field.state.value || 'none'}
                           onValueChange={(v) => field.handleChange(v === 'none' ? '' : v)}
+                          disabled={locked}
                         >
                           <SelectTrigger data-testid="user-dialog-junior-project-trigger">
                             <SelectValue

@@ -20,7 +20,7 @@
  * delegating to `UserArchiveImpact` with the right props.
  */
 
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -328,6 +328,21 @@ describe('ArchiveUserDialog (profile page) — delegates impact text to UserArch
     )
 
     await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    expect(screen.getByTestId('archive-confirm-submit')).toBeDisabled()
+  })
+
+  it('a failed refresh of the impact closes the archive again, also over older numbers', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { type: 'user', role: 'ADMIN', noDependencies: true },
+    })
+    const user = userEvent.setup()
+    const { queryClient } = renderDialog(makeUser({ displayName: 'Oleksiy Kovalenko' }))
+    await user.type(await screen.findByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
+    await waitFor(() => expect(screen.getByTestId('archive-confirm-submit')).toBeEnabled())
+    ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
+    await act(() => queryClient.invalidateQueries())
+
+    expect(await screen.findByTestId('archive-impact-error')).toBeInTheDocument()
     expect(screen.getByTestId('archive-confirm-submit')).toBeDisabled()
   })
 
