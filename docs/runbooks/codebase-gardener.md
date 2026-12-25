@@ -135,12 +135,14 @@ and the 3 slowest jobs); routing and `second-opinion` lines.
    - `pending-settlement.service.ts`: one money flow (settle) that reads top to bottom.
    - `api-errors/auth-users-projects.ts`: declarative error codes, params and texts.
 
-   **Do not split, a redesign PR drops or replaces it:** `integrations.index.tsx`, `OverviewTab.tsx`,
-   `TransactionDetailDialog.tsx`. If the redesign is closed unmerged, they are ordinary giants again.
+   **Wait for the redesign, then measure again:** `OverviewTab.tsx` (#1857 cuts it to a small file),
+   `TransactionDetailDialog.tsx` (#1859 rewrites it and it stays over the limit), `integrations.index.tsx`
+   (redesign wave 7, Admin; no PR open on 2026-12-25). If the redesign is dropped, split them.
 
    **To split:** `apps/landing/scripts/prerender.mjs`. Its build checks (the `assert…` functions) and its
    sitemap/robots builders are pure, already exported and already tested; `main`, capture and the rate
    limiter stay. `prerender.mjs` keeps re-exporting them, so the specs do not change.
+
 4. **Pattern consistency:** unified error-handling/DTO/hooks/naming; `CONTEXT.md` terms.
 5. **Tests:** speedup + sharding (measure CI wall-clock), de-flake, coverage gaps on
    critical paths (the signal is surviving mutants).
