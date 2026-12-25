@@ -94,6 +94,7 @@ export interface AdminUserUpdateHelpers {
     requestedPercent: number,
     actorId: string,
   ): Promise<{ pendingSeniorSharePercent: number | null } | null>
+  cancelPendingSeniorShareChangeInTx(tx: DrizzleTx, userId: string): Promise<void>
   reconcileSeniorTeamTx(
     tx: DrizzleTx,
     seniorId: string,
@@ -223,6 +224,7 @@ export class AdminUserUpdateService {
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
         await assertMayBecomeSenior(tx, id, existing.role, data.role, targetLock)
+        await this.cancelShareProposalOnLeavingSenior(tx, id, existing.role, data.role, targetLock)
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
         // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -361,15 +363,37 @@ export class AdminUserUpdateService {
     // accrual they cannot earn. Enforced in `updateUserRow`, not inline, so
     // `PATCH /:id` (adminUpdateUser) cannot disagree with `PATCH /:id/role`.
     const set = { role, updatedAt: new Date() }
-    return this.db.db.transaction(async (tx) => {
-      const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
-      assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
-      await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
-      await assertMayBecomeSenior(tx, id, existing.role, role)
-      const updated = await updateUserRow(tx, id, existing, set)
-      await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
-      return updated
-    })
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+        assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
+        await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
+        await assertMayBecomeSenior(tx, id, existing.role, role)
+        await this.cancelShareProposalOnLeavingSenior(tx, id, existing.role, role)
+        const updated = await updateUserRow(tx, id, existing, set)
+        await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
+        return updated
+      }),
+    )
+  }
+
+  /**
+   * Owner decision 2026-12-25: a write that takes the role SENIOR away cancels the person's pending
+   * share proposal. Decided by the role read under the lock, not by `existing` (an ADMIN's can be
+   * stale). Before the users UPDATE, so its `.returning()` already has the cleared mirror column. A
+   * person known as a SENIOR is locked `FOR UPDATE` at once, as the cancel does: no lock upgrade.
+   */
+  private async cancelShareProposalOnLeavingSenior(
+    tx: DrizzleTx,
+    id: string,
+    roleBefore: User['role'],
+    role: User['role'] | undefined,
+    strength: 'no key update' | 'update' = 'no key update',
+  ): Promise<void> {
+    if (role === undefined || role === 'SENIOR') return
+    const lock = roleBefore === 'SENIOR' ? 'update' : strength
+    const [locked] = await lockUserRowsFirst(tx, [[id, lock]])
+    if (locked?.role === 'SENIOR') await this.helpers.cancelPendingSeniorShareChangeInTx(tx, id)
   }
 
   async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
