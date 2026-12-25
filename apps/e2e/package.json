@@ -8,10 +8,12 @@
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
+    "a11y:baseline": "node scripts/update-a11y-baseline.mjs",
     "codegen": "playwright codegen http://localhost:3000",
     "seed:landing": "tsx scripts/seed-landing.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.52.0",
     "@types/node": "^22.20.5",
     "@typescript-eslint/eslint-plugin": "^8.72.1",
