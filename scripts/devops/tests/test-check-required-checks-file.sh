@@ -310,7 +310,7 @@ assert_red "owner-verdict's wait with a line after it -> refused" --contains "ow
           $WAIT_SH
           echo waited"}")"
 
-# A merge goes only through the shared script (SR-M-2).
+# A raw `gh pr merge` or another form of the shared script is refused; `gh api` is not recognised (SR-M-2).
 RAW_MSG="runs \`gh pr merge\` itself"
 FORM_MSG="names gh-merge-pr-with-retry.sh in another form"
 assert_red "a raw gh pr merge step -> refused" --contains "$RAW_MSG" \

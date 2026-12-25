@@ -33,12 +33,12 @@ const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED'
 const harness = (
   payout: Record<string, unknown> | null,
   recipient: unknown,
-  archivedBatchProjects: unknown[] = [],
+  archivedBatchRows: unknown[] = [],
   partyRows: unknown[] = [{ allowed: true }],
   preRows: unknown[] = partyRows,
 ) => {
   const h = makeHarness({
-    archivedBatchProjects,
+    archivedBatchRows,
     txRows: [
       payout === null
         ? undefined
@@ -81,6 +81,8 @@ const harness = (
   return { ...h, partySelect, preSelect }
 }
 
+/** An income of the payout's request whose project is archived. */
+const ARCHIVED_INCOME = { id: 'income-2', payoutRequestId: 'req-1' }
 const MANAGER_ROW = { id: MANAGER.id, role: 'MANAGER', archivedAt: null }
 
 beforeEach(() => {
@@ -139,7 +141,7 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
   })
 
   it('refuses a batch with any archived project before any write (SR-H-1)', async () => {
-    const h = harness({}, MANAGER_ROW, [{ id: 'project-2' }])
+    const h = harness({}, MANAGER_ROW, [ARCHIVED_INCOME])
     await expect(
       h.svc.confirmPayout('payout-1', MANAGER.id, MANAGER, { txHash: HASH }, readBack),
     ).rejects.toMatchObject(OUT_OF_SCOPE)
@@ -152,7 +154,7 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
   ])(
     'his own row %s with an archived batch project answers the scope 403 first (CR-L-7)',
     async (_label, payout) => {
-      const h = harness(payout, MANAGER_ROW, [{ id: 'project-2' }])
+      const h = harness(payout, MANAGER_ROW, [ARCHIVED_INCOME])
       await expect(
         h.svc.confirmPayout('payout-1', MANAGER.id, MANAGER, { txHash: HASH }, readBack),
       ).rejects.toMatchObject(OUT_OF_SCOPE)
