@@ -518,15 +518,14 @@ describe('a failed draft, opened', () => {
     seen.mockRestore()
   })
 
-  it('corrected, it goes as a new operation and the sheet closes again', async () => {
+  it('corrected, it goes under the same key and the sheet closes again', async () => {
     await failed()
     const id = draftId()
     type('120')
     submit()
     await checked()
     expect(write).toHaveBeenCalledTimes(2)
-    expect(body(1)).toMatchObject({ amount: 120, receiverId: 'jun' })
-    expect(body(1).idempotencyKey).not.toBe(body(0).idempotencyKey)
+    expect(body(1)).toEqual({ ...body(0), amount: 120 })
     await waitFor(() => expect(queryId('dialog')).not.toBeInTheDocument())
     // The same draft, not a second one beside it.
     expect(getCreateDraft(id)).toMatchObject({ phase: 'saving', amount: 120 })
@@ -629,28 +628,48 @@ describe('a draft with an unknown result, opened', () => {
   })
 
   // #1912: the server knows both routes of a project income by one key.
+  async function sendIncome(paymentType: string) {
+    env.paymentType = paymentType
+    open()
+    pickKind('admin_income')
+    // The list opens once the projects are there.
+    await checked()
+    fireEvent.click(byId('project-trigger'))
+    fireEvent.click(await within(screen.getByRole('listbox')).findByText('Бета'))
+    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
+    fireEvent.click(await within(screen.getByRole('listbox')).findByText(/Віктор/))
+    type('5')
+    // A USDT project takes a link only, so its field is there at once.
+    if (paymentType !== 'USDT') fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'a'.repeat(64)}` },
+    })
+    submit()
+  }
+
+  it.each([
+    ['plain', 'FOP'],
+    ['usdt', 'USDT'],
+  ])('a refused project income sent as %s keeps its key when corrected', async (route, payment) => {
+    await sendIncome(payment)
+    await server.fail(http(400))
+    reopenDraft()
+    type('6')
+    submit()
+    await checked()
+    expect(write.mock.calls).toEqual([
+      [expect.objectContaining({ amount: 5, idempotencyKey: expect.any(String) }), route],
+      [{ ...body(0), amount: 6 }, route],
+    ])
+  })
+
   it.each([
     ['plain', 'FOP', 'USDT'],
     ['usdt', 'USDT', 'FOP'],
   ])(
     'a project income sent as %s keeps its key when the project turns from %s to %s',
     async (route, before, after) => {
-      env.paymentType = before
-      open()
-      pickKind('admin_income')
-      // The list opens once the projects are there.
-      await checked()
-      fireEvent.click(byId('project-trigger'))
-      fireEvent.click(await within(screen.getByRole('listbox')).findByText('Бета'))
-      fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
-      fireEvent.click(await within(screen.getByRole('listbox')).findByText(/Віктор/))
-      type('5')
-      // A USDT project takes a link only, so its field is there at once.
-      if (route === 'plain') fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
-      fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-        target: { value: `https://etherscan.io/tx/0x${'a'.repeat(64)}` },
-      })
-      submit()
+      await sendIncome(before)
       expect(write.mock.calls).toEqual([
         [expect.objectContaining({ projectId: 'p0', idempotencyKey: expect.any(String) }), route],
       ])

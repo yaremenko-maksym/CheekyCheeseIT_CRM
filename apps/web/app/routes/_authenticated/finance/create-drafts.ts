@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAuth } from '@/context/auth'
+import { getApiErrorCode } from '@/lib/axios-utils'
 import { holdReload } from '@/lib/reload-guard'
 import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { dropSendMarker, writeSendMarker } from './create-send-markers'
@@ -40,7 +41,10 @@ export interface CreateContent {
 export interface CreateDraft extends CreateContent {
   id: string
   userId: string
+  /** The key of the latest send. */
   key: string
+  /** The key of each kind this draft was sent as: a refusal and a correction keep it. */
+  keys: Partial<Record<DialogTxType, string>>
   phase: DraftPhase
   /** The server is asked who is signed in before a later send; nothing has left the device yet. */
   isChecking: boolean
@@ -67,6 +71,44 @@ const EMPTY: State = { drafts: [], request: null }
 let state = EMPTY
 const listeners = new Set<() => void>()
 const holds = new Map<string, () => void>()
+
+/**
+ * The kinds whose key outlives the form. While an attempt under a key has no known answer, the next
+ * create of that person and kind goes under the same key: the server then returns the row it wrote,
+ * or answers 409 to other data, and never books a second one.
+ */
+const KEPT_KINDS: ReadonlySet<DialogTxType> = new Set(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'])
+let openKeys: readonly { slot: string; key: string; unanswered: number }[] = []
+const slotOf = (draft: CreateDraft): string => `${draft.userId} ${draft.type}`
+
+const keyFor = (draft: CreateDraft): string =>
+  draft.keys[draft.type] ??
+  openKeys.findLast((open) => open.slot === slotOf(draft))?.key ??
+  crypto.randomUUID()
+
+/** Counts the attempts under a key whose outcome is unknown: one more is sent, or one is refused. */
+function countAttempt(draft: CreateDraft, by: 1 | -1): void {
+  if (!KEPT_KINDS.has(draft.type)) return
+  const found = openKeys.find((open) => open.key === draft.key)
+  const open = found ?? { slot: slotOf(draft), key: draft.key, unanswered: 0 }
+  const next = { ...open, unanswered: open.unanswered + by }
+  openKeys = [
+    ...openKeys.filter((other) => other !== found),
+    ...(next.unanswered > 0 ? [next] : []),
+  ]
+}
+
+/** A row exists under the key, or the server refused it for good: no later send may use it. */
+function retireKey(key: string): void {
+  openKeys = openKeys.filter((open) => open.key !== key)
+  commit({
+    drafts: state.drafts.map((d) =>
+      d.phase === 'failed'
+        ? { ...d, keys: Object.fromEntries(Object.entries(d.keys).filter(([, k]) => k !== key)) }
+        : d,
+    ),
+  })
+}
 
 function commit(next: Partial<State>): void {
   state = { ...state, ...next }
@@ -130,8 +172,11 @@ async function run(draft: CreateDraft): Promise<void> {
   // The answer was lost: no later refusal says what became of the first attempt.
   const maybeSaved = draft.phase === 'unknown'
   const now = Date.now()
+  const key = keyFor(draft)
   const sending: CreateDraft = {
     ...draft,
+    key,
+    keys: { ...draft.keys, [draft.type]: key },
     phase: 'saving',
     isChecking: false,
     sentAt: now,
@@ -147,6 +192,7 @@ async function run(draft: CreateDraft): Promise<void> {
       currency: sending.currency,
     })
   put(sending)
+  countAttempt(sending, 1)
   // The draft is in memory only, so the service worker may not reload the page under it.
   if (!holds.has(draft.id)) holds.set(draft.id, holdReload('mutation'))
   let answer: unknown
@@ -155,7 +201,12 @@ async function run(draft: CreateDraft): Promise<void> {
     mark('sent')
     answer = await sending.send(sending.key)
   } catch (error) {
-    const unknown = maybeSaved || classifyWriteError(error) === 'unknown'
+    // The key is taken by other data or by a deleted row: this request can never be written.
+    const isConflict =
+      KEPT_KINDS.has(sending.type) &&
+      getApiErrorCode(error) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+    const isLost = classifyWriteError(error) === 'unknown'
+    const unknown = !isConflict && (maybeSaved || isLost)
     const offline = error instanceof OfflineWriteError
     mark(unknown ? 'sent' : 'failed')
     put({
@@ -166,6 +217,8 @@ async function run(draft: CreateDraft): Promise<void> {
       settledAt: Date.now(),
       error,
     })
+    if (isConflict) retireKey(key)
+    else if (!isLost) countAttempt(sending, -1)
     // The row may exist, or the server knows the key: the list must show it.
     if (!offline) void sending.refresh().catch(() => undefined)
     return
@@ -174,20 +227,23 @@ async function run(draft: CreateDraft): Promise<void> {
   dropSendMarker(sending.userId, sending.id)
   // The optimistic row stays until the list is read again, so the server row takes its place.
   put({ ...sending, phase: 'saved', settledAt: Date.now(), savedId })
+  retireKey(key)
   const viewer = knownUserId()
   if (viewer === undefined || viewer === sending.userId) sending.onSaved(savedId)
   await sending.refresh().catch(() => undefined)
   end(sending)
 }
 
-/** Sends a new create under a fresh key and returns the id of its draft. */
+/** Sends a new create and returns the id of its draft. */
 export function sendCreate(userId: string, content: CreateContent): string {
   const id = crypto.randomUUID()
   void run({
     ...content,
     id,
     userId,
-    key: crypto.randomUUID(),
+    // Stryker disable next-line StringLiteral: equivalent, run() sets it before anyone reads it.
+    key: '',
+    keys: {},
     // Stryker disable next-line StringLiteral: run() sets the phase and reads only `unknown` here.
     phase: 'saving',
     // Stryker disable next-line BooleanLiteral: equivalent, run() sets it before anyone reads it.
@@ -206,21 +262,20 @@ export function sendCreate(userId: string, content: CreateContent): string {
  * So the server is asked first who is signed in. Another person, or no answer: nothing is sent, and
  * the draft gets its phase, key and times back.
  */
-async function resend(draft: CreateDraft, key: string): Promise<void> {
+async function resend(draft: CreateDraft): Promise<void> {
   put({ ...draft, isChecking: true })
   const userId = await confirmUserId()
   if (userId !== draft.userId) {
     put(userId === undefined ? { ...draft, error: new SessionUncheckedError() } : draft)
     return
   }
-  await run({ ...draft, key })
+  await run(draft)
 }
 
-/** A definite failure wrote nothing: the corrected form is a new operation with a new key. */
+/** A refusal wrote nothing, so the corrected form goes under the key of the draft. */
 export function sendCorrected(id: string, content: CreateContent): void {
   const draft = getCreateDraft(id)
-  if (draft?.phase === 'failed' && !draft.isChecking)
-    void resend({ ...draft, ...content }, crypto.randomUUID())
+  if (draft?.phase === 'failed' && !draft.isChecking) void resend({ ...draft, ...content })
 }
 
 /**
@@ -229,7 +284,7 @@ export function sendCorrected(id: string, content: CreateContent): void {
  */
 export function sendAgain(id: string): void {
   const draft = getCreateDraft(id)
-  if (draft?.phase === 'unknown' && !draft.isChecking) void resend(draft, draft.key)
+  if (draft?.phase === 'unknown' && !draft.isChecking) void resend(draft)
 }
 
 /** «Видалити чернетку»; never while the request is on its way. */
@@ -272,6 +327,7 @@ export const clearSheetRequest = (): void => {
 export function resetCreateDrafts(): void {
   for (const release of holds.values()) release()
   holds.clear()
+  openKeys = []
   commit(EMPTY)
 }
 

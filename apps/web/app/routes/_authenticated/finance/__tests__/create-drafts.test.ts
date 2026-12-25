@@ -26,6 +26,7 @@ import {
   sendAgain,
   sendCorrected,
   sendCreate,
+  type CreateContent,
   useCreateDrafts,
   useSheetRequest,
 } from '../create-drafts'
@@ -249,7 +250,7 @@ describe('the key', () => {
     expect(body.refresh).toHaveBeenCalledTimes(1)
   })
 
-  it('a corrected failed draft is a new operation with a new key and the new request', async () => {
+  it('a corrected failed draft sends the new request under the same key', async () => {
     const first = answers()
     const id = sendCreate('adm', content({ send: first.send }))
     const oldKey = getCreateDraft(id)!.key
@@ -258,19 +259,18 @@ describe('the key', () => {
     const second = answers()
     sendCorrected(id, content({ send: second.send, amount: 120 }))
     await settle()
-    // Nothing was written under the old key, so the time of the new one counts.
+    // The refused attempt wrote nothing, so the time of the new one counts.
     expect(getCreateDraft(id)).toMatchObject({
       id,
       phase: 'saving',
       amount: 120,
       firstSentAt: START + 60_000,
     })
-    expect(getCreateDraft(id)!.key).not.toBe(oldKey)
     expect(first.send).toHaveBeenCalledTimes(1)
-    expect(second.send).toHaveBeenCalledWith(getCreateDraft(id)!.key)
+    expect(second.send.mock.calls).toEqual([[oldKey]])
   })
 
-  it('a new create never takes the key of an unknown one, identical data included', async () => {
+  it('a new salary never takes the key of an unknown one, identical data included', async () => {
     const { send, fail } = answers()
     const first = sendCreate('adm', content({ send }))
     await fail(noAnswer())
@@ -304,6 +304,187 @@ describe('the key', () => {
     sendAgain(b)
     expect([phaseOf(a), phaseOf(b)]).toEqual(['unknown', 'failed'])
   })
+})
+
+/** The rules of the create key on `main` (`CreateTransactionDialog`, Task 1.1 and #1912). */
+describe.each(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'] as const)('the key of %s', (type) => {
+  const conflict = (reason = 'INTENT_MISMATCH') =>
+    http(409, {
+      statusCode: 409,
+      code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+      params: { reason },
+      message: 'Not saved',
+    })
+  const create = (send: CreateContent['send'], over: Parameters<typeof content>[0] = {}) =>
+    sendCreate('adm', content({ type, send, ...over }))
+  const keys = (server: ReturnType<typeof answers>) => server.send.mock.calls.map(([key]) => key)
+  const correct = async (id: string, send: CreateContent['send'], kind: typeof type = type) => {
+    sendCorrected(id, content({ type: kind, send }))
+    await settle()
+  }
+
+  it.each([
+    ['no response', noAnswer()],
+    ['a 500', http(500)],
+    ['a 503', http(503)],
+  ])('%s, then a new form: the OLD key', async (_why, failure) => {
+    const server = answers()
+    create(server.send)
+    await server.fail(failure)
+    create(server.send, { amount: 7 })
+    expect(new Set(keys(server)).size).toBe(1)
+  })
+
+  it('a lost answer keeps its key after the draft is deleted', async () => {
+    const server = answers()
+    const id = create(server.send)
+    await server.fail(noAnswer())
+    discardDraft(id)
+    create(server.send)
+    expect(keys(server)[1]).toBe(keys(server)[0])
+  })
+
+  it('a create still on its way has no known answer either', () => {
+    const server = answers()
+    create(server.send)
+    create(server.send)
+    expect(keys(server)[1]).toBe(keys(server)[0])
+  })
+
+  it.each([
+    ['a 400', (s: ReturnType<typeof answers>) => s.fail(http(400))],
+    ['a 499', (s: ReturnType<typeof answers>) => s.fail(http(499))],
+    ['a success', (s: ReturnType<typeof answers>) => s.ok()],
+  ])('%s, then a new form: a NEW key', async (_why, answer) => {
+    const server = answers()
+    create(server.send)
+    await answer(server)
+    create(server.send)
+    expect(keys(server)[1]).not.toBe(keys(server)[0])
+  })
+
+  it('offline sent nothing, so a new form has a new key', async () => {
+    const offline = goOffline()
+    const id = create(answers().send)
+    await settle()
+    const { key } = getCreateDraft(id)!
+    offline.mockRestore()
+    const server = answers()
+    create(server.send)
+    expect(keys(server)).not.toEqual([key])
+  })
+
+  it('a refusal after a lost answer does not settle the lost one: the OLD key stays', async () => {
+    const server = answers()
+    const id = create(server.send)
+    await server.fail(noAnswer())
+    sendAgain(id)
+    await settle()
+    await server.fail(http(401), 1)
+    create(server.send)
+    expect(keys(server)).toEqual([keys(server)[0], keys(server)[0], keys(server)[0]])
+  })
+
+  it('the key of one person is never the key of another', async () => {
+    const server = answers()
+    create(server.send)
+    await server.fail(noAnswer())
+    sendCreate('other', content({ type, send: server.send }))
+    expect(keys(server)[1]).not.toBe(keys(server)[0])
+  })
+
+  it.each([400, 403, 409, 422])('a %i, then the corrected form: the SAME key', async (status) => {
+    const server = answers()
+    const id = create(server.send)
+    await server.fail(http(status))
+    await correct(id, server.send)
+    await server.fail(http(status), 1)
+    await correct(id, server.send)
+    expect(keys(server)).toEqual([keys(server)[0], keys(server)[0], keys(server)[0]])
+  })
+
+  it('each kind of one form has its own key, and finds it again', async () => {
+    const other = type === 'EXPENSE' ? 'ADMIN_INCOME' : 'EXPENSE'
+    const server = answers()
+    const id = create(server.send)
+    await server.fail(http(400))
+    const { amount, currency, form } = content({ type: other })
+    keepDraftEdits(id, { type: other, amount, currency, form })
+    await correct(id, server.send, other)
+    await server.fail(http(400), 1)
+    await correct(id, server.send)
+    const [first, second, third] = keys(server)
+    expect(second).not.toBe(first)
+    expect(third).toBe(first)
+  })
+
+  it('a lost answer of one kind says nothing about another', async () => {
+    const server = answers()
+    create(server.send)
+    await server.fail(noAnswer())
+    sendCreate(
+      'adm',
+      content({ type: type === 'EXPENSE' ? 'ADMIN_INCOME' : 'EXPENSE', send: server.send }),
+    )
+    await server.ok(1)
+    create(server.send)
+    expect(keys(server)[1]).not.toBe(keys(server)[0])
+    expect(keys(server)[2]).toBe(keys(server)[0])
+  })
+
+  it.each(['INTENT_MISMATCH', 'DELETED'])(
+    'the key is taken (%s): nothing goes by itself, the next submit has a fresh key',
+    async (reason) => {
+      const server = answers()
+      const id = create(server.send)
+      await server.fail(conflict(reason))
+      expect(phaseOf(id)).toBe('failed')
+      expect(server.send).toHaveBeenCalledTimes(1)
+      await correct(id, server.send)
+      expect(keys(server)[1]).not.toBe(keys(server)[0])
+    },
+  )
+
+  it('the key of a lost create is taken: that request is refused for good and can be corrected', async () => {
+    const server = answers()
+    const id = create(server.send)
+    await server.fail(noAnswer())
+    sendAgain(id)
+    await settle()
+    await server.fail(conflict(), 1)
+    expect(phaseOf(id)).toBe('failed')
+    await correct(id, server.send)
+    create(server.send)
+    const [first, second, third, fourth] = keys(server)
+    expect(second).toBe(first)
+    expect(third).not.toBe(first)
+    // The corrected one is on its way under the renewed key.
+    expect(fourth).toBe(third)
+  })
+
+  it('a row written under a shared key retires it for the refused form beside it', async () => {
+    const server = answers()
+    const lost = create(server.send)
+    await server.fail(noAnswer())
+    const refused = create(server.send, { amount: 7 })
+    await server.fail(http(400), 1)
+    sendAgain(lost)
+    await settle()
+    await server.ok(2)
+    await correct(refused, server.send)
+    const [first, second, third, fourth] = keys(server)
+    expect([second, third]).toEqual([first, first])
+    expect(fourth).not.toBe(first)
+  })
+})
+
+it('a salary with a taken key keeps it, as on main', async () => {
+  const { send, fail } = answers()
+  const id = sendCreate('adm', content({ send }))
+  await fail(http(409, { code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT' }))
+  sendCorrected(id, content({ send }))
+  await settle()
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
 })
 
 describe('what the person does with a kept draft', () => {
