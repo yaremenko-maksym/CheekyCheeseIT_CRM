@@ -6,7 +6,7 @@
     "tests/auth.spec.ts": 1,
     "tests/company-share-cta.spec.ts": 12,
     "tests/crm/contract-editor.spec.ts": 14,
-    "tests/crm/create-wizard.spec.ts": 3,
+    "tests/crm/create-wizard.spec.ts": 1,
     "tests/crm/documents-search-sort.spec.ts": 1,
     "tests/crm/documents-status-badges.spec.ts": 2,
     "tests/crm/projects/projects-archive.spec.ts": 14,

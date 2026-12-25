@@ -2231,6 +2231,44 @@ describe('a form closed with an unsettled write', () => {
     expect(blocker).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }))
   })
 
+  // PR #1876: the answer carries an open proposal either way; only a save that sent the share says so.
+  it.each([
+    ['closed', 'the share', 'proposal'],
+    ['closed', 'the name', 'saved'],
+    ['opened for Марта Лис', 'the share', 'proposal'],
+    ['opened for Марта Лис', 'the name', 'saved'],
+  ])('the dialog is %s before the answer, %s was sent: %s', async (state, sent, told) => {
+    const share = { seniorSharePercent: 26, pendingSeniorShare: { percent: 40 } }
+    profileAnswer = profile({ role: 'SENIOR', ...share })
+    let ok!: (value: unknown) => void
+    http.patch.mockReturnValueOnce(new Promise((resolve) => (ok = resolve)))
+    openPage()
+    go('edit')
+    await waitFor(() => expect(name()).toBeEnabled())
+    if (sent === 'the name') type('user-dialog-name', 'Олег Ткаченко')
+    else {
+      const field = screen.getByRole('spinbutton', { name: 'Частка сеньйора у відсотках' })
+      fireEvent.change(field, { target: { value: '40' } })
+    }
+    press('user-dialog-submit')
+    if (sent === 'the share') {
+      fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    }
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+    press('user-dialog-cancel')
+    await closed()
+    if (state !== 'closed') {
+      go('edit other')
+      await screen.findByDisplayValue('Марта Лис')
+    }
+    await act(async () => ok({ data: { ...OLEH_FULL, role: 'SENIOR', ...share } }))
+    const proposal = ['Збережено. Сеньйору запропоновано 40% замість чинних 26%']
+    expect(toastSuccess.mock.calls).toEqual(told === 'proposal' ? [proposal] : [])
+    // A closed form says «saved» in the snackbar, by name.
+    expect(feedback()).toHaveLength(told === 'saved' ? 1 : 0)
+    expect(writes()).toEqual([])
+  })
+
   it('its answer does not close the form opened after it', async () => {
     const { ok } = await closeEdit()
     go('edit other')

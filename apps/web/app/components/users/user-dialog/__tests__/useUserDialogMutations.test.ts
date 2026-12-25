@@ -213,25 +213,39 @@ describe('edit', () => {
     expect(args.onClose).toHaveBeenCalledOnce()
   })
 
-  it('a proposed senior share is announced instead of «saved»', async () => {
-    patch.mockResolvedValue({
-      data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+  // PR #1876: the proposal cases of main under their own names. The answer also carries a proposal
+  // that was open before, so what this save sent decides, not the user the form was opened for.
+  describe('a senior share proposal in the answer', () => {
+    const answer = (percent: number) => ({
+      data: { displayName: 'Y', pendingSeniorShare: { percent }, seniorSharePercent: 30 },
     })
-    const { result } = setup()
-    await save(result, { seniorSharePercent: 40 })
-    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-      'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
-    )
-  })
+    const before = { displayName: 'X', pendingSeniorShare: { percent: 40 } } as never
 
-  // PR #1876: the answer carries a proposal that was open before; this save did not open it.
-  it('an edit without the share says nothing about a proposal that is already open', async () => {
-    patch.mockResolvedValue({
-      data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+    it.each([
+      ['announces a pending senior-share proposal instead of the plain toast', {}, 40],
+      ['an edit that changes the open proposal announces the new percent', { before }, 45],
+      ['the share sent with the same percent as the open proposal announces it', { before }, 40],
+      ['a closed form announces its own proposal too', { before, closed: true }, 40],
+    ])('%s', async (_, { closed = false, ...over }: { closed?: boolean; before?: never }, sent) => {
+      patch.mockResolvedValue(answer(sent))
+      const { result, args } = setup({ isOpen: () => !closed })
+      await act(() =>
+        result.current.updateMutation.mutateAsync(edit({ seniorSharePercent: sent }, over)),
+      )
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        `Збережено. Сеньйору запропоновано ${sent}% замість чинних 30%`,
+      )
+      expect(args.onClose).toHaveBeenCalledOnce()
     })
-    const { result } = setup()
-    await save(result, { displayName: 'Y' })
-    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+
+    it('an unrelated edit while an older proposal is open gets the plain toast', async () => {
+      patch.mockResolvedValue(answer(40))
+      const { result } = setup()
+      await act(() =>
+        result.current.updateMutation.mutateAsync(edit({ displayName: 'Y' }, { before })),
+      )
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+    })
   })
 
   // PR #1611 round 1 (SO-4, CR-M-2): the profile PATCH saved, the share PATCH after it failed.

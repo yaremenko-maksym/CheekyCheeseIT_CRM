@@ -6,9 +6,12 @@
  * All tests use Playwright route mocks — no real backend required.
  */
 
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
+import { userProfileSchema } from '../../../../packages/shared/src/schemas/users'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
+import { jsonValid } from '../fixtures/route-helpers'
 import { fillPerson, openCreateForm, toStep } from '../fixtures/user-form'
+import { profileUser } from '../fixtures/view-builders'
 
 const NEW_USER_ID = 'b0000000-0000-4000-8000-000000000099'
 
@@ -24,13 +27,17 @@ const DRAFT_CONTRACT = {
   updatedAt: '2026-06-05T00:00:00.000Z',
 }
 
+/** `POST /users` answers the caller's read of the new user, cut to `userProfileSchema`. */
+const createdAnswer = (route: Route) =>
+  jsonValid(route, userProfileSchema, { ...profileUser(USERS.junior), id: NEW_USER_ID }, 201)
+
 /** Answers the create and the contract of the created user; returns what was asked, in order. */
 async function mockWrites(page: Page): Promise<string[]> {
   const asked: string[] = []
   await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
     if (r.request().method() !== 'POST') return r.fallback()
     asked.push('POST /users')
-    return r.fulfill({ status: 201, json: { ...USERS.junior, id: NEW_USER_ID } })
+    return createdAnswer(r)
   })
   await page.route(new RegExp(`${API_RE}/users/${NEW_USER_ID}/contract(/ready)?$`), async (r) => {
     const ready = r.request().url().endsWith('/ready')
@@ -139,7 +146,7 @@ test.describe('The user form: nothing jumps', () => {
       await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
         if (r.request().method() !== 'POST') return r.fallback()
         await held
-        return r.fulfill({ status: 201, json: { ...USERS.junior, id: NEW_USER_ID } })
+        return createdAnswer(r)
       })
       await page.goto('/users')
       await openCreateForm(page)
