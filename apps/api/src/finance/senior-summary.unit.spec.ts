@@ -554,7 +554,7 @@ describe('getSeniorSummary — activeProjects share% resolution (AC1)', () => {
 })
 
 describe('getSeniorSummary — mySalaryState / mySalaryStatus mapping', () => {
-  it('maps a previous-month SALARY row to EXISTS on mySalaryState, and the legacy shape on mySalaryStatus', async () => {
+  it('maps a current-month SALARY row to EXISTS on mySalaryState, and the legacy shape on mySalaryStatus', async () => {
     const svc = makeService({
       selfUser: { seniorSharePercent: 26 },
       salaryRows: [{ amount: '1500', status: 'PENDING', currency: 'USD' }],

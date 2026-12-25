@@ -374,9 +374,9 @@ export class SummaryService {
     const monthKeyBefore = (offset: number): string =>
       addCalendarMonths(`${thisMonthKey}-01`, -offset).slice(0, 7)
     const lastMonthKey = monthKeyBefore(1)
-    // Backlog 304: a salary is recorded for the month before, so the SALARY lookup uses the month
-    // the create form opens on (`defaultSalaryMonth` in apps/web), on the same Kyiv clock.
-    const salaryMonth = lastMonthKey
+    // Backlog 338 (a): the SALARY lookup key is the same Kyiv month as the
+    // incomes above, so one response never mixes two months for 2-3 hours.
+    const salaryMonth = thisMonthKey
 
     // ── 1. Active own senior-projects + effective share % ──────────────────────
     // Self-scope at the DB level: only projects where seniorId === self AND not
@@ -502,7 +502,7 @@ export class SummaryService {
       return Number.isFinite(v) ? sum + v : sum
     }, 0)
 
-    // ── 4. Own previous-month salary status (same shape as HR dashboard) ───────
+    // ── 4. Own current-month salary status (same shape as HR dashboard) ────────
     // task-salary-month-gap-and-status (E-6): `hasMonthlySalary` mirrors the
     // cron's own `if (!emp.monthlySalary) continue` truthiness check.
     // `isCronEligibleRole` is the SAME "does the cron process this role at
