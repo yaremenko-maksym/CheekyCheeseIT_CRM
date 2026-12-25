@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
 
 /**
  * Delete confirmation — task-soft-delete-and-money-audit: now a SOFT delete
@@ -47,8 +48,8 @@ export function DeleteTransactionDialog({
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       if (row === 'open') handleClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`))
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`), ...lateNote(row, tx))
     },
   })
 

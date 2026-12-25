@@ -45,7 +45,7 @@
  */
 import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday, roundShareAmount } from '@crm/shared'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -189,14 +189,15 @@ vi.mock('../../../api', () => ({
 }))
 
 // ── Component (imported AFTER mocks) ────────────────────────────────────────
+import { toast } from 'sonner'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
-function renderDialog() {
+function renderDialog(onClose = () => {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
-        <CreateTransactionDialog open onClose={() => {}} />
+        <CreateTransactionDialog open onClose={onClose} />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -1066,34 +1067,49 @@ describe('CreateTransactionDialog — the create idempotency key (Task 1.1)', ()
     },
   )
 
-  it('a submit paused offline goes out as it was sent, whatever the form shows by then', async () => {
-    try {
-      renderDialog()
-      await screen.findByTestId('create-transaction-type-admin_income')
-      onlineManager.setOnline(false)
-      await fillAndSubmitExpense(0)
-      await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeDisabled())
-      await fillAndSubmitIncome(0)
-      await act(async () => onlineManager.setOnline(true))
+  it('a second submit from another type while the first is on its way sends nothing', async () => {
+    createExpenseMock.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await fillAndSubmitExpense(1)
+    await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeDisabled())
+    await fillAndSubmitIncome(0)
 
-      await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
-      expect(createAdminIncomeMock).not.toHaveBeenCalled()
-      // Full body of the ADMIN expense: always paid from an admin's own funds.
-      expect(createExpenseMock.mock.calls[0]![0]).toEqual({
-        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        amount: 80,
-        currency: 'USD',
-        category: 'Хостинг',
-        notes: null,
-        receiptDocumentId: null,
-        receiptExternalUrl: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}`,
-        txDate: kyivToday(),
-        fundingSource: 'ADMIN_PERSONAL',
-        expenseScope: 'GENERAL',
-      })
-    } finally {
-      onlineManager.setOnline(true)
-    }
+    expect(createAdminIncomeMock).not.toHaveBeenCalled()
+    // Full body of the ADMIN expense: always paid from an admin's own funds.
+    expect(createExpenseMock.mock.calls).toEqual([
+      [
+        {
+          idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          amount: 80,
+          currency: 'USD',
+          category: 'Хостинг',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: `https://etherscan.io/tx/0x${'53'.padEnd(64, '0')}`,
+          txDate: kyivToday(),
+          fundingSource: 'ADMIN_PERSONAL',
+          expenseScope: 'GENERAL',
+        },
+      ],
+    ])
+  })
+
+  it('a success after a type switch keeps the income form, which still shows the amount, and names the expense', async () => {
+    let created = (_row: object) => {}
+    createExpenseMock.mockReturnValueOnce(new Promise((resolve) => (created = resolve)))
+    const onClose = vi.fn()
+    renderDialog(onClose)
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await fillAndSubmitExpense(1)
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    await act(async () => created({}))
+
+    expect(toast.success).toHaveBeenLastCalledWith('Транзакцію створено', {
+      description: 'Витрата · 80,00\u00a0USD',
+    })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('80')
   })
 
   it('a plain cancel with no attempt renews the key', async () => {

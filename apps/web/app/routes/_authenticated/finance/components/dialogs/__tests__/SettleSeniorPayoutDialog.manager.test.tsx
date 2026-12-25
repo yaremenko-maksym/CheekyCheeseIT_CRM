@@ -4,7 +4,7 @@
  * ADMIN from `/finance/cash-parties`. His row is masked (`dropCascadeOrigin` arrives null); the
  * dialog must still submit with him as the payer rather than demand an ADMIN pick.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -423,6 +423,14 @@ describe('SettleSeniorPayoutDialog — the default date of an old IOU', () => {
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
     expect(settleMock.mock.calls[0]?.[1]).toMatchObject({ txDate: day })
+  })
+
+  it('the calendar offers a MANAGER no day before that one', async () => {
+    renderDialog(OLD_IOU)
+    fireEvent.click(await screen.findByTestId('settle-senior-txdate'))
+    const calendar = within(await screen.findByRole('grid'))
+    expect(calendar.getByRole('button', { name: /18-е листопада 2026/ })).toBeDisabled()
+    expect(calendar.getByRole('button', { name: /19-е листопада 2026/ })).toBeEnabled()
   })
 })
 

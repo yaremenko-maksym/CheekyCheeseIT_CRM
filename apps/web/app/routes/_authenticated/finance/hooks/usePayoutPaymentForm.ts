@@ -7,6 +7,7 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
+import { payoutName } from '../utils/late-answer'
 
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
@@ -114,10 +115,22 @@ export function usePayoutPaymentForm(
     }
   }, [])
 
-  function invalidatePayoutQueries() {
+  /** What the press sent: at the answer the hook can already show another payout. */
+  const sentNow = () => ({ opening: openingRef.current, payoutId, payout })
+  type Sent = ReturnType<typeof sentNow>
+
+  /** Names the payout when the form on the screen is not the one that sent it. */
+  const lateName = (sent?: Sent) =>
+    sent?.payout && sent.opening !== openingRef.current ? payoutName(sent.payout) : undefined
+
+  function errorDescription(err: Error, sent?: Sent) {
+    return [lateName(sent), getApiErrorMessage(err)].filter(Boolean).join(': ')
+  }
+
+  function invalidatePayoutQueries(sent: Sent) {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-    void qc.invalidateQueries({ queryKey: ['payout-request', payoutId] })
+    void qc.invalidateQueries({ queryKey: ['payout-request', sent.payoutId] })
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
     void qc.invalidateQueries({ queryKey: ['notifications'] })
   }
@@ -140,23 +153,24 @@ export function usePayoutPaymentForm(
     },
     onMutate: () => {
       setOnChainStatus('validating')
-      return openingRef.current
+      return sentNow()
     },
-    onSuccess: (_payout, _variables, opening) => {
-      invalidatePayoutQueries()
+    onSuccess: (_payout, _variables, sent) => {
+      invalidatePayoutQueries(sent)
       toast.success(t`Оплату підтверджено`, {
-        description: t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
+        description:
+          lateName(sent) ?? t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
       })
-      if (opening !== openingRef.current) return
+      if (sent.opening !== openingRef.current) return
       setOnChainStatus('confirmed')
       autoCloseRef.current = setTimeout(() => {
         onAutoCloseRef.current?.()
       }, CONFIRMED_AUTOCLOSE_MS)
     },
-    onError: (err, _variables, opening) => {
-      if (opening === openingRef.current) setOnChainStatus('rejected')
+    onError: (err, _variables, sent) => {
+      if (sent?.opening === openingRef.current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
-        description: getApiErrorMessage(err),
+        description: errorDescription(err, sent),
       })
     },
   })
@@ -173,17 +187,17 @@ export function usePayoutPaymentForm(
         txDate: payoutDate,
       })
     },
-    onMutate: () => openingRef.current,
-    onSuccess: (_payout, _variables, opening) => {
-      invalidatePayoutQueries()
+    onMutate: sentNow,
+    onSuccess: (_payout, _variables, sent) => {
+      invalidatePayoutQueries(sent)
       toast.success(t`Виплату підтверджено вручну`, {
-        description: t`Виплату переведено в статус «Оплачено».`,
+        description: lateName(sent) ?? t`Виплату переведено в статус «Оплачено».`,
       })
-      if (opening === openingRef.current) onAutoCloseRef.current?.()
+      if (sent.opening === openingRef.current) onAutoCloseRef.current?.()
     },
-    onError: (err) => {
+    onError: (err, _variables, sent) => {
       toast.error(t`Не вдалося підтвердити вручну`, {
-        description: getApiErrorMessage(err),
+        description: errorDescription(err, sent),
       })
     },
   })

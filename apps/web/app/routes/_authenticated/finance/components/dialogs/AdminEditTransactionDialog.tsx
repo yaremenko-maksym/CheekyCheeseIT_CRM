@@ -37,6 +37,7 @@ import {
   cascadeBlockedReasonMessage,
   fmtAmount,
 } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
 import { CascadeImpactPanel } from './CascadeImpactPanel'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
@@ -170,7 +171,7 @@ export function AdminEditTransactionDialog({
     },
     onError: (err, row) => {
       if (row !== 'open') {
-        toast.error(cascadeSaveErrorMessage(err))
+        toast.error(cascadeSaveErrorMessage(err), ...lateNote(row, tx))
         return
       }
       // 409 is not an ordinary failure: the plan below is still on screen and
@@ -204,9 +205,12 @@ export function AdminEditTransactionDialog({
       // No `?.`: the endpoint always answers with the row (`findOne`), and an
       // optional chain here was a branch no response can take.
       if (saved.invoiceReissueIncomplete === 'SELF_REPAIRABLE') {
-        toast.warning(t`Рахунок не перевипущено — збережіть транзакцію ще раз`)
+        toast.warning(
+          t`Рахунок не перевипущено — збережіть транзакцію ще раз`,
+          ...lateNote(row, tx),
+        )
       } else if (saved.invoiceReissueIncomplete === 'MANUAL_CHECK') {
-        toast.warning(t`Рахунок розійшовся із сумою — потрібна ручна звірка`)
+        toast.warning(t`Рахунок розійшовся із сумою — потрібна ручна звірка`, ...lateNote(row, tx))
       }
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })

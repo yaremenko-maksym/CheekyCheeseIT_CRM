@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
 
 /**
  * Restore — task-soft-delete-and-money-audit (AC6). ADMIN-only (the caller
@@ -46,8 +47,8 @@ export function RestoreTransactionDialog({
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       if (row === 'open') handleClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося відновити транзакцію`))
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося відновити транзакцію`), ...lateNote(row, tx))
     },
   })
 

@@ -1,6 +1,6 @@
 /**
  * A slow connection: the form of row A is sent and closed, and row B is open when the answer comes.
- * The answer belongs to A: it must not close B, keep B's button disabled or read as B's answer.
+ * The answer belongs to A: it must not close B or keep B's button disabled, and it names A.
  */
 import type { ComponentType } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'manager-id', displayName: 'Менеджер', role: 'MANAGER' } }),
 }))
@@ -39,6 +39,7 @@ import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
 import { RestoreTransactionDialog } from '../RestoreTransactionDialog'
 import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
 import { ValidateDialog } from '../ValidateDialog'
+import { txName } from '../../../utils/late-answer'
 
 type DialogOfRow = ComponentType<{ tx: TransactionDto | null; onClose: () => void }>
 
@@ -169,7 +170,7 @@ beforeEach(async () => {
 describe.each(Object.entries(CASES))('%s', (_name, { Dialog, row, press, button, says }) => {
   const onClose = vi.fn()
   const rowA = { ...ROW, ...row } as unknown as TransactionDto
-  const rowB = { ...rowA, id: 'row-b' }
+  const rowB = { ...rowA, id: 'row-b', amount: '777' } as TransactionDto
 
   async function sendRowA() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -194,14 +195,16 @@ describe.each(Object.entries(CASES))('%s', (_name, { Dialog, row, press, button,
     expect(vi.mocked(toast.success).mock.calls).toEqual(says ? [[says]] : [])
   })
 
-  it('a success that comes over another row leaves that row open and says nothing', async () => {
+  it('a success that comes over another row leaves that row open and names its own', async () => {
     const show = await sendRowA()
     show(null)
     show(rowB)
     await act(async () => answer.resolve({}))
     expect(onClose).not.toHaveBeenCalled()
     expect(onAdvance).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(vi.mocked(toast.success).mock.calls).toEqual(
+      says ? [[says, { description: txName(rowA) }]] : [],
+    )
   })
 
   it('a refusal that comes over another row is told once and not shown in that form', async () => {
@@ -209,10 +212,39 @@ describe.each(Object.entries(CASES))('%s', (_name, { Dialog, row, press, button,
     show(null)
     show(rowB)
     await act(async () => answer.reject(new Error('Row A refused')))
-    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      description: txName(rowA),
+    })
     expect(screen.queryByText('Row A refused')).not.toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
+})
+
+it('a row is named by its type, receiver and amount', () => {
+  const tx = { type: 'SALARY', receiverName: 'Іван', amount: '500', currency: 'USD' } as const
+  expect(txName(tx)).toBe('Зарплата · Іван · 500,00\u00a0USD')
+  expect(txName({ ...tx, receiverName: null })).toBe('Зарплата · 500,00\u00a0USD')
+})
+
+it.each([
+  ['SELF_REPAIRABLE', 'Рахунок не перевипущено — збережіть транзакцію ще раз'],
+  ['MANUAL_CHECK', 'Рахунок розійшовся із сумою — потрібна ручна звірка'],
+])('the invoice warning %s names its row when another one is open', async (state, text) => {
+  const client = new QueryClient()
+  const rowA = { ...ROW, type: 'ADMIN_INCOME' } as unknown as TransactionDto
+  const page = (tx: TransactionDto) => (
+    <I18nTestProvider>
+      <QueryClientProvider client={client}>
+        <AdminEditTransactionDialog tx={tx} onClose={() => {}} />
+      </QueryClientProvider>
+    </I18nTestProvider>
+  )
+  const { rerender } = render(page(rowA))
+  click('admin-edit-save')
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  rerender(page({ ...rowA, id: 'row-b' }))
+  await act(async () => answer.resolve({ invoiceReissueIncomplete: state }))
+  expect(toast.warning).toHaveBeenCalledExactlyOnceWith(text, { description: txName(rowA) })
 })
 
 it("the next row's button does not wait for the first answer", async () => {

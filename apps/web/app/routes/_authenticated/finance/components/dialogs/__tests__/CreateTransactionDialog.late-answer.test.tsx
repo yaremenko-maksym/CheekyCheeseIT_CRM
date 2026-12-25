@@ -34,6 +34,7 @@ let answer: { resolve: (data: unknown) => void; reject: (error: Error) => void }
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.success).mockClear()
   createSeniorIncome.mockReset().mockImplementation(
     () =>
       new Promise((resolve, reject) => {
@@ -86,6 +87,9 @@ describe('CreateTransactionDialog — the late answer of a closed form', () => {
     await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeEnabled())
     expect(onClose).not.toHaveBeenCalled()
     expect(amount()).toHaveValue('77')
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Транзакцію створено', {
+      description: 'Дохід сеньйора · 150,00\u00a0USD',
+    })
   })
 
   it('a refusal is a toast, not the error of the new form', async () => {
@@ -95,7 +99,11 @@ describe('CreateTransactionDialog — the late answer of a closed form', () => {
       await Promise.resolve()
     })
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+        description: 'Дохід сеньйора · 150,00\u00a0USD',
+      }),
+    )
     const told = String(vi.mocked(toast.error).mock.calls[0]?.[0])
     await waitFor(() => expect(screen.getByTestId('create-transaction-submit')).toBeEnabled())
     expect(screen.queryByText(told)).not.toBeInTheDocument()

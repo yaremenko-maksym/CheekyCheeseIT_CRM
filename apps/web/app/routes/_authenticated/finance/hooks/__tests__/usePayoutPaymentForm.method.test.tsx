@@ -24,12 +24,15 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
     useMutation: ({
       mutationFn,
+      onMutate,
       onSuccess,
     }: {
       mutationFn: () => Promise<unknown>
+      onMutate?: () => unknown
       onSuccess?: () => void
     }) => ({
       mutateAsync: () => mutationFn(),
+      onMutate,
       onSuccess,
       isPending: false,
       error: null,
@@ -140,8 +143,11 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
 
   it('onSuccess invalidates the payout queries (no company account) and shows the PAID toast', () => {
     const { result } = renderForm()
-    const { onSuccess } = result.current.manualMutation as unknown as { onSuccess: () => void }
-    act(() => onSuccess())
+    const { onMutate, onSuccess } = result.current.manualMutation as unknown as {
+      onMutate: () => unknown
+      onSuccess: (data: unknown, variables: unknown, sent: unknown) => void
+    }
+    act(() => onSuccess(undefined, undefined, onMutate()))
     expect(invalidateQueriesMock.mock.calls.map((c) => c[0])).toEqual([
       { queryKey: ['transactions'] },
       { queryKey: ['payout-requests'] },

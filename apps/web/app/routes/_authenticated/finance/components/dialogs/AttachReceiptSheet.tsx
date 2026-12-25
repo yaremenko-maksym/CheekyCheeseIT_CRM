@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { financeApi } from '../../api'
 import { fmtAmount, TYPE_COLORS, typeLabelMessage } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
 import {
   ReceiptInput,
   emptyReceiptState,
@@ -101,6 +102,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
   const receiptChanged =
     nextReceiptDocId !== (tx?.receiptDocumentId ?? null) ||
     nextReceiptExternalUrl !== (tx?.receiptExternalUrl ?? null)
+  const waitsForChange = hasExisting && !receiptChanged
 
   const mutation = useRowMutation(tx?.id, {
     mutationFn: () =>
@@ -109,8 +111,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
         receiptExternalUrl: nextReceiptExternalUrl,
       }),
     onSuccess: (_data, row) => {
-      // Over another row the toast would read as that row's answer.
-      if (row !== 'other') toast.success(hasExisting ? t`Чек замінено` : t`Чек прикріплено`)
+      toast.success(hasExisting ? t`Чек замінено` : t`Чек прикріплено`, ...lateNote(row, tx))
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['transaction', tx?.id] })
       if (row !== 'open') return
@@ -119,7 +120,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
     },
     onError: (err, row) => {
       if (row !== 'open') {
-        toast.error(getApiErrorMessage(err))
+        toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
         return
       }
       // Outside a React event the render could come after the frame that scrolls.
@@ -195,6 +196,11 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
                 error={error ?? undefined}
                 errorTestId="attach-receipt-sheet-error"
               />
+              {waitsForChange && (
+                <p id="attach-receipt-hint" className="text-xs text-muted-foreground">
+                  {t`Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.`}
+                </p>
+              )}
             </div>
           )}
 
@@ -211,6 +217,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
               className="h-11 sm:h-9"
               onClick={handleSubmit}
               disabled={mutation.isPending || !hasNewReceipt || !receiptChanged}
+              aria-describedby={waitsForChange ? 'attach-receipt-hint' : undefined}
               data-testid="attach-receipt-sheet-submit"
             >
               {hasExisting ? t`Замінити` : t`Прикріпити`}

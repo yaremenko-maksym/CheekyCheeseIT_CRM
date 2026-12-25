@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
+import { lateNote } from '../../utils/late-answer'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -108,7 +109,7 @@ export function EditSeniorIncomeDialog({
     },
     onError: (err, row) => {
       // The form shows the refusal of its own row; without the form somebody still has to say it.
-      if (row !== 'open') toast.error(getApiErrorMessage(err))
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
     },
   })
 

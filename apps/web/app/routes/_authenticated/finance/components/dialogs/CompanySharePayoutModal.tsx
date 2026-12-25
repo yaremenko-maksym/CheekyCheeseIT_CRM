@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { payoutName } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
 import {
@@ -261,13 +262,16 @@ export function CompanySharePayoutModal({
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['payout-requests'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      if (row !== 'open') {
+        toast.success(t`Заявку на виплату створено`, { description: payoutName(payout) })
+        return
+      }
       toast.success(t`Заявку на виплату створено`)
-      if (row !== 'open') return
       setPayoutId(payout.id)
       setStep('pay') // NOT onClose() — the modal stays open (owner's requirement).
     },
     onError: (err, row) => {
-      if (row !== 'open') toast.error(getApiErrorMessage(err))
+      if (row !== 'open') toast.error(getApiErrorMessage(err), { description: selectedProjects })
     },
   })
 
@@ -275,6 +279,9 @@ export function CompanySharePayoutModal({
 
   const seniorDefault = user?.seniorSharePercent ?? 26
   const selectedTxs = validatedTxs.filter((tx) => selected.has(tx.id))
+  const selectedProjects = [
+    ...new Set(selectedTxs.map((tx) => tx.projectName).filter(Boolean)),
+  ].join(', ')
   const minPayoutDate = selectedTxs.reduce((latest, tx) => {
     const date = transactionDateKey(tx)
     return [latest, date].sort()[1]!

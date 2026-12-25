@@ -226,6 +226,17 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     expect(screen.getByTestId('validate-transaction-reject')).toBeDisabled()
   })
 
+  it('the reason field has its label, and a refusal of the server is announced', async () => {
+    validateTransaction.mockRejectedValue(new Error('Refused'))
+    const tx = makeTx('tx-1')
+    renderDialog({ tx, queue: [tx] })
+    expect(screen.getByLabelText('Причина відмови (у разі відмови)')).toBe(
+      screen.getByPlaceholderText('Вкажіть причину у разі відмови…'),
+    )
+    reject('Невірна сума')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refused')
+  })
+
   it('enables «Отклонить» when reason is entered', () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })

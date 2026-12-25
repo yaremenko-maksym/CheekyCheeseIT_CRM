@@ -105,6 +105,29 @@ describe('useRowMutation', () => {
     expect(onSuccess).toHaveBeenCalledExactlyOnceWith('A', 'done', 'open')
   })
 
+  it('a row opened again after another row is still being sent, and the other one is free', async () => {
+    const { result, rerender } = renderRow('A')
+    await press(result)
+    rerender({ row: 'B' })
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    rerender({ row: 'A' })
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    await act(async () => answers[0]!.resolve('done'))
+    expect(onSuccess).toHaveBeenCalledExactlyOnceWith('A', 'done', 'open')
+    expect(result.current.isPending).toBe(false)
+  })
+
+  it('a refusal of a row left for another and opened again is told as of another form', async () => {
+    const { result, rerender } = renderRow('A')
+    await press(result)
+    rerender({ row: 'B' })
+    rerender({ row: 'A' })
+    await act(async () => answers[0]!.reject(new Error('refused')))
+    expect(onError).toHaveBeenCalledExactlyOnceWith('A', 'refused', 'other')
+    expect(result.current.isPending).toBe(false)
+    expect(result.current.isError).toBe(false)
+  })
+
   it('a refusal that came while the form was closed is not shown when it opens again', async () => {
     const { result, rerender } = renderRow('A')
     await press(result)

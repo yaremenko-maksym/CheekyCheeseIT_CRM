@@ -530,32 +530,43 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     expect(createPayoutRequestMock).toHaveBeenCalledTimes(1)
   })
 
-  it('an answer that comes after the modal was closed and opened again does not change it', async () => {
-    let answer = (_payout: PayoutRequestDto) => {}
-    createPayoutRequestMock.mockReturnValue(
-      new Promise((resolve) => {
-        answer = resolve
-      }),
-    )
-    const qc = new QueryClient()
-    const page = (open: boolean) => (
-      <QueryClientProvider client={qc}>
-        <CompanySharePayoutModal open={open} onClose={vi.fn()} validatedTxs={[TX_A1]} />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(page(true), { wrapper: I18nTestProvider })
-    fireEvent.click(screen.getByTestId('company-share-create-payout'))
-    await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
-    rerender(page(false))
-    rerender(page(true))
+  it.each([
+    ['success', 'Senior · 740,00\u00a0USDT'],
+    ['refusal', 'Project Alpha'],
+  ])(
+    'a %s that comes after the modal was closed and opened again names its own form',
+    async (kind, name) => {
+      vi.mocked(toast.success).mockClear()
+      vi.mocked(toast.error).mockClear()
+      let answer = () => {}
+      createPayoutRequestMock.mockReturnValue(
+        new Promise((resolve, reject) => {
+          answer = () =>
+            kind === 'success' ? resolve(makePayout()) : reject(new Error('Late refusal'))
+        }),
+      )
+      const qc = new QueryClient()
+      const page = (open: boolean) => (
+        <QueryClientProvider client={qc}>
+          <CompanySharePayoutModal open={open} onClose={vi.fn()} validatedTxs={[TX_A1]} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(page(true), { wrapper: I18nTestProvider })
+      fireEvent.click(screen.getByTestId('company-share-create-payout'))
+      await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+      rerender(page(false))
+      rerender(page(true))
 
-    await act(async () => answer(makePayout()))
+      await act(async () => answer())
 
-    // The first step is still on the screen, with its button ready.
-    expect(screen.getByTestId('company-share-create-payout')).toBeEnabled()
-    expect(getPayoutRequestMock).not.toHaveBeenCalled()
-  })
+      const told = [...vi.mocked(toast.success).mock.calls, ...vi.mocked(toast.error).mock.calls]
+      expect(told).toEqual([[expect.any(String), { description: name }]])
+      // The first step is still on the screen, with its button ready.
+      expect(screen.getByTestId('company-share-create-payout')).toBeEnabled()
+      expect(getPayoutRequestMock).not.toHaveBeenCalled()
+    },
+  )
 
   it('after a successful create, the modal stays open and shows the step-2 payment form', async () => {
     const onClose = vi.fn()

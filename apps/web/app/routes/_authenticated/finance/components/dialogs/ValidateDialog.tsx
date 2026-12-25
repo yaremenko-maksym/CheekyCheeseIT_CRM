@@ -31,6 +31,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
+import { lateNote } from '../../utils/late-answer'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
@@ -121,7 +122,7 @@ export function ValidateDialog({
     },
     onError: (err, row) => {
       // The dialog shows the refusal of its own row; without it somebody still has to say it.
-      if (row !== 'open') toast.error(getApiErrorMessage(err))
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
     },
   })
 
@@ -241,8 +242,12 @@ export function ValidateDialog({
             {(tx.receiptDocumentId || tx.receiptExternalUrl) && <ReceiptPanel tx={tx} compact />}
 
             <div className="space-y-1">
-              <Label className="text-xs">{t`Причина відмови (у разі відмови)`}</Label>
+              <Label
+                htmlFor="validate-rejection-reason"
+                className="text-xs"
+              >{t`Причина відмови (у разі відмови)`}</Label>
               <Textarea
+                id="validate-rejection-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`Вкажіть причину у разі відмови…`}
@@ -251,7 +256,11 @@ export function ValidateDialog({
               />
             </div>
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
           </CrmDialogBody>
 
           <CrmDialogFooter>

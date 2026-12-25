@@ -1431,6 +1431,10 @@ msgstr "Changing the facts discards the result of this check."
 msgid "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 msgstr "{max, plural, one {Showing the first # senior} other {Showing the first # seniors}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts
+msgid "Транзакцію створено"
+msgstr "Transaction created"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
 msgstr "Save your changes to the facts first — a new check uses the saved facts."
@@ -4931,6 +4935,7 @@ msgstr "The vacancy stays in the queue, but no senior on your teams matches its 
 msgid "Ви винні менеджеру <0>{amount}</0>"
 msgstr "You owe the manager <0>{amount}</0>"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявку на виплату створено"
 msgstr "The payout request has been created"
@@ -10241,6 +10246,10 @@ msgstr "Behind"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Сума: {0}"
 msgstr "Amount: {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
+msgid "Щоб замінити чек, виберіть інший файл або вкажіть інше посилання."
+msgstr "To replace the receipt, choose another file or enter another link."
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Немає команд, яким можна призначити вакансію."

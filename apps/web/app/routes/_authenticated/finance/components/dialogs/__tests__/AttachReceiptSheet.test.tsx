@@ -202,8 +202,11 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
     expect(screen.getByTestId('receipt-input-url-field')).toHaveValue(
       'https://etherscan.io/tx/0xold',
     )
+    const hint = 'Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.'
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveAccessibleDescription(hint)
     typeLink(NEW_LINK)
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeEnabled()
     typeLink('https://etherscan.io/tx/0xold')
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()

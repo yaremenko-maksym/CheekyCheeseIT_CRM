@@ -43,7 +43,7 @@ function payoutOf(id: string) {
   return {
     id,
     seniorId: 'user-1',
-    seniorName: 'Senior',
+    seniorName: `Senior ${id}`,
     incomeAmount: '5000',
     payableAmount: '1300',
     contractAddress: `0x${'a'.repeat(40)}`,
@@ -100,6 +100,7 @@ function renderDialog() {
   const view = render(ui('payout-a'))
   return {
     onClose,
+    reread: vi.spyOn(client, 'invalidateQueries'),
     show: (payoutId: string, open?: boolean) => {
       view.rerender(ui(payoutId, open))
     },
@@ -431,16 +432,25 @@ describe('a refusal belongs to its own payout', () => {
     it('a refusal is a toast, not the panel of the next payout', async () => {
       const { answer } = await moveOnBeforeTheAnswer()
       await answer(refusal('FINANCE_TX_PENDING_ONCHAIN', 400))
-      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату', {
+          description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT: ./),
+        }),
+      )
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('a success does not mark or close the dialog of the next payout', async () => {
-      const { answer, onClose } = await moveOnBeforeTheAnswer()
+      const { answer, onClose, reread } = await moveOnBeforeTheAnswer()
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {
         await answer({ status: 200, data: {} })
-        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+        await waitFor(() =>
+          expect(toast.success).toHaveBeenCalledExactlyOnceWith('Оплату підтверджено', {
+            description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT$/),
+          }),
+        )
+        expect(reread).toHaveBeenCalledWith({ queryKey: ['payout-request', 'payout-a'] })
         act(() => {
           vi.advanceTimersByTime(5000)
         })
@@ -468,7 +478,11 @@ describe('a refusal belongs to its own payout', () => {
     expect(screen.getByTestId('payout-detail-manual-submit')).toBeEnabled()
 
     await act(async () => answer({ status: 200, data: {} }))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith('Виплату підтверджено вручну', {
+        description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT$/),
+      }),
+    )
     expect(onClose).not.toHaveBeenCalled()
   })
 

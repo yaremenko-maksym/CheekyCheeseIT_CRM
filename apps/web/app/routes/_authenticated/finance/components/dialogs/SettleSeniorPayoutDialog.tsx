@@ -31,6 +31,7 @@ import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
+import { lateNote } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
 import {
@@ -191,6 +192,11 @@ export function SettleSeniorPayoutDialog({
   // written here and again in the service — one rule, two copies, two separate
   // Stryker proofs. The proof now lives on the helper, once.
   const maxSettleDate = latestSettleBusinessDay(settleMinDate)
+  // A MANAGER may not go back further than the backdate window, whatever the row's day is (541).
+  const firstSettleDay = [
+    settleMinDate,
+    isManager ? oldestBackdateDay(BACKDATE_LIMIT_DAYS) : '',
+  ].sort()[1]!
 
   const rateDateParam = txDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
@@ -292,15 +298,11 @@ export function SettleSeniorPayoutDialog({
   // task-drop-payout-currency (owner addendum): every time the dialog opens
   // for a NEW tx, the date picker starts at the OBLIGATION's own creation
   // date ("default: the creation date"), never a stale pick left over from a
-  // previously settled row. It is `settleMinDate` — the row's business day,
-  // computed by the same helper the server's lower-bound check uses
+  // previously settled row. It is `firstSettleDay` — the first day the server takes
   // (pending-settlement.service.ts), so an untouched picker always passes it.
-  // A MANAGER may not go back further than the backdate window, whatever the row's day is: an
-  // older obligation starts him on the first day the server takes (541).
   // No `tx` guard: without a row nothing renders.
   useEffect(() => {
-    const firstAllowedDay = isManager ? oldestBackdateDay(BACKDATE_LIMIT_DAYS) : ''
-    setTxDate(firstAllowedDay > settleMinDate ? firstAllowedDay : settleMinDate)
+    setTxDate(firstSettleDay)
   }, [tx?.id])
 
   function selectAccount(value: string) {
@@ -344,12 +346,10 @@ export function SettleSeniorPayoutDialog({
       // already visible in the static "Сумма" card the whole time, so its
       // toast stays the plain, pre-existing message.
       const paid = isDropPayout ? data.created?.[0] : undefined
-      // Over another row the toast would read as that row's answer.
-      if (row !== 'other') {
-        toast.success(
-          paid ? `${successMessage}: ${fmtAmount(paid.amount, paid.currency)}` : successMessage,
-        )
-      }
+      toast.success(
+        paid ? `${successMessage}: ${fmtAmount(paid.amount, paid.currency)}` : successMessage,
+        ...lateNote(row, tx),
+      )
       // Invalidate everything the settlement touches: the transactions list (the
       // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
       // and the auto-generated invoice list.
@@ -362,8 +362,8 @@ export function SettleSeniorPayoutDialog({
       onClose()
       resetState()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err))
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
       // A refusal often means the row has changed since it was loaded (560): show what it is now.
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
@@ -557,7 +557,7 @@ export function SettleSeniorPayoutDialog({
               // obligation row just for this bound (a shape change to a
               // dialog that today only holds the transaction). Not worth
               // it for a coincidence window measured in milliseconds.
-              minDate={settleMinDate}
+              minDate={firstSettleDay}
               // security-review PR #578 review (MED-2) — SUPERSEDES the
               // round-3 "decided NOT to fix" note this used to carry. That
               // note reasoned UTC "today" was merely ANNOYING (more
