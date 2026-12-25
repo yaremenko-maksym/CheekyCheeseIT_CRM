@@ -71,9 +71,26 @@ export function useVacancyActions(
     return result.data
   }
 
-  /** The way back of a status, which says so when an open write holds it. */
-  const undo = async (vacancy: Vacancy, status: VacancyStatus) => {
-    await setStatus(vacancy, status, {
+  /**
+   * The way back of a status, from the vacancy as the action left it. The API takes no version, so
+   * the status is read right before the write: another one set meanwhile is not written over.
+   */
+  const undo = async (left: Vacancy, status: VacancyStatus) => {
+    let current: Vacancy | undefined
+    try {
+      current = (await readVacancies()).find((v) => v.id === left.id)
+    } catch {
+      toast.error(t`Не вдалося перевірити вакансію. Нічого не надіслано.`)
+      return
+    }
+    if (current?.status !== left.status) {
+      toast.error(
+        current ? t`Статус вакансії вже змінили.` : t`Вакансію вже видалено. Нічого не надіслано.`,
+      )
+      writes.refresh()
+      return
+    }
+    await setStatus(current, status, {
       held: t`Попередня дія з цим записом ще не завершена. Спробуйте ще раз трохи пізніше.`,
     })
   }

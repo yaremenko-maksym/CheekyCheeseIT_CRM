@@ -13,16 +13,17 @@ export const readVacancies = fetchVacancies
 /** The writer of the vacancies and the list in the cache: one answer backs the list and the page. */
 export function useVacancyWrites() {
   const queryClient = useQueryClient()
-  // Stryker disable next-line StringLiteral: equivalent, the scope only has to differ from the other ones, and no other one is empty
-  const writer = useObjectWriter('vacancy', () => {
+  const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: VACANCIES_QUERY_KEY, exact: true })
-  })
+  // Stryker disable next-line StringLiteral: equivalent, the scope only has to differ from the other ones, and no other one is empty
+  const writer = useObjectWriter('vacancy', refresh)
 
   const update = (change: (old: Vacancy[]) => Vacancy[]) =>
     queryClient.setQueryData<Vacancy[]>(VACANCIES_QUERY_KEY, (old) => old && change(old))
 
   return {
     ...writer,
+    refresh,
     /** A saved answer shows at once, before the list is read again. */
     put: (saved: Vacancy) =>
       update((old) =>

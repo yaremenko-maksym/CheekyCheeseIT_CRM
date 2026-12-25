@@ -114,9 +114,11 @@ describe('the vacancies', () => {
   it('a close shows at once, then the answer; the way back publishes again', async () => {
     const { client, list } = show({ status: 'PUBLISHED' })
     const asksAgain = vi.spyOn(client, 'invalidateQueries')
-    const answer = held(async () => ({
-      data: { ...makeVacancy(), status: 'CLOSED', updatedAt: saved('')[2] },
-    }))
+    const answer = held(async () => {
+      const closed = makeVacancy({ status: 'CLOSED', updatedAt: saved('')[2]! })
+      server.vacancies = [other, closed]
+      return { data: closed }
+    })
     api.patch.mockImplementationOnce(answer.answer)
     press('close')
     await waitFor(() => expect(list()).toEqual([row(other), row(makeVacancy(), 'CLOSED')]))
@@ -154,6 +156,63 @@ describe('the vacancies', () => {
       await act(async () => slow.release())
     },
   )
+
+  describe.each([
+    ['close', 'PUBLISHED', 'CLOSED'],
+    ['restore', 'CLOSED', 'PUBLISHED'],
+  ] as const)('the way back of a %s asks the server first', (name, before, after) => {
+    /** The action is done, and the page has not heard of what the server does next. */
+    const acted = async () => {
+      const { client } = show({ status: before })
+      press(name)
+      await waitFor(() => expect(undoToast).toHaveBeenCalledTimes(1))
+      api.get.mockClear()
+      return vi.spyOn(client, 'invalidateQueries')
+    }
+    const toldAndNotSent = (text: string) => {
+      expect(vi.mocked(toast.error).mock.calls).toEqual([[text]])
+      expect(api.get.mock.calls).toEqual([['/vacancies']])
+      expect(api.patch).toHaveBeenCalledTimes(1)
+    }
+
+    it('still the status it left: reads once, sends once', async () => {
+      await acted()
+      await undoLast()
+      expect(api.get.mock.calls).toEqual([['/vacancies']])
+      expect(api.patch.mock.calls).toEqual([
+        [`/vacancies/${VAC_1}`, { status: after }],
+        [`/vacancies/${VAC_1}`, { status: before }],
+      ])
+      expect(api.get.mock.invocationCallOrder[0]!).toBeLessThan(
+        api.patch.mock.invocationCallOrder[1]!,
+      )
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('another status set meanwhile is not written over, and the list is read again', async () => {
+      const asksAgain = await acted()
+      server.vacancies = [other, makeVacancy({ status: before })]
+      await undoLast()
+      toldAndNotSent('Статус вакансії вже змінили.')
+      expect(asksAgain.mock.calls).toEqual([[{ queryKey: VACANCIES_QUERY_KEY, exact: true }]])
+    })
+
+    it('a vacancy deleted meanwhile: says so, and the list is read again', async () => {
+      const asksAgain = await acted()
+      server.vacancies = [other]
+      await undoLast()
+      toldAndNotSent('Вакансію вже видалено. Нічого не надіслано.')
+      expect(asksAgain.mock.calls).toEqual([[{ queryKey: VACANCIES_QUERY_KEY, exact: true }]])
+    })
+
+    it('a read that fails: says so', async () => {
+      const asksAgain = await acted()
+      api.get.mockRejectedValueOnce(noAnswer())
+      await undoLast()
+      toldAndNotSent('Не вдалося перевірити вакансію. Нічого не надіслано.')
+      expect(asksAgain).not.toHaveBeenCalled()
+    })
+  })
 
   it('an answer outside the contract is no answer: nothing is called closed', async () => {
     show({ status: 'PUBLISHED' })

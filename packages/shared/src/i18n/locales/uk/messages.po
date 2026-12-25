@@ -2058,6 +2058,7 @@ msgid "Документ"
 msgstr "Документ"
 
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Статус вакансії вже змінили."
 msgstr "Статус вакансії вже змінили."
 
@@ -9600,6 +9601,7 @@ msgstr "Перевірити ще раз"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Не вдалося перевірити вакансію. Нічого не надіслано."
 msgstr "Не вдалося перевірити вакансію. Нічого не надіслано."
 
@@ -13195,6 +13197,7 @@ msgid "Контракти"
 msgstr "Контракти"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Вакансію вже видалено. Нічого не надіслано."
 msgstr "Вакансію вже видалено. Нічого не надіслано."
 

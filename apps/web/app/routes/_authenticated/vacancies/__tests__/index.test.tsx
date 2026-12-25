@@ -522,6 +522,19 @@ describe('close, restore, delete', () => {
     expect(env.undoToast).not.toHaveBeenCalled()
   })
 
+  it('the undo does not write over what somebody else has set meanwhile, and the row shows it', async () => {
+    await openPage()
+    await press(V_PUB, 'close')
+    await waitFor(() => expect(env.undoToast).toHaveBeenCalled())
+    await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Закрита'))
+    server.vacancies = [DRAFT, PUBLISHED, CLOSED]
+    api.patch.mockClear()
+    await act(() => env.undoToast.mock.calls[0]![0].undo())
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Статус вакансії вже змінили.')
+    await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Опублікована'))
+  })
+
   it('restore saves at once and its undo closes again', async () => {
     await openPage()
     await press(V_CLOSED, 'reopen')
