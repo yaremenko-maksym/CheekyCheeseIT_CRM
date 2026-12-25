@@ -87,7 +87,9 @@ export function AddCustomVariableDialog({
   onAdd,
 }: AddCustomVariableDialogProps) {
   const { t } = useLingui()
-  const [key, setKey] = useState(prefillKey)
+  // Undefined until somebody types: the dialog is mounted before it is told a key.
+  const [typedKey, setKey] = useState<string>()
+  const key = typedKey ?? prefillKey
   const [label, setLabel] = useState('')
   const [defaultValue, setDefaultValue] = useState('')
   const [keyError, setKeyError] = useState<string | undefined>()
@@ -98,7 +100,7 @@ export function AddCustomVariableDialog({
 
   function handleOpenChange(v: boolean) {
     if (!v) {
-      setKey(prefillKey)
+      setKey(undefined)
       setLabel('')
       setDefaultValue('')
       setKeyError(undefined)
@@ -108,7 +110,6 @@ export function AddCustomVariableDialog({
     onOpenChange(v)
   }
 
-  // Reset fields when prefillKey changes (e.g. dialog reopened from sync-warning)
   const handleKeyChange = (v: string) => {
     setKey(v)
     setKeyError(undefined)

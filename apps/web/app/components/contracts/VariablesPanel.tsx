@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Pencil, Trash2, Plus, Check, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { useContractTokens } from '@/hooks/use-contract-tokens'
-import { AddCustomVariableDialog, DeleteCustomVariableDialog } from './AddCustomVariableDialog'
+import { DeleteCustomVariableDialog } from './AddCustomVariableDialog'
 
 // ── Variable source labels (template G — `msg`, resolved via `i18n._()`) ───
 const EMPLOYEE_CARD: MessageDescriptor = msg`Профіль співробітника`
@@ -147,6 +147,13 @@ function CustomVariableRow({
     }
     setEditing(false)
   }
+
+  // Another width draws the panel in another place: that keeps the typed name, as leaving the field does.
+  const keepLabel = useEffectEvent(() => {
+    if (editing) commitLabel()
+  })
+  // Stryker disable next-line ArrayDeclaration: any constant list runs once
+  useEffect(() => () => keepLabel(), [])
 
   return (
     <>
@@ -303,6 +310,8 @@ export interface VariablesPanelProps {
   body: string
   customVariables: CustomVariable[]
   onCustomVariablesChange: (vars: CustomVariable[]) => void
+  /** Asks for the dialog of a new variable, with its key when the text already has one. */
+  onAddVariable: (prefillKey: string) => void
   /** Called when user clicks «Вставить» — inserts token at editor cursor */
   onInsertToken: (token: string) => void
   /** Undefined while loading or after an error: the panel then shows no values and no "empty" marks. */
@@ -313,11 +322,10 @@ export function VariablesPanel({
   body,
   customVariables,
   onCustomVariablesChange,
+  onAddVariable,
   onInsertToken,
   companyDetails,
 }: VariablesPanelProps) {
-  const [addOpen, setAddOpen] = useState(false)
-  const [prefillKey, setPrefillKey] = useState('')
   const [systemCollapsed, setSystemCollapsed] = useState(true)
   const { t, i18n } = useLingui()
 
@@ -332,14 +340,8 @@ export function VariablesPanel({
   const systemEntries = Object.entries(CONTRACT_VARIABLE_DESCRIPTIONS).map(
     ([key, descriptor]) => [key, i18n._(descriptor)] as const,
   )
-  const existingCustomKeys = customVariables.map((v) => v.key)
 
   // ── Handlers ──────────────────────────────────────────────────────────────
-  function handleAddVariable(variable: CustomVariable) {
-    onCustomVariablesChange([...customVariables, variable])
-    toast.success(t`Змінну {{${variable.key}}} додано`)
-  }
-
   function handleDeleteVariable(key: string) {
     onCustomVariablesChange(customVariables.filter((v) => v.key !== key))
     toast.success(t`Змінну {{${key}}} видалено`)
@@ -351,23 +353,13 @@ export function VariablesPanel({
     )
   }
 
-  function handleRegisterUnknown(key: string) {
-    setPrefillKey(key)
-    setAddOpen(true)
-  }
-
-  function handleOpenAdd() {
-    setPrefillKey('')
-    setAddOpen(true)
-  }
-
   return (
     <div className="flex flex-col gap-3 overflow-y-auto" data-testid="variables-panel">
       {/* Sync warning */}
       <SyncWarningBanner
         orphanedCustom={orphanedCustom}
         unknownInText={unknownInText}
-        onRegisterUnknown={handleRegisterUnknown}
+        onRegisterUnknown={onAddVariable}
       />
 
       {/* ── Custom variables — перші, щоб кнопка «Додати» відразу видна ── */}
@@ -385,7 +377,7 @@ export function VariablesPanel({
             variant="ghost"
             size="sm"
             className="h-11 gap-1.5 px-2 text-[13px] lg:pointer-fine:h-7"
-            onClick={handleOpenAdd}
+            onClick={() => onAddVariable('')}
             data-testid="add-custom-variable-button"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -465,18 +457,6 @@ export function VariablesPanel({
           </div>
         )}
       </div>
-
-      {/* Add dialog */}
-      <AddCustomVariableDialog
-        open={addOpen}
-        onOpenChange={(v) => {
-          setAddOpen(v)
-          if (!v) setPrefillKey('')
-        }}
-        existingCustomKeys={existingCustomKeys}
-        prefillKey={prefillKey}
-        onAdd={handleAddVariable}
-      />
     </div>
   )
 }

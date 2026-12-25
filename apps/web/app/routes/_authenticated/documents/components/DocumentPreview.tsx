@@ -152,6 +152,7 @@ export function DocumentPreview({
   /** The last retry: whose file, and a new number for each. */
   // Stryker disable next-line StringLiteral: no document has either id
   const [retry, setRetry] = useState({ id: '', attempt: 0 })
+  // Stryker disable next-line StringLiteral: without a document nothing is drawn, so nothing reads this name
   const name = doc ? getDocumentDisplayName(i18n, doc) : ''
   const { download, isDownloading } = useDocumentDownload(doc, name)
   if (!doc) return null

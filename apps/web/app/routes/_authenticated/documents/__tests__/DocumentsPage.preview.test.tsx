@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
+import { documentUrlQueryKey } from '@/hooks/use-documents'
 import { loadCatalog } from '@/test/i18n'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 import { api, doc, renderPage, requests, screenState, server } from './page-harness'
@@ -188,6 +189,18 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('preview on %s', (device
 })
 
 describe('preview', () => {
+  it('a link that is asked for again does not hold back the file that is already here', async () => {
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await screen.findByRole('link', { name: 'Відкрити' })
+    server.get[`/documents/${CV}/download`] = () => new Promise(() => {})
+    act(() => void client.resetQueries({ queryKey: documentUrlQueryKey(CV) }))
+    await waitFor(() => expect(requests(`/documents/${CV}/download`)).toHaveLength(2))
+    // The page hears of the new request a moment after it is sent.
+    await act(() => new Promise((done) => setTimeout(done, 30)))
+    expect(screen.getByTestId('document-detail-download')).not.toHaveAttribute('aria-disabled')
+  })
+
   it('draws an image from its view link and asks for the file only on «Завантажити»', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await openRow('Паспорт.jpg')
@@ -692,7 +705,9 @@ describe('a link that has run out', () => {
     issue()
     const opened = tab()
     openWindow.mockReturnValueOnce(opened)
-    renderPage(DocumentsPage, 'ADMIN')
+    const { client } = renderPage(DocumentsPage, 'ADMIN')
+    // The app asks a failed read once more; without a network that must not wait for one.
+    client.setDefaultOptions({ queries: { retry: 1, retryDelay: 1 } })
     await openRow('Паспорт.jpg')
     await screen.findByRole('img')
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 29.5 * MINUTE)
@@ -1217,7 +1232,10 @@ describe('archive', () => {
     expect(rowOf(await panel(), 'Статус')).toHaveTextContent('Видалено')
     expect(screen.queryByTestId('document-detail-delete')).toBeNull()
     fireEvent.click(screen.getByTestId('document-detail-hard-delete'))
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    const question = await screen.findByRole('alertdialog')
+    // Both answers are big enough for a finger.
+    for (const name of ['Скасувати', 'Видалити назавжди'])
+      expect(within(question).getByRole('button', { name })).toHaveClass('h-11')
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     const restore = await screen.findByTestId('document-detail-restore')

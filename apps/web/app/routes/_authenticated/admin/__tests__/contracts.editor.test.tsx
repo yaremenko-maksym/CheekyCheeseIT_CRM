@@ -286,6 +286,7 @@ describe('the draft', () => {
     fireEvent.click(screen.getByTestId('back-button'))
     const question = await screen.findByRole('alertdialog', { name: 'Покинути шаблон?' })
     expect(question).toHaveTextContent('Є неопубліковані зміни. Якщо перейти, їх буде втрачено.')
+    for (const name of ['Залишитися', 'Покинути']) expect(button(name)).toHaveClass('h-11')
     fireEvent.click(button('Залишитися'))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(router.state.location.pathname).toBe('/admin/contracts/senior')
@@ -1044,6 +1045,59 @@ describe('the variables', () => {
       'Test Company',
     )
   })
+
+  it('a new one that is being typed survives a width change, and can be added after it', async () => {
+    await show(1024)
+    await text()
+    fireEvent.click(screen.getByTestId('add-custom-variable-button'))
+    await userEvent.type(await screen.findByTestId('cv-key-input'), 'start')
+    const name = screen.getByTestId('cv-label-input')
+    await userEvent.type(name, 'Початок')
+    for (const width of [768, 1024, 375, 1024]) {
+      act(() => setViewport(width))
+      expect(screen.getByRole('dialog', { name: 'Нова змінна' })).toBeInTheDocument()
+      expect(screen.getByTestId('cv-key-input')).toHaveValue('start')
+      expect(screen.getByTestId('cv-label-input')).toHaveValue('Початок')
+      expect(name).toHaveFocus()
+    }
+    fireEvent.click(screen.getByTestId('cv-add-button'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const panel = await screen.findByRole('region', { name: 'Змінні шаблону' })
+    expect(within(panel).getByTestId('insert-custom-var-start')).toBeInTheDocument()
+    expect(within(panel).getByTestId('insert-custom-var-city')).toBeInTheDocument()
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Змінну {{start}} додано')
+  })
+
+  it('an unknown one of the text opens the dialog with its key; the next new one starts empty', async () => {
+    await show(1024)
+    await type('hello {{start}}')
+    fireEvent.click(await screen.findByTestId('register-unknown-start'))
+    expect(await screen.findByTestId('cv-key-input')).toHaveValue('start')
+    fireEvent.click(screen.getByTestId('cv-cancel-button'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('add-custom-variable-button'))
+    expect(await screen.findByTestId('cv-key-input')).toHaveValue('')
+  })
+
+  it.each([768, 375])(
+    'a name that is being changed is kept when the width becomes %i',
+    async (to) => {
+      await show(1024)
+      await text()
+      fireEvent.click(screen.getByTestId('edit-cv-label-city'))
+      fireEvent.change(screen.getByTestId('cv-label-edit-city'), {
+        target: { value: 'Місто підписання' },
+      })
+      act(() => setViewport(to))
+      await waitFor(() =>
+        expect(screen.queryByTestId('cv-label-edit-city')).not.toBeInTheDocument(),
+      )
+      act(() => setViewport(1024))
+      expect(await screen.findByRole('region', { name: 'Змінні шаблону' })).toHaveTextContent(
+        'Місто підписання',
+      )
+    },
+  )
 
   it('open in a panel on a tablet, which closes after an insert', async () => {
     await show(768)
