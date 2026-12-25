@@ -389,18 +389,44 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
       expect(usersService.findById).toHaveBeenCalledOnce()
       expect(recordSpy).not.toHaveBeenCalled()
     })
+  })
 
-    it('a failed read of the changed row is logged and does not replace the error', async () => {
+  describe('the read of the target after the write fails', () => {
+    const saved = apiError('USER_SAVED_VIEW_UNAVAILABLE', HttpStatus.INTERNAL_SERVER_ERROR)
+    const flag = { __impersonation: { before: null, after: true } }
+
+    it.each([
+      ['the answer of the handler', undefined, 'admin-uuid', flag],
+      ['the answer of the handler', undefined, 'actor-uuid', {}],
+      ['the saved-view error', saved, 'admin-uuid', flag],
+      ['the saved-view error', saved, 'actor-uuid', {}],
+    ])('the caller gets %s, the row says so (%#)', async (_name, err, actorId, extra) => {
       usersService.findById
         .mockResolvedValueOnce(makeUser())
         .mockRejectedValueOnce(new Error('private-value'))
       const logged = vi.spyOn(interceptor['logger'], 'error').mockImplementation(() => undefined)
-      expect(await run(saved)).toBe(saved)
-      expect(recordSpy).not.toHaveBeenCalled()
+      const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+      if (actorId === 'admin-uuid') {
+        ctx.switchToHttp().getRequest<{ user: unknown }>().user = {
+          id: 'user-uuid',
+          role: 'SENIOR',
+          impersonatorId: actorId,
+        }
+      }
+      const handle = () => (err ? throwError(() => err) : of('response'))
+      const observable = await interceptor.intercept(ctx, { handle })
+
+      expect(await lastValueFrom(observable).catch((e: unknown) => e)).toBe(err ?? 'response')
+      expect(recordSpy).toHaveBeenCalledExactlyOnceWith({
+        actorId,
+        targetId: 'user-uuid',
+        action: 'profile_edit',
+        changes: { __afterUnread: { before: null, after: true }, ...extra },
+      })
       expect(logged).toHaveBeenCalledOnce()
       const [message, stack] = logged.mock.calls[0]! as [string, string]
       expect(message).toBe(
-        '[AuditInterceptor] Failed to read target=user-uuid for action=profile_edit',
+        '[AuditInterceptor] User write saved, but its state after the write could not be read (action=profile_edit).',
       )
       expect(stack).toMatch(/^Error\n\s+at /)
       expect(stack).not.toContain('private-value')

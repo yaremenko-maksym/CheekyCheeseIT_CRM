@@ -458,6 +458,50 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
     ])
   })
 
+  it('PATCH /users/:id/role: the answer stands and the row says so when the read of the new state fails', async () => {
+    const { UsersService: ServiceToken } = requireCompiled<{
+      UsersService: abstract new (...a: never[]) => object
+    }>('users/users.service')
+    const service = t.get(ServiceToken) as {
+      buildProfileView: (...a: unknown[]) => Promise<unknown>
+      findById: (id: string) => Promise<unknown>
+    }
+    const id = nsId(NS, 0x31)
+    await t.pool.query(
+      `INSERT INTO users (id, email, display_name, role, monthly_salary, salary_currency)
+       VALUES ($1, $2, 'K write state', 'JUNIOR', 900, 'USD')`,
+      [id, `state${DOMAIN}`],
+    )
+
+    // Once the answer is built, the next `findById` is the interceptor's read of the new state.
+    const build = service.buildProfileView.bind(service)
+    const find = vi.spyOn(service, 'findById')
+    const view = vi.spyOn(service, 'buildProfileView').mockImplementationOnce(async (...args) => {
+      const built = await build(...args)
+      find.mockRejectedValueOnce(new Error('read down'))
+      return built
+    })
+    const res = await send('ADMIN', 'PATCH', `/api/users/${id}/role`, { role: 'HR' })
+    view.mockRestore()
+    find.mockRestore()
+
+    expect(res.status, show(res)).toBe(200)
+    expect(obj(res.body)['role']).toBe('HR')
+    const user = await t.pool.query(`SELECT role FROM users WHERE id = $1`, [id])
+    expect(user.rows).toEqual([{ role: 'HR' }])
+    const audit = await t.pool.query(
+      `SELECT actor_id, action, changes FROM user_audit_log WHERE target_id = $1`,
+      [id],
+    )
+    expect(audit.rows).toEqual([
+      {
+        actor_id: who('ADMIN').id,
+        action: 'role_change',
+        changes: { __afterUnread: { before: null, after: true } },
+      },
+    ])
+  })
+
   it('every listed user write was driven by every role allowed to call it', () => {
     const pin = readRolesPin()
     const expected = Object.fromEntries(

@@ -58,12 +58,22 @@ export class AuditInterceptor implements NestInterceptor {
     const before = await this.usersService.findById(targetId)
 
     const recordEdit = async (): Promise<void> => {
-      const after = await this.usersService.findById(targetId)
-      if (!before || !after) return
-      const changes = this.auditLogService.diff(
-        before as unknown as Record<string, unknown>,
-        after as unknown as Record<string, unknown>,
-      )
+      let changes: Record<string, AuditChange>
+      try {
+        const after = await this.usersService.findById(targetId)
+        if (!before || !after) return
+        changes = this.auditLogService.diff(
+          before as unknown as Record<string, unknown>,
+          after as unknown as Record<string, unknown>,
+        )
+      } catch (readErr) {
+        // The write is committed, so its answer stands; the row says that the new state is unknown.
+        this.logger.error(
+          `[AuditInterceptor] User write saved, but its state after the write could not be read (action=${action}).${dbErrorLogSuffix(readErr)}`,
+          strictErrorStack(readErr),
+        )
+        changes = { __afterUnread: { before: null, after: true } }
+      }
 
       // Guard: do nothing when there are no field changes at all. This
       // check runs on the REAL field diff, before the impersonation
@@ -128,14 +138,7 @@ export class AuditInterceptor implements NestInterceptor {
       // Before `switchMap`, so it sees only the handler's own error. The edit behind this code is
       // saved, so the interceptor also records the row for this code; the error goes on unchanged.
       catchError(async (err: unknown) => {
-        if (isUserSavedViewUnavailable(err)) {
-          await recordEdit().catch((readErr: unknown) =>
-            this.logger.error(
-              `[AuditInterceptor] Failed to read target=${targetId} for action=${action}${dbErrorLogSuffix(readErr)}`,
-              strictErrorStack(readErr),
-            ),
-          )
-        }
+        if (isUserSavedViewUnavailable(err)) await recordEdit()
         throw err
       }),
       switchMap(async (response) => {
