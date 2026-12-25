@@ -67,8 +67,8 @@ function nextWrite(page: Page, method: string, path: string): Promise<Request> {
 async function rowsChangeAfter(
   page: Page,
   write: Promise<Request>,
-  before: { id: string }[],
-  after: { id: string }[],
+  before: Record<string, unknown>[],
+  after: Record<string, unknown>[],
 ): Promise<void> {
   let rows = before
   void write.then(
@@ -81,7 +81,7 @@ async function rowsChangeAfter(
   // The detail reads its own row: with the shared mock it would draw another transaction.
   await page.route(new RegExp(`${API_RE}/transactions/[0-9a-f-]{36}$`), (r) => {
     const id = new URL(r.request().url()).pathname.split('/').pop()
-    const row = rows.find((candidate) => candidate.id === id)
+    const row = rows.find((candidate) => candidate['id'] === id)
     return row && r.request().method() === 'GET'
       ? jsonValid(r, transactionSchema, row)
       : r.fallback()
