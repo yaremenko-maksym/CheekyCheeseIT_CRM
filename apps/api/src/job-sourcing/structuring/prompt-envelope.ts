@@ -80,8 +80,8 @@ function randomNonce(): string {
 }
 
 /**
- * Surrogate-safe cut. Local rather than `build-posting`'s `safeSlice`: that module imports a provider
- * (`dou.provider`, which fetches), and nothing on the model-input path may pull network code in.
+ * Surrogate-safe cut. Local rather than `html-to-markdown`'s `safeSlice`: this file imports only from
+ * the allow-list in `structuring-imports.spec.ts`.
  */
 function cutAt(text: string, max: number): string {
   const cut = text.slice(0, max)
