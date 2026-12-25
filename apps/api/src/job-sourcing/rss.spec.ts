@@ -105,6 +105,11 @@ describe('decodeXmlEntities — hostile input', () => {
     expect(decodeXmlEntities('&#0;')).toBe('&#0;')
   })
 
+  it('leaves a reference to half a surrogate pair as text, and decodes its neighbours', () => {
+    expect(decodeXmlEntities('&#xD800;&#xDFFF;')).toBe('&#xD800;&#xDFFF;')
+    expect(decodeXmlEntities('&#xD7FF;&#xE000;&#x1F600;')).toBe('\ud7ff\ue000😀')
+  })
+
   it('ignores a DOCTYPE/ENTITY declaration in a parsed feed', () => {
     const xml =
       '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>' +

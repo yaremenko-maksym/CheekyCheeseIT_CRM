@@ -15,10 +15,11 @@ import {
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeAll, beforeEach, onTestFinished } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { i18n } from '@lingui/core'
 import { toast } from 'sonner'
+import { useQuery } from '@tanstack/react-query'
 
 // task-i18n-stage3a (Task 1) blast-radius: `UserDialog` renders the shared
 // `TechAutocompleteInput`/`PhoneInput` (`components/ui/`), which now call
@@ -154,7 +155,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }
@@ -536,8 +537,19 @@ describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
 
   it('«Назад» after step 1 POST then «Далее» again calls PATCH not POST', async () => {
     const user = userEvent.setup()
+    // One free project, so that a JUNIOR gets the project field.
+    const none = { data: undefined, isLoading: false, error: null }
+    const free = { ...none, data: [{ id: 'p-1', name: 'Free', archivedAt: null, members: [] }] }
+    vi.mocked(useQuery).mockImplementation(
+      ({ queryKey }) => (queryKey[0] === 'projects' ? free : none) as never,
+    )
+    onTestFinished(() => {
+      vi.mocked(useQuery).mockReturnValue(none as never)
+    })
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
+    expect(screen.getByTestId('user-locale-select')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-junior-project-trigger')).toBeEnabled()
     // Step 1 → advance → POST /users is called once, createdUserId set
     await fillStep1AndAdvance(user)
 
@@ -545,6 +557,9 @@ describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
       () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
       { timeout: 3000 },
     )
+
+    // The language goes only with the first save.
+    expect(screen.getByTestId('user-locale-select')).toBeDisabled()
 
     // Verify POST was called exactly once
     const postCallsAfterFirst = mockPost.mock.calls.filter((c) => !String(c[0]).includes('/ready'))
@@ -556,6 +571,17 @@ describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
     await waitFor(() =>
       expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
     )
+
+    // The PATCH below carries none of these.
+    for (const id of [
+      'user-dialog-email',
+      'user-dialog-personal-email',
+      'user-dialog-role-trigger',
+      'user-locale-select',
+      'user-dialog-junior-project-trigger',
+    ]) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+    }
 
     // «Далее» again — should call PATCH not POST
     const patchCallsBefore = mockPatch.mock.calls.length

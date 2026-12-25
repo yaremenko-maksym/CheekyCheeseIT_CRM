@@ -15,6 +15,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadedProfile } from '@/test/loaded-profile'
 
 // task-i18n-stage3a (Task 1) blast-radius: `UserDialog` renders the shared
 // `TechAutocompleteInput`/`PhoneInput` (`components/ui/`), which now call
@@ -72,10 +73,7 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 vi.mock('@/hooks/use-user-profile', () => ({
-  // useUser(id, enabled) — the dialog merges this over the slim list-item.
-  // Return "no data yet" so the form falls back to the passed-in `user` prop
-  // (which already carries every field for this test — no slim/full split).
-  useUser: () => ({ data: undefined, isLoading: false, error: null }),
+  useUser: loadedProfile,
 }))
 
 // Real useMutation pass-through (mirrors UserDialog.create-wizard.test.tsx) so
@@ -108,7 +106,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
               await onError?.(e, data)
             }
           })
-          return { mutate, isPending: false }
+          return { mutate, mutateAsync: mutate, isPending: false }
         },
       ),
   }

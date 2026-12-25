@@ -197,7 +197,7 @@ describe('TeamDetailHeader action gates', () => {
   it.each<Role>(['ADMIN', 'MANAGER'])(
     '%s on an active team sees archive and it fires onArchive; no unarchive',
     (viewerRole) => {
-      const cb = renderHeader({ viewerRole })
+      const cb = renderHeader({ viewerRole, activeSenior: member('s1', 'SENIOR', 'Senior One') })
       fireEvent.click(screen.getByTestId('team-archive-button'))
       expect(cb.onArchive).toHaveBeenCalledTimes(1)
       expect(q('unarchive-stub')).toBeNull()
@@ -219,6 +219,7 @@ describe('TeamDetailHeader action gates', () => {
       renderHeader({
         viewerRole,
         team: makeTeam({ archivedAt: '2026-04-01T00:00:00.000Z' }),
+        activeSenior: member('s1', 'SENIOR', 'Senior One'),
       })
       expect(q('unarchive-stub')).toBeNull()
       expect(q('team-archive-button')).toBeNull()
@@ -228,12 +229,39 @@ describe('TeamDetailHeader action gates', () => {
   it.each(['DROP', 'SENIOR'] as const)(
     'passes the type of an archived %s team to unarchive',
     (type) => {
-      renderHeader({ team: makeTeam({ type, archivedAt: '2026-04-01T00:00:00.000Z' }) })
+      renderHeader({
+        team: makeTeam({ type, archivedAt: '2026-04-01T00:00:00.000Z' }),
+        isDropTeam: type === 'DROP',
+        dropOwner: type === 'DROP' ? member('d1', 'DROP', 'Drop One') : null,
+        activeSenior: type === 'SENIOR' ? member('s1', 'SENIOR', 'Senior One') : null,
+      })
       expect(screen.getByTestId('unarchive-stub').getAttribute('data-drop')).toBe(
         String(type === 'DROP'),
       )
     },
   )
+
+  it("no unarchive on an archived drop's team without an active drop: the API can only refuse it", () => {
+    renderHeader({
+      team: makeTeam({ type: 'DROP', archivedAt: '2026-04-01T00:00:00.000Z' }),
+      isDropTeam: true,
+    })
+    expect(q('unarchive-stub')).toBeNull()
+    expect(q('team-archive-button')).toBeNull()
+  })
+
+  it.each([
+    ["a drop's team with a senior but without its drop", true],
+    ["a senior's team without its senior", false],
+  ])('no unarchive on %s', (_, isDropTeam) => {
+    const other = isDropTeam ? member('s1', 'SENIOR', 'Senior One') : member('d1', 'DROP', 'Drop')
+    renderHeader({
+      team: makeTeam({ archivedAt: '2026-04-01T00:00:00.000Z' }),
+      isDropTeam,
+      ...(isDropTeam ? { activeSenior: other } : { dropOwner: other }),
+    })
+    expect(q('unarchive-stub')).toBeNull()
+  })
 
   it.each<Role>(['ADMIN', 'MANAGER'])(
     '%s on an archived team sees unarchive bound to the team, not archive',
@@ -241,6 +269,7 @@ describe('TeamDetailHeader action gates', () => {
       renderHeader({
         viewerRole,
         team: makeTeam({ archivedAt: '2026-04-01T00:00:00.000Z' }),
+        activeSenior: member('s1', 'SENIOR', 'Senior One'),
       })
       expect(screen.getByTestId('unarchive-stub').getAttribute('data-team')).toBe('t1')
       expect(q('team-archive-button')).toBeNull()

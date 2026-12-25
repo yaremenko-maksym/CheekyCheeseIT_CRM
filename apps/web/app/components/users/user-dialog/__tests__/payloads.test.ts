@@ -821,6 +821,7 @@ describe('buildCreateDropPayload', () => {
 function makeWizardValue(overrides: Partial<WizardUpdateFormValue> = {}): WizardUpdateFormValue {
   return {
     role: 'JUNIOR',
+    teamMode: 'CREATE_NEW',
     displayName: 'Test User',
     telegram: '',
     phone: '',
@@ -845,6 +846,7 @@ function makeWizardValue(overrides: Partial<WizardUpdateFormValue> = {}): Wizard
 describe('buildWizardUpdatePayload', () => {
   it('builds the minimal non-SENIOR payload: empty fields become null, salary block present', () => {
     expect(buildWizardUpdatePayload(makeWizardValue(), NO_TEAM)).toStrictEqual({
+      registrationAddress: null,
       displayName: 'Test User',
       telegram: null,
       phone: null,
@@ -871,6 +873,7 @@ describe('buildWizardUpdatePayload', () => {
       { hrIds: ['hr-1', 'hr-2'], exchangeRates: RATES },
     )
     expect(payload).toStrictEqual({
+      registrationAddress: null,
       displayName: 'Test User',
       telegram: null,
       phone: null,
@@ -880,6 +883,16 @@ describe('buildWizardUpdatePayload', () => {
       seniorSharePercent: 30,
       hrIds: ['hr-1', 'hr-2'],
     })
+  })
+
+  // The API would take the HRs of the joined drop team off it.
+  it('SENIOR in a drop team: the HR list is not sent, that team keeps its own', () => {
+    const payload = buildWizardUpdatePayload(
+      makeWizardValue({ role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM' }),
+      { hrIds: ['hr-1'], exchangeRates: RATES },
+    )
+    expect(payload).not.toHaveProperty('hrIds')
+    expect(payload.seniorSharePercent).toBe(26)
   })
 
   it('SENIOR sends no accountantId and keeps empty hrIds', () => {
@@ -895,6 +908,7 @@ describe('buildWizardUpdatePayload', () => {
       { hrIds: ['hr-1'], exchangeRates: RATES },
     )
     expect(payload).toStrictEqual({
+      registrationAddress: null,
       displayName: 'Test User',
       telegram: null,
       phone: null,
@@ -921,6 +935,7 @@ describe('buildWizardUpdatePayload', () => {
       NO_TEAM,
     )
     expect(payload).toStrictEqual({
+      registrationAddress: null,
       displayName: 'Test User',
       telegram: null,
       phone: null,
@@ -1015,19 +1030,19 @@ describe('buildWizardUpdatePayload', () => {
     expect(payload.registrationAddress).toBe('Kyiv, 1')
   })
 
-  it('legal data: blank values are omitted entirely (keys absent, not null)', () => {
+  it('legal data: a blank name is omitted, a blank address clears the stored one', () => {
     const payload = buildWizardUpdatePayload(
       makeWizardValue({ legalFullName: '   ', registrationAddress: '   ' }),
       NO_TEAM,
     )
     expect('legalFullName' in payload).toBe(false)
-    expect('registrationAddress' in payload).toBe(false)
+    expect(payload.registrationAddress).toBeNull()
   })
 
-  it('legalFullName without registrationAddress carries only the former, and vice versa', () => {
+  it('legalFullName and registrationAddress do not depend on each other', () => {
     const onlyName = buildWizardUpdatePayload(makeWizardValue({ legalFullName: 'N' }), NO_TEAM)
     expect(onlyName.legalFullName).toBe('N')
-    expect('registrationAddress' in onlyName).toBe(false)
+    expect(onlyName.registrationAddress).toBeNull()
     const onlyAddr = buildWizardUpdatePayload(
       makeWizardValue({ registrationAddress: 'A' }),
       NO_TEAM,
@@ -1365,6 +1380,22 @@ describe('buildEditUpdatePayload', () => {
     )
     expect(p.monthlySalary).toBeNull()
     expect(p.salaryCurrency).toBe('USD')
+  })
+
+  // The API never shows an ADMIN's salary, so an empty field does not mean that there is none.
+  it('stored ADMIN: an empty salary stays off the wire, a typed one is sent', () => {
+    const deps = {
+      ...EDIT_DEPS,
+      editingUser: { ...EDIT_DEPS.editingUser!, role: 'ADMIN' as const },
+    }
+    const untouched = buildEditUpdatePayload(makeEditValue({ role: 'ADMIN' }), deps)
+    expect(untouched).not.toHaveProperty('monthlySalary')
+    expect(untouched).not.toHaveProperty('salaryCurrency')
+    const typed = makeEditValue({ role: 'ADMIN', monthlySalary: '10' })
+    expect(buildEditUpdatePayload(typed, deps)).toMatchObject({
+      monthlySalary: 10,
+      salaryCurrency: 'USD',
+    })
   })
 
   it('SENIOR never carries salary fields', () => {

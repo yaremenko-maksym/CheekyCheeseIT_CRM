@@ -19,6 +19,8 @@ function render(ui: ReactElement) {
 
 interface HarnessProps {
   isCreate?: boolean
+  locked?: boolean
+  accountCreated?: boolean
   isEdit?: boolean
   hasEditingUser?: boolean
   hrOnly?: boolean
@@ -31,6 +33,8 @@ interface HarnessProps {
 
 function Harness({
   isCreate = false,
+  locked,
+  accountCreated,
   isEdit = !isCreate,
   hasEditingUser = isEdit,
   hrOnly = false,
@@ -48,6 +52,8 @@ function Harness({
       <IdentitySection
         form={form}
         isCreate={isCreate}
+        locked={locked}
+        accountCreated={accountCreated}
         isEdit={isEdit}
         editingUser={hasEditingUser ? { id: 'u1', role: role as Role } : null}
         hrOnly={hrOnly}
@@ -222,6 +228,64 @@ describe('IdentitySection — fields and validation', () => {
     expect(screen.getByTestId('user-dialog-personal-email')).toBeInTheDocument()
     expect(screen.getByTestId('user-locale-select')).toBeInTheDocument()
     expect(screen.getByText('Мова інтерфейсу')).toBeInTheDocument()
+  })
+
+  // After "Back" the wizard saves without these fields, so a change was lost.
+  it('the fields that a later save does not send are locked once the account exists', () => {
+    render(<Harness isCreate locked accountCreated />)
+    const note =
+      'Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі.'
+    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-email')).toBeDisabled()
+    expect(screen.getByTestId('user-dialog-personal-email')).toBeDisabled()
+    for (const id of ['user-dialog-role-trigger', 'user-locale-select']) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+      expect(screen.getByTestId(id)).toHaveAccessibleDescription(note)
+    }
+    // Saved again after "Back".
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
+    // The invitation went out with the first save.
+    expect(screen.queryByText(/одразу піде запрошення/)).not.toBeInTheDocument()
+  })
+
+  it('while the create is on its way: the same fields are locked, no note, the hints stay', () => {
+    render(<Harness isCreate locked accountCreated={false} />)
+    for (const id of [
+      'user-dialog-email',
+      'user-dialog-personal-email',
+      'user-dialog-role-trigger',
+      'user-locale-select',
+    ]) {
+      expect(screen.getByTestId(id)).toBeDisabled()
+    }
+    expect(screen.queryByText(/Користувача вже створено/)).not.toBeInTheDocument()
+    expect(screen.getByText(/одразу піде запрошення/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['create, before the first save', { isCreate: true, accountCreated: false }],
+    ['edit', { isCreate: false }],
+  ])('%s: no field is locked and there is no note', (_name, props) => {
+    render(<Harness {...props} />)
+    expect(screen.queryByText(/Користувача вже створено/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-email')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-role-trigger')).toBeEnabled()
+    expect(screen.getByTestId('user-dialog-role-trigger')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('the personal email is open, with its hint, before the first save', () => {
+    render(<Harness isCreate accountCreated={false} />)
+    expect(screen.getByTestId('user-dialog-personal-email')).toBeEnabled()
+    expect(screen.getByText(/одразу піде запрошення/)).toBeInTheDocument()
+  })
+
+  it('the language is open before the first save', () => {
+    render(<Harness isCreate accountCreated={false} />)
+    const select = screen.getByTestId('user-locale-select')
+    expect(select).toBeEnabled()
+    expect(select).toHaveAccessibleDescription(
+      'Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.',
+    )
   })
 
   it('locale select offers Українська and English and writes the value', async () => {

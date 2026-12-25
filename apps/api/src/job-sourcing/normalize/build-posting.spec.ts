@@ -77,6 +77,13 @@ describe('buildNormalizedPosting limits', () => {
     })!
     expect(p.companyNameNormalized).toHaveLength(255)
   })
+  it('that cap does not split a surrogate pair', () => {
+    const p = buildNormalizedPosting('REMOTEOK_API', {
+      ...ok,
+      companyName: `${'ﬃ'.repeat(84)}ab𠀀c`, // 252 + 2 chars, then the pair on the cut
+    })!
+    expect(p.companyNameNormalized).toBe(`${'ffi'.repeat(84)}ab`)
+  })
   it('html description is cut at 4x the cap BEFORE conversion, not earlier', () => {
     const p = buildNormalizedPosting('REMOTEOK_API', {
       ...ok,

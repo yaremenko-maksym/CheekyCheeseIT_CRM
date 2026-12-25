@@ -295,12 +295,17 @@ describe('DocumentRow — i18n copy (wave e PR2)', () => {
   })
 
   it('icon buttons carry catalog aria-labels (download / restore / permanent delete)', async () => {
-    renderRow(baseDoc({ deletedAt: MID_MONTH }), adminRowViewer)
+    const active = renderRow(baseDoc())
     expect(await screen.findByTestId('document-row-download')).toHaveAttribute(
       'aria-label',
       'Завантажити',
     )
-    expect(screen.getByTestId('document-row-restore')).toHaveAttribute('aria-label', 'Відновити')
+    active.unmount()
+    renderRow(baseDoc({ deletedAt: MID_MONTH }), adminRowViewer)
+    expect(await screen.findByTestId('document-row-restore')).toHaveAttribute(
+      'aria-label',
+      'Відновити',
+    )
     expect(screen.getByTestId('document-row-hard-delete')).toHaveAttribute(
       'aria-label',
       'Видалити назавжди',

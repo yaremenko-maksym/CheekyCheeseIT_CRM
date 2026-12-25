@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import type { JobSourceType } from '@crm/shared'
-import { htmlToMarkdown } from './html-to-markdown'
+import { htmlToMarkdown, safeSlice } from './html-to-markdown'
 import {
   type JobSourceProvider,
   type NormalizedPosting,
@@ -327,14 +327,16 @@ export class DouRssProvider implements JobSourceProvider {
 
       // MED-2: every free-text field the feed controls is scrubbed of
       // characters Postgres cannot store BEFORE it can reach an INSERT.
-      const location = parsed.location ? stripUnstorableChars(parsed.location).slice(0, 500) : null
+      const location = parsed.location
+        ? safeSlice(stripUnstorableChars(parsed.location), 500)
+        : null
       postings.push({
         sourceType: this.type,
         externalId: canonicalUrl,
         url: canonicalUrl,
-        title: stripUnstorableChars(title).slice(0, 500),
-        companyName: stripUnstorableChars(companyName).slice(0, 255),
-        companyNameNormalized: normalizedCompany(companyName).slice(0, 255),
+        title: safeSlice(stripUnstorableChars(title), 500),
+        companyName: safeSlice(stripUnstorableChars(companyName), 255),
+        companyNameNormalized: safeSlice(normalizedCompany(companyName), 255),
         location: location && location.length > 0 ? location : null,
         descriptionMd: stripUnstorableChars(htmlToMarkdown(item.description)),
         publishedAt: parsePubDate(item.pubDate),
