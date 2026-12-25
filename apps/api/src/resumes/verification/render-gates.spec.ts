@@ -70,7 +70,7 @@ const CONTENT: ResumeContent = {
   education: [{ institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' }],
   languages: [{ name: 'English', level: 'C1' }],
   links: [{ label: 'GitHub', url: 'https://github.com/janedoe-unit' }],
-} as ResumeContent
+} as unknown as ResumeContent
 
 const NOTES: ResumeContent = {
   ...CONTENT,
@@ -145,7 +145,7 @@ const failure = (p: Promise<unknown>) =>
     () => {
       throw new Error('expected a RunFailure')
     },
-    (err: unknown) => err as { code: string; gates: unknown[] },
+    (err: unknown) => err as { code: string; gates: unknown[]; origin?: unknown },
   )
 
 describe('shrinkLayout', () => {
@@ -212,7 +212,7 @@ describe('renderAccepted', () => {
     expect(input.displayName).toBe('Jane Doe')
     expect(input.email).toBe('jane.doe@unit.spec')
     expect(input.templateName).toBe('classic')
-    expect(input.templateSource.length).toBeGreaterThan(0)
+    expect(input.templateSource!.length).toBeGreaterThan(0)
     expect(out.content).toBe(CONTENT)
     expect(out.layout).toBe(LAYOUT)
     expect(out.pdf).toEqual(encodePdf(input))
@@ -500,7 +500,7 @@ describe('visualGate', () => {
     expect(sent.email).toBe('name@example.com')
     expect(sent.layout).toEqual(LAYOUT)
     expect(sent.templateName).toBe('classic')
-    expect(sent.templateSource.length).toBeGreaterThan(0)
+    expect(sent.templateSource!.length).toBeGreaterThan(0)
     expect(JSON.stringify(sent)).not.toContain('janedoe-unit')
   })
 

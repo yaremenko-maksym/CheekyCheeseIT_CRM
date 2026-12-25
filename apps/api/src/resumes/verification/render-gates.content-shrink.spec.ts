@@ -52,7 +52,7 @@ const content = (n: number): ResumeContent =>
     ],
     languages: [{ name: 'English', level: 'C1' }],
     links: [{ label: 'GitHub', url: 'https://github.com/janedoe-unit' }],
-  }) as ResumeContent
+  }) as unknown as ResumeContent
 
 const bulletCount = (c: ResumeContent) => c.experience.reduce((n, i) => n + i.bullets.length, 0)
 /** Drops the last bullet; the item keeps one. */

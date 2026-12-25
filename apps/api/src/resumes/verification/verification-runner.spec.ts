@@ -582,7 +582,7 @@ describe('VerificationRunner.run', () => {
     world.vision = [
       { kind: 'ok', findings: [finding] },
       { kind: 'ok', findings: [finding] },
-    ] as VisualReply[]
+    ] as unknown as VisualReply[]
     const { run, log } = runner([...START, [{ key: null }], [{ id: RESUME }]])
     await run()
     const report = log.at(-1)?.set?.verificationReport as { gates: { gate: string }[] }
@@ -639,7 +639,7 @@ describe('VerificationRunner.run', () => {
     const broken = new VerificationRunner(
       {
         db: {
-          ...fakeRunDb([...START]).service.db,
+          ...(fakeRunDb([...START]).service as { db: object }).db,
           transaction: async () => {
             throw new Error('db down')
           },
@@ -946,7 +946,7 @@ describe('VerificationRunner.run — template kind (Task 16)', () => {
     expect(entailment.score).not.toHaveBeenCalled()
 
     const uploaded = (s3.upload.mock.calls[0] as unknown as [string, Buffer])[1]
-    expect(s3.upload.mock.calls[0]?.[0]).toBe(KEY)
+    expect((s3.upload.mock.calls[0] as unknown[])[0]).toBe(KEY)
     expect((s3.upload.mock.calls[0] as unknown[]).slice(2)).toEqual(['application/pdf', 'RESUME'])
     const rendered = decodePdf(uploaded)
     expect([rendered.templateName, rendered.layout, rendered.content]).toEqual([
@@ -1096,7 +1096,7 @@ describe('VerificationRunner.run — template kind (Task 16)', () => {
   it('SR-L-4: a malformed stored report seeds no fallbacks and the template run still passes', async () => {
     const verificationReport = { gates: [], fallbacks: 'x' }
     const { log } = await templateRun([[{ key: LIVE_KEY }], [{ id: RESUME }]], {
-      verificationReport,
+      verificationReport: verificationReport as never,
     })
     expect(log.at(-1)?.set?.verificationErrorCode).toBeNull()
     expect(log.at(-1)?.set?.['verificationReport']).toMatchObject({ fallbacks: [] })
@@ -1192,7 +1192,10 @@ describe('stagedOwnerKey (backlog 442)', () => {
 
   it('a staged run over a report without a key gets one that never matches', () => {
     expect(
-      stagedOwnerKey({ verificationKind: 'item', verificationReport: { gates: [] } }, OWNER),
+      stagedOwnerKey(
+        { verificationKind: 'item', verificationReport: { gates: [] } as never },
+        OWNER,
+      ),
     ).toBe('')
   })
 })
