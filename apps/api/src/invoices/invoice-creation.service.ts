@@ -464,9 +464,7 @@ export class InvoiceCreationService {
         .from(nonDeletedTransactions)
         .where(eq(nonDeletedTransactions.id, tx.id))
         .limit(1)
-      if (current && !current.invoiceDocumentId && current.status === tx.status) {
-        await this.autoCreate(current)
-      }
+      if (current?.status === tx.status) await this.autoCreate(current)
       return
     }
 

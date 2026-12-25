@@ -123,7 +123,10 @@ function makeHarness(o: {
         where: (where: unknown) => {
           updates.push({ table, values, where, inTransaction })
           return Object.assign(Promise.resolve(), {
-            returning: async () => (linkQueue.shift() === false ? [] : [{ id: 'linked' }]),
+            returning: async (columns: Record<string, unknown>) => {
+              expect(Object.keys(columns)).toEqual(['id'])
+              return linkQueue.shift() === false ? [] : [{ id: 'linked' }]
+            },
           })
         },
       }),
@@ -442,6 +445,9 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       expect(h.pdf).toHaveBeenCalledTimes(1)
       expect(h.inserts).toEqual([])
       expect(h.notify).not.toHaveBeenCalled()
+      expect(h.logger.warn).toHaveBeenCalledExactlyOnceWith(
+        'autoCreate: tx aaaaaaaa-1111-2222-3333-444444444444 changed while its invoice was rendering',
+      )
     })
 
     it('the row is paid at another amount: the invoice is printed again for that amount', async () => {
