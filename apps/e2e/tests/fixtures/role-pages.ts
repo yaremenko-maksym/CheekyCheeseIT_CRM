@@ -281,7 +281,7 @@ function contentOf(app: Locator, role: ShellRole, path: string): Locator {
     '/stats':
       role === 'ADMIN'
         ? app.getByTestId(`partner-account-row-${ROLE_USERS.MANAGER.id}`)
-        : app.getByTestId('stats-page-manager').getByText('$120,00'),
+        : app.getByTestId('manager-partner-balance').filter({ hasText: /120,00\sUSD/ }),
     '/users': app.getByTestId(`user-row-${USERS.admin.id}`),
     // SENIOR and DROP have one team, and the list sends them to it
     '/team': app.getByTestId(/^team-(card-.*|detail-page)$/),
