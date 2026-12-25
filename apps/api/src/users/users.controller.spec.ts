@@ -48,7 +48,9 @@ const session = (u: User): SessionUser => ({
   email: u.email,
   displayName: u.displayName,
   role: u.role,
-  avatar: u.avatar ?? null,
+  avatarUrl: u.avatarUrl ?? null,
+  seniorSharePercent: u.seniorSharePercent,
+  locale: 'uk',
 })
 
 describe('UsersController.getUserTeam — RBAC guard', () => {
@@ -72,7 +74,7 @@ describe('UsersController.getUserTeam — RBAC guard', () => {
       // task-user-emails-invite: inviteMailer is the 4th constructor
       // param now (transactionsService — @Optional() — moved to 5th).
       // Not exercised by any test in this describe block.
-      undefined,
+      {} as never,
       undefined,
     )
   })
@@ -193,7 +195,7 @@ describe('UsersController.createUser — personalEmail (§4.4)', () => {
       { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
-      undefined,
+      {} as never,
       undefined,
     )
     return { controller, usersService }
@@ -260,7 +262,7 @@ describe('UsersController — role ACCOUNTANT is refused on every write path (pl
       { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
-      undefined,
+      {} as never,
       undefined,
     )
     return { controller, usersService }
@@ -319,7 +321,7 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
       { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
-      undefined,
+      {} as never,
       undefined,
     )
     return { controller, usersService }
@@ -398,7 +400,7 @@ describe('UsersController.createUser — locale (task-i18n-stage2)', () => {
       { ...profileResponseStubs(), ...usersService } as never,
       { list: vi.fn() } as never,
       {} as never,
-      undefined,
+      {} as never,
       undefined,
     )
     return { controller, usersService }

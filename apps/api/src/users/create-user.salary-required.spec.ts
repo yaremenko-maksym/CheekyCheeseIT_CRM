@@ -19,7 +19,9 @@ describe('UsersService.createUser — a JUNIOR / HR is created with a monthly sa
     for (const actorRole of ['ADMIN', 'MANAGER'] as const) {
       const h = makeHarness()
       await expect(
-        h.service.createUser(baseInput({ role, monthlySalary, actorRole })),
+        h.service.createUser(
+          baseInput({ role, monthlySalary, actorRole } as Parameters<typeof baseInput>[0]),
+        ),
       ).rejects.toMatchObject(code('MONTHLY_SALARY_REQUIRED', 400))
       expect(h.log).toEqual([])
     }
@@ -33,7 +35,11 @@ describe('UsersService.createUser — a JUNIOR / HR is created with a monthly sa
 
   it('creates a SENIOR without a salary', async () => {
     const h = makeHarness()
-    await h.service.createUser(baseInput({ role: 'SENIOR', monthlySalary: undefined }))
+    await h.service.createUser(
+      baseInput({ role: 'SENIOR', monthlySalary: undefined } as unknown as Parameters<
+        typeof baseInput
+      >[0]),
+    )
     expect(usersInsertValues(h.log)).toMatchObject({ role: 'SENIOR' })
   })
 })

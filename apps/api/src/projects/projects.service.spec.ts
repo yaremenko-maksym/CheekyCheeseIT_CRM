@@ -19,11 +19,12 @@
  */
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { ApprovalGroupStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { projectFinanceSettings, projects } from '../database/schema'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import type { ProjectsService } from './projects.service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 // The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
 // hand-rolled db mocks here do not model it.
@@ -41,6 +42,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const hrUser: SessionUser = {
   id: 'hr-1',
@@ -50,6 +52,7 @@ const hrUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorUser: SessionUser = {
   id: 'senior-1',
@@ -59,6 +62,7 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface ProjectRow {
@@ -70,6 +74,7 @@ interface ProjectRow {
   logoExternalUrl: string | null
   startDate: Date
   seniorId: string
+  dropId?: string | null
   rate: number
   currency: string
   seniorSharePercentOverride: number | null
@@ -152,6 +157,7 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
       displayName: 'Senior One',
       email: 's@x.com',
       avatarUrl: null,
+      avatarDocumentId: null,
       role: 'SENIOR',
       seniorSharePercent: 26,
     },
@@ -260,7 +266,7 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
   // exercised by projects.pending-share.spec.ts, not here.
   const approvals = {
     proposeInTx: makeProposeInTxStub(),
-    getStatus: vi.fn(async () => 'NONE' as const),
+    getStatus: vi.fn(async (): Promise<ApprovalGroupStatus> => 'NONE'),
     // task-648-fix-round-2 (SR-H-2): `update()` no longer cancels anything —
     // withdrawing a proposal is explicit only. Kept on the mock (the
     // constructor's `ApprovalsService` shape is structural) and made to
@@ -543,6 +549,7 @@ describe('ProjectsService.update — DTO mapping', () => {
         displayName: 'Senior One',
         email: 's@x.com',
         avatarUrl: null,
+        avatarDocumentId: null,
         role: 'SENIOR',
         // Not 40: that is the fallback, so it would pass without reading the senior's share.
         seniorSharePercent: 33,
@@ -639,6 +646,7 @@ function buildHrScopingHarness({
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 
   const projectRow: ProjectRow = {
@@ -853,7 +861,7 @@ function buildHrScopingHarness({
   // exercised by projects.pending-share.spec.ts, not here.
   const approvals = {
     proposeInTx: makeProposeInTxStub(),
-    getStatus: vi.fn(async () => 'NONE' as const),
+    getStatus: vi.fn(async (): Promise<ApprovalGroupStatus> => 'NONE'),
     // task-648-fix-round-2 (SR-H-2): `update()` no longer cancels anything —
     // withdrawing a proposal is explicit only. Kept on the mock (the
     // constructor's `ApprovalsService` shape is structural) and made to

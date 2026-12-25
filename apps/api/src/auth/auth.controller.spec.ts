@@ -88,7 +88,9 @@ const TEST_USER = {
  * — the JWT it mints needs `emailRow.id` for `userEmailId`, same as the
  * other two login paths. Both stubs are backed by the SAME `foundUser`.
  */
-function makeUsersService(foundUser: typeof TEST_USER | null): UsersService {
+function makeUsersService(
+  foundUser: (Omit<typeof TEST_USER, 'role'> & { role: JwtPayload['role'] }) | null,
+): UsersService {
   const emailRow = foundUser
     ? {
         id: 'aaaaaaaa-0000-4000-8000-000000000001',
@@ -1024,7 +1026,7 @@ describe('AuthController.googleCallback — invite-accept branch (task-user-emai
     setupGoogleUser(authService, TEST_USER.email, 'google-sub')
     const usersService = makeUsersServiceWithEmailRow(TEST_USER)
     ;(usersService.acceptPersonalEmailInvite as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new HttpException(null, HttpStatus.INTERNAL_SERVER_ERROR),
+      new HttpException(null as unknown as string, HttpStatus.INTERNAL_SERVER_ERROR),
     )
     const controller = new AuthController(
       authService,
@@ -1057,7 +1059,7 @@ describe('AuthController.googleCallback — invite-accept branch (task-user-emai
     setupGoogleUser(authService, TEST_USER.email, 'google-sub')
     const usersService = makeUsersServiceWithEmailRow(TEST_USER)
     ;(usersService.acceptPersonalEmailInvite as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new HttpException(undefined, HttpStatus.INTERNAL_SERVER_ERROR),
+      new HttpException(undefined as unknown as string, HttpStatus.INTERNAL_SERVER_ERROR),
     )
     const controller = new AuthController(
       authService,
@@ -1192,14 +1194,17 @@ describe('AuthController.googleCallback — normal login, no matching row (kills
 // was ever tested. Mirrors the equivalent `googleCallback` describe above.
 describe('AuthController.googleOneTap — failure paths (no prior test coverage)', () => {
   function makeOneTapUsersService(opts: {
-    emailRow?: { id: string; userId: string; canLogin: boolean; googleId: string | null }
-    user?: {
-      id: string
-      email: string
-      role: string
-      archivedAt: Date | null
-      googleId: string | null
-    }
+    emailRow?:
+      { id: string; userId: string; canLogin: boolean; googleId: string | null } | undefined
+    user?:
+      | {
+          id: string
+          email: string
+          role: string
+          archivedAt: Date | null
+          googleId: string | null
+        }
+      | undefined
   }): UsersService {
     return {
       findLoginableEmailRow: vi.fn().mockResolvedValue(opts.emailRow),

@@ -259,6 +259,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     const { h, writes } = handle([...ROTATE_READS, [], []])
     vi.mocked(markSeniorsDirty).mockImplementationOnce(async () => {
       writes.push('dirty')
+      return 1
     })
     await service(h).rotateSenior('team-1', 'new-1', admin)
     expect(writes.slice(-2)).toEqual(['update:teams', 'dirty'])

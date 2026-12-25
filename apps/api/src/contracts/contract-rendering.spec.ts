@@ -264,7 +264,7 @@ describe('renderContractTemplate', () => {
     it('uses "не вказано" for null displayName', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
-        makeUser({ displayName: null }),
+        makeUser({ displayName: null as unknown as string }),
         LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
@@ -322,7 +322,7 @@ describe('renderContractTemplate', () => {
     it('uses "не вказано" when both legalFullName and displayName are null', () => {
       const { body } = renderContractTemplate(
         '{{employeeName}}',
-        makeUser({ legalFullName: null, displayName: null }),
+        makeUser({ legalFullName: null, displayName: null as unknown as string }),
         LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
@@ -905,7 +905,7 @@ describe('buildContractVariableMap', () => {
 
     it('employeeName is "не вказано" when both fields are null', () => {
       const map = buildContractVariableMap(
-        makeUser({ legalFullName: null, displayName: null }),
+        makeUser({ legalFullName: null, displayName: null as unknown as string }),
         LEGACY_COMPANY_DETAILS,
         FIXED_DATE,
       )
