@@ -185,6 +185,7 @@ describe.each(WRITES)(
       expect(logged).toHaveBeenCalledOnce()
       const [message, stack] = logged.mock.calls[0]! as [string, string]
       expect(message).toBe('User write saved, but its answer could not be read.')
+      expect(logged.mock.contexts[0]).toHaveProperty('context', 'UserWriteAnswer')
       expect(stack).toMatch(/^TypeError\n\s+at /)
       expect(stack).not.toContain('private-value')
     })

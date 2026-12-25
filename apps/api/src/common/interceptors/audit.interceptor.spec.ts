@@ -300,6 +300,45 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
     expect(call.changes).not.toHaveProperty('__impersonation')
   })
 
+  it.each([
+    ['before', undefined, makeUser()],
+    ['after', makeUser(), undefined],
+  ])('the row read %s the write is missing: the answer stands, no row', async (_name, b, a) => {
+    usersService.findById.mockResolvedValueOnce(b).mockResolvedValueOnce(a)
+    const observable = await interceptor.intercept(
+      makeExecutionContext('actor-uuid', 'user-uuid'),
+      makeCallHandler(),
+    )
+    expect(await lastValueFrom(observable)).toBe('response')
+    expect(recordSpy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no session user', undefined, null, {}],
+    [
+      'an impersonating admin',
+      { id: 'user-uuid', role: 'SENIOR', impersonatorId: 'admin-uuid' },
+      'admin-uuid',
+      { __impersonation: { before: null, after: true } },
+    ],
+  ])('a legal name change by %s: both rows carry the actor', async (_name, user, actorId, flag) => {
+    usersService.findById
+      .mockResolvedValueOnce(makeUser({ legalFullName: 'Іваненко Іван' }))
+      .mockResolvedValueOnce(makeUser({ legalFullName: 'Петренко Петро' }))
+    const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+    ctx.switchToHttp().getRequest<{ user: unknown }>().user = user
+    await lastValueFrom(await interceptor.intercept(ctx, makeCallHandler()))
+
+    const changes = {
+      legalFullName: { before: REDACTED_TOKEN, after: REDACTED_TOKEN },
+      ...flag,
+    }
+    expect(recordSpy.mock.calls).toEqual([
+      [{ actorId, targetId: 'user-uuid', action: 'legal_name_change', changes }],
+      [{ actorId, targetId: 'user-uuid', action: 'profile_edit', changes }],
+    ])
+  })
+
   describe('the handler answers USER_SAVED_VIEW_UNAVAILABLE (#1880)', () => {
     const saved = apiError('USER_SAVED_VIEW_UNAVAILABLE', HttpStatus.INTERNAL_SERVER_ERROR)
     const run = async (err: unknown, user?: Record<string, unknown>) => {
