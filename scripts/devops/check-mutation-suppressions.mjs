@@ -37,6 +37,7 @@
  *      Files that genuinely should not be mutated at all (generated code, DI
  *      wiring, the Drizzle schema) are excluded by path in mutation-gate.mjs,
  *      where the exclusion is visible in one list instead of scattered.
+ *   4. The directive binds to code (see `directiveBinding` below).
  *
  * `// Stryker restore …` needs no reason — it turns mutation back ON.
  *
@@ -108,32 +109,42 @@ function listFiles(root) {
 }
 
 /**
- * Backlog #123, REPORT-ONLY (never changes the exit code). StrykerJS 9.6.1
- * matches a `next-line` directive by a node's `loc.start.line`, and every call
- * node of a member chain (`foo()` then `  .bar()` then `  .baz()`) starts on
- * the chain's HEAD line. So the directive is wrong in either position:
- *   'head' — above the head line: it suppresses the method mutants of EVERY
- *            link below too (over-suppression); only nodes that start on a
- *            later line (arguments, callbacks) stay mutated.
- *   'link' — above a continuation line (any link, the last one included): no
- *            call node starts there, so it suppresses nothing it seems to.
- * Looks at the first non-blank, non-comment line after `index` (the target);
- * a line starting with `.` or `?.` is a link (a `...` spread does not count).
+ * What a `next-line` directive binds to. StrykerJS 9.6.1 attaches it to the AST
+ * node the comment leads and matches mutants by `loc.start.line`. Two bad cases:
+ *   'head'    — above the first line of a member chain. Every call node of the
+ *               chain starts there, so the method mutants of EVERY link below go
+ *               too. REPORT-ONLY (backlog 123).
+ *   'unbound' — no node starts on the target line, so Stryker ignores the
+ *               directive and the reason excuses nothing. An error (backlogs 315,
+ *               579): the next code line is a chain link, closes a block, list or
+ *               tag, or starts with `else`; there is no next code line; or the
+ *               directive is a JSX comment, which is a child, not a leading comment.
+ * The target is the first line after `index` that is neither blank nor a `//`
+ * comment. A `...` spread is not a chain link.
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
-function chainedCallSuppression(lines, index) {
+const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
+function directiveBinding(lines, index) {
+  if (/^\s*\{\/\*/.test(lines[index])) return 'unbound'
   for (let j = index + 1; j < lines.length; j++) {
     const code = lines[j].trim()
     if (code === '' || code.startsWith('//')) continue
-    if (CHAIN_LINK_RE.test(lines[j])) return 'link'
+    if (CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
     return CHAIN_LINK_RE.test(lines[j + 1] ?? '') ? 'head' : null
   }
-  return null
+  return 'unbound'
 }
-const CHAIN_WARNING = {
-  head: 'above a chain head: it also suppresses the method mutants of every link below',
-  link: 'above a chain link: no call node starts on that line, so it suppresses nothing intended',
+
+// Unbound directives that were on main when the check arrived: file -> how many. Only ever shrinks.
+const KNOWN_UNBOUND = {
+  'apps/api/src/job-sourcing/runtime/job-run-worker.ts': 1,
+  'apps/api/src/resumes/verification/contact-scan.ts': 1,
+  'apps/api/src/users/users-access.service.ts': 1,
+  'apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx': 1,
+  'apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx': 2,
+  'packages/shared/src/schemas/meeting-recorder.ts': 1,
 }
+const unboundSeen = {}
 
 const problems = []
 const chainWarnings = []
@@ -158,10 +169,24 @@ for (const file of listFiles(SCAN_ROOT)) {
     if (kind === 'restore') return
 
     directiveCount++
-    const where = `${path.relative(SCAN_ROOT, file)}:${index + 1}`
+    const rel = path.relative(SCAN_ROOT, file)
+    const where = `${rel}:${index + 1}`
     const reason = (rawReason ?? '').trim()
-    const chain = nextLine ? chainedCallSuppression(lines, index) : null
-    if (chain) chainWarnings.push(`${where} — ${CHAIN_WARNING[chain]}`)
+    const binding = nextLine ? directiveBinding(lines, index) : null
+    if (binding === 'head') {
+      chainWarnings.push(
+        `${where} — above a chain head: it also suppresses the method mutants of every link below`,
+      )
+    }
+    if (binding === 'unbound') {
+      unboundSeen[rel] = (unboundSeen[rel] ?? 0) + 1
+      if (unboundSeen[rel] > (KNOWN_UNBOUND[rel] ?? 0)) {
+        problems.push({
+          where,
+          why: 'the directive binds to nothing: no node starts on the line it points at, so Stryker ignores it. Put it directly above the statement or expression it excuses',
+        })
+      }
+    }
 
     if (!nextLine) {
       problems.push({

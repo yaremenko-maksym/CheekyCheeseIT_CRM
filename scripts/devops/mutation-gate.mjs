@@ -72,10 +72,11 @@
  * successful runs only, so a heavy run that hit the timeout is not in it. The
  * medians sit under the E2E legs (3.5-6.8 min median), but the api and web
  * maxima are more than twice the slowest E2E median: on a heavy diff the
- * mutation leg is the critical path. The file-sharded `api` leg for heavy
- * diffs (backlog 135.1) stays open. Same figures as `mutation-gate-runbook.md`
- * "PR gate vs nightly". Until it lands, that wall time is the measured price
- * of keeping this gate honest instead of fast.
+ * mutation leg is the critical path. Sharding the `api` leg by file
+ * (backlog 135.1) is decided against: `web` is the slower leg, so the gate would
+ * not end sooner. Same figures as `mutation-gate-runbook.md` "PR gate vs
+ * nightly". That wall time is the measured price of keeping this gate honest
+ * instead of fast.
  *
  * Why rejected: turning it on for `--changed` was verified — by actually
  * running `mutation-gate-vacuum-proof.sh`, not by reasoning about it — to
@@ -271,7 +272,9 @@
  *   MUTATION_BASE_SHA          explicit diff base (wins over everything)
  *   MUTATION_BASE_REF          fallback ref for merge-base (default: origin/main)
  *   MUTATION_BUDGET_SECONDS    wall-clock budget for the whole gate (default:
- *                              900 for --changed, 14400 for --full)
+ *                              7200 for --changed, 14400 for --full; a large
+ *                              local diff did not fit in the old 900. CI and
+ *                              the pre-push hook pass their own)
  *   MUTATION_DRY_RUN_TIMEOUT_MINUTES  Stryker's OWN dryRunTimeoutMinutes — an
  *                              absolute timeout for the INITIAL (unmutated)
  *                              test run only, separate from and nested inside
@@ -691,10 +694,12 @@ function summary(lines) {
  * "I could not work out what changed" must never look like "nothing changed".
  *
  *  1. MUTATION_BASE_SHA — what CI passes explicitly.
- *  2. HEAD^1 when HEAD is a merge commit. On a `pull_request` event GitHub
- *     checks out the merge commit, so HEAD^1 is the base branch tip and
+ *  2. HEAD^1 when HEAD is a merge commit AND the event is `pull_request`. There
+ *     GitHub checks out the merge commit, so HEAD^1 is the base branch tip and
  *     HEAD^1..HEAD is exactly the PR's net change — available with the
- *     fetch-depth: 2 that ci.yml already uses.
+ *     fetch-depth: 2 that ci.yml already uses. Anywhere else HEAD^1 of a merge
+ *     is the developer's own tip before `git merge origin/main`, and diffing
+ *     against it drops the whole task from the gate (backlog 73).
  *  3. merge-base with MUTATION_BASE_REF (default origin/main) — the local case.
  */
 function resolveBase() {
@@ -712,7 +717,7 @@ function resolveBase() {
   }
 
   const parents = git(['rev-list', '--parents', '-n', '1', 'HEAD']).output.trim().split(/\s+/)
-  if (parents.length === 3) {
+  if (parents.length === 3 && process.env.GITHUB_EVENT_NAME === 'pull_request') {
     return { sha: parents[1], how: 'HEAD^1 (merge commit — PR merge ref)' }
   }
 
@@ -1807,7 +1812,7 @@ async function main() {
   }
 
   const budgetSeconds = Number(
-    process.env.MUTATION_BUDGET_SECONDS || (mode === 'full' ? 14400 : 900),
+    process.env.MUTATION_BUDGET_SECONDS || (mode === 'full' ? 14400 : 7200),
   )
   if (!Number.isFinite(budgetSeconds) || budgetSeconds <= 0) {
     fail(
@@ -1827,6 +1832,15 @@ async function main() {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
+  // An unknown name would filter every package out and read as "nothing to mutate" (backlog 579).
+  const known = PACKAGES.map((p) => p.name)
+  const unknown = only.filter((name) => !known.includes(name))
+  if (unknown.length > 0) {
+    fail(
+      `MUTATION_PACKAGES names unknown package(s): ${unknown.join(', ')}. ` +
+        `Known: ${known.join(', ')}`,
+    )
+  }
 
   rmSync(REPORT_DIR, { recursive: true, force: true })
   mkdirSync(REPORT_DIR, { recursive: true })
@@ -2419,6 +2433,7 @@ if (isMain) {
 
 export {
   PACKAGES,
+  resolveBase,
   isExcludedFromMutation,
   fnv1a32,
   planFull,

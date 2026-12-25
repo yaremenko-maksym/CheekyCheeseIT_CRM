@@ -143,15 +143,52 @@ assert_green "the head-line warning names over-suppression of the links below" \
   --contains "above a chain head: it also suppresses the method mutants of every link below" \
   -- node "$GUARD" "$CHAINED"
 
-assert_green "a directive directly above a middle chain link is WARNED (suppresses nothing intended)" \
-  --contains "WARN chained-call suppression: src/thing.ts:3 — above a chain link" \
-  --contains "1 chained-call suppression warning(s)" \
+assert_red "a directive directly above a middle chain link binds to nothing (backlog 315)" \
+  --contains "FAIL  src/thing.ts:3" \
+  --contains "binds to nothing" \
   -- node "$GUARD" "$ABOVE_MID_LINK"
 
-assert_green "a directive directly above the LAST chain link (?.) is WARNED too" \
-  --contains "WARN chained-call suppression: src/thing.ts:4 — above a chain link" \
-  --contains "1 chained-call suppression warning(s)" \
+assert_red "a directive directly above the LAST chain link (?.) binds to nothing" \
+  --contains "FAIL  src/thing.ts:4" \
+  --contains "binds to nothing" \
   -- node "$GUARD" "$ABOVE_LAST_LINK"
+
+# backlog 579 — $1 = case name, $2 = the line after the directive (empty: end of file).
+new_unbound_case() {
+  local root="$WS/$1"
+  mkdir -p "$root/src"
+  {
+    printf 'const a = b\n%s\n\n' "$GOOD_DIRECTIVE"
+    printf '// an ordinary comment is skipped\n'
+    [ -n "$2" ] && printf '  %s\n' "$2"
+  } >"$root/src/thing.tsx"
+  printf '%s' "$root"
+}
+n=0
+for after in '' '}' '} catch {' ')' ']' '/>' '>' 'else {'; do
+  n=$((n + 1))
+  assert_red "a directive above \"${after:-end of file}\" binds to nothing" \
+    --contains "FAIL  src/thing.tsx:2" \
+    --contains "binds to nothing" \
+    -- node "$GUARD" "$(new_unbound_case "unbound-$n" "$after")"
+done
+for after in 'elsewhere()' '{ a: 1 }' '...rest,' '(x) => x' '<br />' ': 1'; do
+  n=$((n + 1))
+  assert_green "control: a directive above \"$after\" is accepted" \
+    --contains "1 suppression(s)" \
+    -- node "$GUARD" "$(new_unbound_case "bound-$n" "$after")"
+done
+
+JSX="$WS/jsx"
+mkdir -p "$JSX/src"
+printf 'const a = (\n  <p>\n    {/* %s */}\n    <br />\n  </p>\n)\n' "${GOOD_DIRECTIVE#// }" >"$JSX/src/thing.tsx"
+assert_red "a directive in a JSX comment is a child, not a leading comment: it binds to nothing" \
+  --contains "FAIL  src/thing.tsx:3" \
+  --contains "binds to nothing" \
+  -- node "$GUARD" "$JSX"
+
+assert_green "this repository has no unbound directive beyond the known list" \
+  -- node "$GUARD"
 
 assert_green "an optional-chain continuation (?.) is warned too" \
   --contains "WARN chained-call suppression: src/thing.ts:2" \
