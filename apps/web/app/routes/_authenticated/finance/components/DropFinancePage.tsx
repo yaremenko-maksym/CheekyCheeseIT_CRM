@@ -59,7 +59,7 @@ import { useAuth } from '@/context/auth'
 import { useCreateDrafts } from '../create-drafts'
 import { optimisticRows } from '../optimistic-rows'
 import { LostSendsDialog } from './LostSendsDialog'
-import { DraftsBadge, PinnedDrafts, useCreateLabel } from './PinnedDrafts'
+import { DraftsBadge, PinnedDrafts } from './PinnedDrafts'
 import { CreateTransactionDialog } from './dialogs/CreateTransactionDialog'
 // COPY-M-fin-8: this file used to carry its OWN `fmtDate` — a `ru-RU`-locked
 // shadow of the one `finance/constants.ts` used to export before task-i18n-
@@ -638,7 +638,6 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
   // shortcut for when the DROP is already on the finance page.
   const [showCreate, setShowCreate] = useState(false)
   const { user } = useAuth()
-  const createLabel = useCreateLabel(t`Зареєструвати дохід`)
 
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
@@ -657,7 +656,6 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
               onClick={() => setShowCreate(true)}
               data-testid="drop-register-income-btn"
               className="relative"
-              aria-label={createLabel}
             >
               <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
               {t`Зареєструвати дохід`}

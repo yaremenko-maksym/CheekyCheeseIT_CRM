@@ -94,7 +94,10 @@ function setup(over: Partial<TransactionListProps> = {}) {
 }
 
 const rows = () => screen.queryAllByTestId('finance-list-row')
-const rowName = (i = 0) => within(rows()[i]!).getAllByRole('button')[0]!.getAttribute('aria-label')
+const rowName = (i = 0) =>
+  within(within(rows()[i]!).getAllByRole('button')[0]!).getByText(
+    (_text, el) => el?.className === 'sr-only',
+  ).textContent
 const searchBox = () =>
   screen.getByRole('searchbox', { name: 'Пошук транзакцій' }) as HTMLInputElement
 const preset = () => screen.queryByRole('button', { name: /^Очікує валідації: / })

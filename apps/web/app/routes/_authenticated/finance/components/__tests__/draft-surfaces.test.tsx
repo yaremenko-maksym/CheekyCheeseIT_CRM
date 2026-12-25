@@ -18,7 +18,7 @@ vi.mock('@/lib/reload-guard', () => ({ holdReload: () => () => {} }))
 import { resetCreateDrafts, sendAgain, sendCreate, useSheetRequest } from '../../create-drafts'
 import { clearSavedRow, openSavedRow } from '../../open-saved-row'
 import { MoneyPill } from '../MoneyPill'
-import { DraftsBadge, PinnedDrafts, useCreateLabel } from '../PinnedDrafts'
+import { DraftsBadge, PinnedDrafts } from '../PinnedDrafts'
 import { answers, content, http, noAnswer } from '../../__tests__/draft-fixtures'
 import { setSessionCheck } from '@/lib/session-check'
 
@@ -30,11 +30,11 @@ const rows = () => screen.queryAllByTestId('draft-row')
 const requested = (): unknown => JSON.parse(screen.getByTestId('requested').textContent ?? '')
 function Page({ pinned = true }: { pinned?: boolean }) {
   const request = useSheetRequest()
-  const label = useCreateLabel('Нова транзакція')
   return (
     <>
-      <button aria-label={label}>
-        +<DraftsBadge />
+      <button>
+        Нова транзакція
+        <DraftsBadge />
       </button>
       {pinned && <PinnedDrafts className="pinned" />}
       <MoneyPill />
@@ -281,10 +281,10 @@ describe('the create button', () => {
     expect(badge()).toBeEmptyDOMElement()
     expect(badge()).toHaveAttribute('aria-hidden', 'true')
     const button = screen.getByRole('button', {
-      name: 'Нова транзакція, 1 чернетка потребує уваги',
+      name: 'Нова транзакція 1 чернетка потребує уваги',
     })
     await unknown(2)
     expect(within(button).getByText('2')).toBe(badge())
-    expect(button).toHaveAccessibleName('Нова транзакція, 2 чернетки потребують уваги')
+    expect(button).toHaveAccessibleName('Нова транзакція 2 чернетки потребують уваги')
   })
 })

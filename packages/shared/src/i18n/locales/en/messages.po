@@ -10612,7 +10612,6 @@ msgstr "You may not have access to this team"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
-#: apps/web/app/routes/_authenticated/finance/index.tsx
 msgid "Нова транзакція"
 msgstr "New transaction"
 
@@ -13946,7 +13945,6 @@ msgstr "Checking"
 msgid "Приховати «{label}»"
 msgstr "Hide “{label}”"
 
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Зареєструвати дохід"
 msgstr "Register income"

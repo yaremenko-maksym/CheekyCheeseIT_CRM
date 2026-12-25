@@ -10612,7 +10612,6 @@ msgstr "Можливо, у вас немає доступу до цієї ком
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/index.tsx
-#: apps/web/app/routes/_authenticated/finance/index.tsx
 msgid "Нова транзакція"
 msgstr "Нова транзакція"
 
@@ -13946,7 +13945,6 @@ msgstr "Перевіряється"
 msgid "Приховати «{label}»"
 msgstr "Приховати «{label}»"
 
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Зареєструвати дохід"
 msgstr "Зареєструвати дохід"

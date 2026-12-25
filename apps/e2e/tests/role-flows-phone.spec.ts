@@ -121,7 +121,8 @@ test.describe('the main write of the role on an iPhone', () => {
 
     await page.getByTestId('finance-create-transaction-button').tap()
     const dialog = page.getByRole('dialog')
-    await dialog.getByTestId('create-transaction-type-expense').tap()
+    await dialog.getByTestId('create-transaction-kind-trigger').tap()
+    await page.getByTestId('create-transaction-type-expense').tap()
     await dialog.getByTestId('amount-currency-amount-input').pressSequentially('321.5')
     await dialog.getByTestId('create-transaction-expense-category-input').fill('Tax office')
     await dialog.getByTestId('receipt-input-mode-url').tap()
@@ -150,7 +151,7 @@ test.describe('the main write of the role on an iPhone', () => {
 
     const row = financeRow(page, salary.id)
     await expect(row.getByTestId('tx-status-badge-pending')).toBeVisible()
-    await row.getByRole('button').first().tap()
+    await row.locator('[data-slot="list-row"]').tap()
     await page.getByTestId('row-action-salary').tap()
     const dialog = page.getByTestId('pay-salary-dialog')
     const receiptExternalUrl = uniqueExplorerTxUrl()
@@ -179,7 +180,7 @@ test.describe('the main write of the role on an iPhone', () => {
 
     const row = financeRow(page, payout.id)
     await expect(row.getByTestId('tx-status-badge-pending_payment')).toBeVisible()
-    await row.getByRole('button').first().tap()
+    await row.locator('[data-slot="list-row"]').tap()
     await page.getByTestId('row-action-pay').tap()
     const dialog = page
       .getByRole('dialog')

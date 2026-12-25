@@ -326,7 +326,8 @@ describe('TransactionList — row name (§7 Structure)', () => {
     setup({ transactions: [paid] })
     const row = within(screen.getByTestId('finance-list-row')).getAllByRole('button')[0]!
     expect(row).toHaveAccessibleName(/^.+, Північ, Хостинг, Витрата, .+, Оплачено$/)
-    expect(row.getAttribute('aria-label')).not.toContain('→')
+    // The name is text, and what is drawn is not read a second time (axe: label-content-name-mismatch).
+    expect(row).not.toHaveAttribute('aria-label')
   })
 
   it('the write marker replaces the status in the name', () => {

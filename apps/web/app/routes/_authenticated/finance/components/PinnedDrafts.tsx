@@ -120,33 +120,30 @@ function DraftRow({ draft }: { draft: CreateDraft }) {
   )
 }
 
-/** The accessible name of a create button while drafts wait: the count is in it, not only drawn. */
-export function useCreateLabel(label: string): string {
-  const n = useCreateDrafts().filter(isUnresolved).length
-  return n === 0 ? label : `${label}, ${tValues(NEED_ATTENTION, { n })}`
-}
-
 /** The badge of two drafts and more, with its number in it. */
 const MANY =
   // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   '-right-2 -top-2 h-[18px] min-w-[18px] px-1 text-center text-[11px] font-semibold leading-[18px] tabular-nums'
 
-/** A dot on the create button for one waiting draft, a number from two. */
+/** A dot on the create button for one waiting draft, a number from two; both are in its name. */
 export function DraftsBadge() {
   const n = useCreateDrafts().filter(isUnresolved).length
   if (n === 0) return null
   return (
-    <span
-      aria-hidden="true"
-      data-testid="drafts-badge"
-      className={cn(
-        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-        'absolute rounded-full bg-destructive text-white ring-2 ring-background',
-        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
-        n === 1 ? '-right-1 -top-1 size-2.5' : MANY,
-      )}
-    >
-      {n > 1 && n}
-    </span>
+    <>
+      <span className="sr-only">{tValues(NEED_ATTENTION, { n })}</span>
+      <span
+        aria-hidden="true"
+        data-testid="drafts-badge"
+        className={cn(
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          'absolute rounded-full bg-destructive text-white ring-2 ring-background',
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+          n === 1 ? '-right-1 -top-1 size-2.5' : MANY,
+        )}
+      >
+        {n > 1 && n}
+      </span>
+    </>
   )
 }

@@ -93,7 +93,7 @@ it.each([
     env.rows = [OLD]
     page()
     await create()
-    await screen.findByText(/7,00/)
+    await screen.findAllByText(/7,00/)
     let id = ''
     act(() => void (id = sendCreate('adm', content())))
     fireEvent.click(row(id))

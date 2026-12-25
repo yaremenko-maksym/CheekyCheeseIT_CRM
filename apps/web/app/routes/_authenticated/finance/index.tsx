@@ -62,7 +62,7 @@ import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 import { SalaryList } from './components/SalaryList'
 import { SalaryTable } from './components/SalaryTable'
-import { DraftsBadge, useCreateLabel } from './components/PinnedDrafts'
+import { DraftsBadge } from './components/PinnedDrafts'
 import { LostSendsDialog } from './components/LostSendsDialog'
 import { draftIdOfRow } from './draft-view'
 import { useSheetRequest } from './create-drafts'
@@ -290,7 +290,6 @@ function FinancePage() {
     if (isBesideForm && draftIdOfRow(tx.id) === null) focusAfterDeskDetail(tx.id)
   }
   useOpenSavedRow(transactions, txFetching, instead(setDetailTx))
-  const createLabel = useCreateLabel(t`Нова транзакція`)
 
   const { data: rates, refetch: refetchRates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
@@ -502,11 +501,10 @@ function FinancePage() {
                 data-testid="finance-create-transaction-button"
                 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
                 className={cn('relative', touchList && 'h-11 min-w-11')}
-                aria-label={createLabel}
                 aria-keyshortcuts={touchList ? undefined : 'C'}
               >
                 <Plus className="h-4 w-4 sm:mr-1" />
-                <span className="hidden sm:inline">{t`Нова транзакція`}</span>
+                <span className="sr-only sm:not-sr-only">{t`Нова транзакція`}</span>
                 {/* §3.3 / §6.3: the `C` key hint, desktop only (the shortcut lives on the table). */}
                 <kbd
                   aria-hidden="true"
