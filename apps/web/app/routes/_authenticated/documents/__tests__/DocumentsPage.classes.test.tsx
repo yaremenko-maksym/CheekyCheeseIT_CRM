@@ -2,10 +2,10 @@
  * The classes that carry something: a held button, a target of 44 px, a long name that wraps, a text
  * that is hidden. No browser check sees each of them, so a lost one has to fail here.
  */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { loadCatalog } from '@/test/i18n'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { api, doc, renderPage, screenState, server } from './page-harness'
 
 vi.mock('@/lib/axios', async () => ({ api: (await import('./page-harness')).api }))
@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, ...rest }: { to: string; className?: string }) => <a href={to} {...rest} />,
 }))
 
+import { DocumentsPager } from '../components/DocumentsPager'
 import { DocumentsPage } from '../DocumentsPage'
 
 const WRAPS = '[overflow-wrap:anywhere]'
@@ -75,12 +76,13 @@ it('desktop: names wrap, figures do not, the size gives way, the title is for a 
   expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
 })
 
-it('touch: a row is 64 px high and its name wraps', async () => {
+it('touch: a row is 64 px high, its name wraps, the title is for a reader only', async () => {
   screenState.device = 'tablet'
   renderPage(DocumentsPage, 'ADMIN')
   const { title, line } = await row('Договір.pdf')
   expect(title).toHaveClass(WRAPS)
   expect(line).toHaveClass('min-h-16')
+  expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
 })
 
 it('every item of the row menu is 44 px under a finger', async () => {
@@ -100,6 +102,16 @@ it('the preview: every action is 44 px, and a held download looks held', async (
   expect(download).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
   for (const button of [download, screen.getByRole('button', { name: 'Видалити' })])
     expect(button).toHaveClass('h-11')
+})
+
+it('the pages left out keep a gap of 32 px, under a finger too', () => {
+  render(<DocumentsPager page={5} pages={9} totalItems={450} onPage={vi.fn()} />, {
+    wrapper: I18nTestProvider,
+  })
+  // eslint-disable-next-line testing-library/no-node-access -- a gap is hidden and has no role
+  const gaps = [...document.querySelectorAll('span[aria-hidden]')]
+  expect(gaps).toHaveLength(2)
+  for (const gap of gaps) expect(gap).toHaveClass('min-w-8', 'pointer-coarse:min-w-8')
 })
 
 it('nothing to show: the way out is 44 px', async () => {
