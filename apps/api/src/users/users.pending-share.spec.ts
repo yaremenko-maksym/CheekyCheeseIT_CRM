@@ -11,7 +11,6 @@
  * REAL, untouched `resolveSeniorShare` (a pure function), not against a
  * mock echoing back whatever the test configured.
  */
-import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { UsersService } from './users.service'
@@ -137,9 +136,8 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
           for: (mode: unknown) => {
             selectForCalls.push(mode)
             lockOrder.push('users:for-update')
-            return {
-              limit: async () => (selectForUpdateOverride ?? [userRow]).map((r) => ({ ...r })),
-            }
+            const rows = (selectForUpdateOverride ?? [userRow]).map((r) => ({ ...r }))
+            return Object.assign(Promise.resolve(rows), { limit: async () => rows })
           },
         }),
       }),
@@ -246,10 +244,30 @@ describe('UsersService — SR-M-6: uniform lock order (users → approvals) on e
   it('propose (adminUpdateUser) locks the user row before touching approvals', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
     await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR)
-    expect(h.lockOrder.indexOf('approvals:proposeInTx')).toBeGreaterThan(-1)
-    // `updateUserRow` writes `users` before `proposeInTx` runs — the
-    // reference order every other path must now match.
+    // The reference order every other path must now match.
+    expect(h.lockOrder).toEqual(['users:for-update', 'approvals:proposeInTx'])
+    expect(h.selectForCalls).toEqual(['no key update'])
     expect(h.txUpdateCalls.length).toBeGreaterThan(0)
+  })
+
+  // Owner decision 2026-12-25: no proposal is opened or approved for a person who is not a SENIOR.
+  const gone = [['demoted', [{ role: 'HR' } as UserRow]] as const, ['deleted', []] as const]
+  it.each(gone)('propose for a person %s before the lock: 409', async (_name, rows) => {
+    const h = buildHarness({ pendingSeniorSharePercent: null })
+    h.setSelectForUpdateRows([...rows])
+    const refusal = { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 409 }
+    await expect(
+      h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR),
+    ).rejects.toMatchObject({ response: refusal })
+    expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
+  })
+
+  it('approve for a person who is not a SENIOR any more: 400, the share is not written', async () => {
+    const h = buildHarness({ role: 'HR', pendingSeniorSharePercent: 80 })
+    const response = { code: 'USER_NOT_SENIOR_OR_ADMIN', statusCode: 400 }
+    const done = h.service.approveSeniorShareChange('senior-1', seniorUser)
+    await expect(done).rejects.toMatchObject({ response })
+    expect(h.txUpdateCalls).toEqual([])
   })
 
   it('approve locks the user row BEFORE approvals.approveInTx', async () => {
