@@ -72,7 +72,7 @@ const makeDbUser = (id: string, role: string) => ({
   technicalRoles: [] as string[],
   seniorSharePercent: 26,
   dropSharePercent: 5,
-  monthlySalary: null,
+  monthlySalary: null as string | null,
   salaryCurrency: 'USDT' as const,
   paymentMethod: null,
   walletUsdtErc20: null,
