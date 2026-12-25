@@ -211,6 +211,7 @@ def parse_accept_language(raw):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    bad_gateway_sent = False
 
     # Silence the default per-request stderr logging (noise in test output).
     def log_message(self, fmt, *args):
@@ -556,6 +557,14 @@ class Handler(BaseHTTPRequestHandler):
             if not chunk:
                 break
             remaining -= len(chunk)
+        # `bad-gateway-once`: the broken pipe race, one 502 and then healthy.
+        # `app-down`: every request that reaches the upstream is a 502.
+        if ARGS.flaw == "app-down" or (
+            ARGS.flaw == "bad-gateway-once" and not Handler.bad_gateway_sent
+        ):
+            Handler.bad_gateway_sent = True
+            self.send_body(502, NGINX_ERROR_PAGE.format(code=502, reason="Bad Gateway"), [])
+            return
         self.send_body(200, '{"status":"ok"}', [], content_type="application/json")
 
 
