@@ -190,6 +190,46 @@ describe('SwipeToHide', () => {
     expect(offset()).toBe('translateX(0px)')
   })
 
+  it('a tap on a row that is aside needs no click: the row goes back, and a late click opens nothing', () => {
+    vi.useFakeTimers()
+    gesture(-100)
+    down(300)
+    expect(offset()).toBe('translateX(-96px)')
+    up()
+    expect(offset()).toBe('translateX(0px)')
+    vi.advanceTimersByTime(499)
+    fireEvent.click(screen.getByText('row'))
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onHide).not.toHaveBeenCalled()
+    // the row is in its place, so the next tap opens it
+    swipe(0)
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the moves of a swipe from the browser, and leaves it those of a tap or a scroll', () => {
+    const on = vi.spyOn(HTMLElement.prototype, 'addEventListener')
+    const off = vi.spyOn(HTMLElement.prototype, 'removeEventListener')
+    // true: the browser may act on the move
+    const touchMove = () => fireEvent.touchMove(screen.getByText('row'), { cancelable: true })
+    down(300)
+    move(290)
+    expect(touchMove()).toBe(true)
+    move(250)
+    expect(touchMove()).toBe(false)
+    up()
+    expect(touchMove()).toBe(true)
+    down(300)
+    move(299, 80)
+    expect(touchMove()).toBe(true)
+    cleanup()
+    expect(off).toHaveBeenCalledWith('touchmove', expect.any(Function))
+    // a passive listener could keep nothing
+    show()
+    expect(on).toHaveBeenCalledWith('touchmove', expect.any(Function), { passive: false })
+    on.mockRestore()
+    off.mockRestore()
+  })
+
   it('goes on from where the row rests, and never to the right of its place', () => {
     swipe(-100)
     down(100)

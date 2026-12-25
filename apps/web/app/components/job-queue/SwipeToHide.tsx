@@ -21,7 +21,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
     y: 0,
     from: 0,
   })
-  /** The click that ends a swipe opens nothing. */
+  /** The click that ends a swipe, or a tap that put the row back, opens nothing. */
   const swiped = useRef(false)
   const forget = useRef<number>(undefined)
   const [offset, setOffset] = useState(0)
@@ -36,6 +36,18 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
     document.addEventListener('pointerdown', close)
     return () => document.removeEventListener('pointerdown', close)
   }, [open])
+
+  // A swipe left to the browser ends in a fling, and Chromium drops the tap that stops one: the next
+  // tap, on the row or on «Приховати», would be lost. React's own listener is passive.
+  useEffect(() => {
+    const moving = row.current!
+    const keep = (event: TouchEvent) => {
+      if (finger.current.phase === 'swiping') event.preventDefault()
+    }
+    moving.addEventListener('touchmove', keep, { passive: false })
+    return () => moving.removeEventListener('touchmove', keep)
+    // Stryker disable next-line ArrayDeclaration: any constant dependency list listens once and stops on unmount
+  }, [])
 
   const end = () => {
     setDragging(false)
@@ -58,12 +70,15 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
     setOffset(Math.min(0, at.from + x))
   }
   const onPointerUp = () => {
+    // Not left to the click: a browser may send none, as Chromium after a quick swipe.
+    const putBack = finger.current.phase === 'down' && finger.current.from === -REVEAL_PX
+    if (putBack) swiped.current = true
     end()
     forget.current = window.setTimeout(() => {
       swiped.current = false
     }, CLICK_MS)
-    // after a tap the row is at one of its two rests, and stays there
-    if (offset < -row.current!.offsetWidth / 2) {
+    if (putBack) setOffset(0)
+    else if (offset < -row.current!.offsetWidth / 2) {
       setOffset(0)
       onHide()
     } else setOffset(offset <= -REVEAL_PX / 2 ? -REVEAL_PX : 0)
@@ -104,7 +119,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
           if (!swiped.current && !open) return
           event.preventDefault()
           event.stopPropagation()
-          // a tap on a row that is aside puts it back
+          // a press of a mouse or a key on a row that is aside puts it back
           if (!swiped.current) setOffset(0)
           swiped.current = false
         }}

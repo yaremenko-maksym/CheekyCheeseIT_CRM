@@ -252,6 +252,22 @@ test.describe('by touch', () => {
     await settled(page)
     await expect(page).not.toHaveURL(/card=/)
 
+    // Chromium may drop the click of a tap that comes soon after a quick swipe: the finger is enough.
+    const clicks = (drop: boolean) =>
+      page.evaluate((on) => {
+        const w = window as Window & { dropClick?: (e: Event) => void }
+        w.dropClick ??= (e) => e.stopImmediatePropagation()
+        if (on) w.addEventListener('click', w.dropClick, true)
+        else w.removeEventListener('click', w.dropClick, true)
+      }, drop)
+    await swipe()
+    await clicks(true)
+    await page.touchscreen.tap(60, (await row.boundingBox())!.y + 20)
+    await expect(hide).toHaveAttribute('inert', /.*/)
+    await settled(page)
+    await clicks(false)
+    await expect(page).not.toHaveURL(/card=/)
+
     await swipe()
     await hide.tap()
     await confirmHide(page)
