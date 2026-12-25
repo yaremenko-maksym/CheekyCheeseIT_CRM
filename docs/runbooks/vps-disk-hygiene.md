@@ -2,6 +2,8 @@
 
 **For:** the owner / DevOps, when the VPS (`ssh crm-vps`) runs out of space.
 **Source:** 2026-10-04 incident — 696 Docker images took up ~60 GB, the disk reached 93%; a manual cleanup freed ~50.9 GB.
+2026-12-25 incident — 33 deploys in two days left 291 images and a full disk; Postgres could not write and was down for
+about two hours. The manual cleanup below freed 30 GB.
 
 ## Cause
 
@@ -10,10 +12,11 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
 
 ## What is now automatic
 
-- **Deploy** (`.github/workflows/deploy.yml`, the last step of the SSH script, only after all
-  checks have passed): `docker image prune -af --filter "until=168h"` — removes unused images
-  older than 7 days. The last week's images stay around for a fast rollback. Active images and
-  volumes are not touched. The `until` filter counts by image **creation** time.
+- **Deploy** (`scripts/devops/deploy-stack-on-vps.sh`, before the images are pulled):
+  `docker image prune -af --filter "until=48h"` — removes unused images older than 2 days. Active images
+  and volumes are not touched. The `until` filter counts by image **creation** time.
+- **Free space check:** the deploy then stops, with nothing pulled or changed, when less than 5 GB is
+  free. Clean up by hand (below) and re-run it.
 - **Container logs:** `docker-compose.prod.yml` (postgres, api, nginx) and
   `services/signal-plus/docker-compose.yml` — `json-file`, `max-size: 10m`, `max-file: 5`
   (up to 50 MB per service). Applied when a container is recreated on deploy, without restarting the daemon.
@@ -21,7 +24,7 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
 
 ## Symptom
 
-Disk > 85% (`df -h /`), or a deploy fails on image pull/unpack with `no space left on device`.
+Disk > 85% (`df -h /`), a deploy stops on the free space check, or Postgres logs `No space left on device`.
 
 ## Diagnostics
 
@@ -55,7 +58,7 @@ Check the result: `df -h /` and `docker system df`.
   for the whole stack. Log limits are set in compose, not in the daemon — intentionally.
 - `docker system prune -a` without `--filter` — would wipe everything unused, including rollback images.
 
-## Rollback to an image older than 7 days
+## Rollback to an image older than 2 days
 
 The image may have been removed by cleanup. That is not a blocker: a rollback is a `workflow_dispatch`
 deploy with `image_tag`, and the image is downloaded again from GHCR (see `docs/runbooks/deployment.md` §9).
