@@ -15813,6 +15813,7 @@ msgstr "Replace token"
 msgid "Прибрати {0}"
 msgstr "Remove {0}"
 
+#: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/documents/document-image.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Попередній перегляд недоступний"
