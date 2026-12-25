@@ -3,9 +3,15 @@
  * is proven elsewhere: here it only gives fixtures, holds a write, or refuses to answer.
  */
 import { expect, type Locator, type Page } from '@playwright/test'
-import { API_GLOB, test } from '../../fixtures'
+import { API_GLOB, mockAuthAs, test, USERS } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
-import { resizeTo, SCROLLBARS, setScrollbar } from '../../../fixtures/viewport'
+import {
+  expectNoAdminOverflow,
+  heightsOnEveryWidth,
+  resizeTo,
+  SCROLLBARS,
+  setScrollbar,
+} from '../../../fixtures/viewport'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 import {
   jobSourceDetailSchema,
@@ -97,12 +103,6 @@ const serveList = (page: Page) =>
 const serveDetail = (page: Page) =>
   page.route(DETAIL_URL, (route) => jsonValid(route, jobSourceDetailSchema, DETAIL))
 
-async function expectNoPageOverflow(page: Page): Promise<void> {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(0)
-}
 const box = async (locator: Locator) => (await locator.boundingBox())!
 
 const SIZES = [
@@ -122,7 +122,7 @@ test('the list stands on one grid on every width, with 44 px targets for touch',
   await expect(rows).toHaveCount(2)
   for (const [width, height] of SIZES) {
     await resizeTo(page, width, height)
-    await expectNoPageOverflow(page)
+    await expectNoAdminOverflow(page)
     const switches = await Promise.all(
       (await rows.getByTestId('job-source-enable-switch').all()).map(box),
     )
@@ -146,7 +146,7 @@ test('one source fits every width and keeps its keys in one column', async ({ as
   await expect(page.getByRole('heading', { level: 2, name: 'REMOTIVE_API' })).toBeVisible()
   for (const [width, height] of SIZES) {
     await resizeTo(page, width, height)
-    await expectNoPageOverflow(page)
+    await expectNoAdminOverflow(page)
     const values = await page.getByTestId('job-source-facts').getByRole('definition').all()
     const boxes = await Promise.all(values.map(box))
     expect(boxes).toHaveLength(5)
@@ -167,19 +167,6 @@ const PLAIN: JobSourceDetailDto['source'] = {
 }
 
 /** Heights on every width: of the placeholder first, then of what replaces it. */
-async function heightsOnEveryWidth(page: Page, rows: Locator): Promise<number[][]> {
-  const all: number[][] = []
-  for (const [width, height] of SIZES) {
-    await resizeTo(page, width, height)
-    all.push(
-      await rows.evaluateAll((found) =>
-        found.map((row) => Math.round(row.getBoundingClientRect().height)),
-      ),
-    )
-  }
-  return all
-}
-
 for (const bar of SCROLLBARS) {
   test(`nothing jumps when the list arrives, scrollbar ${bar}`, async ({ asAdmin: page }) => {
     let answer = () => {}
@@ -199,19 +186,25 @@ for (const bar of SCROLLBARS) {
     const skeleton = page.getByTestId('job-source-skeleton-row')
     await expect(skeleton.first()).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => null))
-    const before = await heightsOnEveryWidth(page, skeleton.first())
+    const before = await heightsOnEveryWidth(page, skeleton.first(), SIZES)
     answer()
     const row = page.getByTestId('job-source-health-row')
     await expect(row).toHaveCount(2)
     await page.evaluate(() => document.fonts.ready.then(() => null))
-    expect(await heightsOnEveryWidth(page, row.first())).toEqual(before)
+    expect(await heightsOnEveryWidth(page, row.first(), SIZES)).toEqual(before)
   })
 }
 
-for (const bar of SCROLLBARS) {
-  test(`nothing jumps when the facts of a source arrive, scrollbar ${bar}`, async ({
-    asAdmin: page,
+for (const [bar, locale] of [
+  [0, 'uk'],
+  [0, 'en'],
+  [15, 'uk'],
+  [15, 'en'],
+] as const) {
+  test(`nothing jumps when the facts of a source arrive, ${locale}, scrollbar ${bar}`, async ({
+    page,
   }) => {
+    await mockAuthAs(page, { ...USERS.admin, locale })
     let answer = () => {}
     const held = new Promise<void>((done) => (answer = done))
     await page.route(DETAIL_URL, async (route) => {
@@ -220,15 +213,17 @@ for (const bar of SCROLLBARS) {
     })
     await page.goto(`/admin/sources/${ID}`)
     await setScrollbar(page, bar)
-    const skeleton = page.getByTestId('job-source-skeleton-row')
-    await expect(skeleton.first()).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', locale)
+    const skeleton = page.getByTestId('job-source-skeleton-facts')
+    await expect(skeleton).toBeAttached()
     await page.evaluate(() => document.fonts.ready.then(() => null))
-    const before = (await heightsOnEveryWidth(page, skeleton)).map((one) => one.slice(0, 4))
+    const rows = 'div:has(> dd)'
+    const before = await heightsOnEveryWidth(page, skeleton.locator(rows), SIZES)
+    expect(before[0]).toHaveLength(4)
     answer()
     const facts = page.getByTestId('job-source-facts')
     await expect(facts).toBeVisible()
-    const rows = facts.locator('div:has(> dd)')
-    expect(await heightsOnEveryWidth(page, rows)).toEqual(before)
+    expect(await heightsOnEveryWidth(page, facts.locator(rows), SIZES)).toEqual(before)
   })
 }
 

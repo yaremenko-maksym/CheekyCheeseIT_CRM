@@ -17,7 +17,6 @@ export function useCompanyDetails() {
       return companyDetailsResponseSchema.parse(data)
     },
     // Offline a read fails at once: a parked one shows a placeholder for ever.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
     // The template editor opens the edit page in a new tab: show the saved values on return.
@@ -29,7 +28,7 @@ export function useSaveCompanyDetails() {
   const queryClient = useQueryClient()
   return useMutation<CompanyDetailsResponse, unknown, UpdateCompanyDetailsDto>({
     // Never parked: a save that waits for the connection would go out by itself.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (dto) => {
       const { data } = await api.put<unknown>('/company-details', dto)

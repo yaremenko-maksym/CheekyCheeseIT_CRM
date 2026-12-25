@@ -116,7 +116,10 @@ function MeetingRecorderIntegrationsPage() {
           ? t`Невідомо, чи замінено media token. Попередній міг перестати працювати: замініть його ще раз`
           : t`Невідомо, чи створено media token. Перевірте підключення у списку: якщо token уже налаштовано, замініть його`,
       )
-      if (lost) closeQuestion?.()
+      if (lost) {
+        void refresh()
+        closeQuestion?.()
+      }
     }
     issuing.current = false
     setIssuingId(null)

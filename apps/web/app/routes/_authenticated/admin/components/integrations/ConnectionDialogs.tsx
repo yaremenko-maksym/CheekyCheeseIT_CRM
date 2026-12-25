@@ -185,7 +185,10 @@ export function CreateDialog({
           t`Не вдалося створити підключення`,
           t`Невідомо, чи підключення створено. Перевірте список, перш ніж додавати ще раз`,
         )
-        if (lost) onClose()
+        if (lost) {
+          void refresh()
+          onClose()
+        }
         return
       }
       try {
@@ -354,7 +357,10 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
         toast.success(t`Секрет оновлено`)
         onClose()
       } catch (error) {
-        if (failed(error, t`Не вдалося оновити секрет`)) onClose()
+        if (failed(error, t`Не вдалося оновити секрет`)) {
+          void refresh()
+          onClose()
+        }
       }
     },
   })

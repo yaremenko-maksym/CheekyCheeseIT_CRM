@@ -88,7 +88,7 @@ describe('SourceEnableSwitch — in-flight guard', () => {
 
   it('shows the error toast when the mutation reports a failure', async () => {
     const mutate = vi.fn((_vars: unknown, opts?: MutateOptions) => {
-      const boom = new Error('boom')
+      const boom = Object.assign(new Error('boom'), { response: { status: 409 } })
       opts?.onError?.(boom)
       return Promise.reject(boom)
     })

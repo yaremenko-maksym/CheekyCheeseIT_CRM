@@ -24,7 +24,6 @@ export const jobSourceDetailQueryKey = (id: string) =>
   ['job-source-admin', 'detail', id] as const
 
 /** Offline a read fails at once: a parked one shows a placeholder for ever. */
-// Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
 const FAILS_OFFLINE = { networkMode: 'always', refetchOnReconnect: true } as const
 
 /** Every source with its current health state, freshness and cadence summary. */
@@ -70,7 +69,7 @@ export function useResetJobSourceFailures(id: string) {
     ])
 
   return useMutation<void, unknown, string>({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (reason) => {
       const body = resetJobSourceFailuresSchema.parse({ reason })
@@ -94,7 +93,7 @@ export function useAddJobSourceNote(id: string) {
   // Feedback (success/error) is announced by the caller (the note form's toasts),
   // so this hook only performs the write and refreshes the timeline.
   return useMutation<void, unknown, string>({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (note) => {
       // Validate before the request so a blank note never leaves the browser.

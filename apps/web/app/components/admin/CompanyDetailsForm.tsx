@@ -69,6 +69,13 @@ const ROWS_CLASS = 'mt-2 divide-y divide-border border-t border-border'
 // The name stands beside the field, over it on a phone.
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 const ROW_CLASS = 'grid gap-x-4 gap-y-1.5 py-3 sm:grid-cols-[112px_minmax(0,1fr)]'
+const LABEL_CLASS =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'text-[13px] leading-[18px] font-normal text-muted-foreground sm:pt-3 sm:text-[15px] sm:leading-5 lg:pointer-fine:pt-2'
+// The words take the room and stay unseen; a grey bar stands in their first line.
+const GHOST_LABEL_CLASS =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'invisible relative animate-pulse motion-reduce:animate-none after:visible after:absolute after:top-0.5 after:left-0 after:h-3.5 after:w-24 after:rounded-md after:bg-muted sm:after:top-[15px] lg:pointer-fine:after:top-[11px]'
 const CONTROL_CLASS = 'h-11 lg:pointer-fine:h-9'
 const BANK_ROWS = 4
 
@@ -235,16 +242,8 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
 
     return (
       <div key={key} className={ROW_CLASS}>
-        <Label
-          htmlFor={control.id}
-          className="text-[13px] leading-[18px] font-normal text-muted-foreground sm:pt-3 sm:text-[15px] sm:leading-5 lg:pointer-fine:pt-2"
-        >
-          {i18n._(COMPANY_DETAIL_LABELS[key])}
-          {required && (
-            <span className="text-destructive" aria-hidden>
-              {' *'}
-            </span>
-          )}
+        <Label htmlFor={control.id} className={LABEL_CLASS}>
+          <LabelText name={key} />
         </Label>
         <div className="grid min-w-0 gap-1.5">
           {key === 'companyBank' ? (
@@ -360,7 +359,6 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
             // Not `disabled`: the focus stays on it during the save and after it.
             aria-disabled={!isDirty || isSaving || undefined}
             aria-busy={isSaving || undefined}
-            // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
             className="relative h-11 px-10 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 lg:pointer-fine:h-9"
             data-testid="company-details-save"
           >
@@ -411,7 +409,21 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
   )
 }
 
-/** Same cards and control heights as the form, so nothing jumps when the values arrive. */
+function LabelText({ name }: { name: CompanyDetailKey }) {
+  const { i18n } = useLingui()
+  return (
+    <>
+      {i18n._(COMPANY_DETAIL_LABELS[name])}
+      {isRequired(name) && (
+        <span className="text-destructive" aria-hidden>
+          {' *'}
+        </span>
+      )}
+    </>
+  )
+}
+
+/** Same cards, names and control heights as the form, so nothing jumps when the values arrive. */
 export function CompanyDetailsSkeleton() {
   return (
     <LoadingSkeleton
@@ -424,7 +436,13 @@ export function CompanyDetailsSkeleton() {
           <div className={ROWS_CLASS}>
             {keys.map((key) => (
               <div key={key} data-testid="company-details-skeleton-row" className={ROW_CLASS}>
-                <Skeleton className="h-[18px] w-24 sm:mt-3 lg:pointer-fine:mt-2" />
+                <Label
+                  aria-hidden
+                  data-testid="company-details-ghost"
+                  className={cn(LABEL_CLASS, GHOST_LABEL_CLASS)}
+                >
+                  <LabelText name={key} />
+                </Label>
                 <Skeleton className={key === 'companyBank' ? 'h-[116px]' : CONTROL_CLASS} />
               </div>
             ))}

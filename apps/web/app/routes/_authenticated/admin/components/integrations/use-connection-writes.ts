@@ -14,8 +14,8 @@ export function useRefreshConnections(): () => Promise<void> {
 }
 
 /**
- * Tells how a write failed. `true`: nobody knows whether it was done, so the list is read again and
- * the caller closes its dialog, for the list to be looked at before another try.
+ * Tells how a write failed. `true`: nobody knows whether it was done, so the list is read again (by
+ * the write itself) and the caller closes its dialog, for the list to be looked at before another try.
  */
 export function useConnectionFailure(): (
   error: unknown,
@@ -23,7 +23,6 @@ export function useConnectionFailure(): (
   unknown?: string,
 ) => boolean {
   const { t } = useLingui()
-  const refresh = useRefreshConnections()
   return (
     error,
     refused,
@@ -34,7 +33,6 @@ export function useConnectionFailure(): (
       return false
     }
     toast.warning(unknown)
-    void refresh()
     return true
   }
 }
@@ -47,11 +45,15 @@ export function useUpdateConnection() {
   const refresh = useRefreshConnections()
   return useOneAtATime(
     useMutation({
-      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
       networkMode: 'always',
       mutationFn: ({ id, ...body }: { id: string; name?: string; enabled?: boolean }) =>
         meetingRecorderApi.updateConnection(id, body),
       onSuccess: refresh,
+      // Here, not in the page: it may have been left before the answer was lost.
+      onError: (error) => {
+        if (hasNoAnswer(error)) void refresh()
+      },
     }),
   )
 }
@@ -60,10 +62,14 @@ export function useResetPairing() {
   const refresh = useRefreshConnections()
   return useOneAtATime(
     useMutation({
-      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
       networkMode: 'always',
       mutationFn: (id: string) => meetingRecorderApi.resetConnectionPairing(id),
       onSuccess: refresh,
+      // Here, not in the page: it may have been left before the answer was lost.
+      onError: (error) => {
+        if (hasNoAnswer(error)) void refresh()
+      },
     }),
   )
 }

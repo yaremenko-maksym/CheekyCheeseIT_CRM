@@ -68,7 +68,7 @@ vi.mock('@/components/users/UserAvatar', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }))
 
 import { api } from '@/lib/axios'
@@ -558,6 +558,38 @@ describe('LoginAsPage: the way into another account', () => {
       expect(api.post).toHaveBeenLastCalledWith('/auth/impersonate', { userId: JUNIOR_USER.id }),
     )
   })
+})
+
+it.each([undefined, 503])('a lost answer (%s) is told as unknown', async (status) => {
+  vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
+  vi.mocked(api.post).mockRejectedValue(
+    Object.assign(new Error('lost'), {
+      isAxiosError: true,
+      ...(status ? { response: { status } } : {}),
+    }),
+  )
+  renderPage()
+  fireEvent.click(await screen.findByTestId(`login-as-btn-${SENIOR_USER.id}`))
+  fireEvent.click(await screen.findByTestId('login-as-confirm-ok'))
+  await waitFor(() =>
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+      'Невідомо, чи вхід виконано. Оновіть сторінку, щоб побачити, під ким ви працюєте',
+    ),
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  await waitFor(() => expect(screen.queryByTestId('login-as-confirm-dialog')).toBeNull())
+})
+
+it('a refusal of the server is told with its words', async () => {
+  vi.mocked(api.get).mockResolvedValue({ data: [SENIOR_USER] })
+  vi.mocked(api.post).mockRejectedValue(
+    Object.assign(new Error('ні'), { isAxiosError: true, response: { status: 403 } }),
+  )
+  renderPage()
+  fireEvent.click(await screen.findByTestId(`login-as-btn-${SENIOR_USER.id}`))
+  fireEvent.click(await screen.findByTestId('login-as-confirm-ok'))
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося увійти: ні'))
+  expect(toast.warning).not.toHaveBeenCalled()
 })
 
 describe('LoginAsPage: the new layout (Task 7.2)', () => {

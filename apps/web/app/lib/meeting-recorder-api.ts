@@ -105,7 +105,6 @@ export function useMeetingRecorderConnections() {
     queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY,
     queryFn: meetingRecorderApi.listConnections,
     // Offline a read fails at once: a parked one shows a placeholder for ever.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
   })

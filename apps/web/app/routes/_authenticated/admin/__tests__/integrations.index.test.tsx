@@ -1026,6 +1026,34 @@ describe('a write without an answer closes its dialog and reads the list again',
     expectOnlyConnectionsRefreshed()
   })
 
+  it.each(cases.filter(([name]) => name !== 'secret'))(
+    '%s: also when the page was left before it was lost',
+    async (_name, write) => {
+      let lose!: (error: Error) => void
+      const request = new Promise((_, reject) => (lose = reject))
+      recorderApi.updateConnection.mockReturnValueOnce(request)
+      recorderApi.resetConnectionPairing.mockReturnValueOnce(request)
+      await write(setup())
+      leave()
+      expect(client.getQueryState(CONNECTIONS_KEY)?.isInvalidated).toBe(false)
+      await act(async () => lose(noAnswer))
+      await waitFor(expectOnlyConnectionsRefreshed)
+    },
+  )
+
+  it('a refused write reads nothing again', async () => {
+    recorderApi.updateConnection.mockRejectedValueOnce(refused)
+    const user = setup()
+    await user.click(button(await openFromMenu(user, 0, 'Перейменувати'), 'Зберегти'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    recorderApi.resetConnectionPairing.mockRejectedValueOnce(refused)
+    await user.click(button(screen.getByRole('dialog'), 'Скасувати'))
+    await closed()
+    await cases[3]![1](user)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    expect(client.getQueryState(CONNECTIONS_KEY)?.isInvalidated).toBe(false)
+  })
+
   async function create(user: User) {
     const dialog = await openCreate(user)
     await user.type(within(dialog).getByLabelText('Назва'), 'Gamma')

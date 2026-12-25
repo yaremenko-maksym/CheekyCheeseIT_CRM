@@ -34,7 +34,7 @@ import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
-import { Fact, type Format, Pill, useDateTime } from './components/facts'
+import { Fact, type Format, GHOST_FACTS, Pill, useDateTime } from './components/facts'
 import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/$sourceId')({
@@ -227,9 +227,35 @@ function NoteForm({ sourceId }: { sourceId: string }) {
   )
 }
 
-function Facts({ source, fmt }: { source: JobSourceDetailDto['source']; fmt: Format }) {
-  const { stateLabel, reasonLabel, profileSummaryText } = useSourceHealthLabels()
+type FactValues = Pick<
+  JobSourceDetailDto['source'],
+  'reasonCode' | 'profileSummary' | 'lastAttemptAt' | 'lastSuccessAt' | 'newestItemPublishedAt'
+>
+
+function FactRows({ source, fmt }: { source: FactValues; fmt: Format }) {
+  const { reasonLabel, profileSummaryText } = useSourceHealthLabels()
   const unknown = <Trans>Немає даних</Trans>
+  return (
+    <dl className="divide-y divide-border">
+      {source.reasonCode && (
+        <Fact name={<Trans>Причина</Trans>}>{reasonLabel(source.reasonCode)}</Fact>
+      )}
+      <Fact name={<Trans>Періодичність</Trans>}>{profileSummaryText(source.profileSummary)}</Fact>
+      <Fact name={<Trans>Остання спроба</Trans>}>
+        {source.lastAttemptAt ? fmt(source.lastAttemptAt) : <Trans>Ще не запускалося</Trans>}
+      </Fact>
+      <Fact name={<Trans>Остання успішна спроба</Trans>}>
+        {source.lastSuccessAt ? fmt(source.lastSuccessAt) : unknown}
+      </Fact>
+      <Fact name={<Trans>Остання вакансія</Trans>}>
+        {source.newestItemPublishedAt ? fmt(source.newestItemPublishedAt) : unknown}
+      </Fact>
+    </dl>
+  )
+}
+
+function Facts({ source, fmt }: { source: JobSourceDetailDto['source']; fmt: Format }) {
+  const { stateLabel } = useSourceHealthLabels()
   return (
     <div
       className="rounded-xl border border-border bg-card px-4 pt-4 pb-1"
@@ -240,52 +266,31 @@ function Facts({ source, fmt }: { source: JobSourceDetailDto['source']; fmt: For
         {/* Backlog 345 (vi): the threshold of a silent source, beside its label. */}
         <HealthStateHelp state={source.state} />
       </div>
-      <dl className="divide-y divide-border">
-        {source.reasonCode && (
-          <Fact name={<Trans>Причина</Trans>}>{reasonLabel(source.reasonCode)}</Fact>
-        )}
-        <Fact name={<Trans>Періодичність</Trans>}>{profileSummaryText(source.profileSummary)}</Fact>
-        <Fact name={<Trans>Остання спроба</Trans>}>
-          {source.lastAttemptAt ? fmt(source.lastAttemptAt) : <Trans>Ще не запускалося</Trans>}
-        </Fact>
-        <Fact name={<Trans>Остання успішна спроба</Trans>}>
-          {source.lastSuccessAt ? fmt(source.lastSuccessAt) : unknown}
-        </Fact>
-        <Fact name={<Trans>Остання вакансія</Trans>}>
-          {source.newestItemPublishedAt ? fmt(source.newestItemPublishedAt) : unknown}
-        </Fact>
-      </dl>
+      <FactRows source={source} fmt={fmt} />
     </div>
   )
 }
 
-function DetailSkeleton() {
+const AT = '2026-12-05T10:00:00.000Z'
+/**
+ * The words of a usual source: they decide how high the rows of the placeholder are. A date with
+ * more or fewer digits may still break elsewhere at a width where this one only just fits.
+ */
+const SAMPLE: FactValues = {
+  reasonCode: null,
+  profileSummary: null,
+  lastAttemptAt: AT,
+  lastSuccessAt: AT,
+  newestItemPublishedAt: AT,
+}
+
+function DetailSkeleton({ fmt }: { fmt: Format }) {
   return (
     <LoadingSkeleton className="flex animate-none flex-col gap-4 bg-transparent">
       <div className="rounded-xl border border-border bg-card px-4 pt-4 pb-1">
         <Skeleton className="h-[22px] w-20 rounded-full" />
-        <div className="divide-y divide-border">
-          {/* A long name takes two or three lines of its track. */}
-          {[
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-            'h-[45px]',
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-            'h-[65px]',
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-            'h-[85px]',
-            // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-            'h-16',
-          ].map((height, i) => (
-            <div
-              key={i}
-              data-testid="job-source-skeleton-row"
-              // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-              className={`grid ${height} grid-cols-[112px_minmax(0,1fr)] content-start gap-x-4 pt-4`}
-            >
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-3 w-40" />
-            </div>
-          ))}
+        <div aria-hidden inert data-testid="job-source-skeleton-facts" className={GHOST_FACTS}>
+          <FactRows source={SAMPLE} fmt={fmt} />
         </div>
       </div>
       <Skeleton className="h-5 w-32" />
@@ -344,7 +349,7 @@ function SourceDetailPage() {
 
       {pending ? (
         showSkeleton ? (
-          <DetailSkeleton />
+          <DetailSkeleton fmt={fmt} />
         ) : null
       ) : !data ? (
         <div data-testid="job-source-detail-error">

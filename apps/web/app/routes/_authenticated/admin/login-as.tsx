@@ -1,6 +1,7 @@
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
+import { isAxiosError } from 'axios'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Search, SearchX } from 'lucide-react'
 import { Fragment, useState } from 'react'
@@ -9,6 +10,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { UserProfileDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { hasNoAnswer } from '@/lib/axios-utils'
 import { purgePersistedBeforeReload } from '@/lib/persister'
 import { Button } from '@/components/ui/button'
 import {
@@ -102,14 +104,13 @@ function LoginAsPageContent({ meId }: { meId: string }) {
     queryFn: fetchNonAdminUsers,
     placeholderData: keepPreviousData,
     // Offline a read fails at once: a parked one shows a placeholder for ever.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
   })
 
   const impersonating = useMutation({
     // Offline it fails at once: a parked request would change the account after the reconnect.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (userId: string) => {
       if (!navigator.onLine)
@@ -128,8 +129,15 @@ function LoginAsPageContent({ meId }: { meId: string }) {
       window.location.href = '/'
     },
     onError: (err: unknown) => {
-      const errMessage = err instanceof Error ? err.message : String(err)
-      toast.error(t`Не вдалося увійти: ${errMessage}`)
+      // Offline is no lost answer: nothing was sent, and its own words say so.
+      if (isAxiosError(err) && hasNoAnswer(err))
+        toast.warning(
+          t`Невідомо, чи вхід виконано. Оновіть сторінку, щоб побачити, під ким ви працюєте`,
+        )
+      else {
+        const errMessage = err instanceof Error ? err.message : String(err)
+        toast.error(t`Не вдалося увійти: ${errMessage}`)
+      }
       setAsked(false)
     },
   })

@@ -5,8 +5,17 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, test } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
-import { resizeTo, SCROLLBARS, setScrollbar } from '../../../fixtures/viewport'
-import { companyDetailsResponseSchema } from '../../../../../packages/shared/src/schemas/company-details'
+import {
+  expectNoAdminOverflow,
+  heightsOnEveryWidth,
+  resizeTo,
+  SCROLLBARS,
+  setScrollbar,
+} from '../../../fixtures/viewport'
+import {
+  companyDetailsResponseSchema,
+  type CompanyDetailsResponse,
+} from '../../../../../packages/shared/src/schemas/company-details'
 import {
   meetingRecorderConnectionSchema,
   meetingRecorderMediaTokenResponseSchema,
@@ -42,7 +51,7 @@ const serveConnections = (page: Page) =>
       { ...CONNECTION, id: ID.replace(/^1/, '2'), name: 'Демо-кімната', secretSet: false },
     ]),
   )
-const serveCompany = (page: Page) =>
+const serveCompany = (page: Page, over: Partial<CompanyDetailsResponse> = {}) =>
   page.route(`${API_GLOB}/company-details`, (route) =>
     jsonValid(route, companyDetailsResponseSchema, {
       companyName: 'Test Company',
@@ -56,15 +65,10 @@ const serveCompany = (page: Page) =>
       companyAuthorityBasis: '',
       version: 3,
       updatedAt: AT,
+      ...over,
     }),
   )
 
-async function expectNoPageOverflow(page: Page): Promise<void> {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(0)
-}
 const box = async (locator: Locator) => (await locator.boundingBox())!
 
 const SIZES = [
@@ -89,7 +93,7 @@ for (const bar of SCROLLBARS) {
     )
     for (const [width, height] of SIZES) {
       await resizeTo(page, width, height)
-      await expectNoPageOverflow(page)
+      await expectNoAdminOverflow(page)
       expect((await box(cards.first())).width).toBeLessThanOrEqual(760)
       const values = await Promise.all((await cards.getByRole('definition').all()).map(box))
       expect(values).toHaveLength(10)
@@ -245,7 +249,7 @@ for (const width of [375, 1440]) {
     const dialog = page.getByRole('dialog', { name: 'Media token для Meeting Recorder' })
     await expect(dialog.getByText(TOKEN)).toBeVisible()
     await expect(question).toHaveCount(0)
-    await expectNoPageOverflow(page)
+    await expectNoAdminOverflow(page)
     await dialog.getByRole('button', { name: 'Готово' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByText(TOKEN)).toHaveCount(0)
@@ -262,7 +266,7 @@ test('the company form fits every width, its fields in one column', async ({ asA
   await expect(form).toBeVisible()
   for (const [width, height] of SIZES) {
     await resizeTo(page, width, height)
-    await expectNoPageOverflow(page)
+    await expectNoAdminOverflow(page)
     expect((await box(form)).width).toBeLessThanOrEqual(760)
     const fields = await Promise.all((await form.getByRole('textbox').all()).map(box))
     expect(fields).toHaveLength(9)
@@ -279,21 +283,29 @@ for (const bar of SCROLLBARS) {
   }) => {
     let answer = () => {}
     const held = new Promise<void>((done) => (answer = done))
-    await serveCompany(page)
+    // An empty optional field says so under itself, which no placeholder can know.
+    await serveCompany(page, { companyVat: 'TEST-VAT', companyAuthorityBasis: 'Test basis' })
     await page.route(`${API_GLOB}/company-details`, async (route) => {
       await held
       await route.fallback()
     })
+    const start = page.viewportSize()!
     await page.goto('/admin/company')
     await setScrollbar(page, bar)
     const skeleton = page.getByTestId('company-details-skeleton')
     await expect(skeleton).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => null))
     const before = await box(skeleton)
+    const ghosts = page.getByTestId('company-details-skeleton-row')
+    const heights = await heightsOnEveryWidth(page, ghosts, SIZES)
+    await resizeTo(page, start.width, start.height)
     answer()
     const form = page.getByTestId('company-details-form')
     await expect(form).toBeVisible()
     const { x, y, width } = await box(form)
     expect([x, y, width]).toEqual([before.x, before.y, before.width])
+    expect(heights[0]).toHaveLength(9)
+    const rows = form.locator('div:has(> label)')
+    expect(await heightsOnEveryWidth(page, rows, SIZES)).toEqual(heights)
   })
 }

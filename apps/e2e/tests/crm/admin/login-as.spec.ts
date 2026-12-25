@@ -3,19 +3,13 @@
  * width. What happens to the session is proven by the unit tests and by the integration specs of the
  * API: here the server only holds the request or refuses it.
  */
-import { expect, type Page } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { API_GLOB, USERS, test } from '../../fixtures'
+import { expectNoAdminOverflow } from '../../../fixtures/viewport'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 
 const { senior, junior } = USERS
-
-async function expectNoPageOverflow(page: Page): Promise<void> {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  )
-  expect(overflow).toBeLessThanOrEqual(0)
-}
 
 test('the rows stand on one grid on every width, with 44 px targets for touch', async ({
   asAdmin: page,
@@ -31,7 +25,7 @@ test('the rows stand on one grid on every width, with 44 px targets for touch', 
     [320, 44],
   ] as const) {
     await page.setViewportSize({ width, height: 900 })
-    await expectNoPageOverflow(page)
+    await expectNoAdminOverflow(page)
     const buttons = await names.getByRole('button').all()
     const boxes = await Promise.all(buttons.map(async (button) => (await button.boundingBox())!))
     expect(new Set(boxes.map((box) => `${box.x} ${box.width}`)).size).toBe(1)
@@ -78,7 +72,7 @@ for (const width of [375, 1440]) {
     expect((await ok.boundingBox())!.width).toBe(width0)
     await page.keyboard.press('Escape')
     await expect(question).toBeVisible()
-    await expectNoPageOverflow(page)
+    await expectNoAdminOverflow(page)
     refuse()
     await expect(question).toBeHidden()
     await expect(page.getByText('Не вдалося увійти:')).toBeVisible()

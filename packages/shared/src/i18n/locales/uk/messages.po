@@ -930,6 +930,10 @@ msgstr "Шаблони договорів за ролями"
 msgid "Скопіювати media token"
 msgstr "Скопіювати media token"
 
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Невідомо, чи вхід виконано. Оновіть сторінку, щоб побачити, під ким ви працюєте"
+msgstr "Невідомо, чи вхід виконано. Оновіть сторінку, щоб побачити, під ким ви працюєте"
+
 #: apps/web/app/lib/invoice-labels.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
@@ -12324,6 +12328,10 @@ msgstr "Зобов’язання адміністратора ({0})"
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
 msgstr "Ваш контракт"
+
+#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+msgid "Невідомо, чи стан джерела змінено. Перевірте його у списку"
+msgstr "Невідомо, чи стан джерела змінено. Перевірте його у списку"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Не вдалося видалити транзакцію"

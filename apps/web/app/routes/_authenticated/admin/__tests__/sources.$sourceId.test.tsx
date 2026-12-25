@@ -271,7 +271,20 @@ describe('loading and failing', () => {
     apiGet.mockReturnValue(new Promise(() => {}))
     show()
     await expectRoutePendingPhases()
-    expect(screen.getAllByTestId('job-source-skeleton-row')).toHaveLength(6)
+    expect(screen.getAllByTestId('job-source-skeleton-row')).toHaveLength(2)
+    // The loaded rows themselves, unseen and unheard: the words decide where the lines break.
+    const ghost = screen.getByTestId('job-source-skeleton-facts')
+    expect(ghost).toHaveAttribute('aria-hidden', 'true')
+    expect(ghost).toHaveAttribute('inert')
+    for (const name of [
+      'Періодичність',
+      'Остання спроба',
+      'Остання успішна спроба',
+      'Остання вакансія',
+    ])
+      expect(within(ghost).getByText(name)).toBeInTheDocument()
+    expect(within(ghost).queryByText('Причина')).toBeNull()
+    expect(within(ghost).getAllByText(/2026/)).toHaveLength(3)
     expect(screen.queryByTestId('job-source-detail-error')).toBeNull()
     expect(screen.queryByTestId('job-source-facts')).toBeNull()
     expect(screen.getByRole('status')).toHaveAccessibleName('Завантаження')

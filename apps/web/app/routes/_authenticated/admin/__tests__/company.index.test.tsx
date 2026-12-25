@@ -89,12 +89,17 @@ const LABELS = {
   companyContactEmail: 'Контактний email',
   companyRegNumber: 'Реєстраційний номер',
   companyVat: 'VAT-номер',
-  companyBank: 'Банківські реквізити',
   companyAuthorityBasis: 'Підстава повноважень',
+  companyBank: 'Банківські реквізити',
 }
 
 /** It stays in the tab order: a press on it leaves the focus where it is. */
 function expectNothingToSave() {
+  expect(saveButton()).toHaveClass(
+    'h-11',
+    'aria-disabled:cursor-not-allowed',
+    'aria-disabled:opacity-45',
+  )
   expect(saveButton()).toHaveAttribute('aria-disabled', 'true')
   expect(saveButton()).not.toHaveAttribute('aria-busy')
 }
@@ -137,6 +142,10 @@ describe('company details page — loading', () => {
     // The same rows as the form: nothing jumps when the values arrive.
     const rows = within(skeleton).getAllByTestId('company-details-skeleton-row')
     expect(rows).toHaveLength(9)
+    // A long name takes two lines of its track: the row is as high as the words make it.
+    expect(rows.map((row) => within(row).getByTestId('company-details-ghost').textContent)).toEqual(
+      Object.values(LABELS),
+    )
     // Only the bank details are a tall field.
     // eslint-disable-next-line testing-library/no-node-access -- a placeholder has no role or name
     const fields = rows.map((row) => row.lastElementChild!.classList)

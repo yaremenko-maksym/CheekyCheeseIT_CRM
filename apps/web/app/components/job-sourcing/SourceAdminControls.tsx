@@ -65,7 +65,9 @@ export function SourceEnableSwitch({
       { id: source.id, enabled },
       {
         onError: (error) => {
-          toast.error(getUserFacingErrorMessage(error))
+          if (hasNoAnswer(error))
+            toast.warning(t`Невідомо, чи стан джерела змінено. Перевірте його у списку`)
+          else toast.error(getUserFacingErrorMessage(error))
           // A refusal (409 `JOB_SOURCE_NOT_READY`) means this row is stale: refetch the list so it
           // shows the server's readiness without a reload. Here, not in the shared hook, whose
           // other caller (`SourceSwitchCard`) deliberately refetches nothing on a refusal.
@@ -142,13 +144,18 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
   const mutation = useOneAtATime(useResetJobSourceFailures(source.id))
   const refusedOffline = useOfflineRefusal()
 
-  if (source.consecutiveFailures === 0 && source.cooldownUntil === null) return null
-
-  const trimmed = reason.trim()
   const close = () => {
     setReason('')
     setOpen(false)
   }
+
+  if (source.consecutiveFailures === 0 && source.cooldownUntil === null) {
+    // Else the dialog would come back by itself when the source fails again.
+    if (open || reason) close()
+    return null
+  }
+
+  const trimmed = reason.trim()
 
   const submit = () => {
     if (refusedOffline()) return

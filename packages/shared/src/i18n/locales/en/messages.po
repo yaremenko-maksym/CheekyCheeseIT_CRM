@@ -209,7 +209,7 @@ msgstr "{0, plural, one {recipient} other {recipients}}"
 
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Нотатку не можна редагувати: вона залишається в історії джерела. Зафіксуйте оголошення провайдера або рішення."
-msgstr "A note can't be edited: it stays in the source's history. Record a provider announcement or a decision."
+msgstr "A note can’t be edited: it stays in the source’s history. Record a provider announcement or a decision."
 
 #: apps/web/app/lib/nav-model.ts
 msgid "Робота"
@@ -929,6 +929,10 @@ msgstr "Contract templates by role"
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Скопіювати media token"
 msgstr "Copy media token"
+
+#: apps/web/app/routes/_authenticated/admin/login-as.tsx
+msgid "Невідомо, чи вхід виконано. Оновіть сторінку, щоб побачити, під ким ви працюєте"
+msgstr "We don’t know whether you were logged in as this user. Reload the page to see which account is active"
 
 #: apps/web/app/lib/invoice-labels.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -6678,7 +6682,7 @@ msgstr "Only the contract's user or an administrator can view a signed contract.
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення створено, але секрет не вдалося зберегти"
-msgstr "Connection created, but the signing secret couldn't be saved"
+msgstr "Connection created, but the signing secret couldn’t be saved"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Не вдалося звільнити хеш"
@@ -9297,7 +9301,7 @@ msgstr "Active"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно буде налаштувати новий секрет підпису."
-msgstr "This clears the recorder the connection is pinned to. You'll need to set a new signing secret before connecting a new source."
+msgstr "This clears the recorder the connection is pinned to. You’ll need to set a new signing secret before connecting a new source."
 
 #: apps/web/app/lib/amount-text-error.ts
 msgid "Суму «{text}» можна прочитати по-різному. Напишіть {whole} або число, де не більше {maxDecimals} знаків після крапки."
@@ -12324,6 +12328,10 @@ msgstr "Admin obligations ({0})"
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Ваш контракт"
 msgstr "Your contract"
+
+#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+msgid "Невідомо, чи стан джерела змінено. Перевірте його у списку"
+msgstr "We don’t know whether the source was changed. Check it in the list"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Не вдалося видалити транзакцію"
@@ -17072,7 +17080,7 @@ msgstr "Open the contract first"
 
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Створіть підключення та одразу задайте секрет підпису. Після збереження його не можна переглянути."
-msgstr "Create a connection and set a signing secret right away. You can't view it after saving."
+msgstr "Create a connection and set a signing secret right away. You can’t view it after saving."
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx

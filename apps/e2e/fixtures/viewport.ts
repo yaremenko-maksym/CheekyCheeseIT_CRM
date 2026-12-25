@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * Changes the width and waits for the frame of the shell that belongs to it. The size arrives
@@ -29,4 +29,34 @@ export async function setScrollbar(page: Page, size: (typeof SCROLLBARS)[number]
       .getByTestId('app-content')
       .evaluate((main: HTMLElement) => main.offsetWidth - main.clientWidth)
   await expect.poll(taken).toBe(size)
+}
+
+/** The heights of `rows` on every one of `sizes`, in the order given. */
+export async function heightsOnEveryWidth(
+  page: Page,
+  rows: Locator,
+  sizes: ReadonlyArray<readonly [number, number]>,
+): Promise<number[][]> {
+  const all: number[][] = []
+  for (const [width, height] of sizes) {
+    await resizeTo(page, width, height)
+    all.push(
+      await rows.evaluateAll((found) =>
+        found.map((row) => Math.round(row.getBoundingClientRect().height)),
+      ),
+    )
+  }
+  return all
+}
+
+/** Neither the page nor the section of the admin, which scrolls by itself, is wider than its room. */
+export async function expectNoAdminOverflow(page: Page): Promise<void> {
+  const overflow = await page
+    .getByTestId('admin-content')
+    .evaluate((content) =>
+      [document.documentElement, content].map((one) =>
+        Math.max(0, one.scrollWidth - one.clientWidth),
+      ),
+    )
+  expect(overflow).toEqual([0, 0])
 }

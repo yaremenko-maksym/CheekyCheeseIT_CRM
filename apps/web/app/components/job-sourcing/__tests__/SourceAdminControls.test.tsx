@@ -232,6 +232,24 @@ describe('SourceEnableSwitch', () => {
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 
+  it.each([undefined, 503])('a lost answer (%s) is told as unknown', async (status) => {
+    vi.mocked(api.patch).mockRejectedValue({
+      isAxiosError: true,
+      ...(status ? { response: { status, data: {} } } : {}),
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    render(<SourceEnableSwitch source={row({ enabled: false })} />, qc)
+    await userEvent.click(screen.getByRole('switch', { name: SOURCE }))
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+        'We don’t know whether the source was changed. Check it in the list',
+      ),
+    )
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: jobSourceHealthQueryKey })
+  })
+
   it('names the source in its accessible name and shows the state as text', () => {
     const { unmount } = render(<SourceEnableSwitch source={row({ enabled: true })} />)
     expect(screen.getByRole('switch', { name: SOURCE })).toHaveAttribute('aria-checked', 'true')
@@ -366,6 +384,22 @@ describe('SourceResetFailures', () => {
     await act(async () => settle({ data: undefined }))
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
   })
+
+  it.each([true, false])(
+    'the failures go away (dialog open: %s) and come back: no dialog by itself, no old reason',
+    async (stays) => {
+      const { rerender } = render(<SourceResetFailures source={row({ consecutiveFailures: 2 })} />)
+      await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+      await userEvent.type(screen.getByRole('textbox'), 'old reason')
+      if (!stays) await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      rerender(<SourceResetFailures source={row()} />)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      rerender(<SourceResetFailures source={row({ consecutiveFailures: 1 })} />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+      expect(screen.getByRole('textbox')).toHaveValue('')
+    },
+  )
 
   it('Cancel closes the dialog and sends nothing', async () => {
     await openWithReason()
