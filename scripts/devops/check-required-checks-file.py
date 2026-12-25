@@ -20,7 +20,7 @@ when:
     terms joined by `&&` (so no `||`, no `!`, and the implicit success() stays);
   - the wait step's `run` is not exactly the call of wait-required-checks.sh;
   - a line of a merge workflow runs `gh pr merge`, or names gh-merge-pr-with-retry.sh in another
-    form than MERGE_CALL as the whole line;
+    form than MERGE_CALL as the whole line (a merge sent with `gh api` is not recognised);
   - the wait step's REQUIRED_CONTEXTS is not the `list` output of the resolve step;
   - a merge workflow keeps its own list: a non-comment line that names a required check, reads
     `branches/main/protection` or mentions `required_status_checks`;

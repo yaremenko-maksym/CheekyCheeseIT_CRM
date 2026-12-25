@@ -817,8 +817,9 @@ Review set 1 of PR #1867 added to these criteria:
 
 - To 1 (SR-M-1, CR-L-2): the wait step's `run` is exactly the call of `wait-required-checks.sh`, so its exit
   status is the outcome of the step.
-- To 1 (SR-M-2, CR-L-2): a merge goes only through `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole
-  line. A line that runs `gh pr merge`, or names the script in another form, is refused in every job.
+- To 1 (SR-M-2, CR-L-2): a line that runs `gh pr merge`, or names `gh-merge-pr-with-retry.sh` in another form
+  than `bash scripts/devops/gh-merge-pr-with-retry.sh` as a whole line, is refused in every job. A merge sent
+  with `gh api` is not recognised (#1873).
 - To 2 and 3 (CR-M-1): a comma after the last item of a flow list is read, because prettier writes it. An
   empty item elsewhere is refused.
 
