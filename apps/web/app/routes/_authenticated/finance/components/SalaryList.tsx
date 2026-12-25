@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { formatMonthLabel, type TransactionDto } from '@crm/shared'
+import { formatMonthLabel, kyivToday, type TransactionDto } from '@crm/shared'
 import { ListRow } from '@/components/ui/list-row'
 import { RowSkeleton } from '@/components/ui/skeletons'
 import { formatAmount } from '@/lib/format-amount'
@@ -38,11 +38,15 @@ export function SalaryList({
   // A cached empty result is data too (`dataUpdatedAt` set), as on the main list (SOL3-L-2).
   const cached = !!updatedAt || rows.length > 0
   const locale = useLocale()
-  const paidOn = new Intl.DateTimeFormat(locale, {
-    day: '2-digit',
-    month: '2-digit',
-    timeZone: 'UTC',
-  })
+  const thisYear = kyivToday().slice(0, 4)
+  // The year only when it is not the current one (M12).
+  const paidOn = (txDate: string) =>
+    new Intl.DateTimeFormat(locale, {
+      day: '2-digit',
+      month: '2-digit',
+      ...(txDate.startsWith(thisYear) ? {} : { year: 'numeric' }),
+      timeZone: 'UTC',
+    }).format(new Date(txDate))
 
   let body: React.ReactNode
   // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
@@ -88,9 +92,7 @@ export function SalaryList({
                     {i18n._(statusLabelMessage(tx.status, tx.type))}
                   </span>
                 ) : tx.txDate ? (
-                  <span className="tabular-nums text-muted-foreground">
-                    {paidOn.format(new Date(tx.txDate))}
-                  </span>
+                  <span className="tabular-nums text-muted-foreground">{paidOn(tx.txDate)}</span>
                 ) : undefined
               }
               onPress={() => onDetail(tx)}

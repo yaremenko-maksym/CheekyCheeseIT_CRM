@@ -98,7 +98,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
 
   const label =
     phase === 'refreshing'
-      ? t`Оновлення…`
+      ? t`Оновлюємо`
       : phase === 'done'
         ? t`Оновлено щойно`
         : phase === 'armed'

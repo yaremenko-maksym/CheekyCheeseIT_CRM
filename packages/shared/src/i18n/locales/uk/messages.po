@@ -900,6 +900,10 @@ msgstr "Попередній баланс (половина різниці)"
 msgid "Дата народження"
 msgstr "Дата народження"
 
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+msgid "За {month} транзакцій немає"
+msgstr "За {month} транзакцій немає"
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати media token"
 msgstr "Скопіювати media token"
@@ -2318,6 +2322,10 @@ msgstr "Не збережено"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Прикріпити"
 msgstr "Прикріпити"
+
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+msgid "Змініть або очистіть пошук."
+msgstr "Змініть або очистіть пошук."
 
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Оформлення оновлено"
@@ -5047,7 +5055,7 @@ msgstr "Пропонує {proposer}"
 msgid "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання."
 msgstr "Так виглядатиме договір у PDF. Токени виду {{...}} лишаються видимими — вони підставляться автоматично під час підписання."
 
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "Змініть пошук або скиньте фільтри."
 msgstr "Змініть пошук або скиньте фільтри."
 
@@ -6562,7 +6570,7 @@ msgstr "Власник — на руках"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "Скинути фільтри"
 msgstr "Скинути фільтри"
 
@@ -7647,6 +7655,10 @@ msgstr "{variant, select, proposedFrom {Зараз {cur}% → запропоно
 msgid "Дата реєстрації: {0}"
 msgstr "Дата реєстрації: {0}"
 
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Оновлюємо"
+msgstr "Оновлюємо"
+
 #: apps/web/app/hooks/use-notification-preferences.ts
 msgid "Спробуйте ще раз"
 msgstr "Спробуйте ще раз"
@@ -8208,6 +8220,7 @@ msgid "Скасовуємо пропозицію…"
 msgstr "Скасовуємо пропозицію…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -9837,12 +9850,6 @@ msgstr "Максимум"
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Примітки"
 msgstr "Примітки"
@@ -11063,6 +11070,10 @@ msgstr "Остання спроба: {lastAttempt}"
 msgid "Очікує підпису"
 msgstr "Очікує підпису"
 
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+msgid "Оберіть інший місяць або покажіть усі транзакції."
+msgstr "Оберіть інший місяць або покажіть усі транзакції."
+
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DeskTable.tsx
@@ -12142,10 +12153,6 @@ msgstr "Потрібна повторна перевірка"
 msgid "Відкрити рахунок {typeLabel} на {0}"
 msgstr "Відкрити рахунок {typeLabel} на {0}"
 
-#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
-msgid "Нічого не знайдено. Скиньте фільтри"
-msgstr "Нічого не знайдено. Скиньте фільтри"
-
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 msgid "Генерується автоматично з назви. Можна редагувати."
 msgstr "Генерується автоматично з назви. Можна редагувати."
@@ -12430,6 +12437,7 @@ msgstr "Вт"
 msgid "Статус відгуку кандидата {0}"
 msgstr "Статус відгуку кандидата {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/SalaryList.tsx
 msgid "Без місяця"
 msgstr "Без місяця"
@@ -13008,7 +13016,8 @@ msgstr "{title}. Попередній результат збережено. П�
 #: apps/web/app/components/users/HrChipsField.tsx
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsEmptyStates.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 msgid "Нічого не знайдено"
 msgstr "Нічого не знайдено"
 
@@ -13487,6 +13496,10 @@ msgstr "Назва і опис вакансії для лендингу інши
 msgid "Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз."
 msgstr "Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз."
 
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
+msgid "Показати всі місяці"
+msgstr "Показати всі місяці"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Перевірено {date} · {name}"
 msgstr "Перевірено {date} · {name}"
@@ -13531,6 +13544,7 @@ msgstr "Не вдалося підтвердити вручну"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
+#: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Очистити пошук"
@@ -13711,10 +13725,6 @@ msgstr "Перша версія"
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Опубліковано {0}"
 msgstr "Опубліковано {0}"
-
-#: apps/web/app/components/ui/pull-to-refresh.tsx
-msgid "Оновлення…"
-msgstr "Оновлення…"
 
 #. placeholder {0}: fmtAmount(tx.originalAmount, tx.originalCurrency ?? tx.currency)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -15237,6 +15247,7 @@ msgstr "Максимум не може бути меншим за мінімум
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -16872,6 +16883,10 @@ msgstr "Не вдалося створити команду — спробуйт
 #: apps/web/app/routes/_authenticated/project.tsx
 msgid "Ставку не призначено"
 msgstr "Ставку не призначено"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+msgid "Причина видалення"
+msgstr "Причина видалення"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx
 msgid "Збережено {saved}"

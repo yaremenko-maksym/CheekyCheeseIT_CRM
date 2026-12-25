@@ -38,13 +38,13 @@ import {
 } from '../constants'
 import {
   applyFinanceSearch,
-  clearForEmptyState,
   hasActiveFilters,
   isValidateQueueRow,
   patchSearch,
   type FinanceSearch,
 } from '../finance-search'
-import { amountFigure, counterpartyTitle } from '../list-view'
+import { amountFigure, counterpartyTitle, rowPlace } from '../list-view'
+import { NoMatches } from './NoMatches'
 import { AdminPeriodBadge } from './TransactionRow'
 import { FinanceFilterSheet } from './FinanceFilterSheet'
 import { DayGroups, LIST_CARD } from './DayGroups'
@@ -338,14 +338,15 @@ export function TransactionList({
           ? t`Видалено`
           : i18n._(statusLabelMessage(tx.status, tx.type))
     const title = counterpartyTitle(tx, role, currentUserId, company)
+    const place = rowPlace(tx, locale)
     const viewer = { id: currentUserId, displayName: currentUserName, role }
     const parties = spokenParties(tx, viewer, company, title)
     const rowName = [
       title,
       ...parties.spoken,
       i18n._(TYPE_LABEL_MESSAGES[tx.type]),
-      // Line 2 shows the project; it is read once, here unless a party already is the project.
-      tx.projectName && ![title, ...parties.names].includes(tx.projectName) ? tx.projectName : '',
+      // Line 2 shows the project or the salary month; it is read once, here unless a party already is the project.
+      place && ![title, ...parties.names].includes(place) ? place : '',
       // Stryker disable next-line Regex: «≈» only ever leads the figure and is followed by one space, so dropping the anchor or the `*` matches the same text
       figure.replace(/^≈\s*/, `${t`приблизно`} `),
       status,
@@ -379,7 +380,7 @@ export function TransactionList({
               <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
             }
             type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
-            project={tx.projectName ?? undefined}
+            project={place ?? undefined}
             trailing={
               // SOL3-M-7: a write marker needs the slot on a paid row too.
               isOptimistic ||
@@ -426,17 +427,7 @@ export function TransactionList({
     body = <LoadErrorState onRetry={onRetry} />
   } else if (view.total === 0) {
     body = narrowed ? (
-      <div className="flex flex-col items-start gap-2 px-4 py-6">
-        <p className="text-base font-medium">{t`Нічого не знайдено`}</p>
-        <p className="text-sm text-muted-foreground">{t`Змініть пошук або скиньте фільтри.`}</p>
-        <Button
-          variant="outline"
-          className="mt-2 h-11"
-          onClick={() => onSearchChange(clearForEmptyState(search))}
-        >
-          {t`Скинути фільтри`}
-        </Button>
-      </div>
+      <NoMatches search={search} onSearchChange={onSearchChange} />
     ) : (
       <div className="flex flex-col items-start gap-2 px-4 py-6">
         <p className="text-base font-medium">{t`Транзакцій ще немає`}</p>

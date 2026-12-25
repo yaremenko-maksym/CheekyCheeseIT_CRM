@@ -1,4 +1,10 @@
-import { COMPANY_ACCOUNT_LABEL, transactionBusinessDay, type TransactionDto } from '@crm/shared'
+import {
+  COMPANY_ACCOUNT_LABEL,
+  formatMonthLabel,
+  transactionBusinessDay,
+  type Locale,
+  type TransactionDto,
+} from '@crm/shared'
 import { formatAmount } from '@/lib/format-amount'
 import { displayCounterpartyLabel } from './components/counterparty-label'
 import { partyText, txParties } from './components/transaction-row/tx-parties'
@@ -136,6 +142,26 @@ export function dayKind(day: string, today: string): DayKind {
   if (day === today) return { kind: 'today' }
   if (day === previousDay(today)) return { kind: 'yesterday' }
   return { kind: 'date', withYear: day.slice(0, 4) !== today.slice(0, 4) }
+}
+
+/** «05.03» of the Kyiv business day, and the year when it is not the current one (M12). */
+export function shortDay(
+  row: Parameters<typeof dayOf>[0],
+  today: string,
+): { day: string; year: string } {
+  const [year = '', month, day] = dayOf(row).split('-')
+  return year ? { day: `${day}.${month}`, year: today.startsWith(year) ? '' : year } : NO_DAY
+}
+const NO_DAY = { day: '', year: '' }
+
+/** The project slot of a row: a salary shows its period there, the one thing that tells two apart. */
+export function rowPlace(
+  tx: Pick<TransactionDto, 'type' | 'salaryMonth' | 'projectName'>,
+  locale: Locale,
+): string | null {
+  return tx.type === 'SALARY' && tx.salaryMonth
+    ? formatMonthLabel(tx.salaryMonth, locale)
+    : tx.projectName
 }
 
 export type DayGroup<Row> = { day: string; rows: Row[] }

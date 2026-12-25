@@ -2,12 +2,13 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { ArrowDown, ArrowUp, ChevronsUpDown, Paperclip } from 'lucide-react'
-import { transactionBusinessDay, type TransactionDto } from '@crm/shared'
+import { kyivToday, type TransactionDto } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
 import { useShortcuts } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
 import type { FinanceDir, FinanceSort } from '../finance-search'
-import { amountFigure, counterpartyTitle } from '../list-view'
+import { amountFigure, counterpartyTitle, rowPlace, shortDay } from '../list-view'
 import { buildRowActionItems, RowActionMenu, type RowActionHandlers } from './RowActionButtons'
 import { draftIdOfRow } from '../draft-view'
 import { useRowWritesSnapshot } from '../row-writes'
@@ -32,12 +33,6 @@ export interface DeskTableProps {
   onOpen: (tx: TransactionDto) => void
   /** ↑ / ↓ moved the row focus here; the docked panel retargets to it (§3.3). */
   onMove: (tx: TransactionDto) => void
-}
-
-/** `dd.MM` of the Kyiv business day; the year lives in the panel. */
-function shortDay(tx: TransactionDto): string {
-  const day = transactionBusinessDay(tx.txDate, tx.createdAt)
-  return day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : ''
 }
 
 // Tracks (§3.3): Дата 72, Опис 340–420, Сума 168, Чек 56, Тип 96, Проєкт the rest (≥ 150), «…» 48.
@@ -71,6 +66,8 @@ export function DeskTable({
 }: DeskTableProps) {
   const { t, i18n } = useLingui()
   useRowWritesSnapshot()
+  const locale = useLocale()
+  const today = kyivToday()
   const company = t`Рахунок компанії`
   const tableRef = useRef<HTMLTableElement>(null)
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
@@ -249,6 +246,7 @@ export function DeskTable({
         <tbody>
           {rows.map((tx, i) => {
             const selected = tx.id === selectedId
+            const date = shortDay(tx, today)
             const figure = amountFigure(tx, role, currentUserId, rates)
             const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
             const hasPrimary = itemsOf(tx).some((it) => it.kind === 'primary')
@@ -287,7 +285,14 @@ export function DeskTable({
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                   className={cn(td, 'tabular-nums text-muted-foreground')}
                 >
-                  {shortDay(tx)}
+                  {date.day}
+                  {/* The narrow date track breaks before the year, so the columns keep their width. */}
+                  {date.year ? (
+                    <>
+                      .<wbr />
+                      {date.year}
+                    </>
+                  ) : null}
                 </td>
                 <td className={td}>
                   <div className="flex items-start justify-between gap-3">
@@ -327,7 +332,7 @@ export function DeskTable({
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                   className={cn(td, SHOW_PROJECT, 'text-muted-foreground')}
                 >
-                  {tx.projectName ?? t`Без проєкту`}
+                  {rowPlace(tx, locale) ?? t`Без проєкту`}
                 </td>
                 {/* As high as the menu button and the border: a waiting row has no button, and must not grow when saved. */}
                 <td className="h-[45px] px-2 py-1.5 text-right align-top pointer-coarse:h-[57px]">

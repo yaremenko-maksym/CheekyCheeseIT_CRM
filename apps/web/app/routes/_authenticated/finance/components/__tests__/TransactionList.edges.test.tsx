@@ -166,7 +166,8 @@ describe('TransactionList search box (debounced)', () => {
 
   it('the clear button empties the box', async () => {
     setup({ search: { q: 'abc' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
+    // The field's own button comes first; the empty state below it has one of the same name.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Очистити пошук' })[0]!)
     expect(searchBox().value).toBe('')
   })
 
@@ -472,7 +473,7 @@ describe('TransactionList states (edges)', () => {
 
   it('filtered to nothing explains what to do', () => {
     setup({ search: { q: 'zzz' } })
-    expect(screen.getByText('Змініть пошук або скиньте фільтри.')).toBeInTheDocument()
+    expect(screen.getByText('Змініть або очистіть пошук.')).toBeInTheDocument()
   })
 
   it('offline with rows but no stamp keeps the rows', () => {

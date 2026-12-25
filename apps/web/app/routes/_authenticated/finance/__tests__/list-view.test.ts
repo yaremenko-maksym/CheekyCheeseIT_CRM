@@ -10,6 +10,8 @@ import {
   counterpartyTitle,
   groupByDay,
   dayKind,
+  rowPlace,
+  shortDay,
 } from '../list-view'
 
 const ME = 'me'
@@ -303,5 +305,31 @@ describe('amountSign — an IOU an ADMIN settled from personal funds (company ac
   })
   it('another type with a sender keeps «+»', () => {
     expect(amountSign(tx({ type: 'PAYOUT', senderId: 'senior' }), 'ADMIN', ME)).toBe('+')
+  })
+})
+
+describe('shortDay — the year only when it is not the current one (M12)', () => {
+  it.each([
+    ['2026-03-05T00:00:00.000Z', '2026-12-20', { day: '05.03', year: '' }],
+    ['2025-03-05T00:00:00.000Z', '2026-12-20', { day: '05.03', year: '2025' }],
+  ])('%s seen on %s', (txDate, today, expected) => {
+    expect(shortDay({ txDate, createdAt: txDate }, today)).toEqual(expected)
+  })
+  it('a row with no readable date shows none', () => {
+    expect(shortDay({ txDate: null, createdAt: '' }, '2026-12-20')).toEqual({ day: '', year: '' })
+  })
+})
+
+describe('rowPlace — what the project slot says', () => {
+  const place = (over: Partial<TransactionDto>, locale: 'uk' | 'en' = 'uk') =>
+    rowPlace(tx({ projectName: 'Альфа', salaryMonth: '2026-10', ...over }), locale)
+  it('a salary shows its month in the language of the viewer', () => {
+    expect(place({ type: 'SALARY' })).toBe('жовтень 2026 р.')
+    expect(place({ type: 'SALARY' }, 'en')).toBe('October 2026')
+  })
+  it('a salary without a month and any other type show the project', () => {
+    expect(place({ type: 'SALARY', salaryMonth: null })).toBe('Альфа')
+    expect(place({ type: 'EXPENSE' })).toBe('Альфа')
+    expect(place({ type: 'EXPENSE', projectName: null })).toBeNull()
   })
 })

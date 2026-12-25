@@ -1,5 +1,5 @@
 /** Desktop table (§3.3, §6.3, A-4): tracks, no inline actions, roving focus, keys A / E / Enter. */
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { TransactionDto } from '@crm/shared'
@@ -78,7 +78,38 @@ function setup(over: Partial<Parameters<typeof DeskTable>[0]> = {}) {
   return { user, h, props }
 }
 
+const atYear = (year: number) =>
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${year}-12-20T10:00:00.000Z`) })
+
 describe('DeskTable', () => {
+  beforeEach(() => atYear(2026))
+  afterEach(() => vi.useRealTimers())
+
+  it('the date carries its year when that is not the current one (M12)', () => {
+    atYear(2027)
+    setup()
+    expect(within(screen.getByTestId('tx-row-tx-1')).getAllByRole('cell')[0]).toHaveTextContent(
+      /^16\.11\.2026$/,
+    )
+  })
+
+  it('a salary names its month in the project track; two salaries of one person differ', () => {
+    setup({
+      rows: [
+        tx({ salaryMonth: '2026-10' }),
+        tx({ id: 'tx-2', salaryMonth: '2026-11' }),
+        tx({ id: 'tx-3', type: 'EXPENSE', salaryMonth: '2026-11' }),
+      ],
+    })
+    const place = (id: string) =>
+      within(screen.getByTestId(`tx-row-${id}`)).getAllByRole('cell')[5]!.textContent
+    expect([place('tx-1'), place('tx-2'), place('tx-3')]).toEqual([
+      'жовтень 2026 р.',
+      'листопад 2026 р.',
+      'Альфа',
+    ])
+  })
+
   it('draws the §3.3 tracks in order with the sortable three', () => {
     setup()
     const heads = screen.getAllByRole('columnheader').map((c) => c.textContent?.trim())
@@ -95,7 +126,7 @@ describe('DeskTable', () => {
     const row = screen.getByTestId('tx-row-tx-1')
     expect(within(row).getByText('16.11')).toBeInTheDocument()
     expect(within(row).getByText('Розробник 4')).toBeInTheDocument()
-    expect(within(row).getByText('Очікує валідації')).toBeInTheDocument()
+    expect(within(row).getByText('Очікує оплати')).toBeInTheDocument()
     expect(within(row).getByText(/^−2/)).toBeInTheDocument()
     expect(within(row).getByText('Зарплата')).toBeInTheDocument()
     expect(within(row).getByText('Альфа')).toBeInTheDocument()

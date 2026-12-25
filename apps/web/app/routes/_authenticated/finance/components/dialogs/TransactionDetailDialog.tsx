@@ -22,6 +22,7 @@ import {
   Lock,
   Wallet,
   Receipt,
+  Trash2,
   X,
 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
@@ -203,11 +204,6 @@ function AdminIncomeContent({ tx }: { tx: TransactionDto }) {
           <ProjectLink id={tx.projectId} name={tx.projectName} />
         </Row>
       )}
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
-        </Row>
-      )}
     </>
   )
 }
@@ -256,16 +252,6 @@ function SeniorIncomeContent({ tx }: { tx: TransactionDto }) {
           </span>
         </Row>
       )}
-      {tx.rejectionReason && (
-        <Row icon={<XCircle className="h-4 w-4" />} label={t`Причина відмови`}>
-          <span className="text-red-400">{tx.rejectionReason}</span>
-        </Row>
-      )}
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
-        </Row>
-      )}
     </>
   )
 }
@@ -280,11 +266,6 @@ function ExpenseContent({ tx }: { tx: TransactionDto }) {
       <Row icon={<FileText className="h-4 w-4" />} label={t`Категорія`}>
         <span>{tx.receiverLabel ?? t`Не вказано`}</span>
       </Row>
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
-        </Row>
-      )}
     </>
   )
 }
@@ -298,7 +279,7 @@ function SalaryContent({ tx }: { tx: TransactionDto }) {
         <UserLink id={tx.receiverId} name={tx.receiverName} />
       </Row>
       <Row icon={<Calendar className="h-4 w-4" />} label={t`Період`}>
-        <span>{formatMonthLabel(tx.salaryMonth, locale)}</span>
+        <span>{tx.salaryMonth ? formatMonthLabel(tx.salaryMonth, locale) : t`Без місяця`}</span>
       </Row>
       {tx.projectId && (
         <Row icon={<Briefcase className="h-4 w-4" />} label={t`Проєкт`}>
@@ -315,11 +296,6 @@ function SalaryContent({ tx }: { tx: TransactionDto }) {
           <TxHashLink hash={tx.txHash} />
         </Row>
       )}
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
-        </Row>
-      )}
     </>
   )
 }
@@ -334,11 +310,6 @@ function AdminTransferContent({ tx }: { tx: TransactionDto }) {
       <Row icon={<User className="h-4 w-4" />} label={t`Отримувач`}>
         <UserLink id={tx.receiverId} name={tx.receiverName} />
       </Row>
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
-        </Row>
-      )}
     </>
   )
 }
@@ -358,11 +329,6 @@ function ManagerPayoutContent({ tx }: { tx: TransactionDto }) {
       <Row icon={<User className="h-4 w-4" />} label={t`Отримувач`}>
         <UserLink id={tx.receiverId ?? self?.id} name={tx.receiverName ?? self?.displayName} />
       </Row>
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
-        </Row>
-      )}
     </>
   )
 }
@@ -405,11 +371,6 @@ function PayoutContent({ tx }: { tx: TransactionDto }) {
       {tx.txHash && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
           <TxHashLink hash={tx.txHash} />
-        </Row>
-      )}
-      {tx.notes && (
-        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
-          <span className="text-muted-foreground">{tx.notes}</span>
         </Row>
       )}
     </>
@@ -459,6 +420,35 @@ function PartiesContent({ tx }: { tx: TransactionDto }) {
     <>
       {row(t`Відправник`, parties?.from)}
       {row(t`Отримувач`, parties?.to)}
+      {tx.projectId && (
+        <Row icon={<Briefcase className="h-4 w-4" />} label={t`Проєкт`}>
+          <ProjectLink id={tx.projectId} name={tx.projectName} />
+        </Row>
+      )}
+    </>
+  )
+}
+
+/** What every type may carry: why it was refused or deleted, and the note (§3.8, SP-M-2). */
+function CommonContent({ tx }: { tx: TransactionDto }) {
+  const { t } = useLingui()
+  return (
+    <>
+      {tx.rejectionReason && (
+        <Row icon={<XCircle className="h-4 w-4" />} label={t`Причина відмови`}>
+          <span className="break-words text-red-400">{tx.rejectionReason}</span>
+        </Row>
+      )}
+      {tx.deletedAt && tx.deletionReason && (
+        <Row icon={<Trash2 className="h-4 w-4" />} label={t`Причина видалення`}>
+          <span className="break-words text-red-400">{tx.deletionReason}</span>
+        </Row>
+      )}
+      {tx.notes && (
+        <Row icon={<FileText className="h-4 w-4" />} label={t`Примітки`}>
+          <span className="break-words text-muted-foreground">{tx.notes}</span>
+        </Row>
+      )}
     </>
   )
 }
@@ -885,15 +875,27 @@ function TransactionInfoBlock({
           )}
         </div>
         <div className="flex items-center gap-2">
-          <StatusIcon status={tx.status} />
-          <span
-            className={cn(
-              'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
-              STATUS_COLORS[tx.status],
-            )}
-          >
-            {i18n._(statusLabelMessage(tx.status, tx.type))}
-          </span>
+          {tx.deletedAt ? (
+            // As in the list, the mark takes the place of the status: the row no longer counts.
+            <span
+              data-testid="detail-deleted"
+              className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground"
+            >
+              {t`Видалено`}
+            </span>
+          ) : (
+            <>
+              <StatusIcon status={tx.status} />
+              <span
+                className={cn(
+                  'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
+                  STATUS_COLORS[tx.status],
+                )}
+              >
+                {i18n._(statusLabelMessage(tx.status, tx.type))}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -977,6 +979,7 @@ function TransactionInfoBlock({
 
       {/* Type-specific rows */}
       {isLoading && !detailReady ? <DetailSkeleton /> : <TypeContent tx={tx} />}
+      <CommonContent tx={tx} />
 
       {/* Direction summary footer */}
       <div className="pt-3 mt-1 border-t border-border flex items-center gap-2 text-xs text-muted-foreground">

@@ -39,6 +39,7 @@ import {
 import { DeskTable } from './DeskTable'
 import { PinnedDrafts } from './PinnedDrafts'
 import { Pagination } from './Pagination'
+import { NoMatches } from './NoMatches'
 import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 
 // ── Shared UI primitives ───────────────────────────────────────────────────────
@@ -165,15 +166,10 @@ function FilterSelect({
   )
 }
 
-function EmptyState({ filtered, canCreate }: { filtered: boolean; canCreate: boolean }) {
+function EmptyState({ canCreate }: { canCreate: boolean }) {
   return (
     <div className="py-14 text-center text-sm text-muted-foreground">
-      {filtered ? (
-        // task-i18n-stage3d-pr1 (Task 1, Step 4). Same key wave (b) already
-        // established for the filtered-empty state — one situation, one text,
-        // not a second phrasing of "nothing here".
-        <Trans>Нічого не знайдено. Скиньте фільтри</Trans>
-      ) : !canCreate ? (
+      {!canCreate ? (
         // PR #1601 QA-MED-1: no «Нова транзакція» button for this viewer, so no pointer to it.
         <Trans>Транзакцій поки немає</Trans>
       ) : (
@@ -555,10 +551,11 @@ export function TransactionsTable({
           </table>
         </div>
       ) : view.rows.length === 0 ? (
-        <EmptyState
-          filtered={search.q !== undefined || hasActiveFilters(search)}
-          canCreate={canCreate}
-        />
+        narrowed ? (
+          <NoMatches search={search} onSearchChange={onSearchChange} />
+        ) : (
+          <EmptyState canCreate={canCreate} />
+        )
       ) : (
         <DeskTable
           rows={view.rows}

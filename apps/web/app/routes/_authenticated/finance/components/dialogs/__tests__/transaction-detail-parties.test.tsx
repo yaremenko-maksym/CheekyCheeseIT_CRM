@@ -171,3 +171,42 @@ it('a detail that did not load still names the parties of its row', async () => 
     'Олег',
   ])
 })
+
+describe('what every type says in the detail (SP-M-2)', () => {
+  const line = (label: string) =>
+    screen.queryByText(label)?.parentElement?.textContent?.replace(label, '') ?? null
+  const DELETED = { deletedAt: '2026-12-02T08:00:00.000Z', deletionReason: 'Дубль' }
+
+  it.each(['SALARY', 'EXPENSE', 'DROP_INCOME', 'PAYOUT_ADMIN'] as const)(
+    'a deleted %s reads «Видалено» in place of its status, with the reason',
+    async (type) => {
+      await parties({ type, ...DELETED })
+      expect(screen.getByTestId('detail-deleted')).toHaveTextContent('Видалено')
+      expect(screen.queryByText('Оплачено')).toBeNull()
+      expect(line('Причина видалення')).toBe('Дубль')
+    },
+  )
+
+  it('a live row shows its status and no deletion line, whatever an old reason says', async () => {
+    await parties({ type: 'EXPENSE', ...DELETED, deletedAt: null })
+    expect(screen.getByText('Оплачено')).toBeInTheDocument()
+    expect(screen.queryByTestId('detail-deleted')).toBeNull()
+    expect(line('Причина видалення')).toBeNull()
+  })
+
+  it.each(['SENIOR_INCOME', 'DROP_INCOME'] as const)('a rejected %s says why', async (type) => {
+    await parties({ type, status: 'REJECTED', rejectionReason: 'Немає чека' })
+    expect(line('Причина відмови')).toBe('Немає чека')
+  })
+
+  it('a type without its own block shows the project and the note', async () => {
+    await parties({ type: 'DROP_INCOME', projectId: 'pr', projectName: 'Альфа', notes: 'Аванс' })
+    expect(line('Проєкт')).toBe('Альфа')
+    expect(line('Примітки')).toBe('Аванс')
+  })
+
+  it('a salary without a month says so, never a dash', async () => {
+    await parties({ type: 'SALARY' })
+    expect(line('Період')).toBe('Без місяця')
+  })
+})

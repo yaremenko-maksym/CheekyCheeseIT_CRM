@@ -295,7 +295,7 @@ describe('TransactionsTable', () => {
     await chooseOption(0, 'Дохід з проєкту')
     await chooseOption(1, 'Очікує валідації')
     expect(rowOrder()).toEqual(['c'])
-    await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Скинути' }))
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
     const [typeSelect, statusSelect] = screen.getAllByRole('combobox')
     expect(typeSelect).toHaveTextContent('Усі типи')
@@ -319,7 +319,7 @@ describe('TransactionsTable', () => {
   it('«Скинути» keeps the search and clears the filters (one rule, §6.1)', async () => {
     renderTable([a, b, c], { initialSearch: { q: 'alice', status: 'PENDING' } })
     expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
-    await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Скинути' }))
     expect(rowOrder()).toEqual(['a'])
     expect(screen.getByPlaceholderText('Пошук транзакцій')).toHaveValue('alice')
   })
@@ -372,11 +372,11 @@ describe('TransactionsTable', () => {
     renderTable([a, b, c])
     await chooseOption(0, 'Витрата')
     await chooseOption(1, 'Валідовано')
-    expect(screen.getByText('Нічого не знайдено. Скиньте фільтри')).toBeInTheDocument()
+    expect(screen.getByText('Нічого не знайдено')).toBeInTheDocument()
     expect(
       screen.queryByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
     ).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
     expect(screen.queryByRole('button', { name: /Скинути/ })).not.toBeInTheDocument()
   })
@@ -414,7 +414,7 @@ describe('TransactionsTable', () => {
     renderTable([a, b, c], { initialSearch: { status: 'PENDING' } })
     expect(rowOrder()).toEqual(['b', 'c'])
     expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Очікує валідації або оплати')
-    await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Скинути' }))
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
   })
 

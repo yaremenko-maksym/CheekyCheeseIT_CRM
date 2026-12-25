@@ -1,5 +1,5 @@
 /** HR / JUNIOR salary list on phone and tablet (§5, §4 rows «HR / JUNIOR loading / error / empty»). */
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -57,6 +57,11 @@ function setup(over: Partial<SalaryListProps> = {}) {
 }
 
 describe('SalaryList', () => {
+  beforeEach(() =>
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') }),
+  )
+  afterEach(() => vi.useRealTimers())
+
   it('titles each row by its salary month and signs the amount as received', () => {
     setup()
     const rows = screen.getAllByTestId('salary-list-row')
@@ -71,6 +76,13 @@ describe('SalaryList', () => {
     expect(within(nov!).getByText('Очікує виплати')).toBeInTheDocument()
     expect(within(oct!).queryByText('Оплачено')).toBeNull()
     expect(oct).toHaveTextContent('05.11')
+    expect(oct).not.toHaveTextContent('05.11.2026')
+  })
+
+  it('the paid date carries its year when that is not the current one (M12)', () => {
+    vi.setSystemTime(new Date('2027-01-10T10:00:00.000Z'))
+    setup()
+    expect(screen.getAllByTestId('salary-list-row')[1]).toHaveTextContent('05.11.2026')
   })
 
   it('JUNIOR rows name the project; HR rows do not', () => {

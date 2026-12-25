@@ -226,7 +226,8 @@ describe('TransactionsTable states', () => {
 
   it('a search alone with no match: the filtered empty state', () => {
     setup({ search: { q: 'zzz' } })
-    expect(screen.getByText('Нічого не знайдено. Скиньте фільтри')).toBeInTheDocument()
+    expect(screen.getByText('Нічого не знайдено')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Очистити пошук' })).toBeInTheDocument()
   })
 })
 

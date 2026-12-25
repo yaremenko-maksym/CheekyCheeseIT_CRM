@@ -2,8 +2,9 @@
  * /finance on phone and tablet (§3.1, §3.4): the list replaces the table, and a row's gated
  * actions are reached from its detail, which closes before the action's dialog opens.
  */
-import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { api } from '@/lib/axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -98,6 +99,55 @@ describe('/finance on touch classes', () => {
     renderPage()
     expect(await screen.findByTestId('finance-list')).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  describe('pull to refresh (§6.2)', () => {
+    /** A pull of 300 px on the phone's scroller; the status line says how it went. */
+    function pull() {
+      const line = screen
+        .getAllByRole('status')
+        .find((el) => el.getAttribute('data-phase') !== null)!
+      const at = (clientY: number) => ({ touches: [{ clientY }] })
+      fireEvent.touchStart(line, at(0))
+      fireEvent.touchMove(line, at(300))
+      fireEvent.touchEnd(line)
+      return line
+    }
+    const listReads = () =>
+      vi.mocked(api.get).mock.calls.filter(([path]) => path === '/transactions').length
+
+    it('a pull on the phone reads the list again and says when it is done', async () => {
+      device.current = 'mobile'
+      renderPage()
+      await screen.findAllByTestId('finance-list-row')
+      const before = listReads()
+      const line = pull()
+      await waitFor(() => expect(line).toHaveTextContent('Оновлено щойно'))
+      expect(listReads()).toBe(before + 1)
+    })
+
+    it('a failed pull keeps the rows and never says «Оновлено щойно»', async () => {
+      device.current = 'mobile'
+      renderPage()
+      await screen.findAllByTestId('finance-list-row')
+      const read = vi.mocked(api.get).getMockImplementation()!
+      vi.mocked(api.get).mockImplementation(() => Promise.reject(new Error('offline')))
+      const line = pull()
+      expect(line).toHaveTextContent('Оновлюємо')
+      await waitFor(() => expect(line).toHaveAttribute('data-phase', 'idle'))
+      vi.mocked(api.get).mockImplementation(read)
+      expect(line).not.toHaveTextContent('Оновлено щойно')
+      expect(screen.getAllByTestId('finance-list-row')).toHaveLength(1)
+    })
+
+    it('a tablet has no pull gesture', async () => {
+      device.current = 'tablet'
+      renderPage()
+      await screen.findAllByTestId('finance-list-row')
+      expect(screen.queryAllByRole('status').filter((el) => el.hasAttribute('data-phase'))).toEqual(
+        [],
+      )
+    })
   })
 
   it('§7 Targets: on phone the header create button is 44 px (h-11)', async () => {

@@ -20,6 +20,7 @@ import { TransactionsTable } from './components/TransactionsTable'
 import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
 import { TransactionList } from './components/TransactionList'
 import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
+import { PullToRefresh } from '@/components/ui/pull-to-refresh'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { PANE_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { TwoPane } from '@/components/ui/two-pane'
@@ -291,7 +292,7 @@ function FinancePage() {
   useOpenSavedRow(transactions, txFetching, instead(setDetailTx))
   const createLabel = useCreateLabel(t`Нова транзакція`)
 
-  const { data: rates } = useQuery<ExchangeRates>({
+  const { data: rates, refetch: refetchRates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     staleTime: 1000 * 60 * 60,
@@ -338,6 +339,7 @@ function FinancePage() {
   // One layout mounted at a time (§3): phone and tablet get the list, desktop keeps the table.
   const device = useDeviceClass()
   const touchList = device !== 'desktop'
+  const isPhone = device === 'mobile'
   // Shell v2 §3: from 900 px the tablet shows the detail beside the list (ADMIN / SENIOR only).
   const wide = useMediaQuery(PANE_QUERY)
   const split = device === 'tablet' && wide
@@ -556,22 +558,29 @@ function FinancePage() {
           closeDeskDetail()
         }}
       >
-        {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. */}
+        {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. On a
+            phone the pull gesture owns the scroller. */}
         <div
           className={
-            split
+            split || isPhone
               ? // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                 'flex min-h-0 min-w-0 flex-1 flex-col'
               : // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                 cn('flex-1 min-h-0 min-w-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
           }
           // Stryker disable next-line ObjectLiteral,StringLiteral: scrollbar gutter is layout; jsdom computes no layout
-          style={split ? undefined : { scrollbarGutter: 'stable' }}
+          style={split || isPhone ? undefined : { scrollbarGutter: 'stable' }}
         >
           <div
             className={
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'
+              split
+                ? 'flex min-h-0 flex-1'
+                : isPhone
+                  ? 'min-h-0 flex-1'
+                  : touchList
+                    ? 'space-y-3'
+                    : 'space-y-6'
             }
           >
             {/* task-senior-settle-in-tx-row. The two senior-settlement cards
@@ -582,7 +591,7 @@ function FinancePage() {
           (ADMIN only), mirroring the salary pay flow. */}
 
             {/* task-company-share-cta: first element, right above the list (spec §4.2). */}
-            {split || !seniorStrip ? null : touchList ? (
+            {split || isPhone || !seniorStrip ? null : touchList ? (
               // Same 560 column and 16 px gutter as the list below it (§3.2 «SENIOR strip at 768»).
               <div className="px-4 sm:max-w-[560px]">{seniorStrip}</div>
             ) : (
@@ -617,6 +626,20 @@ function FinancePage() {
                   </div>
                 }
               />
+            ) : isPhone ? (
+              // §6.2: the pull is a phone gesture. A failed refetch must reject, or the line would
+              // say «Оновлено щойно» over old rows.
+              <PullToRefresh
+                onRefresh={() => Promise.all([refetchTx({ throwOnError: true }), refetchRates()])}
+              >
+                <div
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  className="space-y-3 pt-4 pb-6"
+                >
+                  {seniorStrip ? <div className="px-4">{seniorStrip}</div> : null}
+                  {list}
+                </div>
+              </PullToRefresh>
             ) : touchList ? (
               list
             ) : (
