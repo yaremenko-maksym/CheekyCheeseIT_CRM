@@ -25,6 +25,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { UsersController } from './users.controller'
 import type { SessionUser } from '@crm/shared'
+import { profileResponseStubs } from '../test/__test-helpers__/profile-response-stubs'
 
 const HR_ACTOR_ID = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1'
 
@@ -71,7 +72,7 @@ const maximalSeniorPayload = {
 
 function makeController(usersService: { createUser: ReturnType<typeof vi.fn> }): UsersController {
   return new UsersController(
-    usersService as never,
+    { ...profileResponseStubs(), ...usersService } as never,
     { list: vi.fn() } as never,
     {} as never,
     undefined,

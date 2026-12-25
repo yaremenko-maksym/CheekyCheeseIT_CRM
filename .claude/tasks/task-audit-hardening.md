@@ -535,6 +535,47 @@ else stays the same.
 
 Not in this PR: runner labels, repository settings, `ci.yml` job structure, load cuts.
 
+## K. Write endpoints answer the shared schema
+
+The write endpoints of users and teams answer what the shared response schemas describe, per viewer
+role, and the web opens the drop team it has just created.
+
+Acceptance criteria:
+
+1. Every user-returning write under `/api/users` (create a user as ADMIN, HR or MANAGER; create a drop;
+   `me`; `me/requisites`; edit; role; salary; note; requisites; archive and unarchive as ADMIN; the
+   senior-share approve, reject and cancel) answers the user exactly as the same caller's read does
+   (`GET /api/users/:id`, or `GET /api/users/me` for the caller), cut to the `userProfileSchema` keys by
+   one helper, `toProfileResponse`. The MANAGER archive keeps its `{ id, archivedAt }` answer. Since an
+   ADMIN's edit now answers the open senior-share proposal, the web shows the proposal toast only when
+   that save sent the senior share, and the usual "saved" toast otherwise.
+2. Over HTTP on a real database, for every role allowed to call each user-returning write: the answer's keys
+   are a subset of the `userProfileSchema` keys, contain every required key, and equal the caller's read.
+   An inventory test fails when a write handler of `UsersController` is listed neither in
+   `USER_WRITE_RESPONSES` nor in `NON_USER_WRITES`, and the real-database test fails when a role allowed
+   to call a listed write is not exercised (the pinned `@Roles` list, or for the `me` and senior-share
+   routes the roles their services admit).
+3. `POST /api/users/drops` answers `createDropResponseSchema` (`{ user, teamId }`). The web opens
+   `/team/$teamId` from `teamId`; a web unit test covers it; a mocked E2E creates a drop and sees the new
+   team open, its mock served through `jsonValid(createDropResponseSchema)`; the mock-contract baseline
+   is lowered.
+4. `PATCH /api/teams/:id` and `POST /api/teams/:id/rotate-senior` are described by
+   `teamWriteResponseSchema` (the team without `members`, with `managerId`). A unit test pins the
+   service's response columns to its keys; the web types both calls with it and a web unit test drives
+   both from the team page, asserting the URL and the body; the E2E team-write mocks
+   are served through `jsonValid(teamWriteResponseSchema)`. `POST /api/teams` (no web caller) returns
+   the same columns. Team archive and unarchive answer the team read; add and remove member send no
+   body.
+5. Unit doubles cover every changed controller branch (the mutation gate does not run real-database
+   specs), and a shared-schema spec covers the two new schemas.
+6. No change to who may call what; a write answers no field the caller's own read does not already
+   carry; no visible string; no migration.
+
+### Concurrency design
+
+No check-then-write path changes: every write keeps its transaction, locks and checks, and the answer is
+built after the write by the same read the caller would issue next.
+
 ## Assumptions
 
 - A1 (J6): the gate knows a security review by its `Security Review:` line and ignores only the positive
@@ -738,6 +779,18 @@ Not in this PR: runner labels, repository settings, `ci.yml` job structure, load
   guard that already parses job keys, rather than in a new script.
 - A1 (M2): the fake `gh` keeps its `pr checks` branch after `check-required-checks-complete.sh` is removed;
   no test calls it now, and removing it is a separate cleanup.
+- A1 (K): the two team writes take the smaller change: their current answer is described by
+  `teamWriteResponseSchema` rather than replaced by the full team. It carries no member data.
+- A1 (K): the user answer picks the `userProfileSchema` keys instead of calling `.parse()`: a read
+  masked for the caller carries nulls that the schema does not accept, and the write must answer exactly
+  what the read does.
+- A1 (K): `changeRequisites` now takes the caller (`@CurrentUser`) to build the caller's read; its route,
+  roles and body are unchanged.
+- A1 (K): the senior-share approve, reject and cancel keep their `{ user, permissions, data }` answer;
+  its `user` is cut to the same `userProfileSchema` keys as the other writes.
+- A1 (K): every user write reads the user once more after it commits, to answer the caller's read.
+- A1 (K): two existing real-database specs that build `UsersService` by hand now pass the real
+  `UsersAccessService` and `TosService`, because a user write now builds the caller's read.
 
 ## Follow-up #1862
 

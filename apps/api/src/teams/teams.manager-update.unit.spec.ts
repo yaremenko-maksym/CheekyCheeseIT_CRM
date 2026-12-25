@@ -3,7 +3,7 @@
  * the ADMIN-only `managerId` setter (SPEC-M-1, AC 4). Unit doubles for the mutation gate; the real-DB
  * proof is `projects.manager-writes.rbac.integration.spec.ts`.
  */
-import type { SessionUser } from '@crm/shared'
+import { teamWriteResponseSchema, type SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { TEAM_RESPONSE_COLUMNS, TeamsService } from './teams.service'
@@ -139,6 +139,12 @@ describe('TeamsService writes — response allow-list (#1578 SR-H-1)', () => {
       ].sort(),
     )
     expect('managerSharePercentOverride' in TEAM_RESPONSE_COLUMNS).toBe(false)
+  })
+
+  it('answers exactly the shared teamWriteResponseSchema keys (audit §K)', () => {
+    expect(Object.keys(TEAM_RESPONSE_COLUMNS).sort()).toEqual(
+      Object.keys(teamWriteResponseSchema.shape).sort(),
+    )
   })
 
   it('update returns through the allow-list, never the whole row', async () => {
