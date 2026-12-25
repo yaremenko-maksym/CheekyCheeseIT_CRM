@@ -15,6 +15,7 @@ import {
   floorAmountAtAccumulator,
   isCascadeAmountEdit,
   resolveEditCascade,
+  settledCurrencyMismatch,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -161,7 +162,17 @@ export class AdminEditService {
     const requestedFloored =
       data.amount === undefined
         ? undefined
-        : floorAmountAtAccumulator(tx.settledAmount, data.amount)
+        : floorAmountAtAccumulator(
+            // The accumulator is a floor only for an amount in its own currency.
+            settledCurrencyMismatch(
+              Number(tx.settledAmount),
+              tx.settledCurrency,
+              data.currency ?? tx.currency,
+            )
+              ? null
+              : tx.settledAmount,
+            data.amount,
+          )
     const amountChanged =
       requestedFloored !== undefined && amountsDiffer(requestedFloored, Number(tx.amount))
     const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
