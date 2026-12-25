@@ -519,6 +519,27 @@ describe('the entry of a write', () => {
     expect(findWrite(WRITE)).toBeUndefined()
   })
 
+  // R3-CR-L-2: the live share did not change, so the check says what the answer would have said.
+  it.each([
+    ['the share', { seniorSharePercent: 40 }, true],
+    ['the name', { displayName: 'Y' }, false],
+  ])('%s sent without an answer: the check tells of a proposal: %#', async (_, request, told) => {
+    patch.mockRejectedValue(NETWORK)
+    const before = { displayName: 'X', seniorSharePercent: 30 } as never
+    const now = { displayName: 'Y', seniorSharePercent: 30, pendingSeniorShare: { percent: 40 } }
+    get.mockResolvedValue({ data: { user: now } })
+    const view = setup()
+    await run(view, ({ result }) =>
+      result.current.updateMutation.mutateAsync(edit(request, { before })),
+    )
+    await check()
+    const proposal = ['Збережено. Сеньйору запропоновано 40% замість чинних 30%']
+    expect(toastSuccess.mock.calls).toEqual(told ? [proposal] : [])
+    expect(Boolean(snack())).toBe(!told)
+    expect(view.args.onClose).toHaveBeenCalledOnce()
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
   describe('the manager share after a saved profile (H-3)', () => {
     const data = edit(
       { displayName: 'Y', managerSharePercent: 45 },

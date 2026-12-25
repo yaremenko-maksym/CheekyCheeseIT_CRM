@@ -5,6 +5,8 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { PAYMENT_METHOD_LABELS } from '../money-changes'
 import { LeaveConfirm, MoneyConfirm } from '../UserFormConfirms'
 
+const SHARE = msg`Частка дропа`
+
 beforeEach(() => loadCatalog('uk'))
 
 describe('LeaveConfirm', () => {
@@ -65,13 +67,13 @@ describe('MoneyConfirm', () => {
           },
           {
             field: 'dropSharePercent',
-            label: msg`Частка дропа`,
+            label: SHARE,
             was: '5%',
             now: '7%',
             diff: '+2%',
           },
           // A stored value is shown as it is, never read as a message.
-          { field: 'bankUahRecipient', label: msg`IBAN`, was: 'Ткач {О}', now: 'Ткач Олег' },
+          { field: 'bankUahRecipient', label: msg`IBAN`, was: SHARE.id, now: 'Ткач Олег' },
         ]}
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
@@ -89,7 +91,7 @@ describe('MoneyConfirm', () => {
     ).toEqual([
       'Спосіб виплатиБулоНе вказаноСтанеФОП (UAH)',
       'Частка дропаБуло5%Стане7%Різниця+2%',
-      'IBANБулоТкач {О}СтанеТкач Олег',
+      `IBANБуло${SHARE.id}СтанеТкач Олег`,
     ])
     // SP-M-3: the old value is struck out; where there was none, nothing is.
     expect(within(card).getByText('5%')).toHaveClass('line-through')

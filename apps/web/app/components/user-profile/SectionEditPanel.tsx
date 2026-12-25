@@ -21,6 +21,7 @@ import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /** One save of a section. */
 export interface SectionSave {
@@ -126,8 +127,7 @@ export function SectionEditPanel({
 
   const mutation = useOneAtATime(
     useMutation({
-      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-      networkMode: 'always',
+      ...NEVER_PARKED,
       mutationFn: save,
       onSuccess: () => {
         if (body.current) onClose()

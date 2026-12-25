@@ -36,6 +36,7 @@ import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
+import { NEVER_PARKED } from '@/lib/never-parked'
 import { FormAlert } from './user-dialog/FormAlert'
 import { LeaveConfirm } from './user-dialog/UserFormConfirms'
 
@@ -119,8 +120,7 @@ function ArchiveDialog({
     queryFn: () => api.get<ArchiveImpact>(`/users/${user.id}/archive-impact`).then((r) => r.data),
     staleTime: 0,
     // Offline the question fails at once; it is not parked until the network is back.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
   } as const
   const {
     data: impact,
@@ -136,8 +136,7 @@ function ArchiveDialog({
   const mutationKey = ['user-archive', user.id]
   const mutation = useMutation({
     mutationKey,
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async ({ shown, session }: { shown: UserImpact; session: symbol }) => {
       // Its own request, outside the cache: a joined refetch is retried, would answer after a
       // reconnect and send an archive pressed while offline.

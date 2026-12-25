@@ -178,9 +178,9 @@ export function UserForm({
   const [contractAsked, setContractAsked] = useState(false)
   const [typedContract, setTypedContract] = useState<string | null>(null)
   const [confirm, showConfirm] = useState<Confirm | null>(null)
-  const questions = useDoublePress()
+  const presses = useDoublePress()
   const setConfirm = (next: Confirm | null) => {
-    questions.changed()
+    presses.changed()
     showConfirm(next)
   }
 
@@ -419,6 +419,8 @@ export function UserForm({
 
   // ── Actions ───────────────────────────────────────────────────────────────
   const create = (from = value) => {
+    // As in `save`: the rest of a double tap on «Залишитися» creates nobody.
+    if (presses.tooSoon()) return
     const checked = checkCreate(from)
     if (checked.request) {
       createMutation.mutate({
@@ -463,7 +465,7 @@ export function UserForm({
   const save = () => {
     // On a phone «Зберегти» lies under the way back of a question: the rest of a double tap on that
     // is not a save.
-    if (questions.tooSoon()) return
+    if (presses.tooSoon()) return
     setCheckedStep(3)
     // Stryker disable next-line OptionalChaining: equivalent, an edit always has its user; the type does not say so
     const request = checkEdit()?.request
@@ -505,10 +507,10 @@ export function UserForm({
     })
   }
 
-  const contractPress = useDoublePress()
   const endContract = (ready: boolean) => {
-    // «Зберегти чернетку» stands where «Додати контракт» was pressed: a double press is not a save.
-    if (contractPress.tooSoon()) return
+    // «Зберегти чернетку» stands where «Додати контракт» was pressed, and both buttons lie under
+    // «Залишитися»: a double press is not a save.
+    if (presses.tooSoon()) return
     setChecked(false)
     contractMutation.mutate({
       body: contractChanged ? typedContract : null,
@@ -563,7 +565,7 @@ export function UserForm({
       secondary = {
         label: <Trans>Додати контракт</Trans>,
         onClick: () => {
-          contractPress.changed()
+          presses.changed()
           setContractAsked(true)
           setContractShown(true)
         },
@@ -611,9 +613,10 @@ export function UserForm({
     primary = {
       label: <Trans>Спробувати ще раз</Trans>,
       // The same request: the first one may have been carried out.
-      onClick: () =>
-        createMutation.variables &&
-        createMutation.mutate({ ...createMutation.variables, afterUnknown: true }),
+      onClick: () => {
+        if (presses.tooSoon() || !createMutation.variables) return
+        createMutation.mutate({ ...createMutation.variables, afterUnknown: true })
+      },
       testId: 'user-create-retry',
     }
   } else if (lastStep) {
@@ -834,7 +837,7 @@ export function UserForm({
         was={stored.email}
         now={value.email}
         // The rest of a double tap on «Зберегти» would take the typed email back unread.
-        tooSoon={questions.tooSoon}
+        tooSoon={presses.tooSoon}
         onCancel={() => {
           // Not confirmed: it must not wait in the form for a later save.
           form.setFieldValue('email', saved.values.email)

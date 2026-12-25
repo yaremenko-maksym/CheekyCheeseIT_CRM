@@ -30,6 +30,7 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /**
  * task-648-fix-round-1 (COPY-H-4). `ApprovalsService.assertRespondable`'s two
@@ -117,7 +118,7 @@ export function useArchiveUser(userId: string) {
   const { t } = useLingui()
   const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
@@ -145,8 +146,7 @@ export function useResendPersonalEmailInvite(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       const res = await api.post<{ ok: true; delivered: boolean }>(
@@ -186,8 +186,7 @@ export function useChangePersonalEmail(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (personalEmail: string | null) => {
       assertOnline()
       const res = await api.patch<{ ok: true; delivered: boolean | null }>(
@@ -323,8 +322,7 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
   }
   const mutation = useMutation({
     mutationKey: shareAnswerKey(scope, id),
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       const response = await api.post<UserWithPermissionsResponse | ProjectDetailDto>(
@@ -383,8 +381,7 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
   }
   const mutation = useMutation({
     mutationKey: shareAnswerKey(scope, id),
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     // Stryker disable next-line ArrowFunction: the mutated node here is the WHOLE `mutationFn` value — `onSuccess` below takes no argument (a rejection has no confirmed percent to name), so the resolved response body is never read by anything downstream.
     mutationFn: async (reason: string) => {
       assertOnline()
@@ -481,8 +478,7 @@ function useOneRestore(
   const mutationKey = unarchiveUserKey(userId)
   // Offline a restore fails at once: a parked one would be sent after a reconnect, maybe by someone
   // else.
-  // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-  const { mutate } = useMutation({ ...options, mutationKey, networkMode: 'always' })
+  const { mutate } = useMutation({ ...options, mutationKey, ...NEVER_PARKED })
   const isPending = useIsMutating({ mutationKey }) > 0
   return {
     isPending,

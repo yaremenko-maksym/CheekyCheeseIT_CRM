@@ -27,6 +27,7 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import { dismissFailedUploads, enqueueUpload, useIsUploading } from '@/lib/upload-queue'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /** Same base the axios client uses — needed for plain <a href> downloads. */
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? '/api'
@@ -168,8 +169,7 @@ export function useSaveResumeLayout(userId: string) {
   const onError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: ['save-senior-resume-layout', userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (layout: ResumeLayoutOptions) => {
       assertOnline()
       return parseResponse(await api.put(`/users/${userId}/resume/layout`, { layout }))
@@ -191,8 +191,7 @@ export function useSaveResumeHeader(userId: string) {
   const onError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: ['save-senior-resume-header', userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (header: ResumeHeaderOverrides) => {
       assertOnline()
       return parseResponse(await api.put(`/users/${userId}/resume/header`, { header }))
@@ -229,8 +228,7 @@ export function useSaveResumeFacts(userId: string) {
   const onError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: ['save-senior-resume-facts', userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async ({ facts }: { facts: ResumeFacts; silent?: boolean }) => {
       assertOnline()
       return parseResponse(await api.put(`/users/${userId}/resume/facts`, { facts }))
@@ -252,8 +250,7 @@ export function useSubmitResume(userId: string) {
   const onError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: ['submit-senior-resume', userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       return parseResponse(await api.post(`/users/${userId}/resume/submit`))
@@ -286,8 +283,7 @@ function useStagedAction<TInput>(
   const onWriteError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: [key, userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (input: TInput) => {
       assertOnline()
       return parseResponse(await send(input))
@@ -414,8 +410,7 @@ export function useIngestResumeText(userId: string) {
   const onError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: ['ingest-senior-resume-text', userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (text: string) => {
       assertOnline()
       return parseResponse(await api.post(`/users/${userId}/resume/text`, { text }))
@@ -444,8 +439,7 @@ export function useDeleteResume(userId: string) {
   const onError = useResumeWriteError(userId)
   const mutation = useMutation({
     mutationKey: ['delete-senior-resume', userId],
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       return parseResponse(await api.delete(`/users/${userId}/resume`))

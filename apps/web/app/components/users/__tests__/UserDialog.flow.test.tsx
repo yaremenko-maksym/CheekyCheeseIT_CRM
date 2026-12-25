@@ -656,8 +656,8 @@ describe('a create that failed', () => {
 
 /** The half second in which a second press of the same double press is not taken. */
 function afterDoublePress() {
-  const real = Date.now
-  vi.spyOn(Date, 'now').mockImplementation(() => real.call(Date) + 500)
+  const ahead = Date.now() - realNow.call(Date) + 500
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + ahead)
 }
 
 describe('the contract of the created user', () => {
@@ -689,6 +689,26 @@ describe('the contract of the created user', () => {
     press('wizard-save-draft-btn')
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
   })
+
+  // R3-CR-M-1: the primary of the step lies under the way back of the question about leaving.
+  it.each(['wizard-save-draft-btn', 'wizard-mark-ready-btn'])(
+    'the second tap on «Залишитися» does not press %s',
+    async (write) => {
+      pace.ms = 500
+      const { onClose } = await onContract()
+      fireEvent.change(await screen.findByTestId('editor'), { target: { value: 'Новий текст' } })
+      press('dialog-close')
+      fireEvent.click(await screen.findByTestId('user-dialog-leave-safe'))
+      press(write)
+      await waitFor(() => expect(screen.queryByTestId('user-dialog-leave')).toBeNull())
+      expect(http.patch).not.toHaveBeenCalled()
+      expect(http.post).not.toHaveBeenCalled()
+      afterDoublePress()
+      press(write)
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+      expect(http.patch).toHaveBeenCalledOnce()
+    },
+  )
 
   it('«Позначити готовим» saves a changed text first', async () => {
     const { onClose } = await onContract()
@@ -1551,6 +1571,36 @@ describe('edit', () => {
     press('user-dialog-submit')
     expect(await screen.findByTestId('user-dialog-money-confirm')).toBeInTheDocument()
     expect(http.patch).not.toHaveBeenCalled()
+  })
+
+  it('the second tap on «Залишитися» does not create the user; a later one does', async () => {
+    pace.ms = 500
+    open()
+    await fillJunior()
+    press('dialog-close')
+    fireEvent.click(await screen.findByTestId('user-dialog-leave-safe'))
+    press('user-dialog-submit')
+    await waitFor(() => expect(screen.queryByTestId('user-dialog-leave')).toBeNull())
+    expect(http.post).not.toHaveBeenCalled()
+    afterDoublePress()
+    press('user-dialog-submit')
+    await waitFor(() => expect(http.post).toHaveBeenCalledOnce())
+  })
+
+  it('the second tap on «Залишитися» does not send a create without an answer again', async () => {
+    pace.ms = 500
+    http.post.mockRejectedValue(NO_ANSWER)
+    open()
+    await createJunior()
+    await screen.findByTestId('user-create-unknown')
+    press('dialog-close')
+    fireEvent.click(await screen.findByTestId('user-dialog-leave-safe'))
+    press('user-create-retry')
+    await waitFor(() => expect(screen.queryByTestId('user-dialog-leave')).toBeNull())
+    expect(http.post).toHaveBeenCalledOnce()
+    afterDoublePress()
+    press('user-create-retry')
+    await waitFor(() => expect(http.post).toHaveBeenCalledTimes(2))
   })
 
   // #1846, ported: here the question comes with the save, not with leaving the field.

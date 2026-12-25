@@ -39,6 +39,7 @@ import {
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 export const NOTIFICATION_PREFERENCES_QUERY_KEY = ['notification-preferences'] as const
 
@@ -86,8 +87,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
     UpdateNotificationPreferenceVars,
     { previousItem: NotificationPreferencesResponseClient['items'][number] | undefined }
   >({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async ({ type, emailEnabled }) => {
       assertOnline()
       await api.put('/notifications/preferences', { items: [{ type, emailEnabled }] })

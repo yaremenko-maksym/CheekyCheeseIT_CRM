@@ -6,6 +6,7 @@ import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/sh
 import { api } from '@/lib/axios'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
 
@@ -120,8 +121,7 @@ export function useSaveContractBody(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (bodyMarkdown: string) => {
       assertOnline()
       const res = await api.patch<unknown>(`/users/${userId}/contract`, { bodyMarkdown })
@@ -144,8 +144,7 @@ export function useMarkContractReady(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       const res = await api.post<unknown>(`/users/${userId}/contract/ready`)
@@ -168,8 +167,7 @@ export function useRevertContract(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     // `expectedStatus` = the status the page shows (the one the dialog's warning was chosen from);
     // the API refuses with 409 when the contract moved meanwhile (e.g. got signed).
     mutationFn: async (expectedStatus: RevertContractBody['expectedStatus']) => {
@@ -197,8 +195,7 @@ export function useResetContractToTemplate(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       const res = await api.post<unknown>(`/users/${userId}/contract/reset`)
@@ -270,8 +267,7 @@ export function useSaveContractCustomValues(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const mutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async (customValues: Record<string, string>) => {
       assertOnline()
       const res = await api.patch<unknown>(`/users/${userId}/contract/custom-values`, {

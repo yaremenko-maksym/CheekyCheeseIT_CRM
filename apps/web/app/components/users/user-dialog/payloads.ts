@@ -94,13 +94,13 @@ export function isSalaryChanged(
   user: Pick<UserProfileDto, 'monthlySalary' | 'salaryCurrency'> | null,
 ): boolean {
   const now = String(value.monthlySalary ?? '').trim()
-  const was = String(user?.monthlySalary ?? '')
+  if (!user) return now !== ''
+  const was = String(user.monthlySalary ?? '')
   if (now === '' && was === '') return false
   return (
     // An empty side is NaN, which differs from every amount.
     parseStrictAmount(now) !== parseStrictAmount(was) ||
-    // Stryker disable next-line OptionalChaining: without a user the amounts differ already
-    value.salaryCurrency !== (user?.salaryCurrency ?? 'USD')
+    value.salaryCurrency !== (user.salaryCurrency ?? 'USD')
   )
 }
 

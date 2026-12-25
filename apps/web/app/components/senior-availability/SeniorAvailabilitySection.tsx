@@ -20,6 +20,7 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { hasNoAnswer, OfflineError } from '@/lib/axios-utils'
 import { mayStillRun } from '@/lib/user-writes'
+import { NEVER_PARKED } from '@/lib/never-parked'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
 
 type Status = SeniorAvailabilityDto['status']
@@ -105,8 +106,7 @@ function AvailabilityForm({
   }
   const save = useOneAtATime(
     useMutation({
-      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-      networkMode: 'always',
+      ...NEVER_PARKED,
       mutationFn: (body: SeniorAvailabilityDto) =>
         section.save({
           target,

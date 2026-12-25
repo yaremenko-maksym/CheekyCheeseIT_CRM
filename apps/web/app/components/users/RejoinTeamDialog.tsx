@@ -36,6 +36,7 @@ import { PendingLabel } from '@/components/users/PendingLabel'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -94,8 +95,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
 
   const mutation = useOneAtATime(
     useMutation({
-      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-      networkMode: 'always',
+      ...NEVER_PARKED,
       mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
         section.save({
           target,

@@ -13,7 +13,6 @@ import { DOUBLE_PRESS_MS } from '@/lib/double-press'
 import { cn } from '@/lib/utils'
 import { useRoomToDock } from './use-room-to-dock'
 
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const BUTTON = 'mt-0 h-auto min-h-11 w-full whitespace-normal lg:pointer-fine:min-h-9'
 
 /**
@@ -49,7 +48,7 @@ export function ConfirmCard({
   /** Of the card; its buttons are `{testId}-safe` and `{testId}-act`. */
   testId: string
 }) {
-  const nowhere = useRef(false)
+  const nowhere = useRef<boolean>(null)
   // Where the form changes its container it joins the page again, over an open question: so the
   // question joins again after it.
   const container = `${useDeviceClass()} ${useRoomToDock()}`
@@ -121,6 +120,7 @@ function ActButton({
   useEffect(() => {
     const timer = setTimeout(() => setEarly(false), DOUBLE_PRESS_MS)
     return () => clearTimeout(timer)
+    // Stryker disable next-line ArrayDeclaration: equivalent, any list that never changes runs it once
   }, [])
   return (
     <AlertDialogAction

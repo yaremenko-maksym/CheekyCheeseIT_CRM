@@ -26,6 +26,7 @@ import {
   sendRequest,
   type Write,
 } from '@/lib/user-writes'
+import { NEVER_PARKED } from '@/lib/never-parked'
 import { editOutcome } from './edit-outcome'
 import type { CreateRequest, EditRequest, UserFormValue } from './requests'
 
@@ -182,6 +183,19 @@ export function useUserDialogMutations({
       onClose()
     } else patchWrite(writeId, unknown ? { state: 'unknown', onCheck } : { state: 'failed' })
   }
+  /**
+   * COPY-H-6: the live share did NOT change, a proposal was opened, and the toast says so.
+   * PR #1876: the profile also carries a proposal that was open before, so it is announced only when
+   * this save sent the share (the request has that key only when the share changed).
+   */
+  const saidProposal = (user: UserProfileDto, request: EditRequest) => {
+    const { pendingSeniorShare: pending, seniorSharePercent } = user
+    if (!pending || request.seniorSharePercent === undefined) return false
+    toast.success(
+      t`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
+    )
+    return true
+  }
   /** Says how a write ended to someone who has closed the form. */
   const report = (message: MessageDescriptor, userId: string) =>
     snackbar({
@@ -198,8 +212,7 @@ export function useUserDialogMutations({
   const createMutation = useMutation({
     // Offline a request fails at once: a parked one would be sent after a reconnect, maybe by
     // someone else.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async ({ request, afterUnknown }: CreateSubmit) => {
       await assertRepeated(afterUnknown)
       if (request.kind === 'drop') {
@@ -260,8 +273,7 @@ export function useUserDialogMutations({
     const email = body.email.toLowerCase()
     const there = users.some((user) => user.email.toLowerCase() === email)
     return () => {
-      // Stryker disable next-line OptionalChaining: `checkWrite` calls this only while the entry is there
-      const form = findWrite(writeId)?.onOpen
+      const { onOpen: form }: Partial<Write> = findWrite(writeId) ?? {}
       patchWrite(
         writeId,
         there
@@ -284,8 +296,7 @@ export function useUserDialogMutations({
   const contractTarget = `contract ${createdUserId}`
   /** Both endings of the contract step save a changed text first. */
   const contractMutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async ({ body, ready }: ContractSubmit) => {
       const path = `/users/${createdUserId}/contract`
       if (body !== null) {
@@ -346,8 +357,7 @@ export function useUserDialogMutations({
   }
 
   const updateMutation = useMutation({
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     // task-manager-share-slider AC 3: a changed manager share goes through the existing ADMIN-only
     // setter after the profile PATCH (no second write path).
     mutationFn: async ({ userId, request, before }: EditSubmit) => {
@@ -398,16 +408,11 @@ export function useUserDialogMutations({
         onClose()
         return
       }
-      const { pendingSeniorShare: pending, seniorSharePercent, displayName } = user
-      // COPY-H-6: the live share did NOT change, a proposal was opened, and the toast says so.
-      // PR #1876: the answer also carries a proposal that was open before, so it is announced only
-      // when this save sent the share (the request has that key only when the share changed).
-      if (pending && submit.request.seniorSharePercent !== undefined) {
-        toast.success(
-          t`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
-        )
-      } else if (isOpen()) toast.success(t`Зміни збережено`)
-      else report(msg`Зміни збережено: ${displayName}`, submit.userId)
+      const { displayName } = user
+      if (!saidProposal(user, submit.request)) {
+        if (isOpen()) toast.success(t`Зміни збережено`)
+        else report(msg`Зміни збережено: ${displayName}`, submit.userId)
+      }
       onClose()
     },
   })
@@ -428,7 +433,9 @@ export function useUserDialogMutations({
         refresh('users-admin', 'users', 'teams')
         void queryClient.invalidateQueries({ queryKey: ['user-profile', userId] })
         const { displayName } = data.user
-        report(msg`Зміни збережено: ${displayName}`, userId)
+        if (!saidProposal(data.user, request)) {
+          report(msg`Зміни збережено: ${displayName}`, userId)
+        }
         onClose()
         return
       }

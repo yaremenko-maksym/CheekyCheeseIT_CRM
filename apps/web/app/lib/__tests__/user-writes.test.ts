@@ -373,6 +373,15 @@ describe('an edit nobody knows the outcome of', () => {
   })
 })
 
+it('a reader that is gone is not listened for any more', () => {
+  const left = vi.spyOn(Set.prototype, 'delete')
+  const { unmount } = renderHook(() => store.useWrites())
+  const before = left.mock.calls.filter(([one]) => typeof one === 'function').length
+  unmount()
+  expect(left.mock.calls.filter(([one]) => typeof one === 'function')).toHaveLength(before + 1)
+  left.mockRestore()
+})
+
 describe('what the server has now', () => {
   const rows = [
     { id: 'u-1', archivedAt: '2026-12-23T10:00:00Z' },
@@ -393,7 +402,7 @@ describe('what the server has now', () => {
       return { data: rows }
     })
     const client = new QueryClient()
-    await expect(store.readAllUsers(client)).rejects.toThrow()
+    await expect(store.readAllUsers(client)).rejects.toThrow('another session')
     expect(client.getQueryData(['users-admin', { archived: 'all' }])).toBeUndefined()
   })
 
@@ -402,6 +411,6 @@ describe('what the server has now', () => {
     const client = new QueryClient()
     expect(await store.readArchived(client, 'u-1')).toBe(true)
     expect(await store.readArchived(client, 'u-2')).toBe(false)
-    await expect(store.readArchived(client, 'u-3')).rejects.toThrow()
+    await expect(store.readArchived(client, 'u-3')).rejects.toThrow('user not in the list')
   })
 })

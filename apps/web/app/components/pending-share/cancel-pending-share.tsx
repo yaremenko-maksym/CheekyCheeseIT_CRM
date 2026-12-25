@@ -26,6 +26,7 @@ import {
   useOneAnswer,
 } from '@/hooks/use-user-profile'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /**
  * task-648-fix-round-2 (SR-H-2 / SPEC-H-2 / CR-H-3 / UX-H-3(r2) / QA-HIGH-2).
@@ -102,8 +103,7 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
   const isAnswering = useIsAnsweringShare(scope, id)
   const mutation = useMutation({
     mutationKey: shareAnswerKey(scope, id),
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
-    networkMode: 'always',
+    ...NEVER_PARKED,
     mutationFn: async () => {
       assertOnline()
       const response = await api.post<unknown>(

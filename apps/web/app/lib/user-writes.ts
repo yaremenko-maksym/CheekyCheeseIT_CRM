@@ -225,7 +225,6 @@ export function restoreWrites(viewerId: string): void {
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  // Stryker disable next-line ArrowFunction: a listener left behind only wakes an unmounted component, which draws nothing
   return () => listeners.delete(listener)
 }
 
@@ -257,7 +256,6 @@ export async function readAllUsers(queryClient: QueryClient): Promise<UserProfil
   const asked = feedbackSession()
   const { data } = await api.get<UserProfileDto[]>('/users?archived=all')
   // The account changed meanwhile: the answer is not for the new one, nor for its cache.
-  // Stryker disable next-line StringLiteral: the callers only read that it failed
   if (asked !== feedbackSession()) throw new Error('another session')
   queryClient.setQueryData(['users-admin', { archived: 'all' }], data)
   return data
@@ -266,7 +264,6 @@ export async function readAllUsers(queryClient: QueryClient): Promise<UserProfil
 /** Whether a user is archived now; rejects without an answer. */
 export async function readArchived(queryClient: QueryClient, userId: string): Promise<boolean> {
   const user = (await readAllUsers(queryClient)).find((one) => one.id === userId)
-  // Stryker disable next-line ConditionalExpression,StringLiteral: the callers only read that it failed, and the next line fails without a user too
   if (!user) throw new Error('user not in the list')
   return Boolean(user.archivedAt)
 }

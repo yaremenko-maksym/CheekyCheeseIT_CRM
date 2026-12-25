@@ -33,8 +33,8 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, MessageDescriptor> = {
 const percent = (value: number | null | undefined) => (value == null ? null : `${value}%`)
 
 function salary(amount: unknown, currency: string | null | undefined): string | null {
-  // Stryker disable next-line StringLiteral: equivalent, no text that is not a number is an amount
-  const value = parseStrictAmount(String(amount ?? ''))
+  // Nothing stored is no amount either: its text is not a number.
+  const value = parseStrictAmount(String(amount))
   return Number.isNaN(value) ? null : formatAmount(value, currency ?? 'USD')
 }
 
