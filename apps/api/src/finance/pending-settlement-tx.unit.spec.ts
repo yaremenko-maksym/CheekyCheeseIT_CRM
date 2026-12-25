@@ -134,12 +134,25 @@ interface Opts {
   claimRows?: Array<{ id: string; amount: string }>
   /** What the flip `.returning()` yields; default = the flipped row. */
   flipRows?: Array<Record<string, unknown>>
+  /** The receipt on the source row when the flip locks it; default = none. */
+  storedReceipt?: { receiptDocumentId: string | null; receiptExternalUrl: string | null }
 }
 
 function build(opts: Opts = {}) {
   const obligation = obligationRow(opts.obligation)
   const source = sourceRow(opts.source)
+  const receiptLocks: Array<{ where: unknown; strength: string }> = []
   const dbtx: Record<string, unknown> = {}
+  dbtx['select'] = () => ({
+    from: () => ({
+      where: (where: unknown) => ({
+        for: async (strength: string) => {
+          receiptLocks.push({ where, strength })
+          return opts.storedReceipt ? [opts.storedReceipt] : []
+        },
+      }),
+    }),
+  })
   dbtx['update'] = (table: unknown) => ({
     set: (set: Record<string, unknown>) => ({
       where: (where: unknown) => {
@@ -193,7 +206,7 @@ function build(opts: Opts = {}) {
     invoices as unknown as InvoicesService,
     nbu as unknown as NbuCurrencyService,
   )
-  return { svc, dbtx, invoices, inserts, events: h.events as Event[] }
+  return { svc, dbtx, invoices, inserts, receiptLocks, events: h.events as Event[] }
 }
 
 const kinds = (events: Event[]) =>
@@ -455,7 +468,8 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
     it('zero flipped rows after the source date moved: the answer names the edit', async () => {
       const { svc, dbtx, events, invoices, inserts } = build({ flipRows: [] })
       const fresh = { status: 'PENDING_PAYMENT', deletedAt: null, txDate: NOW }
-      dbtx['select'] = () => ({ from: () => ({ where: async () => [fresh] }) })
+      const read = () => Object.assign(Promise.resolve([fresh]), { for: async () => [] })
+      dbtx['select'] = () => ({ from: () => ({ where: read }) })
       await expect(
         svc.settleByAdmin(OB_ID, settlerAdmin, { ...ADMIN_PERSONAL, txDate: '2026-07-15' }),
       ).rejects.toMatchObject({
@@ -567,8 +581,22 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
       await s.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
       expect(s.inserts[0]).toMatchObject({
         action: 'PAY',
-        metadata: { newDocId: null, newExtUrl: url },
+        metadata: { oldDocId: null, oldExtUrl: null, newDocId: null, newExtUrl: url },
       })
+    })
+
+    it('the PAY entry names the receipt the flip found on the row, not the one read before', async () => {
+      const s = build({
+        source: { receiptDocumentId: null, receiptExternalUrl: 'https://old' },
+        storedReceipt: { receiptDocumentId: 'doc-attached', receiptExternalUrl: null },
+        flipRows: [{ id: SRC_ID, type: 'SENIOR_INCOME', receiptExternalUrl: 'https://paid' }],
+      })
+      await s.svc.settleByAdmin(OB_ID, settlerAdmin, ADMIN_PERSONAL)
+      expect(s.inserts[0]).toMatchObject({
+        metadata: { oldDocId: 'doc-attached', oldExtUrl: null, newExtUrl: 'https://paid' },
+      })
+      expect(s.receiptLocks).toHaveLength(1)
+      expect(compile(s.receiptLocks[0]!.where).params).toEqual([SRC_ID])
     })
   })
 })

@@ -18,6 +18,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { lockRace } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { PendingSettlementService } from './pending-settlement.service'
 import type { TransactionsService } from './transactions.service'
 
 const APP_NAME = 'stale-status-writers-spec'
@@ -46,28 +47,31 @@ const senior = session(SENIOR_ID, 'SENIOR')
 const drop = session(DROP_ID, 'DROP')
 
 type IncomeType = 'SENIOR_INCOME' | 'DROP_INCOME'
+type PayableType = 'SALARY' | 'SENIOR_PENDING_PAYOUT'
 
 describe.skipIf(!hasDatabaseUrl())('a write that waited for another one (real DB)', () => {
   let raw: Pool
   let pool: Pool
   let race: ReturnType<typeof lockRace>
   let service: TransactionsService
+  let settlement: PendingSettlementService
 
   const clean = async () => {
     await raw.query('DELETE FROM notifications WHERE user_id = ANY($1::uuid[])', [USER_IDS])
     await raw.query('DELETE FROM transaction_audit_log WHERE target_id = $1', [TX_ID])
+    await raw.query('DELETE FROM pending_obligations WHERE source_transaction_id = $1', [TX_ID])
     await raw.query('DELETE FROM transactions WHERE id = $1', [TX_ID])
     await raw.query('DELETE FROM payout_requests WHERE id = $1', [REQUEST_ID])
     await raw.query('DELETE FROM documents WHERE id = $1', [DOC_ID])
     await raw.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [USER_IDS])
   }
 
-  const seed = (type: IncomeType, status: string) =>
+  const seed = (type: IncomeType | PayableType, status: string) =>
     raw.query(
       `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, period_month,
          tx_date, created_by, receipt_external_url)
        VALUES ($1, $2, $3, 100, 'EUR', $4, '2026-12', now(), $4, $5)`,
-      [TX_ID, type, status, type === 'SENIOR_INCOME' ? SENIOR_ID : DROP_ID, OLD_LINK],
+      [TX_ID, type, status, type === 'DROP_INCOME' ? DROP_ID : SENIOR_ID, OLD_LINK],
     )
 
   /** `call` reads the row before `change` commits and writes after it. */
@@ -119,6 +123,8 @@ describe.skipIf(!hasDatabaseUrl())('a write that waited for another one (real DB
       db,
       notificationsService: new NotificationsService(db, {} as never),
     })
+    const invoices = { autoCreateForSeniorPayout: () => Promise.resolve() }
+    settlement = new PendingSettlementService(db, invoices as never, {} as never)
   })
 
   beforeEach(async () => {
@@ -262,6 +268,51 @@ describe.skipIf(!hasDatabaseUrl())('a write that waited for another one (real DB
 
       expect(await row()).toMatchObject({ document, link })
       expect(await journal()).toEqual([])
+    })
+  })
+
+  describe.each<[PayableType, string, () => Promise<unknown>]>([
+    [
+      'SALARY',
+      'PENDING',
+      () => service.paySalary(TX_ID, { receiptExternalUrl: NEW_LINK, currency: 'EUR' }, admin),
+    ],
+    [
+      'SENIOR_PENDING_PAYOUT',
+      'PENDING_PAYMENT',
+      () =>
+        settlement.settleByAdminSourceTransaction(TX_ID, admin, {
+          receiptExternalUrl: NEW_LINK,
+          fundingSource: 'ADMIN_PERSONAL',
+          payerAdminId: ADMIN_ID,
+          currency: 'USD',
+        }),
+    ],
+  ])('pay of a %s after another receipt was linked meanwhile', (type, status, pay) => {
+    // The journal entry is what keeps a replaced file from being deleted.
+    it.each([
+      ['a file', `receipt_external_url = NULL, receipt_document_id = '${DOC_ID}'`, DOC_ID, null],
+      ['a link', `receipt_external_url = '${OLD_LINK}2'`, null, `${OLD_LINK}2`],
+    ])('%s: the journal names it as the replaced one', async (_kind, change, document, link) => {
+      await seed(type, status)
+      if (type === 'SENIOR_PENDING_PAYOUT') {
+        await raw.query(
+          `INSERT INTO pending_obligations (creditor_user_id, debtor_type, debtor_user_id,
+             source_transaction_id, amount, currency, status)
+           VALUES ($1, 'ADMIN', $2, $3, 100, 'EUR', 'PENDING')`,
+          [SENIOR_ID, ADMIN_ID, TX_ID],
+        )
+      }
+
+      expect(await behind(change, pay)).toBe('written')
+
+      expect(await row()).toMatchObject({ status: 'PAID', document: null, link: NEW_LINK })
+      expect(await journal()).toMatchObject([
+        {
+          action: 'PAY',
+          metadata: { oldDocId: document, oldExtUrl: link, newDocId: null, newExtUrl: NEW_LINK },
+        },
+      ])
     })
   })
 
