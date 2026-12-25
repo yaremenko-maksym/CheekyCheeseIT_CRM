@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ViewPermissions } from '@crm/shared'
 import type { User } from '../database/schema'
+import { userProfileSchema } from '@crm/shared'
 import {
   computePendingSeniorShare,
   projectProfileUser,
-  withoutManagerShare,
+  toProfileResponse,
 } from './profile-view.util'
 
 const target = {
@@ -126,6 +127,15 @@ describe('projectProfileUser', () => {
     'requisites',
   ]
   const allOn = Object.fromEntries(ALL_FLAGS.map((f) => [f, true]))
+
+  it('audit §K: every projected key but updatedAt is a response-schema key, so a write answer keeps it', () => {
+    const projected = Object.keys(projectProfileUser(full, perms(allOn), row, pending))
+    const schemaKeys = Object.keys(userProfileSchema.shape)
+    expect(projected.filter((k) => !schemaKeys.includes(k))).toEqual(['updatedAt'])
+    expect(
+      Object.keys(toProfileResponse(projectProfileUser(full, perms(allOn), row, pending))),
+    ).toEqual(projected.filter((k) => k !== 'updatedAt'))
+  })
 
   it('exposes every gated field when all flags are on, never leaking googleId/locale/pendingSeniorSharePercent', () => {
     const out = projectProfileUser(full, perms(allOn), row, pending)
@@ -295,10 +305,23 @@ describe('projectProfileUser', () => {
   })
 })
 
-describe('withoutManagerShare (#1578 SR-H-1)', () => {
-  it('drops the manager share and keeps every other field of the row', () => {
-    const out = withoutManagerShare({ id: 'u-1', displayName: 'Persona', managerSharePercent: 30 })
-    expect(out).toEqual({ id: 'u-1', displayName: 'Persona' })
-    expect('managerSharePercent' in out).toBe(false)
+describe('toProfileResponse (audit §K)', () => {
+  const schemaKeys = Object.keys(userProfileSchema.shape)
+
+  it('keeps exactly the response-schema keys and drops every other key', () => {
+    const declared = Object.fromEntries(schemaKeys.map((k) => [k, `v-${k}`]))
+    expect(toProfileResponse({ ...declared, updatedAt: 'u', notInSchema: 'n' })).toEqual(declared)
+  })
+
+  it('adds no key the projection did not carry', () => {
+    const out = toProfileResponse({ id: 'u-1', displayName: 'Persona', managerSharePercent: 30 })
+    expect(Object.keys(out)).toEqual(['id', 'displayName', 'managerSharePercent'])
+  })
+
+  it('keeps a key whose value is null or undefined', () => {
+    expect(toProfileResponse({ email: null, phone: undefined })).toStrictEqual({
+      email: null,
+      phone: undefined,
+    })
   })
 })

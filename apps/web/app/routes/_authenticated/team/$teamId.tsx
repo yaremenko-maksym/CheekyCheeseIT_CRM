@@ -4,7 +4,7 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
-import type { TeamDto } from '@crm/shared'
+import type { TeamDto, TeamWriteResponseDto } from '@crm/shared'
 import { compareNames } from '@crm/shared'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
@@ -71,7 +71,8 @@ function TeamDetailPage() {
   // controller endpoint POST /api/teams/:id/rotate-senior which delegates
   // to TeamsService.rotateSenior (existing service primitive).
   const rotateSeniorMutation = useMutation({
-    mutationFn: (sId: string) => api.post(`/teams/${teamId}/rotate-senior`, { newSeniorId: sId }),
+    mutationFn: (sId: string) =>
+      api.post<TeamWriteResponseDto>(`/teams/${teamId}/rotate-senior`, { newSeniorId: sId }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
@@ -174,7 +175,7 @@ function TeamDetailPage() {
       name: string
       notes: string
       seniorSharePercentOverride: number | null
-    }) => api.patch(`/teams/${teamId}`, data),
+    }) => api.patch<TeamWriteResponseDto>(`/teams/${teamId}`, data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
       void queryClient.invalidateQueries({ queryKey: ['teams'] })

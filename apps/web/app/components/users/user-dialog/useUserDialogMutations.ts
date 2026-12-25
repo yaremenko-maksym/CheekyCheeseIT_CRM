@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios'
 import type {
   AdminUpdateUserDto,
   CreateDropDto,
+  CreateDropResponseDto,
   CreateUserDto,
   managerCreateDropSchema,
   managerCreateUserSchema,
@@ -124,12 +125,12 @@ export function useUserDialogMutations({
   })
 
   // DROP role — separate endpoint that atomically provisions both the user
-  // and the drop-team. Response shape: `{ user, team: { id, ... }, members }`
+  // and the drop-team. Response shape: `createDropResponseSchema` (`{ user, teamId }`)
   // — we navigate to the new team detail page on success (mirrors the legacy
   // CreateDropDialog flow now folded into UserDialog).
   const createDropMutation = useMutation({
     mutationFn: (data: CreateDropDto | z.output<typeof managerCreateDropSchema>) =>
-      api.post<{ user: UserProfileDto; team: { id: string } }>('/users/drops', data),
+      api.post<CreateDropResponseDto>('/users/drops', data),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -142,10 +143,7 @@ export function useUserDialogMutations({
       // within the spec «4-5 sec» band.
       toast.success(t`Дропа створено`, { duration: 4500 })
       onClose()
-      const newTeamId = res.data.team?.id
-      if (newTeamId) {
-        void navigate({ to: '/team/$teamId', params: { teamId: newTeamId } })
-      }
+      void navigate({ to: '/team/$teamId', params: { teamId: res.data.teamId } })
     },
     onError: (err: AxiosError<{ message?: string }>) => {
       toast.error(
@@ -219,7 +217,7 @@ export function useUserDialogMutations({
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
       void queryClient.invalidateQueries({ queryKey: ['user-profile', editingUser?.id] })
     },
-    onSuccess: (response) => {
+    onSuccess: (response, variables) => {
       // task-648-fix-round-2 (COPY-H-6): «Пользователь обновлён» is a lie for
       // the one field this whole PR exists for — the live column was NOT
       // updated, a proposal was opened. Every other field on the same form
@@ -228,8 +226,11 @@ export function useUserDialogMutations({
       // already carries the opened proposal — no extra round-trip.
       // `AxiosResponse.data` is non-optional — an `?.` here would be dead
       // defensiveness, and the mutation gate is right to call that out.
+      // PR #1876 (CR-L-1, CR-L-3): an ADMIN's answer carries a proposal that is already open, so
+      // announce it only when this save sent the share; the edit payload carries that key only when
+      // the share changed. Judged by what was sent, not by `editingUser`, which may have changed by now.
       const pending = response.data.pendingSeniorShare
-      if (pending) {
+      if (pending && variables.seniorSharePercent !== undefined) {
         // task-648-fix-round-4 (COPY-L-15): this is the moment the fact is
         // born, and it was the one place calling it «новая доля» — a second
         // later the same reader sees «Предложено N%» on the badge and

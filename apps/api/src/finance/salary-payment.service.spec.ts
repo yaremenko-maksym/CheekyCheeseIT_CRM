@@ -13,7 +13,7 @@ import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { salaryMonthInitializations } from '../database/schema'
+import { salaryMonthInitializations, transactions } from '../database/schema'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
@@ -102,6 +102,9 @@ interface Harness {
     afterTransactionCreated: ReturnType<typeof vi.fn>
   }
   dbtx: unknown
+  /** What the month claim passes to onConflictDoNothing and to returning. */
+  claimArgs: Array<{ conflict: unknown; returning: unknown }>
+  automaticFindFirst: ReturnType<typeof vi.fn>
   onChainClaim: Record<
     'consumedRefusal' | 'recordReclaimAfterRelease' | 'logReclaimAfterRelease',
     ReturnType<typeof vi.fn>
@@ -147,6 +150,7 @@ function make(
   const freshSelectWheres: unknown[] = []
   const selectArgs: unknown[] = []
   const returningArgs: unknown[] = []
+  const claimArgs: Harness['claimArgs'] = []
   const claimQueue = [...(opts.claims ?? [])]
   const existingQueue = [...(opts.existingAutomatic ?? [])]
   const insertedQueue = [...(opts.insertedSalaryIds ?? [])]
@@ -176,6 +180,7 @@ function make(
   const postClaimRows = () =>
     opts.postClaimRow === null ? [] : [opts.postClaimRow ?? { status: 'PENDING', deletedAt: null }]
 
+  const automaticFindFirst = vi.fn(async (_arg?: unknown) => existingQueue.shift())
   const dbtx = {
     select: (arg: unknown) => {
       selectArgs.push(arg)
@@ -201,8 +206,12 @@ function make(
         inserts.push({ table, row })
         const isClaim = 'initializedBy' in row
         return {
-          onConflictDoNothing: () => ({
-            returning: async () => (isClaim ? (claimQueue.shift() ?? [{ id: 'claim' }]) : []),
+          onConflictDoNothing: (conflict: unknown) => ({
+            returning: async (returning: unknown) => {
+              if (!isClaim) return []
+              claimArgs.push({ conflict, returning })
+              return claimQueue.shift() ?? [{ id: 'claim' }]
+            },
           }),
           returning: async (arg: unknown) => {
             returningArgs.push(arg)
@@ -212,7 +221,7 @@ function make(
         }
       },
     }),
-    query: { transactions: { findFirst: vi.fn(async () => existingQueue.shift()) } },
+    query: { transactions: { findFirst: automaticFindFirst } },
     delete: (table: unknown) => ({
       where: async (where: unknown) => {
         deletes.push({ table, where })
@@ -303,6 +312,8 @@ function make(
     salary,
     lifecycle,
     dbtx,
+    claimArgs,
+    automaticFindFirst,
   }
 }
 
@@ -1270,6 +1281,37 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     // An empty RETURNING is a normal outcome, not a failure to log.
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it('claims the month on the receiver and month pair and reads back only the marker id', async () => {
+    const h = make({ admin: { id: 'a' }, hr })
+    await h.svc.createMonthlySalaries('2026-10')
+    expect(h.claimArgs).toEqual([
+      {
+        conflict: {
+          target: [salaryMonthInitializations.receiverId, salaryMonthInitializations.salaryMonth],
+        },
+        returning: { id: salaryMonthInitializations.id },
+      },
+    ])
+  })
+
+  it('looks for an existing automatic SALARY of that receiver and month, id only', async () => {
+    const h = make({ admin: { id: 'a' }, hr })
+    await h.svc.createMonthlySalaries('2026-10')
+    expect(h.automaticFindFirst).toHaveBeenCalledTimes(1)
+    const query = h.automaticFindFirst.mock.calls[0]![0] as { where: never; columns: unknown }
+    const { sql, params } = dialect.sqlToQuery(query.where)
+    expect(params.slice(0, 3)).toEqual(['SALARY', 'hr-1', '2026-10'])
+    expect(sql).toContain(`"${transactions.type.name}" = $1`)
+    expect(query.columns).toEqual({ id: true })
+  })
+
+  it('writes no project key for a receiver without a project', async () => {
+    const h = make({ admin: { id: 'a' }, hr })
+    await h.svc.createMonthlySalaries('2026-10')
+    const row = h.inserts.find((i) => !('initializedBy' in i.row))!.row
+    expect(row).not.toHaveProperty('projectId')
   })
 
   it('selects only the id of the inserted salary row', async () => {
