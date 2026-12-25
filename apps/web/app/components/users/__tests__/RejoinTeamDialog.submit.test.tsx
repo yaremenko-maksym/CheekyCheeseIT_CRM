@@ -36,12 +36,13 @@ function renderDialog() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <RejoinTeamDialog open onClose={() => {}} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return qc
 }
 
 describe('RejoinTeamDialog — CREATE_NEW submit', () => {
@@ -65,5 +66,14 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       }),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the HR list under its own key of the teams family', async () => {
+    const qc = renderDialog()
+    await waitFor(() => expect(screen.getByText('Olena HR')).toBeInTheDocument())
+
+    expect(qc.getQueryData(['teams', 'hr-options'])).toEqual([
+      { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' },
+    ])
   })
 })
