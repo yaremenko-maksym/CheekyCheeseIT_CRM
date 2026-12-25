@@ -8,6 +8,7 @@
  * the redacted token (п.1 enforced by the real AuditLogService.diff).
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { DrizzleQueryError } from 'drizzle-orm'
 import { of, lastValueFrom, throwError } from 'rxjs'
 import { HttpException, HttpStatus, type CallHandler, type ExecutionContext } from '@nestjs/common'
 import type { Reflector } from '@nestjs/core'
@@ -224,6 +225,35 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
     // Error must be logged loudly
     expect(loggerErrorSpy).toHaveBeenCalledOnce()
     expect(loggerErrorSpy.mock.calls[0]![0]).toContain('Failed to persist audit record')
+  })
+
+  it('a failed audit insert is logged through the shared log helpers, without parameter values', async () => {
+    const cause = Object.assign(new Error('null value: private-value'), {
+      name: 'PostgresError',
+      code: '23502',
+      detail: 'Failing row contains (private-value).',
+      table_name: 'audit_log',
+    })
+    recordSpy.mockRejectedValue(
+      new DrizzleQueryError('insert into "audit_log" values ($1)', ['private-value'], cause),
+    )
+    usersService.findById
+      .mockResolvedValueOnce(makeUser({ displayName: 'Old Name' }))
+      .mockResolvedValueOnce(makeUser({ displayName: 'New Name' }))
+    const logged = vi.spyOn(interceptor['logger'], 'error').mockImplementation(() => undefined)
+
+    const ctx = makeExecutionContext('actor-uuid', 'user-uuid')
+    expect(await lastValueFrom(await interceptor.intercept(ctx, makeCallHandler()))).toBe(
+      'response',
+    )
+
+    expect(logged).toHaveBeenCalledOnce()
+    const [message, stack] = logged.mock.calls[0]! as [string, string]
+    expect(message).toMatch(
+      /^\[AuditInterceptor\] Failed to persist audit record for target=user-uuid action=profile_edit\. .*23502/,
+    )
+    expect(stack).toMatch(/^Error\n\s+at /)
+    expect(message + stack).not.toContain('private-value')
   })
 
   // ── MED (security-audit authz-hardening): impersonation attribution ───────

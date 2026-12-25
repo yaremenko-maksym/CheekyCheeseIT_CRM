@@ -128,8 +128,8 @@ export class AuditInterceptor implements NestInterceptor {
       } catch (auditErr) {
         // Audit is best-effort: log loudly but don't break the response.
         this.logger.error(
-          `[AuditInterceptor] Failed to persist audit record for target=${targetId} action=${action}: ${(auditErr as Error).message}`,
-          (auditErr as Error).stack,
+          `[AuditInterceptor] Failed to persist audit record for target=${targetId} action=${action}.${dbErrorLogSuffix(auditErr)}`,
+          strictErrorStack(auditErr),
         )
       }
     }
