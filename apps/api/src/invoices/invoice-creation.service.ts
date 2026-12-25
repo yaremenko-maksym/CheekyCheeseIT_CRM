@@ -133,6 +133,11 @@ export class InvoiceCreationService {
       .limit(1)
     if (!payoutTx) return
     if (payoutTx.type !== 'PAYOUT') return
+    await this.printPayoutInvoice(payoutTx)
+  }
+
+  private async printPayoutInvoice(payoutTx: Transaction, printsDone = 0): Promise<void> {
+    const payoutTxId = payoutTx.id
     if (!payoutTx.payoutRequestId) {
       this.logger.warn(`autoCreateForPayout: PAYOUT tx=${payoutTxId} has no payoutRequestId`)
       return
@@ -291,10 +296,7 @@ export class InvoiceCreationService {
     })
 
     if (!(await this.linkOrDiscard(payoutTx, doc.id, adminId, sha256Hash))) {
-      this.logger.warn(
-        `autoCreateForPayout: PAYOUT ${payoutTxId} changed while its invoice was rendering`,
-      )
-      return
+      return this.printAgain(payoutTx, printsDone + 1)
     }
 
     // task-i18n-stage4-task6, Step 5: neutral legacy title (still required —
@@ -337,21 +339,14 @@ export class InvoiceCreationService {
    * Shared implementation. Idempotent: skips if `invoice_document_id` is
    * already populated (a previous trigger already generated the document).
    * The PDF and the S3 upload run outside any transaction, so the row can change
-   * under them; see `linkOrDiscard`. A row that moved on gets a fresh print only
-   * if an invoice is still due, at most `MAX_INVOICE_PRINTS` in one run. Past
-   * that, as after a failure before the link, the row stays without an invoice:
-   * a re-issue reports it for a manual check, and a later run can issue it.
+   * under them; see `linkOrDiscard` and `printAgain`. A failure before the link
+   * stores nothing, so a re-issue reports the row for a manual check only when it
+   * already has a voided signature.
    */
   private async autoCreate(tx: Transaction, printsDone = 0): Promise<void> {
     // ---- Idempotency guard ----
     if (tx.invoiceDocumentId) {
       this.logger.debug(`autoCreate: tx ${tx.id} already has invoiceDocumentId, skipping`)
-      return
-    }
-    if (printsDone >= MAX_INVOICE_PRINTS) {
-      this.logger.error(
-        `autoCreate: tx ${tx.id} changed during each of ${printsDone} prints, left without an invoice`,
-      )
       return
     }
 
@@ -428,14 +423,7 @@ export class InvoiceCreationService {
 
     // ---- 3. Link the document and insert the COMPANY auto-signature ----
     if (!(await this.linkOrDiscard(tx, doc.id, adminId, sha256Hash))) {
-      this.logger.warn(`autoCreate: tx ${tx.id} changed while its invoice was rendering`)
-      const [current] = await this.db.db
-        .select()
-        .from(nonDeletedTransactions)
-        .where(eq(nonDeletedTransactions.id, tx.id))
-        .limit(1)
-      if (current?.status === tx.status) await this.autoCreate(current, printsDone + 1)
-      return
+      return this.printAgain(tx, printsDone + 1)
     }
 
     // ---- 4. Notify counterparty ----
@@ -454,6 +442,29 @@ export class InvoiceCreationService {
     this.logger.log(
       `autoCreate: tx=${tx.id} type=${tx.type} counterparty=${counterpartyRow.id} doc=${doc.id} hash=${sha256Hash.slice(0, 8)}`,
     )
+  }
+
+  /**
+   * After a print that was not linked: prints the row as it is now, only if an
+   * invoice is still due, at most `MAX_INVOICE_PRINTS` in one run. Past that the
+   * row stays without an invoice, and a later run can issue it.
+   */
+  private async printAgain(tx: Transaction, printsDone: number): Promise<void> {
+    this.logger.warn(`autoCreate: tx ${tx.id} changed while its invoice was rendering`)
+    const [current] = await this.db.db
+      .select()
+      .from(nonDeletedTransactions)
+      .where(eq(nonDeletedTransactions.id, tx.id))
+      .limit(1)
+    if (current?.status !== tx.status || current.invoiceDocumentId) return
+    if (printsDone >= MAX_INVOICE_PRINTS) {
+      this.logger.error(
+        `autoCreate: tx ${tx.id} changed during each of ${printsDone} prints, left without an invoice`,
+      )
+      return
+    }
+    if (current.type === 'PAYOUT') await this.printPayoutInvoice(current, printsDone)
+    else await this.autoCreate(current, printsDone)
   }
 
   /**

@@ -832,7 +832,7 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
 
   it('a payout that got another invoice during the print keeps it: the upload is discarded', async () => {
     const h = makeHarness({
-      selects: [[payout()], [income({})]],
+      selects: [[payout()], [income({})], [payout({ invoiceDocumentId: 'doc-other' })]],
       users: [SENIOR, ADMIN],
       links: [false],
     })
@@ -847,8 +847,65 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
     })
     expect(h.notify).not.toHaveBeenCalled()
     expect(h.logger.log).not.toHaveBeenCalled()
+    expect(h.pdf).toHaveBeenCalledTimes(1)
     expect(h.logger.warn).toHaveBeenCalledExactlyOnceWith(
-      `autoCreateForPayout: PAYOUT ${PAYOUT_ID} changed while its invoice was rendering`,
+      `autoCreate: tx ${PAYOUT_ID} changed while its invoice was rendering`,
+    )
+  })
+
+  it('a payout that changed during the print and is still paid: printed again as it is now', async () => {
+    const h = makeHarness({
+      selects: [
+        [payout()],
+        [income({})],
+        [payout({ txDate: new Date('2026-04-02T00:00:00Z') })],
+        [income({})],
+      ],
+      users: [SENIOR, ADMIN, SENIOR, ADMIN],
+      links: [false, true],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.pdf).toHaveBeenCalledTimes(2)
+    expect(h.pdf.mock.calls[1]![0]).toMatchObject({
+      // the whole payout again, not the PAYOUT row's own amount
+      transaction: { amount: '1500.000000', txDate: new Date('2026-04-02T00:00:00Z') },
+    })
+    expect(h.updates[1]!.values).toMatchObject({ invoiceDocumentId: 'doc-2' })
+    expect(params(h.updates[1]!.where)).toContain('2026-04-02T00:00:00.000Z')
+    expect(h.discard).toHaveBeenCalledExactlyOnceWith('doc-1', 'admin-1', h.savepoint)
+    expect(h.notify).toHaveBeenCalledTimes(1)
+    expect(h.logger.error).not.toHaveBeenCalled()
+  })
+
+  it('a payout that is no longer paid is not printed again', async () => {
+    const h = makeHarness({
+      selects: [[payout()], [income({})], [payout({ status: 'PENDING_PAYMENT' })]],
+      users: [SENIOR, ADMIN],
+      links: [false],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.pdf).toHaveBeenCalledTimes(1)
+    expect(h.notify).not.toHaveBeenCalled()
+  })
+
+  it('a payout that changes under every print is left without an invoice after the third', async () => {
+    const h = makeHarness({
+      selects: Array.from({ length: 4 }, () => [[payout()], [income({})]]).flat(),
+      users: Array.from({ length: 4 }, () => [SENIOR, ADMIN]).flat(),
+      links: [false, false, false],
+    })
+
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+
+    expect(h.pdf).toHaveBeenCalledTimes(3)
+    expect(h.discard).toHaveBeenCalledTimes(3)
+    expect(h.notify).not.toHaveBeenCalled()
+    expect(h.logger.error).toHaveBeenCalledExactlyOnceWith(
+      `autoCreate: tx ${PAYOUT_ID} changed during each of 3 prints, left without an invoice`,
     )
   })
 

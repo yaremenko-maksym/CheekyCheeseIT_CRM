@@ -2,10 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { ConfigService } from '@nestjs/config'
 import type { SessionUser } from '@crm/shared'
 import { MAKSYM_ID, roundShareAmount } from '@crm/shared'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HrAccessService } from '../common/hr-access.service'
 import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
 import type { Env } from '../config/env'
@@ -139,6 +139,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
   let pool: Pool
   let db: ReturnType<typeof drizzle<typeof schema>>
   let s3: FakeS3Service
+  let docs: DocumentsService
   let svc: TransactionsService
   let settleSvc: PendingSettlementService
   /** Amount printed on each generated PDF, by the hash its signature carries. */
@@ -284,15 +285,16 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
       return result
     }
     s3 = new FakeS3Service()
+    docs = new DocumentsService(
+      dbService,
+      s3 as unknown as S3Service,
+      {} as unknown as CompressionService,
+      {} as unknown as HrAccessService,
+    )
     const invoices = new InvoicesService(
       dbService,
       pdf,
-      new DocumentsService(
-        dbService,
-        s3 as unknown as S3Service,
-        {} as unknown as CompressionService,
-        {} as unknown as HrAccessService,
-      ),
+      docs,
       s3 as unknown as S3Service,
       new NotificationsService(dbService, makeTelemetryErrorsStub()),
       { get: () => 'https://verify.test' } as unknown as ConfigService<Env, true>,
@@ -342,6 +344,7 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
     restoreSoleAdmin = await isolateSoleAdmin(db as never, MAKSYM_ID)
   })
   afterEach(async () => {
+    vi.restoreAllMocks()
     await restoreSoleAdmin?.()
     restoreSoleAdmin = undefined
   })
@@ -413,6 +416,41 @@ describe.skipIf(!hasDatabaseUrl())('the invoice of a share an edit closed — re
 
       const result = await close()
 
+      await expectOneCurrentInvoice(PAID)
+      expect(result).not.toHaveProperty('invoiceReissueIncomplete')
+    })
+
+    it('a discard that fails in the database keeps the voided signature, so the close still issues the invoice', async () => {
+      await declareIncome()
+      await settle(DROP.id)
+      const upload = s3.holdNextUpload()
+      const slowSettle = settle(SENIOR.id)
+      await Promise.race([upload.entered, slowSettle])
+      await editIncome(REOPENED_INCOME)
+      // A real SQL error on the handle the discard was given: without the savepoint it aborts
+      // the whole transaction, the voided signature included.
+      const discard = vi
+        .spyOn(docs, 'softDeleteInternal')
+        .mockImplementationOnce(async (_id, _by, tx) => {
+          await tx!.execute(sql`select 1 / 0`)
+        })
+      upload.release()
+      await slowSettle
+
+      expect(discard).toHaveBeenCalledTimes(1)
+      const reopened = (await shareOf(SENIOR.id)).row
+      expect(reopened.invoiceDocumentId).toBeNull()
+      expect(await signaturesOf(reopened.id)).toEqual([
+        expect.objectContaining({ signerRole: 'COMPANY', voidedAt: expect.any(Date) }),
+      ])
+      const [leftover, ...others] = await liveInvoices(SENIOR.id)
+      expect(leftover!.id).toBe(discard.mock.calls[0]![0])
+      expect(others).toEqual([])
+
+      const result = await close()
+
+      // The leftover stays live without a link; without it the usual picture must hold.
+      await db.delete(documents).where(eq(documents.id, leftover!.id))
       await expectOneCurrentInvoice(PAID)
       expect(result).not.toHaveProperty('invoiceReissueIncomplete')
     })
