@@ -6,7 +6,7 @@ import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { NoLead, TeamStatusPill } from '../../team-list/components/TeamRows'
-import { activeMember, type TeamMember } from '../roster'
+import { activeMember, opensNoProfile, type TeamMember } from '../roster'
 
 /** «Про команду»: who leads it, who hires for it, since when. */
 export function AboutTeam({
@@ -17,14 +17,14 @@ export function AboutTeam({
 }: {
   team: TeamDto
   viewerRole: Role | undefined
-  /** The notes are internal: only for those who may write them. */
+  /** The notes are shown to those who can edit the team. */
   showNotes: boolean
   /** «Редагувати», for those who may. */
   action?: ReactNode
 }) {
   const locale = useLocale()
   const hrs = team.members.filter((m) => m.role === 'HR')
-  const plain = viewerRole === 'DROP' || viewerRole === 'SENIOR'
+  const plain = opensNoProfile(viewerRole)
   const person = ({ id, userId, displayName }: TeamMember) => (
     <ProfileNameLink
       key={id}

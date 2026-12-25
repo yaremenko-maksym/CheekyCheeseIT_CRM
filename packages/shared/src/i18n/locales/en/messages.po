@@ -13929,6 +13929,7 @@ msgid "{0, plural, one {дохід} few {доходи} many {доходів} oth
 msgstr "{0, plural, one {income entry} other {income entries}}"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка сеньйора в команді"
 msgstr "Senior share in this team"
 
@@ -14666,6 +14667,7 @@ msgstr "Resume before confirmation.pdf"
 msgid "Рік завершення"
 msgstr "End year"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка з профілю"
 msgstr "Share from the profile"

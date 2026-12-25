@@ -77,7 +77,7 @@
     "tests/senior-teamless.spec.ts": 1,
     "tests/shell-v2.spec.ts": 2,
     "tests/tailored-resume.spec.ts": 5,
-    "tests/team.spec.ts": 13,
+    "tests/team.spec.ts": 12,
     "tests/ui-invariants-pr56.spec.ts": 15,
     "tests/users.spec.ts": 3
   }

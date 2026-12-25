@@ -30,6 +30,7 @@ import { canRotateSeniorOn, needsUserList } from './team-detail/constants'
 import {
   activeMember,
   addMemberCandidates,
+  opensNoProfile,
   teamActiveProjects,
   vacantSeniors,
 } from './team-detail/roster'
@@ -211,7 +212,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
           <TeamNotFound userRole={user?.role} />
         ) : pending ? (
           showSkeleton ? (
-            <TeamLoadingSkeleton />
+            <TeamLoadingSkeleton facts={opensNoProfile(user?.role)} />
           ) : (
             <div aria-busy="true" />
           )

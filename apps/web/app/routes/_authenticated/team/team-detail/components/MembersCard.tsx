@@ -21,7 +21,8 @@ import {
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { cn } from '@/lib/utils'
 import { AVATAR_TINT } from '../../../users/components/UsersTouchRow'
-import { canRemoveMember } from '../roster'
+import { canRemoveMember, opensNoProfile } from '../roster'
+import { MemberFacts } from './MemberFacts'
 
 /** Three lines on one height: the skeleton of the section has the same rows. */
 export const TEAM_ROW =
@@ -53,7 +54,7 @@ export function MembersCard({
       : members
 
   // Their rows lead nowhere, so they do not answer a pointer.
-  const plain = viewerRole === 'DROP' || viewerRole === 'SENIOR'
+  const plain = opensNoProfile(viewerRole)
 
   return (
     <RecordSection title={<Trans>Учасники</Trans>} action={action} testId="team-members">
@@ -68,12 +69,13 @@ export function MembersCard({
               key={member.id}
               data-list-row
               data-testid={`team-member-${member.userId}`}
-              className="flex"
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              className={plain ? undefined : 'flex'}
             >
               <ProfileNameLink
                 userId={member.userId}
                 viewerRole={viewerRole ?? 'JUNIOR'}
-                className={cn(plain ? 'px-4' : ROW_LINK, TEAM_ROW)}
+                className={cn(TEAM_ROW, plain ? 'min-h-0 px-4 pb-0' : ROW_LINK)}
               >
                 <UserAvatar
                   avatarDocumentId={member.avatarDocumentId}
@@ -97,22 +99,14 @@ export function MembersCard({
                     ) : null}
                   </span>
                   <span className="block">{i18n._(ROLE_LABEL_MESSAGES[member.role])}</span>
-                  <span className="block">
-                    {plain ? (
-                      // No way to the profile for them, so the address itself is the way to write.
-                      <a
-                        href={`mailto:${member.email}`}
-                        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-                        className="rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
-                      >
-                        <EmailText>{member.email}</EmailText>
-                      </a>
-                    ) : (
+                  {plain ? null : (
+                    <span className="block">
                       <EmailText>{member.email}</EmailText>
-                    )}
-                  </span>
+                    </span>
+                  )}
                 </span>
               </ProfileNameLink>
+              {plain ? <MemberFacts member={member} /> : null}
               {canManage ? (
                 // Kept on every row, so the names of all of them wrap at one edge.
                 <div

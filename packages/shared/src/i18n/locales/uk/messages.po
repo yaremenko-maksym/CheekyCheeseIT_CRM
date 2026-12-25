@@ -13929,6 +13929,7 @@ msgid "{0, plural, one {дохід} few {доходи} many {доходів} oth
 msgstr "{0, plural, one {дохід} few {доходи} many {доходів} other {доходу}}"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка сеньйора в команді"
 msgstr "Частка сеньйора в команді"
 
@@ -14666,6 +14667,7 @@ msgstr "Резюме перед підтвердженням.pdf"
 msgid "Рік завершення"
 msgstr "Рік завершення"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Частка з профілю"
 msgstr "Частка з профілю"

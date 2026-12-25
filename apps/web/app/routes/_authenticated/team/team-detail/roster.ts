@@ -9,6 +9,10 @@ export type TeamMember = TeamDto['members'][number]
 export const activeMember = (team: TeamDto, role: Role): TeamMember | null =>
   team.members.find((m) => m.role === role && !m.leftAt) ?? null
 
+/** Names are plain text for them, and a member row says more. */
+export const opensNoProfile = (role: Role | undefined): boolean =>
+  role === 'DROP' || role === 'SENIOR'
+
 /** ADMIN removes anyone but a senior, a junior and the last HR; anybody else only themselves. */
 export function canRemoveMember(
   member: TeamMember,

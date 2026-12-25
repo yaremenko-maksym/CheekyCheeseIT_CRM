@@ -6,19 +6,39 @@ import {
   RecordSection,
 } from '@/components/user-profile/RecordSection'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+import { FACT_LINE, FACTS } from './MemberFacts'
 
-/** Rows of people or projects that are on their way, on the height of the real ones. */
-export function TeamRowsSkeleton({ rows }: { rows: number }) {
+/**
+ * Rows of people or projects that are on their way, on the height of the real ones. `facts`: the
+ * viewer opens no profiles, so a member row has its email, Telegram and phone under the role.
+ */
+export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?: boolean }) {
   return (
     <RecordList>
       {Array.from({ length: rows }, (_, at) => (
         <li key={at} data-testid="team-skeleton-row">
-          <div className="grid h-[84px] grid-cols-[36px_1fr] content-start gap-x-2 px-4 py-3">
+          <div
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+            className={cn(
+              'grid grid-cols-[36px_1fr] content-start gap-x-2 px-4 pt-3',
+              facts ? 'h-[54px]' : 'h-[84px]',
+            )}
+          >
             <Skeleton className="row-span-3 size-9 rounded-full" />
             <Skeleton className="my-1 h-4 w-2/5" />
             <Skeleton className="my-1 h-2.5 w-1/5" />
-            <Skeleton className="my-1 h-2.5 w-3/5" />
+            {facts ? null : <Skeleton className="my-1 h-2.5 w-3/5" />}
           </div>
+          {facts ? (
+            <div data-testid="skeleton-facts" className={FACTS}>
+              {['w-3/5', 'w-2/5', 'w-1/2'].map((width) => (
+                <div key={width} className={FACT_LINE}>
+                  <Skeleton className={cn('h-2.5', width)} />
+                </div>
+              ))}
+            </div>
+          ) : null}
         </li>
       ))}
     </RecordList>
@@ -28,7 +48,7 @@ export function TeamRowsSkeleton({ rows }: { rows: number }) {
 const Value = () => <Skeleton className="my-1 h-3.5 w-40 max-w-full" />
 
 /** The sections of a team before it is there: the real titles, keys and tracks, empty values. */
-export function TeamLoadingSkeleton() {
+export function TeamLoadingSkeleton({ facts }: { facts: boolean }) {
   return (
     <div data-testid="team-loading">
       <p role="status" className="sr-only">
@@ -52,7 +72,7 @@ export function TeamLoadingSkeleton() {
           </RecordFields>
         </RecordSection>
         <RecordSection title={<Trans>Учасники</Trans>}>
-          <TeamRowsSkeleton rows={3} />
+          <TeamRowsSkeleton rows={3} facts={facts} />
         </RecordSection>
       </div>
     </div>

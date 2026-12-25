@@ -110,17 +110,6 @@ describe('MembersCard rendering', () => {
     expect(screen.queryByText('Немає учасників')).toBeNull()
   })
 
-  it.each([
-    ['SENIOR', true],
-    ['DROP', true],
-    ['HR', false],
-  ] as const)('%s, who has no way to the profile, writes from the row: %s', (viewerRole, link) => {
-    renderCard([member('h1', 'HR')], { viewerRole })
-    const address = screen.queryByRole('link')
-    expect(address?.getAttribute('href')).toBe(link ? 'mailto:h1@test.dev' : undefined)
-    expect(row('h1').textContent).toContain('h1@test.dev')
-  })
-
   it('«Ви» stands on the row of the viewer alone', () => {
     renderCard([member('h1', 'HR'), member('h2', 'HR')], { viewerId: 'h2' })
     expect(within(row('h2')).getByTestId('member-you').textContent).toBe('Ви')
@@ -175,6 +164,72 @@ describe('MembersCard rendering', () => {
     for (const link of screen.getAllByTestId('profile-link')) {
       expect(link.getAttribute('data-viewer')).toBe('JUNIOR')
     }
+  })
+})
+
+describe('the facts of a member for those who cannot open a profile', () => {
+  const full = {
+    telegram: '@oksana_hr',
+    phone: '+380501112233',
+    techStack: ['React', 'Node'],
+  }
+  const hrefs = (id: string) =>
+    within(row(id))
+      .queryAllByRole('link')
+      .map((link) => link.getAttribute('href'))
+
+  it.each(['SENIOR', 'DROP'] as const)('%s: email, Telegram and phone are links', (viewerRole) => {
+    renderCard([member('h1', 'HR', full)], { viewerRole })
+    expect(hrefs('h1')).toEqual([
+      'mailto:h1@test.dev',
+      'https://t.me/oksana_hr',
+      'tel:+380501112233',
+    ])
+    const telegram = within(row('h1')).getByRole('link', { name: '@oksana_hr' })
+    expect(telegram).toHaveAttribute('target', '_blank')
+    expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(within(row('h1')).getByTestId('member-stack').textContent).toBe('ReactNode')
+  })
+
+  it.each(['ADMIN', 'HR', 'MANAGER'] as const)(
+    '%s, who can open the profile, sees the name, the role and the email alone',
+    (viewerRole) => {
+      renderCard([member('h1', 'HR', full)], { viewerRole })
+      expect(hrefs('h1')).toEqual([])
+      expect(screen.queryByTestId('member-stack')).toBeNull()
+      expect(row('h1').textContent).not.toMatch(/oksana_hr|380501112233/)
+      expect(row('h1').textContent).toContain('h1@test.dev')
+    },
+  )
+
+  it.each([
+    ['a whole address', 'https://t.me/oksana_hr', '@oksana_hr', 'https://t.me/oksana_hr'],
+    ['a bare name', 'oksana_hr', '@oksana_hr', 'https://t.me/oksana_hr'],
+    ['what is no name', 'call me', '@call me', undefined],
+  ])('Telegram as %s', (_, telegram, text, href) => {
+    renderCard([member('h1', 'HR', { telegram })], { viewerRole: 'DROP' })
+    const link = within(row('h1')).getByText(text).closest('a')
+    expect(link?.getAttribute('href')).toBe(href)
+  })
+
+  it('what is not known has no line; a phone of the country code alone is not known', () => {
+    renderCard([member('h1', 'HR', { phone: '+380', techStack: [] })], { viewerRole: 'SENIOR' })
+    expect(hrefs('h1')).toEqual(['mailto:h1@test.dev'])
+    expect(screen.queryByTestId('member-stack')).toBeNull()
+  })
+
+  it('a senior has up to 3 technical roles and «+N», never the stack', () => {
+    const technicalRoles = ['FRONTEND', 'BACKEND', 'MOBILE', 'DEVOPS']
+    renderCard([member('s1', 'SENIOR', { ...full, technicalRoles })], { viewerRole: 'DROP' })
+    expect(screen.getAllByTestId(/^role-chip-/)).toHaveLength(3)
+    expect(screen.getByTestId('role-chips-more').textContent).toBe('+1')
+    expect(screen.queryByTestId('member-stack')).toBeNull()
+  })
+
+  it('a senior without technical roles has neither', () => {
+    renderCard([member('s1', 'SENIOR', full)], { viewerRole: 'DROP' })
+    expect(screen.queryByTestId('role-chips')).toBeNull()
+    expect(screen.queryByTestId('member-stack')).toBeNull()
   })
 })
 

@@ -151,14 +151,23 @@ describe('«Редагувати команду»', () => {
     expect(writes()).toEqual([])
   })
 
-  it('an HR of the team edits the name and the notes; the share is not there', async () => {
+  it('an HR of the team edits the name and the notes, and reads the share', async () => {
     as('HR', 'oksana')
     const { user } = await open('/team/alpha', 'team-edit-button')
+    expect((await screen.findByTestId('team-edit-senior-share')).textContent).toContain('30%')
     expect(screen.queryByTestId('team-edit-senior-share-override-input')).toBeNull()
-    await user.clear(await screen.findByLabelText('Нотатки'))
+    await user.clear(screen.getByLabelText('Нотатки'))
     await user.click(save())
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]!.body).toEqual({ name: 'Альфа', notes: '' })
+  })
+
+  it('an HR reads that the team has no share of its own', async () => {
+    as('HR', 'oksana')
+    server.teams = [{ ...server.teams[0]!, seniorSharePercentOverride: null }]
+    await open('/team/alpha', 'team-edit-button')
+    const share = await screen.findByTestId('team-edit-senior-share')
+    expect(share.textContent).toContain('Частка з профілю')
   })
 
   it('typed text asks before it is lost', async () => {

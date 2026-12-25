@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { msg } from '@lingui/core/macro'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import type { TeamDto, UpdateTeamDto } from '@crm/shared'
 import { SectionEditPanel } from '@/components/user-profile/SectionEditPanel'
 import { Field } from '@/components/users/section'
@@ -16,8 +16,9 @@ const shareText = (percent: number | null): MoneyChange['was'] =>
   percent === null ? msg`Частка з профілю` : `${percent}%`
 
 /**
- * The name and the notes of a team, and for ADMIN the share of its senior in it. Mounted while it
- * is open. The share is money: it goes into the request only when it was changed, and asks first.
+ * The name and the notes of a team, and the share of its senior in it: ADMIN changes it, the others
+ * who edit the team read it. Mounted while it is open. The share is money: it goes into the request
+ * only when it was changed, and asks first.
  */
 export function EditTeamDialog({
   team,
@@ -25,7 +26,7 @@ export function EditTeamDialog({
   onClose,
 }: {
   team: TeamDto
-  /** ADMIN alone: the API refuses a changed share from anyone else. */
+  /** ADMIN changes the share; an HR of the team reads it. */
   canEditShare: boolean
   onClose: () => void
 }) {
@@ -130,7 +131,16 @@ export function EditTeamDialog({
             />
           )}
         </Field>
-      ) : null}
+      ) : (
+        <div data-testid="team-edit-senior-share" className="text-sm leading-5">
+          <p className="font-medium">
+            <Trans>Частка сеньйора в команді</Trans>
+          </p>
+          <p className="mt-1 text-muted-foreground tabular-nums">
+            {stored.share === null ? <Trans>Частка з профілю</Trans> : `${stored.share}%`}
+          </p>
+        </div>
+      )}
     </SectionEditPanel>
   )
 }

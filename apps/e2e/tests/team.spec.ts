@@ -1052,22 +1052,110 @@ test.describe('Team page', () => {
   // ---------------------------------------------------------------------------
 
   test.describe('Teams UI Polish — PR #22', () => {
-    test('SENIOR, who cannot open a profile, writes from the row; a team telegram is not shown', async ({
-      asSenior: page,
-    }) => {
+    for (const viewer of [USERS.senior, USERS.drop]) {
+      const TEAM = TEAMS[0]!
+      /** The team with the same contacts for everybody in it. */
+      const showTeam = async (page: Page, contacts: Record<string, unknown>) => {
+        await mockAuthAs(page, viewer)
+        await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}$`), (r) =>
+          jsonValid(r, teamSchema, {
+            ...TEAM,
+            members: TEAM.members.map((m) => ({ ...m, techStack: null, ...contacts })),
+          }),
+        )
+        await page.goto(`/team/${TEAM.id}`)
+        const row = page.getByTestId(`team-member-${USERS.hr.id}`)
+        await expect(row).toBeVisible()
+        return row
+      }
+
+      test(`${viewer.role}: member contacts are clickable links with proper protocols`, async ({
+        page,
+      }) => {
+        const row = await showTeam(page, { phone: '+380123456789', telegram: '@test_user' })
+        await expect(row.locator('a[href^="mailto:"]')).toHaveAttribute(
+          'href',
+          `mailto:${USERS.hr.email}`,
+        )
+        await expect(row.locator('a[href^="tel:"]')).toHaveAttribute('href', 'tel:+380123456789')
+        const telegram = row.locator('a[href="https://t.me/test_user"]')
+        await expect(telegram).toBeVisible()
+        await expect(telegram).toHaveAttribute('target', '_blank')
+        await expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
+      })
+
+      test(`${viewer.role}: telegram of a member displays as @username`, async ({ page }) => {
+        const row = await showTeam(page, { telegram: 'https://t.me/john_doe' })
+        const telegram = row.locator('a[href="https://t.me/john_doe"]')
+        await expect(telegram).toHaveText('@john_doe')
+      })
+
+      test(`${viewer.role}: what a member works with is in the row`, async ({ page }) => {
+        const row = await showTeam(page, { techStack: ['React', 'Node'] })
+        await expect(row.getByTestId('member-stack').getByRole('listitem')).toHaveText([
+          'React',
+          'Node',
+        ])
+      })
+
+      test.describe(`${viewer.role} on a phone`, () => {
+        test.use({ viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true })
+
+        test('contacts are 44 px high and nothing sticks out', async ({ page }) => {
+          const row = await showTeam(page, {
+            email: 'oleksandra-yelyzaveta.verkhovodoperekydnychenko@example-company.dev',
+            phone: '+380123456789',
+            telegram: '@oleksandra_yelyzaveta_verkhovna',
+          })
+          await settled(page)
+          expect(await stickingOut(page.getByTestId('team-detail-page'))).toEqual([])
+          const links = await row.getByRole('link').all()
+          expect(links).toHaveLength(3)
+          for (const link of links)
+            expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        })
+
+        test('the grey row is as high as the real one', async ({ page }) => {
+          let land = () => {}
+          const held = new Promise<void>((resolve) => {
+            land = resolve
+          })
+          await mockAuthAs(page, viewer)
+          await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}$`), async (r) => {
+            await held
+            await jsonValid(r, teamSchema, {
+              ...TEAM,
+              members: TEAM.members.map((m) => ({
+                ...m,
+                techStack: null,
+                phone: '+380123456789',
+                telegram: '@test_user',
+              })),
+            })
+          })
+          await page.goto(`/team/${TEAM.id}`)
+          const grey = page.getByTestId('team-skeleton-row').first()
+          await expect(grey).toBeVisible()
+          await settled(page)
+          const waiting = (await grey.boundingBox())!
+          land()
+          const row = page.getByTestId(`team-member-${USERS.hr.id}`)
+          await expect(row).toBeVisible()
+          await settled(page)
+          const there = (await row.boundingBox())!
+          expect(Math.abs(there.height - waiting.height)).toBeLessThanOrEqual(1)
+          expect(Math.abs(there.y - waiting.y)).toBeLessThanOrEqual(1)
+        })
+      })
+    }
+
+    test('a team telegram value is not shown', async ({ asAdmin: page }) => {
       // A team value that only an old API still sends.
-      await page.route(`**/api/teams/${TEAMS[0]!.id}`, (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...TEAMS[0], telegram: 'https://t.me/header_team' }),
-        }),
+      await page.route(new RegExp(`${API_RE}/teams/${TEAMS[0]!.id}$`), (r) =>
+        jsonValid(r, teamSchema.loose(), { ...TEAMS[0], telegram: 'https://t.me/header_team' }),
       )
-
       await page.goto(`/team/${TEAMS[0]!.id}`)
-
-      const row = page.getByTestId(`team-member-${USERS.hr.id}`)
-      await expect(row.getByRole('link')).toHaveAttribute('href', `mailto:${USERS.hr.email}`)
+      await expect(page.getByTestId('team-members')).toBeVisible()
       await expect(page.locator('a[href="https://t.me/header_team"]')).toHaveCount(0)
     })
   })

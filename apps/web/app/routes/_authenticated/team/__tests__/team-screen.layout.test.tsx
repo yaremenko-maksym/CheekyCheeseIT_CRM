@@ -306,6 +306,17 @@ describe('before the team is there, and when it does not come', () => {
     },
   )
 
+  it.each([
+    ['DROP', 'denys', true],
+    ['ADMIN', 'admin', false],
+  ])('%s: the grey rows have the lines of the real ones', async (role, id, facts) => {
+    as(role, id)
+    server.answers['GET /teams/beta'] = () => new Promise(() => {})
+    renderTeams('/team/beta')
+    await screen.findByTestId('team-loading')
+    expect(screen.queryAllByTestId('skeleton-facts')).toHaveLength(facts ? 3 : 0)
+  })
+
   it('a DROP has no list to go to', async () => {
     as('DROP', 'denys')
     renderTeams('/team/nothing')
