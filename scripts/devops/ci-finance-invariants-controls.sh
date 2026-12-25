@@ -14,7 +14,7 @@
 #   mutant: the same red seed with that invariant's count forced to 0 must NOT
 #           give its violation (proves the red control can fail).
 # For every exclusion predicate (cut-off, deleted row, other type, other
-# currency, partly paid): a row the predicate keeps out is green, and the same
+# currency, partly paid, still printing): a row the predicate keeps out is green, and the same
 # row with that predicate neutralised is counted (proves the seed is real).
 # Every percent column the sql judges (read from the sql file) and every branch
 # of a sum or sign check has its own red seed counted exactly once.
@@ -37,7 +37,7 @@ WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/fi-controls-XXXXXX")"
 FAILS=0
 PASSES=0
 # Fixed cases plus one per percent column (PCT_N, counted from the sql below).
-EXPECTED_FIXED=59
+EXPECTED_FIXED=88
 # The session options the VPS run passes to psql (check-finance-invariants.sh).
 RO_OPTS='-c default_transaction_read_only=on -c role=pg_read_all_data -c row_security=off'
 
@@ -84,9 +84,17 @@ INSERT INTO project_finance_settings (project_id) VALUES ('$P1') ON CONFLICT (pr
 # A confirmed payout; the clean seed's payout request stays unless the case deletes it.
 confirmed() { echo "INSERT INTO transactions ($COLS, deleted_at) VALUES ('$R1', 'PAYOUT_CONFIRMED', 'PAID', 10.000000, 'USDT', now(), '2026-12', '$U', ${1:-NULL});"; }
 
+# A paid row last changed two hours ago: type, created_at, deleted_at, payout_request_id, status, updated_at.
+paid() { echo "INSERT INTO transactions ($COLS, created_at, deleted_at, payout_request_id, updated_at) VALUES ('$R1', '$1', '${5:-PAID}', 10.000000, 'USDT', now(), '2026-12', '$U', ${2:-now()}, ${3:-NULL}, ${4:-NULL}, ${6:-now() - interval '2 hours'});"; }
+REQUEST="(SELECT id FROM payout_requests WHERE senior_id = '$U')"
+# A row of 10 paid in full: status, settled currency, deleted_at.
+paid_off() { echo "INSERT INTO transactions ($COLS, settled_amount, settled_currency, deleted_at) VALUES ('$R1', 'SENIOR_PENDING_PAYOUT', '${1:-PENDING_PAYMENT}', 10.000000, 'USDT', now(), '2026-12', '$U', 10.000000, '${2:-USDT}', ${3:-NULL});"; }
+
 # One violation per invariant, touching no other invariant.
 violation_for() {
   case "$1" in
+    reopened_share_nothing_left) echo "UPDATE transactions SET settled_amount = 10.000000 WHERE id = '$S3';" ;;
+    paid_row_without_invoice) paid SALARY ;;
     share_percent_out_of_range) echo "UPDATE users SET drop_share_percent = 101 WHERE id = '$U';" ;;
     split_shares_exceed_income) echo "UPDATE transactions SET amount = 95.000002 WHERE id = '$S1';" ;;
     settled_exceeds_amount) echo "UPDATE transactions SET settled_amount = 10.000002 WHERE id = '$S3';" ;;
@@ -132,7 +140,7 @@ expect() {
 
 NAMES="$(bash "$CHECK" --list-invariants)"
 N="$(printf '%s\n' "$NAMES" | grep -c .)"
-[ "$N" -eq 5 ] || { echo "::error::expected 5 invariants in $SQL, found $N"; exit 1; }
+[ "$N" -eq 7 ] || { echo "::error::expected 7 invariants in $SQL, found $N"; exit 1; }
 
 fresh_db
 run_check "$SQL" "$DB" "$DB"
@@ -268,6 +276,38 @@ exclusion "settled in another currency" "$SETTLED" "t.settled_currency = t.curre
 fresh_db "INSERT INTO transactions ($COLS, settled_amount, settled_currency) VALUES ('$R1', 'SENIOR_PENDING_PAYOUT', 'PENDING_PAYMENT', 10.000000, 'USDT', now(), '2026-12', '$U', NULL, NULL);"
 run_check "$SQL" "$DB" "$DB"
 expect "settled_amount NULL is clean" ok "ok: ${N} invariants clean"
+
+# An open row with nothing left to pay.
+LEFT="reopened_share_nothing_left"
+exclusion "fully paid row that is closed" "$LEFT" "o.status = 'PENDING_PAYMENT'" "$(paid_off PAID)"
+exclusion "fully paid open row, deleted" "$LEFT" "o.deleted_at IS NULL" "$(paid_off PENDING_PAYMENT USDT 'now()')"
+exclusion "open row paid in another currency" "$LEFT" "o.settled_currency = o.currency" "$(paid_off PENDING_PAYMENT USD)"
+exclusion "open row of 0 with nothing paid" "$LEFT" "o.settled_amount > 0" \
+  "$(paid_off) UPDATE transactions SET amount = 0, settled_amount = 0 WHERE id = '$R1';"
+
+# A paid row without an invoice.
+NOINV="paid_row_without_invoice"
+exclusion "paid row of a type without an invoice" "$NOINV" "p.type IN ('SALARY', 'SENIOR_INCOME', 'PAYOUT')" "$(paid EXPENSE)"
+exclusion "income paid through a payout request" "$NOINV" "(p.type = 'PAYOUT') = (p.payout_request_id IS NOT NULL)" \
+  "$(paid SENIOR_INCOME '' '' "$REQUEST")"
+exclusion "paid row with its invoice" "$NOINV" "p.invoice_document_id IS NULL" \
+  "$(paid SALARY) WITH d AS (INSERT INTO documents (owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
+  VALUES ('$U', 'INVOICE', 'fi-control.pdf', 'fi-control', 1, 'application/pdf', '$U') RETURNING id)
+UPDATE transactions SET invoice_document_id = d.id FROM d WHERE transactions.id = '$R1';"
+exclusion "paid row created before the cut-off" "$NOINV" "p.created_at >= TIMESTAMPTZ '2026-07-06 00:00:00+00'" \
+  "$(paid SALARY "TIMESTAMPTZ '2026-07-05 23:59:00+00'")"
+exclusion "paid row, deleted" "$NOINV" "p.deleted_at IS NULL" "$(paid SALARY '' 'now()')"
+exclusion "salary not paid yet" "$NOINV" "p.status = 'PAID'" "$(paid SALARY '' '' '' PENDING)"
+exclusion "paid row changed within the hour" "$NOINV" "p.updated_at < CURRENT_TIMESTAMP - interval '1 hour'" \
+  "$(paid SALARY '' '' '' '' 'now()')"
+for seed in "$(paid SENIOR_INCOME)" "$(paid PAYOUT '' '' "$REQUEST")"; do
+  fresh_db "$seed"
+  run_check "$SQL" "$DB" "$DB"
+  expect "red: a paid senior share, then a paid payout, without an invoice" violations "violations: ${NOINV}=1"
+done
+fresh_db "$(paid PAYOUT)"
+run_check "$SQL" "$DB" "$DB"
+expect "a paid payout without a request needs no invoice" ok "ok: ${N} invariants clean"
 
 # Tolerance boundaries: one minor unit over is still clean.
 fresh_db "UPDATE transactions SET amount = 95.000001 WHERE id = '$S1';

@@ -1,6 +1,6 @@
 import type { JobExclusionDto } from '@crm/shared'
 import type { OpportunityRoles } from '../store/opportunity-roles'
-import type { Layer1Input, Layer1Result, RoleFamily } from './layer1'
+import type { Layer1Input, Layer1Result, RoleFamily, Seniority } from './layer1'
 import type { FirstSeenKind, RankWarning } from './rank'
 import type { SeniorTechProfile, TechMatchView, TechMatchReadinessIssue } from './tech-match'
 
@@ -143,6 +143,8 @@ export interface Excluded extends Base {
    * stop-list is EXCLUDED here yet OPEN for a team, and a triage subscription keys on it.
    */
   roleFamily: RoleFamily
+  /** Layer 1's seniority, carried for the same all-seniors stop-list (backlog 383). */
+  seniority: Seniority
   reasons: Reason[]
   trace: TraceEntry[]
   audit: EvaluationAudit

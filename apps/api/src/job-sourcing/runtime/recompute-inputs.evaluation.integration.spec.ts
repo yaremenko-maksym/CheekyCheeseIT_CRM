@@ -43,7 +43,7 @@ const open = {
   ...common,
   kind: 'EVALUATED',
   status: 'NO_MATCH',
-  layer1: { roleFamily: { value: 'SOFTWARE' } },
+  layer1: { roleFamily: { value: 'SOFTWARE' }, seniority: { value: 'LEAD' } },
   projections: [],
   audit: { ...audit, excluded: [] },
 } as unknown as Evaluated
@@ -52,6 +52,7 @@ const excluded: Excluded = {
   kind: 'EXCLUDED',
   reasons: [],
   roleFamily: 'SOFTWARE',
+  seniority: 'JUNIOR',
   audit: {
     ...audit,
     excluded: [{ subject: 'OPPORTUNITY', stage: 'CLASSIFICATION', reasons: [], inputs: {} }],
@@ -195,6 +196,18 @@ describe.skipIf(!hasDatabaseUrl())('installMatches: the evaluation record (SR-M-
     expect(await roleFamily(a)).toBe('SOFTWARE')
     expect(await roleFamily(b)).toBe('SOFTWARE')
     expect(await roleFamily(c)).toBeNull()
+  })
+
+  it('the record carries the seniority; a level the column does not have is UNKNOWN (383)', async () => {
+    const seniority = async (id: string) =>
+      (await session.admin.query(`SELECT seniority FROM job_opportunities WHERE id = $1`, [id]))
+        .rows[0]?.seniority as string
+    const o = await opportunity('seniority')
+    expect(await seniority(o)).toBe('UNKNOWN')
+    await installMatches(db, o, 1, open, empty)
+    expect(await seniority(o)).toBe('LEAD')
+    await installMatches(db, o, 1, excluded, empty)
+    expect(await seniority(o)).toBe('UNKNOWN')
   })
 
   it('a stale install onto a NULL record records nothing (SPEC-L-1)', async () => {

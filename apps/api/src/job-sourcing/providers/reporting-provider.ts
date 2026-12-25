@@ -251,33 +251,25 @@ export function assertCountsBalanced(counts: CollectionCounts): void {
  * and production code rather than a test helper, so the conformance spec checks a mapping the
  * system actually uses instead of one the test invented.
  *
- * ALL THREE of our non-kept buckets land in the store's single `invalid`: from the store's point
- * of view an item it never received a row for is invalid, and it has no column for the
- * distinction between "the schema refused it", "the identity seam refused it" and "its page never
- * landed". The remaining store buckets (`created/revised/unchanged/duplicates/persistenceErrors`)
- * are the collector's to fill from `normalized`, which is why they are absent here rather than
+ * `quarantined` keeps its own bucket, as in the stored run row (`refusalOf`, backlog 471, 474).
+ * `discarded` lands in the store's `invalid`: an item whose page never landed has no row, and this
+ * projection does not know why the page was dropped. The remaining store buckets
+ * (`created/revised/unchanged/duplicates/persistenceErrors`) are the collector's to fill from `normalized`, which is why they are absent here rather than
  * zero — and which is why `normalized` must be the count of observations we actually hand over,
  * not the count we read. A `normalized` the collector has no rows for is a report it cannot
  * balance (CR-M-5).
- *
- * KNOWN DISAGREEMENT, kept on purpose until the stored row can say more (backlog 474, waiting on
- * 471). The in-memory run report built from this projection counts quarantined and discarded
- * items in `invalid`, while the stored run row has no `quarantined` column and leaves quarantined
- * items out of its `invalid`, so the two reports of one run differ by the quarantined count. The
- * fold stays because the store's report refine requires exactly one disposition per received
- * item, and `invalid` is the only store bucket that can hold an item it never got a row for;
- * splitting the fold here without the column would make the in-memory report unbalanced instead.
- * When the stored `quarantined` counter lands (backlog 471), quarantined moves to it here.
  */
 export function toStoredReportCounts(counts: CollectionCounts): {
   received: number
   invalid: number
+  quarantined: number
   normalized: number
 } {
   assertCountsBalanced(counts)
   return {
     received: counts.raw,
-    invalid: counts.invalid + counts.quarantined + counts.discarded,
+    invalid: counts.invalid + counts.discarded,
+    quarantined: counts.quarantined,
     normalized: counts.normalized,
   }
 }
