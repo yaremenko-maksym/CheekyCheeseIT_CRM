@@ -377,7 +377,7 @@ const OCCUPATIONAL_CATEGORY = '15-1252.00'
 export function buildJobPostingJsonLd(
   vacancy: PublicVacancyDetail,
   descriptionHtml: string,
-  pageUrl: string = canonicalUrl(`/careers/${vacancy.slug}`),
+  pageUrl: string,
 ): JobPostingJsonLd {
   const remote = parseRemoteLocation(vacancy.location)
   const baseSalary = buildBaseSalary(vacancy)
@@ -473,10 +473,7 @@ export interface ItemListJsonLd {
  * 2026-07-24). Each URL is that vacancy page's canonical for `locale`, so an
  * untranslated vacancy points to its `en` page.
  */
-export function buildItemListJsonLd(
-  vacancies: PublicVacancy[],
-  locale: Locale = DEFAULT_LOCALE,
-): ItemListJsonLd {
+export function buildItemListJsonLd(vacancies: PublicVacancy[], locale: Locale): ItemListJsonLd {
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',

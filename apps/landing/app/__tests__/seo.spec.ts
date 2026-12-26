@@ -189,7 +189,11 @@ describe('buildJobPostingJsonLd', () => {
   const descriptionHtml = '<h2>About</h2><p>Build things.</p>'
 
   it('maps the vacancy onto the required Google Jobs JobPosting fields', () => {
-    const jsonLd = buildJobPostingJsonLd(vacancy, descriptionHtml)
+    const jsonLd = buildJobPostingJsonLd(
+      vacancy,
+      descriptionHtml,
+      canonicalUrl(`/careers/${vacancy.slug}`),
+    )
     expect(jsonLd['@context']).toBe('https://schema.org')
     expect(jsonLd['@type']).toBe('JobPosting')
     expect(jsonLd.title).toBe(vacancy.title)
@@ -209,33 +213,52 @@ describe('buildJobPostingJsonLd', () => {
     const jsonLd = buildJobPostingJsonLd(
       { ...vacancy, employmentType: 'CONTRACT' },
       descriptionHtml,
+      canonicalUrl(`/careers/${vacancy.slug}`),
     )
     expect(jsonLd.employmentType).toBe('CONTRACTOR')
   })
 
   it('passes FULL_TIME/PART_TIME through unchanged (already Google-compliant)', () => {
-    expect(buildJobPostingJsonLd(vacancy, descriptionHtml).employmentType).toBe('FULL_TIME')
     expect(
-      buildJobPostingJsonLd({ ...vacancy, employmentType: 'PART_TIME' }, descriptionHtml)
+      buildJobPostingJsonLd(vacancy, descriptionHtml, canonicalUrl(`/careers/${vacancy.slug}`))
         .employmentType,
+    ).toBe('FULL_TIME')
+    expect(
+      buildJobPostingJsonLd(
+        { ...vacancy, employmentType: 'PART_TIME' },
+        descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
+      ).employmentType,
     ).toBe('PART_TIME')
   })
 
   it('sets jobLocationType=TELECOMMUTE with applicantLocationRequirements (Google requirement for remote roles)', () => {
-    const jsonLd = buildJobPostingJsonLd(vacancy, descriptionHtml)
+    const jsonLd = buildJobPostingJsonLd(
+      vacancy,
+      descriptionHtml,
+      canonicalUrl(`/careers/${vacancy.slug}`),
+    )
     expect(jsonLd.jobLocationType).toBe('TELECOMMUTE')
     expect(jsonLd.applicantLocationRequirements).toEqual({ '@type': 'Country', name: 'Worldwide' })
   })
 
   it('omits jobLocationType/applicantLocationRequirements for a non-remote location', () => {
-    const jsonLd = buildJobPostingJsonLd({ ...vacancy, location: 'Kyiv office' }, descriptionHtml)
+    const jsonLd = buildJobPostingJsonLd(
+      { ...vacancy, location: 'Kyiv office' },
+      descriptionHtml,
+      canonicalUrl(`/careers/${vacancy.slug}`),
+    )
     expect(jsonLd.jobLocationType).toBeUndefined()
     expect(jsonLd.applicantLocationRequirements).toBeUndefined()
   })
 
   it('sets validThrough ~60 days in the future, recomputed fresh on every call', () => {
     const before = Date.now()
-    const jsonLd = buildJobPostingJsonLd(vacancy, descriptionHtml)
+    const jsonLd = buildJobPostingJsonLd(
+      vacancy,
+      descriptionHtml,
+      canonicalUrl(`/careers/${vacancy.slug}`),
+    )
     const after = Date.now()
     const validThroughMs = new Date(jsonLd.validThrough).getTime()
     const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000
@@ -248,7 +271,11 @@ describe('buildJobPostingJsonLd', () => {
   // ABSENT (not a fake/partial value) for a legacy vacancy that doesn't.
   describe('baseSalary', () => {
     it('omits baseSalary entirely when the vacancy has no salary range (AC3 — legacy vacancy)', () => {
-      const jsonLd = buildJobPostingJsonLd(vacancy, descriptionHtml)
+      const jsonLd = buildJobPostingJsonLd(
+        vacancy,
+        descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
+      )
       expect(jsonLd.baseSalary).toBeUndefined()
       expect(JSON.stringify(jsonLd)).not.toContain('baseSalary')
     })
@@ -263,6 +290,7 @@ describe('buildJobPostingJsonLd', () => {
           salaryPeriod: 'MONTH',
         },
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(jsonLd.baseSalary).toEqual({
         '@type': 'MonetaryAmount',
@@ -286,6 +314,7 @@ describe('buildJobPostingJsonLd', () => {
           salaryPeriod: 'MONTH',
         },
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(jsonLd.baseSalary?.currency).toBe('USD')
     })
@@ -300,6 +329,7 @@ describe('buildJobPostingJsonLd', () => {
           salaryPeriod: 'MONTH',
         },
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(eurJsonLd.baseSalary?.currency).toBe('EUR')
 
@@ -312,6 +342,7 @@ describe('buildJobPostingJsonLd', () => {
           salaryPeriod: 'MONTH',
         },
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(uahJsonLd.baseSalary?.currency).toBe('UAH')
     })
@@ -327,6 +358,7 @@ describe('buildJobPostingJsonLd', () => {
             salaryPeriod: period,
           },
           descriptionHtml,
+          canonicalUrl(`/careers/${vacancy.slug}`),
         )
         expect(jsonLd.baseSalary?.value.unitText).toBe(period)
       }
@@ -336,6 +368,7 @@ describe('buildJobPostingJsonLd', () => {
       const jsonLd = buildJobPostingJsonLd(
         { ...vacancy, salaryMin: '3000', salaryMax: '5000' }, // currency/period still null
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(jsonLd.baseSalary).toBeUndefined()
     })
@@ -344,21 +377,37 @@ describe('buildJobPostingJsonLd', () => {
   // task-vacancy-i18n-jobposting C3 — enrichment fields.
   describe('C3 enrichment', () => {
     it('always includes industry (derived from domain) and the constant occupationalCategory', () => {
-      const jsonLd = buildJobPostingJsonLd(vacancy, descriptionHtml)
+      const jsonLd = buildJobPostingJsonLd(
+        vacancy,
+        descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
+      )
       expect(jsonLd.industry).toBe('Artificial Intelligence')
       expect(jsonLd.occupationalCategory).toBe('15-1252.00')
     })
 
     it('derives industry per domain', () => {
       expect(
-        buildJobPostingJsonLd({ ...vacancy, domain: 'EDTECH' }, descriptionHtml).industry,
+        buildJobPostingJsonLd(
+          { ...vacancy, domain: 'EDTECH' },
+          descriptionHtml,
+          canonicalUrl(`/careers/${vacancy.slug}`),
+        ).industry,
       ).toBe('Education Technology')
       expect(
-        buildJobPostingJsonLd({ ...vacancy, domain: 'ECOMMERCE' }, descriptionHtml).industry,
+        buildJobPostingJsonLd(
+          { ...vacancy, domain: 'ECOMMERCE' },
+          descriptionHtml,
+          canonicalUrl(`/careers/${vacancy.slug}`),
+        ).industry,
       ).toBe('E-Commerce')
-      expect(buildJobPostingJsonLd({ ...vacancy, domain: 'OTHER' }, descriptionHtml).industry).toBe(
-        'Information Technology',
-      )
+      expect(
+        buildJobPostingJsonLd(
+          { ...vacancy, domain: 'OTHER' },
+          descriptionHtml,
+          canonicalUrl(`/careers/${vacancy.slug}`),
+        ).industry,
+      ).toBe('Information Technology')
     })
 
     // task-domains-expansion — `industry` is read by a jobs crawler, so every
@@ -367,14 +416,22 @@ describe('buildJobPostingJsonLd', () => {
     // is worse than the pre-expansion state (Google then guesses again).
     it('derives a non-empty industry for EVERY domain, never the raw enum value', () => {
       for (const domain of VACANCY_DOMAINS) {
-        const industry = buildJobPostingJsonLd({ ...vacancy, domain }, descriptionHtml).industry
+        const industry = buildJobPostingJsonLd(
+          { ...vacancy, domain },
+          descriptionHtml,
+          canonicalUrl(`/careers/${vacancy.slug}`),
+        ).industry
         expect(industry, `no industry mapped for ${domain}`).toBeTruthy()
         expect(industry).not.toBe(domain)
       }
     })
 
     it('omits skills/experienceRequirements/qualifications/responsibilities/jobBenefits/workHours when the vacancy has none set (never invented)', () => {
-      const jsonLd = buildJobPostingJsonLd(vacancy, descriptionHtml)
+      const jsonLd = buildJobPostingJsonLd(
+        vacancy,
+        descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
+      )
       expect(jsonLd.skills).toBeUndefined()
       expect(jsonLd.experienceRequirements).toBeUndefined()
       expect(jsonLd.qualifications).toBeUndefined()
@@ -387,19 +444,28 @@ describe('buildJobPostingJsonLd', () => {
       const jsonLd = buildJobPostingJsonLd(
         { ...vacancy, skills: ['TypeScript', 'React', 'Node.js'] },
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(jsonLd.skills).toBe('TypeScript, React, Node.js')
     })
 
     it('builds experienceRequirements.monthsOfExperience when experienceMonths is set (including 0)', () => {
-      const jsonLd = buildJobPostingJsonLd({ ...vacancy, experienceMonths: 36 }, descriptionHtml)
+      const jsonLd = buildJobPostingJsonLd(
+        { ...vacancy, experienceMonths: 36 },
+        descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
+      )
       expect(jsonLd.experienceRequirements).toEqual({
         '@type': 'OccupationalExperienceRequirements',
         monthsOfExperience: 36,
       })
       // 0 is a real, meaningful value ("no prior experience required") — must
       // not be treated as falsy/absent.
-      const zeroJsonLd = buildJobPostingJsonLd({ ...vacancy, experienceMonths: 0 }, descriptionHtml)
+      const zeroJsonLd = buildJobPostingJsonLd(
+        { ...vacancy, experienceMonths: 0 },
+        descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
+      )
       expect(zeroJsonLd.experienceRequirements?.monthsOfExperience).toBe(0)
     })
 
@@ -413,6 +479,7 @@ describe('buildJobPostingJsonLd', () => {
           workHours: '40 hours per week',
         },
         descriptionHtml,
+        canonicalUrl(`/careers/${vacancy.slug}`),
       )
       expect(jsonLd.qualifications).toBe('3+ years commercial experience.')
       expect(jsonLd.responsibilities).toBe('Own the frontend architecture.')
@@ -498,7 +565,7 @@ describe('buildItemListJsonLd', () => {
   ]
 
   it('lists every vacancy as a positioned ListItem with its canonical URL', () => {
-    const jsonLd = buildItemListJsonLd(vacancies)
+    const jsonLd = buildItemListJsonLd(vacancies, 'en')
     expect(jsonLd['@type']).toBe('ItemList')
     expect(jsonLd.itemListElement).toEqual([
       {
