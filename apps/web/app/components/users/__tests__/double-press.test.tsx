@@ -37,8 +37,7 @@ const oneRequest = async () => {
 beforeEach(async () => {
   http.get.mockReset().mockImplementation((url: string) =>
     Promise.resolve({
-      data:
-        url === '/users' ? [{ id: HR, role: 'HR', displayName: 'Олена', archivedAt: null }] : [],
+      data: url === '/teams/hr-options' ? [{ id: HR, displayName: 'Олена' }] : [],
     }),
   )
   http.post.mockReset().mockReturnValue(new Promise(() => {}))
