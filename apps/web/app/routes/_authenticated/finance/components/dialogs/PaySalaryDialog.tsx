@@ -19,7 +19,7 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -270,7 +270,10 @@ export function PaySalaryDialog({
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (lacksReason) {
+      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+      focusFirstInvalidInDialog()
+    }
     if (!account || !hasAmountInput || liveAmountError || lacksReason) return
     if (receiptErr) {
       scrollToReceiptError()
@@ -362,6 +365,8 @@ export function PaySalaryDialog({
               onChange={(day) => {
                 setPayoutDate(day)
                 setBackdateReasonError(null)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
               }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}

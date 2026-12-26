@@ -28,7 +28,12 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-let currentUser: { id: string; role: string; seniorSharePercent: number } | null = {
+let currentUser: {
+  id: string
+  role: string
+  seniorSharePercent: number
+  impersonating?: boolean
+} | null = {
   id: 'senior-1',
   role: 'SENIOR',
   seniorSharePercent: 26,
@@ -184,6 +189,20 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(screen.getByTestId(`company-share-income-checkbox-${TX_A2.id}`)).toBeChecked()
     expect(screen.getByTestId(`company-share-income-checkbox-${TX_B1.id}`)).toBeChecked()
     expect(screen.getByTestId('company-share-create-payout')).not.toBeDisabled()
+    expect(screen.queryByTestId('company-share-impersonating-banner')).not.toBeInTheDocument()
+  })
+
+  it('under "log in as" the create button is disabled and described by the reason (backlog 216)', () => {
+    currentUser = {
+      id: 'senior-1',
+      role: 'SENIOR',
+      seniorSharePercent: 26,
+      impersonating: true,
+    }
+    renderModal()
+    const create = screen.getByTestId('company-share-create-payout')
+    expect(create).toBeDisabled()
+    expect(create).toHaveAccessibleDescription(/створити заявку на виплату може лише він сам/)
   })
 
   it('submits today as the payout date by default', async () => {

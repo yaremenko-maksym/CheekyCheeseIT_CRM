@@ -37,6 +37,7 @@ export const uk: Dictionary = {
     close: 'Закрити',
   },
   nav: {
+    home: 'Головна',
     services: 'Послуги',
     work: 'Кейси',
     careers: 'Вакансії',

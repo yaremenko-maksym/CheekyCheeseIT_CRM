@@ -45,7 +45,7 @@ export function useSourceHealthLabels() {
    */
   const stateHelp = (state: JobHealthState | null): string => {
     if (state !== 'SILENT') return ''
-    return t`Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними. Або ж найновіша вакансія у стрічці старша за допустимий вік.`
+    return t`Джерело відповідає, але нових вакансій немає вчетверо довше за звичайний проміжок між ними, або найновіша вакансія у стрічці старша за допустимий вік.`
   }
 
   const reasonLabel = (reason: string | null): string => {
@@ -65,9 +65,9 @@ export function useSourceHealthLabels() {
       case 'SLOW':
         return t`Повільно`
       case 'PAYLOAD_GROWTH':
-        return t`Зростання відповіді`
+        return t`Розмір відповідей зростає`
       case 'STALE_FEED':
-        return t`Застарілий фід`
+        return t`Застаріла стрічка`
       case 'BOARD_GONE':
         return t`Дошку видалено`
       case 'DEADLINE_NEAR':

@@ -225,6 +225,7 @@ const SITES: Site[] = [
         {} as never,
         {} as never,
         {} as never,
+        {} as never,
       ).approveSeniorShareChange(EMPLOYEE_ID, impersonated),
   },
   {
@@ -234,6 +235,7 @@ const SITES: Site[] = [
     call: (db) =>
       new SeniorShareChangeService(
         db as never,
+        {} as never,
         {} as never,
         {} as never,
         {} as never,

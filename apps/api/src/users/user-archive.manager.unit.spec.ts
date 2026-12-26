@@ -44,6 +44,7 @@ function service(lockedUser: unknown = undefined) {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   )
   return { svc, tx, db }
 }

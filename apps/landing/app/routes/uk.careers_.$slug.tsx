@@ -11,10 +11,11 @@ import { uk } from '@/i18n/dictionaries/uk'
  */
 export const Route = createFileRoute('/uk/careers_/$slug')({
   loader: async ({ params }) => {
+    const pageList = fetchVacancies('uk')
     const [vacancy, hreflangExcludes, vacancies] = await Promise.all([
       fetchVacancy(params.slug, 'uk'),
-      fetchVacancyHreflangExcludes(params.slug),
-      fetchVacancies('uk'),
+      fetchVacancyHreflangExcludes(params.slug, 'uk', pageList),
+      pageList,
     ])
     return { vacancy, hreflangExcludes, vacancyCount: vacancies.length }
   },

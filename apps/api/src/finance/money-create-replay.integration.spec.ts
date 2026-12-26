@@ -511,8 +511,8 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       [HR_ID, `hr-${NS}@g2.spec`, 'HR', '700'],
     ] as const) {
       await q(
-        `INSERT INTO users (id, email, display_name, role, monthly_salary)
-         VALUES ($1, $2, $3, $4::role, $5)`,
+        `INSERT INTO users (id, email, display_name, role, monthly_salary, created_at)
+         VALUES ($1, $2, $3, $4::role, $5, '2000-01-01')`,
         [id, email, `G2 ${role}`, role, salary],
       )
     }

@@ -246,6 +246,7 @@ class LocaleProbeController {
           inviteMailerStub,
           {} as never,
           {} as never,
+          {} as never,
         ),
       inject: [DatabaseService],
     },
