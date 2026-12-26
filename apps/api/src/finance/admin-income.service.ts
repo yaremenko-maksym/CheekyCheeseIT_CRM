@@ -800,8 +800,9 @@ export class AdminIncomeService {
         return tx!.id
       }
       // `book` locks the people before the project, as their archives do. The retry covers those locked
-      // after it: a manager assigned since the project was read above, and the sole ADMIN who owes the
-      // obligations (`resolveSoleAdmin`) when a MANAGER declares.
+      // after it: a senior, drop or manager assigned since the project was read above (the foreign keys of
+      // the income and its obligations), and the sole ADMIN who owes the obligations (`resolveSoleAdmin`)
+      // when a MANAGER declares.
       txId = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // PR #367 (MED-1 race): two concurrent submits with the SAME key both miss

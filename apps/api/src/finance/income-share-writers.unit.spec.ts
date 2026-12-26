@@ -115,15 +115,19 @@ const reads = (world: World) => ({
  */
 function makeDb(pool: World, locked: unknown[] = [], attempts: World[] = [pool]) {
   const inserted: Row[] = []
-  // Only the named-receiver re-check is queued; every other lock reads a live row.
-  const makeSelect = () => {
+  // Only the named-receiver re-check is queued; a whole-row lock is a read of the attempt's project,
+  // any other lock reads a live row.
+  const makeSelect = (handle: ReturnType<typeof reads>) => {
     const lockedQueue = [...locked]
-    return (fields: Row) => ({
+    return (fields?: Row) => ({
       from: () => ({
-        where: () => ({
-          for: async () => [
-            'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
-          ],
+        where: (where: unknown) => ({
+          for: async () => {
+            if (!fields) return [await handle.projects.findFirst({ where })]
+            return [
+              'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
+            ]
+          },
         }),
       }),
     })
@@ -155,7 +159,7 @@ function makeDb(pool: World, locked: unknown[] = [], attempts: World[] = [pool])
     try {
       return await cb({
         insert: makeInsert(attempt < attempts.length - 1),
-        select: makeSelect(),
+        select: makeSelect(handles[attempt]!),
         query: handles[attempt],
       })
     } finally {
@@ -525,6 +529,21 @@ describe('the percentages are read on the transaction of the income (#1982)', ()
       id: DROP.id,
       shareSnapshot: { value: 12, source: 'USER_DEFAULT' },
     })
+  })
+
+  it.each([
+    ['senior', { seniorId: 'senior-2' }, ['senior-2', 33], [DROP.id, 10]],
+    ['drop', { dropId: 'drop-2' }, [SENIOR.id, 26], ['drop-2', 12]],
+  ])('the USDT obligations go to the new %s of the project', async (_who, change, senior, drop) => {
+    const people = [
+      ...BEFORE.users,
+      { ...SENIOR_ROW, id: 'senior-2', seniorSharePercent: 33 },
+      { ...DROP_ROW, id: 'drop-2', dropSharePercent: 12 },
+    ]
+    const h = makeUsdtDb(BEFORE, [{ project: project(change), users: people }])
+    await declareUsdt(h.db)
+    expect([booked().senior?.id, booked().senior?.shareSnapshot.value]).toEqual(senior)
+    expect([booked().drop?.id, booked().drop?.shareSnapshot.value]).toEqual(drop)
   })
 
   describe('declareUsdtProjectIncome: the shares passed 100 since the first check', () => {

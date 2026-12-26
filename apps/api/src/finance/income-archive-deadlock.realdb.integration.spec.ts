@@ -6,7 +6,9 @@
  *
  *  - the archive rolls back: the income is booked once, in one transaction;
  *  - the archive commits: an income of the archived person is refused and nothing is written;
- *  - the project leaves ACTIVE meanwhile: both ADMIN routes are refused and nothing is written.
+ *  - the project leaves ACTIVE meanwhile: the income is refused and nothing is written;
+ *  - the project gets another senior or drop meanwhile: his own income is refused, and a USDT income
+ *    books the shares and the debts of the new person.
  *
  * The share percentages follow the same locks: the income books the ones committed while it waited, and
  * reads them again on the attempt after a deadlock.
@@ -60,8 +62,11 @@ const person = (n: number, role: SessionUser['role']): SessionUser => ({
 const ADMIN = person(1, 'ADMIN')
 const SENIOR = person(2, 'SENIOR')
 const DROP = person(3, 'DROP')
-const MANAGER = person(4, 'MANAGER')
-const PEOPLE = [ADMIN, SENIOR, DROP, MANAGER]
+const MANAGER = { ...person(4, 'MANAGER'), seniorSharePercent: 26 }
+/** Who replaces the senior or the drop of a project: 33% as a senior, 12% as a drop. */
+const NEXT_SENIOR = { ...person(5, 'SENIOR'), seniorSharePercent: 33 }
+const NEXT_DROP = person(6, 'DROP')
+const PEOPLE = [ADMIN, SENIOR, DROP, MANAGER, NEXT_SENIOR, NEXT_DROP]
 const USER_IDS = PEOPLE.map((p) => p.id)
 
 const P_USDT = id(11)
@@ -69,12 +74,20 @@ const P_FOP = id(12)
 const P_ADMIN = id(13)
 const P_MANAGER = id(14)
 const P_MANAGED = id(15)
+const P_OWNED = id(16)
 const PROJECTS = [
   { id: P_USDT, paymentType: 'USDT', seniorId: SENIOR.id, dropId: DROP.id },
   { id: P_FOP, paymentType: 'FOP', seniorId: SENIOR.id, dropId: DROP.id },
   { id: P_ADMIN, paymentType: 'FOP', seniorId: ADMIN.id, managerId: MANAGER.id },
   { id: P_MANAGER, paymentType: 'FOP', seniorId: MANAGER.id, managerId: MANAGER.id },
   { id: P_MANAGED, paymentType: 'USDT', seniorId: SENIOR.id, managerId: MANAGER.id },
+  {
+    id: P_OWNED,
+    paymentType: 'FOP',
+    seniorId: MANAGER.id,
+    managerId: MANAGER.id,
+    dropId: DROP.id,
+  },
 ] as const
 const PROJECT_IDS = PROJECTS.map((p) => p.id)
 
@@ -270,7 +283,8 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
         displayName: u.displayName,
         role: u.role,
         seniorSharePercent: u.seniorSharePercent,
-        dropSharePercent: 5,
+        dropSharePercent: u === NEXT_DROP ? 12 : 5,
+        managerSharePercent: 15,
       })),
     )
     restoreSoleAdmin = await isolateSoleAdmin(dbSvc.db, ADMIN.id)
@@ -344,18 +358,20 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
   )
 
   it.for([
-    ['createAdminIncome', P_ADMIN],
-    ['declareUsdtProjectIncome', P_USDT],
+    ['createSeniorIncome', P_FOP, SENIOR],
+    ['createDropIncome', P_FOP, DROP],
+    ['createAdminIncome', P_ADMIN, ADMIN],
+    ['declareUsdtProjectIncome', P_USDT, ADMIN],
   ] as const)(
     '%s waits for a project that leaves ACTIVE → 400 PROJECT_NOT_ACTIVE, nothing is written',
     { timeout: 30_000 },
-    async ([route, projectId]) => {
+    async ([route, projectId, caller]) => {
       const hash = `0x${randomUUID().replaceAll('-', '').padEnd(64, 'c')}`
       const rival = await pool.connect()
       try {
         await rival.query('BEGIN')
         await rival.query(`UPDATE projects SET status = 'REJECTED' WHERE id = $1`, [projectId])
-        const running = outcomeOf(declare(route, projectId, ADMIN, hash))
+        const running = outcomeOf(declare(route, projectId, caller, hash))
         await waitUntilBlockedBy(pool, rival)
         await rival.query('COMMIT')
         expect(await running).toMatchObject({
@@ -366,6 +382,122 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
         rival.release(true)
       }
       await expectNothingWritten(projectId, hash)
+    },
+  )
+
+  /**
+   * `income` runs while a rival holds an uncommitted change of the project; the rival commits once the
+   * income waits: for the project itself, or first for the declaring person's row.
+   */
+  async function whileProjectChanges(
+    projectId: string,
+    set: string,
+    values: unknown[],
+    income: () => Promise<unknown>,
+    waitsFirstFor?: SessionUser,
+  ) {
+    const rival = await pool.connect()
+    try {
+      await rival.query('BEGIN')
+      if (waitsFirstFor) {
+        await rival.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [waitsFirstFor.id])
+      }
+      await rival.query(`UPDATE projects SET ${set} WHERE id = $1`, [projectId, ...values])
+      const running = outcomeOf(income())
+      await waitUntilBlockedBy(pool, rival)
+      await rival.query('COMMIT')
+      return await running
+    } finally {
+      rival.release(true)
+    }
+  }
+
+  it.for([
+    [
+      'createSeniorIncome',
+      'the project',
+      SENIOR,
+      'senior_id = $2, senior_share_percent_override = 41',
+      NEXT_SENIOR,
+      'FINANCE_INCOME_OWN_PROJECTS_ONLY',
+    ],
+    [
+      'createSeniorIncome',
+      'his own row',
+      SENIOR,
+      'senior_id = $2, senior_share_percent_override = 41',
+      NEXT_SENIOR,
+      'FINANCE_INCOME_OWN_PROJECTS_ONLY',
+    ],
+    [
+      'createDropIncome',
+      'the project',
+      DROP,
+      'drop_id = $2, drop_share_percent_override = 30',
+      NEXT_DROP,
+      'FINANCE_NOT_YOUR_DROP_PROJECT',
+    ],
+    [
+      'createDropIncome',
+      'his own row',
+      DROP,
+      'drop_id = $2, drop_share_percent_override = 30',
+      NEXT_DROP,
+      'FINANCE_NOT_YOUR_DROP_PROJECT',
+    ],
+  ] as const)(
+    '%s: the project gets another person while the income waits for %s → 403, nothing is written',
+    { timeout: 30_000 },
+    async ([route, waitsFor, caller, set, next, code]) => {
+      const refusal = await whileProjectChanges(
+        P_FOP,
+        set,
+        [next.id],
+        () => declare(route, P_FOP, caller),
+        waitsFor === 'his own row' ? caller : undefined,
+      )
+      expect(refusal).toMatchObject({ status: 403, response: { code } })
+      expect(await rowsOn(P_FOP)).toEqual([])
+    },
+  )
+
+  it.for([
+    ['manager_id = NULL', null, null, 26],
+    ['manager_share_percent_override = 20', MANAGER.id, 20, 0],
+  ] as const)(
+    'createDropIncome waits for a change of the manager (%s) → the manager and the senior share agree',
+    { timeout: 30_000 },
+    async ([set, managerId, managerSharePercent, seniorSharePercent]) => {
+      const outcome = await whileProjectChanges(P_OWNED, set, [], () =>
+        declare('createDropIncome', P_OWNED, DROP),
+      )
+      expect(outcome).toBeNull()
+      const rows = await dbSvc.db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.projectId, P_OWNED))
+      expect(rows).toMatchObject([{ managerId, managerSharePercent, seniorSharePercent }])
+    },
+  )
+
+  it.for([
+    ['senior_id', NEXT_SENIOR, { senior: 33, drop: 5 }, [NEXT_SENIOR.id, DROP.id]],
+    ['drop_id', NEXT_DROP, { senior: 26, drop: 12 }, [SENIOR.id, NEXT_DROP.id]],
+  ] as const)(
+    'declareUsdtProjectIncome waits for a new %s → the debts and the shares are of the new person',
+    { timeout: 30_000 },
+    async ([column, next, shares, [senior, drop]]) => {
+      const outcome = await whileProjectChanges(P_USDT, `${column} = $2`, [next.id], () =>
+        declare('declareUsdtProjectIncome', P_USDT, ADMIN),
+      )
+      expect(outcome).toBeNull()
+      await expectShares('ADMIN_INCOME', P_USDT, { ...shares, source: 'USER_DEFAULT' })
+      expect((await rowsOn(P_USDT)).map((r) => [r.type, r.receiverId]).sort()).toEqual([
+        ['ADMIN_INCOME', ADMIN.id],
+        ['DROP_PENDING_PAYOUT', drop],
+        ['SENIOR_PENDING_PAYOUT', senior],
+      ])
+      expect((await obligations()).map((o) => o.creditor).sort()).toEqual([senior, drop].sort())
     },
   )
 
