@@ -790,10 +790,11 @@ test.describe('Home of ADMIN: the money rows', () => {
     }
 
   for (const width of [640, 678, 768, 1024])
-    test(`${width}px: a grey row is as high as a loaded one`, async ({ asAdmin: page }) => {
+    test(`${width}px: a grey row is as high as a loaded one`, async ({ page }) => {
+      await mockAuthAs(page, { ...USERS.admin, locale: 'en' })
       let open = () => {}
       const held = new Promise<void>((resolve) => (open = resolve))
-      // The last row has no link: a finger gets 4 px more for one.
+      // No link in this row: a finger gets 4 px more for one. In English its status takes the most room.
       const row = moneyRow(2, 'SENIOR_INCOME', 'PENDING', { senderId: null, senderName: null })
       await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), async (r) => {
         await held
@@ -953,7 +954,7 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
         }) => {
           await mockAuthAs(page, { ...user, locale })
           const { before, after } = await load(page, role, width, amount)
-          const beside = width === 678 || width === 639
+          const beside = width === 639 || width >= 677
           // The date and, at 320, the amount too have lines of their own, 20 px each.
           const height = beside ? 65 : width === 320 ? 105 : 85
           expect(before.heights).toEqual([height, height])
