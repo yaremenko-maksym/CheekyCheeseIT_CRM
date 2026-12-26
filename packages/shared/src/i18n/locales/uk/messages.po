@@ -6118,10 +6118,6 @@ msgstr "Розпізнати текст"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
 msgstr "Завантаження…"
 
@@ -10318,6 +10314,14 @@ msgstr "Мітка гаманця (необов’язково)"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Збої"
 msgstr "Збої"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+msgctxt "loading data"
+msgid "Завантаження…"
+msgstr "Завантаження…"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx

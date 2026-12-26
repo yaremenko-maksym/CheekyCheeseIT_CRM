@@ -279,6 +279,13 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
     expect(screen.queryByText('Завантаження…')).not.toBeInTheDocument()
   })
 
+  it('in English both lists say that they load, not that they upload', async () => {
+    await loadCatalog('en')
+    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}))
+    renderDialog()
+    expect(await screen.findAllByText('Loading…')).toHaveLength(2)
+  })
+
   it('says that the request failed, and the retry button loads the list', async () => {
     hrList = () => Promise.reject(new Error('offline'))
     renderDialog()

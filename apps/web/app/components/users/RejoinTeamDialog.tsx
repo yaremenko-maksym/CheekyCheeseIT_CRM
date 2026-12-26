@@ -227,7 +227,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       </div>
                       <p id="rejoin-drop-teams-status" className="text-muted-foreground mt-0.5">
                         {dropTeamsRead.loading ? (
-                          <Trans>Завантаження…</Trans>
+                          <Trans context="loading data">Завантаження…</Trans>
                         ) : dropTeamsQuery.isError ? (
                           <span role="alert">
                             <Trans>Не вдалося завантажити команди.</Trans>
@@ -308,7 +308,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       <>
                         <span id="rejoin-hr-status">
                           {hrRead.loading ? (
-                            <Trans>Завантаження…</Trans>
+                            <Trans context="loading data">Завантаження…</Trans>
                           ) : hrQuery.isError ? (
                             <span role="alert">
                               <Trans>Не вдалося завантажити список HR.</Trans>

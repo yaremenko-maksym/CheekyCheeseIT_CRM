@@ -6,7 +6,7 @@
  * own tests, and the stub exposes the props this page hands it.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { MeetingRecorderUnmatchedRecordingDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -167,6 +167,14 @@ describe('unmatched recordings page', () => {
     vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
     renderPage()
     expect(await screen.findByRole('status')).toHaveTextContent('Завантаження…')
+  })
+
+  it('in English the status line says that it loads, not that it uploads', async () => {
+    onTestFinished(() => loadCatalog('uk'))
+    await loadCatalog('en')
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading…')
   })
 
   it('draws three placeholder rows while loading', async () => {
