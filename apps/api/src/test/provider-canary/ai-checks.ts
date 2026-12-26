@@ -1,4 +1,5 @@
 import {
+  DEFAULT_TIMEOUT_MS,
   InferenceClient,
   boundedRequest,
   fetchOpenRouterCatalog,
@@ -128,12 +129,17 @@ export function cloudflareCheck(): CanaryCheck {
 }
 
 /**
- * The limit of the whole attempt: the catalog read, the endpoint list read (NO_RETENTION_TIMEOUT_MS) and
- * two chat calls of 60 s each for every free vendor, as many as the catalogue lists. It is a bound on
- * the total, not a sum of those parts: refusals that come fast cost nothing against it, and a run of slow
- * models ends the attempt as `timeout`.
+ * The limit of the whole attempt, from the start of `run`: the catalog read, the endpoint list read
+ * (NO_RETENTION_TIMEOUT_MS) and two chat calls for every free vendor, as many as the catalogue lists. It
+ * is a bound on the total, not a sum of those parts: refusals that come fast cost nothing against it.
+ * The runner only races a timer and never cancels `run`, so the loop keeps its own deadline (below) and
+ * `run` returns before the timer fires.
  */
 const OPENROUTER_TIMEOUT_MS = 440_000
+/** The two chat calls one model may need (the client asks again once when the reply fails the schema). */
+const MODEL_CALLS_MS = 2 * DEFAULT_TIMEOUT_MS
+/** Kept free of the limit when a model is started, for the work that is not a call. */
+const DEADLINE_MARGIN_MS = 5_000
 /** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
 const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
 /** OpenRouter's public list of the endpoints that keep no data. It takes no key. */
@@ -236,7 +242,9 @@ async function readNoRetentionModels(
  * not use these models, so any failure of one (gone, 4xx, 5xx, rate limited, a reply outside the schema,
  * a network error) gives way to the next. Only a refused key (401, 402, 403) is `rejected` at once, on
  * the catalog read or a chat call: no other model is asked. When every model fails the check is red with
- * the last class and one step line per model. The whole attempt is bound by OPENROUTER_TIMEOUT_MS.
+ * the last class and one step line per model. The whole attempt is bound by OPENROUTER_TIMEOUT_MS: before
+ * each model the loop stops, as `timeout` with the step lines so far, once the two calls it may need no
+ * longer fit into what is left.
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
@@ -244,6 +252,7 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
     secrets: OPENROUTER_SECRETS,
     timeoutMs: OPENROUTER_TIMEOUT_MS,
     async run(env: CanaryEnv): Promise<CheckResult> {
+      const startedAt = Date.now()
       const apiKey = env['OPENROUTER_API_KEY']
       const send: FetchLike = deps.fetchImpl ?? ((url, init) => fetch(url, init))
       // The catalog result carries no status: record the last one, as the chat calls do below.
@@ -285,6 +294,8 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
       })
       let last = failed('empty', steps)
       for (const modelId of pickFreeModels(catalog.models, noRetention.ids)) {
+        const left = OPENROUTER_TIMEOUT_MS - (Date.now() - startedAt)
+        if (left < MODEL_CALLS_MS + DEADLINE_MARGIN_MS) return failed('timeout', steps)
         // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
         const seen = { status: 0, modelGone: false }
         const client = new InferenceClient(config, {

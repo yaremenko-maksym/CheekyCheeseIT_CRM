@@ -60,8 +60,9 @@ provider=openrouter step=<catalog | zdr | model id> status=<HTTP status>
 only changes the order of the models, so its line never changes the result by itself.
 
 There is one model line for each vendor asked, so a run where every model failed can print many lines. A
-`timeout` result prints none: the 440 s limit cut the whole attempt (several slow models), and the lines
-of the steps already finished are lost with it.
+`timeout` result can print them too: before each model the check stops once two chat calls no longer fit
+into its 440 s limit, and it keeps the lines of the models already asked. A `timeout` with no model line
+means the catalogue or the list read used the time.
 
 The table below is for `catalog` and model steps. For `step=zdr` read this instead: `200` means the list
 came back unusable: not JSON, `data` not an array, no entry of a non-empty list fits the shape, or a body over the 4 MiB cap (the list is about 1.3 MB today), not a
@@ -137,8 +138,10 @@ doubles them:
   `data_collection: deny`, and a model with no endpoint that accepts it may answer 404, so the listed
   models are asked first. Any failure of a model except a refused key (401, 402, 403) gives way to the
   next one, one model per vendor over the whole catalogue (8 vendors or so today, and the list changes
-  often), with up to 2 chat calls each: about 16 chat calls at worst today. Fast refusals cost nothing
-  against the check's 440 s limit; a run of slow models ends as `timeout`. A
+  often), with up to 2 chat calls each: about 16 chat calls at worst today, per attempt. A `provider_error` or
+  `timeout` result repeats the whole attempt once after the wait, so about 32 at worst. Fast refusals
+  cost nothing against the check's 440 s limit; before each model the check stops as `timeout`, with its
+  step lines, once two chat calls no longer fit into what is left of it. A
   failed list read changes only the order (the catalogue's order is used) and adds a `zdr` line when the
   check fails.
 - Daily job sources: 1 request each, against their 50/day budgets.
