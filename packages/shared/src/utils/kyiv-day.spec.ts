@@ -5,6 +5,7 @@ import {
   kyivDayOf,
   kyivToday,
   latestSettleBusinessDay,
+  oldestBackdateDay,
   transactionBusinessDay,
 } from './kyiv-day'
 
@@ -126,6 +127,23 @@ describe('latestSettleBusinessDay', () => {
  * `kyivToday()` resolves it against `Europe/Kyiv` via `Intl.DateTimeFormat`
  * regardless of the host's own default zone.
  */
+describe('oldestBackdateDay', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['an ordinary window', '2026-12-20T10:00:00Z', 31, '2026-11-19'],
+    ['today is the Kyiv day, not the UTC one', '2026-12-19T22:30:00Z', 31, '2026-11-19'],
+    ['back over the end of summer time', '2026-11-10T22:30:00Z', 31, '2026-10-11'],
+    ['back over the start of summer time', '2026-04-10T21:30:00Z', 31, '2026-03-11'],
+    ['no window', '2026-12-20T10:00:00Z', 0, '2026-12-20'],
+  ])('%s', (_name, now, days, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+    expect(oldestBackdateDay(days)).toBe(expected)
+  })
+})
+
 describe('kyivToday', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })

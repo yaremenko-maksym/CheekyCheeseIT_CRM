@@ -91,7 +91,7 @@ describe('ProjectDropDistribution', () => {
     )
     expect(screen.getByText('Частка сеньйора (35%)')).toBeInTheDocument()
     expect(screen.getByTestId('dist-senior-share')).toHaveTextContent(/^\$350$/)
-    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent(/^\$300 \/ \$300$/)
+    expect(screen.getByTestId('dist-remainder')).toHaveTextContent(/^\$600$/)
   })
 
   it('gives the senior nothing on a manager-owned project, not the default share', () => {
@@ -108,11 +108,11 @@ describe('ProjectDropDistribution', () => {
     )
     expect(screen.getByText('Частка сеньйора (0%)')).toBeInTheDocument()
     expect(screen.getByTestId('dist-senior-share')).toHaveTextContent(/^\$0$/)
-    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent(/^\$475 \/ \$475$/)
+    expect(screen.getByTestId('dist-remainder')).toHaveTextContent(/^\$950$/)
   })
 
   it('renders the $1000 formula: override senior % and effective drop %', () => {
-    // senior 12.5% -> $125, drop 3% -> $30, remainder $845 split 50/50 -> $422.5
+    // senior 12.5% -> $125, drop 3% -> $30, remainder $845 as one sum
     wrap(
       <ProjectDropDistribution
         project={project({
@@ -127,10 +127,12 @@ describe('ProjectDropDistribution', () => {
     expect(card).toHaveTextContent('Розподіл доходу (приклад $1,000)')
     expect(card).toHaveTextContent('Частка сеньйора (12.5%)')
     expect(card).toHaveTextContent('Частка дропа (3%)')
-    expect(card).toHaveTextContent('Партнерам (50 / 50)')
+    expect(card).toHaveTextContent('Залишок після часток')
+    // The manager's share is a set percent: the panel must not claim an even split.
+    expect(card).not.toHaveTextContent('50 / 50')
     expect(screen.getByTestId('dist-senior-share')).toHaveTextContent('$125')
     expect(screen.getByTestId('dist-drop-share')).toHaveTextContent('$30')
-    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent('$422.5 / $422.5')
+    expect(screen.getByTestId('dist-remainder')).toHaveTextContent(/^\$845$/)
   })
 
   it('falls back: senior override -> senior default; effective drop -> snapshot drop %', () => {
@@ -139,28 +141,28 @@ describe('ProjectDropDistribution', () => {
         project={project({ seniorSharePercentDefault: 30, dropSharePercent: 10 })}
       />,
     )
-    // 30% -> $300, 10% -> $100, remainder $600 -> $300 each
+    // 30% -> $300, 10% -> $100, remainder $600
     expect(screen.getByTestId('dist-senior-share')).toHaveTextContent('$300')
     expect(screen.getByTestId('dist-drop-share')).toHaveTextContent('$100')
-    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent('$300 / $300')
+    expect(screen.getByTestId('dist-remainder')).toHaveTextContent(/^\$600$/)
   })
 
   it('falls back to the canonical 40% senior / 5% drop when the DTO carries neither', () => {
     wrap(<ProjectDropDistribution project={project()} />)
     expect(screen.getByTestId('dist-senior-share')).toHaveTextContent('$400')
     expect(screen.getByTestId('dist-drop-share')).toHaveTextContent('$50')
-    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent('$275 / $275')
+    expect(screen.getByTestId('dist-remainder')).toHaveTextContent(/^\$550$/)
   })
 
   it('amounts are rounded to at most two decimals', () => {
-    // senior 12.3456% -> 123.456 -> $123.46; remainder 876.544 / 2 = 438.272 -> $438.27
+    // senior 12.3456% -> 123.456 -> $123.46; remainder 876.544 -> $876.54
     wrap(
       <ProjectDropDistribution
         project={project({ seniorSharePercentOverride: 12.3456, effectiveDropSharePercent: 0 })}
       />,
     )
     expect(screen.getByTestId('dist-senior-share').textContent).toBe('$123.46')
-    expect(screen.getByTestId('dist-partner-share').textContent).toBe('$438.27 / $438.27')
+    expect(screen.getByTestId('dist-remainder').textContent).toBe('$876.54')
   })
 
   it('an explicit 0% override is honoured (not treated as missing)', () => {
@@ -171,7 +173,7 @@ describe('ProjectDropDistribution', () => {
     )
     expect(screen.getByTestId('dist-senior-share')).toHaveTextContent('$0')
     expect(screen.getByTestId('dist-drop-share')).toHaveTextContent('$0')
-    expect(screen.getByTestId('dist-partner-share')).toHaveTextContent('$500 / $500')
+    expect(screen.getByTestId('dist-remainder')).toHaveTextContent(/^\$1,000$/)
   })
 })
 
@@ -356,7 +358,7 @@ describe('ProjectEffectiveTeamCard', () => {
   it('ADMIN view: heading, flat list in senior/drop/hr/junior order with links + badges', () => {
     wrap(<ProjectEffectiveTeamCard project={fullProject({ dropId: ID(11) })} viewerRole="ADMIN" />)
     const card = screen.getByTestId('effective-team-card')
-    expect(card).toHaveTextContent('Ефективний склад')
+    expect(card).toHaveTextContent('Поточний склад')
     expect(card).toHaveTextContent('(HR — з поточної команди сеньйора)')
 
     const rows = [

@@ -1108,6 +1108,46 @@ shopt -s globstar
 shopt -s nullglob extglob
 set -- *.ts
 ROWS
+# Backlog 582: ordinary commands the alias rule misread as a shell option it could not read.
+allowed "582, not an alias" 3<<'ROWS'
+pnpm --filter "./packages/*" build > $S/a.log 2>&1
+pnpm --filter "@crm/api^..." build > $S/a.log 2>&1
+printf '%s\n' "$out" > /tmp/o.txt
+S=/tmp/x; bash "$S/run.sh" a b
+ROWS
+refused "582, the option word stays unreadable" 3<<'ROWS'
+S=/tmp/x; bash $S/run.sh
+S=/tmp/x; bash ""$S/run.sh""
+S=/tmp/x; bash $S""/run.sh "$S/run.sh"
+S=/tmp/x; bash ''$S/run.sh "$S/run.sh"
+S=/tmp/x; flock "$S/run.sh" bash $S/run.sh
+S=/tmp/x; xargs -a "$S/run.sh" bash $S/run.sh
+bash "$S"
+printf > f -v "$x" y
+printf -v "$x" y
+expand_al* x
+{alias,x} ls='rm -rf /etc'
+ROWS
+# A second rule refuses these at hook level too, so ask readings() alone: a quoted builtin
+# next to an operand with the same glob and a `/` is still the builtin; a path never is.
+READS_PY='
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("cmdscan", os.environ["CMDSCAN"])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+names = [r.name for s in m.scan(os.environ["CMD"]).segments for r in m.readings(s)]
+print("read" in names)
+'
+read_as_builtin() { [ "$(CMDSCAN="$REPO_ROOT/.claude/hooks/lib/cmdscan.py" CMD="$1" python3 -I -c "$READS_PY")" = "$2" ]; }
+while IFS= read -r c <&3; do
+  assert_green "582, readings() keeps the builtin: $c" -- read_as_builtin "$c" True
+done 3<<'ROWS'
+rea"d"* x /read*
+rea\d* x /read*
+$'\x72ead'* x /read*
+read* x
+ROWS
+assert_green "582, readings() takes a path for a path" -- read_as_builtin '"/bin/read"* x' False
 # #1304: a git config key git later runs as a command, written by `git config` or into
 # a config file.
 refused "#1304, git config stores a command" 3<<'ROWS'

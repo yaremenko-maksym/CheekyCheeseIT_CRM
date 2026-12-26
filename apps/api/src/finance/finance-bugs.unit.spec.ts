@@ -12,6 +12,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import type { InvoicesService } from '../invoices/invoices.service'
 import { BalanceService } from './balance.service'
@@ -32,6 +33,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 // ── Fake NBU rates (USD≡USDT, no cross-rate conversion needed) ───────────
@@ -105,6 +107,7 @@ function makeSettlementService(
   const txn = vi.fn().mockImplementation(async (cb: (dbtx: unknown) => unknown) => {
     // Build a minimal dbtx stub
     const dbtx = {
+      select: liveReceiptSelect,
       update: claimedUpdate,
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([]) }),

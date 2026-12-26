@@ -15,13 +15,15 @@ import {
   type CollectionBatch,
   type CollectionContext,
   type CollectionCounts,
+  type CollectionErrorCode,
   type InvalidSample,
   type RequestReport,
   type StopReason,
   type ValidatedCheckpoint,
 } from '../reporting-provider'
-import { createMeteredFetch, type Failure } from './metered-fetch'
+import { createMeteredFetch, isHostFailure, type Failure } from './metered-fetch'
 import {
+  goesOnAfterFailure,
   isNotRobotsFile,
   MAX_REDIRECTED_DETAILS,
   ROBOTS_MAX_BYTES,
@@ -30,6 +32,7 @@ import {
 import {
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
   siteIdentityKey,
   turningSelectionOf,
 } from './sitemap-jsonld'
@@ -65,8 +68,9 @@ export { isNotRobotsFile, MAX_REDIRECTED_DETAILS, ROBOTS_MAX_BYTES, ROBOTS_PRODU
  * Every request after the first waits a jittered gap of at least `minGapMs` (or robots'
  * Crawl-delay, when larger). A URL robots refuses is never fetched: the run stops on it as
  * `ACCESS_POLICY`, because the URLs are fixed shapes robots allowed when they were chosen, so a
- * refusal means robots changed. Coverage is always PARTIAL (the run ends `PAGE_CAP`): see the Next
- * Level Jobs adapter for why it must never claim FULL_INVENTORY.
+ * refusal means robots changed. Coverage is always PARTIAL (the run ends `PAGE_CAP`), and it
+ * must stay so (backlog 470): the listing is only the board's front pages, so a posting that left
+ * them is still open, and FULL_INVENTORY or WINDOW would close it. It leaves by the retention age.
  */
 
 export interface ListingItem {
@@ -302,7 +306,7 @@ export async function collectListingDetail<T extends ListingItem>(
       }),
   })
 
-  /** Robots, then the gap, then the request. `null` when the run must stop (already reported). */
+  /** Robots, then the gap, then the request. `null`: no request was sent and the run must stop (already reported). */
   const politeFetch = async (url: string, maxBytes: number, accept: string, notFound: boolean) => {
     at += 1
     const check = await robots.check(url)
@@ -328,10 +332,6 @@ export async function collectListingDetail<T extends ListingItem>(
       notFound,
       true,
     )
-    if (!fetched.ok) {
-      stop = fetched.stop
-      return null
-    }
     return fetched
   }
 
@@ -340,6 +340,10 @@ export async function collectListingDetail<T extends ListingItem>(
   for (const url of source.listingUrls) {
     const listed = await politeFetch(url, source.listingMaxBytes, 'text/html', false)
     if (listed === null) return finish()
+    if (!listed.ok) {
+      stop = listed.stop
+      return finish()
+    }
     const parsed: ListingResult<T> = isNoPage(listed.status)
       ? { ok: false, message: `redirected (HTTP ${listed.status})` }
       : source.parseListing(listed.bodyText)
@@ -390,10 +394,25 @@ export async function collectListingDetail<T extends ListingItem>(
   // Whether the current streak already took its tiebreaker (CR2-L-1).
   let tieTaken = false
   let redirects = 0
+  let failed = 0
+  let lastFailure: CollectionErrorCode | null = null
+  // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
+  const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   for (let item = due.shift(); item !== undefined; item = due.shift()) {
     const fetched = await politeFetch(item.url, source.detailMaxBytes, 'text/html', true)
     if (fetched === null) break
+    if (!fetched.ok) {
+      // Already reported. One page the host cannot serve must not hide every page after it.
+      if (isHostFailure(fetched) && goesOnAfterFailure(++failed, due)) {
+        lastFailure = fetched.code
+        failedCreatedAtMs.push(source.createdAtMs(item))
+        continue
+      }
+      stop = fetched.stop
+      break
+    }
+    failed = 0
     // A 404 or an unfollowed 3xx is an answer: the posting left between the listing and its page.
     // Nothing to record, and its target is never requested. Redirects in a row are a block.
     if (isNoPage(fetched.status)) {
@@ -487,6 +506,21 @@ export async function collectListingDetail<T extends ListingItem>(
     observations.push(built.observation)
     checkpoint = next
     pagesCompleted += 1
+  }
+  // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
+  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  if (
+    stop === 'PAGE_CAP' &&
+    // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
+    lastFailure !== null &&
+    counts.raw === 0 &&
+    isHostDown(failedCreatedAtMs, nowMs)
+  ) {
+    fail(source.robotsUrl, {
+      code: lastFailure,
+      message: 'no job page could be read: the host failed to serve them',
+      status: null,
+    })
   }
   // Drift, not bad luck: most recent pages read had no usable posting (the sitemap loop's rule).
   if (stop === 'PAGE_CAP' && isDetailDrift(recentInvalid, counts.normalized)) {

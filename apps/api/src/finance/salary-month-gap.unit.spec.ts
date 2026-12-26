@@ -7,8 +7,7 @@
  * `createMonthlySalaries` (the cron) was the ONLY way to see who has a salary
  * this month, and it only ever wrote, never reported. That IS the RED state
  * these tests prove GREEN against: a missed/failed cron month had no way to
- * be observed. See salary-status.helper.spec.ts for the companion E-6 proof
- * (mySalaryStatus no longer collapsing two states into `null`).
+ * be observed.
  *
  * The population math (who is "expected") is deterministic JS over rows read
  * via the Drizzle relational-query API, the SAME shape income-compliance.unit
@@ -134,6 +133,16 @@ function makeService(data: StubData = {}): {
               : undefined,
           )
         },
+      },
+      users: {
+        findMany: async () =>
+          (data.hrAccountantEmployees ?? []).filter((u) => u.id === claimedReceiverId),
+      },
+      projectMembers: {
+        findMany: async () =>
+          (data.activeMembers ?? []).filter(
+            (m) => (m['user'] as { id: string } | null)?.id === claimedReceiverId,
+          ),
       },
     },
     insert: (table: unknown) => ({
@@ -348,7 +357,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
           currency: 'USD',
           status: 'PENDING',
           salaryOrigin: 'MANUAL',
-          txDate: null,
+          txDate: new Date('2026-08-01T00:00:00.000Z'),
           notes: null,
         },
       ]
@@ -448,7 +457,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
         currency: 'USD',
         status: 'PENDING',
         salaryOrigin: null,
-        txDate: null,
+        txDate: new Date('2026-08-01T00:00:00.000Z'),
         notes: null,
       },
     ]
@@ -457,7 +466,11 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
     }
     const svc = makeTransactionsService({ db: db as never })
     const result = await svc.getSalaryParts(user('ADMIN'), QUERY)
-    expect(result.parts[0]).toMatchObject({ salaryOrigin: null, notes: null, txDate: null })
+    expect(result.parts[0]).toMatchObject({
+      salaryOrigin: null,
+      notes: null,
+      txDate: '2026-08-01T00:00:00.000Z',
+    })
   })
 
   it('drops a part whose status is not an obligation an operator weighs', async () => {
@@ -468,7 +481,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
         currency: 'USD',
         status: 'PENDING',
         salaryOrigin: 'MANUAL',
-        txDate: null,
+        txDate: new Date('2026-08-01T00:00:00.000Z'),
         notes: null,
       },
       {
@@ -477,7 +490,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
         currency: 'USD',
         status: 'CANCELLED',
         salaryOrigin: 'MANUAL',
-        txDate: null,
+        txDate: new Date('2026-08-01T00:00:00.000Z'),
         notes: null,
       },
     ]

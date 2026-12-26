@@ -29,8 +29,11 @@ import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
 import { isManagerSalaryReceiver } from './manager-cash-write.policy'
 import { managerReadScope } from './manager-money-scope.util'
-import { previousSalaryMonthKey } from './salary-month.util'
+import { createdAfterMonth, previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
+
+/** Ask a population resolver about one person, inside the transaction that books their salary. */
+type OneSalaryReceiver = { dbtx: DrizzleTx; receiverId: string }
 
 /** One junior the monthly cron accrues a salary for. */
 export type JuniorSalaryReceiver = {
@@ -200,8 +203,16 @@ export class SalaryService {
    * elsewhere. (The JUNIOR resolver needs no equivalent QUERY term — it
    * selects through `projectMembers` with `isNull(projectMembers.leftAt)`,
    * and archiving a junior sets that `leftAt`. See that resolver's comment.)
+   *
+   * A person whose account was created after `month` ended did not work in it, so neither
+   * resolver returns them (`createdAfterMonth`). An ADMIN can still record that salary by hand.
+   *
+   * `one` asks the same question about a single person on the caller's transaction (backlog 505).
    */
-  async resolveHrAccountantSalaryReceivers(): Promise<
+  async resolveHrAccountantSalaryReceivers(
+    month: string,
+    one?: OneSalaryReceiver,
+  ): Promise<
     Array<{
       id: string
       email: string
@@ -210,8 +221,12 @@ export class SalaryService {
       monthlySalary: string
     }>
   > {
-    const employees = await this.db.db.query.users.findMany({
-      where: and(eq(users.role, 'HR'), isNull(users.archivedAt)),
+    const employees = await (one?.dbtx ?? this.db.db).query.users.findMany({
+      where: and(
+        eq(users.role, 'HR'),
+        isNull(users.archivedAt),
+        one && eq(users.id, one.receiverId),
+      ),
     })
 
     const receivers: Array<{
@@ -222,7 +237,7 @@ export class SalaryService {
       monthlySalary: string
     }> = []
     for (const emp of employees) {
-      if (!emp.monthlySalary) continue
+      if (!emp.monthlySalary || createdAfterMonth(emp, month)) continue
       receivers.push({
         id: emp.id,
         email: emp.email,
@@ -283,13 +298,18 @@ export class SalaryService {
    * check below rather than living in the query. `project.status` is read
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
+   *
+   * `one`: see `resolveHrAccountantSalaryReceivers`.
    */
-  async resolveJuniorSalaryPopulation(): Promise<{
+  async resolveJuniorSalaryPopulation(
+    month: string,
+    one?: OneSalaryReceiver,
+  ): Promise<{
     receivers: JuniorSalaryReceiver[]
     withoutSalary: JuniorWithoutSalary[]
   }> {
-    const activeMembers = await this.db.db.query.projectMembers.findMany({
-      where: isNull(projectMembers.leftAt),
+    const activeMembers = await (one?.dbtx ?? this.db.db).query.projectMembers.findMany({
+      where: and(isNull(projectMembers.leftAt), one && eq(projectMembers.userId, one.receiverId)),
       with: {
         user: true,
         project: { with: { financeSettings: true } },
@@ -316,6 +336,7 @@ export class SalaryService {
       // `user.archivedAt` — see the method comment: a dismissed junior whose
       // membership was re-opened must not be accrued a new salary.
       if (!user || user.role !== 'JUNIOR' || user.archivedAt || !project) continue
+      if (createdAfterMonth(user, month)) continue
       // SR-H-1 — see the method comment: a DRAFT (never agreed) or REJECTED
       // (explicitly declined) project must not mint money, same Д2 rule
       // `assertProjectActive` enforces on the 4 income-creation entry
@@ -369,8 +390,8 @@ export class SalaryService {
    */
   async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
     const [hrAccountant, juniors] = await Promise.all([
-      this.resolveHrAccountantSalaryReceivers(),
-      this.resolveJuniorSalaryPopulation(),
+      this.resolveHrAccountantSalaryReceivers(month),
+      this.resolveJuniorSalaryPopulation(month),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
@@ -587,7 +608,7 @@ export class SalaryService {
           salaryOrigin: row.salaryOrigin ?? null,
           // Same wire shape `mapTx` gives `txDate` everywhere else: an ISO
           // string, never a Date instance.
-          txDate: row.txDate ? row.txDate.toISOString() : null,
+          txDate: row.txDate.toISOString(),
           // SR-M-6 (fix round 4): free text, blanked for a MANAGER as his list and detail blank it.
           notes: currentUser.role === 'MANAGER' ? null : (row.notes ?? null),
         })),

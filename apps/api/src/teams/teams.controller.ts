@@ -50,6 +50,20 @@ export class TeamsController {
     return this.teamsService.findAll(user, { archived })
   }
 
+  /** The HR choice of the "create or choose a team" dialog. Declared before `:id`. */
+  @Get('hr-options')
+  @Roles('SENIOR')
+  hrOptions() {
+    return this.teamsService.findHrOptions()
+  }
+
+  /** The drop-team choice of the same dialog. Declared before `:id`. */
+  @Get('rejoin-options')
+  @Roles('SENIOR')
+  rejoinOptions(@CurrentUser() user: SessionUser) {
+    return this.teamsService.findRejoinOptions(user.id)
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.teamsService.findOne(id, user)

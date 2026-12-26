@@ -1,11 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { and, desc, eq, isNotNull, isNull, or } from 'drizzle-orm'
-import type {
-  SessionUser,
-  SeniorSummaryDto,
-  IncomeComplianceOverviewDto,
-  MySalaryStatusDto,
-} from '@crm/shared'
+import type { SessionUser, SeniorSummaryDto, IncomeComplianceOverviewDto } from '@crm/shared'
 import { MONEY_SCALE, addCalendarMonths, kyivDayOf, managerFinanceSummarySchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -18,9 +13,7 @@ import { countsForHolding, holdingBalance, holdingRowRates } from './holding'
 import { pricedStale } from './row-day-rates'
 import { readPartnerAccount } from './partner-account'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
-import { getOwnSalaryStates } from './salary-status.helper'
 import { findActiveTeamsForUser } from './active-teams.util'
-import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
 import { readSummaryLedger, type SummaryLedgerRow } from './summary-ledger'
 import { getIncomeComplianceOverview } from './income-compliance.util'
 import {
@@ -329,11 +322,9 @@ export class SummaryService {
    *   2. seniorShareIncome — own senior SHARE of PAID SENIOR_INCOME (total +
    *                          this month), share = amount * sharePercent/100.
    *   3. pendingPayouts    — own PENDING payout_requests (count + Σ payable).
-   *   4. mySalaryStatus    — own current-month SALARY tx (or null).
    *
    * Amounts are summed in the transaction's stored currency without cross-rate
-   * conversion — consistent with HR mySalaryStatus which
-   * also report raw `amount`; the wire `currency` is the USD display label.
+   * conversion; the wire `currency` is the USD display label.
    */
   async getSeniorSummary(currentUser: SessionUser): Promise<SeniorSummaryDto> {
     if (currentUser.role !== 'SENIOR' && currentUser.role !== 'ADMIN') {
@@ -354,9 +345,6 @@ export class SummaryService {
     const monthKeyBefore = (offset: number): string =>
       addCalendarMonths(`${thisMonthKey}-01`, -offset).slice(0, 7)
     const lastMonthKey = monthKeyBefore(1)
-    // Backlog 338 (a): the SALARY lookup key is the same Kyiv month as the
-    // incomes above, so one response never mixes two months for 2-3 hours.
-    const salaryMonth = thisMonthKey
 
     // ── 1. Active own senior-projects + effective share % ──────────────────────
     // Self-scope at the DB level: only projects where seniorId === self AND not
@@ -482,35 +470,6 @@ export class SummaryService {
       return Number.isFinite(v) ? sum + v : sum
     }, 0)
 
-    // ── 4. Own current-month salary status (same shape as HR dashboard) ────────
-    // task-salary-month-gap-and-status (E-6): `hasMonthlySalary` mirrors the
-    // cron's own `if (!emp.monthlySalary) continue` truthiness check.
-    // `isCronEligibleRole` is the SAME "does the cron process this role at
-    // all" question the E-5 gap report answers (only HR/JUNIOR are
-    // ever targeted by `createMonthlySalaries`) — security-review MED-3:
-    // `getSeniorSummary` is reached ONLY by SENIOR/ADMIN (the RBAC gate
-    // above), and the cron never processes either, so this is always `false`
-    // here; written as a real role check (not hardcoded `false`) so the
-    // shared helper stays correct if a future HR-summary re-add calls it for
-    // a cron-eligible role.
-    const salaryStates = await getOwnSalaryStates(this.db.db, selfId, salaryMonth, {
-      hasMonthlySalary: Boolean(selfUser?.monthlySalary),
-      isCronEligibleRole: CRON_ELIGIBLE_SALARY_ROLES.has(currentUser.role),
-    })
-    const mySalaryState = salaryStates.legacy
-    const mySalaryAggregateState = salaryStates.aggregate
-    // DEPRECATED field — see the module comment on `mySalaryStatusSchema` in
-    // @crm/shared (security-review MED-3): derived from `mySalaryState` so
-    // there is exactly ONE computation, not two that could drift.
-    const mySalaryStatus: MySalaryStatusDto =
-      mySalaryState.state === 'EXISTS'
-        ? {
-            amount: mySalaryState.amount,
-            currency: mySalaryState.currency,
-            status: mySalaryState.status,
-          }
-        : null
-
     return {
       activeProjects: {
         count: activeProjectItems.length,
@@ -525,9 +484,6 @@ export class SummaryService {
         count: pendingRows.length,
         amount: pendingAmount,
       },
-      mySalaryStatus,
-      mySalaryState,
-      mySalaryAggregateState,
       // task-senior-stats-block — «Статистика заработка». No money "expected"
       // figure (USER): only the per-company arrival PROGRESS for this month.
       earningsStats: {

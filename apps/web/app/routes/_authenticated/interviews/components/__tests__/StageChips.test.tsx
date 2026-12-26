@@ -50,10 +50,10 @@ describe('StageChips', () => {
     expect(group).toBeInTheDocument()
     const radios = screen.getAllByRole('radio')
     expect(radios).toHaveLength(10)
-    expect(screen.getByRole('radio', { name: 'Надіслано 0' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Подано 0' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Архів 9' })).toBeInTheDocument()
-    // the label and its count read as two words, not «Надіслано0»
-    expect(screen.getByRole('radio', { name: /Надіслано/ }).textContent).toBe('Надіслано 0')
+    // the label and its count read as two words, not «Подано0»
+    expect(screen.getByRole('radio', { name: /Подано/ }).textContent).toBe('Подано 0')
   })
 
   it('marks only the value chip as checked', () => {
@@ -77,7 +77,7 @@ describe('StageChips', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     const user = userEvent.setup()
     const onChange = renderChips('SUBMITTED')
-    await user.click(screen.getByRole('radio', { name: /Надіслано/ }))
+    await user.click(screen.getByRole('radio', { name: /Подано/ }))
     onChange.mockClear()
     await user.keyboard('{ArrowRight}')
     expect(onChange).toHaveBeenCalledWith('HR_SCREEN')
@@ -92,7 +92,7 @@ describe('StageChips', () => {
     // catches: keyboard navigation stopping (or throwing) at the ends of the row
     const user = userEvent.setup()
     const onChange = renderChips('SUBMITTED')
-    screen.getByRole('radio', { name: /Надіслано/ }).focus()
+    screen.getByRole('radio', { name: /Подано/ }).focus()
     await user.keyboard('{ArrowLeft}')
     expect(onChange).toHaveBeenLastCalledWith('ARCHIVED')
     expect(screen.getByRole('radio', { name: /Архів/ })).toHaveFocus()
@@ -149,7 +149,7 @@ describe('StageChips', () => {
   it('without counts names a chip by its stage alone', () => {
     // catches: a false «0» in every chip while the board loads or after it failed
     render(<StageChips value="SUBMITTED" onChange={vi.fn()} />, { wrapper: I18nTestProvider })
-    expect(screen.getByRole('radio', { name: 'Надіслано' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Подано' })).toBeInTheDocument()
     expect(screen.getByRole('radiogroup')).not.toHaveTextContent(/\d/)
   })
 

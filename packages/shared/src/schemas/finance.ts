@@ -54,6 +54,7 @@ export {
   SALARY_PAID_AMOUNT_WARN_THRESHOLD,
   salaryPaidAmountDeviation,
   BACKDATE_LIMIT_DAYS,
+  oldestUnexplainedDay,
 } from './finance/validation'
 export {
   transactionSchema,
@@ -226,6 +227,7 @@ export {
   legacyBreakdownSchema,
   partnerAccountSchema,
   ownerHoldingSchema,
+  uncountedProfitRowSchema,
   partnerAccountsListSchema,
   managerFinanceSummarySchema,
 } from './finance/partner-accounts'
@@ -235,6 +237,7 @@ export type {
   LegacyBreakdown,
   PartnerAccountDto,
   OwnerHoldingDto,
+  UncountedProfitRow,
   PartnerAccountsListDto,
   ManagerFinanceSummaryDto,
 } from './finance/partner-accounts'

@@ -194,7 +194,12 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     expect(r.hidden).toEqual([])
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBe(2)
+    expect(r.swept.sort()).toEqual([
+      'GET /api/teams/:id/audit-log',
+      'GET /api/teams/hr-options',
+      'GET /api/teams/rejoin-options',
+      'POST /api/teams',
+    ])
     // rotate-senior answers 400 on a senior team before its role gate; on his drop team → 403
     const rotate = await app.call(app.manager, 'POST', `/api/teams/${TEAM_DROP_A}/rotate-senior`, {
       newSeniorId: SENIOR_B,

@@ -236,7 +236,7 @@ export function DropDashboard() {
                 <KpiCard
                   title={t`Доходи в роботі`}
                   value={String(summary.pendingIncomesCount)}
-                  sub={t`Очікують валідації`}
+                  sub={t`Очікують валідації або виплати`}
                   icon={<Clock className="h-5 w-5" />}
                   color="yellow"
                 />

@@ -215,6 +215,16 @@ const SOURCE_ROWS: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
     '{source}: {state, select, BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; запусків — {runs}; свіжість не вимірюється; запитів — {requests}; отримано — {megabytes} МБ.',
   ],
   [
+    'salaryAccrualFailedSubject',
+    'email.notification.SALARY_ACCRUAL_FAILED.subject',
+    'Зарплати не нараховано',
+  ],
+  [
+    'salaryAccrualFailedLine',
+    'email.notification.SALARY_ACCRUAL_FAILED.line',
+    'Після останньої автоматичної спроби частина людей залишилася без зарплати. Місяць і кількість — у CRM. Додайте ці зарплати вручну.',
+  ],
+  [
     'sharedAmountAndDetailsLine',
     'email.notification.shared.amountAndDetails',
     'Сума й деталі — у CRM.',
@@ -226,7 +236,7 @@ const SOURCE_ROWS: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
 
 describe('EMAIL_NOTIFICATION_MESSAGES — direct pins of id and uk source', () => {
   it('covers every key of the registry, no more, no fewer', () => {
-    expect(SOURCE_ROWS).toHaveLength(48)
+    expect(SOURCE_ROWS).toHaveLength(50)
     expect(Object.keys(M).sort()).toEqual(SOURCE_ROWS.map(([k]) => k).sort())
   })
   it.each(SOURCE_ROWS)('%s: id and uk source', (key, id, uk) => {
@@ -278,13 +288,13 @@ const GOLDEN_PARAMETERISED: ReadonlyArray<
     'shareConfirmSubjectProject',
     { projectName: 'Alpha' },
     'Запит на зміну частки за проєктом «Alpha»',
-    'Request to change your share on the project “Alpha”',
+    'Proposed change to your share on the project “Alpha”',
   ],
   [
     'shareConfirmLine1Project',
     { projectName: 'Alpha' },
     'Вам пропонують змінити вашу частку за проєктом «Alpha».',
-    'You are being asked to change your share on the project “Alpha”.',
+    'A change to your share on the project “Alpha” has been proposed.',
   ],
   [
     'acceptedProject',
@@ -302,13 +312,13 @@ const GOLDEN_PARAMETERISED: ReadonlyArray<
     'rejectedProject',
     { subjectTitle: 'Alpha' },
     'Співробітник відмовився від участі у проєкті «Alpha».',
-    'The employee declined to take part in the project “Alpha”.',
+    'The employee rejected the offer to take part in the project “Alpha”.',
   ],
   [
     'rejectedProjectShare',
     { subjectTitle: 'Alpha' },
     'Співробітник відмовився від зміни частки за проєктом «Alpha».',
-    'The employee declined the change of their share on the project “Alpha”.',
+    'The employee rejected the change to their share on the project “Alpha”.',
   ],
   [
     'vacancyApplicationSubject',
@@ -343,12 +353,12 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
   [
     'shareConfirmSubjectBase',
     'Запит на зміну частки за замовчуванням',
-    'Request to change your default share',
+    'Proposed change to your default share',
   ],
   [
     'shareConfirmLine1Base',
     'Вам пропонують змінити частку за замовчуванням.',
-    'You are being asked to change your default share.',
+    'A change to your default share has been proposed.',
   ],
   [
     'shareConfirmLine2',
@@ -362,7 +372,7 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
     'Your contract is ready and waiting for your signature.',
   ],
   ['approvalConfirmedSubject', 'Вашу пропозицію прийнято', 'Your proposal was accepted'],
-  ['approvalRejectedSubject', 'Вашу пропозицію відхилено', 'Your proposal was declined'],
+  ['approvalRejectedSubject', 'Вашу пропозицію відхилено', 'Your proposal was rejected'],
   ['approvalReasonLine', 'Причина — у CRM.', 'The reason is in the CRM.'],
   [
     'acceptedProjectUntitled',
@@ -382,17 +392,17 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
   [
     'rejectedProjectUntitled',
     'Співробітник відмовився від участі у проєкті.',
-    'The employee declined to take part in the project.',
+    'The employee rejected the offer to take part in the project.',
   ],
   [
     'rejectedProjectShareUntitled',
     'Співробітник відмовився від зміни частки за проєктом.',
-    'The employee declined the change of their share on the project.',
+    'The employee rejected the change to their share on the project.',
   ],
   [
     'rejectedBaseShare',
     'Співробітник відмовився від зміни частки за замовчуванням.',
-    'The employee declined the change of their default share.',
+    'The employee rejected the change to their default share.',
   ],
   ['invoiceSignedSubject', 'Рахунок підписано', 'Invoice signed'],
   ['invoiceSignRequiredSubject', 'Рахунок очікує підпису', 'Invoice awaiting your signature'],

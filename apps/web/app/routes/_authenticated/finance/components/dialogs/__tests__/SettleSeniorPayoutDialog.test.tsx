@@ -49,15 +49,6 @@ let rateDateOverride: string | null = null
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockImplementation((url: string) => {
-      if (url.startsWith('/users')) {
-        return Promise.resolve({
-          data: [
-            { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' },
-            { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' },
-            { id: 'hr-id', displayName: 'HR Person', role: 'HR' },
-          ],
-        })
-      }
       if (url.startsWith('/finance/exchange-rate')) {
         if (exchangeRateShouldFail) return Promise.reject(new Error('rates unavailable'))
         if (rateDateOverride && url.includes('?date='))
@@ -79,6 +70,11 @@ const settleMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
+    getCashParties: () =>
+      Promise.resolve([
+        { id: 'maksym-id', displayName: 'Максим' },
+        { id: 'kostya-id', displayName: 'Костя' },
+      ]),
   },
 }))
 

@@ -67,10 +67,11 @@ PO_REF="$(new_root po-reference-comment)"
 printf '#: apps/web/ыэъё.tsx:1\nmsgid "A"\nmsgstr "B"\n' >>"$PO_REF/packages/shared/src/i18n/locales/uk/messages.po"
 
 EXCL="$(new_root excluded)"
-for d in contracts job-sourcing assets test database/seed-templates database/seed-fixtures; do
+for d in job-sourcing/funnel/__fixtures__ assets test database/seed-templates database/seed-fixtures; do
   mkdir -p "$EXCL/apps/api/src/$d"
   printf "export const x = 'Кошелёк';\n" >"$EXCL/apps/api/src/$d/x.ts"
 done
+printf "export const x = 'Кошелёк';\n" >"$EXCL/apps/api/src/job-sourcing/funnel/layer1.lexicon.ts"
 mkdir -p "$EXCL/apps/api/src/database"
 printf "export const x = 'Кошелёк';\n" >"$EXCL/apps/api/src/database/seed.ts"
 printf "export const x = 'Кошелёк';\n" >"$EXCL/apps/api/src/finance/a.spec.ts"
@@ -80,6 +81,13 @@ printf "export const x = 'Кошелёк';\n" >"$EXCL/apps/api/src/finance/a.int
 NOT_EXCL="$(new_root not-excluded)"
 mkdir -p "$NOT_EXCL/apps/api/src/database"
 printf "export const x = 'Кошелёк';\n" >"$NOT_EXCL/apps/api/src/database/schema.ts"
+
+# Backlog 373: both modules left the exclusion list; only the word list and the fixtures stay on it.
+MODULES="$(new_root former-exclusions)"
+mkdir -p "$MODULES/apps/api/src/contracts" "$MODULES/apps/api/src/job-sourcing/funnel"
+printf "export const x = 'Кошелёк';\n" >"$MODULES/apps/api/src/contracts/x.ts"
+printf "export const x = 'Кошелёк';\n" >"$MODULES/apps/api/src/job-sourcing/x.ts"
+printf "export const x = 'Кошелёк';\n" >"$MODULES/apps/api/src/job-sourcing/funnel/y.ts"
 
 echo "== test-check-no-russian-letters.sh =="
 echo
@@ -105,6 +113,10 @@ assert_red "non-seed file under database/ is still scanned -> red" \
   --contains "schema.ts" \
   -- run_guard "$NOT_EXCL"
 
+assert_red "contracts/ and job-sourcing/ are scanned -> red" \
+  --contains "contracts/x.ts:1" --contains "job-sourcing/x.ts:1" --contains "funnel/y.ts:1" \
+  -- run_guard "$MODULES"
+
 # ── positive ───────────────────────────────────────────────────────────────────
 assert_green "KEY: Ukrainian text (обліковий/Команда/Київ/зобов'язання/їжак) is NOT flagged — no byte-matching" \
   --contains "OK, 0 Russian-letter literals" \
@@ -122,7 +134,7 @@ assert_green "Russian in a .po '#:' reference line is NOT flagged" \
   --contains "OK, 0 Russian-letter literals" \
   -- run_guard "$PO_REF"
 
-assert_green "Russian in excluded paths (contracts/job-sourcing/assets/test/seed*/*.spec.ts) is NOT flagged" \
+assert_green "Russian in excluded paths (assets/test/seed*/funnel word list/__fixtures__/*.spec.ts) is NOT flagged" \
   --contains "OK, 0 Russian-letter literals" \
   -- run_guard "$EXCL"
 

@@ -4,7 +4,7 @@
  * locks the recipient row `FOR SHARE` and books one PAID row from the paying ADMIN. The real-DB
  * proof is `manager-payout.rbac.integration.spec.ts`; this file is what the mutation gate sees.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HttpException, type ExecutionContext } from '@nestjs/common'
 import { GUARDS_METADATA } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
@@ -80,6 +80,15 @@ function make(recipient: unknown = { role: 'MANAGER', archivedAt: null }) {
 }
 
 describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', () => {
+  // The date policy measures the backdating window from "now".
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it.each(['MANAGER', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT'] as Role[])(
     'the service body refuses a %s caller with the guard bypassed, before any read',
     async (role) => {
@@ -164,6 +173,34 @@ describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', (
     await expect(
       svc.createManagerPayout({ ...BODY, txDate: '2026-12-01' }, ADMIN),
     ).resolves.toEqual({ id: 'tx-1' })
+  })
+
+  it('asks for a reason outside the window, and records it in the write transaction', async () => {
+    vi.setSystemTime(new Date('2027-02-10T10:00:00.000Z'))
+    const refused = make()
+    await expect(refused.svc.createManagerPayout(BODY, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED' },
+      status: 400,
+    })
+    expect(refused.inserted).toHaveLength(0)
+
+    const { svc, inserted } = make()
+    await svc.createManagerPayout({ ...BODY, backdateReason: 'late statement' }, ADMIN)
+    expect(inserted).toHaveLength(2)
+    expect(inserted[1]).toEqual({
+      actorId: ADMIN.id,
+      targetId: 'tx-1',
+      action: 'TX_DATE_BACKDATED',
+      metadata: { txDate: '2026-12-05', backdateReason: 'late statement' },
+    })
+  })
+
+  it('refuses a payout dated in the future', async () => {
+    const { svc, inserted } = make()
+    await expect(
+      svc.createManagerPayout({ ...BODY, txDate: '2026-12-11' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    expect(inserted).toHaveLength(0)
   })
 
   it.each([

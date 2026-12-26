@@ -139,6 +139,21 @@ describe('ContactForm', () => {
     })
   })
 
+  it('validates the trimmed values: whitespace alone does not pass', async () => {
+    const submitSpy = vi.spyOn(api, 'submitContact')
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Name/), '   ')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.type(screen.getByLabelText(/What are you building\?/), '            ')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+
+    expect(await screen.findByText('Please enter your name.')).toBeTruthy()
+    expect(screen.getByText('Your message must be 10 to 2000 characters long.')).toBeTruthy()
+    expect(submitSpy).not.toHaveBeenCalled()
+  })
+
   it('company не передаётся вовсе, если поле пустое (не company: undefined)', async () => {
     const submitSpy = vi.spyOn(api, 'submitContact').mockResolvedValue({ ok: true })
     const user = userEvent.setup()

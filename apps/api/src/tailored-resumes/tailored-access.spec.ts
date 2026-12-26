@@ -1,6 +1,8 @@
 import { ForbiddenException, HttpException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { JobQueueScopeService } from '../job-sourcing/queue/queue-scope.service'
+import { authorizeSenior, visibleSeniors } from './tailored-access'
 
 const assertSeniorEligible = vi.fn()
 const loadOpportunity = vi.fn()
@@ -14,9 +16,6 @@ vi.mock('../job-sourcing/runtime/recompute-inputs', async (orig) => ({
   loadOpportunity: (...a: unknown[]) => loadOpportunity(...a),
   loadSeniorsExclusions: (...a: unknown[]) => loadSeniorsExclusions(...a),
 }))
-
-const { authorizeSenior, visibleSeniors } = await import('./tailored-access')
-const { JobQueueScopeService } = await import('../job-sourcing/queue/queue-scope.service')
 
 const OPP = '0b5e0000-0000-4000-8000-0000000000a1'
 const S1 = '0b5e0000-0000-4000-8000-000000000001'
@@ -189,9 +188,7 @@ describe('visibleSeniors', () => {
   it('answers [] when the opportunity is gone', async () => {
     const scopes = scopesFake()
     loadOpportunity.mockResolvedValueOnce(null)
-    expect(
-      await visibleSeniors(scopes as never, TEAM as never, OPP, [S1], tx as never, 'read'),
-    ).toEqual([])
+    expect(await visibleSeniors(scopes as never, TEAM as never, OPP, [S1], tx as never)).toEqual([])
   })
 
   it('a senior with an exclusion that does not match the posting stays visible', async () => {
@@ -200,9 +197,9 @@ describe('visibleSeniors', () => {
     loadSeniorsExclusions.mockResolvedValueOnce([
       { seniorId: S1, kind: 'COMPANY', normalizedValue: 'initech', value: 'Initech' },
     ])
-    expect(
-      await visibleSeniors(scopes as never, TEAM as never, OPP, [S1], tx as never, 'read'),
-    ).toEqual([S1])
+    expect(await visibleSeniors(scopes as never, TEAM as never, OPP, [S1], tx as never)).toEqual([
+      S1,
+    ])
   })
 })
 

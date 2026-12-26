@@ -10,8 +10,6 @@
  *     SummaryService and return its result (controllers / admin.controller call
  *     the delegates, so a delegate that dropped the caller or the month would
  *     silently change what a role sees).
- *   - The extracted CRON_ELIGIBLE_SALARY_ROLES constant keeps its exact
- *     membership and is still the one TransactionsService re-exports.
  *
  * Figure-level math (totals, balances, USD conversion, compliance counters,
  * query predicates) is pinned in the second half of this file against hand-computed
@@ -24,9 +22,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { roleSchema, type SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { collectParamValues, compileWhere } from './__test-helpers__/drizzle-where-introspection'
-import { nonDeletedTransactions, visibleProjects } from '../database/schema'
-import { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
-import { CRON_ELIGIBLE_SALARY_ROLES as REEXPORTED } from './transactions.service'
+import { visibleProjects } from '../database/schema'
 import { SummaryService } from './summary.service'
 import { resolveTransactionDate } from './transaction-date.util'
 import type { NbuCurrencyService } from './nbu-currency.service'
@@ -153,16 +149,6 @@ describe('TransactionsService summary delegates forward verbatim to SummaryServi
   })
 })
 
-describe('CRON_ELIGIBLE_SALARY_ROLES (extracted to salary-roles.const.ts)', () => {
-  it('keeps its exact membership', () => {
-    expect([...CRON_ELIGIBLE_SALARY_ROLES].sort()).toEqual(['HR', 'JUNIOR'])
-  })
-
-  it('is the same set TransactionsService re-exports for existing importers', () => {
-    expect(REEXPORTED).toBe(CRON_ELIGIBLE_SALARY_ROLES)
-  })
-})
-
 // ════════════════════════════════════════════════════════════════════════════
 // Figure-level unit-double coverage (T-L8 mutation gate).
 //
@@ -188,7 +174,6 @@ interface DbData {
   projects?: Row[]
   selfUser?: Row | undefined
   payouts?: Row[]
-  salaryRows?: Row[]
   teamMembers?: Row[]
   /** PR 8: the per-day NBU rate (`YYYYMMDD`) a row on that day converts at; default `RATES`. */
   ratesByDay?: Record<string, { usdUah: string; usdtUah: string; eurUah: string; stale?: boolean }>
@@ -200,7 +185,6 @@ function makeDb(data: DbData = {}) {
     usersFindMany: [] as Array<{ params: unknown[]; columns?: unknown; where?: unknown }>,
     usersFindFirst: [] as Array<{ where?: unknown }>,
     payoutsFindMany: [] as Array<{ where?: unknown }>,
-    salaryWhere: undefined as unknown,
   }
   const db = {
     query: {
@@ -245,15 +229,6 @@ function makeDb(data: DbData = {}) {
           return Object.assign(Promise.resolve(rows), {
             where: () => ({ orderBy: () => Promise.resolve(rows) }),
           })
-        }
-        if (table === nonDeletedTransactions) {
-          return {
-            // SR-795-L-3: the salary-status read ends in `.orderBy()` now.
-            where: (w: unknown) => {
-              cap.salaryWhere = w
-              return { orderBy: () => Promise.resolve(data.salaryRows ?? []) }
-            },
-          }
         }
         return { where: () => Promise.resolve([]) }
       },
@@ -594,17 +569,10 @@ describe('SummaryService.getSummary — figures (hand-computed literals)', () =>
 describe('Kyiv month windows at 23:30Z on 31 Oct (UTC October, Kyiv already November)', () => {
   const BOUNDARY = '2026-10-31T23:30:00Z'
 
-  it("getSeniorSummary keys salaryMonth on the Kyiv month of now at 22:30Z on a month's last day", async () => {
-    freeze('2026-10-31T22:30:00Z')
-    const { svc, cap } = makeDb({ selfUser: { seniorSharePercent: 100 }, projects: [], txs: [] })
-    await svc.getSeniorSummary(user('SENIOR'))
-    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-11'])
-  })
-
   it('senior stats file a row written 22:30Z on 31 Oct (Kyiv-day txDate) under November', async () => {
     freeze(BOUNDARY)
     const written = new Date('2026-10-31T22:30:00Z')
-    const { svc, cap } = makeDb({
+    const { svc } = makeDb({
       selfUser: { seniorSharePercent: 100 },
       projects: [{ id: 'p1', name: 'A', companyName: 'Acme', seniorSharePercentOverride: null }],
       txs: [
@@ -643,9 +611,6 @@ describe('Kyiv month windows at 23:30Z on 31 Oct (UTC October, Kyiv already Nove
     expect(hist.at(-2)).toEqual({ month: '2026-10', amount: 10 })
     expect(hist[0]!.month).toBe('2026-04')
     expect(r.earningsStats.companyIncomeProgress).toEqual({ received: 1, total: 1 })
-    // backlog 338 (a): the salary lookup key is the KYIV month of `now`, like
-    // the incomes in the same response (22:30Z on 31 Oct = Kyiv 1 Nov).
-    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-11'])
   })
 })
 
@@ -746,8 +711,6 @@ describe('SummaryService.getSeniorSummary — figures', () => {
       ],
     })
 
-    // salary lookup is bound to this UTC month, zero-padded, for the caller
-    expect(compileWhere(cap.salaryWhere).params).toEqual(['SALARY', 'senior-1', '2026-03'])
     // paid-income read binds exactly type / status / receiver
     expect(collectParamValues(cap.txFindMany[0]!.where)).toEqual([
       'SENIOR_INCOME',
@@ -766,7 +729,7 @@ describe('SummaryService.getSeniorSummary — figures', () => {
 
   it('wraps the window over a year boundary (January)', async () => {
     freeze('2026-01-10T00:00:00Z')
-    const { svc, cap } = makeDb({
+    const { svc } = makeDb({
       selfUser: { seniorSharePercent: 26 },
       txs: [
         {
@@ -784,7 +747,6 @@ describe('SummaryService.getSeniorSummary — figures', () => {
     expect(r.earningsStats.monthlyHistory[0]!.month).toBe('2025-06')
     expect(r.earningsStats.monthlyHistory[7]).toEqual({ month: '2026-01', amount: 0 })
     expect(r.earningsStats.monthlyHistory[6]!.month).toBe('2025-12')
-    expect(compileWhere(cap.salaryWhere).params).toContain('2026-01')
   })
 
   it('share % falls back selfUser -> session user -> 40 default', async () => {
@@ -853,37 +815,6 @@ describe('SummaryService.getSeniorSummary — figures', () => {
     })
     const r = await svc.getSeniorSummary(user('SENIOR'))
     expect(r.earningsStats.companyIncomeProgress).toEqual({ received: 0, total: 1 })
-  })
-
-  it('salary state: EXISTS maps through, a cron-eligible role without a row awaits creation', async () => {
-    const exists = makeDb({
-      selfUser: { seniorSharePercent: 26 },
-      salaryRows: [{ amount: '1500', status: 'PENDING', currency: 'USD' }],
-    })
-    const r = await exists.svc.getSeniorSummary(user('SENIOR'))
-    expect(r.mySalaryState).toEqual({
-      state: 'EXISTS',
-      amount: 1500,
-      status: 'PENDING',
-      currency: 'USD',
-    })
-    expect(r.mySalaryStatus).toEqual({ amount: 1500, currency: 'USD', status: 'PENDING' })
-    expect(r.mySalaryAggregateState).toMatchObject({ state: 'EXISTS', transactionCount: 1 })
-
-    // a role that IS in CRON_ELIGIBLE_SALARY_ROLES reaches the helper only via a
-    // direct provider call that bypasses the RBAC gate's own caller set; the gate
-    // admits SENIOR/ADMIN only, so pin the two real outcomes:
-    const configured = makeDb({
-      selfUser: { seniorSharePercent: 26, monthlySalary: '2000' },
-      salaryRows: [],
-    })
-    expect((await configured.svc.getSeniorSummary(user('SENIOR'))).mySalaryState).toEqual({
-      state: 'NOT_CRON_ELIGIBLE',
-    })
-    const bare = makeDb({ selfUser: { seniorSharePercent: 26 }, salaryRows: [] })
-    expect((await bare.svc.getSeniorSummary(user('SENIOR'))).mySalaryState).toEqual({
-      state: 'NOT_CONFIGURED',
-    })
   })
 })
 
@@ -1111,7 +1042,7 @@ describe('SummaryService.getIncomeComplianceOverview — figures', () => {
     })
   })
 
-  it('defaults to the current UTC month and rolls the year for December', async () => {
+  it('defaults to the current Kyiv month and rolls the year for December', async () => {
     freeze('2026-02-10T08:00:00Z')
     const base = {
       owners: [own('S1', 'Sam', 'SENIOR')],

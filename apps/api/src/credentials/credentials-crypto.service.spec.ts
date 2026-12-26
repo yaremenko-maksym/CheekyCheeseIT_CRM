@@ -83,9 +83,9 @@ describe('CredentialsCryptoService', () => {
     // KDF upgrade: new ciphertext is tagged v2 (HKDF), never the legacy v1.
     expect(parts[0]).toBe('v2')
     // iv/tag/data are non-empty base64 segments
-    expect(parts[1].length).toBeGreaterThan(0)
-    expect(parts[2].length).toBeGreaterThan(0)
-    expect(parts[3].length).toBeGreaterThan(0)
+    expect(parts[1]!.length).toBeGreaterThan(0)
+    expect(parts[2]!.length).toBeGreaterThan(0)
+    expect(parts[3]!.length).toBeGreaterThan(0)
   })
 
   it('still decrypts a LEGACY v1 token (SHA-256 KDF backward compatibility)', () => {
@@ -141,8 +141,8 @@ describe('CredentialsCryptoService', () => {
     const token = svc.encrypt('top-secret')
     const parts = token.split(':')
     // Corrupt the ciphertext segment: decode, flip first byte, re-encode.
-    const data = Buffer.from(parts[3], 'base64')
-    data[0] = data[0] ^ 0xff
+    const data = Buffer.from(parts[3]!, 'base64')
+    data[0] = data[0]! ^ 0xff
     const tampered = [parts[0], parts[1], parts[2], data.toString('base64')].join(':')
     expect(() => svc.decrypt(tampered)).toThrow()
   })
@@ -151,8 +151,8 @@ describe('CredentialsCryptoService', () => {
     const svc = makeService()
     const token = svc.encrypt('top-secret')
     const parts = token.split(':')
-    const tag = Buffer.from(parts[2], 'base64')
-    tag[0] = tag[0] ^ 0xff
+    const tag = Buffer.from(parts[2]!, 'base64')
+    tag[0] = tag[0]! ^ 0xff
     const tampered = [parts[0], parts[1], tag.toString('base64'), parts[3]].join(':')
     expect(() => svc.decrypt(tampered)).toThrow()
   })

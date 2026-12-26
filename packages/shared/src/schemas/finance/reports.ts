@@ -1,9 +1,4 @@
 import { z } from 'zod'
-import {
-  mySalaryAggregateStateSchema,
-  mySalaryStateSchema,
-  mySalaryStatusSchema,
-} from '../interviews'
 
 // ---------------------------------------------------------------------------
 // Drop role - phase 1 (task-drop-1-backend). Self-only DROP summary.
@@ -316,7 +311,7 @@ export type AccountantSummaryDto = z.infer<typeof accountantSummarySchema>
 //
 // Content chosen by USER (only this — no "team" / "interviews"):
 //   1. "My projects + income"  → activeProjects + seniorShareIncome.
-//   2. "Status of my payouts"  → pendingPayouts + mySalaryStatus.
+//   2. "Status of my payouts"  → pendingPayouts.
 //
 // Fields:
 //   activeProjects     — the caller's OWN active (archivedAt IS NULL) senior-
@@ -333,9 +328,6 @@ export type AccountantSummaryDto = z.infer<typeof accountantSummarySchema>
 //   pendingPayouts     — the caller's own `payout_requests` still in PENDING
 //                        status. { count, amount } where amount = Σ payableAmount
 //                        (what the senior still owes / is queued to settle).
-//   mySalaryStatus     — the caller's OWN SALARY transaction for the current
-//                        month (receiver = self), or null. Same shape/semantics
-//                        as the HR dashboard's mySalaryStatus.
 export const seniorActiveProjectSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -391,18 +383,6 @@ export const seniorSummarySchema = z.object({
     count: z.number().int().nonnegative(),
     amount: z.number(),
   }),
-  // DEPRECATED — see the module comment on `mySalaryStatusSchema` in
-  // interviews.ts (security-review MED-3, task-salary-month-gap-and-status):
-  // kept byte-identical to the pre-E-6 shape so an already-loaded old client
-  // bundle does not crash on today's response. Use `mySalaryState` instead.
-  mySalaryStatus: mySalaryStatusSchema,
-  // task-salary-month-gap-and-status (E-6) — the actual, disambiguated field.
-  // See the module comment on `mySalaryStateSchema` in interviews.ts.
-  mySalaryState: mySalaryStateSchema,
-  // Multipart details are additive so stale pre-multipart clients can keep
-  // parsing the byte-compatible mySalaryState field above. Optional on the
-  // client schema also tolerates a rollback to an older API during deployment.
-  mySalaryAggregateState: mySalaryAggregateStateSchema.optional(),
   // task-senior-stats-block — earnings statistics ("Earnings statistics").
   earningsStats: seniorEarningsStatsSchema,
 })
@@ -431,9 +411,10 @@ export type SeniorSummaryDto = z.infer<typeof seniorSummarySchema>
 // "Income reported for a project" (owner decision, task-file) = at least one
 // income row of the matching type (SENIOR_INCOME / ADMIN_INCOME / DROP_INCOME)
 // exists for the project with status VALIDATED|PAID and `(txDate ?? createdAt)`
-// within the target month (UTC). PENDING does NOT count as reported — but a
-// project whose only row this month is PENDING is flagged `pendingValidation: true`
-// (a small "pending validation" badge). REJECTED is ignored.
+// within the target month (by default the current Kyiv month). PENDING does NOT
+// count as reported — but a project whose only row this month is PENDING is
+// flagged `pendingValidation: true` (a small "pending validation" badge).
+// REJECTED is ignored.
 //
 // task-compliance-overview-pending-types (2026-08-16, owner decision — see the
 // task file's "live symptom from prod"). On the current USDT admin-declare path
@@ -531,11 +512,11 @@ export const incomeComplianceReceiverSchema = z.object({
 })
 export type IncomeComplianceReceiverDto = z.infer<typeof incomeComplianceReceiverSchema>
 
-// The full overview. `month` is the resolved target month (UTC 'YYYY-MM').
+// The full overview. `month` is the resolved target month ('YYYY-MM', Kyiv).
 // `totals` is the company roll-up for the KPI strip. `receivers` is sorted
 // laggards-first (least coverage on top) by the service.
 export const incomeComplianceOverviewSchema = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}$/, "Expected 'YYYY-MM' format"), // 'YYYY-MM' (UTC)
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Expected 'YYYY-MM' format"),
   totals: z.object({
     // Σ expected projects across all receivers (the denominator of "X/N reported").
     expectedProjects: z.number().int().nonnegative(),
@@ -558,7 +539,7 @@ export const incomeComplianceOverviewSchema = z.object({
 export type IncomeComplianceOverviewDto = z.infer<typeof incomeComplianceOverviewSchema>
 
 // Query schema for the optional ?month=YYYY-MM param. Defaults handled in the
-// service (current UTC month) when absent.
+// service (current Kyiv month) when absent.
 export const incomeComplianceQuerySchema = z.object({
   month: z
     .string()

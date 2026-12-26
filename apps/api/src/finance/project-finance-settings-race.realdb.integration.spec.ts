@@ -6,6 +6,7 @@
  * 2. The save wrote the settings row first and the project second; the approval of a senior share
  *    takes them the other way round. The two deadlocked and the save answered 500.
  * 3. Two first saves of one project both inserted the settings row: the second answered 500.
+ * 4. Two forms opened on the same settings: the second save wrote over the first without a word.
  *
  * INTERLEAVING, no sleeps: the first client parks while it holds its locks. The save starts on the
  * second one, and the spec waits until its backend is blocked on a lock or the call has settled.
@@ -16,7 +17,7 @@
  */
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -118,6 +119,7 @@ async function blocksOnLock(call: Promise<unknown>): Promise<boolean> {
 async function race(
   winner: (park: () => Promise<void>) => Promise<unknown>,
   late: () => Promise<unknown>,
+  whileBlocked: () => Promise<unknown> = async () => undefined,
 ) {
   let release!: () => void
   const open = new Promise<void>((r) => (release = r))
@@ -131,10 +133,11 @@ async function race(
   await Promise.race([reached, won])
   const started = late()
   const blocked = await blocksOnLock(started)
+  const seen = await whileBlocked().catch((err: { code?: string }) => err.code)
   release()
   const [w, l] = await Promise.allSettled([won, started])
   expect(w).toMatchObject({ status: 'fulfilled' })
-  return { blocked, late: l }
+  return { blocked, late: l, seen }
 }
 
 type Settings = Parameters<ProjectFinanceSettingsService['upsertProjectFinanceSettings']>[1]
@@ -234,7 +237,7 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
       seniorId: SENIOR_ID,
       status: 'ACTIVE',
       startDate: new Date('2026-01-01'),
-      rate: '1000',
+      rate: 1000,
     })
   })
 
@@ -320,5 +323,64 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
     )
     expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
     expect(await stored()).toEqual({ share: 25, mirror: 25, salary: '500.00', rows: 1 })
+  })
+
+  // A retry after a deadlock hides a wrong order, so the order itself is asked for: while the save
+  // waits for the one row, it must not hold the next one yet.
+  it.each([
+    ['the user', 'users', ADMIN_ID, 'projects', 'id'],
+    ['the project', 'projects', PROJECT_ID, 'project_finance_settings', 'project_id'],
+  ])('a save that waits for %s holds no row of the next table', async (_, held, id, next, key) => {
+    await save(first, { seniorSharePercentOverride: 20 })
+    const raced = await race(
+      parked(() =>
+        first.svc.db.transaction((tx) =>
+          tx.execute(sql`SELECT 1 FROM ${sql.identifier(held)} WHERE id = ${id} FOR UPDATE`),
+        ),
+      ),
+      () => save(second, { seniorSharePercentOverride: 25 }),
+      async () =>
+        (
+          await observer.query(`SELECT 1 FROM ${next} WHERE ${key} = $1 FOR UPDATE NOWAIT`, [
+            PROJECT_ID,
+          ])
+        ).rowCount,
+    )
+    expect(raced).toMatchObject({ blocked: true, late: { status: 'fulfilled' }, seen: 1 })
+  })
+
+  const STALE = {
+    status: 'rejected',
+    reason: { status: 409, response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' } },
+  }
+
+  it('two saves from the same updatedAt: the second answers 409 and writes nothing', async () => {
+    const opened = await save(first, { seniorSharePercentOverride: 20 })
+    // The column keeps microseconds, the form got whole milliseconds.
+    await observer.query(
+      `UPDATE project_finance_settings SET updated_at = updated_at + interval '7 microseconds'
+        WHERE project_id = $1`,
+      [PROJECT_ID],
+    )
+    const expectedUpdatedAt = opened!.updatedAt.toISOString()
+    const raced = await race(
+      parked(() => save(first, { juniorSalaryOverride: 300, expectedUpdatedAt })),
+      () => save(second, { seniorSharePercentOverride: 25, expectedUpdatedAt }),
+    )
+    expect(raced).toMatchObject({ blocked: true, late: STALE })
+    expect(await stored()).toEqual({ share: 20, mirror: 20, salary: '300.00', rows: 1 })
+  })
+
+  it('a form opened before the first settings: null passes while there are none, then 409', async () => {
+    const [stale] = await Promise.allSettled([
+      save(first, { juniorSalaryOverride: 1, expectedUpdatedAt: '2026-01-01T00:00:00.000Z' }),
+    ])
+    expect(stale).toMatchObject(STALE)
+    await save(first, { juniorSalaryOverride: 300, expectedUpdatedAt: null })
+    const [late] = await Promise.allSettled([
+      save(second, { juniorSalaryOverride: 500, expectedUpdatedAt: null }),
+    ])
+    expect(late).toMatchObject(STALE)
+    expect(await stored()).toMatchObject({ salary: '300.00', rows: 1 })
   })
 })

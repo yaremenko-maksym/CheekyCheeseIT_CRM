@@ -13,7 +13,7 @@ import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { salaryMonthInitializations, transactions } from '../database/schema'
+import { notifications, salaryMonthInitializations, transactions } from '../database/schema'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
@@ -100,7 +100,10 @@ interface Harness {
   lifecycle: {
     safeAutoCreateInvoice: ReturnType<typeof vi.fn>
     afterTransactionCreated: ReturnType<typeof vi.fn>
+    notifyTransactionAdded: ReturnType<typeof vi.fn>
   }
+  /** The condition of the search for salaries whose receiver was not notified. */
+  sweepWheres: unknown[]
   dbtx: unknown
   /** What the month claim passes to onConflictDoNothing and to returning. */
   claimArgs: Array<{ conflict: unknown; returning: unknown }>
@@ -140,6 +143,8 @@ function make(
     junior?: Array<Record<string, unknown>>
     /** receivers whose automatic salary an ADMIN moved to another month */
     moved?: string[]
+    /** cron salaries of the month whose receiver has no notification */
+    unnotified?: Array<{ id: string }>
   } = {},
 ): Harness {
   const setCalls: Array<Record<string, unknown>> = []
@@ -148,6 +153,7 @@ function make(
   const inserts: Array<{ table: unknown; row: Record<string, unknown> }> = []
   const deletes: Array<{ table: unknown; where: unknown }> = []
   const freshSelectWheres: unknown[] = []
+  const sweepWheres: unknown[] = []
   const selectArgs: unknown[] = []
   const returningArgs: unknown[] = []
   const claimArgs: Harness['claimArgs'] = []
@@ -248,10 +254,16 @@ function make(
     select: (arg: unknown) => {
       selectArgs.push(arg)
       return {
-        from: () => ({
-          where: async (w: unknown) => {
+        from: (table: unknown) => ({
+          where: (w: unknown) => {
+            // The subquery of the sweep: its condition is rendered inside the outer one.
+            if (table === notifications) return w
+            if (Object.keys(arg as object).join() === 'id') {
+              sweepWheres.push(w)
+              return Promise.resolve(opts.unnotified ?? [])
+            }
             freshSelectWheres.push(w)
-            return postClaimRows()
+            return Promise.resolve(postClaimRows())
           },
         }),
       }
@@ -283,6 +295,7 @@ function make(
   const lifecycle = {
     safeAutoCreateInvoice: vi.fn(async () => undefined),
     afterTransactionCreated: vi.fn(async () => undefined),
+    notifyTransactionAdded: vi.fn(async () => undefined),
   }
   const onChainClaim = {
     consumedRefusal: vi.fn(async () => REFUSAL),
@@ -307,6 +320,7 @@ function make(
     usersFindFirst,
     transaction,
     freshSelectWheres,
+    sweepWheres,
     selectArgs,
     returningArgs,
     salary,
@@ -319,7 +333,10 @@ function make(
 
 let errorSpy: ReturnType<typeof vi.spyOn>
 
+// The date policy measures the backdating window from "now", so the clock is pinned near TX_DATE.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-22T10:00:00.000Z'))
   consumeTxHashMock.mockReset()
   consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: false })
   assertBindableMock.mockReset()
@@ -335,6 +352,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -446,6 +464,83 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     })
     await morning.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-10-20' }, ADMIN)
     expect(morning.setCalls).toHaveLength(1)
+  })
+
+  // Owner decision D-2 (backlog 329): one date rule for both roles.
+  it('refuses an ADMIN payment date outside the window without a reason, and writes nothing', async () => {
+    resolveForReal()
+    const h = make({ tx: pendingSalary({ txDate: new Date('2026-08-31T00:00:00.000Z') }) })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-09-01' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED' },
+      status: 400,
+    })
+    expect(h.setCalls).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('takes the same date with a reason and records it in the write transaction', async () => {
+    resolveForReal()
+    const h = make({ tx: pendingSalary({ txDate: new Date('2026-08-31T00:00:00.000Z') }) })
+    await h.svc.paySalary(
+      SALARY_ID,
+      { ...personal, txDate: '2026-09-01', backdateReason: ' bank statement ' },
+      ADMIN,
+    )
+    expect(h.setCalls).toHaveLength(1)
+    expect(h.inserts.map((i) => i.row)).toEqual([
+      {
+        actorId: ADMIN.id,
+        targetId: SALARY_ID,
+        action: 'TX_DATE_BACKDATED',
+        metadata: { txDate: '2026-09-01', backdateReason: 'bank statement' },
+      },
+    ])
+  })
+
+  it('records nothing for a date inside the window, even when a reason is sent', async () => {
+    resolveForReal()
+    const h = make()
+    await h.svc.paySalary(
+      SALARY_ID,
+      { ...personal, txDate: '2026-10-01', backdateReason: 'not needed' },
+      ADMIN,
+    )
+    expect(h.setCalls).toHaveLength(1)
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('records nothing when a concurrent payment already took the row', async () => {
+    resolveForReal()
+    const h = make({
+      tx: pendingSalary({ txDate: new Date('2026-08-31T00:00:00.000Z') }),
+      flipRows: [],
+      postClaimRow: { status: 'PAID', deletedAt: null },
+    })
+    await expect(
+      h.svc.paySalary(
+        SALARY_ID,
+        { ...personal, txDate: '2026-09-01', backdateReason: 'bank statement' },
+        ADMIN,
+      ),
+    ).rejects.toBeDefined()
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('lets an ADMIN pay a planned salary ahead on its own day, and on no other future day', async () => {
+    resolveForReal()
+    const planned = () =>
+      make({ tx: pendingSalary({ txDate: new Date('2026-10-31T00:00:00.000Z') }) })
+    const own = planned()
+    await own.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-10-31' }, ADMIN)
+    expect(own.setCalls).toHaveLength(1)
+
+    const later = planned()
+    await expect(
+      later.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-11-01' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    expect(later.setCalls).toHaveLength(0)
   })
 
   // SR-809-M-1 (PR #868): omitting the date resolves to "now", and "now" is
@@ -1418,6 +1513,76 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
     expect(paramsOf(h.deletes[0]!.where)).toEqual(['claim-hr'])
     expect(h.salary.movedSalaryReceiverIds).toHaveBeenCalledWith(h.dbtx, '2026-10', CRON_DAY)
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('books what the receiver has when the transaction runs, not what the list said', async () => {
+    const h = make({ admin: { id: 'a' }, hr, junior: jr, insertedSalaryIds: ['s-hr', 's-jr'] })
+    const list = {
+      hr: [{ ...hr[0]!, monthlySalary: '1' }],
+      jr: [{ ...jr[0]!, monthlySalary: '1' }],
+    }
+    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(list.hr)
+    h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
+      receivers: list.jr,
+      withoutSalary: [],
+    })
+    await h.svc.createMonthlySalaries('2026-10')
+
+    const { monthlySalary: hrNow } = hr[0]!
+    const { monthlySalary: jrNow } = jr[0]!
+    expect(salaryRows(h).map(({ row }) => row['amount'])).toEqual([hrNow, jrNow])
+    expect(
+      h.lifecycle.afterTransactionCreated.mock.calls.map(
+        ([, tx]) => (tx as { amount: string }).amount,
+      ),
+    ).toEqual([hrNow, jrNow])
+    expect(h.salary.resolveHrAccountantSalaryReceivers).toHaveBeenLastCalledWith('2026-10', {
+      dbtx: h.dbtx,
+      receiverId: 'hr-1',
+    })
+    expect(h.salary.resolveJuniorSalaryPopulation).toHaveBeenLastCalledWith('2026-10', {
+      dbtx: h.dbtx,
+      receiverId: 'jr-1',
+    })
+  })
+
+  it('creates nothing and gives the month back for a person who left since the list was read', async () => {
+    const h = make({ admin: { id: 'a' }, claims: [[{ id: 'claim-hr' }], [{ id: 'claim-jr' }]] })
+    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(hr)
+    h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
+      receivers: jr,
+      withoutSalary: [],
+    })
+    await h.svc.createMonthlySalaries('2026-10')
+
+    expect(salaryRows(h)).toEqual([])
+    expect(h.deletes.map(({ where }) => paramsOf(where))).toEqual([['claim-hr'], ['claim-jr']])
+    expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it('a cron tick notifies the receivers an earlier tick failed to notify', async () => {
+    const h = make({ admin: { id: 'a' }, unnotified: [{ id: 'tx-1' }, { id: 'tx-2' }] })
+    await h.svc.createMonthlySalaries('2026-10', undefined, CRON_DAY)
+
+    expect(h.lifecycle.notifyTransactionAdded.mock.calls).toEqual([
+      ['tx-1', null],
+      ['tx-2', null],
+    ])
+    expect(paramsOf(h.sweepWheres[0])).toEqual([
+      'SALARY',
+      '2026-10',
+      'CRON',
+      'PENDING',
+      'TRANSACTION_ADDED',
+    ])
+  })
+
+  it('an ADMIN backfill does not search for missed notifications', async () => {
+    const h = make({ admin: { id: 'a' }, unnotified: [{ id: 'tx-1' }] })
+    await h.svc.createMonthlySalaries('2026-10', ADMIN)
+    expect(h.sweepWheres).toEqual([])
+    expect(h.lifecycle.notifyTransactionAdded).not.toHaveBeenCalled()
   })
 
   it('without the cron day (ADMIN backfill) a moved salary does not block the month', async () => {

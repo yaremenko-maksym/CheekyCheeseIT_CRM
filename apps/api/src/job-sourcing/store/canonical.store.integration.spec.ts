@@ -446,7 +446,7 @@ describe.skipIf(!hasDatabaseUrl())('canonical store (Task 4.5, real Postgres)', 
     it('S-P2: a canonical revision yields one PENDING row per partition at it; a replay adds none', async () => {
       const a = await record({ nativeId: 'sp2' })
       await resolveRecordsTx(db, [a])
-      const [{ opportunity_id: opp }] = (await activeOf(a)) as [{ opportunity_id: string }]
+      const opp = (await activeOf(a))[0]!.opportunity_id
       const state = async () => {
         const { rows } = await session.admin.query(
           `SELECT d.target_version::int AS v, d.reason,
@@ -592,7 +592,7 @@ describe.skipIf(!hasDatabaseUrl())('canonical store (Task 4.5, real Postgres)', 
       expect(c2).toBe(c)
       const [out] = await resolveRecordsTx(db, [c])
       expect(out).toMatchObject({ kind: 'KEEP' })
-      expect((out as { unclaimed: string[] }).unclaimed).toHaveLength(1)
+      expect((out as { unclaimed: readonly string[] }).unclaimed).toHaveLength(1)
       expect(await tokensFor(405)).toEqual([])
     })
   })

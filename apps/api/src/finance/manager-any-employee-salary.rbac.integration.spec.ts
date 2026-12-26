@@ -75,7 +75,8 @@ const PAYERS = [
 ] as const
 
 /** The refused receivers of both writes. Thunks: the sessions exist only after `beforeAll`. */
-const REFUSED_RECEIVERS: readonly (readonly [string, () => string])[] = [
+type ReceiverCase = [label: string, receiver: () => string]
+const REFUSED_RECEIVERS: ReceiverCase[] = [
   ['a SENIOR', () => SENIOR],
   ['a DROP', () => DROP],
   ['an ADMIN', () => app.admin.id],
@@ -264,12 +265,13 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
   // ── create, then pay ──────────────────────────────────────────────────────
 
   describe('allowed: he records the salary, sees the payee on the row, and pays it', () => {
-    it.each([
+    const payees: [label: string, receiverId: string, snapshot: () => string | null][] = [
       ['an HR', HR, () => null],
       ['a junior with no project', JUNIOR_FREE, () => null],
       ['another manager’s junior', JUNIOR_OTHER, () => app.otherManager.id],
       ['his own junior', JUNIOR_MINE, () => app.manager.id],
-    ] as const)('%s', async (_label, receiverId, snapshot) => {
+    ]
+    it.each(payees)('%s', async (_label, receiverId, snapshot) => {
       const { res } = await create(app.manager, receiverId)
       expect(res.status, JSON.stringify(res.body)).toBe(201)
       const id = idOf(res)
@@ -321,12 +323,13 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
   // ── refused ───────────────────────────────────────────────────────────────
 
   describe('refused: create writes neither a row nor a month marker', () => {
-    it.each([
+    const receivers: ReceiverCase[] = [
       ...REFUSED_RECEIVERS,
       ['an archived JUNIOR', () => JUNIOR_GONE],
       ['an archived HR', () => HR_GONE],
       ['an unknown id', () => ABSENT_ID],
-    ] as const)('%s: the one scope 403', async (_label, receiver) => {
+    ]
+    it.each(receivers)('%s: the one scope 403', async (_label, receiver) => {
       const before = await written(receiver())
       const { res } = await create(app.manager, receiver())
       expect(deniedReason(res)).toBeNull()

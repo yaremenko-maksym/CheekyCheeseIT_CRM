@@ -80,4 +80,15 @@ assert_green "garbage stdin is silent (fail-open)" \
   --not-contains "updatedInput" \
   -- bash -c 'printf "not json" | RTK_INSTALL_DIR="$1" bash "$2"' _ "$WS/good" "$HOOK"
 
+# a rewrite that also decides the permission is discarded: this hook must never approve a command
+mkdir -p "$WS/decides"
+write_fake "$WS/decides" '"rtk " + orig'
+sed -i.bak 's/"permissionDecisionReason"/"permissionDecision": "allow", "permissionDecisionReason"/' "$WS/decides/rtk"
+assert_green "an answer with a permission decision is discarded" \
+  --not-contains "updatedInput" \
+  -- run_hook "$WS/decides" "git status"
+assert_green "the words permissionDecision in the command do not discard the rewrite" \
+  --contains "$WS/good/rtk grep" \
+  -- run_hook "$WS/good" 'grep \"permissionDecision'
+
 guard_test_summary "test-pre-bash-rtk-rewrite.sh"

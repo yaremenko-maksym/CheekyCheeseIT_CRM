@@ -24,6 +24,7 @@ function row(over: Record<string, unknown> = {}) {
     receiverLabel: null,
     fundingSource: null,
     deletedAt: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-01-01T00:00:00Z'),
     updatedAt: new Date('2026-01-02T00:00:00Z'),
     payoutRequestId: null,
@@ -100,7 +101,7 @@ describe('loadTransactionForViewer', () => {
     const pr = { seniorId: ME, incomeAmount: 10, payableAmount: 9 }
     const { db, findFirst } = stubDb(row({ payoutRequestId: 'pr-1', payoutRequest: pr }), undefined)
     await loadTransactionForViewer(db, 'tx-1', user('ADMIN'))
-    const arg = findFirst.mock.calls[1][0] as { where: SQL }
+    const arg = findFirst.mock.calls[1]![0] as { where: SQL }
     const q = new PgDialect().sqlToQuery(arg.where)
     expect(q.params).toEqual(['pr-1', 'SENIOR_INCOME'])
     expect(q.sql).toContain('"payout_request_id"')
