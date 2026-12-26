@@ -157,7 +157,7 @@ function useRules() {
     secret: ({ value }: { value: string }) =>
       meetingRecorderSigningSecretSchema.safeParse(value).success
         ? undefined
-        : t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`,
+        : t`Signing secret має починатися з whsec_ і містити 24–64 байти Base64`,
   }
 }
 
@@ -200,8 +200,8 @@ export function CreateDialog({
       } catch (error) {
         failed(
           error,
-          t`Підключення створено, але секрет не вдалося зберегти`,
-          t`Підключення створено. Невідомо, чи збережено секрет: перевірте його у списку`,
+          t`Підключення створено, але signing secret не вдалося зберегти`,
+          t`Підключення створено. Невідомо, чи збережено signing secret: перевірте його у списку`,
         )
       }
       await refresh()
@@ -222,7 +222,7 @@ export function CreateDialog({
       title={t`Додати підключення`}
       text={
         <Trans>
-          Створіть підключення та одразу задайте секрет підпису. Після збереження його не можна
+          Створіть підключення та одразу задайте signing secret. Після збереження його не можна
           переглянути.
         </Trans>
       }
@@ -256,7 +256,7 @@ export function CreateDialog({
         {(field) => (
           <FieldRow
             id="meeting-recorder-secret"
-            label={<Trans>Секрет підпису</Trans>}
+            label={<Trans>Signing secret</Trans>}
             error={field.state.meta.errors[0]}
           >
             <Input
@@ -357,10 +357,10 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
       try {
         await meetingRecorderApi.setConnectionSecret(connection.id, { secret })
         await refresh()
-        toast.success(t`Секрет оновлено`)
+        toast.success(t`Signing secret оновлено`)
         onClose()
       } catch (error) {
-        if (failed(error, t`Не вдалося оновити секрет`)) {
+        if (failed(error, t`Не вдалося оновити signing secret`)) {
           void refresh()
           onClose()
         }
@@ -378,8 +378,8 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
   return (
     <FormDialog
       open={open}
-      title={connection.secretSet ? t`Замінити секрет підпису` : t`Налаштувати секрет підпису`}
-      text={<Trans>Після збереження значення секрету більше не відображається в CRM.</Trans>}
+      title={connection.secretSet ? t`Замінити signing secret` : t`Налаштувати signing secret`}
+      text={<Trans>Після збереження signing secret більше не відображається в CRM.</Trans>}
       busy={busy}
       answered={answered}
       action={t`Зберегти`}
@@ -390,7 +390,7 @@ export function SecretDialog({ open, onClose, connection }: OfConnection) {
         {(field) => (
           <FieldRow
             id="meeting-recorder-replace-secret"
-            label={<Trans>Новий секрет підпису</Trans>}
+            label={<Trans>Новий signing secret</Trans>}
             error={field.state.meta.errors[0]}
           >
             <Input
@@ -453,7 +453,7 @@ export function ResetQuestion({ open, onClose, connection }: OfConnection) {
     if (refusedOffline()) return
     reset.mutate(connection.id, {
       onSuccess: () => {
-        toast.success(t`Прив’язку скинуто. Налаштуйте новий секрет.`)
+        toast.success(t`Прив’язку скинуто. Налаштуйте новий signing secret.`)
         onClose()
       },
       onError: (error) => {
@@ -468,8 +468,8 @@ export function ResetQuestion({ open, onClose, connection }: OfConnection) {
       title={<Trans>Скинути прив’язку?</Trans>}
       text={
         <Trans>
-          Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела потрібно
-          буде налаштувати новий секрет підпису.
+          Підключення більше не буде прив’язане до поточного рекордера. Перш ніж підключати новий,
+          налаштуйте новий signing secret.
         </Trans>
       }
       busy={reset.isPending}

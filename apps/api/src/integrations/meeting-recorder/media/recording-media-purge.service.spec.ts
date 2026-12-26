@@ -796,6 +796,9 @@ describe('retryPendingPurges reaches every pending artifact', () => {
     db.$count = () => Promise.reject(new Error('count failed'))
     await expect(service.retryPendingPurges()).rejects.toThrow('count failed')
     expect(deleteObject).toHaveBeenCalledTimes(100)
+    expect(log).toHaveBeenCalledWith(
+      'Meeting Recorder media purge retry: completed 100 artifact(s)',
+    )
   })
 
   it('starts over after a full batch that was also the last one', async () => {

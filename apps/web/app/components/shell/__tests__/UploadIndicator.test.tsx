@@ -388,6 +388,23 @@ describe('upload announcements and pill', () => {
     expect(liveRegion()).toHaveTextContent('Не вдалося завантажити 1 файл')
   })
 
+  it('says how many failed once, not again for every one that is put away', async () => {
+    renderIndicator()
+    const jobs: ReturnType<typeof enqueueUpload>[] = []
+    await act(async () => {
+      for (const name of ['a.jpg', 'b.jpg', 'c.jpg'])
+        jobs.push(enqueueUpload(name, () => Promise.reject(new Error('dropped'))))
+      await Promise.allSettled(jobs.map((job) => job.result))
+    })
+    act(() => vi.advanceTimersByTime(ANNOUNCE_DELAY_MS))
+    const said = 'Не вдалося завантажити 3 файли'
+    expect(liveRegion()).toHaveTextContent(said)
+    act(() => dismissUpload(jobs[0]!.id))
+    act(() => vi.advanceTimersByTime(ANNOUNCE_DELAY_MS))
+    expect(liveRegion()).toHaveTextContent(said)
+    act(() => jobs.forEach((job) => dismissUpload(job.id)))
+  })
+
   it('leaves the end of a clean batch to the message of each file', async () => {
     renderIndicator()
     let finish!: () => void

@@ -259,6 +259,17 @@ describe('preview', () => {
     expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
   })
 
+  it.each([
+    ['over the list', false],
+    ['beside the list', true],
+  ])('opens %s with a quiet start: its «Видалити» asks nothing', async (_where, wide) => {
+    screenState.wide = wide
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    expect(screen.getByRole('dialog', { name: 'Резюме.pdf' })).toHaveClass('quiet-start')
+  })
+
   it('reads the project once and never asks for a view link of a PDF', async () => {
     server.get['/projects/p1'] = () => {
       throw new Error('404')

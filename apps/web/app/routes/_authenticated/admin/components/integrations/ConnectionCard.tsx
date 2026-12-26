@@ -138,7 +138,7 @@ function useStatus(connection: MeetingRecorderConnectionDto): {
 } {
   const { t } = useLingui()
   if (!connection.enabled) return { variant: 'secondary', label: t`Вимкнено` }
-  if (!connection.secretSet) return { variant: 'warning', label: t`Потрібен секрет` }
+  if (!connection.secretSet) return { variant: 'warning', label: t`Потрібен signing secret` }
   if (!connection.lastVerifiedAt) return { variant: 'pending', label: t`Очікує перевірки` }
   return { variant: 'status-active', label: t`Підключено` }
 }
@@ -180,8 +180,8 @@ export function ConnectionFacts({
           failure={t`Не вдалося скопіювати Webhook URL`}
         />
       </Fact>
-      <Fact name={<Trans>Секрет</Trans>}>
-        {connection.secretSet ? t`Секрет налаштовано` : t`Секрет не налаштовано`}
+      <Fact name={<Trans>Signing secret</Trans>}>
+        {connection.secretSet ? t`Signing secret налаштовано` : t`Signing secret не налаштовано`}
         <Updated at={connection.signingSecretUpdatedAt} />
       </Fact>
       <Fact name={<Trans>Остання перевірка</Trans>}>{time(connection.lastVerifiedAt)}</Fact>

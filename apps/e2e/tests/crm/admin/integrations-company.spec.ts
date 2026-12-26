@@ -322,7 +322,7 @@ for (const { viewport, hasTouch } of HANDS)
       ['Замінити media token', 'alertdialog', 'Замінити token'],
       ['Скинути прив’язку', 'alertdialog', 'Скинути прив’язку'],
       ['Перейменувати', 'dialog', 'Зберегти'],
-      ['Замінити секрет', 'dialog', 'Скасувати'],
+      ['Замінити signing secret', 'dialog', 'Скасувати'],
       ['', 'dialog', 'Скасувати'],
     ] as const)
       test(action || 'Додати підключення', async ({ asAdmin: page }) => {

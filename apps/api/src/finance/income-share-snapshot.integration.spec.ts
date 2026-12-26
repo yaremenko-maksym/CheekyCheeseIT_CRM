@@ -44,6 +44,7 @@ const user = (seq: string, role: SessionUser['role'], email: string): SessionUse
   role,
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 })
 const SENIOR = user('01', 'SENIOR', 'iss-senior@test.spec')
 const DROP = user('02', 'DROP', 'iss-drop@test.spec')
@@ -297,7 +298,13 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
 
   it('ADMIN_INCOME (FOP) stores 0 / 0', async () => {
     const tx = await svc.createAdminIncome(
-      { projectId: ADMIN_FOP, amount: 500, currency: 'EUR', receiptExternalUrl: explorerUrl() },
+      {
+        projectId: ADMIN_FOP,
+        amount: 500,
+        currency: 'EUR',
+        idempotencyKey: randomUUID(),
+        receiptExternalUrl: explorerUrl(),
+      },
       ADMIN_MAKSYM,
     )
     expect(await storedRow(tx.id)).toMatchObject({
@@ -315,6 +322,7 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
           projectId: ADMIN_FOP_DROP,
           amount: 500,
           currency: 'EUR',
+          idempotencyKey: randomUUID(),
           receiptExternalUrl: explorerUrl(),
         },
         ADMIN_MAKSYM,

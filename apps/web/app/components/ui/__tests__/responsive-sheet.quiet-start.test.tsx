@@ -5,7 +5,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { DeviceClass } from '@/hooks/use-device-class'
 import { QUIET_MS } from '@/hooks/use-quiet-start'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { BottomSheet } from '../bottom-sheet'
 import { ResponsiveSheet } from '../responsive-sheet'
+import { Sheet, SheetContent, SheetTitle } from '../sheet'
 
 let deviceClass: DeviceClass = 'mobile'
 vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => deviceClass }))
@@ -26,6 +28,8 @@ async function open(quietStart?: boolean, side?: 'center') {
   const sheet = await screen.findByRole('dialog', { name: 'T' })
   // The frame that shows the sheet has passed.
   await new Promise((done) => requestAnimationFrame(done))
+  // Radix listens for a press outside from the next tick on.
+  await new Promise((done) => setTimeout(done, 0))
   const button = screen.getByRole('button', { name: 'Delete' })
   const user = userEvent.setup({ delay: null, pointerEventsCheck: PointerEventsCheckLevel.Never })
   const isEnterHeard = () => {
@@ -83,6 +87,41 @@ describe.each([
     await user.click(document.body)
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+})
+
+it('a side panel is closed by a press beside it only later, also by one that no click hides', async () => {
+  deviceClass = 'desktop'
+  await open(true)
+  const pressBeside = () => {
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+  }
+  now += QUIET_MS - 1
+  pressBeside()
+  expect(onOpenChange).not.toHaveBeenCalled()
+  now += 1
+  pressBeside()
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+})
+
+it.each([
+  [
+    'a bottom sheet',
+    <BottomSheet key="1" open onOpenChange={onOpenChange} title="T">
+      {null}
+    </BottomSheet>,
+  ],
+  [
+    'a side panel',
+    <Sheet key="2" open>
+      <SheetContent aria-describedby={undefined}>
+        <SheetTitle>T</SheetTitle>
+      </SheetContent>
+    </Sheet>,
+  ],
+])('%s has no quiet start unless it is asked for', async (_name, box) => {
+  render(box, { wrapper: I18nTestProvider })
+  expect(await screen.findByRole('dialog', { name: 'T' })).not.toHaveClass('quiet-start')
 })
 
 it('Escape closes a sheet on a phone from the start', async () => {

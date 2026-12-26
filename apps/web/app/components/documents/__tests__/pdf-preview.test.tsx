@@ -44,7 +44,7 @@ describe.each([
   {
     locale: 'en' as const,
     loading: 'Loading PDF',
-    error: 'Couldn’t load the PDF. Try opening the file again',
+    error: 'Could not load the PDF. Try opening the file again',
     iframeTitle: 'Preview: document.pdf',
     blocked: 'Your browser blocked the built-in PDF viewer',
     download: 'Download PDF',

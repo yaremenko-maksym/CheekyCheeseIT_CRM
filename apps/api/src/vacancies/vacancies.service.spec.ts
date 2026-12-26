@@ -81,6 +81,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR: SessionUser = {
   id: 'hr-1',
@@ -90,6 +91,7 @@ const HR: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: 'senior-1',
@@ -99,6 +101,7 @@ const SENIOR: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 function makeRow(overrides: Partial<VacancyRow> = {}): VacancyRow {
@@ -416,7 +419,8 @@ describe('VacanciesService', () => {
       expect(isApiError('VACANCY_INVALID_STATUS_TRANSITION', 409)(err)).toBe(true)
       expect((err as HttpException).getResponse()).toMatchObject({
         params: { from: 'DRAFT', to: 'CLOSED' },
-        message: 'Invalid vacancy status transition: Draft → Closed',
+        message:
+          "The vacancy status can't change from Draft to Closed. Refresh the page and choose another status",
       })
     })
 

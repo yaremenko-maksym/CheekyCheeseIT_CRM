@@ -283,7 +283,10 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER cash handover over HTTP', 
   })
 
   it('AC 8: an ADMIN transfer is not a handover and cannot be confirmed', async () => {
-    const res = await transfer(app.admin, admin2.id, { txDate: kyivDay(-40) })
+    const res = await transfer(app.admin, admin2.id, {
+      txDate: kyivDay(-40),
+      backdateReason: 'late statement',
+    })
     expect(res.status, JSON.stringify(res.body)).toBe(201)
     const id = idOf(res)
     expect(await rowOf(id)).toEqual({

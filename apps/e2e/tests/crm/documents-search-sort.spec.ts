@@ -614,19 +614,29 @@ for (const { viewport, hasTouch } of HANDS)
       }
       if (viewport.width < 1440) {
         await expectQuietStart(page, hasTouch, { open, question, answer, writes })
-        return
-      }
-      // Beside the list, which answers at once: only the panel has the quiet start.
-      for (const gap of [0, 100, 250, 400]) {
-        await press(page, hasTouch, await open())
-        await answer.waitFor()
-        await page.waitForTimeout(gap)
-        await press(page, hasTouch, await centre(answer))
+      } else {
+        // Beside the list, which answers at once: only the panel has the quiet start.
+        for (const gap of [0, 100, 250, 400]) {
+          await press(page, hasTouch, await open())
+          await answer.waitFor()
+          await page.waitForTimeout(gap)
+          await press(page, hasTouch, await centre(answer))
+        }
       }
       await page.waitForTimeout(600)
       expect(writes).toEqual([])
-      await answer.click()
+      await press(page, hasTouch, await centre(answer))
       await expect.poll(() => writes).toEqual(['DELETE'])
+
+      // The same way by the keyboard.
+      await open()
+      await row.focus()
+      await page.keyboard.press('Enter')
+      await answer.waitFor()
+      await page.waitForTimeout(600)
+      await answer.focus()
+      await page.keyboard.press('Enter')
+      await expect.poll(() => writes).toEqual(['DELETE', 'DELETE'])
     })
   })
 

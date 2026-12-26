@@ -146,7 +146,7 @@ function MeetingRecorderIntegrationsPage() {
       run: () => setEnabled(connection),
     },
     {
-      label: connection.secretSet ? t`Замінити секрет` : t`Налаштувати секрет`,
+      label: connection.secretSet ? t`Замінити signing secret` : t`Налаштувати signing secret`,
       run: () => show({ kind: 'secret', connection }),
     },
     {

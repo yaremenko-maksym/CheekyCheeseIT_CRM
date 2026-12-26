@@ -266,7 +266,7 @@ export function DocumentDetailDialog({
             so the new 2-column layout (metadata left, large preview right)
             has room to breathe. On narrow viewports the grid collapses to
             a single column — metadata first, preview below. */}
-        <CrmDialogContent maxWidth="sm:max-w-4xl">
+        <CrmDialogContent quietStart maxWidth="sm:max-w-4xl">
           <CrmDialogHeader>
             <DialogTitle
               data-testid="document-detail-title"

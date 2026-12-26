@@ -98,6 +98,7 @@ export function useQuietStart(isQuiet: boolean): {
  */
 export function QuietStart({ onAppear }: { onAppear: () => void }) {
   const start = useEffectEvent(onAppear)
+  // Stryker disable next-line ArrayDeclaration: any constant list runs once
   useLayoutEffect(() => start(), [])
   return null
 }

@@ -153,7 +153,6 @@ function CustomVariableRow({
   /** What is typed over the name; `undefined` while nobody has typed. */
   const [typed, setTyped] = useState<string>()
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   function commitLabel() {
     const trimmed = typed?.trim()
@@ -163,6 +162,7 @@ function CustomVariableRow({
   }
 
   // The side panel closes on Escape before the field hears the key, and takes the row away.
+  // Stryker disable next-line BooleanLiteral: the effect below sets it on mount, before anything reads it
   const dropped = useRef(false)
   useEffect(() => {
     dropped.current = false
@@ -208,10 +208,7 @@ function CustomVariableRow({
               variant="ghost"
               size="icon"
               className="h-11 w-11 lg:pointer-fine:h-7 lg:pointer-fine:w-7"
-              onClick={() => {
-                setEditing(true)
-                setTimeout(() => inputRef.current?.focus(), 0)
-              }}
+              onClick={() => setEditing(true)}
               aria-label={t`Змінити мітку ${variable.key}`}
               data-testid={`edit-cv-label-${variable.key}`}
             >
@@ -232,7 +229,6 @@ function CustomVariableRow({
 
         {editing ? (
           <Input
-            ref={inputRef}
             value={typed ?? variable.label}
             onChange={(e) => setTyped(e.target.value)}
             onBlur={commitLabel}

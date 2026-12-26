@@ -182,6 +182,29 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(press(button, 'click', now + QUIET_MS)).toBe(true)
   })
 
+  it('an ordinary dialog over a question leaves every press to the browser too', () => {
+    render(
+      <>
+        <Question isQuiet />
+        <Question isQuiet={false} />
+      </>,
+    )
+    api.open()
+    const button = screen.getAllByRole('button')[1]!
+    press(button, 'pointerdown', now)
+    expect(press(button, 'mousedown', now)).toBe(true)
+    expect(press(button, 'click', now)).toBe(true)
+  })
+
+  it('a question that has no box on the page takes no press from it', () => {
+    render(<Question isQuiet />)
+    screen.getByTestId('box').classList.remove('quiet-start')
+    api.open()
+    const button = screen.getByRole('button')
+    press(button, 'pointerdown', now)
+    expect(press(button, 'mousedown', now)).toBe(true)
+  })
+
   it('takes every press before it was opened at all', () => {
     render(<Question isQuiet />)
     expect(api.isTooEarly(outside(1))).toBe(false)

@@ -492,4 +492,12 @@ sys.exit(0 if (slow - fast) >= 1.0 else 1)
 assert_green "elapsed_s() reports a LARGER number for a deliberately slower run (kills the constant-'0.0' mutation)" \
   -- elapsed_reflects_real_time "$ROOT_CLEAN"
 
+# ── the prefilter: a letter written as a JSON \u00xx still reaches the real check ──
+run_hook_escaped() { # $1 = repo; the command decodes to `git push`
+  (cd "$1" && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git p\u0075sh"}}' | bash "$HOOK")
+}
+assert_green "a push spelled with a JSON escape still runs the gate" \
+  --contains "[pre:bash:mutation-gate] PASS" \
+  -- run_hook_escaped "$ROOT_CLEAN"
+
 guard_test_summary "test-pre-bash-mutation-gate.sh"

@@ -256,8 +256,9 @@ export function pickLiveModels(args: {
     const f = facts.get(id)
     return f?.verdict !== 'dead' && (f?.context ?? Number.POSITIVE_INFINITY) >= minContext
   }
+  const currentIds = new Set(current)
   const fresh = candidates
-    .filter((id) => !current.includes(id) && usable(id) && facts.get(id)?.verdict !== undefined)
+    .filter((id) => !currentIds.has(id) && usable(id) && facts.get(id)?.verdict !== undefined)
     .sort((a, b) => {
       const fa = facts.get(a)!
       const fb = facts.get(b)!

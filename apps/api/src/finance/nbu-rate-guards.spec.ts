@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { NbuRateStore, PersistedNbuRate } from './nbu-rate-store'
@@ -30,7 +30,6 @@ const day = (usd: number, eur: number): Row[] => [
 ]
 
 function installFeed(): void {
-  // @ts-expect-error — test stub for global fetch
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
     const d = dayOf(url)
     if (delayFor[d]) vi.setSystemTime(Date.now() + delayFor[d])
@@ -83,10 +82,11 @@ const LIVE = {
 }
 let store: FakeStore
 let svc: NbuCurrencyService
-let log: ReturnType<typeof vi.spyOn>
-let warn: ReturnType<typeof vi.spyOn>
-let error: ReturnType<typeof vi.spyOn>
-const said = (spy: ReturnType<typeof vi.spyOn>): string[] => spy.mock.calls.map((c) => String(c[0]))
+let log: MockInstance<Logger['log']>
+let warn: MockInstance<Logger['warn']>
+let error: MockInstance<Logger['error']>
+const said = (spy: { mock: { calls: unknown[][] } }): string[] =>
+  spy.mock.calls.map((c) => String(c[0]))
 const prefetchWarnings = (): string[] =>
   said(warn).filter((m) => m.includes('historical prefetch incomplete'))
 

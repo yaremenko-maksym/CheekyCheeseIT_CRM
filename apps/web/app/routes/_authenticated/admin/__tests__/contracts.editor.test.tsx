@@ -1116,6 +1116,13 @@ describe('the variables', () => {
     },
   )
 
+  it('the preview opens from its icon on a tablet', async () => {
+    await show(768)
+    await text()
+    fireEvent.click(button('Попередній перегляд'))
+    expect(await screen.findByTestId('preview-dialog')).toBeInTheDocument()
+  })
+
   it('open in a panel on a tablet, which closes after an insert', async () => {
     await show(768)
     await text()

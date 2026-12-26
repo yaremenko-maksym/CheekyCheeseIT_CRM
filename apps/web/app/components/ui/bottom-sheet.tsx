@@ -192,10 +192,7 @@ export function BottomSheet({
           // A Radix layer inside the sheet (date popover, select) dismissed itself on this Escape.
           (details.reason === 'escape-key' && details.event.defaultPrevented) ||
           (details.reason === 'outside-press' && layerAtPointerDown.current)
-        const isTooEarly =
-          details.reason === 'outside-press' &&
-          quiet.isTooEarly(new CustomEvent('', { detail: { originalEvent: details.event } }))
-        if (!nestedLayerDismiss && !isTooEarly && (next || dismissible)) {
+        if (!nestedLayerDismiss && (next || dismissible)) {
           onOpenChange(next)
           return
         }

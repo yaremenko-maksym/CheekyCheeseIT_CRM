@@ -53,7 +53,7 @@ describe('the capability is declared per source type, not claimed per item', () 
   it('does not name a feed that is supposed to carry an employer', () => {
     expect(withholdsEmployerByDesign('REED_API')).toBe(false)
     expect(withholdsEmployerByDesign('DOU_RSS')).toBe(false)
-    expect(withholdsEmployerByDesign('GREENHOUSE_API')).toBe(false)
+    expect(withholdsEmployerByDesign('GREENHOUSE_ATS')).toBe(false)
   })
 })
 

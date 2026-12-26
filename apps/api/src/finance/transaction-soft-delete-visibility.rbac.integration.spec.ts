@@ -59,6 +59,7 @@ const ADMIN_1: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 /** Owns the deleted row (receiverId) — would normally see it (200) via ownership. */
 const SENIOR_OWNER: SessionUser = {
@@ -69,6 +70,7 @@ const SENIOR_OWNER: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 /** No relation to the deleted row — would normally get 403 (not theirs). */
 const JUNIOR_STRANGER: SessionUser = {
@@ -79,6 +81,7 @@ const JUNIOR_STRANGER: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 /**
  * MED-5 (security-review PR #456): the original spec covered SENIOR (owner)
@@ -95,6 +98,7 @@ const DROP_STRANGER: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 /** No relation to the deleted row — would normally get 403 (not theirs). */
 const HR_STRANGER: SessionUser = {
@@ -105,6 +109,7 @@ const HR_STRANGER: SessionUser = {
   role: 'HR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ALL_USER_IDS = [ADMIN_1, SENIOR_OWNER, JUNIOR_STRANGER, DROP_STRANGER, HR_STRANGER].map(
