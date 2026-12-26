@@ -11,8 +11,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { adminSummary } from './__test-helpers__/admin-summary'
 import { collectParamValues } from './__test-helpers__/drizzle-where-introspection'
-import { pendingObligations } from '../database/schema'
 import { SummaryService } from './summary.service'
+
+// The folding read is covered by summary-ledger.spec.ts and ledger-reads-parity.integration.spec.ts.
+vi.mock('./summary-ledger', () => ({
+  readSummaryLedger: (db: { summaryLedger: () => unknown }) => db.summaryLedger(),
+}))
 
 type Row = Record<string, unknown>
 
@@ -45,7 +49,6 @@ interface Data {
 function makeDb(data: Data) {
   const db = {
     query: {
-      transactions: { findMany: () => Promise.resolve(data.txs ?? []) },
       users: {
         findMany: (args?: { where?: unknown }) => {
           const params = collectParamValues(args?.where)
@@ -55,12 +58,7 @@ function makeDb(data: Data) {
         },
       },
     },
-    select: () => ({
-      from: (table: unknown) => {
-        if (table !== pendingObligations) throw new Error('unexpected select')
-        return { where: () => Promise.resolve([]) }
-      },
-    }),
+    summaryLedger: () => Promise.resolve(data.txs ?? []),
   }
   const nbu = {
     getRates: vi.fn().mockResolvedValue(data.live ?? LIVE),

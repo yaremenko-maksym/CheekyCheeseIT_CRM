@@ -9296,6 +9296,7 @@ msgstr "Publish a new version (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "Updates are available."
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Вкажіть, чому дата така давня"
