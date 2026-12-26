@@ -189,8 +189,8 @@ function TeamDetailPage() {
 
   // Add member logic
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set())
-  // Grows with every close, so a finished request does not close a dialog that was opened again.
-  const addDialogCloses = useRef(0)
+  // A new object after every close, so a finished request does not close a dialog that was opened again.
+  const addDialogOpening = useRef({})
 
   const addMemberMutation = useMutation({
     mutationFn: (userId: string) => api.post(`/teams/${teamId}/members`, { userId }),
@@ -300,7 +300,7 @@ function TeamDetailPage() {
   }
 
   async function handleAddMembers() {
-    const closes = addDialogCloses.current
+    const opening = addDialogOpening.current
     for (const userId of userIdsToAdd) {
       try {
         await addMemberMutation.mutateAsync(userId)
@@ -310,7 +310,7 @@ function TeamDetailPage() {
       }
       setSelectedUserIds((prev) => new Set([...prev].filter((id) => id !== userId)))
     }
-    if (closes === addDialogCloses.current) setShowAddMember(false)
+    if (opening === addDialogOpening.current) setShowAddMember(false)
     toast.success(t`Учасників додано`)
   }
 
@@ -385,12 +385,11 @@ function TeamDetailPage() {
         {/* Add Member Dialog */}
         <AddMemberDialog
           open={showAddMember}
-          onOpenChange={(open) => {
-            setShowAddMember(open)
-            if (!open) {
-              addDialogCloses.current += 1
-              setSelectedUserIds(new Set())
-            }
+          // The page opens the dialog, so the dialog itself only ever reports a close.
+          onOpenChange={() => {
+            setShowAddMember(false)
+            addDialogOpening.current = {}
+            setSelectedUserIds(new Set())
           }}
           candidateUsers={candidateUsers}
           selectedUserIds={userIdsToAdd}
