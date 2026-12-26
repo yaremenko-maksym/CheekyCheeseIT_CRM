@@ -40,6 +40,7 @@ vi.mock('@/components/user-profile/UserProfileShell', () => ({
 }))
 
 import { Route } from '../$userId'
+import { Route as OwnRoute } from '../index'
 
 const SELF_ONLY: Record<Role, boolean> = {
   ADMIN: false,
@@ -49,6 +50,21 @@ const SELF_ONLY: Record<Role, boolean> = {
   JUNIOR: true,
   MANAGER: false,
 }
+
+describe('the tab in the address', () => {
+  type Search = { options: { validateSearch: { parse: (search: unknown) => { tab: string } } } }
+
+  it.each([
+    ['/profile/$userId', Route],
+    ['/profile', OwnRoute],
+  ])('%s: an unknown or missing tab opens the overview, a known one is kept', (_path, route) => {
+    // catches: the general error page for `?tab=nope`
+    const { validateSearch } = (route as unknown as Search).options
+    expect(validateSearch.parse({ tab: 'nope' })).toEqual({ tab: 'overview' })
+    expect(validateSearch.parse({})).toEqual({ tab: 'overview' })
+    expect(validateSearch.parse({ tab: 'documents' })).toEqual({ tab: 'documents' })
+  })
+})
 
 function renderPage(role: Role, userId: string) {
   state.role = role

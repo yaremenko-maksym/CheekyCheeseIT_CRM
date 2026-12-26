@@ -133,7 +133,11 @@ export function ReceiptBlock({
   )
   const errorText = <ErrorText id={errorId} text={shownError} />
   // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
-  const pickerSlot = cn(SLOT, 'border-dashed', shownError && 'border-destructive')
+  const pickerSlot = cn(
+    SLOT,
+    'border-dashed border-input-border',
+    shownError && 'border-destructive',
+  )
   const fileFrame = cn(
     // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     'space-y-2 rounded-2xl',
@@ -445,7 +449,7 @@ function LinkSlot({
   const slot = cn(
     SLOT,
     // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-    'gap-2.5 pl-3 focus-within:ring-2 focus-within:ring-ring',
+    'gap-2.5 border-input-border pl-3 focus-within:ring-2 focus-within:ring-ring',
     // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
     shownError && 'border-destructive',
   )

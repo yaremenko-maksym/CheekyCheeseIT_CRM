@@ -151,6 +151,8 @@ test.describe('Interviews v2 — desktop board', () => {
 
     await moveFromMenu(page, 'Acme Corp', 'Англійська')
     await expect(column(page, 'Англійська').getByText('Acme Corp')).toBeVisible()
+    // the card that moved keeps the focus, not the page body
+    await expect(column(page, 'Англійська').locator(':focus')).toContainText('Acme Corp')
     const toast = snackbar(page)
     await expect(toast).toContainText(
       L('Перенесено на стадію «label»').replace('label', L('Англійська')),
@@ -228,6 +230,7 @@ test.describe('Interviews v2 — desktop board', () => {
 
     expect((await move).postDataJSON()).toMatchObject({ stage: 'TECH_INTERVIEW' })
     await expect(column(page, 'Технічна').getByText('Acme Corp')).toBeVisible()
+    await expect(column(page, 'Технічна').locator(':focus')).toContainText('Acme Corp')
     expect(board.moves).toHaveLength(1)
   })
 
@@ -266,6 +269,35 @@ test.describe('Interviews v2 — desktop board', () => {
       expect(board.moves[0]!.body.project).toMatchObject({ rate: 1500 })
     })
   }
+
+  test('the hire project dialog: every control is 44px on touch widths (backlog 552)', async ({
+    page,
+  }) => {
+    await openBoard(page, USERS.admin)
+    await moveFromMenu(page, 'Acme Corp', 'Найнято')
+    const dialog = page.getByTestId('create-project-from-hired-dialog')
+    await expect(dialog).toBeVisible()
+    await settled(page)
+
+    const smallControls = () =>
+      dialog.locator('button:visible, input:visible, select:visible').evaluateAll((controls) => [
+        controls.length,
+        controls
+          .map((el) => ({ el, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.height < 44 || box.width < 44)
+          .map(({ el, box }) => `${el.outerHTML.slice(0, 90)} ${box.width}x${box.height}`),
+      ]) as Promise<[number, string[]]>
+
+    for (const width of [375, 768]) {
+      await page.setViewportSize({ width, height: 800 })
+      const [count, small] = await smallControls()
+      expect(count).toBeGreaterThan(5)
+      expect(small, `controls under 44px at ${width}`).toEqual([])
+    }
+    // Desktop keeps the compact sizes.
+    await page.setViewportSize(DESKTOP)
+    expect((await smallControls())[1]).not.toEqual([])
+  })
 
   test('SENIOR hire: a confirm dialog, no project dialog, one plain move', async ({ page }) => {
     const board = await openBoard(page, USERS.senior)

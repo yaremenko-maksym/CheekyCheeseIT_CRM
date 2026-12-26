@@ -13,6 +13,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   KeyboardSensor,
   PointerSensor,
+  type Announcements,
   type ClientRect,
   type DndContextProps,
   type DragEndEvent,
@@ -181,6 +182,57 @@ describe('InterviewBoard — drops', () => {
     rerender({ byStage: board(TWO_CARDS) })
     dragEnd(BETA, 'HIRED')
     expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ id: BETA }), 'HIRED', null)
+  })
+})
+
+describe('InterviewBoard — what a screen reader hears during a drag', () => {
+  type Heard = Parameters<Announcements['onDragOver']>[0]
+  const event = (over: string | null): Heard =>
+    ({ active: { id: ACME }, over: over === null ? null : { id: over } }) as unknown as Heard
+  const texts = () => dnd.props!.accessibility!.announcements!
+
+  it('names the company and the stage of the interface language, never an id or a stage code', () => {
+    // catches: dnd-kit's English defaults, which read out the UUID of the card
+    renderBoard()
+    expect(texts().onDragStart(event(null))).toBe('Картку «Acme» взято зі стадії «HR-скринінг».')
+    expect(texts().onDragOver(event('TECH_INTERVIEW'))).toBe(
+      'Картка «Acme» над стадією «Технічна».',
+    )
+    expect(texts().onDragEnd(event('TECH_INTERVIEW'))).toBe(
+      'Картку «Acme» відпущено на стадії «Технічна».',
+    )
+    expect(texts().onDragCancel(event('TECH_INTERVIEW'))).toBe(
+      'Переміщення скасовано, картка «Acme» лишилася на місці.',
+    )
+  })
+
+  it('names the stage of the card it hovers, not that card', () => {
+    // catches: a card id taken for a stage id (an empty label or a crash)
+    renderBoard({ byStage: board([card(), card({ id: BETA, stage: 'TECH_INTERVIEW' })]) })
+    expect(texts().onDragOver(event(BETA))).toBe('Картка «Acme» над стадією «Технічна».')
+    expect(texts().onDragEnd(event(BETA))).toBe('Картку «Acme» відпущено на стадії «Технічна».')
+  })
+
+  it('says so when the card is outside every stage', () => {
+    renderBoard()
+    expect(texts().onDragOver(event(null))).toBe('Картка «Acme» поза стадіями.')
+    expect(texts().onDragEnd(event(null))).toBe(
+      'Картку «Acme» відпущено поза стадіями, її не переміщено.',
+    )
+  })
+
+  it('says nothing technical when the dragged card has left the board meanwhile', () => {
+    // catches: a crash or an id in the text when a refetch removed the card in the air
+    const { rerender } = renderBoard()
+    rerender({ byStage: board([]) })
+    expect(texts().onDragCancel(event(null))).toBe(
+      'Переміщення скасовано, картка «» лишилася на місці.',
+    )
+  })
+
+  it('explains the keys in the language of the interface', () => {
+    renderBoard()
+    expect(screen.getByText(/^Щоб перемістити картку, натисніть пробіл/)).toBeInTheDocument()
   })
 })
 

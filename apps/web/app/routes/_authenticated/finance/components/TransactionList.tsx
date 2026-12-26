@@ -448,9 +448,9 @@ export function TransactionList({
   // Alone in their row the two buttons carry their names. While the list of an ADMIN loads the preset
   // may still come, and they wait for it in their narrow form: nothing moves when it does.
   const isLabelled = chips.length === 0 && !hasPreset && !(isAdmin && loading)
-  const labelChip = 'h-11 rounded-full border border-border bg-surface px-4 hover:bg-accent'
+  const labelChip = 'h-11 rounded-full border border-input-border bg-surface px-4 hover:bg-accent'
   const iconChip =
-    'relative size-11 shrink-0 rounded-full border border-border bg-surface p-0 hover:bg-accent'
+    'relative size-11 shrink-0 rounded-full border border-input-border bg-surface p-0 hover:bg-accent'
 
   return (
     <div

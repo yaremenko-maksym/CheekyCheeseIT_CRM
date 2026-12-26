@@ -1,4 +1,4 @@
-import { createRootRoute, Outlet, useRouter } from '@tanstack/react-router'
+import { createRootRoute, Outlet, useLocation, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { LazyMotion, domMin } from 'framer-motion'
 import { ArrowLeft } from 'lucide-react'
@@ -10,6 +10,9 @@ import { BackLink } from '@/components/marketing/back-link'
 import { cn, focusRing } from '@/lib/utils'
 import { focusHashTarget } from '@/lib/smooth-scroll'
 import { en } from '@/i18n/dictionaries/en'
+import type { Dictionary } from '@/i18n/dictionary'
+import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/i18n/locale'
+import { homeRoutePath } from '@/i18n/routes'
 import '../styles/globals.css'
 
 export const Route = createRootRoute({
@@ -193,38 +196,72 @@ function RootDocument() {
  * `dist/404.html` by `scripts/prerender.mjs` for static-host/CDN fallback —
  * distinct from `careers_.$slug.tsx`'s `NotFoundState`, which is specifically
  * an expired/unknown *vacancy slug*, not a site-wide unknown path.
+ *
+ * The language is the first path segment, as on every other page (backlog 576).
  */
 function NotFoundPage() {
+  const segment = useLocation({ select: (location) => location.pathname.split('/')[1] })
+  const locale = LOCALES.find((l) => l === segment) ?? DEFAULT_LOCALE
+  const [loaded, setLoaded] = useState<{ locale: Locale; dict: Dictionary } | null>(null)
+
+  useEffect(() => {
+    if (locale === 'en') return
+    let current = true
+    LOAD_DICTIONARY[locale]()
+      // A chunk that did not load leaves the page in English.
+      .catch(() => en)
+      .then((dict) => {
+        if (current) setLoaded({ locale, dict })
+      })
+    return () => {
+      current = false
+    }
+  }, [locale])
+
+  if (locale === 'en') return <NotFoundContent locale={locale} dict={en} />
+  if (loaded?.locale !== locale) return <div className="min-h-screen bg-background" />
+  return <NotFoundContent locale={locale} dict={loaded.dict} />
+}
+
+/** On demand: the root is part of every page, so only `en` is bundled with it (see `nav.tsx`). */
+const LOAD_DICTIONARY: Record<Exclude<Locale, 'en'>, () => Promise<Dictionary>> = {
+  uk: () => import('@/i18n/dictionaries/uk').then((m) => m.uk),
+  ru: () => import('@/i18n/dictionaries/ru').then((m) => m.ru),
+  es: () => import('@/i18n/dictionaries/es').then((m) => m.es),
+  pt: () => import('@/i18n/dictionaries/pt').then((m) => m.pt),
+}
+
+function NotFoundContent({ locale, dict }: { locale: Locale; dict: Dictionary }) {
+  const t = dict.notFound
   useDocumentHead({
-    title: 'Page not found — CheekyCheeseIT',
-    description: "The page you're looking for doesn't exist or has moved.",
+    title: t.seoTitle,
+    description: t.body,
     canonical: canonicalUrl('/404'),
     noindex: true,
+    htmlLang: locale,
   })
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <MarketingNav dict={en} />
+      <MarketingNav locale={locale} dict={dict} />
       <main
         tabIndex={-1}
         className="flex flex-1 items-center justify-center px-5 py-24 text-center focus:outline-none"
       >
         <div>
           <h1 className="mb-3 text-[1.6rem] font-semibold tracking-[-0.015em] text-foreground">
-            Page not found
+            {t.h1}
           </h1>
-          <p className="mb-6 text-muted-foreground">
-            The page you&rsquo;re looking for doesn&rsquo;t exist or has moved.
-          </p>
+          <p className="mb-6 text-muted-foreground">{t.body}</p>
           <BackLink
-            to="/"
+            to={homeRoutePath(locale)}
             className={cn('inline-flex items-center gap-2 font-medium text-primary', focusRing)}
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
-            Back home
+            {t.backHome}
           </BackLink>
         </div>
       </main>
-      <MarketingFooter dict={en} />
+      <MarketingFooter locale={locale} dict={dict} />
     </div>
   )
 }

@@ -11,7 +11,7 @@ import { TYPE_ICONS, typeDescriptionMessage, typeLabel, type DialogTxType } from
 // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const PILL =
   // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-  'h-11 w-fit gap-2 rounded-lg border-border bg-secondary/40 px-4 text-[15px] font-semibold shadow-none'
+  'h-11 w-fit gap-2 rounded-lg border-input-border bg-secondary/40 px-4 text-[15px] font-semibold shadow-none'
 
 /**
  * The kind of the new transaction: a pill that opens a picker sheet on the phone and a listbox from
