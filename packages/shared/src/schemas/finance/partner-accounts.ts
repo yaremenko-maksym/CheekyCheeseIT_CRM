@@ -95,10 +95,27 @@ export const ownerHoldingSchema = z.object({
 })
 export type OwnerHoldingDto = z.infer<typeof ownerHoldingSchema>
 
+/** Backlog 509: a profit row that a figure leaves out because a snapshot is missing. `NO_SHARES`: an
+ * income without its senior or drop share, in no figure. `NO_MANAGER_SHARE`: not in the manager's
+ * `earned`, still in the project's net profit. */
+export const uncountedProfitRowSchema = z.object({
+  transactionId: z.string().uuid(),
+  type: z.string(),
+  managerId: z.string().uuid().nullable(),
+  projectName: z.string().nullable(),
+  periodMonth,
+  amount: z.string(),
+  currency: z.string(),
+  reason: z.enum(['NO_SHARES', 'NO_MANAGER_SHARE']),
+})
+export type UncountedProfitRow = z.infer<typeof uncountedProfitRowSchema>
+
 /** `GET /finance/partner-accounts` (ADMIN only). */
 export const partnerAccountsListSchema = z.object({
   accounts: z.array(partnerAccountSchema),
   owners: z.array(ownerHoldingSchema),
+  // A tab of the new web can meet an older API during a deploy.
+  uncountedRows: z.array(uncountedProfitRowSchema).default([]),
 })
 export type PartnerAccountsListDto = z.infer<typeof partnerAccountsListSchema>
 

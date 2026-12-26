@@ -685,7 +685,7 @@ export class FinanceSummaryController {
   // role (JUNIOR / HR / DROP). STRICTLY scoped to currentUser.id —
   // there is NO target-user param, so one senior can NEVER read another senior's
   // projects / income / payouts. Returns `seniorSummarySchema` shape
-  // ({ activeProjects, seniorShareIncome, pendingPayouts, mySalaryStatus }).
+  // ({ activeProjects, seniorShareIncome, pendingPayouts, earningsStats }).
   //
   // #234 review MED (defense-in-depth): the @Roles('SENIOR','ADMIN') gate runs
   // BEFORE the handler, so every other role (JUNIOR / HR / DROP)
@@ -695,8 +695,15 @@ export class FinanceSummaryController {
   // production controller, not a sentinel mirror).
   @Get('senior-summary')
   @Roles('SENIOR', 'ADMIN')
-  getSeniorSummary(@CurrentUser() user: SessionUser) {
-    return this.svc.getSeniorSummary(user)
+  async getSeniorSummary(@CurrentUser() user: SessionUser) {
+    return {
+      ...(await this.svc.getSeniorSummary(user)),
+      // shortcut: no screen shows these two, but a tab opened before this release
+      // still requires both keys and would lose its whole dashboard without them;
+      // delete both lines in any later release.
+      mySalaryStatus: null,
+      mySalaryState: { state: 'NOT_CONFIGURED' as const },
+    }
   }
 
   // Drop role - phase 1 (task-drop-1-backend). Self-only DROP summary.

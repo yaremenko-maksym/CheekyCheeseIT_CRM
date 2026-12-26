@@ -8,9 +8,7 @@
  *   - no company-account method for any role (the company account is removed)
  *   - dialog renders null when tx is null
  *
- * `@tanstack/react-query` is mocked to capture the mutationFn and run it
- * synchronously so we can assert which api method fires. `manualConfirmPayout`
- * stays mocked only to prove the dialog never calls it.
+ * `manualConfirmPayout` stays mocked only to prove the dialog never calls it.
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
@@ -59,42 +57,11 @@ const getCashPartiesMock = vi.fn(() => Promise.resolve(CASH_PARTIES))
 // ─── mocks ───────────────────────────────────────────────────────────────────
 
 const invalidateQueriesMock = vi.fn()
-let capturedMutationFn: (() => Promise<unknown>) | undefined
-let capturedOnSuccess: (() => void) | undefined
-let capturedOnError: ((err: unknown) => void) | undefined
-let capturedOnSettled: (() => void) | undefined
 
-vi.mock('@tanstack/react-query', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-query')>()
-  return {
-    ...actual,
-    useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
-    useMutation: ({
-      mutationFn,
-      onSuccess,
-      onError,
-      onSettled,
-    }: {
-      mutationFn: () => Promise<unknown>
-      onSuccess?: () => void
-      onError?: (err: unknown) => void
-      onSettled?: () => void
-    }) => {
-      capturedMutationFn = mutationFn
-      capturedOnSuccess = onSuccess
-      capturedOnError = onError
-      capturedOnSettled = onSettled
-      return {
-        // mutate() runs the real mutationFn so the test can assert the api call.
-        mutate: () => {
-          void mutationFn()
-        },
-        isPending: false,
-        error: null,
-      }
-    },
-  }
-})
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+  useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
+}))
 
 const confirmPayoutMock = vi.fn().mockResolvedValue({ payout: {}, confirmed: null })
 const manualConfirmPayoutMock = vi.fn().mockResolvedValue({ id: 'pr-1' })
@@ -185,17 +152,18 @@ async function pickRecipient(id: string) {
   fireEvent.click(await screen.findByTestId(`confirm-payout-admin-option-${id}`))
 }
 
-async function runMutation() {
-  // mutationFn is async; flush it so the api mock is observed before asserting.
+async function submit() {
+  // The request is async; flush it so the api mock is observed before asserting.
   await act(async () => {
-    await capturedMutationFn?.()
+    fireEvent.click(screen.getByTestId('confirm-payout-submit'))
   })
 }
 
+const invalidatedKeys = () =>
+  invalidateQueriesMock.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey)
+
 beforeEach(() => {
   vi.clearAllMocks()
-  capturedMutationFn = undefined
-  capturedOnSuccess = undefined
   currentUser = ADMIN_USER
 })
 
@@ -244,7 +212,9 @@ describe('ConfirmPayoutDialog', () => {
     expect(screen.getByText(/Не раніше дати транзакції/)).toHaveTextContent('10.01.2099')
 
     fireEvent.change(date, { target: { value: '2099-01-11' } })
-    await runMutation()
+    await pickRecipient('admin-a')
+    fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: HASH } })
+    await submit()
     expect(confirmPayoutMock).toHaveBeenCalledWith(
       'tx-1',
       expect.objectContaining({ txDate: '2099-01-11' }),
@@ -307,7 +277,7 @@ describe('ConfirmPayoutDialog', () => {
       target: { value: `  ${HASH}  ` },
     })
     expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
-    await runMutation()
+    await submit()
     expect(manualConfirmPayoutMock).not.toHaveBeenCalled()
     expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
     expect(confirmPayoutMock.mock.calls[0]).toEqual([
@@ -363,7 +333,7 @@ describe('ConfirmPayoutDialog', () => {
     fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
     expect(screen.queryByTestId('confirm-payout-tx-hash')).not.toBeInTheDocument()
     expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
-    await runMutation()
+    await submit()
     expect(manualConfirmPayoutMock).not.toHaveBeenCalled()
     expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
     expect(confirmPayoutMock.mock.calls[0]).toEqual([
@@ -390,12 +360,8 @@ describe('ConfirmPayoutDialog', () => {
     // CRYPTO with no hash: disabled; CASH alone must lift the hash requirement.
     expect(screen.getByTestId('confirm-payout-submit')).toBeDisabled()
     fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
-    const submit = screen.getByTestId('confirm-payout-submit')
-    expect(submit).not.toBeDisabled()
-    // The click runs the real mutationFn through the mocked `mutate()`; flush it.
-    await act(async () => {
-      fireEvent.click(submit)
-    })
+    expect(screen.getByTestId('confirm-payout-submit')).not.toBeDisabled()
+    await submit()
     expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
     expect(confirmPayoutMock.mock.calls[0]).toEqual([
       'tx-1',
@@ -404,21 +370,20 @@ describe('ConfirmPayoutDialog', () => {
   })
 
   // Two clicks in one tick never see the disabled button.
-  it('two clicks in one tick send one request; after it ends a new click sends again', async () => {
+  it('two clicks in one tick send one request; after a refusal a new click sends again', async () => {
+    confirmPayoutMock.mockRejectedValueOnce(new Error('refused'))
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     await pickRecipient('admin-a')
     fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), { target: { value: HASH } })
-    const submit = screen.getByTestId('confirm-payout-submit')
+    const button = screen.getByTestId('confirm-payout-submit')
     await act(async () => {
-      submit.click()
-      submit.click()
+      button.click()
+      button.click()
     })
     expect(confirmPayoutMock).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      capturedOnSettled?.()
-      submit.click()
-    })
+    await waitFor(() => expect(button).toBeEnabled())
+    await submit()
     expect(confirmPayoutMock).toHaveBeenCalledTimes(2)
   })
 
@@ -513,13 +478,14 @@ describe('ConfirmPayoutDialog', () => {
   })
 
   // The confirmation also settles the payout request and books what it leaves owed.
-  it('onSuccess invalidates every view the confirmation changes and shows "confirmed"', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    capturedOnSuccess?.()
-    const invalidatedKeys = invalidateQueriesMock.mock.calls.map(
-      (c) => (c[0] as { queryKey: string[] }).queryKey,
-    )
-    expect(invalidatedKeys).toEqual([
+  it('a success invalidates every view the confirmation changes, says "confirmed" and closes', async () => {
+    const onClose = vi.fn()
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={onClose} />)
+    await pickRecipient('admin-a')
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    await submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(invalidatedKeys()).toEqual([
       ['transactions'],
       ['finance-summary'],
       ['payout-requests'],
@@ -529,11 +495,29 @@ describe('ConfirmPayoutDialog', () => {
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
   })
 
-  // QA-LOW-1 (#1689): the API's `message` is the English fallback of `code`.
-  it('onError translates the API error by code instead of printing its English message', () => {
+  async function refusedWith(error: unknown) {
+    confirmPayoutMock.mockRejectedValueOnce(error)
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    await pickRecipient('admin-a')
+    fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
+    await submit()
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+  }
+
+  // Backlog 560: the refused button stayed, because the list was not read again.
+  it('a refusal reads the lists again', async () => {
+    await refusedWith(
+      Object.assign(new AxiosError('Request failed'), {
+        response: { status: 403, data: { statusCode: 403, code: 'FORBIDDEN', message: 'x' } },
+      }),
+    )
+    expect(invalidatedKeys()).toEqual([['transactions'], ['pending-obligations']])
+  })
+
+  // QA-LOW-1 (#1689): the API's `message` is the English fallback of `code`.
+  it('onError translates the API error by code instead of printing its English message', async () => {
     const message = 'The specified transaction hash is invalid'
-    capturedOnError?.(
+    await refusedWith(
       Object.assign(new AxiosError('Request failed'), {
         response: { data: { statusCode: 400, code: 'FINANCE_TX_HASH_INVALID', message } },
       }),
@@ -543,9 +527,8 @@ describe('ConfirmPayoutDialog', () => {
     )
   })
 
-  it('onError falls back to the generic text when the error carries none', () => {
-    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
-    capturedOnError?.({})
+  it('onError falls back to the generic text when the error carries none', async () => {
+    await refusedWith({})
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату')
   })
 
@@ -644,7 +627,7 @@ describe('ConfirmPayoutDialog — recipients from /finance/cash-parties (manager
     fireEvent.click(select)
     fireEvent.click(await screen.findByTestId('confirm-payout-admin-option-admin-b'))
     fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
-    await runMutation()
+    await submit()
     expect(confirmPayoutMock.mock.calls[0]).toEqual([
       'tx-1',
       { recipientAdminId: 'admin-b', method: 'CASH', txDate: kyivToday() },

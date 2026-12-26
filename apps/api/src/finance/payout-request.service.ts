@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, projects, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -51,6 +52,16 @@ export class PayoutRequestService {
     currentUser: SessionUser,
     txDate?: string | null,
   ) {
+    // Backlog 216 (owner rule: 403). The request is the owner's own decision, so an
+    // ADMIN under "log in as" is refused before anything is read or locked.
+    if (currentUser.impersonatorId) {
+      return denyUnderImpersonation(this.db, {
+        code: 'PAYOUT_REQUEST_IMPERSONATION',
+        actorId: currentUser.impersonatorId,
+        targetId: currentUser.id,
+        path: 'POST /payout-requests',
+      })
+    }
     // task-drop-payout-company-account. SENIOR and DROP have the SAME payout
     // flow: bundle one's own VALIDATED incomes into a single payout to the
     // sole ADMIN's personal USDT wallet. The ONLY differences are (a) the income

@@ -1,3 +1,4 @@
+import type { UncountedProfitRow } from '@crm/shared'
 import { sql, type SQL } from 'drizzle-orm'
 
 import type { DatabaseService } from '../database/database.service'
@@ -55,6 +56,10 @@ export const PROFIT_CLASS_SQL: SQL = sql.raw(PROFIT_CLASS_TEXT)
 
 const PROJECT_CLASSES: readonly ProfitClass[] = ['PROFIT_INCOME', 'PROFIT_EXPENSE']
 
+/** The class and status conditions of a profit row, before the snapshot guards. */
+const PROFIT_ROW_TEXT = `cls IN (${inList(EARNED_CLASSES)})
+    AND status::text IN (${inList(ACCEPTED_TX_STATUSES)})`
+
 /**
  * The counted rows of the layer with their signed effect. With `EARNED_ROW_FILTER` on top this is
  * the row set of `isProfitRowCounted`; project net profit reads it without that filter.
@@ -75,8 +80,7 @@ const COUNTED_CTE_TEXT = `WITH classified AS (
       ELSE -amount END AS effect,
     CASE WHEN cls = 'PROFIT_SALARY' THEN COALESCE(original_currency, currency) ELSE currency END AS effect_currency
   FROM classified
-  WHERE cls IN (${inList(EARNED_CLASSES)})
-    AND status::text IN (${inList(ACCEPTED_TX_STATUSES)})
+  WHERE ${PROFIT_ROW_TEXT}
     AND (cls <> 'PROFIT_INCOME' OR (senior_share_percent IS NOT NULL AND drop_share_percent IS NOT NULL))
 )`
 const COUNTED_CTE = sql.raw(COUNTED_CTE_TEXT)
@@ -127,6 +131,25 @@ SELECT project_id, period_month, effect_currency, trim_scale(SUM(effect))::text 
 FROM counted
 WHERE cls IN (${sql.raw(inList(PROJECT_CLASSES))}) AND project_id IS NOT NULL${one}
 ${GROUPED}`
+}
+
+/**
+ * Backlog 509: the profit rows the guards above leave out because a snapshot is missing. An income
+ * without both share snapshots is in no figure at all; a row with a manager but no manager share is
+ * in the project figure only. A row without a manager is not listed: it is the normal state of a
+ * project that has none, and a later assignment never rewrites its rows.
+ */
+export function uncountedProfitRowsSql(): SQL {
+  return sql`${COUNTED_CTE}
+SELECT c.id, t.type::text AS type, c.manager_id, p.name AS project_name, c.period_month,
+  c.amount::text AS amount, c.currency,
+  CASE WHEN n.id IS NULL THEN 'NO_SHARES' ELSE 'NO_MANAGER_SHARE' END AS reason
+FROM (SELECT * FROM classified WHERE ${sql.raw(PROFIT_ROW_TEXT)}) c
+JOIN transactions t ON t.id = c.id
+LEFT JOIN counted n ON n.id = c.id
+LEFT JOIN projects p ON p.id = c.project_id
+WHERE n.id IS NULL OR (c.manager_id IS NOT NULL AND c.manager_share_percent IS NULL)
+ORDER BY c.period_month DESC, c.id`
 }
 
 /**
@@ -188,6 +211,20 @@ export async function readProjectNetProfit(
     periodMonth: row.period_month as string,
     currency: row.effect_currency as Currency,
     netProfit: row.net_profit as string,
+  }))
+}
+
+export async function readUncountedProfitRows(db: Db): Promise<UncountedProfitRow[]> {
+  const { rows } = await db.execute(uncountedProfitRowsSql())
+  return rows.map((row) => ({
+    transactionId: row.id as string,
+    type: row.type as string,
+    managerId: row.manager_id as string | null,
+    projectName: row.project_name as string | null,
+    periodMonth: row.period_month as string,
+    amount: row.amount as string,
+    currency: row.currency as Currency,
+    reason: row.reason as UncountedProfitRow['reason'],
   }))
 }
 

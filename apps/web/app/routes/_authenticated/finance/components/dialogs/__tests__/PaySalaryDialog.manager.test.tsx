@@ -4,8 +4,9 @@
  * himself by default or names an active ADMIN from `/finance/cash-parties` as the payer. Every
  * payment is ADMIN_PERSONAL (the company account is gone).
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest'
+import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday } from '@crm/shared'
@@ -61,6 +62,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 
 import type { TransactionDto } from '@crm/shared'
 import { PaySalaryDialog } from '../PaySalaryDialog'
+import { txName } from '../../../utils/late-answer'
 // SO-7 (fix round 5): DTOs produced by the real `mapTxForManager`.
 import { MANAGER_DTO as DTO } from '../../__tests__/__fixtures__/manager-mapped-dtos'
 
@@ -392,6 +394,49 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent('Too old')
     pickDay(daysAgo(3))
     await waitFor(() => expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument())
+  })
+
+  /** Row A is sent; the day changes in the form on the screen; only then A is refused. */
+  async function refuseAfterDayChange(over: 'the same row' | 'another row') {
+    const toastError = vi.spyOn(toast, 'error').mockReturnValue('')
+    onTestFinished(() => toastError.mockRestore())
+    let refuse!: (error: Error) => void
+    paySalaryMock.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+    const rowA = { ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` }
+    const rowB = { ...rowA, id: 'row-b', amount: '777' }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page = (tx: TransactionDto | null) => (
+      <QueryClientProvider client={client}>
+        <PaySalaryDialog tx={tx} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(page(rowA), { wrapper: I18nTestProvider })
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    if (over === 'another row') {
+      rerender(page(null))
+      rerender(page(rowB))
+    }
+    pickDay(daysAgo(3))
+    await act(async () => refuse(new Error('Row A refused')))
+    return { toastError, rowA }
+  }
+
+  it('shows a refusal that comes after the day was changed', async () => {
+    const { toastError } = await refuseAfterDayChange('the same row')
+    expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent('Row A refused')
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('keeps the late refusal of another row in a toast when the day of this one changes', async () => {
+    const { toastError, rowA } = await refuseAfterDayChange('another row')
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Row A refused', {
+      description: txName(rowA),
+    })
+    expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
   })
 
   it('takes spaces alone as no reason', async () => {

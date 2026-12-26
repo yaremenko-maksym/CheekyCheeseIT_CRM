@@ -73,7 +73,7 @@ const ADMIN: SessionUser = {
   seniorSharePercent: 26,
   legalFullName: null,
 }
-// SENIOR_A — owns 2 active projects, has PAID income + PENDING payout + salary.
+// SENIOR_A — owns 2 active projects, has PAID income + PENDING payout.
 const SENIOR_A: SessionUser = {
   id: 'c0000000-0000-4000-aa00-000000000002',
   email: 'sr-sum-a@test.spec',
@@ -133,7 +133,6 @@ const TX_A_INCOME_PAID_1 = 'c0000000-0000-4000-cc00-000000000001' // A: PAID SEN
 const TX_A_INCOME_PAID_2 = 'c0000000-0000-4000-cc00-000000000002' // A: PAID SENIOR_INCOME 500 @30% = 150
 const TX_A_INCOME_PENDING = 'c0000000-0000-4000-cc00-000000000003' // A: PENDING SENIOR_INCOME → excluded
 const TX_B_INCOME_PAID = 'c0000000-0000-4000-cc00-000000000004' // B: PAID SENIOR_INCOME 9999 → must NOT count for A
-const TX_A_SALARY = 'c0000000-0000-4000-cc00-000000000005' // A: current-month SALARY 1200 PENDING
 
 // ── Spec-namespaced payout_request IDs ───────────────────────────────────────
 const PR_A_PENDING_1 = 'c0000000-0000-4000-dd00-000000000001' // A: PENDING payable 740
@@ -143,13 +142,7 @@ const PR_B_PENDING = 'c0000000-0000-4000-dd00-000000000004' // B: PENDING → mu
 
 const TEST_USER_IDS = [ADMIN.id, SENIOR_A.id, SENIOR_B.id, JUNIOR.id, HR.id, ADMIN.id, DROP.id]
 const TEST_PROJECT_IDS = [PROJ_A1, PROJ_A2, PROJ_A_ARCHIVED, PROJ_B1]
-const TEST_TX_IDS = [
-  TX_A_INCOME_PAID_1,
-  TX_A_INCOME_PAID_2,
-  TX_A_INCOME_PENDING,
-  TX_B_INCOME_PAID,
-  TX_A_SALARY,
-]
+const TEST_TX_IDS = [TX_A_INCOME_PAID_1, TX_A_INCOME_PAID_2, TX_A_INCOME_PENDING, TX_B_INCOME_PAID]
 const TEST_PR_IDS = [PR_A_PENDING_1, PR_A_PENDING_2, PR_A_PAID, PR_B_PENDING]
 
 // ── Sentinel controller — mirrors the live /finance/senior-summary route ─────
@@ -263,7 +256,6 @@ describe.skipIf(!hasDatabaseUrl())(
     const lastKey = addCalendarMonths(`${thisKey}-01`, -1).slice(0, 7)
     const thisMonth = new Date(`${thisKey}-15T00:00:00Z`)
     const lastMonth = new Date(`${lastKey}-15T00:00:00Z`)
-    const salaryMonth = thisKey
 
     async function cleanup(db: DatabaseService['db']): Promise<void> {
       // Order matters: payout_requests + transactions FK → projects/users.
@@ -427,23 +419,6 @@ describe.skipIf(!hasDatabaseUrl())(
           createdAt: thisMonth,
           createdBy: SENIOR_B.id,
         }),
-        withPeriodMonth({
-          // task-senior-dashboard-enhance: seed the salary in a NON-USD currency
-          // (UAH) so the mySalaryStatus test proves the salary-currency bug fix —
-          // the DTO must echo the row's real currency, NOT a hard-coded USD.
-          id: TX_A_SALARY,
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '50000',
-          currency: 'UAH',
-          senderId: ADMIN.id,
-          senderLabel: 'CheekyCheeseIT',
-          receiverId: SENIOR_A.id,
-          salaryMonth,
-          createdAt: thisMonth,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null, thisMonth),
-        }),
       ])
 
       // ── Seed payout_requests ──────────────────────────────────────────────────
@@ -576,20 +551,6 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(body.pendingPayouts.amount).toBeCloseTo(1000, 6)
     })
 
-    it('mySalaryState: own current-month salary in its REAL currency (UAH, no $-hardcode)', async () => {
-      const body = await summaryAs(SENIOR_A)
-      expect(body.mySalaryState.state).toBe('EXISTS')
-      if (body.mySalaryState.state !== 'EXISTS') throw new Error('unreachable')
-      expect(body.mySalaryState.amount).toBe(50000)
-      expect(body.mySalaryState.status).toBe('PENDING')
-      // The salary-currency bug fix: the DTO echoes the row's real currency (UAH),
-      // NOT a hard-coded USD — so the dashboard can render «50 000,00 UAH».
-      expect(body.mySalaryState.currency).toBe('UAH')
-      // security-review MED-3: the DEPRECATED `mySalaryStatus` field is
-      // derived from the SAME row — old clients still parse this correctly.
-      expect(body.mySalaryStatus).toEqual({ amount: 50000, currency: 'UAH', status: 'PENDING' })
-    })
-
     // ── «Статистика заработка» (task-senior-stats-block) ──────────────────────────
     // Seed recap for SENIOR_A:
     //   TX_A_INCOME_PAID_1 — 1000 @40% = 400, THIS month, project A1.
@@ -680,12 +641,6 @@ describe.skipIf(!hasDatabaseUrl())(
       // B pending payout = 3000.
       expect(b.pendingPayouts.count).toBe(1)
       expect(b.pendingPayouts.amount).toBeCloseTo(3000, 6)
-      // B has no salary row AND no monthlySalary configured → NOT_CONFIGURED
-      // on the new `mySalaryState` field (task-salary-month-gap-and-status
-      // E-6). `mySalaryStatus` (deprecated) stays a bare null, exactly as
-      // before this task (security-review MED-3).
-      expect(b.mySalaryState).toEqual({ state: 'NOT_CONFIGURED' })
-      expect(b.mySalaryStatus).toBeNull()
     })
   },
 )

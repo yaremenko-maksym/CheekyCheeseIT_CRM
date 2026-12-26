@@ -581,6 +581,12 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
       expect(await journalFor(id, 'CASCADE_CLOSE')).toHaveLength(0)
     }
 
+    const expectPreviewRefused = (id: string, response: Record<string, unknown>) =>
+      expect(svc.getEditCascadePreview(id, SENIOR_PAID, ADMIN)).rejects.toMatchObject({
+        status: 400,
+        response,
+      })
+
     // Down to the paid figure, below it, and above it: none is comparable across currencies.
     it.each([SENIOR_PAID, 1, 3 * SENIOR_PAID])(
       'paid in another currency: an amount of %d is refused and nothing is written',
@@ -596,11 +602,9 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
 
     it('paid in a currency that was never recorded: refused', async () => {
       const { row } = await reopenedWith({ settledCurrency: null })
-      await expectRefused(
-        row.id,
-        { amount: SENIOR_PAID },
-        { code: PAIR, params: { settledCurrency: 'UNKNOWN', currency: 'USDT' } },
-      )
+      const refusal = { code: PAIR, params: { settledCurrency: 'UNKNOWN', currency: 'USDT' } }
+      await expectRefused(row.id, { amount: SENIOR_PAID }, refusal)
+      await expectPreviewRefused(row.id, refusal)
     })
 
     it('a new currency is judged against the paid one, with or without a new amount', async () => {
@@ -619,6 +623,7 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
     it('an obligation already in another currency: an amount edit is refused', async () => {
       const { row } = await reopenedWith({}, 'USD')
       await expectRefused(row.id, { amount: SENIOR_PAID }, { code: DEBT })
+      await expectPreviewRefused(row.id, { code: DEBT })
     })
 
     it('the currency can go back to the one of the debt, and that alone closes nothing', async () => {

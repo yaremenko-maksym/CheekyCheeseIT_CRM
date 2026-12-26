@@ -67,7 +67,8 @@ export function ResumePdfPreview({ resume, pdfUrl, fileName }: ResumePdfPreviewP
                 resumeMessageText(resume.renderError, 'RESUME_ERROR_DETAILS_UNAVAILABLE')
               ) : (
                 <Trans>
-                  Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора.
+                  Не вдалося створити PDF резюме. Змініть оформлення або зверніться до
+                  адміністратора.
                 </Trans>
               )}
             </p>
@@ -88,7 +89,7 @@ export function ResumePdfPreview({ resume, pdfUrl, fileName }: ResumePdfPreviewP
           <Trans>Готуємо PDF за шаблоном</Trans>
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          <Trans>Верстка збирається у фоні — сторінку оновлювати не потрібно.</Trans>
+          <Trans>PDF створюється у фоні — сторінку оновлювати не потрібно.</Trans>
         </p>
       </section>
     )
