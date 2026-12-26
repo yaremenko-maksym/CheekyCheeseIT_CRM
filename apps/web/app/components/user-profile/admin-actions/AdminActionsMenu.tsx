@@ -58,10 +58,11 @@ export function AdminActionsMenu({
   const unarchiveMutation = useUnarchiveUser(userId, user.role)
   const resendInviteMutation = useResendPersonalEmailInvite(userId)
 
+  // An archived user is brought back before anything of his is changed: «Відновити» stands alone.
   // Show «Редактировать» if the user has any of the edit-related action keys.
-  const canEdit = EDIT_ACTION_KEYS.some((k) => actions.includes(k))
-  const canSetNote = actions.includes('set-note')
-  const canArchive = actions.includes('archive')
+  const canEdit = !isArchived && EDIT_ACTION_KEYS.some((k) => actions.includes(k))
+  const canSetNote = !isArchived && actions.includes('set-note')
+  const canArchive = !isArchived && actions.includes('archive')
   // task-user-emails-invite (spec §5): the action key alone only says the
   // VIEWER is allowed to resend — the button itself is further gated on
   // there actually being something to resend. `personalContactVisible`
@@ -71,6 +72,7 @@ export function AdminActionsMenu({
   // so `=== false` alone already excludes the masked case, this check is
   // belt-and-suspenders against a future loosening of that contract).
   const canResendInvite =
+    !isArchived &&
     actions.includes('resend-personal-invite') &&
     user.personalContactVisible === true &&
     !!user.personalEmail &&
@@ -90,7 +92,7 @@ export function AdminActionsMenu({
   // to "has one already" would remove that capability. The label below
   // reflects which of the two the admin is actually about to do instead.
   const canChangePersonalEmail =
-    actions.includes('change-personal-email') && user.personalContactVisible === true
+    !isArchived && actions.includes('change-personal-email') && user.personalContactVisible === true
 
   type MenuItem = {
     key: 'edit' | 'set-note' | 'archive' | 'resend-invite' | 'change-personal-email'
@@ -136,7 +138,7 @@ export function AdminActionsMenu({
       label: t`Нотатка адміністратора`,
     })
   }
-  if (canArchive && !isArchived) {
+  if (canArchive) {
     menuItems.push({
       key: 'archive',
       icon: <Archive className="mr-2 h-4 w-4" />,
@@ -197,18 +199,15 @@ export function AdminActionsMenu({
             </Fragment>
           ))}
           {isArchived && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                data-testid="admin-actions-unarchive"
-                onClick={() => unarchiveMutation.mutate()}
-                disabled={unarchiveMutation.isPending}
-                className="text-primary focus:text-primary"
-              >
-                <ArchiveRestore className="mr-2 h-4 w-4" />
-                <Trans>Відновити з архіву</Trans>
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem
+              data-testid="admin-actions-unarchive"
+              onClick={() => unarchiveMutation.mutate()}
+              disabled={unarchiveMutation.isPending}
+              className="text-primary focus:text-primary"
+            >
+              <ArchiveRestore className="mr-2 h-4 w-4" />
+              <Trans>Відновити з архіву</Trans>
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

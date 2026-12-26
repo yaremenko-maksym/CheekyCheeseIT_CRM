@@ -352,22 +352,29 @@ function ArchiveDialog({
     </FormAlert>
   ) : null
 
+  const who = (
+    <p>
+      <Trans>
+        Користувач: <strong>{name}</strong>
+      </Trans>
+    </p>
+  )
   const body = (
     <div className="space-y-3 text-sm break-words">
       {failure}
       {loading ? (
-        <div data-testid="archive-impact-loading">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
+        <>
+          {who}
+          <div data-testid="archive-impact-loading" className="space-y-2">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/5" />
+          </div>
+        </>
       ) : failed ? (
         <div className="flex flex-col items-start gap-3">
-          <p>
-            <Trans>
-              Користувач: <strong>{name}</strong>
-            </Trans>
-          </p>
+          {who}
           <p className="text-sm text-destructive" data-testid="archive-impact-error" role="alert">
             <Trans>Не вдалося порахувати наслідки архівації</Trans>
           </p>

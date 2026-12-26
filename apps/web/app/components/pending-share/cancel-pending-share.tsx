@@ -5,6 +5,7 @@ import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { toast } from 'sonner'
+import { snackbar } from '@/lib/undo-toast'
 import type { PendingSeniorShare, ProjectDetailDto, UserWithPermissionsResponse } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -115,11 +116,12 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
     },
     onSuccess: (data) => {
       const percent = effectivePercentOf(scope, data)
-      toast.success(
-        percent === null
-          ? i18n._(CANCELLED_KEEPS_PREVIOUS)
-          : i18n._(CANCELLED_KEEPS_PERCENT.id, { percent }),
-      )
+      snackbar({
+        message:
+          percent === null
+            ? CANCELLED_KEEPS_PREVIOUS
+            : { ...CANCELLED_KEEPS_PERCENT, values: { percent } },
+      })
       invalidate()
     },
     onError: (err: unknown) => {

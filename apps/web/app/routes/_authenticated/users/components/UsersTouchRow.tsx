@@ -620,7 +620,18 @@ export function UsersTouchRow({
         ) : null}
       </SwipeRow>
       {/* Opened only by a hold, which a row without actions and a row of the pane do not have. */}
-      <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={t`Дії з користувачем`}>
+      <BottomSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title={
+          <>
+            <span className="block text-sm font-normal text-muted-foreground">
+              <Trans>Дії з користувачем</Trans>
+            </span>{' '}
+            <span className="block [overflow-wrap:anywhere]">{name}</span>
+          </>
+        }
+      >
         <div className="flex flex-col pb-2">
           <Link
             to="/profile/$userId"
@@ -653,7 +664,7 @@ export function UsersTouchRow({
                 onArchive(user)
               }}
             >
-              <span className={cn(archiveRefused && 'text-muted-foreground')}>
+              <span className={archiveRefused ? 'text-muted-foreground' : 'text-destructive'}>
                 <Trans>Архівувати користувача</Trans>
               </span>
               {archiveRefused ? (

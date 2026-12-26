@@ -688,11 +688,12 @@ export function UserForm({
     primary = { label: <Trans>Далі</Trans>, onClick: next, testId: 'wizard-next-btn' }
   }
   const back: PanelAction | undefined =
-    // From the result nothing leads back (frames create-result-*); only a create has later steps.
-    onContract || (!onResult && !managerViewer && step > 1 && shownFailure !== 'exists')
+    // The user is there: from the result and the contract nothing leads back (frames create-result-*,
+    // create-4-*); only a create has later steps.
+    created === null && !managerViewer && step > 1 && shownFailure !== 'exists'
       ? {
           label: <Trans>Назад</Trans>,
-          onClick: () => (onContract ? setContractShown(false) : setStep((step - 1) as CreateStep)),
+          onClick: () => setStep((step - 1) as CreateStep),
           testId: 'wizard-back-btn',
           disabled: busy || unsure,
         }

@@ -66,6 +66,8 @@ export interface ResumeTabProps {
   onDirtyChange?: (dirty: boolean) => void
   /** Whether the viewer may erase the resume. The API refuses a MANAGER (403), so the shell turns it off for him. */
   canDelete?: boolean
+  /** The senior is archived: the resume is only read. */
+  readOnly?: boolean
 }
 
 export function ResumeTab({
@@ -74,6 +76,7 @@ export function ResumeTab({
   telegram,
   onDirtyChange,
   canDelete = true,
+  readOnly = false,
 }: ResumeTabProps) {
   const { t } = useLingui()
   const { data, isLoading, isError } = useSeniorResume(userId)
@@ -92,9 +95,9 @@ export function ResumeTab({
   const sourceQuery = useResumeSourceUrl(userId, Boolean(resume?.hasSourceFile))
 
   const content = resume?.content ?? EMPTY_RESUME_CONTENT
-  const canEdit = data?.canEdit ?? false
+  const canEdit = !readOnly && (data?.canEdit ?? false)
   // Stryker disable next-line BooleanLiteral: without data there is no resume, so nothing reads the fallback
-  const canConfirm = data?.canConfirm ?? false
+  const canConfirm = !readOnly && (data?.canConfirm ?? false)
   const isBusy = uploadMutation.isPending || textMutation.isPending
   // Busy comes ONLY from `verificationBusy` (design §4), never from the status.
   // While it is set, the facts are locked, so erase and re-upload are locked too.

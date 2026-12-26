@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { RecordField, RecordFields, RecordSection } from '../RecordSection'
 import { SectionEdit } from '../SectionEdit'
 
-/** Changed by the owner, and by whoever may change them for him. */
+/** Changed by the owner, and by whoever may change them for him while he is not archived. */
 export function RequisitesTab({
   user,
   mode,
@@ -23,7 +23,7 @@ export function RequisitesTab({
     <RecordSection
       title={<Trans>Реквізити для виплат</Trans>}
       action={
-        (self || permissions.actions.includes('change-requisites')) && (
+        (self || (!user.archivedAt && permissions.actions.includes('change-requisites'))) && (
           <SectionEdit user={user} group="requisites" self={self} />
         )
       }

@@ -210,11 +210,12 @@ export function useUserDialogMutations({
    * this save sent the share (the request has that key only when the share changed).
    */
   const saidProposal = (user: UserProfileDto, request: EditRequest) => {
-    const { pendingSeniorShare: pending, seniorSharePercent } = user
+    const { pendingSeniorShare: pending } = user
+    const seniorSharePercent = user.seniorSharePercent ?? 0
     if (!pending || request.seniorSharePercent === undefined) return false
-    toast.success(
-      t`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
-    )
+    snackbar({
+      message: msg`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
+    })
     return true
   }
   /** Says how a write ended to someone who has closed the form. */
@@ -276,7 +277,7 @@ export function useUserDialogMutations({
         return
       }
       if (request.kind === 'drop') {
-        toast.success(t`Дропа створено`, { duration: 4500 })
+        snackbar({ message: msg`Дропа створено` })
         onClose()
         // The form still guards the page here: its own way out is not a leave to ask about.
         if (teamId) {
@@ -287,12 +288,12 @@ export function useUserDialogMutations({
       const { body } = request
       // task-manager-share-slider AC 8: a MANAGER signs no contract, so his create ends here too.
       if (managerViewer || body.role === 'MANAGER') {
-        toast.success(
-          body.teamMode === 'JOIN_DROP_TEAM'
-            ? t`Сеньйора додано до команди дропа`
-            : t`Користувача створено`,
-          { duration: 4500 },
-        )
+        snackbar({
+          message:
+            body.teamMode === 'JOIN_DROP_TEAM'
+              ? msg`Сеньйора додано до команди дропа`
+              : msg`Користувача створено`,
+        })
         onClose()
         return
       }
@@ -362,12 +363,11 @@ export function useUserDialogMutations({
     dropWrite(writeId)
     onClose()
     if (isOtherSession()) return
-    toast.success(
-      ready
-        ? t`Користувача створено, контракт готовий до підписання`
-        : t`Користувача створено, контракт збережено як чернетку`,
-      { duration: 4500 },
-    )
+    snackbar({
+      message: ready
+        ? msg`Користувача створено, контракт готовий до підписання`
+        : msg`Користувача створено, контракт збережено як чернетку`,
+    })
   }
   const checkContract = async (submit: ContractSubmit) => {
     const early = mayStillRun(contractTarget)
@@ -467,7 +467,7 @@ export function useUserDialogMutations({
       }
       const { displayName } = user
       if (!saidProposal(user, submit.request)) {
-        if (isOpen()) toast.success(t`Зміни збережено`)
+        if (isOpen()) snackbar({ message: msg`Зміни збережено` })
         else report(msg`Зміни збережено: ${displayName}`, submit.userId)
       }
       onClose()

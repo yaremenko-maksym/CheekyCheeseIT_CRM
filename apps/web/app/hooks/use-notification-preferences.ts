@@ -31,12 +31,14 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
   notificationPreferencesResponseClientSchema,
   type NewNotificationType,
   type NotificationPreferencesResponseClient,
 } from '@crm/shared'
+import { snackbar } from '@/lib/undo-toast'
 import { api } from '@/lib/axios'
 import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
 import { NEVER_PARKED } from '@/lib/never-parked'
@@ -138,7 +140,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
       toast.error(t`Не вдалося зберегти налаштування. ${reason}`)
     },
     onSuccess: () => {
-      toast.success(t`Збережено`)
+      snackbar({ message: msg`Збережено` })
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: NOTIFICATION_PREFERENCES_QUERY_KEY })

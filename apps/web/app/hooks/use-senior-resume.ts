@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
@@ -177,7 +178,7 @@ export function useSaveResumeLayout(userId: string) {
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
-      toast.success(t`Оформлення оновлено`)
+      snackbar({ message: msg`Оформлення оновлено` })
     },
     onError,
   })
@@ -199,7 +200,7 @@ export function useSaveResumeHeader(userId: string) {
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
-      toast.success(t`Шапку резюме оновлено`)
+      snackbar({ message: msg`Шапку резюме оновлено` })
     },
     onError,
   })
@@ -236,7 +237,7 @@ export function useSaveResumeFacts(userId: string) {
     onSuccess: (data, { silent }) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
-      if (!silent) toast.success(t`Чернетку збережено`)
+      if (!silent) snackbar({ message: msg`Чернетку збережено` })
     },
     onError,
   })
@@ -258,7 +259,7 @@ export function useSubmitResume(userId: string) {
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
-      toast.success(t`Резюме надіслано на перевірку`)
+      snackbar({ message: msg`Резюме надіслано на перевірку` })
     },
     onError,
   })
@@ -276,7 +277,7 @@ function useStagedAction<TInput>(
   userId: string,
   key: string,
   send: (input: TInput) => Promise<{ data: unknown }>,
-  successText?: () => string,
+  successText?: MessageDescriptor,
   inlineCode?: string,
 ) {
   const qc = useQueryClient()
@@ -291,7 +292,7 @@ function useStagedAction<TInput>(
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
-      if (successText) toast.success(successText())
+      if (successText) snackbar({ message: successText })
     },
     onError: (e: unknown) => {
       const code = getApiErrorCode(e)
@@ -315,7 +316,7 @@ export function useConfirmResume(userId: string) {
     userId,
     'confirm-senior-resume',
     (input: ConfirmResumeInput) => api.post(`/users/${userId}/resume/confirm`, input),
-    () => t`Резюме підтверджено`,
+    msg`Резюме підтверджено`,
   )
 }
 
@@ -326,7 +327,7 @@ export function useEditStagedField(userId: string) {
     userId,
     'edit-senior-resume-staged',
     (input: EditStagedFieldInput) => api.put(`/users/${userId}/resume/staged`, input),
-    () => t`Текст збережено`,
+    msg`Текст збережено`,
     'RESUME_STAGED_TEXT_INVALID',
   )
 }
@@ -352,7 +353,7 @@ export function useSetResumeTemplate(userId: string) {
     'set-senior-resume-template',
     (templateName: ResumeTemplateName) =>
       api.put(`/users/${userId}/resume/template`, { templateName }),
-    () => t`Шаблон змінено`,
+    msg`Шаблон змінено`,
   )
 }
 
@@ -418,7 +419,7 @@ export function useIngestResumeText(userId: string) {
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       dismissFailedUploads(uploadSubject(userId))
-      toast.success(t`Текст прийнято, розпізнаємо резюме`)
+      snackbar({ message: msg`Текст прийнято, розпізнаємо резюме` })
     },
     onError,
   })
@@ -448,7 +449,7 @@ export function useDeleteResume(userId: string) {
       qc.setQueryData(resumeQueryKey(userId), data)
       qc.removeQueries({ queryKey: ['senior-resume-source', userId] })
       dismissFailedUploads(uploadSubject(userId))
-      toast.success(t`Резюме видалено`)
+      snackbar({ message: msg`Резюме видалено` })
     },
     onError,
   })

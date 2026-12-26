@@ -76,6 +76,7 @@ export function OverviewTab({
         showsPendingBanner={showsPendingBanner}
         action={
           !self &&
+          !user.archivedAt &&
           permissions.actions.includes('change-salary') && <SectionEdit user={user} group="money" />
         }
       />
@@ -86,14 +87,14 @@ export function OverviewTab({
         user={user}
         permissions={permissions}
         action={
-          (self || permissions.actions.includes('edit-profile')) && (
+          (self || (!user.archivedAt && permissions.actions.includes('edit-profile'))) && (
             <SectionEdit user={user} group="work" self={self} />
           )
         }
       />
 
       {user.role === 'JUNIOR' && permissions.fields.projectCredentials === true && (
-        <ProfileCredentialsSection userId={user.id} />
+        <ProfileCredentialsSection userId={user.id} readOnly={!!user.archivedAt} />
       )}
 
       {/* The senior and an ADMIN set it; a MANAGER reads it and sets it only for a senior who is
@@ -108,7 +109,11 @@ export function OverviewTab({
         )}
 
       {permissions.actions.includes('set-note') && (
-        <AdminNote userId={user.id} note={overview.adminNote ?? null} />
+        <AdminNote
+          userId={user.id}
+          note={overview.adminNote ?? null}
+          readOnly={!!user.archivedAt}
+        />
       )}
 
       <AccountFields
@@ -131,7 +136,15 @@ export function OverviewTab({
 }
 
 /** Present in the actions only for an ADMIN who looks at someone else. */
-function AdminNote({ userId, note }: { userId: string; note: string | null }) {
+function AdminNote({
+  userId,
+  note,
+  readOnly,
+}: {
+  userId: string
+  note: string | null
+  readOnly: boolean
+}) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
   return (
@@ -139,12 +152,14 @@ function AdminNote({ userId, note }: { userId: string; note: string | null }) {
       title={<Trans>Нотатка адміністратора</Trans>}
       testId="profile-admin-note"
       action={
-        <SectionAction
-          onClick={() => setOpen(true)}
-          label={note ? t`Змінити нотатку` : t`Додати нотатку`}
-        >
-          {note ? <Trans>Змінити</Trans> : <Trans>Додати</Trans>}
-        </SectionAction>
+        !readOnly && (
+          <SectionAction
+            onClick={() => setOpen(true)}
+            label={note ? t`Змінити нотатку` : t`Додати нотатку`}
+          >
+            {note ? <Trans>Змінити</Trans> : <Trans>Додати</Trans>}
+          </SectionAction>
+        )
       }
     >
       <p className="rounded-xl border border-border bg-card px-4 py-3 text-base leading-[22px] [overflow-wrap:anywhere] whitespace-pre-wrap sm:rounded-none sm:border-x-0 sm:border-b-0 sm:bg-transparent sm:px-0 sm:text-[15px] sm:leading-5">

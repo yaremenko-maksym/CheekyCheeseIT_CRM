@@ -7,6 +7,7 @@ import type { Value as PhoneValue } from 'react-phone-number-input'
 import { z } from 'zod'
 import type { HrCreateSeniorDto, SeniorSelectableRole, UserProfileDto } from '@crm/shared'
 import { hrCreateSeniorSchema, updateProfileSchema } from '@crm/shared'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { isStillSignedInAs } from '@/context/auth'
 import { useDoublePress } from '@/hooks/use-double-press'
@@ -40,7 +41,7 @@ import {
 import { seniorRolesError } from '@/components/users/user-dialog/validation'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { NEVER_PARKED } from '@/lib/never-parked'
-import { feedbackSession } from '@/lib/undo-toast'
+import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import { normalizeTelegram } from '@/components/users/constants'
 
 // ── Field wrapper ─────────────────────────────────────────────────────────────
@@ -143,7 +144,8 @@ export function HrCreateSeniorDialog({
       onMutate: () => opened.current,
       onSuccess: (_created, _data, from) => {
         refresh()
-        if (session === feedbackSession()) toast.success(t`Сеньйора створено, команду сформовано`)
+        if (session === feedbackSession())
+          snackbar({ message: msg`Сеньйора створено, команду сформовано` })
         if (from === opened.current) close()
       },
       onError: (error, _data, from) => {

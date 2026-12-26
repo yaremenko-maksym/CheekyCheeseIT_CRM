@@ -53,6 +53,9 @@ function push(entry: Omit<FeedbackEntry, 'id'>): void {
   commit([...queue, { ...entry, id: `feedback-${++seq}` }])
 }
 
+const sameWords = (e: FeedbackEntry, { id, values }: MessageDescriptor) =>
+  !e.action && e.message.id === id && JSON.stringify(e.message.values) === JSON.stringify(values)
+
 /**
  * A success message (foundation §11 «Snackbar»): 4 s, or 6 s with an action. The action is
  * optional and must be reachable elsewhere. Never for a failure or an unknown outcome.
@@ -61,6 +64,8 @@ export function snackbar(p: {
   message: MessageDescriptor
   action?: { label: MessageDescriptor; run: () => void }
 }): void {
+  // Said again while the same words still wait for their turn: once is enough (quick switches).
+  if (!p.action && queue.some((e) => !visible.includes(e) && sameWords(e, p.message))) return
   push({
     kind: 'snackbar',
     message: p.message,
