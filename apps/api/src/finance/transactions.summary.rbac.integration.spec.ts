@@ -98,6 +98,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: '5a111111-0000-4000-aa00-000000000003',
@@ -107,6 +108,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: '5a111111-0000-4000-aa00-000000000004',
@@ -116,6 +118,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR: SessionUser = {
   id: '5a111111-0000-4000-aa00-000000000005',
@@ -125,6 +128,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: '5a111111-0000-4000-aa00-000000000006',
@@ -134,6 +138,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEST_USER_IDS = [ADMIN.id, SENIOR.id, JUNIOR.id, HR.id, DROP.id]

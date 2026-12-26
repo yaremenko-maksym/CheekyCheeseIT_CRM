@@ -230,7 +230,7 @@ describe('createInTx ставит письмо в очередь', () => {
     const h = makeHarness()
     await h.service.createInTx(h.tx as never, {
       userId: 'u-1',
-      type: 'SOME_TYPE_OUTSIDE_THE_REGISTRY',
+      type: 'SOME_TYPE_OUTSIDE_THE_REGISTRY' as never,
       title: 'Тип вне реестра',
       link: '/finance/invoices/abc',
     })

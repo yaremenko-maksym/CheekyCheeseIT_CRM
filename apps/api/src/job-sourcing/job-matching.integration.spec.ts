@@ -61,6 +61,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 /** Java/Spring senior — resume skills drive the ranking. */
 const SENIOR_JAVA: SessionUser = {
@@ -71,6 +72,7 @@ const SENIOR_JAVA: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 /** Deliberately has NO resume — the "not everyone filled it in" case. */
 const SENIOR_NO_RESUME: SessionUser = {
@@ -81,6 +83,7 @@ const SENIOR_NO_RESUME: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_ID = 'c1d2e3f4-5a6b-4c7d-bb00-0000000000f1'
@@ -171,10 +174,7 @@ describe.skipIf(!hasDatabaseUrl())('Job matching + source budgets — real DB in
       )
       .onConflictDoNothing()
 
-    await db
-      .insert(teams)
-      .values({ id: TEAM_ID, name: 'JM Team', seniorId: SENIOR_JAVA.id })
-      .onConflictDoNothing()
+    await db.insert(teams).values({ id: TEAM_ID, name: 'JM Team' }).onConflictDoNothing()
 
     await db
       .insert(teamMembers)

@@ -20,7 +20,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
-import { UsersService } from './users.service'
+import { UsersService, type AppRole } from './users.service'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
@@ -75,7 +75,7 @@ interface HarnessOpts {
   /** user's WORK user_emails row (upsertWorkEmail) */
   workRow?: Row
   /** documents row for the avatar probe */
-  document?: Row
+  document?: Row | undefined
   /** row returned by UPDATE users ... RETURNING; `[]` => zero rows */
   updated?: Row[]
   /** row returned by the archived re-read after a zero-row UPDATE */
@@ -227,7 +227,8 @@ function makeHarness(opts: HarnessOpts = {}) {
     log.push({ op: 'reconcile', args })
   })
 
-  const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
+  const service = Object.create(UsersService.prototype) as UsersService
+  Object.assign(service, {
     db: { db },
     _seniorShare: { proposeSeniorShareChangeInTx, cancelPendingSeniorShareChangeInTx },
     _teamReconcile: { reconcileSeniorTeamTx },
@@ -900,7 +901,7 @@ describe('UsersService.adminUpdateUser — exact users SET per field group', () 
       existing: makeUser({ role: 'SENIOR' }),
       updated: [makeUser({ role: 'SENIOR' })],
     })
-    await edit(h, { hrIds: ['h'], accountantId: 'acc' }, 'a')
+    await edit(h, { hrIds: ['h'], ...{ accountantId: 'acc' } }, 'a')
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW })
   })
 })
@@ -921,7 +922,7 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
 
   it('role change: the UPDATE gains `archived_at is null`', async () => {
     const h = makeHarness()
-    await edit(h, { role: 'ACCOUNTANT' }, 'admin-1')
+    await edit(h, { role: 'ACCOUNTANT' as unknown as AppRole }, 'admin-1')
     const u = userUpdate(h.log)!
     expect(u.where).toBe('("users"."id" = $1 and "users"."archived_at" is null)')
     expect(u.params).toEqual(['target-1'])
@@ -1144,7 +1145,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
 
   it('non-SENIOR returned role: no reconcile', async () => {
     const h = makeHarness()
-    await edit(h, { hrIds: ['h'], accountantId: 'a' }, 'admin-1')
+    await edit(h, { hrIds: ['h'], ...{ accountantId: 'a' } }, 'admin-1')
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
   })
 
@@ -1168,7 +1169,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
 
   it('reconcile runs after the users write, inside the transaction', async () => {
     const h = makeHarness(senior())
-    await edit(h, { hrIds: ['h'], accountantId: 'acc' }, 'admin-1')
+    await edit(h, { hrIds: ['h'], ...{ accountantId: 'acc' } }, 'admin-1')
     expect(ops(h.log)).toEqual([
       'select',
       'tx-begin',
@@ -1211,7 +1212,9 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     const role = { role: 'SENIOR' as const, technicalRoles: ['BACKEND_ENGINEER' as const] }
     await edit(promoted, { ...data, ...role }, 'admin-1')
     for (const h of [listed, promoted]) {
-      const [lock] = h.log.filter((e) => e.op === 'lock' && e.params?.[0] === 'target-1')
+      const [lock] = h.log.filter(
+        (e) => e.op === 'lock' && (e.params as unknown[] | undefined)?.[0] === 'target-1',
+      )
       expect(lock?.strength).toBe(strength)
     }
   })
@@ -1396,8 +1399,9 @@ describe('UsersService.adminUpdateUser — lock order', () => {
       existing: makeUser({ role: 'SENIOR' }),
       updated: [makeUser({ role: 'SENIOR' })],
     })
-    vi.mocked(markUserEditDirty).mockImplementationOnce(async (...args: unknown[]) => {
+    vi.mocked(markUserEditDirty).mockImplementationOnce(async (...args) => {
       h.log.push({ op: 'dirty', args })
+      return false
     })
     await edit(h, { hrIds: ['hr-1'] }, 'admin-1')
     const order = ops(h.log).filter((op) =>

@@ -12,7 +12,7 @@
  *
  * Mounted alongside the legacy `FinanceSummaryController` in `FinanceModule`.
  */
-import { Controller, Get, Param, Query } from '@nestjs/common'
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common'
 import { z } from 'zod'
 import { currencySchema, pendingObligationStatusSchema, type SessionUser } from '@crm/shared'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -42,7 +42,7 @@ export class BalanceController {
 
   @Get('admin/:adminId')
   async getAdmin(
-    @Param('adminId') adminId: string,
+    @Param('adminId', ParseUUIDPipe) adminId: string,
     @CurrentUser() user: SessionUser,
     @Query('currency') currency: unknown,
   ) {
@@ -52,7 +52,7 @@ export class BalanceController {
 
   @Get('senior/:seniorId')
   async getSenior(
-    @Param('seniorId') seniorId: string,
+    @Param('seniorId', ParseUUIDPipe) seniorId: string,
     @CurrentUser() user: SessionUser,
     @Query('currency') currency: unknown,
   ) {
@@ -68,7 +68,7 @@ export class BalanceController {
    */
   @Get('total-earned/:userId')
   async getTotalEarned(
-    @Param('userId') userId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
     @CurrentUser() user: SessionUser,
     @Query('currency') currency: unknown,
   ) {

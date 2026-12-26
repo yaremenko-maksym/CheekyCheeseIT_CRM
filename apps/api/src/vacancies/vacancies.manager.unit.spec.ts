@@ -75,7 +75,8 @@ describe('VACANCY_STAFF_ROLES / isVacancyInScope', () => {
     [ADMIN, 'manager-1', true],
     [HR, null, true],
   ] as const)('%o on a vacancy created by %s → %s', (actor, createdBy, expected) => {
-    expect(isVacancyInScope(actor, { createdBy })).toBe(expected)
+    // `null` is outside the column's type (NOT NULL); the rows with it pin the refusal anyway.
+    expect(isVacancyInScope(actor, { createdBy: createdBy as string })).toBe(expected)
   })
 })
 

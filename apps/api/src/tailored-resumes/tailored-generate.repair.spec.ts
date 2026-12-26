@@ -618,7 +618,7 @@ describe('generateVerified: repair and revert', () => {
 
   it('item and bullet numbers past 9 are read whole in the feedback and the repair', async () => {
     const notes = Array.from({ length: 11 }, (_, k) =>
-      k === 10 ? NOTES[0] : `Ran ${k + 1} deploys`,
+      k === 10 ? NOTES[0]! : `Ran ${k + 1} deploys`,
     )
     const job = { company: 'Acme', role: 'Dev', period: '2020 - 2022' }
     const many: ResumeContent = {

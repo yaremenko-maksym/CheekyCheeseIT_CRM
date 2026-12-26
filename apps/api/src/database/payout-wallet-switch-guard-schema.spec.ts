@@ -14,10 +14,7 @@ import { describe, expect, it } from 'vitest'
 
 import { transactions } from './schema'
 
-const GUARD_FILE = join(
-  import.meta.dirname,
-  '../../drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql',
-)
+const GUARD_FILE = join(__dirname, '../../drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql')
 const INDEX = 'uq_transactions_payout_confirmed_per_request'
 
 const normalize = (s: string): string =>

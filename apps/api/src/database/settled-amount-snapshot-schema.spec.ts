@@ -24,7 +24,7 @@ import * as schema from './schema'
 import { transactions } from './schema'
 
 const COLUMN_MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-08-22_settled_amount_snapshot.sql',
 )
 
@@ -39,8 +39,8 @@ describe('transactions.settledAmount/settledCurrency/settledSharePercent — sch
         .join(', ')}`,
     ).not.toBeUndefined()
     expect(col!.columnType).toBe('PgNumeric')
-    expect(col!.precision).toBe(18)
-    expect(col!.scale).toBe(6)
+    expect(col).toHaveProperty('precision', 18)
+    expect(col).toHaveProperty('scale', 6)
     expect(col!.notNull).toBe(false)
     expect(col!.hasDefault).toBe(false)
   })
@@ -100,10 +100,10 @@ describe('transactions.settledAmount/settledCurrency/settledSharePercent — sch
     // — kills a NumberLiteral mutant on EITHER side (schema.ts drifting from
     // the DDL, or vice versa) without hand-retyping either into a shared
     // constant.
-    expect(amountCol.precision).toBe(migrationPrecision)
-    expect(amountCol.scale).toBe(migrationScale)
-    expect(amountCol.precision).toBe(18)
-    expect(amountCol.scale).toBe(6)
+    expect(amountCol).toHaveProperty('precision', migrationPrecision)
+    expect(amountCol).toHaveProperty('scale', migrationScale)
+    expect(amountCol).toHaveProperty('precision', 18)
+    expect(amountCol).toHaveProperty('scale', 6)
   })
 
   it('the migration file also adds settled_currency (currency) and settled_share_percent (integer)', () => {

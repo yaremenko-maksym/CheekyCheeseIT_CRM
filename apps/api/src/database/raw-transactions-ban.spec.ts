@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
 
-const API_ROOT = resolve(import.meta.dirname, '../..')
+const API_ROOT = resolve(__dirname, '../..')
 const eslint = new ESLint({ cwd: API_ROOT })
 
 async function banErrors(filePath: string, code: string): Promise<string[]> {

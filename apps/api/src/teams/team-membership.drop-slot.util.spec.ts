@@ -154,7 +154,7 @@ describe('addTeamMember', () => {
     })
     vi.mocked(isExclusivelyMine)
       .mockReset()
-      .mockImplementation(async (h) => h.db !== m.tx)
+      .mockImplementation(async (h) => (h.db as unknown) !== m.tx)
     await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
       refusal(403, 'MANAGER_USER_NOT_EXCLUSIVE'),
     )
