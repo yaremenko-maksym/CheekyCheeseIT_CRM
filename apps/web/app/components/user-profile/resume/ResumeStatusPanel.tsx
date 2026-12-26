@@ -48,7 +48,7 @@ const RUNNING_COPY: Record<
 const FAILURE_HINTS: Record<ResumeFailureCode, MessageDescriptor> = {
   NO_TEXT: msg`Схоже, у файлі немає текстового шару (скан або картинка). Вставте текст резюме — розпізнавання спрацює так само.`,
   UNREADABLE_FILE: msg`Файл не вдалося прочитати. Завантажте інший PDF/DOCX або вставте текст.`,
-  MODEL_INVALID_JSON: msg`Не вдалося автоматично розібрати це резюме. Заповніть розділи вручну — форма нижче повністю робоча.`,
+  MODEL_INVALID_JSON: msg`Не вдалося автоматично розібрати це резюме. Заповніть розділи вручну у формі нижче.`,
   // task-i18n-stage3b-pr3 (Step 4): the quota-reset time is appended by the
   // caller (`failureHint` below) via `<Trans>Ліміт оновиться {when}</Trans>`
   // — no time here, that half is the `else` branch of `failureHint`.

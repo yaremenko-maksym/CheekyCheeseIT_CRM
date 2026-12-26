@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -17,7 +18,7 @@ import {
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
-import { translateZodMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
 import { scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
@@ -36,6 +37,7 @@ import { api } from '@/lib/axios'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { formatTxOrCreated } from '../../utils/tx-date'
+import { lateNote } from '../../utils/late-answer'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
@@ -175,11 +177,9 @@ export function PaySalaryDialog({
     setPayoutDate(kyivToday())
     setBackdateReason('')
     setBackdateReasonError(null)
-    // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
-    mutation.reset()
   }
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -199,14 +199,18 @@ export function PaySalaryDialog({
         notes: notes || null,
       })
     },
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      if (row !== 'open') return
       onClose()
       resetState()
     },
+    // The form that sent it shows its refusal itself, under the fields.
+    onError: (err, row) => {
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
+    },
   })
-  const mutation = useOneAtATime(request)
 
   function handleClose() {
     onClose()

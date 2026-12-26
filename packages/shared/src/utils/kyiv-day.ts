@@ -110,6 +110,15 @@ export function latestSettleBusinessDay(sourceBusinessDay: string): string {
 }
 
 /**
+ * The oldest business day the backdate window (`limitDays`) allows today. Anchored at noon like the
+ * server's own bound (`transaction-date-policy.ts`), so no DST change moves the day.
+ */
+export function oldestBackdateDay(limitDays: number): string {
+  const noon = Date.parse(`${kyivToday()}T12:00:00.000Z`)
+  return kyivDayOf(new Date(noon - limitDays * 24 * 60 * 60 * 1000))
+}
+
+/**
  * Shift a `YYYY-MM-DD` day by whole calendar months, clamping the day to the
  * last day of the target month (31 May - 3 months = 28 Feb, not 3 Mar).
  *

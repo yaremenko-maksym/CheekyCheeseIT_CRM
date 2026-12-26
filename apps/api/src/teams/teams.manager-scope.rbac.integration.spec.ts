@@ -197,6 +197,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     expect(r.swept.sort()).toEqual([
       'GET /api/teams/:id/audit-log',
       'GET /api/teams/hr-options',
+      'GET /api/teams/rejoin-options',
       'POST /api/teams',
     ])
     // rotate-senior answers 400 on a senior team before its role gate; on his drop team → 403

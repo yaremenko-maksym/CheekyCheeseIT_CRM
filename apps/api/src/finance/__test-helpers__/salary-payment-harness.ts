@@ -9,6 +9,7 @@ import { Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { notifications } from '../../database/schema'
 import { SalaryPaymentService } from '../salary-payment.service'
 
 export const dialect = new PgDialect()
@@ -74,7 +75,10 @@ export interface Harness {
   lifecycle: {
     safeAutoCreateInvoice: ReturnType<typeof vi.fn>
     afterTransactionCreated: ReturnType<typeof vi.fn>
+    notifyTransactionAdded: ReturnType<typeof vi.fn>
   }
+  /** The condition of the search for salaries whose receiver was not notified. */
+  sweepWheres: unknown[]
   dbtx: unknown
   /** What the month claim passes to onConflictDoNothing and to returning. */
   claimArgs: Array<{ conflict: unknown; returning: unknown }>
@@ -114,6 +118,8 @@ export function make(
     junior?: Array<Record<string, unknown>>
     /** receivers whose automatic salary an ADMIN moved to another month */
     moved?: string[]
+    /** cron salaries of the month whose receiver has no notification */
+    unnotified?: Array<{ id: string }>
   } = {},
 ): Harness {
   const setCalls: Array<Record<string, unknown>> = []
@@ -122,6 +128,7 @@ export function make(
   const inserts: Array<{ table: unknown; row: Record<string, unknown> }> = []
   const deletes: Array<{ table: unknown; where: unknown }> = []
   const freshSelectWheres: unknown[] = []
+  const sweepWheres: unknown[] = []
   const selectArgs: unknown[] = []
   const returningArgs: unknown[] = []
   const claimArgs: Harness['claimArgs'] = []
@@ -222,10 +229,16 @@ export function make(
     select: (arg: unknown) => {
       selectArgs.push(arg)
       return {
-        from: () => ({
-          where: async (w: unknown) => {
+        from: (table: unknown) => ({
+          where: (w: unknown) => {
+            // The subquery of the sweep: its condition is rendered inside the outer one.
+            if (table === notifications) return w
+            if (Object.keys(arg as object).join() === 'id') {
+              sweepWheres.push(w)
+              return Promise.resolve(opts.unnotified ?? [])
+            }
             freshSelectWheres.push(w)
-            return postClaimRows()
+            return Promise.resolve(postClaimRows())
           },
         }),
       }
@@ -257,6 +270,7 @@ export function make(
   const lifecycle = {
     safeAutoCreateInvoice: vi.fn(async () => undefined),
     afterTransactionCreated: vi.fn(async () => undefined),
+    notifyTransactionAdded: vi.fn(async () => undefined),
   }
   const onChainClaim = {
     consumedRefusal: vi.fn(async () => REFUSAL),
@@ -281,6 +295,7 @@ export function make(
     usersFindFirst,
     transaction,
     freshSelectWheres,
+    sweepWheres,
     selectArgs,
     returningArgs,
     salary,

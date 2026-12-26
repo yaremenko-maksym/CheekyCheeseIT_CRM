@@ -19,7 +19,7 @@ import { HireConfirmDialog } from '../HireConfirmDialog'
 
 const TITLE = 'Перемістити на стадію «Найнято»?'
 const TEXT =
-  'Буде створено чернетку проєкту і запит на погодження для сеньйора. Скасувати цей перехід потім не вийде.'
+  'Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться.'
 
 function setup(props: { seniorName?: string; pending?: boolean } = {}) {
   const onConfirm = vi.fn<() => void>()

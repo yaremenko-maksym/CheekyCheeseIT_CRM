@@ -11,6 +11,8 @@ import {
   readManagerEarned,
   readManagerEarnedRows,
   readProjectNetProfit,
+  readUncountedProfitRows,
+  uncountedProfitRowsSql,
 } from './profit-layer-sql'
 
 /**
@@ -136,6 +138,24 @@ describe('earnedRowIdsSql — the row set `earned` sums (parity with isProfitRow
   })
 })
 
+describe('uncountedProfitRowsSql — the rows a missing snapshot leaves out (backlog 509)', () => {
+  it('takes accepted profit rows that are not counted, or have a manager without a share', () => {
+    const q = render(uncountedProfitRowsSql())
+    const text = squash(q.sql)
+    expect(text.startsWith('WITH classified AS ( SELECT t.id,')).toBe(true)
+    expect(text).toContain(
+      "FROM (SELECT * FROM classified WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE') AND status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID')) c",
+    )
+    expect(text).toContain("CASE WHEN n.id IS NULL THEN 'NO_SHARES' ELSE 'NO_MANAGER_SHARE' END")
+    expect(
+      text.endsWith(
+        'LEFT JOIN counted n ON n.id = c.id LEFT JOIN projects p ON p.id = c.project_id WHERE n.id IS NULL OR (c.manager_id IS NOT NULL AND c.manager_share_percent IS NULL) ORDER BY c.period_month DESC, c.id',
+      ),
+    ).toBe(true)
+    expect(q.params).toStrictEqual([])
+  })
+})
+
 describe('projectNetProfitSql', () => {
   const all = () => render(projectNetProfitSql({}))
   const text = () => squash(all().sql)
@@ -181,6 +201,34 @@ describe('readers map the rows', () => {
     ])
     expect(render(execute.mock.calls[0][0]).sql).toContain('AS net_profit')
   })
+
+  it('readUncountedProfitRows', async () => {
+    const { db } = fakeDb([
+      {
+        id: 't1',
+        type: 'EXPENSE',
+        manager_id: 'm',
+        project_name: null,
+        period_month: '2026-12',
+        amount: '5.000000',
+        currency: 'EUR',
+        reason: 'NO_MANAGER_SHARE',
+      },
+    ])
+    await expect(readUncountedProfitRows(db)).resolves.toEqual([
+      {
+        transactionId: 't1',
+        type: 'EXPENSE',
+        managerId: 'm',
+        projectName: null,
+        periodMonth: '2026-12',
+        amount: '5.000000',
+        currency: 'EUR',
+        reason: 'NO_MANAGER_SHARE',
+      },
+    ])
+  })
+
   // CR-H-1: a raw `execute` returns `timestamptz` as TEXT (Drizzle's node-postgres parsers), never
   // a Date; the reader parses it, so `rateDayKey` can format it.
   it('readManagerEarnedRows parses the pg text tx_date into a Date', async () => {
