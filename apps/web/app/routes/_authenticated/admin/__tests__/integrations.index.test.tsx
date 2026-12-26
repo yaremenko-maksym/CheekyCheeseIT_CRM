@@ -60,6 +60,13 @@ import { toast } from 'sonner'
 import { CreateDialog, SecretDialog } from '../components/integrations/ConnectionDialogs'
 import { Route } from '../integrations.index'
 
+// Real people answer later; a case about the first half second turns the rule on.
+const quiet = vi.hoisted(() => ({ on: false }))
+vi.mock('@/hooks/use-quiet-start', async (load) => {
+  const real = await load<typeof import('@/hooks/use-quiet-start')>()
+  return { ...real, useQuietStart: (isQuiet: boolean) => real.useQuietStart(isQuiet && quiet.on) }
+})
+
 const Page = Route.options.component!
 
 // The smallest accepted shape: the prefix and 24 bytes of Base64.
@@ -509,7 +516,7 @@ describe('the list', () => {
       'bg-secondary',
       { enabled: false, secretSet: true, lastVerifiedAt: '2026-12-04T10:00:00.000Z' },
     ],
-    ['Потрібен секрет', 'text-amber-400', { secretSet: false }],
+    ['Потрібен секрет', 'text-orange-400', { secretSet: false }],
     ['Очікує перевірки', 'bg-secondary', { secretSet: true }],
     [
       'Підключено',
@@ -829,14 +836,53 @@ describe('the media token', () => {
     )
   })
 
-  it('Escape drops it as well', async () => {
+  it('Escape does not drop it, only «Готово» does', async () => {
     recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
     const user = setup()
     await press(user, 'Створити media token')
     await screen.findByText(TOKEN)
     await user.keyboard('{Escape}')
+    expect(token()).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+    await user.click(button(screen.getByRole('dialog'), 'Готово'))
     await closed()
     expect(token()).toBeNull()
+  })
+
+  it.each([1440, 375])(
+    '%i: after a replaced one the focus is on the menu of its card',
+    async (width) => {
+      installMatchMedia(width)
+      query.data = connections.map((one) => ({ ...one, mediaProvisioned: true }))
+      recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+      const user = setup()
+      const menu = screen.getAllByRole('button', { name: 'Дії з підключенням' })[1]!
+      await user.click(menu)
+      await user.click(
+        await screen.findByRole(width === 375 ? 'button' : 'menuitem', {
+          name: 'Замінити media token',
+        }),
+      )
+      await user.click(button(await screen.findByRole('alertdialog'), 'Замінити token'))
+      await screen.findByText(TOKEN)
+      await user.click(button(screen.getByRole('dialog'), 'Готово'))
+      await closed()
+      await waitFor(() => expect(menu).toHaveFocus())
+    },
+  )
+
+  it('when its card is gone the focus is on the title', async () => {
+    query.data = [{ ...connections[0]!, mediaProvisioned: true }]
+    recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+    const user = setup()
+    await press(user, 'Замінити media token')
+    const answer = button(await screen.findByRole('alertdialog'), 'Замінити token')
+    query.data = [connections[1]!]
+    await user.click(answer)
+    await screen.findByText(TOKEN)
+    await user.click(button(screen.getByRole('dialog'), 'Готово'))
+    await closed()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Інтеграції' })).toHaveFocus())
   })
 
   it('a replacement is asked about, sent once, and answers with the new token', async () => {
@@ -1453,4 +1499,73 @@ it('a password manager is asked to leave the signing secret alone', async () => 
     expect(input).toHaveAttribute('data-lpignore', 'true')
     expect(input).toHaveAttribute('data-bwignore')
   }
+})
+
+describe('a press at the wrong moment', () => {
+  const provisioned = () => (query.data = [{ ...connections[0]!, mediaProvisioned: true }])
+  // The library starts to listen for a press outside in the next task.
+  const listening = () => act(() => new Promise((done) => setTimeout(done, 5)))
+  const outside = () => {
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+  }
+
+  it.each([
+    ['Перейменувати', 'Назва', 'Gamma'],
+    ['Налаштувати секрет', 'Новий секрет підпису', SECRET],
+  ])('beside the form it keeps what was typed: %s', async (action, label, typed) => {
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, action)
+    await user.clear(within(dialog).getByLabelText(label))
+    await user.type(within(dialog).getByLabelText(label), typed)
+    await listening()
+    outside()
+    expect(dialog).toHaveAttribute('data-state', 'open')
+    expect(within(dialog).getByLabelText(label)).toHaveValue(typed)
+  })
+
+  describe('just after the question or the form appeared', () => {
+    beforeEach(() => void (quiet.on = true))
+    afterEach(() => void (quiet.on = false))
+
+    it.each([
+      ['Замінити media token', 'alertdialog', 'Замінити token'],
+      ['Скинути прив’язку', 'alertdialog', 'Скинути прив’язку'],
+      ['Перейменувати', 'dialog', 'Зберегти'],
+    ])('it answers nothing: %s', async (action, role, answer) => {
+      provisioned()
+      const user = setup()
+      await user.click(screen.getByRole('button', { name: 'Дії з підключенням' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+      const box = await screen.findByRole(role)
+      for (const name of [answer, 'Скасувати']) await user.click(button(box, name))
+      expect(box).toHaveAttribute('data-state', 'open')
+      expect(recorderApi.issueMediaToken).not.toHaveBeenCalled()
+      expect(recorderApi.resetConnectionPairing).not.toHaveBeenCalled()
+      expect(recorderApi.updateConnection).not.toHaveBeenCalled()
+    })
+
+    it('it does not drop a new token', async () => {
+      recorderApi.issueMediaToken.mockResolvedValueOnce({ token: 'test-media-token' })
+      const user = setup()
+      await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Створити media token' }))
+      await screen.findByText('test-media-token')
+      await user.click(button(screen.getByRole('dialog'), 'Готово'))
+      expect(screen.getByText('test-media-token')).toBeInTheDocument()
+    })
+  })
+})
+
+describe('the menu of a connection', () => {
+  it('has a line above the reset only', async () => {
+    const user = setup()
+    await user.click(screen.getAllByRole('button', { name: 'Дії з підключенням' })[0]!)
+    const line = within(await screen.findByRole('menu')).getByRole('separator')
+    const items = screen.getAllByRole('menuitem')
+    const below = items.filter(
+      (item) => line.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(below.map((item) => item.textContent)).toEqual(['Скинути прив’язку'])
+  })
 })

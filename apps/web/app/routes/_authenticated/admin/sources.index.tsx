@@ -21,7 +21,7 @@ import {
   stateBadgeVariant,
   useSourceHealthLabels,
 } from '@/components/job-sourcing/use-source-health-labels'
-import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
+import { IconTile, LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/')({
   component: SourcesHealthPage,
@@ -70,6 +70,7 @@ function RowFacts({
   return (
     <span
       className={cn(
+        // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E of the sources measures it
         'flex min-w-0 flex-col gap-0.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums max-sm:col-start-1 sm:max-lg:col-start-2',
         className,
       )}
@@ -241,7 +242,9 @@ function SourcesHealthPage() {
         </div>
       ) : data.items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 py-12 text-center">
-          <Rss aria-hidden className="h-6 w-6 text-muted-foreground" />
+          <IconTile>
+            <Rss aria-hidden className="h-6 w-6 text-muted-foreground" />
+          </IconTile>
           <p className="font-semibold">
             <Trans>Джерел ще не налаштовано.</Trans>
           </p>

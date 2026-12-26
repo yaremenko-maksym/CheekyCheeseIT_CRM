@@ -328,18 +328,63 @@ describe('loading and failing', () => {
     expect(failure).toBeInTheDocument()
   })
 
-  it('says that the source cannot be loaded, and loads it again on request', async () => {
-    apiGet.mockRejectedValueOnce(refused(500))
-    show()
-    const failure = await screen.findByTestId('job-source-detail-error')
-    expect(failure).toHaveTextContent('Не вдалося завантажити джерело')
-    expect(screen.queryByTestId('job-source-note-form')).toBeNull()
+  it.each([404, 400])(
+    '%i: it says that there is no such source, and shows the way to the list',
+    async (status) => {
+      apiGet.mockRejectedValueOnce(refused(status))
+      show()
+      const missing = await screen.findByTestId('job-source-not-found')
+      expect(missing).toHaveTextContent('Такого джерела немає')
+      expect(within(missing).getByRole('link', { name: 'До списку джерел' })).toHaveAttribute(
+        'href',
+        '/admin/sources',
+      )
+      expect(screen.queryByTestId('job-source-detail-error')).toBeNull()
+      expect(screen.queryByText('Спробуйте ще раз трохи пізніше.')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Повторити' })).toBeNull()
+    },
+  )
+
+  it('a source removed while it is open is not shown as an old one', async () => {
     serve()
-    fireEvent.click(within(failure).getByRole('button', { name: 'Повторити' }))
-    expect(await screen.findByTestId('job-source-facts')).toBeInTheDocument()
-    expect(screen.queryByTestId('job-source-detail-error')).toBeNull()
-    expect(apiGet).toHaveBeenLastCalledWith(`/job-sourcing/admin/sources/${ID}`)
+    const client = show()
+    await screen.findByTestId('job-source-facts')
+    apiGet.mockRejectedValueOnce(refused(404))
+    await act(() => client.invalidateQueries())
+    expect(await screen.findByTestId('job-source-not-found')).toBeInTheDocument()
+    expect(screen.queryByTestId('job-source-facts')).toBeNull()
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
   })
+
+  it('the note is sent by a grey button until something is typed', async () => {
+    serve()
+    show()
+    await screen.findByTestId('job-source-facts')
+    const save = screen.getByRole('button', { name: 'Зберегти нотатку' })
+    const type = (value: string) =>
+      fireEvent.change(screen.getByRole('textbox'), { target: { value } })
+    expect(save).toHaveClass('bg-secondary')
+    type('  ')
+    expect(save).toHaveClass('bg-secondary')
+    type('текст')
+    expect(save).toHaveClass('bg-primary')
+  })
+
+  it.each([500, undefined])(
+    '%s: says that the source cannot be loaded, and loads it again on request',
+    async (status) => {
+      apiGet.mockRejectedValueOnce(refused(status))
+      show()
+      const failure = await screen.findByTestId('job-source-detail-error')
+      expect(failure).toHaveTextContent('Не вдалося завантажити джерело')
+      expect(screen.queryByTestId('job-source-note-form')).toBeNull()
+      serve()
+      fireEvent.click(within(failure).getByRole('button', { name: 'Повторити' }))
+      expect(await screen.findByTestId('job-source-facts')).toBeInTheDocument()
+      expect(screen.queryByTestId('job-source-detail-error')).toBeNull()
+      expect(apiGet).toHaveBeenLastCalledWith(`/job-sourcing/admin/sources/${ID}`)
+    },
+  )
 
   it('keeps the source and the typed note when a refresh fails, and says that it is old', async () => {
     serve()

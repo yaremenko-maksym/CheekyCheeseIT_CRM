@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Ellipsis, Loader2 } from 'lucide-react'
 import type { MeetingRecorderConnectionDto } from '@crm/shared'
@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useDeviceClass } from '@/hooks/use-device-class'
@@ -24,11 +25,13 @@ export interface ConnectionAction {
 
 /** Every action writes or opens a question, so none of them starts while a write has no answer. */
 function ConnectionMenu({
+  id,
   name,
   actions,
   busy,
   writing,
 }: {
+  id: string
   name: string
   actions: ConnectionAction[]
   busy: boolean
@@ -47,6 +50,7 @@ function ConnectionMenu({
       variant="ghost"
       className="-mr-2 h-11 w-11 shrink-0 lg:pointer-fine:h-9 lg:pointer-fine:w-9"
       aria-label={t`Дії з підключенням`}
+      data-connection-menu={id}
       aria-busy={writing || undefined}
       onClick={phone ? () => setOpen(true) : undefined}
     >
@@ -107,17 +111,19 @@ function ConnectionMenu({
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[248px]">
         {actions.map(({ label, run, danger }) => (
-          <DropdownMenuItem
-            key={label}
-            disabled={busy}
-            className={cn(
-              'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base',
-              danger && 'text-destructive focus:text-destructive',
-            )}
-            onSelect={run}
-          >
-            {label}
-          </DropdownMenuItem>
+          <Fragment key={label}>
+            {danger ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuItem
+              disabled={busy}
+              className={cn(
+                'min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base',
+                danger && 'text-destructive focus:text-destructive',
+              )}
+              onSelect={run}
+            >
+              {label}
+            </DropdownMenuItem>
+          </Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -216,7 +222,13 @@ export function ConnectionCard({
             {status.label}
           </Pill>
         </div>
-        <ConnectionMenu name={connection.name} actions={actions} busy={busy} writing={writing} />
+        <ConnectionMenu
+          id={connection.id}
+          name={connection.name}
+          actions={actions}
+          busy={busy}
+          writing={writing}
+        />
       </div>
       <ConnectionFacts connection={connection} />
     </li>

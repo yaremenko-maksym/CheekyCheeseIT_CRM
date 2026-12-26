@@ -7,8 +7,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import type { JobSourceDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const client = new QueryClient()
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={client}>
+      <I18nTestProvider>{children}</I18nTestProvider>
+    </QueryClientProvider>
+  )
+}
 
 // `useJobSources` as the query hook behaves: a store subscription whose result is replaced on a
 // change, while `data` keeps its identity as long as the server data is unchanged (structural
@@ -98,7 +109,7 @@ describe('source state follows the clock on a re-render', () => {
 
   it('SourceSwitchCard: a cooldown that ended reads as running', () => {
     const { rerender } = render(<SourceSwitchCard source={cooling} showTrigger={false} />, {
-      wrapper: I18nTestProvider,
+      wrapper: Providers,
     })
     expect(screen.getByTestId('job-source-card').textContent).toContain('Paused')
 
@@ -109,7 +120,7 @@ describe('source state follows the clock on a re-render', () => {
   })
 
   it('SourceBudgetPanel: the paused count follows the clock', () => {
-    render(<SourceBudgetPanel canView collapsible />, { wrapper: I18nTestProvider })
+    render(<SourceBudgetPanel canView collapsible />, { wrapper: Providers })
     expect(screen.getByTestId('job-source-summary').textContent).toContain('1 paused')
 
     // The cooldown ends, then a background refetch fails: the panel re-renders with the same data.

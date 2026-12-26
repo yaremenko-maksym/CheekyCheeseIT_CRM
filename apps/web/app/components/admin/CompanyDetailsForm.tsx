@@ -378,6 +378,7 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
         onOpenChange={(open) => !open && blocker.reset?.()}
       >
         <AlertDialogContent
+          quietStart
           data-testid="company-details-leave-dialog"
           className="rounded-xl bg-card max-sm:top-auto max-sm:bottom-[var(--modal-bottom)] max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]"
         >
@@ -411,14 +412,19 @@ export function CompanyDetailsForm({ details, onReload }: CompanyDetailsFormProp
 
 function LabelText({ name }: { name: CompanyDetailKey }) {
   const { i18n } = useLingui()
+  const label = i18n._(COMPANY_DETAIL_LABELS[name])
+  if (!isRequired(name)) return label
+  const last = label.lastIndexOf(' ') + 1
   return (
     <>
-      {i18n._(COMPANY_DETAIL_LABELS[name])}
-      {isRequired(name) && (
+      {label.slice(0, last)}
+      {/* The last word goes to the next line together with the star. */}
+      <span className="whitespace-nowrap">
+        {label.slice(last)}
         <span className="text-destructive" aria-hidden>
           {' *'}
         </span>
-      )}
+      </span>
     </>
   )
 }

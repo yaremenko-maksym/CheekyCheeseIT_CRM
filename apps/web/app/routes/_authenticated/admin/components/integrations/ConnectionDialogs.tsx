@@ -78,9 +78,12 @@ function FormDialog({
   return (
     <Dialog open={open} onOpenChange={() => !busy && onClose()}>
       <DialogContent
+        quietStart
         showCloseButton={false}
         className={DIALOG_SURFACE}
         onCloseAutoFocus={onCloseAutoFocus}
+        // A press that misses must not drop what was typed.
+        onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader className="text-left">
           <DialogTitle>{title}</DialogTitle>
@@ -429,7 +432,7 @@ function Question({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={() => !busy && onClose()}>
-      <AlertDialogContent className={DIALOG_SURFACE}>
+      <AlertDialogContent quietStart className={DIALOG_SURFACE}>
         <AlertDialogHeader className="text-left">
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{text}</AlertDialogDescription>
@@ -509,18 +512,23 @@ export function ReplaceTokenQuestion({
 export function TokenDialog({
   issued,
   onClose,
+  onCloseAutoFocus,
 }: {
   issued: { name: string; token: string } | null
   onClose: () => void
+  onCloseAutoFocus: (event: Event) => void
 }) {
   const { t } = useLingui()
   return (
     <Dialog open={issued !== null} onOpenChange={onClose}>
       <DialogContent
+        quietStart
         showCloseButton={false}
         className={DIALOG_SURFACE}
-        // Shown once: a press that misses must not drop it.
+        onCloseAutoFocus={onCloseAutoFocus}
+        // Shown once: only «Готово» may drop it, no press that misses and no Escape.
         onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
       >
         <DialogHeader className="text-left">
           <DialogTitle>

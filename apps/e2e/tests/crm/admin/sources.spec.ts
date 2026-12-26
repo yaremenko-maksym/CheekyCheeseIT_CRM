@@ -4,6 +4,7 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, mockAuthAs, test, USERS } from '../../fixtures'
+import { centre, expectQuietStart, HANDS } from '../../../fixtures/double-press'
 import { jsonValid } from '../../fixtures/route-helpers'
 import {
   expectNoAdminOverflow,
@@ -134,6 +135,15 @@ test('the list stands on one grid on every width, with 44 px targets for touch',
       ].map(box),
     )
     expect(pills[0]!.x).toBe(pills[1]!.x)
+    // The facts stand under the name on a phone, under the status on a tablet, beside it after.
+    const name = await box(rows.first().getByText('REMOTIVE_API', { exact: true }).first())
+    const attempt = await box(rows.first().getByText(/^Остання спроба/))
+    const success = await box(rows.first().getByText(/^Остання успішна спроба/))
+    expect([success.x, success.y > attempt.y]).toEqual([attempt.x, true])
+    const under = { [pills[0]!.x]: 'status', [name.x]: 'name' }
+    expect(under[attempt.x] ?? 'beside').toBe(
+      width < 640 ? 'name' : width < 1024 ? 'status' : 'beside',
+    )
     expect((await box(page.getByTestId('job-source-admin-list'))).width).toBeLessThanOrEqual(880)
     const links = await Promise.all((await rows.getByRole('link').all()).map(box))
     expect(Math.min(...links.map(({ height: tall }) => tall))).toBeGreaterThanOrEqual(44)
@@ -277,3 +287,52 @@ test('a list that cannot be loaded says so and loads on request', async ({ asAdm
   await expect(page.getByTestId('job-source-health-row')).toHaveCount(2)
   await expect(failure).toHaveCount(0)
 })
+
+for (const { viewport, hasTouch } of HANDS)
+  test.describe(`${viewport.width}: a second press on the reset of the failures`, () => {
+    test.use({ viewport, hasTouch })
+    test('does not close the form', async ({ asAdmin: page }) => {
+      await page.route(HEALTH_URL, (route) =>
+        jsonValid(route, jobSourceOperationalListSchema, {
+          items: [{ ...ITEMS[0]!, consecutiveFailures: 3 }],
+          sourcingNotice: null,
+        }),
+      )
+      test.slow()
+      const question = page.getByRole('dialog', { name: /^Скинути помилки джерела/ })
+      await expectQuietStart(page, hasTouch, {
+        open: async () => {
+          await page.goto('/admin/sources')
+          const opener = page.getByTestId('job-source-reset-trigger')
+          await opener.scrollIntoViewIfNeeded()
+          return centre(opener)
+        },
+        question,
+        answer: question.getByRole('button', { name: 'Скасувати' }),
+        writes: [],
+      })
+    })
+  })
+
+for (const width of [375, 768, 1440])
+  test(`${width}: a source that does not exist is told so, with one way back`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serveList(page)
+    await page.route(DETAIL_URL, (route) =>
+      jsonValid(
+        route,
+        apiErrorEnvelopeSchema,
+        { statusCode: 404, code: 'GENERIC', message: 'Not found' },
+        404,
+      ),
+    )
+    await page.goto(`/admin/sources/${ID}`)
+    await expect(page.getByText('Такого джерела немає')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Повторити' })).toHaveCount(0)
+    await expect(page.getByTestId('topbar-back')).toHaveCount(width < 640 ? 1 : 0)
+    await expect(page.getByTestId('back-button')).toHaveCount(width < 640 ? 0 : 1)
+    await page.getByRole('link', { name: 'До списку джерел' }).click()
+    await expect(page).toHaveURL(/\/admin\/sources$/)
+  })

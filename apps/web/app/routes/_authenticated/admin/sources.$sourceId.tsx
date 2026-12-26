@@ -1,7 +1,8 @@
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowRight, ChevronLeft, Loader2 } from 'lucide-react'
+import { isAxiosError } from 'axios'
+import { ArrowRight, ChevronLeft, Loader2, SearchX } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import {
@@ -35,7 +36,8 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { Fact, type Format, GHOST_FACTS, Pill, useDateTime } from './components/facts'
-import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
+import { IconTile, LoadFailed, StaleNotice } from './components/publish/LoadFailed'
+import { useFocusTitle } from './components/publish/use-focus-title'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/$sourceId')({
   component: SourceDetailPage,
@@ -202,6 +204,7 @@ function NoteForm({ sourceId }: { sourceId: string }) {
                 </p>
                 <Button
                   type="submit"
+                  variant={field.state.value.trim() ? 'default' : 'secondary'}
                   // Not `disabled`: the focus stays on it while the request runs.
                   aria-disabled={addNote.isPending || undefined}
                   aria-busy={addNote.isPending || undefined}
@@ -313,9 +316,37 @@ function DetailSkeleton({ fmt }: { fmt: Format }) {
   )
 }
 
+/** The server knows no such source: 404, or 400 for an address that is no id at all. */
+const isNotFound = (error: unknown) =>
+  isAxiosError(error) && [400, 404].includes(error.response?.status ?? 0)
+
+function NotFound() {
+  const box = useFocusTitle()
+  return (
+    <div
+      ref={box}
+      role="alert"
+      data-testid="job-source-not-found"
+      className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-center"
+    >
+      <IconTile>
+        <SearchX aria-hidden className="h-6 w-6 text-muted-foreground" />
+      </IconTile>
+      <p className="font-semibold">
+        <Trans>Такого джерела немає</Trans>
+      </p>
+      <Button asChild variant="secondary" className="h-11 lg:pointer-fine:h-9">
+        <Link to="/admin/sources">
+          <Trans>До списку джерел</Trans>
+        </Link>
+      </Button>
+    </div>
+  )
+}
+
 function SourceDetailPage() {
   const { sourceId } = Route.useParams()
-  const { data, isLoading, isFetching, isError, errorUpdateCount, refetch } =
+  const { data, error, isLoading, isFetching, isError, errorUpdateCount, refetch } =
     useJobSourceDetail(sourceId)
   const fmt = useDateTime()
   const { pending, showSkeleton } = useRoutePending(isLoading && errorUpdateCount === 0)
@@ -346,12 +377,16 @@ function SourceDetailPage() {
         </h2>
       </div>
 
-      {isError && data ? <StaleNotice onRetry={() => void refetch()} /> : null}
+      {isError && data && !isNotFound(error) ? (
+        <StaleNotice onRetry={() => void refetch()} />
+      ) : null}
 
       {pending ? (
         showSkeleton ? (
           <DetailSkeleton fmt={fmt} />
         ) : null
+      ) : isNotFound(error) ? (
+        <NotFound />
       ) : !data ? (
         <div data-testid="job-source-detail-error">
           <LoadFailed

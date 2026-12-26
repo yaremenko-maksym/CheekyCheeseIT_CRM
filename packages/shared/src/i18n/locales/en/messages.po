@@ -1026,6 +1026,10 @@ msgstr "Signatures ({0} of 2)"
 msgid "{0, plural, one {# активний проєкт} few {# активні проєкти} many {# активних проєктів} other {# активного проєкту}}"
 msgstr "{0, plural, one {# active project} other {# active projects}}"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Такого джерела немає"
+msgstr "There is no such source"
+
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося оновити реквізити. Спробуйте ще раз"
 msgstr "Could not update the payout details. Try again"
@@ -7417,6 +7421,10 @@ msgstr "https://… or mailto:…"
 msgid "Реквізити компанії"
 msgstr "Company details"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "До списку джерел"
+msgstr "Back to the list of sources"
+
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Фільтр користувачів"
 msgstr "User filter"
@@ -12319,6 +12327,7 @@ msgid "Ваш контракт"
 msgstr "Your contract"
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Невідомо, чи стан джерела змінено. Перевірте його у списку"
 msgstr "We don’t know whether the source was changed. Check it in the list"
 

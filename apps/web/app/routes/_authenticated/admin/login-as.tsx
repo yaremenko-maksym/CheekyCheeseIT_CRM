@@ -27,7 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
+import { IconTile, LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/login-as')({
   component: LoginAsPage,
@@ -55,7 +55,7 @@ const ROW =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'grid grid-cols-[36px_minmax(0,1fr)_88px] items-center gap-x-3 px-4 py-3 sm:min-h-[60px] sm:grid-cols-[36px_minmax(0,1fr)_96px_104px] sm:px-3 sm:py-2'
 
-/** An email may break after a dot, an underscore or the @; on a phone it stays on one line. */
+/** An email may break after a dot, an underscore or the @; on a phone it is one line, cut at its end. */
 function Email({ value }: { value: string }) {
   return (
     <span className="block text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere] max-sm:truncate">
@@ -63,7 +63,7 @@ function Email({ value }: { value: string }) {
         <Fragment key={i}>
           {part}
           {/* The marks stand on the odd places. */}
-          {i % 2 ? <wbr /> : null}
+          {i % 2 ? <wbr className="max-sm:hidden" /> : null}
         </Fragment>
       ))}
     </span>
@@ -210,9 +210,9 @@ function LoginAsPageContent({ meId }: { meId: string }) {
             />
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 pt-12 pb-6">
-              <span className="flex h-[52px] w-[52px] items-center justify-center rounded-xl border border-border bg-muted/40">
+              <IconTile>
                 <SearchX aria-hidden className="h-5 w-5 text-muted-foreground" />
-              </span>
+              </IconTile>
               <p className="text-base font-semibold">
                 <Trans>Користувачів не знайдено</Trans>
               </p>
@@ -271,12 +271,11 @@ function LoginAsPageContent({ meId }: { meId: string }) {
         }}
       >
         <DialogContent
+          quietStart
           showCloseButton={false}
           className="rounded-xl bg-card max-sm:top-auto max-sm:bottom-[var(--modal-bottom)] max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]"
           data-testid="login-as-confirm-dialog"
-          onInteractOutside={(e) => {
-            if (impersonateMutation.isPending) e.preventDefault()
-          }}
+          onInteractOutside={(e) => e.preventDefault()}
         >
           <DialogHeader className="text-left">
             <DialogTitle className="[overflow-wrap:anywhere]">

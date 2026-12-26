@@ -24,6 +24,12 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 import { toast } from 'sonner'
 import { Route } from '../company.index'
 
+// Real people answer the question later than its first half second.
+vi.mock('@/hooks/use-quiet-start', async (load) => {
+  const real = await load<typeof import('@/hooks/use-quiet-start')>()
+  return { ...real, useQuietStart: () => real.useQuietStart(false) }
+})
+
 const CompanyDetailsPage = Route.options.component!
 
 const DETAILS: CompanyDetailsResponse = {
@@ -661,4 +667,14 @@ describe('company details page — another admin saved first', () => {
     await waitFor(() => expect(field('companyName')).toHaveValue('Their Name'))
     expectNothingToSave()
   })
+})
+
+it('the star of a required name goes to the next line only with the last word', async () => {
+  await renderLoaded()
+  // The label «Назва компанії *»: its last word and the star are one piece.
+  const lastWord = within(screen.getByTestId('company-details-form')).getAllByText(
+    (_, el) => el?.textContent === 'компанії *',
+  )
+  expect(lastWord).toHaveLength(1)
+  expect(lastWord[0]).toHaveClass('whitespace-nowrap')
 })

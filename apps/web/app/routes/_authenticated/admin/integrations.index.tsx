@@ -31,7 +31,7 @@ import {
   useRefreshConnections,
   useUpdateConnection,
 } from './components/integrations/use-connection-writes'
-import { LoadFailed, StaleNotice } from './components/publish/LoadFailed'
+import { IconTile, LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/integrations/')({
   component: MeetingRecorderIntegrationsPage,
@@ -64,6 +64,7 @@ function MeetingRecorderIntegrationsPage() {
 
   // The token lives here and nowhere else: not in a mutation, a query, a log or a store.
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null)
+  const issuedFor = useRef<string | null>(null)
   const issuing = useRef(false)
   const [issuingId, setIssuingId] = useState<string | null>(null)
   const isIssuing = issuingId !== null
@@ -106,6 +107,7 @@ function MeetingRecorderIntegrationsPage() {
         return
       }
       closeQuestion?.()
+      issuedFor.current = connection.id
       setIssued({ name: connection.name, token })
       toast.success(connection.mediaProvisioned ? t`Media token замінено` : t`Media token створено`)
     } catch (error) {
@@ -172,7 +174,9 @@ function MeetingRecorderIntegrationsPage() {
   } else if (query.data.length === 0) {
     body = (
       <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-center">
-        <Plug aria-hidden className="h-8 w-8 text-muted-foreground" />
+        <IconTile>
+          <Plug aria-hidden className="h-6 w-6 text-muted-foreground" />
+        </IconTile>
         <p className="font-semibold">
           <Trans>Підключень Meeting Recorder поки немає</Trans>
         </p>
@@ -282,7 +286,18 @@ function MeetingRecorderIntegrationsPage() {
           onRun={() => void issueToken(dialog.connection, shown.onClose)}
         />
       )}
-      <TokenDialog issued={issued} onClose={() => setIssued(null)} />
+      <TokenDialog
+        issued={issued}
+        onClose={() => setIssued(null)}
+        // The question it was asked in is gone, so the focus goes to the menu of the card.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          const menu = document.querySelector<HTMLElement>(
+            `[data-connection-menu="${issuedFor.current}"]`,
+          )
+          ;(menu ?? title.current)?.focus()
+        }}
+      />
     </div>
   )
 }

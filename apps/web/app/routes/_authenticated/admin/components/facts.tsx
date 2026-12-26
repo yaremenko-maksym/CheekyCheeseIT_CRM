@@ -14,7 +14,16 @@ export function useDateTime(): Format {
 }
 
 export function Pill(props: BadgeProps) {
-  return <Badge {...props} className="h-[22px] rounded-full px-2 font-medium" />
+  return (
+    <Badge
+      {...props}
+      className={cn(
+        'h-[22px] rounded-full px-2 font-medium',
+        // Orange, as in the frames: the amber of the badge is close to the accent.
+        props.variant === 'warning' && 'border-orange-500/30 bg-orange-500/15 text-orange-400',
+      )}
+    />
+  )
 }
 
 /**

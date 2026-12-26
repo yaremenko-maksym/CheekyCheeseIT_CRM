@@ -9,13 +9,16 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatRelativeTime, type JobSourceDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
-import { useSetJobSourceEnabled } from '@/hooks/use-job-sourcing'
-import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { jobSourceHealthQueryKey } from '@/hooks/use-job-source-admin'
+import { jobSourcesQueryKey, useSetJobSourceEnabled } from '@/hooks/use-job-sourcing'
+import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
+import { getApiErrorCode, getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { sourceLabel } from '@/components/job-queue/JobQueueRow'
 import { QuotaBar, type QuotaFigures } from './QuotaBar'
@@ -114,6 +117,8 @@ export function SourceSwitchCard({
   const locale = useLocale()
   const noteId = useId()
   const mutation = useSetJobSourceEnabled()
+  const queryClient = useQueryClient()
+  const refusedOffline = useOfflineRefusal()
   // `mutate` twice in one tick would send two requests before `isPending` re-renders the switch
   // disabled, so the guard is a ref, not state.
   const inFlight = useRef(false)
@@ -173,12 +178,18 @@ export function SourceSwitchCard({
   })()
 
   const toggle = () => {
-    if (inFlight.current || mutation.isPending) return
+    if (inFlight.current || mutation.isPending || refusedOffline()) return
     inFlight.current = true
     mutation.reset()
     mutation.mutate(
       { id: source.id, enabled: !source.enabled },
       {
+        onError: (error) => {
+          if (!hasNoAnswer(error)) return
+          // It may have been switched: both lists read the state again.
+          void queryClient.invalidateQueries({ queryKey: jobSourcesQueryKey })
+          void queryClient.invalidateQueries({ queryKey: jobSourceHealthQueryKey })
+        },
         onSettled: () => {
           inFlight.current = false
         },
@@ -339,7 +350,11 @@ export function SourceSwitchCard({
         ))}
       </dl>
 
-      {mutation.isError && (
+      {mutation.isError && hasNoAnswer(mutation.error) ? (
+        <p role="alert" data-testid="job-source-enable-unknown" className="text-amber-400">
+          <Trans>Невідомо, чи стан джерела змінено. Перевірте його у списку</Trans>
+        </p>
+      ) : mutation.isError ? (
         <div
           role="alert"
           data-testid="job-source-enable-failure"
@@ -362,7 +377,7 @@ export function SourceSwitchCard({
             </span>
           </p>
         </div>
-      )}
+      ) : null}
     </li>
   )
 }

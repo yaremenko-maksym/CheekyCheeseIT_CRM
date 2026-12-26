@@ -4,6 +4,7 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, test } from '../../fixtures'
+import { centre, expectQuietStart, HANDS, press, takesPress } from '../../../fixtures/double-press'
 import { jsonValid } from '../../fixtures/route-helpers'
 import {
   expectNoAdminOverflow,
@@ -188,8 +189,9 @@ for (const width of [375, 1440]) {
       .getByRole(width < 640 ? 'button' : 'menuitem', { name: 'Замінити media token' })
       .press('Enter')
     const question = page.getByRole('alertdialog', { name: 'Замінити media token?' })
-    await expect(question.getByRole('button', { name: 'Скасувати' })).toBeFocused()
-    await page.keyboard.press('Enter')
+    const cancel = question.getByRole('button', { name: 'Скасувати' })
+    await expect(cancel).toBeFocused()
+    await (await takesPress(cancel)).press('Enter')
     await expect(question).toHaveCount(0)
     await expect(menu).toBeFocused()
   })
@@ -239,7 +241,7 @@ for (const width of [375, 1440]) {
     await page.evaluate(() => document.fonts.ready.then(() => null))
     const before = await box(replace)
     expect(before.width).toBe((await box(question.getByTestId('cancel-button'))).width)
-    await replace.dblclick()
+    await (await takesPress(replace)).dblclick()
     await expect(replace).toHaveAttribute('aria-busy', 'true')
     await expect(replace).toBeFocused()
     const after = await box(replace)
@@ -250,8 +252,10 @@ for (const width of [375, 1440]) {
     await expect(dialog.getByText(TOKEN)).toBeVisible()
     await expect(question).toHaveCount(0)
     await expectNoAdminOverflow(page)
-    await dialog.getByRole('button', { name: 'Готово' }).click()
+    await page.keyboard.press('Escape')
+    await (await takesPress(dialog.getByRole('button', { name: 'Готово' }))).click()
     await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Дії з підключенням' }).first()).toBeFocused()
     await expect(page.getByText(TOKEN)).toHaveCount(0)
     expect(sent).toBe(1)
     // The page can still be used: no layer of a closed dialog is left over it.
@@ -309,3 +313,82 @@ for (const bar of SCROLLBARS) {
     expect(await heightsOnEveryWidth(page, rows, SIZES)).toEqual(heights)
   })
 }
+
+for (const { viewport, hasTouch } of HANDS)
+  test.describe(`${viewport.width}: a second press on an action of a connection`, () => {
+    test.use({ viewport, hasTouch })
+    for (const [action, role, answer] of [
+      ['Замінити media token', 'alertdialog', 'Замінити token'],
+      ['Скинути прив’язку', 'alertdialog', 'Скинути прив’язку'],
+      ['Перейменувати', 'dialog', 'Зберегти'],
+      ['Замінити секрет', 'dialog', 'Скасувати'],
+      ['', 'dialog', 'Скасувати'],
+    ] as const)
+      test(action || 'Додати підключення', async ({ asAdmin: page }) => {
+        await serveConnections(page)
+        const writes: string[] = []
+        await page.route(`${CONNECTIONS_URL}/**`, (route) => {
+          writes.push(route.request().method())
+          return route.abort('connectionreset')
+        })
+        test.slow()
+        const title = action ? new RegExp(`^${action}`) : 'Додати підключення'
+        const question = page.getByRole(role, { name: title })
+        const opener = action
+          ? page.getByRole(viewport.width < 640 ? 'button' : 'menuitem', { name: action })
+          : page.getByRole('button', { name: 'Додати підключення' })
+        const open = async () => {
+          await page.goto('/admin/integrations')
+          const menu = page.getByRole('button', { name: 'Дії з підключенням' }).first()
+          await menu.waitFor()
+          if (action) await menu.click()
+          // The sheet slides in: a press on where the action was a moment ago hits another one.
+          await opener.click({ trial: true })
+          return centre(opener)
+        }
+        await expectQuietStart(page, hasTouch, {
+          open,
+          question,
+          answer: question.getByRole('button', { name: answer }),
+          writes,
+        })
+        await expect(page.getByRole('alert')).toHaveCount(0)
+      })
+
+    test('a press beside a form keeps the typed name, a slow second press answers', async ({
+      asAdmin: page,
+    }) => {
+      await serveConnections(page)
+      await page.goto('/admin/integrations')
+      await page.getByRole('button', { name: 'Додати підключення' }).click()
+      const form = page.getByRole('dialog', { name: 'Додати підключення' })
+      // At once, without a wait: the first field has the focus and takes the letters.
+      await page.keyboard.type('Нове підключення')
+      await expect(form.getByLabel('Назва')).toHaveValue('Нове підключення')
+      const cancel = await takesPress(form.getByRole('button', { name: 'Скасувати' }))
+      await press(page, hasTouch, { x: 4, y: 4 })
+      await expect(form.getByLabel('Назва')).toHaveValue('Нове підключення')
+      await cancel.click()
+      await expect(form).toHaveCount(0)
+    })
+  })
+
+test('on a phone the bar names the section, the page does not say it again', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await serveConnections(page)
+  for (const [path, name] of [
+    ['integrations', 'Інтеграції'],
+    ['company', 'Реквізити компанії'],
+    ['login-as', 'Увійти як'],
+    ['sources', 'Джерела вакансій'],
+  ]) {
+    await page.goto(`/admin/${path}`)
+    const heading = page.getByTestId('admin-content').getByRole('heading', { level: 2 }).first()
+    await expect(heading).toHaveText(name!)
+    expect((await box(heading)).width, path).toBeLessThanOrEqual(1)
+    await expect(page.getByTestId('top-bar').getByText(name!)).toBeVisible()
+    await expect(page.getByTestId('topbar-back')).toHaveCount(1)
+  }
+})

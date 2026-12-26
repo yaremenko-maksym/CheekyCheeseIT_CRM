@@ -188,7 +188,13 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
           <Trans>Скинути помилки</Trans>
         </Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className={DIALOG_SURFACE}>
+      <DialogContent
+        quietStart
+        showCloseButton={false}
+        className={DIALOG_SURFACE}
+        // A press that misses must not close what is being typed.
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         <DialogHeader className="text-left">
           <DialogTitle>
             <Trans>Скинути помилки джерела: {name}</Trans>

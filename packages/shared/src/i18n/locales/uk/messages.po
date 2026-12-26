@@ -1026,6 +1026,10 @@ msgstr "Підписи ({0} з 2)"
 msgid "{0, plural, one {# активний проєкт} few {# активні проєкти} many {# активних проєктів} other {# активного проєкту}}"
 msgstr "{0, plural, one {# активний проєкт} few {# активні проєкти} many {# активних проєктів} other {# активного проєкту}}"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "Такого джерела немає"
+msgstr "Такого джерела немає"
+
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося оновити реквізити. Спробуйте ще раз"
 msgstr "Не вдалося оновити реквізити. Спробуйте ще раз"
@@ -7417,6 +7421,10 @@ msgstr "https://… або mailto:…"
 msgid "Реквізити компанії"
 msgstr "Реквізити компанії"
 
+#: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
+msgid "До списку джерел"
+msgstr "До списку джерел"
+
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Фільтр користувачів"
 msgstr "Фільтр користувачів"
@@ -12319,6 +12327,7 @@ msgid "Ваш контракт"
 msgstr "Ваш контракт"
 
 #: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+#: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Невідомо, чи стан джерела змінено. Перевірте його у списку"
 msgstr "Невідомо, чи стан джерела змінено. Перевірте його у списку"
 

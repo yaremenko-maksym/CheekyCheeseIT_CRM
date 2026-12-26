@@ -21,6 +21,13 @@ import { api } from '@/lib/axios'
 import { jobSourceHealthQueryKey } from '@/hooks/use-job-source-admin'
 import { SourceEnableHint, SourceEnableSwitch, SourceResetFailures } from '../SourceAdminControls'
 
+// Real people answer later; a case about the first half second turns the rule on.
+const quiet = vi.hoisted(() => ({ on: false }))
+vi.mock('@/hooks/use-quiet-start', async (load) => {
+  const real = await load<typeof import('@/hooks/use-quiet-start')>()
+  return { ...real, useQuietStart: (isQuiet: boolean) => real.useQuietStart(isQuiet && quiet.on) }
+})
+
 vi.mock('@/lib/axios', () => ({ api: { patch: vi.fn(), post: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
@@ -277,6 +284,26 @@ describe('SourceEnableSwitch', () => {
 
 describe('SourceResetFailures', () => {
   const TRIGGER = `Reset failures: ${SOURCE}`
+
+  it('a press beside the form keeps it open with the typed reason', async () => {
+    render(<SourceResetFailures source={row({ consecutiveFailures: 3 })} />)
+    await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+    await userEvent.type(screen.getByRole('textbox'), 'because')
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+    expect(screen.getByRole('textbox')).toHaveValue('because')
+  })
+
+  it('a press just after the form appeared closes nothing', async () => {
+    quiet.on = true
+    render(<SourceResetFailures source={row({ consecutiveFailures: 3 })} />)
+    fireEvent.click(screen.getByRole('button', { name: TRIGGER }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    quiet.on = false
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+  })
 
   beforeEach(async () => {
     vi.clearAllMocks()

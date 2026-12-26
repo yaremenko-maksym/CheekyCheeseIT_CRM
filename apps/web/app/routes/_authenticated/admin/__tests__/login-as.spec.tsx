@@ -77,6 +77,13 @@ import { toast } from 'sonner'
 import type { UserProfileDto } from '@crm/shared'
 import { Route } from '../login-as'
 
+// Real people answer later; a case about the first half second turns the rule on.
+const quiet = vi.hoisted(() => ({ on: false }))
+vi.mock('@/hooks/use-quiet-start', async (load) => {
+  const real = await load<typeof import('@/hooks/use-quiet-start')>()
+  return { ...real, useQuietStart: (isQuiet: boolean) => real.useQuietStart(isQuiet && quiet.on) }
+})
+
 // `createFileRoute(path)(opts)` — real, unmocked — the component itself
 // isn't exported by name, only reachable via `Route.options.component`.
 const LoginAsPage = Route.options.component!
@@ -501,6 +508,26 @@ describe('LoginAsPage: the way into another account', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 
+  it('a press beside the question does not close it', async () => {
+    const question = await opened()
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(question).toHaveAttribute('data-state', 'open')
+  })
+
+  it('a press just after the question appeared answers nothing', async () => {
+    quiet.on = true
+    const question = await opened()
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await user.click(screen.getByTestId('login-as-confirm-ok'))
+    await user.click(screen.getByTestId('login-as-confirm-cancel'))
+    quiet.on = false
+    await act(() => new Promise((done) => setTimeout(done)))
+    expect(question).toHaveAttribute('data-state', 'open')
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   it('while the request runs the question can be neither closed nor sent again', async () => {
     vi.mocked(api.post).mockImplementation(() => new Promise(() => {}))
     const user = userEvent.setup({ pointerEventsCheck: 0 })
@@ -607,7 +634,10 @@ describe('LoginAsPage: the new layout (Task 7.2)', () => {
       expect.stringContaining('Иван Синьорsenior@crm.devСеньйор'),
       expect.stringContaining('Петя Джунjunior@crm.devДжуніор'),
     ])
-    expect(list.innerHTML).toContain('senior@<wbr>crm.<wbr>dev<')
+    // On a phone the breaks are off: with them the line cannot be cut.
+    expect(list.innerHTML).toContain(
+      'senior@<wbr class="max-sm:hidden">crm.<wbr class="max-sm:hidden">dev<',
+    )
     expect(screen.getByRole('searchbox', { name: 'Пошук користувача' })).toBeInTheDocument()
   })
 

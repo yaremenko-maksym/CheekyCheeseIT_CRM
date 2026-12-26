@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
 /** After the question is there, ms: all of them inside its quiet start of 500 ms. */
-const GAPS = [0, 100, 250, 450]
+const GAPS = [0, 100, 200, 300, 450]
 
 /** A phone of 320, a phone of 375, a tablet and a desktop. */
 export const HANDS = [
@@ -10,6 +10,13 @@ export const HANDS = [
   { viewport: { width: 768, height: 1024 }, hasTouch: true },
   { viewport: { width: 1440, height: 900 }, hasTouch: false },
 ]
+
+/** Waits until a question that has just opened takes a press. */
+export async function takesPress(button: Locator): Promise<Locator> {
+  await button.waitFor()
+  await button.page().waitForTimeout(550)
+  return button
+}
 
 type Point = { x: number; y: number }
 type Times = { opened: number; pressed: number }
