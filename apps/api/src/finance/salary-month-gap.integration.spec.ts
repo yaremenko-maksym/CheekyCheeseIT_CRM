@@ -697,10 +697,11 @@ describe.skipIf(!hasDatabaseUrl())(
       // Two of the seeded people worked that month; every other one starts today.
       const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id]
       const late = [HR_MISSING.id, JUNIOR_MISSING.id]
+      // The late junior has an old account too: only their project membership starts today.
       await dbSvc.db
         .update(users)
         .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
-        .where(inArray(users.id, worked))
+        .where(inArray(users.id, [...worked, JUNIOR_MISSING.id]))
       await dbSvc.db
         .update(projectMembers)
         .set({ joinedAt: new Date('2020-02-20T10:00:00.000Z') })

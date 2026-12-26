@@ -118,7 +118,8 @@ export class SalaryPaymentService {
         : {}),
     })
     // A salary he paid leaves the pay scope but stays in his list with its status, so "not pending"
-    // tells him nothing new. One that someone else paid is in neither, and keeps the 403 below.
+    // tells him nothing new. One paid by someone else and without the manager's snapshot is in
+    // neither, and keeps the 403 below.
     if (
       tx &&
       'inManagerReads' in tx &&

@@ -31,7 +31,7 @@ import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import type { InvoicesService } from '../invoices/invoices.service'
-import { transactionAuditLog, transactions, users } from '../database/schema'
+import { consumedTxHashes, transactionAuditLog, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -39,6 +39,8 @@ import { withPeriodMonth } from './period-month.util'
 
 // Far-future month: no live cron data or other spec can collide with it.
 const MONTH = '2099-11'
+// The hash MED-3 pays with. Lower case, as the claim stores it.
+const PAID_HASH = '0x' + 'b'.repeat(64)
 
 const ADMIN_ID = 'fc700000-0000-4000-aa00-000000000001'
 const ACTIVE_HR_ID = 'fc700000-0000-4000-aa00-000000000002'
@@ -138,6 +140,8 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
       )
     }
     await dbSvc.db.delete(transactions).where(eq(transactions.salaryMonth, MONTH))
+    // The claim has no foreign key and outlives its salary; left behind, it refuses the next run.
+    await dbSvc.db.delete(consumedTxHashes).where(eq(consumedTxHashes.txHash, PAID_HASH))
   }
 
   async function salaryRowsFor(receiverId: string) {
@@ -338,7 +342,7 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: ADMIN_ID,
         currency: 'USDT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0x' + 'b'.repeat(64),
+        receiptExternalUrl: 'https://etherscan.io/tx/' + PAID_HASH,
       },
       ADMIN_USER,
     )
