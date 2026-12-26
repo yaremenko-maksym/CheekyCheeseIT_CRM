@@ -5,7 +5,7 @@ import { msg } from '@lingui/core/macro'
 import { i18n } from '@/lib/i18n'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
-import { useQuietStart } from '@/hooks/use-quiet-start'
+import { QuietStart, useQuietStart } from '@/hooks/use-quiet-start'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   Dialog,
@@ -58,10 +58,7 @@ const CrmDialogContent = React.forwardRef<
   ) => {
     // Return focus to a state opener, as DialogContent does: see useReturnFocus.
     const quiet = useQuietStart(quietStart)
-    const focus = useReturnFocus((event) => {
-      quiet.open()
-      onOpenAutoFocus?.(event)
-    }, onCloseAutoFocus)
+    const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
     return (
       <DialogPortal>
         <DialogOverlay />
@@ -76,8 +73,7 @@ const CrmDialogContent = React.forwardRef<
             quiet.className,
             className,
           )}
-          onOpenAutoFocus={focus.onOpenAutoFocus}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
+          {...focus}
           onInteractOutside={keepOpenOnToast((event) => {
             if (quiet.isTooEarly(event)) event.preventDefault()
             onInteractOutside?.(event)
@@ -85,8 +81,10 @@ const CrmDialogContent = React.forwardRef<
           onKeyDownCapture={quiet.onKeyDownCapture}
           {...props}
         >
+          <QuietStart onAppear={quiet.open} />
           {children}
           <DialogPrimitive.Close
+            // 44 px to press, the icon where it was, as in `DialogContent`.
             // CR-M-4 (fix-round 2): `i18n._()` off the MODULE-LEVEL singleton
             // (`@/lib/i18n`, the same one `activateLocale` mutates) instead of
             // `useLingui()` — reads the CURRENT locale at render time without
@@ -102,7 +100,7 @@ const CrmDialogContent = React.forwardRef<
             aria-label={i18n._(msg`Закрити`)}
             data-testid="dialog-close"
             disabled={busy}
-            className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
+            className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring disabled:pointer-events-none"
           >
             <X className="h-4 w-4 shrink-0" aria-hidden />
           </DialogPrimitive.Close>
@@ -115,7 +113,7 @@ CrmDialogContent.displayName = 'CrmDialogContent'
 
 // Fixed header — never scrolls away
 const CrmDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('shrink-0 px-6 pt-6 pb-4', className)} {...props} />
+  <div className={cn('shrink-0 pt-6 pr-12 pb-4 pl-6', className)} {...props} />
 )
 CrmDialogHeader.displayName = 'CrmDialogHeader'
 

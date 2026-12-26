@@ -303,7 +303,7 @@ export class JobSourceCollector {
         // never learns that and proceeds to spend a REAL, uncounted request
         // against the provider anyway.
         throw new NotFoundException(
-          `Источник ${current.type} был удалён во время начисления бюджета — сбор отменён`,
+          `Source ${current.type} was deleted while its budget was being charged; collection cancelled`,
         )
       }
       current = fresh
@@ -313,7 +313,7 @@ export class JobSourceCollector {
     // either way (AC5, backlog #61 — not a retry fix), but the REASON told to
     // the operator must be re-derived from a fresh read, not assumed: the
     // retries could have been outrun by writers on the SAME row while the
-    // budget itself still has room, and naming that "исчерпан" sends the
+    // budget itself still has room, and naming that "exhausted" sends the
     // operator to the wrong place. Re-read what "outlived" actually means —
     // genuinely exhausted still throws the old, honest error; anything else
     // is contention, and says so.
@@ -497,7 +497,7 @@ export class JobSourceCollector {
     const kind = this.registry.get(source.type)?.contract
     if (kind !== undefined && kind !== 'LEGACY') throw new NotLegacySourceError(source.type)
     const provider = this.registry.legacyProvider(source.type)
-    if (!provider) throw new BadRequestException(`Нет провайдера для источника ${source.type}`)
+    if (!provider) throw new BadRequestException(`No provider for source ${source.type}`)
 
     // Budget FIRST — before the provider, before the network. A source that has
     // run out refuses to go and fetch data (§4), loudly, instead of quietly

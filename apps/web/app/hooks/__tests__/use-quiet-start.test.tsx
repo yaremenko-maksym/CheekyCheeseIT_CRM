@@ -105,6 +105,16 @@ describe('a question about money keeps its first moments to itself', () => {
     }
   })
 
+  it('an early press is not told to a field that takes the focus itself', () => {
+    const { field } = open()
+    const heard = vi.fn()
+    field.addEventListener('mousedown', heard)
+    press(field, 'mousedown', now + QUIET_MS - 1)
+    expect(heard).not.toHaveBeenCalled()
+    press(field, 'mousedown', now + QUIET_MS)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it('a finger that came down early presses nothing, however long it stays', () => {
     const { button } = open()
     const clicked = vi.fn()
@@ -132,6 +142,30 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(press(button, 'mousedown', now)).toBe(true)
   })
 
+  it.each([
+    ['still leaves the screen', (box: HTMLElement) => box.setAttribute('data-state', 'closed')],
+    ['is gone', (box: HTMLElement) => box.parentElement?.remove()],
+  ])('a box closed early that %s takes no press from the page', (_name, close) => {
+    open()
+    const page = document.createElement('button')
+    document.body.append(page)
+    close(screen.getByTestId('box'))
+    expect(press(page, 'pointerdown', now + 300)).toBe(true)
+    expect(press(page, 'mousedown', now + 300)).toBe(true)
+    expect(press(page, 'click', now + 300)).toBe(true)
+    page.remove()
+  })
+
+  it('a press that began before the box closed reaches nothing', () => {
+    open()
+    const page = document.createElement('button')
+    document.body.append(page)
+    press(page, 'pointerdown', now + 90)
+    screen.getByTestId('box').setAttribute('data-state', 'closed')
+    expect(press(page, 'click', now + 300)).toBe(false)
+    page.remove()
+  })
+
   it('ends with the page that asked, however often it asked', () => {
     const { button } = open()
     api.open()
@@ -152,6 +186,20 @@ describe('a question about money keeps its first moments to itself', () => {
     render(<Question isQuiet />)
     expect(api.isTooEarly(outside(1))).toBe(false)
     expect(key(screen.getByRole('button'), 1, { key: 'Enter' })).toBe(true)
+  })
+
+  it('counts from the frame that shows the box, not from the one that built it', () => {
+    let show: FrameRequestCallback = () => undefined
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      show = run
+      return 1
+    })
+    open()
+    expect(api.isTooEarly(outside(now))).toBe(true)
+    now += 80
+    show(now)
+    expect(api.isTooEarly(outside(now + QUIET_MS - 1))).toBe(true)
+    expect(api.isTooEarly(outside(now + QUIET_MS))).toBe(false)
   })
 
   it('starts again with every opening', () => {

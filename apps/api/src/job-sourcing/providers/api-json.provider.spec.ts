@@ -1769,10 +1769,13 @@ describe('HTTP status classification', () => {
     expect(batch.requests.at(-1)?.error?.message).toBe('provider answered HTTP 503')
   })
   // backlog 342b: a 410 on the list says the board is gone, not that the provider blinked.
-  it('reports a list 410 as FAILED / UPSTREAM_GONE, not the generic UPSTREAM', async () => {
+  it.each([
+    ['GREENHOUSE_ATS', 'UPSTREAM_GONE'],
+    ['REMOTEOK_API', 'UPSTREAM'],
+  ] as const)('a list 410 of %s fails the run as %s', async (type, code) => {
     const h = harness({ pages: [{ status: 410 }] })
-    const batch = await collectJsonPages(makeSpec(), config(), h.ctx)
-    expect(batch.requests.at(-1)).toMatchObject({ status: 410, error: { code: 'UPSTREAM_GONE' } })
+    const batch = await collectJsonPages(makeSpec({ type }), config(), h.ctx)
+    expect(batch.requests.at(-1)).toMatchObject({ status: 410, error: { code } })
     expect(batch.outcome).toBe('FAILED')
   })
 })

@@ -80,6 +80,10 @@ describe('toSafeFailureMessage — database internals (the leak)', () => {
   it('replaces a Drizzle statement dump instead of trimming it', () => {
     const message = toSafeFailureMessage(DRIZZLE_INSERT_ERROR)
 
+    // The words themselves: compared with the constant alone, an empty message would pass.
+    expect(message).toBe(
+      'Database error while collecting vacancies; see the server log for details',
+    )
     expect(message).toBe(DATABASE_FAILURE_MESSAGE)
     // No table, no column list, no bound parameters — trimming to 300 chars
     // would still have shipped the first 300 characters of our schema.
@@ -132,7 +136,7 @@ describe('toSafeFailureMessage — keeps what the operator actually needs', () =
 
   it('handles a non-Error throw and an empty message', () => {
     expect(toSafeFailureMessage('plain string failure')).toBe('plain string failure')
-    expect(toSafeFailureMessage(new Error('   '))).toBe('Неизвестная ошибка сбора')
+    expect(toSafeFailureMessage(new Error('   '))).toBe('Unknown collection error')
     expect(toSafeFailureMessage(undefined)).toBeTruthy()
   })
 })

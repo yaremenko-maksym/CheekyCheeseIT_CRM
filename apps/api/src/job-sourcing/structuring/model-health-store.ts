@@ -13,12 +13,16 @@ type Tx = Parameters<Parameters<DatabaseService['db']['transaction']>[0]>[0]
 export function createDrizzleModelHealthStore(db: DatabaseService['db']): ModelHealthStore {
   const flags = jobModelHealthFlags
   const write = <T>(work: (tx: Tx) => Promise<T>) => {
-    const askedAt = Date.now()
+    // Monotonic: a wall clock corrected during the wait must neither refuse nor admit a write.
+    const askedAt = performance.now()
     return db.transaction(async (tx) => {
       // Backlog 367: the wait for a pool connection has no limit of its own. A write that got its
       // connection too late to end inside the handler's wait must not commit after it: a late
       // `clearFlag` would clear the flag the next cycle raised.
-      if (Date.now() - askedAt > MODEL_HEALTH_WRITE_TIMEOUT_MS - MODEL_HEALTH_SERVER_TIMEOUT_MS) {
+      if (
+        performance.now() - askedAt >
+        MODEL_HEALTH_WRITE_TIMEOUT_MS - MODEL_HEALTH_SERVER_TIMEOUT_MS
+      ) {
         throw new Error('model health write waited too long for a connection')
       }
       await tx.execute(

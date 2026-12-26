@@ -265,7 +265,12 @@ export function UploadForm({
             {target.owners ? (
               <Field label={t`Власник`} id={ownerField}>
                 <Select value={ownerId!} onValueChange={setPickedOwner}>
-                  <SelectTrigger id={ownerField} data-testid="upload-owner" className={SELECT}>
+                  {/* As high as SELECT, and higher when the email of a namesake needs more lines. */}
+                  <SelectTrigger
+                    id={ownerField}
+                    data-testid="upload-owner"
+                    className="h-auto min-h-12 whitespace-normal border-input-border text-left text-base [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere] lg:pointer-fine:min-h-10 lg:pointer-fine:text-sm"
+                  >
                     {/* The email cuts the name here, so it is shown only to tell namesakes apart. */}
                     <SelectValue>
                       {target.owners

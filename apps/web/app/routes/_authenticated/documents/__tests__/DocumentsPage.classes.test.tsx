@@ -151,9 +151,12 @@ it('the form of a new file: its buttons, fields and options are big enough for a
   for (const name of ['Додати', 'Скасувати'])
     expect(within(form).getByRole('button', { name })).toHaveClass('h-11')
   fireEvent.click(within(form).getByRole('radio', { name: 'Договір' }))
-  for (const id of ['upload-project', 'upload-owner']) {
+  for (const [id, height] of [
+    ['upload-project', 'h-12'],
+    ['upload-owner', 'min-h-12'],
+  ] as const) {
     const field = await screen.findByTestId(id)
-    expect(field).toHaveClass('h-12')
+    expect(field).toHaveClass(height)
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     await user.click(field)
     const options = await screen.findAllByRole('option')

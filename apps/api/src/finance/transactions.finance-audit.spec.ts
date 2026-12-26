@@ -58,7 +58,7 @@ describe('adminUpdateTransaction — #6: settled company-funded edit guard', () 
     // chains `.returning(...)` and checks the affected row count — `updateSpy`
     // must resolve a non-empty array when called as the `.where()` step.
     const updateSpy = vi.fn().mockReturnValue({
-      returning: () => Promise.resolve([{ id: row.id }]),
+      returning: () => Promise.resolve([{ id: row.id, currency: row.currency }]),
     })
     const dbStub = {
       db: {
@@ -655,7 +655,7 @@ describe('BIZ-18-fix — adminUpdateTransaction: change-based guard (not presenc
     // security-review PR #456 (MED-1): see the sibling stub above — the
     // `.where()` step now needs a `.returning()` resolving a non-empty array.
     const updateSpy = vi.fn().mockReturnValue({
-      returning: () => Promise.resolve([{ id: row['id'] }]),
+      returning: () => Promise.resolve([{ id: row['id'], currency: row['currency'] }]),
     })
     const dbStub = {
       db: {
@@ -811,7 +811,7 @@ describe('paySalary — #11: ADMIN_PERSONAL atomic flip (no duplicate invoice)',
           },
         },
         transaction: (cb: (tx: unknown) => Promise<unknown>) =>
-          cb({ update: () => ({ set: setSpy }) }),
+          cb({ select: liveReceiptSelect, update: () => ({ set: setSpy }) }),
         // CR-M-1: the post-claim re-read that names WHY the flip matched zero
         // rows. This describe's zero-row case is the documented "already PAID"
         // race, so that is what the row reads back as.

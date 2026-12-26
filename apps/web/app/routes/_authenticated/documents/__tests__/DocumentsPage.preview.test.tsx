@@ -41,7 +41,6 @@ vi.mock('@/lib/telemetry/errors', async (original) => ({
   reportCaughtError,
 }))
 
-import { QUIET_MS } from '@/hooks/use-quiet-start'
 import { DocumentsPage as Page } from '../DocumentsPage'
 
 /** The page with the live undo toasts beside it, as the shell draws them. */
@@ -1153,8 +1152,6 @@ describe('delete', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(api.delete).not.toHaveBeenCalled()
 
-    // The question takes no press for its first half second.
-    await act(() => new Promise((done) => setTimeout(done, QUIET_MS)))
     await menu('Резюме.pdf', 'Видалити')
     fireEvent.click(await screen.findByRole('button', { name: 'Перенести в архів' }))
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/documents/${CV}`))
@@ -1365,6 +1362,25 @@ describe('one action at a time per document', () => {
     await act(async () => answers[1]!.ok())
     await menu('Резюме.pdf', 'Видалити')
     expect(api.delete).toHaveBeenCalledTimes(2)
+  })
+
+  it('a restore that is done is not sent again while the list still shows the row', async () => {
+    server.get['/documents'] = () => [
+      doc(SCAN, 'SCAN', 'Скан.jpg', {
+        mimeType: 'image/jpeg',
+        deletedAt: `${year}-01-18T10:00:00.000Z`,
+      }),
+    ]
+    renderPage(DocumentsPage, 'ADMIN')
+    fireEvent.click(await screen.findByRole('button', { name: 'Архів' }))
+    await menu('Скан.jpg', 'Відновити')
+    // A refusal is no restore: the next press sends it again.
+    await act(async () => answers[0]!.fail(refused('ні')))
+    await menu('Скан.jpg', 'Відновити')
+    expect(api.post).toHaveBeenCalledTimes(2)
+    await act(async () => answers[1]!.ok())
+    await menu('Скан.jpg', 'Відновити')
+    expect(api.post).toHaveBeenCalledTimes(2)
   })
 
   it('an undo pressed twice sends one restore', async () => {

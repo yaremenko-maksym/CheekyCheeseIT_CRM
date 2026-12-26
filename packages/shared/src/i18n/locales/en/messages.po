@@ -11767,10 +11767,6 @@ msgstr "Resume header"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Search by name, email, Telegram, tech stack…"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Очікують валідації"
-msgstr "Awaiting validation"
-
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Loading the contract…"
@@ -12112,6 +12108,11 @@ msgstr "Target role"
 msgid "остання сторінка майже порожня"
 msgstr "the last page is almost empty"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Очікують валідації або виплати"
+msgstr "Awaiting validation or payout"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Прострочена"
@@ -12133,10 +12134,6 @@ msgstr "Add a project account"
 #: apps/web/app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx
 msgid "Підключення створено"
 msgstr "Connection created"
-
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
-msgid "У роботі"
-msgstr "In progress"
 
 #: apps/web/app/routes/login.tsx
 msgid "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."

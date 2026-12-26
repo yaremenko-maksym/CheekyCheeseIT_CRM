@@ -171,4 +171,13 @@ describe('AdminSummaryService.getSummary, normal path', () => {
     expect(counters).toContain(`"non_deleted_transactions"."tx_date" >= '2026-12-01T00:00:00.000Z'`)
     expect(counters).toContain(`"non_deleted_transactions"."tx_date" < '2027-01-01T00:00:00.000Z'`)
   })
+
+  it('moves to the new month at Kyiv midnight, while it is still the old month in UTC', async () => {
+    vi.setSystemTime(new Date('2026-12-31T23:30:00.000Z'))
+    const { svc, statementWith } = build()
+    await svc.getSummary(ADMIN)
+    const counters = statementWith('from "visible_projects"')
+    expect(counters).toContain(`"non_deleted_transactions"."tx_date" >= '2027-01-01T00:00:00.000Z'`)
+    expect(counters).toContain(`"non_deleted_transactions"."tx_date" < '2027-02-01T00:00:00.000Z'`)
+  })
 })

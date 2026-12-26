@@ -110,7 +110,7 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   and the ledger section of `test-pre-bash-cross-agent-blast.sh`. The owner removes what nobody can:
   `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14). The script refuses when any
   agent marker is set (`AGENT_MARKERS` in the script), and **`OWNER-SWEEP`** refuses running it from an agent's
-  Bash tool (in command position, as a shell's script argument, or by a glob; a lone `*` in command position is a doc-comment line and passes), because `env -i` clears every
+  Bash tool (in command position, as a shell's script argument, or by a glob; a lone `*` in command position is a doc-comment line and passes, and `\*` is a literal star; other glob words such as `s*` in the text of a file the same command runs later stay refused: write that file with Edit or Write), because `env -i` clears every
   marker. Reading, linting or staging the script stays allowed.
 
 ### Shared refs, shared directories, junctions (backlog 143, 312, 400)

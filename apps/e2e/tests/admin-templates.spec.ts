@@ -616,7 +616,10 @@ test('the terms and a new version of them fit every width, with 44 px targets fo
     await expectNoPageOverflow(page)
     const target = width < 1024 ? 44 : 36
     for (const id of ['publish-tos-button', 'preview-tos-button'])
-      expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(target)
+      // The bar may be drawn anew when a breakpoint is crossed.
+      await expect
+        .poll(async () => (await page.getByTestId(id).boundingBox())?.height, `${id} at ${width}`)
+        .toBeGreaterThanOrEqual(target)
   }
 })
 
@@ -755,6 +758,10 @@ for (const width of [375, 320])
 test('a phone shows the name of a section and one way back, both in the bar', async ({
   asAdmin: page,
 }) => {
+  // The name and the way back stand there whether the content comes or not.
+  await page.route(new RegExp(`${API_RE}/(company-details|job-sourcing/admin/.*)$`), (r) =>
+    r.abort(),
+  )
   await page.setViewportSize({ width: 375, height: 800 })
   for (const [path, name, heading] of [
     ['/admin/contracts', 'Контракти', 'Шаблони договорів'],
@@ -787,6 +794,7 @@ test('a phone shows the name of a section and one way back, both in the bar', as
 for (const locale of ['uk', 'en'] as const)
   test(`${locale}: the strip of sections shows every link whole from 640 px`, async ({ page }) => {
     await mockAuthAs(page, { ...USERS.admin, locale })
+    await mockTemplateApis(page)
     await page.goto('/admin/contracts')
     const strip = page.getByTestId('admin-tabs-nav')
     // What is left after the last link: other systems draw the same names wider.
