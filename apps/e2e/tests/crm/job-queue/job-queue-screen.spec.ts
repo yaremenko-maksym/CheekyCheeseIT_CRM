@@ -21,6 +21,7 @@ import {
   serverFailure,
 } from '../../../fixtures/job-queue'
 import { answerable } from '../../../fixtures/question'
+import { longQuiet, loud } from '../../../fixtures/quiet-undo'
 import { settled } from '../../../fixtures/settled'
 import { test, expect } from '../../fixtures'
 import { doubleTaps, tapTwice } from '../../fixtures/double-tap'
@@ -408,6 +409,25 @@ doubleTaps((gap) => {
 
 test.describe('by touch', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+
+  test('the second tap of a double tap does not bring the hidden row back; a later one does', async ({
+    asHr: page,
+  }) => {
+    const state = await serve(page)
+    await page.goto('/job-queue')
+    const touch = await longQuiet(page)
+    await page.getByTestId(`job-queue-more-${OPP}`).tap()
+    await page.getByTestId(`job-queue-hide-${OPP}`).tap()
+    await confirmHide(page)
+    const undo = page.getByTestId('floating-stack').getByRole('button', { name: 'Скасувати' })
+    await touch(undo)
+    await expect(undo).toBeVisible()
+    await loud(undo)
+    expect(calls(state.sent, `POST /job-queue/${OPP}/undo`)).toBe(0)
+    await touch(undo)
+    await expect(page.getByTestId(ROW)).toBeVisible()
+    expect(calls(state.sent, `POST /job-queue/${OPP}/undo`)).toBe(1)
+  })
 
   test('a row moved aside offers «Приховати»; a tap on it puts it back', async ({ asHr: page }) => {
     await serve(page)

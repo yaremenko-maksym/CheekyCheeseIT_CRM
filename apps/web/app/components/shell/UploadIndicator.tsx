@@ -158,6 +158,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   return (
     <div
       role="group"
+      data-feedback
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}

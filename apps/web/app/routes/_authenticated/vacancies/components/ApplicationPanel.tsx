@@ -108,6 +108,7 @@ function PanelUndo({ applicationId }: { applicationId: string }) {
   const last = messages.findLast(({ subject }) => subject === applicationId)
   return (
     <div
+      data-feedback
       data-testid="application-undo"
       // The shadow covers the padding of the sheet below the line, or the text would show there.
       className="sticky bottom-0 flex items-center justify-between gap-3 rounded-xl border-border bg-card pl-4 pr-1 data-[shown]:border data-[shown]:py-1 data-[shown]:shadow-[0_1rem_0_var(--card),0_1.75rem_0_var(--card)]"
