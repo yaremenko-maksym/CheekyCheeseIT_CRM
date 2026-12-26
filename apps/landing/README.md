@@ -147,7 +147,17 @@ landing-builder` end to end.
   "fetch CSS from googleapis.com, then fetch the font file from gstatic.com"
   into one same-origin fetch. Inter is `<link rel="preload">`ed in
   `index.html` (it's the hero H1's — the LCP element's — font); JetBrains
-  Mono is not (terminal/eyebrow labels only, never the LCP element).
+  Mono is not (terminal/eyebrow labels only, never the LCP element). The
+  Cyrillic files (uk/ru pages) are not preloaded either: `unicode-range` fetches
+  them only when a page has Cyrillic text.
+- **Font sources and license**: both families are SIL OFL 1.1. The
+  `*-variable-latin.woff2` files come from the Google Fonts css2 API; the
+  `*-variable-cyrillic.woff2` files are the Fontsource `cyrillic-wght-normal`
+  subsets, downloaded 2026-12-26 from
+  `https://cdn.jsdelivr.net/fontsource/fonts/inter:vf@latest/cyrillic-wght-normal.woff2`
+  and
+  `https://cdn.jsdelivr.net/fontsource/fonts/jetbrains-mono:vf@latest/cyrillic-wght-normal.woff2`.
+  Latin Inter also has an `opsz` axis; the Cyrillic file has `wght` only.
 - **Route-level code splitting**: `TanStackRouterVite({ autoCodeSplitting: true })`
   in `vite.config.ts` — each route's component/loader is its own chunk, so
   e.g. `react-markdown`/`remark-gfm` (only used by `/careers/:slug`) never
