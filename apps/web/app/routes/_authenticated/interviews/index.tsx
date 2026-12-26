@@ -109,9 +109,10 @@ function InterviewsPage() {
   const canMoveCard = (card: InterviewDto) => canWriteSenior(card.seniorId)
   const canDragCard = (card: InterviewDto) => !isSenior && canWriteSenior(card.seniorId)
 
+  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   // only a known role asks: no stray `seniorId=all` before the user (or the DROP redirect) is known
   // Stryker disable next-line OptionalChaining: isSenior is true only when a user is known, so user is never undefined here
-  const asksInterviews = isSenior ? !!user?.id : asksSeniors
+  const asksInterviews = isSenior ? !!user?.id && !isTeamlessSenior : asksSeniors
   const interviewsQuery = useQuery<InterviewDto[]>({
     queryKey: boardQueryKey,
     queryFn: () =>
@@ -122,7 +123,6 @@ function InterviewsPage() {
   })
   // Stryker disable next-line ArrayDeclaration: an entry without a stage lands in no column
   const { data: interviews = [] } = interviewsQuery
-  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   const unmatchedQuery = useUnmatchedInterviewRecordings(isAdmin)
 
   // A MANAGER's write rights come from the seniors list: his board waits for it too, or his cards would

@@ -29,9 +29,7 @@ import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
-
-// Stryker disable next-line StringLiteral: a private name, used by the mutation and by its check alike.
-const REJOIN_KEY = ['rejoin-team']
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -60,6 +58,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     queryKey: ['teams', 'rejoin-options'],
     queryFn: () => api.get<TeamRejoinOptionDto[]>('/teams/rejoin-options').then((r) => r.data),
     enabled: open,
+    // A team may have been restored a moment ago: every opening asks again.
+    staleTime: 0,
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
 
@@ -70,8 +70,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     .map((u) => u.id)
     .filter((id) => hrUsers.length === 1 || chosenHrIds.includes(id))
 
-  const mutation = useMutation({
-    mutationKey: REJOIN_KEY,
+  const rejoin = useMutation({
     mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
       api.post('/users/me/rejoin-team', data),
     onSuccess: () => {
@@ -95,14 +94,16 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     },
   })
 
+  const mutation = useOneAtATime(rejoin)
+
   const form = useForm({
     defaultValues: {
       teamMode: 'CREATE_NEW' as TeamMode,
       dropTeamId: '' as string,
     },
     onSubmit: async ({ value }) => {
-      // The cache knows at once; `mutation.isPending` is one render late for a double click.
-      if (!open || queryClient.isMutating({ mutationKey: REJOIN_KEY }) > 0) return
+      // The button can still be pressed while the dialog closes.
+      if (!open) return
       const isJoin = value.teamMode === 'JOIN_DROP_TEAM'
 
       if (isJoin && !value.dropTeamId) {
@@ -196,8 +197,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       field.state.value === 'JOIN_DROP_TEAM'
                         ? 'border-primary/50 bg-primary/5'
                         : 'border-input hover:bg-muted/40',
-                      vacantDropTeams.length === 0 && 'opacity-60',
+                      dropTeamsQuery.isSuccess && vacantDropTeams.length === 0 && 'opacity-60',
                     )}
+                    data-testid="rejoin-join-drop-choice"
                   >
                     <RadioGroupItem
                       value="JOIN_DROP_TEAM"

@@ -8,6 +8,7 @@
  * Mocked at the boundaries only (axios, toast); react-query is real.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -268,5 +269,107 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
     await waitFor(() =>
       expect(screen.queryByTestId(`user-dialog-hr-chip-${B.id}`)).not.toBeInTheDocument(),
     )
+  })
+})
+
+describe('RejoinTeamDialog: opened and closed by a page (QA of #1961)', () => {
+  const HR = { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' }
+  const TEAM = { id: '22222222-2222-4222-8222-222222222222', name: 'Команда Бета' }
+  const EMPTY = 'Немає вільної команди дропа, у якій ви були сеньйором.'
+  let dropTeams: () => Promise<{ data: unknown }>
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    dropTeams = () => Promise.resolve({ data: [] })
+    vi.mocked(api.post).mockClear()
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.get).mockImplementation(((url: string) =>
+      url === '/teams/rejoin-options'
+        ? dropTeams()
+        : Promise.resolve({ data: [HR] })) as typeof api.get)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function Page() {
+    const [open, setOpen] = useState(true)
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>open again</button>
+        <RejoinTeamDialog open={open} onClose={() => setOpen(false)} />
+      </>
+    )
+  }
+  // The app keeps an answer for a minute, so a second opening is served from the cache.
+  const renderPage = () =>
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+        }
+      >
+        <Page />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+
+  it('a press on Save while the dialog closes sends nothing and says nothing', async () => {
+    // Radix keeps closed content mounted for its exit animation; the test DOM runs no CSS.
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo)
+      if (el.getAttribute('role') !== 'dialog') return style
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === 'animationName')
+            return el.getAttribute('data-state') === 'closed' ? 'exit' : 'enter'
+          const value: unknown = Reflect.get(target, key, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    })
+    renderPage()
+    await screen.findByText('Olena HR')
+    const dialog = screen.getByTestId('rejoin-team-dialog')
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(dialog).toHaveAttribute('data-state', 'closed'))
+    expect(toast.success).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('reads the drop teams again at every opening', async () => {
+    renderPage()
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Скасувати'))
+    await waitFor(() => expect(screen.queryByTestId('rejoin-team-dialog')).toBeNull())
+
+    dropTeams = () => Promise.resolve({ data: [TEAM] })
+    fireEvent.click(screen.getByText('open again'))
+    await waitFor(() => expect(screen.getByTestId('rejoin-team-mode-join-drop')).toBeEnabled())
+  })
+
+  it('dims the choice only when there is no team: "loading" and "could not load" stay readable', async () => {
+    const choice = () => screen.getByTestId('rejoin-join-drop-choice')
+    let fail: (reason: unknown) => void = () => {}
+    dropTeams = () => new Promise((_resolve, reject) => (fail = reject))
+    renderPage()
+    await screen.findByText('Olena HR')
+    expect(choice()).toHaveTextContent('Завантаження…')
+    expect(choice()).not.toHaveClass('opacity-60')
+    fail(new Error('down'))
+    await screen.findByText('Не вдалося завантажити команди.')
+    expect(choice()).not.toHaveClass('opacity-60')
+    cleanup()
+
+    dropTeams = () => Promise.resolve({ data: [] })
+    renderPage()
+    await screen.findByText(EMPTY)
+    expect(choice()).toHaveClass('opacity-60')
   })
 })
