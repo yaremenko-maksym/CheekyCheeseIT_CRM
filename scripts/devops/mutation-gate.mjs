@@ -495,7 +495,8 @@ function isExcludedFromMutation(pkg, rel) {
 }
 
 function git(args, { allowFail = false } = {}) {
-  const res = spawnSyncCapture('git', args)
+  // quotePath off: a non-ASCII path stays as it is, else no package matches it and the file is skipped.
+  const res = spawnSyncCapture('git', ['-c', 'core.quotePath=false', ...args])
   if (res.code !== 0 && !allowFail) {
     fail(`git ${args.join(' ')} failed (exit ${res.code}):\n${res.output}`)
   }
@@ -2434,6 +2435,7 @@ if (isMain) {
 }
 
 export {
+  changedRanges,
   PACKAGES,
   resolveBase,
   isExcludedFromMutation,

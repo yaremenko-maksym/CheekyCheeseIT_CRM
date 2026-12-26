@@ -59,6 +59,16 @@ assert_red "no resolvable base is refused, never read as an empty diff" \
   -- env -u GITHUB_EVENT_NAME -u MUTATION_BASE_SHA MUTATION_BASE_REF=no-such-ref \
   node --input-type=module -e "$PRINT_BASE"
 
+# git writes a non-ASCII path as "b/caf\303\251.ts" by default; no package matches that text.
+mkdir -p "$REPO/packages/shared/src"
+echo 'export const x = 1' >"$REPO/packages/shared/src/café.ts"
+g add packages/shared/src/café.ts
+assert_green "a changed file with a non-ASCII name keeps its path" \
+  --contains 'FILES ["packages/shared/src/café.ts"]' \
+  -- node --input-type=module -e "
+import { changedRanges } from '$REPO/scripts/devops/mutation-gate.mjs'
+console.log('FILES ' + JSON.stringify([...changedRanges('$MAIN_TIP').keys()]))"
+
 for names in web '@crm/shared,@crm/wbe'; do
   assert_red "MUTATION_PACKAGES=$names is refused and the known packages are listed" \
     --contains "unknown package(s): ${names##*,}." \
