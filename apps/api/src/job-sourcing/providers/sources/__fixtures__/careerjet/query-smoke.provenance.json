@@ -1,0 +1,12 @@
+{
+  "url": "https://search.api.careerjet.net/v4/query?keywords=typescript&locale_code=en_GB&sort=date&page=1&page_size=5&user_ip=[REDACTED]&user_agent=[REDACTED]",
+  "fetchedAt": "2026-12-26T12:24:11.000Z",
+  "httpStatus": 200,
+  "rawSha256": "0a0cf6861b9cd4fb4090e2c8df62c7f8d99a8ca213599a851709cc81bcc3533b",
+  "fileSha256": "97f94bdacf9d4780c1793fc9c76b898befc905bc9e78792d2580852a7bee2687",
+  "trimmedBy": "node trim-careerjet-capture.mjs <raw> careerjet/query-smoke.json 1 3 9 (JSON.parse, whole-record selection by position, regex redaction of e-mail addresses and separator-bearing phone numbers inside string values, JSON.stringify, then prettier); never a byte cut",
+  "termsUrl": "https://www.careerjet.com/partners/api",
+  "termsCheckedAt": "2026-12-26T00:00:00.000Z",
+  "permission": "KEY_REQUIRED",
+  "notes": "One controlled authenticated request of 2026-12-26 from the production server (HTTP Basic auth with the publisher key). Redacted in the url: user_ip (the server address) and user_agent; the key travels in the Authorization header and is written nowhere. Received about 12:20:00Z; fetchedAt is the time by which the raw file was written (12:24:11Z), so it is an upper bound on the request. The raw file (12988 bytes) is not committed. Envelope {hits 871, message, pages 44, response_time, type JOBS, jobs}: 20 jobs received although page_size=5 was asked, so page_size was not honoured (hits / pages also give 20 a page). Kept: the envelope unchanged and the whole records at positions 1, 3 and 9. Observed on all 20: site is an empty string; date has the form 'Fri, 25 Dec 2026 07:46:45 GMT' (with a space after the comma, unlike the documented example); url is https://jobviewtrack.com/v2/<opaque 235-character token>, 20 distinct tokens with no common part; description is a short fragment around the matched keyword, with <b> tags. Salary keys other than salary appear only on postings that state a salary. Only locale_code=en_GB was observed, not de_DE or pl_PL. No e-mail address and no phone number was found. Personal NAMES in free-text descriptions cannot be found by a parser and were not redacted."
+}

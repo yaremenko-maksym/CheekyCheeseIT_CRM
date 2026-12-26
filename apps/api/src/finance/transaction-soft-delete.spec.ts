@@ -119,6 +119,8 @@ function makeDb(opts: {
   const dbtxPendingObligationsFindFirstMock = vi.fn().mockResolvedValue(opts.obligationRow ?? null)
   const transactionMock = vi.fn().mockImplementation((fn: (dbtx: unknown) => Promise<unknown>) =>
     fn({
+      // The restore's locked read of the row it undoes.
+      select: () => ({ from: () => ({ where: () => ({ for: async () => [opts.txRow] }) }) }),
       update: dbtxUpdateMock,
       insert: dbtxInsertMock,
       query: {
