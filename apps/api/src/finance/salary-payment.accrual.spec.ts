@@ -53,7 +53,7 @@ describe('SalaryPaymentService.backfillSalaryMonth', () => {
       response: { code: 'FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN' },
       status: 403,
     })
-    expect(h.salary.resolveHrAccountantSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveHrSalaryReceivers).not.toHaveBeenCalled()
     expect(h.salary.resolveSalaryMonthGap).not.toHaveBeenCalled()
   })
 
@@ -434,7 +434,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       hr: [{ ...hr[0]!, monthlySalary: '1' }],
       jr: [{ ...jr[0]!, monthlySalary: '1' }],
     }
-    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(list.hr)
+    h.salary.resolveHrSalaryReceivers.mockResolvedValueOnce(list.hr)
     h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
       receivers: list.jr,
       withoutSalary: [],
@@ -449,7 +449,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         ([, tx]) => (tx as { amount: string }).amount,
       ),
     ).toEqual([hrNow, jrNow])
-    expect(h.salary.resolveHrAccountantSalaryReceivers).toHaveBeenLastCalledWith('2026-10', {
+    expect(h.salary.resolveHrSalaryReceivers).toHaveBeenLastCalledWith('2026-10', {
       dbtx: h.dbtx,
       receiverId: 'hr-1',
     })
@@ -462,7 +462,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
 
   it('creates nothing and gives the month back for a person who left since the list was read', async () => {
     const h = make({ admin: { id: 'a' }, claims: [[{ id: 'claim-hr' }], [{ id: 'claim-jr' }]] })
-    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(hr)
+    h.salary.resolveHrSalaryReceivers.mockResolvedValueOnce(hr)
     h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
       receivers: jr,
       withoutSalary: [],

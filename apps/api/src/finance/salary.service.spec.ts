@@ -82,7 +82,7 @@ function makeService(opts: {
   return { svc: new SalaryService(db), db, select }
 }
 
-describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
+describe('SalaryService.resolveHrSalaryReceivers', () => {
   it('returns only employees with a monthlySalary, mapped to the receiver shape', async () => {
     const { svc } = makeService({
       employees: [
@@ -97,7 +97,7 @@ describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
         { id: 'hr-2', email: 'nosal@x.io', displayName: 'Nina', role: 'HR', monthlySalary: null },
       ],
     })
-    expect(await svc.resolveHrAccountantSalaryReceivers('2026-05')).toEqual([
+    expect(await svc.resolveHrSalaryReceivers('2026-05')).toEqual([
       { id: 'hr-1', email: 'hr@x.io', displayName: 'Hana', role: 'HR', monthlySalary: '1000.00' },
       {
         id: 'ac-1',
@@ -120,7 +120,7 @@ describe('SalaryService: a month before the account existed', () => {
       ],
     })
     const ids = async (month: string) =>
-      (await svc.resolveHrAccountantSalaryReceivers(month)).map((r) => r.id)
+      (await svc.resolveHrSalaryReceivers(month)).map((r) => r.id)
     expect(await ids('2026-05')).toEqual(['hr-may'])
     expect(await ids('2026-06')).toEqual(['hr-may', 'hr-june'])
   })
@@ -302,7 +302,7 @@ describe('SalaryService: one receiver, on the transaction that books the salary 
     const pool = makeService({})
     const tx = makeService({}).db.db as unknown as DrizzleTx
     const one = { dbtx: tx, receiverId: 'person-1' }
-    await pool.svc.resolveHrAccountantSalaryReceivers('2026-05', one)
+    await pool.svc.resolveHrSalaryReceivers('2026-05', one)
     await pool.svc.resolveJuniorSalaryPopulation('2026-05', one)
 
     const paramsOf = (findMany: unknown) =>
@@ -512,7 +512,7 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
         },
       ],
     })
-    expect(await svc.resolveHrAccountantSalaryReceivers('2026-12')).toEqual([])
+    expect(await svc.resolveHrSalaryReceivers('2026-12')).toEqual([])
     vi.spyOn(svc, 'movedSalaryReceiverIds').mockResolvedValue(new Set())
     expect(await svc.resolveFailedSalaryReceiverIds('2026-12', new Date())).toEqual([])
   })

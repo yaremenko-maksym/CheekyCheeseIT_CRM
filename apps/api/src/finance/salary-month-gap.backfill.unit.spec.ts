@@ -78,7 +78,7 @@ describe('backfillSalaryMonth — RBAC guard (ADMIN only, narrower than the repo
 describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then reports the residual gap', () => {
   it('inserts a SALARY row for the missing HR and the post-backfill report is clean', async () => {
     const { svc, insertedValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       // No existing row initially — the insert stub doesn't feed back into the
       // `existingSalaryReceiverIds` fixture (it's a separate stub), so the
       // POST-backfill resolveSalaryMonthGap call still sees "no row" from the
@@ -152,7 +152,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
       getAutomaticFindFirstArgs,
       getTransactionReturningProjection,
     } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
     })
 
     await svc.createMonthlySalaries(MONTH, user('ADMIN', 'backfill-admin'))
@@ -180,7 +180,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
 
   it('a marker-claim conflict alone stops before the automatic-row lookup and salary insert', async () => {
     const { svc, insertedValues, getAutomaticFindFirstArgs } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       conflictReceiverIds: ['hr-1'],
     })
 
@@ -192,7 +192,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
 
   it('a legacy/CRON automatic row blocks a second automatic insert even after this process claimed the marker', async () => {
     const { svc, insertedValues, getAutomaticFindFirstArgs } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       existingSalaryReceiverIds: ['hr-1'],
     })
 
@@ -204,7 +204,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
 
   it('treats an unexpected empty salary INSERT RETURNING result as no created row instead of turning it into a cron failure', async () => {
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       missingInsertedReceiverIds: ['hr-1'],
     })
     const loggerError = vi.spyOn(
@@ -228,7 +228,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     // month via `conflictReceiverIds`: marker RETURNING is empty, so no salary
     // write is even attempted and no creation audit is emitted.
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       existingSalaryReceiverIds: ['hr-1'],
       conflictReceiverIds: ['hr-1'],
     })
@@ -249,7 +249,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
   it('attributes createdBy to the REAL calling admin, not an arbitrary one, and journals the creation', async () => {
     const CALLING_ADMIN = user('ADMIN', 'the-real-caller')
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       admin: { id: 'some-other-admin-arbitrary-lookup', role: 'ADMIN' },
     })
     await svc.backfillSalaryMonth(CALLING_ADMIN, MONTH)
@@ -280,7 +280,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
       impersonatorId: 'real-admin-operator-id',
     }
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
     })
     await svc.backfillSalaryMonth(IMPERSONATING_ADMIN, MONTH)
 
@@ -360,7 +360,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     const { svc, insertedValues, auditValues } = makeService({
       // BOTH loops populated — the spy assertion below must hold for
       // whichever loop's `actor && inserted[0]` guard a mutant flips.
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       activeMembers: [juniorMember(jr, { id: 'proj-1', name: 'Proj One', financeSettings: null })],
       admin: { id: 'cron-arbitrary-admin', role: 'ADMIN' },
     })
@@ -414,7 +414,7 @@ describe('CR-M-1: only people who worked in the month', () => {
   })
 
   const data = (): StubData => ({
-    hrAccountantEmployees: [
+    hrEmployees: [
       hrEmployee({ id: 'hr-before', createdAt: new Date('2026-10-05T10:00:00Z') }),
       hrEmployee({ id: 'hr-inside', createdAt: new Date('2026-11-20T10:00:00Z') }),
       hrEmployee({ id: 'hr-last-instant', createdAt: LAST_INSTANT }),
@@ -484,7 +484,7 @@ describe('CR-M-1: only people who worked in the month', () => {
   it('the monthly cron does not ask who worked, only whose account is younger than the month', async () => {
     const { svc, insertedValues, getMembershipDatesWhere } = makeService(data())
     await svc.createMonthlySalaries(NOVEMBER)
-    const accrued = [...data().hrAccountantEmployees!, ...data().activeMembers!]
+    const accrued = [...data().hrEmployees!, ...data().activeMembers!]
       .map((e) => (e['user'] as { id: string } | undefined)?.id ?? e['id'])
       .filter(
         (id) => !['hr-first-instant-after', 'hr-after', 'jun-no-salary-after'].includes(String(id)),

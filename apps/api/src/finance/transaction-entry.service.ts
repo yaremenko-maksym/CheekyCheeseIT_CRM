@@ -236,7 +236,7 @@ export class TransactionEntryService {
     },
     currentUser: SessionUser,
   ) {
-    // ADMIN only. task-salary-no-admin-receiver (security-MED #222): ADMIN cannot receive
+    // ADMIN or MANAGER. task-salary-no-admin-receiver (security-MED #222): ADMIN cannot receive
     // SALARY — their income comes via admin shares (ADMIN_INCOME / PAYOUT). The
     // allow-list covers every salaried role: JUNIOR, HR (salaried
     // employees), SENIOR and DROP (project-based contractors who may also

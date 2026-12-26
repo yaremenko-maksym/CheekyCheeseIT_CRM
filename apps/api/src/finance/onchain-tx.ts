@@ -24,8 +24,8 @@ import { consumedTxHashes } from '../database/schema'
  *      It is NOT a gate: staff often withdraw straight from an exchange, whose
  *      hot wallet would be the sender (owner decision).
  *
- * Kept in a tiny standalone module (rather than inside either service) because
- * both `transactions.service` (payouts) and `company-account.service` (deposits)
+ * Kept in a tiny standalone module (rather than inside one service) because
+ * every service that settles a payout, an income or a salary with a transfer
  * must use the IDENTICAL rules — a divergence between them is exactly the class
  * of bug this task fixes.
  */
@@ -37,11 +37,11 @@ import { consumedTxHashes } from '../database/schema'
  *
  * Delegates to `extractOnChainTxHash` from `@crm/shared` — the SINGLE rule for
  * "what is a real on-chain hash", shared with the Zod write boundary and every
- * entry path (`payPayoutRequest`, `manualConfirmPayout`, `submitDeposit`,
+ * entry path (`payPayoutRequest`, `manualConfirmPayout`,
  * `declareUsdtProjectIncome`).
  *
  * SECURITY (security-review PR #438, HIGH-1): this used to be an ANCHORED
- * `^0x[0-9a-f]{64}$` while `submitDeposit` extracted with a NON-anchored regex
+ * `^0x[0-9a-f]{64}$` while the since-removed deposit path extracted with a NON-anchored regex
  * and `manualConfirmPayout` did neither (`length >= 10`). A manual confirmation
  * pasted as an explorer LINK therefore credited the company account while this
  * function returned null → `consumeTxHash` silently skipped the claim → the
@@ -164,9 +164,8 @@ export interface ConsumeTxHashResult {
 
 // task-i18n-stage4-task2: the uniform "hash already spent" refusal used to
 // live here as a raw Russian string (`TX_HASH_ALREADY_CONSUMED_MESSAGE`),
-// shared by every claim-site across `transactions.service.ts` and
-// `company-account.service.ts`. It is now `apiError('FINANCE_TX_HASH_
-// ALREADY_CONSUMED', …)` at each of those 9 call sites — see
+// shared by every claim-site. It is now `apiError('FINANCE_TX_HASH_
+// ALREADY_CONSUMED', …)` at each claim-site — see
 // `packages/shared/src/schemas/api-errors/finance-invoices.ts`. Removed
 // here rather than kept as a dead export: nothing in `apps/api` referenced
 // it for any purpose other than that one message.
@@ -177,9 +176,9 @@ export interface ConsumeTxHashResult {
  * `computeCompanyAccountBalanceFromLedger` — see `settlementConsumesTransfer`.
  */
 export type OnChainSettlement =
-  /** `CompanyAccountService.submitDeposit` / `getDepositStatus`. */
+  /** Past rows only: the deposit path went with the company account. */
   | { kind: 'COMPANY_DEPOSIT'; credited: boolean }
-  /** `TransactionsService.applyPayoutPaidCascade` (on-chain pay + manual confirm). */
+  /** `PayoutSettlementService.applyPayoutPaidCascade` (on-chain pay + manual confirm). */
   | { kind: 'PAYOUT'; hasRealTxHash: boolean }
   /** `createAdminIncome` / `declareUsdtProjectIncome`. */
   | { kind: 'ADMIN_INCOME' }
@@ -249,7 +248,7 @@ export function settlementConsumesTransfer(settlement: OnChainSettlement): boole
  * Returns `true` when a claim row was written, `false` when the input carried
  * no on-chain hash (synthetic `0xSIM…`/`0xMANUAL…` markers, or a receipt link
  * without a hash). Callers on CREDITING paths must record that `false` — see
- * `TransactionsService.recordUnclaimedCredit`.
+ * `OnChainClaimService.recordUnclaimedCredit`.
  */
 export async function consumeTxHash(
   dbtx: DrizzleTx,
