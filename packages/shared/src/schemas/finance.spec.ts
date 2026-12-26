@@ -466,6 +466,21 @@ describe('dropIncomeDtoSchema', () => {
     expect(dropIncomeDtoSchema.parse({ ...base, status }).status).toBe(status)
   })
 
+  it('`pending_payment` is a filter value, not a status of a row', () => {
+    expect(dropIncomesQuerySchema.parse({ status: 'pending_payment' }).status).toBe(
+      'pending_payment',
+    )
+    expect(dropIncomesQuerySchema.safeParse({ status: 'PENDING_PAYMENT' }).success).toBe(false)
+    expect(dropIncomeDtoSchema.safeParse({ ...base, status: 'pending_payment' }).success).toBe(
+      false,
+    )
+  })
+
+  it('`awaitsPayout` is optional', () => {
+    expect(dropIncomeDtoSchema.parse(base).awaitsPayout).toBeUndefined()
+    expect(dropIncomeDtoSchema.parse({ ...base, awaitsPayout: true }).awaitsPayout).toBe(true)
+  })
+
   // task-drop-sees-own-obligations: the feed now covers the company-booked
   // obligation model (DROP_PENDING_PAYOUT/PAYOUT_DROP) alongside the old
   // self-declared DROP_INCOME model — discriminated by `model`.

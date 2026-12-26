@@ -19,7 +19,7 @@ import { formatNumber } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { periodToDates, type Period } from '../utils/period'
 import { useLocale } from '@/lib/i18n'
-import type { DropIncomeDto, DropIncomeStatus, DropPaymentDto, Locale } from '@crm/shared'
+import type { DropIncomeDto, DropIncomeStep, DropPaymentDto, Locale } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -75,21 +75,26 @@ type DropPaymentStatus = 'pending' | 'confirmed' | 'failed'
 // block (урок #707, same reasoning as `TYPE_LABEL_MESSAGES` in constants.ts).
 const INCOME_STATUS_MESSAGES = {
   pending: msg`Очікує валідації`,
+  pending_payment: msg`Очікує виплати`,
   validated: msg`Підтверджено`,
   paid: msg`Оплачено`,
   rejected: msg`Відхилено`,
-} satisfies Record<DropIncomeStatus, MessageDescriptor>
+} satisfies Record<DropIncomeStep, MessageDescriptor>
 
-function IncomeStatusBadge({ status, id }: { status: DropIncomeStatus; id: string }) {
+function IncomeStatusBadge({ status, id }: { status: DropIncomeStep; id: string }) {
   const { i18n } = useLingui()
   const config: Record<
-    DropIncomeStatus,
+    DropIncomeStep,
     {
       variant: 'secondary' | 'default' | 'outline' | 'destructive'
       icon: React.ReactNode
     }
   > = {
     pending: {
+      variant: 'secondary',
+      icon: <Clock className="mr-1 h-3 w-3" />,
+    },
+    pending_payment: {
       variant: 'secondary',
       icon: <Clock className="mr-1 h-3 w-3" />,
     },
@@ -179,7 +184,7 @@ function PaymentStatusBadge({ status }: { status: DropPaymentStatus }) {
 function DropIncomesTable() {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const [statusFilter, setStatusFilter] = useState<DropIncomeStatus | 'all'>('all')
+  const [statusFilter, setStatusFilter] = useState<DropIncomeStep | 'all'>('all')
   const [periodFilter, setPeriodFilter] = useState<Period>('all')
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 20
@@ -218,7 +223,7 @@ function DropIncomesTable() {
             <Select
               value={statusFilter}
               onValueChange={(v) => {
-                setStatusFilter(v as DropIncomeStatus | 'all')
+                setStatusFilter(v as DropIncomeStep | 'all')
                 setPage(1)
               }}
             >
@@ -234,6 +239,9 @@ function DropIncomesTable() {
               <SelectContent>
                 <SelectItem value="all">{t`Усі статуси`}</SelectItem>
                 <SelectItem value="pending">{i18n._(INCOME_STATUS_MESSAGES.pending)}</SelectItem>
+                <SelectItem value="pending_payment">
+                  {i18n._(INCOME_STATUS_MESSAGES.pending_payment)}
+                </SelectItem>
                 <SelectItem value="validated">
                   {i18n._(INCOME_STATUS_MESSAGES.validated)}
                 </SelectItem>
@@ -340,7 +348,10 @@ function DropIncomesTable() {
                       <IncomeModelBadge model={income.model} />
                     </TableCell>
                     <TableCell>
-                      <IncomeStatusBadge status={income.status} id={income.id} />
+                      <IncomeStatusBadge
+                        status={income.awaitsPayout ? 'pending_payment' : income.status}
+                        id={income.id}
+                      />
                     </TableCell>
                     <TableCell />
                   </TableRow>

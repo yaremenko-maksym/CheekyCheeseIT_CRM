@@ -196,6 +196,7 @@ export type {
   DropIncomeDto,
   PaginatedDropIncomes,
   DropIncomesQuery,
+  DropIncomeStep,
   DropProjectDto,
   DropPaymentStatus,
   DropPaymentDto,
