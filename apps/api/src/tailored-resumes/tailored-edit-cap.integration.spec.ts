@@ -252,6 +252,7 @@ describe.skipIf(!hasDatabaseUrl())('tailored resume cap and edit — real Postgr
       { db: h.db } as unknown as DatabaseService,
       { delete: vi.fn() } as unknown as S3Service,
       runner as unknown as TailoredRunner,
+      {} as never,
     )
     await sweep.reapRuns(new Date(), new Set())
     const after = await row('oppSweep')

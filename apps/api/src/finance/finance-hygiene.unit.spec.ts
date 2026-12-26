@@ -60,6 +60,7 @@ interface MockTx {
   validatedAt?: Date | null
   rejectionReason?: string | null
   createdBy?: string | null
+  txDate?: Date
   createdAt?: Date
   updatedAt?: Date
   // BIZ-04: null = net pass-through; number = gross, multiply by pct/100
@@ -79,6 +80,7 @@ function makeTx(overrides: Partial<MockTx>): MockTx {
     fundingSource: null,
     payoutRequestId: null,
     type: 'TOV_INCOME',
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     ...overrides,
@@ -342,7 +344,7 @@ function makeAdminTransferService(
                 seniorSharePercentSource: null,
                 receiptDocumentId: null,
                 receiptExternalUrl: null,
-                txDate: null,
+                txDate: new Date('2026-08-01T00:00:00.000Z'),
                 recipientId: null,
                 createdAt: new Date(),
                 updatedAt: new Date(),

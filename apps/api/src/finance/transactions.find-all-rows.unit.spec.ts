@@ -35,6 +35,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   sender: null,
   receiver: null,
   project: null,
+  txDate: new Date('2026-08-01T00:00:00.000Z'),
   createdAt: new Date('2026-11-01T00:00:00.000Z'),
   updatedAt: new Date('2026-11-01T00:00:00.000Z'),
   ...over,

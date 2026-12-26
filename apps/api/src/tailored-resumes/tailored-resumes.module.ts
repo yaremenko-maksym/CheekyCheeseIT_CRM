@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { DocumentsModule } from '../documents/documents.module'
 import { JobSourcingModule } from '../job-sourcing/job-sourcing.module'
 import { SeniorResumesModule } from '../resumes/resumes.module'
+import { TelemetryModule } from '../telemetry/telemetry.module'
 import { UsersModule } from '../users/users.module'
 import { TailorWriterClient } from './tailor-writer.client'
 import { TailoredDecisionClient } from './tailored-decision.client'
@@ -15,7 +16,7 @@ import { TailoredSweepCron } from './tailored-sweep.cron'
  * `TAILORED_RESUME_ENABLED` is false: every route answers 404 and only the sweep is scheduled.
  */
 @Module({
-  imports: [DocumentsModule, SeniorResumesModule, JobSourcingModule, UsersModule],
+  imports: [DocumentsModule, SeniorResumesModule, JobSourcingModule, TelemetryModule, UsersModule],
   controllers: [TailoredResumesController],
   providers: [
     TailoredResumesService,
