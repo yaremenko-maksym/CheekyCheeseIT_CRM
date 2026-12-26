@@ -114,6 +114,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'TECHNICAL_ROLES_SENIOR_ONLY',
   'TOS_ACCEPT_ACCOUNT_CHANGED',
   'TOS_VERSION_CHANGED',
+  'TOS_TEXT_UNCHANGED',
   'USER_ALREADY_ARCHIVED',
   'USER_EMAIL_EXISTS',
   'USER_NOT_ARCHIVED',
@@ -227,6 +228,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   TECHNICAL_ROLES_SENIOR_ONLY: [],
   TOS_ACCEPT_ACCOUNT_CHANGED: [],
   TOS_VERSION_CHANGED: [],
+  TOS_TEXT_UNCHANGED: [],
   USER_ALREADY_ARCHIVED: [],
   USER_EMAIL_EXISTS: [],
   USER_NOT_ARCHIVED: [],
@@ -648,6 +650,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     message:
       'У цьому браузері вже інший акаунт, тому умови не прийнято. Оновіть сторінку й перевірте, під ким ви увійшли',
   },
+  TOS_TEXT_UNCHANGED: /* i18n */ {
+    id: 'api-error.TOS_TEXT_UNCHANGED',
+    message: 'Не вдалося опублікувати умови: текст не змінено',
+  },
   TOS_VERSION_CHANGED: /* i18n */ {
     id: 'api-error.TOS_VERSION_CHANGED',
     message: 'Умови змінилися, тому їх не прийнято. Прочитайте нову версію й прийміть її',
@@ -800,6 +806,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   TECHNICAL_ROLES_SENIOR_ONLY: 'Technical roles can only be set for a senior',
   TOS_ACCEPT_ACCOUNT_CHANGED:
     'This browser is now signed in to another account, so the terms were not accepted. Refresh the page and check who you are signed in as',
+  TOS_TEXT_UNCHANGED: 'Could not publish the terms: the text has not changed',
   TOS_VERSION_CHANGED:
     'The terms have changed, so they were not accepted. Read the new version and accept it',
   USER_ALREADY_ARCHIVED: 'The user is already archived',

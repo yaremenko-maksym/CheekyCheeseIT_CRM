@@ -721,14 +721,30 @@ describe('TosNewPage layout', () => {
   })
 
   // MUT-1: mirrors the success test above for the `onError` branch.
-  it('publish failure shows the catalog error toast', async () => {
+  it.each([
+    [
+      'any other failure: the catalog error toast',
+      new Error('boom'),
+      'Помилка під час публікації версії умов використання',
+    ],
+    [
+      'the same text: the text of the refusal',
+      {
+        response: {
+          status: 409,
+          data: { statusCode: 409, code: 'TOS_TEXT_UNCHANGED', message: 'x' },
+        },
+      },
+      'Не вдалося опублікувати умови: текст не змінено',
+    ],
+  ])('publish failure, %s', async (_name, error, text) => {
     const user = userEvent.setup()
     const { useMutation } = vi.mocked(await import('@tanstack/react-query'))
     const { toast } = vi.mocked(await import('sonner'))
     useMutation.mockImplementation(
       (opts) =>
         ({
-          mutate: () => opts.onError?.(new Error('boom'), undefined, undefined, undefined as never),
+          mutate: () => opts.onError?.(error as Error, undefined, undefined, undefined as never),
           isPending: false,
         }) as unknown as ReturnType<typeof useMutation>,
     )
@@ -743,9 +759,7 @@ describe('TosNewPage layout', () => {
       })
       await user.click(screen.getByTestId('confirm-publish-tos-button'))
 
-      expect(toast.error).toHaveBeenCalledWith(
-        'Помилка під час публікації версії умов використання',
-      )
+      expect(toast.error).toHaveBeenCalledWith(text)
     } finally {
       useMutation.mockImplementation(
         () => ({ mutate: vi.fn(), isPending: false }) as unknown as ReturnType<typeof useMutation>,

@@ -4787,6 +4787,11 @@ msgstr "You're signed in as another employee — only they can accept the terms.
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.TOS_TEXT_UNCHANGED"
+msgstr "Could not publish the terms: the text has not changed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.TOS_VERSION_CHANGED"
 msgstr "The terms have changed, so they were not accepted. Read the new version and accept it"
 

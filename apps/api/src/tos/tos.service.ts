@@ -13,7 +13,7 @@ import type { DrizzleTx } from '../database/types'
  *
  * Single active version globally (partial unique index `WHERE is_active = true`).
  * `publish` atomically deactivates the previous active row and inserts a new
- * row with `version = max + 1`, `isActive = true`.
+ * row with `version = max + 1`, `isActive = true`. The text of the active version is refused (409).
  *
  * `accept` is idempotent via `INSERT … ON CONFLICT (user_id, tos_version_id) DO NOTHING`.
  * This is race-safe: even if two concurrent requests pass the pre-check simultaneously,
@@ -47,9 +47,15 @@ export class TosService {
   }) {
     return this.db.db.transaction(async (tx: DrizzleTx) => {
       const rows = (await tx
-        .select({ max: sql<number | null>`MAX(${tosVersions.version})` })
+        .select({
+          max: sql<number | null>`MAX(${tosVersions.version})`,
+          unchanged: sql<
+            boolean | null
+          >`BOOL_OR(${tosVersions.isActive} AND ${tosVersions.bodyMarkdown} = ${bodyMarkdown})`,
+        })
         .from(tosVersions)
-        .execute()) as Array<{ max: number | null }>
+        .execute()) as Array<{ max: number | null; unchanged: boolean | null }>
+      if (rows[0]?.unchanged) throw apiError('TOS_TEXT_UNCHANGED', HttpStatus.CONFLICT)
       const nextVersion = (rows[0]?.max ?? 0) + 1
 
       await tx.update(tosVersions).set({ isActive: false }).where(eq(tosVersions.isActive, true))

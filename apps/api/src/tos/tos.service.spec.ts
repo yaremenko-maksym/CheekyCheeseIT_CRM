@@ -183,6 +183,26 @@ describe('TosService', () => {
       const result = await service.publish({ bodyMarkdown: '# body', createdByUserId: 'admin-1' })
       expect(result.version).toBe(1)
     })
+
+    it('the text of the active version: 409 with its own code, nothing written', async () => {
+      const execute = vi.fn().mockResolvedValue([{ max: 3, unchanged: true }])
+      const select = vi.fn((_columns: { unchanged: SQL }) => ({ from: () => ({ execute }) }))
+      const update = vi.fn()
+      const insert = vi.fn()
+      const mockDb = makeDb()
+      mockDb.db.transaction.mockImplementation(async (fn) => fn({ select, update, insert }))
+
+      const service = new TosService(mockDb as unknown as DatabaseService)
+      await expect(
+        service.publish({ bodyMarkdown: '# same', createdByUserId: 'admin-1' }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'TOS_TEXT_UNCHANGED' } })
+      expect(update).not.toHaveBeenCalled()
+      expect(insert).not.toHaveBeenCalled()
+      expect(new PgDialect().sqlToQuery(select.mock.calls[0]![0].unchanged)).toMatchObject({
+        sql: 'BOOL_OR("tos_versions"."is_active" AND "tos_versions"."body_markdown" = $1)',
+        params: ['# same'],
+      })
+    })
   })
 
   it('MED-2: throws ConflictException (409) when concurrent publish hits unique violation', async () => {

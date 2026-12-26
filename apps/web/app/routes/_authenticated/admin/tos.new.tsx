@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { api } from '@/lib/axios'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import { TosPdfPreview } from '@/components/admin/TosPdfPreview'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -81,8 +82,12 @@ function TosNewPage() {
       setShowConfirm(false)
       void navigate({ to: '/admin/tos' })
     },
-    onError: () => {
-      toast.error(t`Помилка під час публікації версії умов використання`)
+    onError: (err) => {
+      toast.error(
+        getApiErrorCode(err) === 'TOS_TEXT_UNCHANGED'
+          ? getApiErrorMessage(err)
+          : t`Помилка під час публікації версії умов використання`,
+      )
       setShowConfirm(false)
     },
   })
