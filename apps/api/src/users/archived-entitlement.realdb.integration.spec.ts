@@ -216,6 +216,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // failure.
       { getStatus: async () => 'NONE' as const } as never,
       makeNotificationsStub(),
+      {} as never,
     )
     ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
     projectsService = buildProjectsService(dbSvc, {

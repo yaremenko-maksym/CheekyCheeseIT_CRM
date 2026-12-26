@@ -197,7 +197,8 @@ function archiveUser(userId: string, pass?: () => Promise<void>) {
     new TeamAuditLogService(archiver.svc),
     {} as never, // ProjectAuditLogService: nobody here has a project
     gated,
-    teamsService(archiver), // the DROP branch: `archiveDropTeam`
+    teamsService(archiver),
+    {} as never, // the DROP branch: `archiveDropTeam`
   )
   return service.archive(userId, ADMIN_ID, { id: ADMIN_ID, role: 'ADMIN' })
 }
@@ -221,6 +222,7 @@ const usersService = () =>
     {} as never,
     {} as never,
     notificationsOf(joiner),
+    {} as never,
   )
 const rejoinService = () =>
   new RejoinTeamService(joiner.svc, teamsService(), {

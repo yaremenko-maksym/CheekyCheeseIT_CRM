@@ -179,6 +179,7 @@ const usersService = (client: Client) =>
     {} as never,
     { getStatusInTx: async () => 'NONE' as const } as never, // no share proposal in this file
     notificationsOf(client),
+    {} as never,
   )
 const rejoinService = (client: Client) =>
   new RejoinTeamService(client.svc, teamsService(client), {

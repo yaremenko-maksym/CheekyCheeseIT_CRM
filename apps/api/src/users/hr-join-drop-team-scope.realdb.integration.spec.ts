@@ -94,6 +94,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // sibling comment in archived-entitlement.realdb.integration.spec.ts.
         { getStatus: async () => 'NONE' as const } as never,
         makeNotificationsStub(),
+        {} as never,
       )
       // TeamsService needs UsersService back for OTHER methods (not exercised
       // here) — forwardRef in prod DI, plain field assignment is enough here.

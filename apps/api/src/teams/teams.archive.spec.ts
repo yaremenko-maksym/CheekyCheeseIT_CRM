@@ -103,6 +103,11 @@ interface FakeTeam {
   updatedAt: Date
 }
 
+/** The transaction handle of `makeDb`: enough for the KEY SHARE lock of the audit actor's row. */
+const fakeTx = {
+  select: () => ({ from: () => ({ where: () => ({ for: () => Promise.resolve([]) }) }) }),
+}
+
 function makeDb(opts: { team?: FakeTeam | undefined; teamList?: FakeTeam[] } = {}) {
   const teamRow = opts.team
   return {
@@ -141,7 +146,7 @@ function makeDb(opts: { team?: FakeTeam | undefined; teamList?: FakeTeam[] } = {
       update: vi.fn(),
       insert: vi.fn(),
       delete: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }),
-      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn({} as never),
+      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(fakeTx),
     },
   }
 }
@@ -297,8 +302,8 @@ describe('TeamsService.archive', () => {
     // task-archive-pending-modal (AC10): archiveDropTeam is now called WITH a
     // `tx` — the call is wrapped in `db.transaction()` so a mid-cascade
     // failure rolls back instead of leaving partial state. The fake
-    // `db.transaction` above hands the callback `{}` as the tx object.
-    expect(archiveDropTeamSpy).toHaveBeenCalledWith('team-1', {}, undefined, adminUser)
+    // `db.transaction` above hands the callback `fakeTx` as the tx object.
+    expect(archiveDropTeamSpy).toHaveBeenCalledWith('team-1', fakeTx, undefined, adminUser)
     expect(usersService.archive).not.toHaveBeenCalled()
   })
 
@@ -425,7 +430,8 @@ describe('TeamsService.archive', () => {
         // -for-byte indistinguishable, which is exactly the mutation-gate
         // survivor this strictness closes.
         for: (mode: string) => {
-          if (mode !== 'update') {
+          // The audit actor's `users` row is only held against its deletion.
+          if (mode !== 'update' && !(table === usersTable && mode === 'key share')) {
             throw new Error(`[AC10 fake db] .for(${JSON.stringify(mode)}) — expected 'update'`)
           }
           return thenable
@@ -498,7 +504,12 @@ describe('TeamsService.archive', () => {
 
   it('AC10: interrupting the DROP cascade mid-way leaves NOTHING changed (atomic)', async () => {
     const { db, store, teamId, dropId } = buildAtomicityFixture({ throwOnNthProjectUpdate: 2 })
-    const usersService = { archive: vi.fn(), unarchive: vi.fn(), getArchiveImpact: vi.fn() }
+    const usersService = {
+      archive: vi.fn(),
+      unarchive: vi.fn(),
+      getArchiveImpact: vi.fn(),
+      cancelShareProposalsInTx: vi.fn(),
+    }
     const service = new TeamsService(
       { db } as never,
       usersService as never,
@@ -528,7 +539,12 @@ describe('TeamsService.archive', () => {
   // interruption point — is proven to route through `tx`, not `this.db.db`.
   it('AC10: the full DROP cascade completes with every read/write routed through tx', async () => {
     const { db, store, teamId, dropId } = buildAtomicityFixture({})
-    const usersService = { archive: vi.fn(), unarchive: vi.fn(), getArchiveImpact: vi.fn() }
+    const usersService = {
+      archive: vi.fn(),
+      unarchive: vi.fn(),
+      getArchiveImpact: vi.fn(),
+      cancelShareProposalsInTx: vi.fn(),
+    }
     const service = new TeamsService(
       { db } as never,
       usersService as never,
@@ -561,7 +577,12 @@ describe('TeamsService.archive', () => {
   // SENIOR test, against the REAL `archiveDropTeam` (not a stub).
   it('AC9 (DROP path): archives drop + team + projects; HR/Junior membership is left untouched', async () => {
     const { db, store, teamId, dropId } = buildAtomicityFixture({})
-    const usersService = { archive: vi.fn(), unarchive: vi.fn(), getArchiveImpact: vi.fn() }
+    const usersService = {
+      archive: vi.fn(),
+      unarchive: vi.fn(),
+      getArchiveImpact: vi.fn(),
+      cancelShareProposalsInTx: vi.fn(),
+    }
     const service = new TeamsService(
       { db } as never,
       usersService as never,

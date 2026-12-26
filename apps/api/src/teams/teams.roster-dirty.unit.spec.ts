@@ -2,7 +2,7 @@ import type { SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { teamMembers, users } from '../database/schema'
+import { projects, teamMembers, users } from '../database/schema'
 import { markSeniorsDirty } from '../job-sourcing/dirty-producers'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { TeamsService } from './teams.service'
@@ -59,7 +59,13 @@ const tableName = (t: unknown) =>
   String((t as Record<symbol, unknown>)[Symbol.for('drizzle:Name')] ?? '?')
 
 function service(h: unknown, audit = { record: vi.fn().mockResolvedValue(undefined) }) {
-  return new TeamsService({ db: h } as never, {} as never, audit as never, makeNotificationsStub())
+  const users = { cancelShareProposalsInTx: vi.fn() }
+  return new TeamsService(
+    { db: h } as never,
+    users as never,
+    audit as never,
+    makeNotificationsStub(),
+  )
 }
 
 describe('TeamsService DROP-team roster hooks (S5)', () => {
@@ -130,6 +136,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   it('archiveDropTeam marks the senior dirty only after every row write (rows, then the lock)', async () => {
     const { h, writes } = handle([
       [{ id: 'd-1' }],
+      [{ id: 'p-1' }],
       [TEAM],
       [{ userId: 'd-1' }],
       [{ id: 'tm-1', userId: 'sn-1' }],
@@ -152,7 +159,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   // R10-L-3: the archive route id may be an uppercase uuid while the stored drop id is lowercase; the
   // expected id is compared in lowercase, so the same drop archives instead of answering 409.
   it('archiveDropTeam accepts an uppercase expectedDropId of the same drop', async () => {
-    const { h } = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1' }], [], []])
+    const { h } = handle([[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1' }], [], []])
     await expect(service(h).archiveDropTeam('team-1', h as never, 'D-1')).resolves.toEqual({
       archivedProjects: 0,
     })
@@ -161,21 +168,33 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row is locked before the team row,
   // the order `archiveDrop` and the drop guard of `addTeamMember` take; the projects are read after.
   it('archiveDropTeam locks the active drop user row first, then the team row', async () => {
-    const { h, reads } = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1', role: 'DROP' }], []])
+    const { h, reads } = handle([
+      [{ id: 'd-1' }],
+      [],
+      [TEAM],
+      [{ userId: 'd-1', role: 'DROP' }],
+      [],
+    ])
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({
       archivedProjects: 0,
     })
     expect(reads.map((r) => `${r.from}:${r.lock ?? '-'}`)).toEqual([
       'users:update',
+      'projects:-', // the live projects whose pending share proposals end, before the team row
       'teams:update',
       'team_members:-',
       'team_members:-',
       'projects:-',
     ])
+    expect(reads[1]!.fields).toEqual({ id: projects.id })
+    expect(new PgDialect().sqlToQuery(reads[1]!.where!)).toMatchObject({
+      sql: '("projects"."drop_id" = $1 and "projects"."archived_at" is null)',
+      params: ['d-1'],
+    })
     // One column is enough to lock the row; an empty projection would be invalid SQL.
     expect(reads[0]!.fields).toEqual({ id: users.id })
     // Round 6 (SO-R5-3): the drop read names the member's user id, the value matched to the lock.
-    expect(reads[2]!.fields).toEqual({ userId: teamMembers.userId })
+    expect(reads[3]!.fields).toEqual({ userId: teamMembers.userId })
     const q = new PgDialect().sqlToQuery(reads[0]!.where!)
     expect(q).toEqual({
       sql: '("users"."role" = $1 and "users"."id" in (select "team_members"."user_id" from "team_members" where "team_members"."team_id" = $2 and "team_members"."left_at" is null))',
@@ -208,8 +227,15 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
       409,
       'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
     ],
+    [
+      'a second locked drop has left the team since',
+      [{ id: 'd-1' }, { id: 'd-2' }],
+      'd-1',
+      409,
+      'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+    ],
   ])('archiveDropTeam refuses when %s', async (_l, locked, expected, status, code) => {
-    const { h, writes } = handle([locked, [TEAM], [{ userId: 'd-1' }], []])
+    const { h, writes } = handle([locked, ...locked.map(() => []), [TEAM], [{ userId: 'd-1' }], []])
     await expect(service(h).archiveDropTeam('team-1', h as never, expected)).rejects.toMatchObject({
       status,
       response: { code },
@@ -217,9 +243,20 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     expect(writes).toEqual([])
   })
 
+  it('archiveDropTeam refuses when the only locked drop has left the team since: 409, nothing written', async () => {
+    const { h, writes } = handle([[{ id: 'd-1' }], [], [TEAM], [], []])
+    await expect(service(h).archiveDropTeam('team-1', h as never)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+    expect(writes).toEqual([])
+  })
+
   it('archiveDropTeam refuses a team with two active drops (legacy data): 400, nothing written', async () => {
     const { h, writes } = handle([
       [{ id: 'd-1' }, { id: 'd-2' }],
+      [],
+      [],
       [TEAM],
       [{ userId: 'd-1' }, { userId: 'd-2' }],
       [],
@@ -232,7 +269,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   })
 
   it('archiveDropTeam with the expected locked drop, or with no drop and none expected: archived', async () => {
-    const one = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1' }], []])
+    const one = handle([[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1' }], []])
     await service(one.h).archiveDropTeam('team-1', one.h as never, 'd-1')
     expect(one.writes.at(-1)).toBe('update:teams')
     const none = handle([[], [TEAM], [], []])

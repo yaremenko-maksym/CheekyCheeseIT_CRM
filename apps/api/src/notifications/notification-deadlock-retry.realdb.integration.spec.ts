@@ -120,6 +120,7 @@ const usersService = (client: Client) =>
     {} as never,
     {} as never,
     notificationsOf(client),
+    {} as never,
   )
 
 async function wipe(): Promise<void> {

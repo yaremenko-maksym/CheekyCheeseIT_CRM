@@ -337,7 +337,7 @@ describe('TeamsService.archiveDropTeam', () => {
     // archiveDropTeam's row-read now locks with `.for('update')` before the
     // type check below runs — the mock chain needs the extra link.
     db.select = vi.fn().mockImplementation(() => ({
-      from: () => ({
+      from: (table: Table) => ({
         where: () => ({
           orderBy() {
             return this
@@ -345,20 +345,24 @@ describe('TeamsService.archiveDropTeam', () => {
           for: () => ({
             then: (fn: (rows: unknown[]) => unknown) =>
               Promise.resolve(
-                fn([
-                  {
-                    id: 'team-1',
-                    name: 'X',
-                    type: 'SENIOR',
-                    archivedAt: null,
-                  },
-                ]),
+                fn(
+                  getTableName(table) !== 'teams'
+                    ? []
+                    : [
+                        {
+                          id: 'team-1',
+                          name: 'X',
+                          type: 'SENIOR',
+                          archivedAt: null,
+                        },
+                      ],
+                ),
               ),
           }),
         }),
       }),
     }))
-    await expect(svc.archiveDropTeam('team-1')).rejects.toMatchObject({
+    await expect(svc.archiveDropTeam('team-1', db as never)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TEAM_DROP_TEAMS_ONLY', statusCode: 400 }),
     })
   })
@@ -377,7 +381,7 @@ describe('TeamsService.archiveDropTeam', () => {
         }),
       }),
     }))
-    await expect(svc.archiveDropTeam('ghost-team')).rejects.toMatchObject({
+    await expect(svc.archiveDropTeam('ghost-team', db as never)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TEAM_NOT_FOUND', statusCode: 404 }),
     })
   })
@@ -385,7 +389,7 @@ describe('TeamsService.archiveDropTeam', () => {
   it('rejects an already-archived DROP team with TEAM_ALREADY_ARCHIVED', async () => {
     const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
     db.select = vi.fn().mockImplementation(() => ({
-      from: () => ({
+      from: (table: Table) => ({
         where: () => ({
           orderBy() {
             return this
@@ -393,20 +397,24 @@ describe('TeamsService.archiveDropTeam', () => {
           for: () => ({
             then: (fn: (rows: unknown[]) => unknown) =>
               Promise.resolve(
-                fn([
-                  {
-                    id: 'team-1',
-                    name: 'X',
-                    type: 'DROP',
-                    archivedAt: new Date(),
-                  },
-                ]),
+                fn(
+                  getTableName(table) !== 'teams'
+                    ? []
+                    : [
+                        {
+                          id: 'team-1',
+                          name: 'X',
+                          type: 'DROP',
+                          archivedAt: new Date(),
+                        },
+                      ],
+                ),
               ),
           }),
         }),
       }),
     }))
-    await expect(svc.archiveDropTeam('team-1')).rejects.toMatchObject({
+    await expect(svc.archiveDropTeam('team-1', db as never)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'TEAM_ALREADY_ARCHIVED', statusCode: 400 }),
     })
   })

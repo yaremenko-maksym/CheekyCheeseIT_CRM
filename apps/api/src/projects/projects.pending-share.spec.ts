@@ -18,7 +18,7 @@ import { ProjectAccessService } from './project-access.service'
 import { projectFinanceSettings, projects, transactions } from '../database/schema'
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
@@ -148,6 +148,13 @@ function buildHarness(
   vi.mocked(lockUserRowFirst).mockImplementation(async (tx, userId) => {
     lockOrder.push(`users:key-share:${userId}${(tx as unknown) === txHandle ? '' : ':wrong-tx'}`)
   })
+
+  vi.mocked(lockUserRowsFirst).mockImplementation(async (_tx, locks) =>
+    [...locks].map(([id, strength]) => {
+      lockOrder.push(`users:${strength}:${id}`)
+      return { id, role: 'SENIOR' as const, archivedAt: null }
+    }),
+  )
 
   const makeUpdateChain = (
     log: Array<{ table: unknown; values?: Record<string, unknown> }>,
@@ -940,9 +947,9 @@ describe('ProjectsService.rejectSeniorShareChange — impersonation guard', () =
 // project row on every path. PR #1623 fix round 3 (SR-M-3) puts one more
 // lock in front: the `users` row the transaction's later FK writes reference
 // (audit `actor_id`, `project_finance_settings.updated_by`), `FOR KEY SHARE`,
-// so the global order is users -> approvals -> projects. Propose needs no
-// extra call: its approvals insert takes that KEY SHARE before the project
-// write already.
+// so the global order is users -> approvals -> projects. Propose takes the
+// approver's row `FOR SHARE` (a role change or an archive waits for it); its approvals
+// insert takes the operator's KEY SHARE before the project write already.
 // ---------------------------------------------------------------------------
 describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects) on every path', () => {
   it('propose (update) touches approvals before writing the project row', async () => {
@@ -954,7 +961,8 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
     expect(h.lockOrder).toEqual([
       // The edit, a transaction of its own.
       ...['projects:for-no-key-update', 'projects:update'],
-      ...['approvals:proposeInTx', 'projects:for-no-key-update', 'projects:update'],
+      ...['users:share:senior-1', 'approvals:proposeInTx'],
+      ...['projects:for-no-key-update', 'projects:update'],
     ])
   })
 

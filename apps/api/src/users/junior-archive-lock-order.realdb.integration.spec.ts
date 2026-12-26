@@ -205,6 +205,7 @@ describe.skipIf(!hasDatabaseUrl())(
         new TeamAuditLogService(clientB.svc),
         gatedAuditB,
         new AuditLogService(clientB.svc),
+        {} as never,
         {} as never, // TeamsService — only the DROP branch calls it
       )
 
@@ -214,6 +215,7 @@ describe.skipIf(!hasDatabaseUrl())(
         new ProjectAuditLogService(clientA.svc),
         {} as never, // UsersService — only unarchive calls it
         { findOne: async () => null } as never,
+        {} as never,
       )
 
       const b = userArchive.archive(JUNIOR_ID, ADMIN_ID, { id: ADMIN_ID, role: 'ADMIN' })

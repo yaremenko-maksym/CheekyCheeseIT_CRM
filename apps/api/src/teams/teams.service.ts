@@ -481,24 +481,24 @@ export class TeamsService {
    *    the salary cron reads, and the cascade never touches it. An earlier
    *    revision of this method DID detach both; that was removed here.
    *  - `teams.archivedAt=now()`.
+   *  - Pending share proposals of the drop-projects (and of the drop) → cancelled, before the team and
+   *    project rows (lock order). `operatorId`: whom their audit entries name; the caller holds that
+   *    `users` row.
    *
    * Returns `{ archivedProjects }`.
    */
   async archiveDropTeam(
     teamId: string,
-    tx?: DrizzleTx,
+    handle: DrizzleTx,
     expectedDropId?: string,
     actor?: WriteActor,
+    operatorId: string | null = actor?.impersonatorId ?? actor?.id ?? null,
   ): Promise<{ archivedProjects: number }> {
-    const handle = tx ?? this.db.db
     // security-review PR #584 round 2 (MED-4): same row-lock rationale as
     // UsersService.archive/archiveDrop — this is the SECOND layer, reached
     // from all three entry points (TeamsService.archive DROP branch,
     // UsersService.archiveDrop, UsersService.archive DROP branch), so it
-    // closes the race even for a caller that forgot its own lock. `.for()`
-    // is a no-op outside an open transaction (no caller does that today —
-    // all three pass `tx`), so this stays harmless if `handle` is ever the
-    // bare pool.
+    // closes the race even for a caller that forgot its own lock.
     // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row first, then the team row, the
     // order `archiveDrop` and the drop guard of `addTeamMember` take, so neither deadlocks with
     // this path, and a project create for the drop (it locks the same user row) waits for the
@@ -515,6 +515,19 @@ export class TeamsService {
       )
       .orderBy(asc(users.id))
       .for('update')
+    for (const drop of lockedDrops) {
+      const live = await handle
+        .select({ id: projects.id })
+        .from(projects)
+        .where(and(eq(projects.dropId, drop.id), isNull(projects.archivedAt)))
+      await this.usersService.cancelShareProposalsInTx(
+        handle,
+        drop.id,
+        operatorId,
+        { id: teamId, strength: 'update' },
+        live.map((p) => p.id),
+      )
+    }
     const team = await handle
       .select()
       .from(teams)
@@ -539,8 +552,10 @@ export class TeamsService {
     // Round 6 on PR #1559 (SO-R5-4): legacy data with two active drops has no "the" drop to act on.
     if (dropRows.length > 1) throw apiError('TEAM_ALREADY_HAS_DROP', HttpStatus.BAD_REQUEST)
     const dropId = dropRows[0]?.userId ?? null
-    // SO-R5-3/4: the drop acted on is the one locked above, and the one the caller archives.
-    const lockedDrop = dropId === null || lockedDrops.some((d) => d.id === dropId)
+    // SO-R5-3/4: the drop acted on is the one locked above, and the one the caller archives. A drop who
+    // left the team while this waited is not archived, so their proposals must not end here either.
+    const lockedDrop =
+      lockedDrops.length === dropRows.length && (lockedDrops[0]?.id ?? null) === dropId
     // R10-L-3: the route/archive id may be an uppercase uuid; the stored id is lowercase.
     const expectedLower = expectedDropId?.toLowerCase()
     if (!lockedDrop || (expectedLower !== undefined && dropId !== expectedLower)) {

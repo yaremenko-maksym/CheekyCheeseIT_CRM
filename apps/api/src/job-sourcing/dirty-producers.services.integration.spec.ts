@@ -125,6 +125,7 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
       {} as never,
       { getStatus: async () => 'NONE' as const } as never,
       makeNotificationsStub(),
+      {} as never,
     )
     ;(teams as unknown as { usersService: UsersService }).usersService = users
     projects = buildProjectsService(dbSvc, {
