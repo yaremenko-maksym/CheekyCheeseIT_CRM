@@ -107,16 +107,18 @@ describe('adding a member', () => {
       expect.stringContaining('Person free'),
     ])
 
-    await userEvent.click(dialog.getAllByRole('button', { name: 'Додати' })[0]!)
-    expect(await dialog.findByRole('button', { name: 'Додано' })).toBeInTheDocument()
-    expect(dialog.getAllByRole('button', { name: 'Додати' })).toHaveLength(1)
+    await userEvent.click(dialog.getByRole('button', { name: 'Додати до складу: Person hr' }))
+    expect(
+      await dialog.findByRole('button', { name: 'Додано до складу: Person hr' }),
+    ).toBeInTheDocument()
+    expect(dialog.getAllByRole('button', { name: /^Додати до складу: / })).toHaveLength(1)
     expect(http.post).toHaveBeenCalledExactlyOnceWith('/projects/p-1/members', { userId: 'hr' })
 
     await userEvent.keyboard('{Escape}')
     await gone('add-member-dialog')
     await press('add-member-btn')
     const again = within(await screen.findByTestId('add-member-dialog'))
-    expect(again.getAllByRole('button', { name: 'Додати' })).toHaveLength(2)
+    expect(again.getAllByRole('button', { name: /^Додати до складу: / })).toHaveLength(2)
   })
 
   it('says nothing about how many there are until the list is here', async () => {

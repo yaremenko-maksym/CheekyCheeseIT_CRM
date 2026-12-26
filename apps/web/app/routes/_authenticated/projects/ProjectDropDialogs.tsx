@@ -44,6 +44,7 @@ export function ProjectDropDialogs({
       t`Не вдалося змінити дропа`,
     )
     setAttaching(null)
+    if (result.kind === 'saved') writer.saved(dropId ? t`Дропа прив’язано` : t`Дропа відв’язано`)
     if (result.kind === 'saved' || result.kind === 'unknown') {
       onCloseDropPicker()
       onCloseDetachDropConfirm()

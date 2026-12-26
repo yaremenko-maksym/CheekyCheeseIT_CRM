@@ -175,12 +175,15 @@ export function useCancelPendingShare(
 export function CancelPendingShareButton({
   scope,
   id,
+  subject,
   currentPercent,
   pendingPercent,
   onActed,
 }: {
   scope: PendingShareScope
   id: string
+  /** Whose share it is, or of which project: the question names it. */
+  subject: string | undefined
   /** The share in force, named beside the proposed one in the question. */
   currentPercent?: number
   /**
@@ -211,6 +214,7 @@ export function CancelPendingShareButton({
       scope={scope}
       id={id}
       testScope={scope}
+      subject={subject}
       currentPercent={currentPercent}
       pendingPercent={pendingPercent}
       onActed={onActed}
@@ -225,6 +229,7 @@ export function CancelPendingShareButton({
 function CancelPendingShareConfirm({
   open,
   scope,
+  subject,
   currentPercent,
   pendingPercent,
   onBack,
@@ -233,6 +238,7 @@ function CancelPendingShareConfirm({
   open: boolean
   /** Also a test id: an indicator button and its `…-in-dialog` twin can stand on one page. */
   scope: PendingShareScope | `${PendingShareScope}-in-dialog`
+  subject: string | undefined
   currentPercent: number | undefined
   pendingPercent: number
   onBack: () => void
@@ -247,25 +253,34 @@ function CancelPendingShareConfirm({
       // «Залишити», not «Скасувати»: here that word would name both answers.
       back={t`Залишити`}
       act={t`Скасувати пропозицію`}
+      quiet
       testId={`cancel-pending-share-confirm-${scope}`}
       actTestId={`cancel-pending-share-confirm-button-${scope}`}
       onBack={onBack}
       onAct={onConfirm}
     >
       {currentPercent === undefined ? null : (
-        <dl
-          className="grid grid-cols-2 text-[15px] leading-5 tabular-nums"
+        <table
+          className="w-full text-left text-[15px] leading-5 tabular-nums"
           data-testid={`cancel-pending-share-numbers-${scope}`}
         >
-          <div>
-            <dt className="text-[13px] text-muted-foreground">{t`Діюча`}</dt>
-            <dd className="font-semibold">{currentPercent}%</dd>
-          </div>
-          <div>
-            <dt className="text-[13px] text-muted-foreground">{t`Пропозиція`}</dt>
-            <dd>{pendingPercent}%</dd>
-          </div>
-        </dl>
+          <thead>
+            <tr className="text-[13px] text-muted-foreground">
+              <td className="py-1" />
+              <th scope="col" className="py-1 pl-3 text-right font-normal">{t`Діюча`}</th>
+              <th scope="col" className="py-1 pl-3 text-right font-normal">{t`Пропозиція`}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" className="py-1 font-normal wrap-anywhere">
+                {subject === undefined ? t`Частка сеньйора` : t`Частка сеньйора, ${subject}`}
+              </th>
+              <td className="py-1 pl-3 text-right align-top">{currentPercent}%</td>
+              <td className="py-1 pl-3 text-right align-top font-semibold">{pendingPercent}%</td>
+            </tr>
+          </tbody>
+        </table>
       )}
     </ProjectConfirm>
   )
@@ -276,6 +291,7 @@ function CancelPendingShare({
   scope,
   id,
   testScope,
+  subject,
   currentPercent,
   pendingPercent,
   onActed,
@@ -283,6 +299,7 @@ function CancelPendingShare({
   scope: PendingShareScope
   id: string
   testScope: PendingShareScope | `${PendingShareScope}-in-dialog`
+  subject: string | undefined
   currentPercent: number | undefined
   pendingPercent: number
   onActed?: (() => void) | undefined
@@ -306,6 +323,7 @@ function CancelPendingShare({
       <CancelPendingShareConfirm
         open={asking}
         scope={testScope}
+        subject={subject}
         currentPercent={currentPercent}
         pendingPercent={pendingPercent}
         onBack={() => setAsking(false)}
@@ -400,6 +418,7 @@ export function PendingShareEditNotice({
         scope={scope}
         id={id}
         testScope={`${scope}-in-dialog`}
+        subject={approverName}
         currentPercent={currentPercent}
         pendingPercent={pendingPercent}
       />

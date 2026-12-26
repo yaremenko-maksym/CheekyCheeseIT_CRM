@@ -609,6 +609,7 @@ export function OverviewTab({ user, mode, data, permissions, onGoToTab }: Overvi
                       <CancelPendingShareButton
                         scope="user"
                         id={user.id}
+                        subject={user.displayName}
                         currentPercent={user.seniorSharePercent}
                         pendingPercent={
                           user.pendingSeniorShare.percent === null

@@ -45,8 +45,18 @@ export function useCreateProjectForm({
   }
 
   /** The project is there: the form closes, unless something was typed after the press. */
-  const created = () => {
-    if (sent.current === JSON.stringify(createForm.state.values)) return close()
+  const created = (project?: ProjectDto) => {
+    if (sent.current === JSON.stringify(createForm.state.values)) {
+      // It is not in the list of active ones yet, so its maker would look for it in vain.
+      if (project)
+        toast.success(
+          project.status === 'DRAFT'
+            ? t`Проєкт створено. Він чекає на підтвердження.`
+            : t`Проєкт створено`,
+          { description: `${project.companyName}, ${project.name}` },
+        )
+      return close()
+    }
     toast.success(
       t`Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту.`,
     )
@@ -80,7 +90,7 @@ export function useCreateProjectForm({
         }),
       t`Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
     )
-    if (result.kind === 'saved') created()
+    if (result.kind === 'saved') created(result.data.data)
   }
 
   const createForm = useForm({
@@ -98,7 +108,8 @@ export function useCreateProjectForm({
       seniorSharePercentOverride: DROP_PROJECT_SENIOR_SHARE_PERCENT as number,
       rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
-      startDate: new Date().toISOString().slice(0, 10),
+      // The day it is where the user is, as the field writes it.
+      startDate: new Date().toLocaleDateString('sv'),
       techStack: '',
       teamSize: '',
       benefits: '',

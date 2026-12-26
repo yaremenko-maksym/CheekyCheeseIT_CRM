@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { useOnline } from '@/hooks/use-online'
+import { useDecisionGuard } from '@/hooks/use-press-guard'
 import { cn } from '@/lib/utils'
 import { ProjectConfirm } from '@/routes/_authenticated/projects/components/ProjectConfirm'
 
@@ -71,6 +72,7 @@ export function DecisionActions({
   if (reject.unanswered && !lost) setLost(true)
   const field = useRef<HTMLTextAreaElement>(null)
   const held = busy || !online
+  const guard = useDecisionGuard()
 
   const state: RejectState = !open
     ? 'closed'
@@ -113,19 +115,10 @@ export function DecisionActions({
   return (
     <>
       <div
+        {...guard}
         data-testid={testIds.actions}
         className={cn('relative z-[2] flex flex-wrap justify-end gap-3', className)}
       >
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
-          onClick={press(() => setOpen(true))}
-          aria-disabled={held || undefined}
-          data-testid={testIds.reject}
-        >
-          {t`Відхилити`}
-        </Button>
         <Button
           type="button"
           className="relative h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
@@ -149,9 +142,19 @@ export function DecisionActions({
           )}
           {t`Підтвердити`}
         </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+          onClick={press(() => setOpen(true))}
+          aria-disabled={held || undefined}
+          data-testid={testIds.reject}
+        >
+          {t`Відхилити`}
+        </Button>
       </div>
       {approve.unread ? (
-        <div className="relative z-[2] pt-2">
+        <div {...guard} className="relative z-[2] pt-2">
           <BlockFailure
             testId="share-approve-unread"
             busy={approve.pending}

@@ -1,9 +1,10 @@
 /** A question of the project screens stays the top layer when the sheet under it mounts anew. */
-import { act, render, screen } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { PRESS_GUARD } from '@/lib/press-guard'
 import { ProjectConfirm, WasBecomes } from '../components/ProjectConfirm'
 
 let width = 1440
@@ -118,4 +119,38 @@ it.each([true, false])('only a loss has a red button: %s', (destructive) => {
   ask({ destructive })
   const act = screen.getByRole('button', { name: 'Так' })
   expect(act.classList.contains('bg-red-700')).toBe(destructive)
+})
+
+it('a question that has just appeared takes no press, and a moment later it does', async () => {
+  PRESS_GUARD.ms = 500
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const onAct = vi.fn()
+  const onBack = vi.fn()
+  render(
+    <ProjectConfirm
+      open
+      title="Архівувати?"
+      description="Acme"
+      act="Архівувати"
+      onBack={onBack}
+      onAct={onAct}
+      testId="question"
+    />,
+    { wrapper: I18nTestProvider },
+  )
+  const press = (name: string, ms: number) => {
+    const event = createEvent.click(screen.getByRole('button', { name }))
+    Object.defineProperty(event, 'timeStamp', { value: ms })
+    fireEvent(screen.getByRole('button', { name }), event)
+  }
+  now = 1200
+  expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
+  press('Архівувати', 1450)
+  press('Скасувати', 1450)
+  expect(onAct).not.toHaveBeenCalled()
+  expect(onBack).not.toHaveBeenCalled()
+  press('Архівувати', 1500)
+  expect(onAct).toHaveBeenCalledTimes(1)
+  PRESS_GUARD.ms = 0
 })

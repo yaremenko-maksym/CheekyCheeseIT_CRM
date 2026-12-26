@@ -203,7 +203,7 @@ describe('ProjectMemberDialogs — add picker', () => {
     expect(imgs[0]?.getAttribute('src')).toBe('https://img.example/m.png')
     // the url itself is never rendered as text (guards `url || <img>`)
     expect(screen.queryByText('https://img.example/m.png')).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^Додати до складу: / })).toHaveLength(2)
   })
 
   it('colours the role badge by role, falling back to the junior variant for a role without one', () => {
@@ -224,14 +224,14 @@ describe('ProjectMemberDialogs — add picker', () => {
 
   it('an added person has a quiet button that does nothing', async () => {
     setup({ addMemberOpen: true, addedMemberIds: new Set(['c1']) })
-    const added = screen.getByRole('button', { name: 'Додано' })
+    const added = screen.getByRole('button', { name: /^Додано до складу: / })
     expect(added).toHaveAttribute('aria-disabled', 'true')
     expect(added).toHaveClass('border')
-    expect(screen.getByRole('button', { name: 'Додати' })).not.toHaveClass('border')
+    expect(screen.getByRole('button', { name: /^Додати до складу: / })).not.toHaveClass('border')
     expect(added.className).not.toContain('bg-primary')
     await userEvent.click(added)
     expect(api.post).not.toHaveBeenCalled()
-    const todo = screen.getByRole('button', { name: 'Додати' })
+    const todo = screen.getByRole('button', { name: /^Додати до складу: / })
     expect(todo).not.toHaveAttribute('aria-disabled')
     expect(todo.className).toContain('bg-primary')
   })
@@ -240,12 +240,12 @@ describe('ProjectMemberDialogs — add picker', () => {
     let resolve: (v: unknown) => void = () => {}
     vi.mocked(api.post).mockReturnValue(new Promise((r) => (resolve = r)))
     const { onMemberAdded, invalidate } = setup({ addMemberOpen: true })
-    const [first] = screen.getAllByRole('button', { name: 'Додати' })
+    const [first] = screen.getAllByRole('button', { name: /^Додати до складу: / })
     await userEvent.click(first!)
     await waitFor(() => expect(first).toHaveAttribute('aria-busy', 'true'))
     expect(first).toHaveTextContent(/^Додати$/)
     // One write of a project at a time: the others wait, and only the pressed one says it is busy.
-    const second = screen.getAllByRole('button', { name: 'Додати' })[1]!
+    const second = screen.getAllByRole('button', { name: /^Додати до складу: / })[1]!
     expect(second).toHaveAttribute('aria-disabled', 'true')
     expect(second).not.toHaveAttribute('aria-busy')
     await userEvent.click(second)
@@ -261,7 +261,7 @@ describe('ProjectMemberDialogs — add picker', () => {
   it('clears the pending state when the add fails and does not report an add', async () => {
     vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     const { onMemberAdded, onCloseAddMember } = setup({ addMemberOpen: true })
-    const [first] = screen.getAllByRole('button', { name: 'Додати' })
+    const [first] = screen.getAllByRole('button', { name: /^Додати до складу: / })
     await userEvent.click(first!)
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     await waitFor(() => expect(first).not.toHaveAttribute('aria-disabled'))
@@ -284,26 +284,30 @@ describe('ProjectMemberDialogs — add picker', () => {
       }),
     )
     setup({ addMemberOpen: true })
-    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await userEvent.click(screen.getAllByRole('button', { name: /^Додати до складу: / })[0]!)
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Ця людина працює також в інших проєктах або командах — зверніться до адміністратора',
       ),
     )
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^Додати до складу: / })).toHaveLength(2),
+    )
   })
 
   it('toasts the fallback text and clears the pending state when the error carries no message', async () => {
     vi.mocked(toast.error).mockClear()
     vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     setup({ addMemberOpen: true })
-    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await userEvent.click(screen.getAllByRole('button', { name: /^Додати до складу: / })[0]!)
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Не вдалося додати до складу. Спробуйте ще раз трохи пізніше.',
       ),
     )
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^Додати до складу: / })).toHaveLength(2),
+    )
   })
 
   it('closing the picker via Escape calls onCloseAddMember', async () => {
@@ -336,9 +340,9 @@ describe('ProjectMemberDialogs — add picker', () => {
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
-    const [first] = screen.getAllByRole('button', { name: 'Додати' })
+    const [first] = screen.getAllByRole('button', { name: /^Додати до складу: / })
     await userEvent.click(first!)
-    expect(await screen.findByRole('button', { name: 'Додано' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /^Додано до складу: / })).toBeTruthy()
   })
 })
 
@@ -372,7 +376,7 @@ describe('ProjectMemberDialogs, a write without an answer', () => {
   ] as const)('add: closes, and a check that finds %s says so', async (_what, list, verdict) => {
     vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
     const { onCloseAddMember, onMemberAdded } = setup({ addMemberOpen: true })
-    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await userEvent.click(screen.getAllByRole('button', { name: /^Додати до складу: / })[0]!)
     await waitFor(() => expect(onCloseAddMember).toHaveBeenCalledTimes(1))
     expect(onMemberAdded).not.toHaveBeenCalled()
     members(...list)

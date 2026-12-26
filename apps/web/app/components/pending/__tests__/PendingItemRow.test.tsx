@@ -198,6 +198,7 @@ describe('a senior share that waits for an answer', () => {
     expect(JSON.parse(screen.getByTestId('cancel-share').textContent!)).toEqual({
       scope: 'project',
       id: 'subj-1',
+      subject: 'Acme',
       currentPercent: 26,
       pendingPercent: 31,
     })

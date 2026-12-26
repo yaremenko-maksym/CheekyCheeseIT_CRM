@@ -1,10 +1,13 @@
+import { useRef } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ArchiveRestore, User, Users } from 'lucide-react'
 import { cascadeEntitiesOf, type UnarchiveCascadeEntity } from '@/hooks/use-archive'
+import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { PROJECT_HEADING_ID } from './constants'
 import { PendingButton } from './components/PendingButton'
 import { ProjectConfirm } from './components/ProjectConfirm'
 import { readProject, useProjectWriter } from './use-project-writer'
@@ -44,6 +47,8 @@ export function ProjectUnarchiveHeaderButton({
 }) {
   const { t } = useLingui()
   const { writer, unarchive } = useUnarchive(projectId)
+  const place = useRef<HTMLDivElement>(null)
+  useFocusOnLeave(place, PROJECT_HEADING_ID)
   const press = async () => {
     const result = await unarchive('')
     if (result.kind === 'saved') writer.saved(t`Проєкт відновлено`)
@@ -51,16 +56,18 @@ export function ProjectUnarchiveHeaderButton({
     if (entities) onCascadeRequired(entities)
   }
   return (
-    <PendingButton
-      variant="outline"
-      pending={writer.state === 'pending'}
-      blocked={writer.blocked}
-      onClick={() => void press()}
-      data-testid="project-unarchive-button"
-    >
-      <ArchiveRestore aria-hidden className="size-4" />
-      <Trans>Відновити</Trans>
-    </PendingButton>
+    <div ref={place}>
+      <PendingButton
+        variant="outline"
+        pending={writer.state === 'pending'}
+        blocked={writer.blocked}
+        onClick={() => void press()}
+        data-testid="project-unarchive-button"
+      >
+        <ArchiveRestore aria-hidden className="size-4" />
+        <Trans>Відновити</Trans>
+      </PendingButton>
+    </div>
   )
 }
 

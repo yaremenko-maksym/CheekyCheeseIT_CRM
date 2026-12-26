@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
+import { usePressGuard } from '@/hooks/use-press-guard'
 import { cn } from '@/lib/utils'
 
 /** From here the create form stands beside the list instead of over it (spec §3.3). */
@@ -37,6 +38,8 @@ function useSheetKind(): string {
 /**
  * A question of the project screens: a card at the bottom edge of a phone with the action on top, a
  * centred dialog with two equal halves from 640. The focus starts on the way back, Escape takes it.
+ * On a phone the action comes up under the finger that asked for it, so a question that has just
+ * appeared takes no press.
  */
 export function ProjectConfirm({
   open,
@@ -46,6 +49,7 @@ export function ProjectConfirm({
   back,
   act,
   destructive,
+  quiet,
   pending = false,
   disabled = false,
   focus,
@@ -63,6 +67,8 @@ export function ProjectConfirm({
   back?: ReactNode
   act: ReactNode
   destructive?: boolean
+  /** For taking back what nobody has agreed to yet: red words on a quiet button, in a wider card. */
+  quiet?: boolean
   /** The request is on its way: the label and the width stay, the card waits for the answer. */
   pending?: boolean
   disabled?: boolean
@@ -80,14 +86,19 @@ export function ProjectConfirm({
   const stopped = pending || disabled
   const sheetKind = useSheetKind()
   const opener = useRef<Element | null>(null)
+  const shownAt = useRef(-Infinity)
+  const guard = usePressGuard(shownAt)
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
       <AlertDialogContent
         key={sheetKind}
-        className={
+        {...guard}
+        className={cn(
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-          'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-xl bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]'
-        }
+          'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-xl bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]',
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          quiet && 'sm:max-w-[520px]',
+        )}
         data-testid={testId}
         onCloseAutoFocus={(event) => {
           const next = leaveTo && document.getElementById(leaveTo)
@@ -97,6 +108,7 @@ export function ProjectConfirm({
         }}
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement
+          shownAt.current = performance.now()
           if (!focus) return
           event.preventDefault()
           focus.current?.focus()
@@ -135,6 +147,7 @@ export function ProjectConfirm({
                 'order-1 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 sm:order-2',
                 // The red of the theme leaves white text at 3.6:1.
                 destructive && 'bg-red-700 text-white hover:bg-red-700/90',
+                quiet && 'bg-secondary text-red-400 hover:bg-secondary/80',
               )}
               aria-busy={pending || undefined}
               aria-disabled={stopped || undefined}
@@ -160,22 +173,22 @@ export function WasBecomes({
 }) {
   const { t } = useLingui()
   return (
-    <table className="w-full table-fixed text-left text-[15px] leading-5 tabular-nums">
+    <table className="w-full text-left text-[15px] leading-5 tabular-nums">
       <thead>
         <tr className="text-[13px] text-muted-foreground">
-          <td className="w-2/5 py-1" />
-          <th scope="col" className="py-1 font-normal">{t`Було`}</th>
-          <th scope="col" className="py-1 font-normal">{t`Стане`}</th>
+          <td className="py-1" />
+          <th scope="col" className="py-1 pl-3 text-right font-normal">{t`Було`}</th>
+          <th scope="col" className="py-1 pl-3 text-right font-normal">{t`Стане`}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
           <tr key={row.key} data-testid={`becomes-${row.key}`}>
-            <th scope="row" className="py-1 pr-2 font-normal wrap-anywhere">
+            <th scope="row" className="py-1 font-normal">
               {row.label}
             </th>
-            <td className="py-1 pr-2 wrap-anywhere">{row.was}</td>
-            <td className="py-1 font-semibold wrap-anywhere">{row.becomes}</td>
+            <td className="py-1 pl-3 text-right">{row.was}</td>
+            <td className="py-1 pl-3 text-right font-semibold">{row.becomes}</td>
           </tr>
         ))}
       </tbody>

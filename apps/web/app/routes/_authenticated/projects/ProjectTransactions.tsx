@@ -7,7 +7,8 @@ import { TransactionDetailDialog } from '@/routes/_authenticated/finance/compone
 import { TransactionRow } from '@/routes/_authenticated/finance/components/TransactionRow'
 import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useDeviceClass } from '@/hooks/use-device-class'
+import { useMediaQuery } from '@/hooks/use-device-class'
+import { TABLE_QUERY } from './constants'
 import { BlockFailure } from '@/components/projects/BlockFailure'
 import { ProjectIncomeSplit } from './components/ProjectIncomeSplit'
 import { ProjectShareInfo } from './components/ProjectShares'
@@ -32,7 +33,7 @@ export function ProjectTransactions({
   onRetry: () => void
 }) {
   const { t } = useLingui()
-  const phone = useDeviceClass() === 'mobile'
+  const roomForTable = useMediaQuery(TABLE_QUERY)
   const [selected, setSelected] = useState<TransactionDto | null>(null)
 
   const list = useQuery({
@@ -93,7 +94,7 @@ export function ProjectTransactions({
           <p className="border-t border-border/60 py-3 text-[15px] leading-5 text-muted-foreground">
             <Trans>Транзакцій по проєкту ще немає</Trans>
           </p>
-        ) : phone ? (
+        ) : !roomForTable ? (
           <ProjectTransactionList
             transactions={list.data}
             viewer={viewer}

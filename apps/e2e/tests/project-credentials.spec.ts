@@ -30,6 +30,7 @@
  */
 
 import { test, expect, USERS, API_RE } from './fixtures'
+import { pressOnceRead } from './fixtures/press'
 
 // ---------------------------------------------------------------------------
 // Project IDs — UUID-format (обязательно для Zod-схем)
@@ -696,7 +697,7 @@ test.describe('ADMIN project detail — credentials section', () => {
     await expect(confirmDialog.getByText('GitHub', { exact: false })).toBeVisible()
 
     // Подтверждаем удаление
-    await confirmDialog.getByRole('button', { name: 'Видалити' }).click()
+    await pressOnceRead(confirmDialog.getByRole('button', { name: 'Видалити' }))
 
     // Запись исчезла
     await expect(section.getByTestId(`credentials-item-${CRED_ID_1}`)).not.toBeVisible({

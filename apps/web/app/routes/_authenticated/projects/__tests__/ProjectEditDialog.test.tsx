@@ -98,7 +98,10 @@ const shownValues = (): Record<string, unknown> =>
 type Props = React.ComponentProps<typeof ProjectEditDialog>
 
 let qc: QueryClient
+/** What the server answers for the project: the one on the page, unless a test says other. */
+let served: Props['project']
 function tree(props: Props) {
+  served = props.project
   return (
     <QueryClientProvider client={qc}>
       <ProjectEditDialog {...props} />
@@ -126,6 +129,9 @@ function setup(over: Partial<Props> = {}) {
 /** Saves, and says yes to the money question when there is one. */
 async function save(): Promise<Record<string, unknown>> {
   await userEvent.click(screen.getByTestId('project-form-submit'))
+  await waitFor(() =>
+    expect(screen.getByTestId('project-form-submit')).not.toHaveAttribute('aria-busy'),
+  )
   const money = screen.queryByTestId('project-money-confirm-act')
   if (money) await userEvent.click(money)
   await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1))
@@ -139,7 +145,9 @@ beforeEach(async () => {
   clearWrites()
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
-  vi.mocked(api.get).mockReset()
+  vi.mocked(api.get)
+    .mockReset()
+    .mockImplementation(() => Promise.resolve({ data: served }))
   vi.mocked(api.patch).mockReset()
   vi.mocked(api.patch).mockResolvedValue({ data: {} })
   h.form = null
@@ -754,6 +762,137 @@ describe('ProjectEditDialog: new money is shown before it is sent', () => {
     setField('seniorSharePercentOverride', null)
     await userEvent.click(screen.getByTestId('project-form-submit'))
     expect(await screen.findByTestId('project-money-confirm')).toHaveTextContent(waits)
+  })
+
+  describe('the project is read again before the question', () => {
+    const press = () => userEvent.click(screen.getByTestId('project-form-submit'))
+    const moved = 'Умови щойно змінилися. Перевірте стовпець «Було».'
+
+    it('terms somebody has changed meanwhile: the question shows them and says so', async () => {
+      const { rerender, props } = setup()
+      vi.mocked(api.get).mockResolvedValue({ data: makeProject({ rate: 48 }) })
+      setField('rate', '55')
+      await press()
+      const card = await screen.findByTestId('project-money-confirm')
+      expect(api.get).toHaveBeenCalledExactlyOnceWith('/projects/proj-1', { timeout: 15_000 })
+      expect(qc.getQueryData(['projects', 'proj-1'])).toMatchObject({ rate: 48 })
+      // The page hands the read project down.
+      rerender(tree({ ...props, project: makeProject({ rate: 48 }) }))
+      expect(within(card).getByTestId('becomes-rate')).toHaveTextContent(/^Ставка48 EUR55 EUR$/)
+      expect(card).toHaveTextContent(moved)
+      expect(api.patch).not.toHaveBeenCalled()
+    })
+
+    it('the same terms: not a word about a change', async () => {
+      setup()
+      setField('rate', '55')
+      await press()
+      expect(await screen.findByTestId('project-money-confirm')).not.toHaveTextContent(moved)
+    })
+
+    it('a field nobody touched here is not sent back to its old value', async () => {
+      const { rerender, props } = setup()
+      const now = makeProject({ name: 'Renamed', seniorSharePercentOverride: 33 })
+      vi.mocked(api.get).mockResolvedValue({ data: now })
+      setField('rate', '55')
+      await press()
+      await screen.findByTestId('project-money-confirm')
+      rerender(tree({ ...props, project: now }))
+      await userEvent.click(screen.getByTestId('project-money-confirm-act'))
+      expect(vi.mocked(api.patch).mock.calls[0]?.[1]).toStrictEqual({ rate: 55, currency: 'EUR' })
+      await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
+    })
+
+    it('the wanted terms are there already: the form closes and nothing is sent', async () => {
+      const { props } = setup()
+      vi.mocked(api.get).mockResolvedValue({ data: makeProject({ rate: 55 }) })
+      setField('rate', '55')
+      await press()
+      await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1))
+      expect(screen.queryByTestId('project-money-confirm')).toBeNull()
+      expect(api.patch).not.toHaveBeenCalled()
+    })
+
+    it('the wanted terms are there already: the rest of the form is saved without a question', async () => {
+      setup()
+      vi.mocked(api.get).mockResolvedValue({ data: makeProject({ rate: 55 }) })
+      setField('rate', '55')
+      setField('name', 'Beta')
+      expect(await save()).toStrictEqual({ name: 'Beta' })
+    })
+
+    it.each([
+      [true, 'Не вдалося перевірити нинішні умови. Нічого не надіслано.'],
+      [false, 'Немає з’єднання. Нічого не надіслано.'],
+    ])(
+      'no answer, online %s: no question, nothing sent, the form is free',
+      async (online, text) => {
+        const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+        const { props } = setup()
+        vi.mocked(api.get).mockRejectedValue(
+          Object.assign(new Error('Network Error'), { isAxiosError: true }),
+        )
+        setField('rate', '55')
+        await press()
+        await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(text))
+        expect(screen.queryByTestId('project-money-confirm')).toBeNull()
+        expect(screen.getByTestId('project-form-submit')).not.toHaveAttribute('aria-disabled')
+        expect(shownValues().rate).toBe('55')
+        expect(api.patch).not.toHaveBeenCalled()
+        expect(props.onClose).not.toHaveBeenCalled()
+        spy.mockRestore()
+      },
+    )
+
+    it('two presses read it once, and the form waits for the answer', async () => {
+      let answer: (value: { data: ProjectDetailDto }) => void = () => {}
+      const { props } = setup()
+      vi.mocked(api.get).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      setField('rate', '55')
+      const submit = screen.getByTestId('project-form-submit')
+      act(() => {
+        submit.click()
+        submit.click()
+      })
+      await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+      expect(submit).toHaveAttribute('aria-disabled', 'true')
+      await userEvent.click(submit)
+      await userEvent.click(screen.getByTestId('project-form-cancel'))
+      expect(props.onClose).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('project-form-discard')).toBeNull()
+      expect(api.get).toHaveBeenCalledTimes(1)
+      await act(async () => answer({ data: makeProject() }))
+      expect(await screen.findByTestId('project-money-confirm')).toBeInTheDocument()
+      expect(submit).not.toHaveAttribute('aria-busy')
+    })
+
+    it('an answer that comes after the form has closed asks nothing', async () => {
+      let answer: (value: { data: ProjectDetailDto }) => void = () => {}
+      const { rerender, props } = setup()
+      vi.mocked(api.get).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      setField('rate', '55')
+      await press()
+      rerender(tree({ ...props, open: false }))
+      await act(async () => answer({ data: makeProject() }))
+      expect(screen.queryByTestId('project-money-confirm')).toBeNull()
+    })
+  })
+
+  it.each([
+    ['name', 'Beta', 'Зміни збережено'],
+    ['rate', '55', 'Зміни збережено'],
+    ['dropSharePercentOverride', 9, 'Зміни збережено'],
+    [
+      'seniorSharePercentOverride',
+      35,
+      'Зміни збережено. Частка сеньйора чекає на його підтвердження.',
+    ],
+  ])('a saved %s is said once', async (field, value, text) => {
+    setup()
+    setField(field, value)
+    await save()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toBe(text)
   })
 
   it('a save without money asks nothing', async () => {

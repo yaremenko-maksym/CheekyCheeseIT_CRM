@@ -69,11 +69,11 @@ async function sendReject() {
 }
 
 describe('confirm', () => {
-  it('«Відхилити» stands left of «Підтвердити»', () => {
+  it('«Підтвердити» stands left of «Відхилити»', () => {
     show()
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Відхилити',
       'Підтвердити',
+      'Відхилити',
     ])
     expect(approve()).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByTestId('project-approval-approve-p1-spinner')).not.toBeInTheDocument()
@@ -94,6 +94,15 @@ describe('confirm', () => {
     expect(spinner()).toHaveClass('absolute', 'motion-safe:animate-spin')
     expect(approve()).toHaveClass('relative')
     expect(approve()).toHaveTextContent(/^Підтвердити$/)
+  })
+
+  it('two presses in one moment, before the button knows of the first, are one request', async () => {
+    show()
+    act(() => {
+      approve().click()
+      approve().click()
+    })
+    await waitFor(() => expect(requests).toEqual(['post /projects/p1/approve']))
   })
 
   it('a second press sends nothing; label and focus stay, and nothing can be rejected meanwhile', async () => {

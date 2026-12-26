@@ -221,10 +221,10 @@ describe('ProjectHero — header action buttons', () => {
 
   it('unarchive: stands on a line of its own below the desktop, the other actions beside the name', () => {
     setup({ canArchive: true }, { archivedAt: '2026-05-10T00:00:00.000Z' })
-    expect(screen.getByTestId('project-hero-actions')).toHaveClass('max-lg:basis-full')
+    expect(screen.getByTestId('project-hero-actions')).toHaveClass('max-lg:row-start-3')
     cleanup()
     setup({ canArchive: true })
-    expect(screen.getByTestId('project-hero-actions')).not.toHaveClass('max-lg:basis-full')
+    expect(screen.getByTestId('project-hero-actions')).not.toHaveClass('max-lg:row-start-3')
   })
 
   it('unarchive: hidden without canArchive on an archived project', () => {
@@ -257,6 +257,20 @@ describe('ProjectHero — below 1024 px', () => {
     await userEvent.click(menu)
     await userEvent.click(screen.getByTestId('project-archive-button'))
     expect(onArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('the form opens with the focus on the button of the menu, where it comes back to', async () => {
+    const focused: boolean[] = []
+    const { onEdit } = setup({ canOpenEdit: true })
+    const menu = screen.getByTestId('project-actions')
+    onEdit.mockImplementation(() => focused.push(menu.matches(':focus')))
+    await userEvent.click(menu)
+    await userEvent.click(screen.getByTestId('project-edit-button'))
+    expect(focused).toEqual([true])
+    await userEvent.click(menu)
+    await userEvent.keyboard('{Escape}')
+    expect(onEdit).toHaveBeenCalledTimes(1)
+    expect(menu).toHaveFocus()
   })
 
   it.each([

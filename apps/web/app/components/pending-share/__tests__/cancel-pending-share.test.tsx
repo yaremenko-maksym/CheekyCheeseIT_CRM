@@ -75,7 +75,14 @@ describe('CancelPendingShareButton — the URL each scope posts to', () => {
 
   it('user scope posts to the users endpoint', async () => {
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     await withdraw(user, 'user')
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith('/users/senior-1/senior-share/cancel'),
@@ -85,7 +92,9 @@ describe('CancelPendingShareButton — the URL each scope posts to', () => {
   it('project scope posts to the projects endpoint', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 30 } })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={55} />,
+    )
     await withdraw(user, 'project')
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith('/projects/proj-1/senior-share/cancel'),
@@ -101,7 +110,14 @@ describe('CancelPendingShareButton — what the operator is told', () => {
   it('names the percent the SERVER settled on, from the users response shape', async () => {
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 26 } } })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     await withdraw(user, 'user')
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє 26%.'))
   })
@@ -109,7 +125,9 @@ describe('CancelPendingShareButton — what the operator is told', () => {
   it('names it from the PROJECT response shape, which carries a different field', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 30 } })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={55} />,
+    )
     await withdraw(user, 'project')
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє 30%.'))
   })
@@ -117,7 +135,14 @@ describe('CancelPendingShareButton — what the operator is told', () => {
   it('falls back to a number-free sentence when the response carries no percent', async () => {
     mockPost.mockResolvedValue({ data: {} })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     await withdraw(user, 'user')
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток.'),
@@ -131,7 +156,12 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     })
     const user = userEvent.setup()
     const { invalidateSpy } = renderWithClient(
-      <CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />,
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
     )
     await withdraw(user, 'user')
     await waitFor(() =>
@@ -146,7 +176,9 @@ describe('CancelPendingShareButton — what the operator is told', () => {
 
   it('a refusal on the project scope is a refusal, not a write in doubt', async () => {
     mockPost.mockRejectedValue({ isAxiosError: true, response: { status: 404, data: {} } })
-    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={55} />,
+    )
     await withdraw(userEvent.setup(), 'project')
     await waitFor(() =>
       expect(toastError.mock.calls).toEqual([
@@ -158,7 +190,14 @@ describe('CancelPendingShareButton — what the operator is told', () => {
   it('uses its OWN last-resort wording, not the generic one', async () => {
     mockPost.mockRejectedValue({})
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     await withdraw(user, 'user')
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(
@@ -172,7 +211,14 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     // could 201 with an empty body and the toast must not throw.
     mockPost.mockResolvedValue({ data: undefined })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     await withdraw(user, 'user')
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток.'),
@@ -182,7 +228,9 @@ describe('CancelPendingShareButton — what the operator is told', () => {
   it('the same, on the project scope', async () => {
     mockPost.mockResolvedValue({ data: undefined })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={55} />,
+    )
     await withdraw(user, 'project')
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток.'),
@@ -194,7 +242,9 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     // null%» would be worse than saying nothing.
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: null } })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={55} />,
+    )
     await withdraw(user, 'project')
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток.'),
@@ -205,7 +255,12 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 26 } } })
     const user = userEvent.setup()
     const { invalidateSpy } = renderWithClient(
-      <CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />,
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
     )
     await withdraw(user, 'user')
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
@@ -221,7 +276,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 30 } })
     const user = userEvent.setup()
     const { invalidateSpy } = renderWithClient(
-      <CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />,
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={55} />,
     )
     await withdraw(user, 'project')
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
@@ -233,7 +288,12 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 26 } } })
     const user = userEvent.setup()
     const { invalidateSpy } = renderWithClient(
-      <CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />,
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
     )
     await withdraw(user, 'user')
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
@@ -342,7 +402,14 @@ describe('PendingShareEditNotice — what the edit dialogs show', () => {
   // surfaces, so the only irreversible control on the screen was an unnamed
   // cross. The name is now the button's own text.
   it('the withdraw button names itself in visible text, not only to a screen reader', () => {
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     const button = screen.getByTestId('cancel-pending-share-user')
     expect(button).toHaveTextContent('Скасувати пропозицію')
     // ...and the visible text IS the accessible name — no `aria-label`
@@ -364,7 +431,14 @@ describe('CancelPendingShareButton — the confirmation step', () => {
 
   it('asks before withdrawing — the first click posts nothing', async () => {
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+      />,
+    )
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     expect(await screen.findByTestId('cancel-pending-share-confirm-user')).toBeInTheDocument()
     expect(mockPost).not.toHaveBeenCalled()
@@ -372,7 +446,14 @@ describe('CancelPendingShareButton — the confirmation step', () => {
 
   it('names the percent at stake and promises the live share is untouched', async () => {
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+      />,
+    )
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     const dialog = await screen.findByTestId('cancel-pending-share-confirm-user')
     expect(dialog).toHaveTextContent('Скасувати пропозицію 45%?')
@@ -381,7 +462,14 @@ describe('CancelPendingShareButton — the confirmation step', () => {
 
   it('task-i18n-stage3c-pr3 fix-round A (CI-MUT): the dialog footer buttons carry their own text — "Залишити" (keep) and "Скасувати пропозицію" (confirm), StringLiteral mutation-gate survivors no prior test asserted by testid', async () => {
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+      />,
+    )
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     await screen.findByTestId('cancel-pending-share-confirm-user')
     expect(screen.getByRole('button', { name: 'Залишити' })).toBeInTheDocument()
@@ -392,7 +480,14 @@ describe('CancelPendingShareButton — the confirmation step', () => {
 
   it('«Залишити» closes it and withdraws nothing', async () => {
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+      />,
+    )
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     await user.click(await screen.findByRole('button', { name: 'Залишити' }))
     await waitFor(() =>
@@ -405,7 +500,13 @@ describe('CancelPendingShareButton — the confirmation step', () => {
     const user = userEvent.setup()
     const onActed = vi.fn()
     renderWithClient(
-      <CancelPendingShareButton scope="user" id="senior-1" pendingPercent={45} onActed={onActed} />,
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+        onActed={onActed}
+      />,
     )
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     await user.click(await screen.findByTestId('cancel-pending-share-confirm-button-user'))
@@ -414,7 +515,14 @@ describe('CancelPendingShareButton — the confirmation step', () => {
 
   it('onActed is optional — a successful cancel with no onActed prop at all does not throw', async () => {
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+      />,
+    )
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     await user.click(await screen.findByTestId('cancel-pending-share-confirm-button-user'))
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
@@ -486,7 +594,14 @@ describe('CancelPendingShareButton — in-flight label and dialog dismissal', ()
       }),
     )
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     const button = screen.getByTestId('cancel-pending-share-user')
     expect(button).toHaveTextContent('Скасувати пропозицію')
     await withdraw(user, 'user')
@@ -500,7 +615,14 @@ describe('CancelPendingShareButton — in-flight label and dialog dismissal', ()
   it('closes the confirmation once confirmed — it does not stay open over the result', async () => {
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 26 } } })
     const user = userEvent.setup()
-    renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="senior-1"
+        subject="Олена Тестова"
+        pendingPercent={55}
+      />,
+    )
     await withdraw(user, 'user')
     await waitFor(() =>
       expect(screen.queryByTestId('cancel-pending-share-confirm-user')).toBeNull(),
@@ -531,18 +653,26 @@ describe('CancelPendingShareButton: the two numbers of the question', () => {
       <CancelPendingShareButton
         scope="project"
         id="proj-1"
+        subject="Acme"
         currentPercent={26}
         pendingPercent={45}
       />,
     )
     await userEvent.click(screen.getByTestId('cancel-pending-share-project'))
     expect((await screen.findByTestId('cancel-pending-share-numbers-project')).textContent).toBe(
-      'Діюча26%Пропозиція45%',
+      'ДіючаПропозиціяЧастка сеньйора, Acme26%45%',
     )
   })
 
   it('shows no grid where the caller does not know the share in force', async () => {
-    renderWithClient(<CancelPendingShareButton scope="user" id="u-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="user"
+        id="u-1"
+        subject="Олена Тестова"
+        pendingPercent={45}
+      />,
+    )
     await userEvent.click(screen.getByTestId('cancel-pending-share-user'))
     await screen.findByTestId('cancel-pending-share-confirm-user')
     expect(screen.queryByTestId('cancel-pending-share-numbers-user')).toBeNull()
@@ -554,7 +684,9 @@ describe('CancelPendingShareButton: one write of a project at a time', () => {
   const KEY = writeKey(undefined, 'proj-1')
   const lost = () => Promise.reject(new Error('Network Error'))
   const show = () =>
-    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={45} />)
+    renderWithClient(
+      <CancelPendingShareButton scope="project" id="proj-1" subject="Acme" pendingPercent={45} />,
+    )
   beforeEach(() => {
     vi.clearAllMocks()
     mockPost.mockReset()
@@ -569,7 +701,9 @@ describe('CancelPendingShareButton: one write of a project at a time', () => {
     'the connection lost over the question of a %s: nothing is sent, now or later',
     async (scope) => {
       const user = userEvent.setup()
-      renderWithClient(<CancelPendingShareButton scope={scope} id="proj-1" pendingPercent={45} />)
+      renderWithClient(
+        <CancelPendingShareButton scope={scope} id="proj-1" subject="Acme" pendingPercent={45} />,
+      )
       await user.click(screen.getByTestId(`cancel-pending-share-${scope}`))
       const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
       await user.click(screen.getByTestId(`cancel-pending-share-confirm-button-${scope}`))

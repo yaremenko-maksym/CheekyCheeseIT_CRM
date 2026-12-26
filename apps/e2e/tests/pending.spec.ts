@@ -35,6 +35,7 @@ import {
 import { settled } from '../fixtures/settled'
 import { jsonValid } from './fixtures/route-helpers'
 import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
+import { pressOnceRead } from './fixtures/press'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -108,7 +109,7 @@ test.describe('/pending — AC4: project approval actions', () => {
 
       await expect(page.getByTestId('nav-pending-badge').first()).toHaveText('1')
 
-      await page.getByTestId(`project-approval-approve-${projectId}`).click()
+      await pressOnceRead(page.getByTestId(`project-approval-approve-${projectId}`))
 
       // Anchored on the ROW, not on the company name as free text: the
       // success toast QUOTES that same name ("Проєкт «…» підтверджено"), so a
@@ -156,7 +157,7 @@ test.describe('/pending — AC4: project approval actions', () => {
       await expect(row).toBeVisible()
       await expect(row).toContainText(`Pending Reject Co ${suffix}`)
 
-      await page.getByTestId(`project-approval-reject-${projectId}`).click()
+      await pressOnceRead(page.getByTestId(`project-approval-reject-${projectId}`))
       const submit = page.getByTestId('project-approval-reject-submit')
       await submit.click()
       await expect(page.getByText(assertInCatalog(uk, 'Вкажіть причину відмови.'))).toBeVisible()
@@ -200,7 +201,7 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     await expect(shareRow).toContainText(assertInCatalog(uk, 'Частка за замовчуванням'))
     await expect(page.getByTestId(`pending-share-change-${senior.id}`)).toContainText(/Стане\s*31%/)
 
-    await page.getByTestId(`senior-share-approve-user-${senior.id}`).click()
+    await pressOnceRead(page.getByTestId(`senior-share-approve-user-${senior.id}`))
 
     // Transient first (a toast outlives neither the wait above nor a long
     // poll), persistent second.
@@ -272,7 +273,7 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     await expect(row).toContainText(senior.displayName)
 
     await row.getByTestId('cancel-pending-share-user').click()
-    await page.getByTestId('cancel-pending-share-confirm-button-user').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-user'))
 
     await expect(row).toBeHidden()
   })

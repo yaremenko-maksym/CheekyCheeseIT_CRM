@@ -173,6 +173,7 @@ function Actions({ item, zone, onActed, onRejectStateChange }: PendingItemRowPro
       <CancelPendingShareButton
         scope={shareScopeOf(item)}
         id={item.subjectId}
+        subject={item.titleParams.projectName ?? item.titleParams.seniorName}
         currentPercent={item.currentPercent}
         pendingPercent={item.pendingPercent}
         onActed={onActed}

@@ -49,6 +49,7 @@ import { test, expect, USERS, PROJECTS, API_GLOB, API_RE, buildAdminViewingUser 
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
+import { pressOnceRead } from './fixtures/press'
 
 // Pin the BROWSER language. Without it Playwright's Chromium reports `en-US`
 // and `readPreLoginLocale()` (apps/web/app/lib/i18n.ts) activates **en** on
@@ -304,7 +305,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
-      await page.getByTestId('project-money-confirm-act').click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const req = await patchReq
       const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
       // The FRONTEND still sends the same field — the backend is what now
@@ -460,7 +461,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
-      await page.getByTestId('project-money-confirm-act').click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       // Numeric coercion in the form → backend receives 0, not the empty string.
       expect(body['seniorSharePercentOverride']).toBe(0)
@@ -488,7 +489,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
-      await page.getByTestId('project-money-confirm-act').click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
 
@@ -518,7 +519,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
-      await page.getByTestId('project-money-confirm-act').click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
     })
@@ -618,7 +619,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
-      await page.getByTestId('project-money-confirm-act').click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       // The slider on the usual percent means "no share of its own", so null is sent. The API stores
       // null for a value equal to the usual one all the same.
@@ -659,7 +660,7 @@ test.describe('per-project SENIOR share override', () => {
       const input = page.getByTestId('project-edit-senior-share-override')
       await input.fill('42')
       await page.getByRole('button', { name: 'Зберегти' }).click()
-      await page.getByTestId('project-money-confirm-act').click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
 
       // No reload — the TanStack Query cache invalidation should re-paint the
       // PENDING badge (task-pending-share: the "Override" badge stays absent,
@@ -1179,7 +1180,7 @@ test.describe('R — ADMIN can withdraw a pending proposal', () => {
     await expect(cancelButton).toHaveText('Скасувати пропозицію')
     await cancelButton.click()
     // task-648-fix-round-3 (COPY-M-14): confirmation before an irreversible act.
-    await page.getByTestId('cancel-pending-share-confirm-button-project').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-project'))
 
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
     expect(cancelCalls[0]).toBe('POST')
@@ -1198,7 +1199,7 @@ test.describe('R — ADMIN can withdraw a pending proposal', () => {
     await expect(cancelButton).toBeVisible()
     await expect(cancelButton).toHaveText('Скасувати пропозицію')
     await cancelButton.click()
-    await page.getByTestId('cancel-pending-share-confirm-button-user').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-user'))
 
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
     expect(cancelCalls[0]).toBe('POST')
@@ -1262,7 +1263,7 @@ test.describe('T — an edit dialog announces the live proposal', () => {
     await expect(notice).toContainText(USERS.senior.displayName)
 
     await page.getByTestId('cancel-pending-share-project-in-dialog').click()
-    await page.getByTestId('cancel-pending-share-confirm-button-project-in-dialog').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-project-in-dialog'))
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
   })
 
@@ -1285,7 +1286,7 @@ test.describe('T — an edit dialog announces the live proposal', () => {
     await expect(notice).toContainText(USERS.senior.displayName)
 
     await page.getByTestId('cancel-pending-share-user-in-dialog').click()
-    await page.getByTestId('cancel-pending-share-confirm-button-user-in-dialog').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-user-in-dialog'))
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
   })
 })
@@ -1707,7 +1708,7 @@ test.describe('X - the pending share addresses the reader, not the route', () =>
     await expect(dialog).not.toContainText('Відхилити новий відсоток')
 
     await page.getByTestId('pending-share-reject-reason').fill('договаривались на 30%')
-    await page.getByTestId('pending-share-reject-confirm').click()
+    await pressOnceRead(page.getByTestId('pending-share-reject-confirm'))
 
     // NOT task-i18n-stage3a territory: this success toast is
     // $projectId.tsx's OWN inline `rejectMutation` (a duplicate of, not a

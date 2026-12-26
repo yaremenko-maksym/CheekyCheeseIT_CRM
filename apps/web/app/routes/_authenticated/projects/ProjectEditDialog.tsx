@@ -2,17 +2,37 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toast } from 'sonner'
 import type { ProjectDetailDto, ProjectDto, UpdateProjectDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
+import { hasNoAnswer } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { ProjectConfirm, WasBecomes } from './components/ProjectConfirm'
 import { ProjectFormPanel } from './components/ProjectFormPanel'
 import { ProjectEditFields } from './ProjectEditFields'
-import { changedFields, toFormValues, untouchedKeys } from './project-edit-values'
+import {
+  changedFields,
+  toFormValues,
+  untouchedKeys,
+  type ProjectFormValues,
+} from './project-edit-values'
+import { PROJECT_HEADING_ID } from './constants'
 import { moneyChanges } from './project-money-changes'
 import { editLanded } from './project-writes'
 import { readProject, useProjectWriter } from './use-project-writer'
+
+/** How long the look at the present terms may take before the form is free again. */
+const READ_LIMIT_MS = 15_000
+
+/** The new money that waits for a yes. */
+interface Asked {
+  data: UpdateProjectDto
+  /** The form the request was made from. */
+  from: ProjectFormValues
+  /** The terms that stood behind the form when «Зберегти» was pressed. */
+  seen: string
+}
 
 interface ProjectEditDialogProps {
   project: ProjectDetailDto
@@ -27,7 +47,8 @@ interface ProjectEditDialogProps {
 /**
  * The edit form of a project. A save sends only the fields the user changed, compared with the values
  * the form was filled from: newer project data that arrives meanwhile fills only the untouched ones
- * (QA-M-1, PR #1724). A new rate or share is shown as «Було / Стане» before it is sent.
+ * (QA-M-1, PR #1724). A new rate or share is shown as «Було / Стане» before it is sent, and the
+ * project is read again for that: «Було» is what the server has now.
  *
  * Field-scoped RBAC (`canEditOverride`) lives in `changedFields`; the API enforces it.
  */
@@ -44,8 +65,17 @@ export function ProjectEditDialog({
   const locale = useLocale()
   const queryClient = useQueryClient()
   const writer = useProjectWriter(projectId)
-  /** The money that waits for a yes. */
-  const [asked, setAsked] = useState<UpdateProjectDto | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const [reading, setReading] = useState(false)
+  /** The same as `reading`, for a second press that comes before the next render. */
+  const looking = useRef(false)
+
+  const moneyOf = (data: UpdateProjectDto, of: ProjectDetailDto) =>
+    moneyChanges(data, of, i18n, locale)
+  const termsOf = (data: UpdateProjectDto, of: ProjectDetailDto) =>
+    moneyOf(data, of)
+      .map((row) => row.was)
+      .join()
 
   // The project data the untouched fields show; a save is compared with it.
   const baseline = toFormValues(project)
@@ -73,8 +103,8 @@ export function ProjectEditDialog({
     filledFrom.current = fresh
   }
 
-  const save = async (data: UpdateProjectDto) => {
-    sent.current = editForm.state.values
+  const save = async (data: UpdateProjectDto, from: ProjectFormValues) => {
+    sent.current = from
     const result = await writer.send(
       () => api.patch<ProjectDto>(`/projects/${projectId}`, data).then((r) => r.data),
       () =>
@@ -89,12 +119,48 @@ export function ProjectEditDialog({
       sent.current = null
       return
     }
+    writer.saved(
+      data.seniorSharePercentOverride === undefined
+        ? t`Зміни збережено`
+        : t`Зміни збережено. Частка сеньйора чекає на його підтвердження.`,
+    )
     // The saved answer is what the next opening starts from, before the refetch brings the rest.
     queryClient.setQueryData<ProjectDetailDto>(
       ['projects', projectId],
       (old) => old && { ...old, ...result.data },
     )
     settle({ ...project, ...result.data })
+  }
+
+  /** New money is compared with the project as the server has it at this moment, never with the page. */
+  const ask = async (value: ProjectFormValues, seen: ProjectDetailDto) => {
+    if (looking.current) return
+    looking.current = true
+    setReading(true)
+    try {
+      const now = await readProject(projectId, READ_LIMIT_MS)
+      queryClient.setQueryData(['projects', projectId], now)
+      if (!wasOpen.current) return
+      const fresh = toFormValues(now)
+      const untouched = untouchedKeys(value, toFormValues(seen))
+      const from: ProjectFormValues = {
+        ...value,
+        ...Object.fromEntries(untouched.map((key) => [key, fresh[key]])),
+      }
+      const data = changedFields(from, fresh, canEditOverride)
+      if (Object.keys(data).length === 0) onClose()
+      else if (moneyOf(data, now).length === 0) void save(data, from)
+      else setAsked({ data, from, seen: termsOf(data, seen) })
+    } catch (error) {
+      toast.error(
+        hasNoAnswer(error) && !navigator.onLine
+          ? t`Немає з’єднання. Нічого не надіслано.`
+          : t`Не вдалося перевірити нинішні умови. Нічого не надіслано.`,
+      )
+    } finally {
+      looking.current = false
+      setReading(false)
+    }
   }
 
   const editForm = useForm({
@@ -107,8 +173,8 @@ export function ProjectEditDialog({
     onSubmit: ({ value }) => {
       const data = changedFields(value, baseline, canEditOverride)
       if (Object.keys(data).length === 0) onClose()
-      else if (moneyChanges(data, project, i18n, locale).length > 0) setAsked(data)
-      else void save(data)
+      else if (moneyOf(data, project).length > 0) void ask(value, project)
+      else void save(data, value)
     },
   })
   const values = useStore(editForm.store, (state) => state.values)
@@ -142,6 +208,7 @@ export function ProjectEditDialog({
         }
         dirty={dirty}
         writer={writer}
+        busy={reading}
         submitLabel={t`Зберегти`}
         onSubmit={() => void editForm.handleSubmit()}
         onClose={onClose}
@@ -167,17 +234,23 @@ export function ProjectEditDialog({
         description={project.companyName}
         act={t`Зберегти`}
         testId="project-money-confirm"
+        leaveTo={PROJECT_HEADING_ID}
         onBack={() => setAsked(null)}
         onAct={
           asked &&
           (() => {
             setAsked(null)
-            void save(asked)
+            void save(asked.data, asked.from)
           })
         }
       >
-        {asked ? <WasBecomes rows={moneyChanges(asked, project, i18n, locale)} /> : null}
-        {asked && asked.seniorSharePercentOverride !== undefined ? (
+        {asked && termsOf(asked.data, project) !== asked.seen ? (
+          <p className="pb-3 text-[15px] leading-5" data-testid="project-money-moved">
+            <Trans>Умови щойно змінилися. Перевірте стовпець «Було».</Trans>
+          </p>
+        ) : null}
+        {asked ? <WasBecomes rows={moneyOf(asked.data, project)} /> : null}
+        {asked && asked.data.seniorSharePercentOverride !== undefined ? (
           <p className="pt-3 text-[13px] leading-[18px] text-muted-foreground">
             <Trans>
               Частка сеньйора зміниться лише після його підтвердження. До того діє нинішня.

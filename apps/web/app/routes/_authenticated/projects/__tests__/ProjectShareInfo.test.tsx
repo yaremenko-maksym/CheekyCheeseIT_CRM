@@ -19,6 +19,7 @@ function renderShare(project: Partial<ShareProps['project']>, props: Partial<Sha
       <ProjectShareInfo
         project={{
           id: 'p-1',
+          companyName: 'Acme',
           seniorSharePercentOverride: null,
           seniorSharePercentDefault: 40,
           pendingSeniorShare: null,

@@ -452,7 +452,7 @@ afterEach(() => {
 const pillButton = () => screen.getByTestId('upload-pill')
 
 describe('floating corner placement and order', () => {
-  it('floats fixed: phone inset clear of the FAB above the tab bar, ≥ 640 the 420 px corner', () => {
+  it('floats fixed above the tab bar, over the whole content width', () => {
     renderIndicator()
     // The placement is the class contract (jsdom has no layout).
     expect(screen.getByTestId('floating-stack')).toHaveClass(
@@ -461,13 +461,10 @@ describe('floating corner placement and order', () => {
       'z-50',
       'flex-col',
       'gap-2',
-      'left-3',
-      'right-20',
+      'inset-x-4',
       'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
-      'sm:left-auto',
-      'sm:right-6',
+      'sm:inset-x-6',
       'sm:bottom-[calc(24px+var(--safe-bottom))]',
-      'sm:w-[420px]',
     )
   })
 

@@ -172,35 +172,39 @@ function PendingScreen() {
     const nothingYet = query.data === undefined
     if (nothingYet && !online) {
       return (
-        <StateBlock
-          icon={WifiOff}
-          testId="pending-offline"
-          title={t`Немає з’єднання`}
-          text={t`Рішення з’являться, щойно з’єднання повернеться.`}
-        />
+        <div className={CARD}>
+          <StateBlock
+            icon={WifiOff}
+            testId="pending-offline"
+            title={t`Немає з’єднання`}
+            text={t`Рішення з’являться, щойно з’єднання повернеться.`}
+          />
+        </div>
       )
     }
     if (nothingYet && query.isError) {
       return (
-        <StateBlock
-          failed
-          icon={CloudAlert}
-          testId="pending-error"
-          title={t`Не вдалося завантажити, що чекає на рішення`}
-          text={t`Спробуйте ще раз трохи пізніше.`}
-        >
-          <Button
-            type="button"
-            variant="secondary"
-            className={STATE_BUTTON}
-            onClick={() => query.refetch()}
-            aria-label={t`Повторити завантаження`}
-            aria-busy={query.isFetching || undefined}
+        <div className={CARD}>
+          <StateBlock
+            failed
+            icon={CloudAlert}
+            testId="pending-error"
+            title={t`Не вдалося завантажити, що чекає на рішення`}
+            text={t`Спробуйте ще раз трохи пізніше.`}
           >
-            <RefreshCw aria-hidden className="mr-2 size-4" />
-            {t`Повторити`}
-          </Button>
-        </StateBlock>
+            <Button
+              type="button"
+              variant="secondary"
+              className={STATE_BUTTON}
+              onClick={() => query.refetch()}
+              aria-label={t`Повторити завантаження`}
+              aria-busy={query.isFetching || undefined}
+            >
+              <RefreshCw aria-hidden className="mr-2 size-4" />
+              {t`Повторити`}
+            </Button>
+          </StateBlock>
+        </div>
       )
     }
     return (
@@ -213,12 +217,14 @@ function PendingScreen() {
           onRetry={() => query.refetch()}
         />
         {visibleMine.length + visibleOther.length === 0 ? (
-          <StateBlock
-            icon={Inbox}
-            testId="pending-empty"
-            title={t`Нічого не чекає на ваше рішення`}
-            text={t`Нові проєкти, частки та контракти з’являться тут.`}
-          />
+          <div className={CARD}>
+            <StateBlock
+              icon={Inbox}
+              testId="pending-empty"
+              title={t`Нічого не чекає на ваше рішення`}
+              text={t`Нові проєкти, частки та контракти з’являться тут.`}
+            />
+          </div>
         ) : (
           <div className={CARD} data-testid="pending-card">
             {zone('mine', visibleMine)}

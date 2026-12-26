@@ -6,12 +6,16 @@ import {
   myProjectSearchSchema,
   TWO_COLUMNS,
 } from '@/components/my-project/MyProjectPage'
+import { BarCard } from '@/components/my-project/BarCard'
 import {
+  BarRow,
+  CONTACT_BAR,
   MyHr,
   MyPayouts,
   MySalary,
   PayoutBars,
   PersonaSenior,
+  personSkeleton,
   ProjectFacts,
 } from '@/components/my-project/MyProjectBlocks'
 import { ProjectCredentialsSection } from '@/components/projects/ProjectCredentialsSection'
@@ -33,31 +37,41 @@ function MyProjectRoute() {
   return denied || !user ? null : <MyProject key={user.id} />
 }
 
-/** One bar for each block below, in the same order and as high as the block is with the usual data. */
+/** One card for each block below, in the same order and as high as the block is with the usual data. */
 const SKELETON = (
   <>
-    <Skeleton className="h-15 w-full rounded-xl" />
+    <div className="flex h-15 items-start gap-3.5">
+      <Skeleton className="size-14 shrink-0 rounded-[14px]" />
+      <div className="min-w-0 flex-1 space-y-2 pt-1">
+        <Skeleton className="h-4 w-52 max-w-full" />
+        <Skeleton className="h-3 w-28" />
+      </div>
+    </div>
     <div className={TWO_COLUMNS} data-testid="project-blocks-loading">
       <div className={COLUMN}>
-        <Skeleton data-testid="bar-facts" className="h-[220px] w-full rounded-xl" />
-        <Skeleton data-testid="bar-persona" className="h-[115px] w-full rounded-xl" />
-        <Skeleton
-          data-testid="bar-hr"
-          className="h-[197px] w-full rounded-xl lg:pointer-fine:h-[205px]"
-        />
+        <BarCard testId="bar-facts">
+          {[0, 1, 2, 3].map((row) => (
+            <BarRow key={row} className="h-[41.5px]" />
+          ))}
+        </BarCard>
+        <BarCard testId="bar-persona">{personSkeleton}</BarCard>
+        <BarCard testId="bar-hr">
+          {personSkeleton}
+          <BarRow className={CONTACT_BAR} />
+          <BarRow className={CONTACT_BAR} />
+        </BarCard>
       </div>
       <div className={COLUMN}>
-        <Skeleton data-testid="bar-salary" className="h-[120px] w-full rounded-xl" />
-        {/* The frame and the heading of a card, and the rows of payouts, unseen, for their height. */}
-        <Skeleton
-          data-testid="bar-payouts"
-          className="w-full rounded-xl px-[17px] pb-[5px] pt-[49px]"
-        >
-          <div className="invisible">
-            <PayoutBars />
-          </div>
-        </Skeleton>
-        <Skeleton data-testid="bar-passwords" className="h-[175px] w-full rounded-xl" />
+        <BarCard testId="bar-salary">
+          <BarRow className="h-[66px]" />
+        </BarCard>
+        <BarCard testId="bar-payouts">
+          <PayoutBars />
+        </BarCard>
+        <BarCard testId="bar-passwords">
+          <BarRow className="h-[60.5px]" />
+          <BarRow className="h-[60.5px]" />
+        </BarCard>
       </div>
     </div>
   </>

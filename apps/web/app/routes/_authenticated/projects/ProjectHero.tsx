@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Archive, Ellipsis, Pencil } from 'lucide-react'
 import type { ProjectDetailDto, Role } from '@crm/shared'
@@ -46,6 +47,9 @@ function Actions({
 }: Pick<ProjectHeroProps, 'canOpenEdit' | 'canArchive' | 'onEdit' | 'onArchive'>) {
   const { t } = useLingui()
   const desk = useDeviceClass() === 'desktop'
+  const trigger = useRef<HTMLButtonElement>(null)
+  /** What the menu opens once it has closed: a form takes the focus, and gives it back to the menu. */
+  const chosen = useRef<(() => void) | null>(null)
   if (!canOpenEdit && !canArchive) return null
   if (desk) {
     return (
@@ -81,6 +85,7 @@ function Actions({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           type="button"
           variant="ghost"
           size="icon"
@@ -91,11 +96,20 @@ function Actions({
           <Ellipsis aria-hidden className="size-5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-52"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          trigger.current?.focus()
+          chosen.current?.()
+          chosen.current = null
+        }}
+      >
         {canOpenEdit ? (
           <DropdownMenuItem
             className="min-h-11 text-base"
-            onSelect={onEdit}
+            onSelect={() => (chosen.current = onEdit)}
             data-testid="project-edit-button"
           >
             <Pencil aria-hidden />
@@ -105,7 +119,7 @@ function Actions({
         {canArchive ? (
           <DropdownMenuItem
             className="min-h-11 text-base"
-            onSelect={onArchive}
+            onSelect={() => (chosen.current = onArchive)}
             data-testid="project-archive-button"
           >
             <Archive aria-hidden />
@@ -134,23 +148,26 @@ export function ProjectHero({
   return (
     <header
       data-testid="project-identity"
-      className="flex items-start gap-3.5 pb-1 max-lg:flex-wrap"
+      className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-start gap-x-3.5 pb-1"
     >
-      <ProjectLogo
-        documentId={project.logoDocumentId}
-        externalUrl={project.logoExternalUrl}
-        companyName={project.companyName}
-        fallback={getInitialsBySpaceSplit(project.companyName)}
-        avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h1
-          id={PROJECT_HEADING_ID}
-          tabIndex={-1}
-          className="text-[22px] font-bold leading-7 outline-none wrap-anywhere"
-        >
-          {project.companyName}
-        </h1>
+      {/* On a phone the company is the large title of the page, over the full width. */}
+      <h1
+        id={PROJECT_HEADING_ID}
+        tabIndex={-1}
+        className="col-span-3 pb-2 text-[28px] font-bold leading-9 outline-none wrap-anywhere sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pb-1 sm:text-[22px] sm:leading-7"
+      >
+        {project.companyName}
+      </h1>
+      <div className="col-start-1 sm:row-span-2 sm:row-start-1">
+        <ProjectLogo
+          documentId={project.logoDocumentId}
+          externalUrl={project.logoExternalUrl}
+          companyName={project.companyName}
+          fallback={getInitialsBySpaceSplit(project.companyName)}
+          avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
+        />
+      </div>
+      <div className="col-start-2 flex min-w-0 flex-col gap-1">
         <p className="text-[17px] font-medium leading-6 wrap-anywhere">{project.name}</p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <ProjectStatusBadge project={project} />
@@ -180,8 +197,9 @@ export function ProjectHero({
         data-testid="project-hero-actions"
         className={cn(
           // Stryker disable next-line StringLiteral: presentational classes; the E2E measures the row
-          'flex shrink-0 items-center gap-2',
-          project.archivedAt && 'max-lg:basis-full empty:hidden',
+          'col-start-3 row-start-2 flex items-center gap-2 sm:row-span-2 sm:row-start-1',
+          project.archivedAt &&
+            'max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-lg:pt-3 empty:hidden',
         )}
       >
         {project.archivedAt ? (

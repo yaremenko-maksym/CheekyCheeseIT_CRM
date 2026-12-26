@@ -26,6 +26,7 @@
  * / distribution math), not the backend guard.
  */
 import { test, expect, USERS, PROJECTS } from './fixtures'
+import { pressOnceRead } from './fixtures/press'
 
 type ProjectOverrides = Partial<(typeof PROJECTS)[number]> & {
   dropId?: string | null
@@ -178,7 +179,7 @@ test.describe('Per-project drop-share override — project edit (Flow 4, AC4)', 
       (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
     )
     await page.getByRole('button', { name: 'Зберегти' }).click()
-    await page.getByTestId('project-money-confirm-act').click()
+    await pressOnceRead(page.getByTestId('project-money-confirm-act'))
     const req = await patchReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
     expect(body.dropSharePercentOverride).toBe(20)

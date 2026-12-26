@@ -304,7 +304,7 @@ describe('/project: no project to show', () => {
       act(() => vi.advanceTimersByTime(200))
       expect(screen.getByRole('status', { name: 'Завантаження проєкту' })).toBeInTheDocument()
       expect(screen.getByTestId('project-blocks-loading')).toHaveClass(...TWO_COLUMNS)
-      expect(screen.getAllByTestId(/^bar-/).map((bar) => bar.dataset.testid)).toEqual([
+      expect(screen.getAllByTestId(/^bar-(?!row$)/).map((bar) => bar.dataset.testid)).toEqual([
         'bar-facts',
         'bar-persona',
         'bar-hr',

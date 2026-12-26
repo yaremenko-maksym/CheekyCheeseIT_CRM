@@ -55,7 +55,7 @@ function Person({
   )
 }
 
-const personSkeleton = (
+export const personSkeleton = (
   <div className="flex h-[61px] items-center gap-3 border-t border-border/60">
     <Skeleton className="size-10 rounded-full" />
     <Skeleton className="h-4 w-40 max-w-full" />
@@ -63,7 +63,7 @@ const personSkeleton = (
 )
 
 /** The bar of one line of a list, in the height that line takes. */
-function BarRow({ className }: { className: string }) {
+export function BarRow({ className }: { className: string }) {
   return (
     <div
       data-testid="bar-row"
@@ -75,7 +75,7 @@ function BarRow({ className }: { className: string }) {
 }
 
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
-const CONTACT_BAR = 'h-[41px] lg:pointer-fine:h-[45px]'
+export const CONTACT_BAR = 'h-[41px] lg:pointer-fine:h-[45px]'
 
 export function ProjectFacts({ project }: { project: ProjectDto }) {
   const { t } = useLingui()

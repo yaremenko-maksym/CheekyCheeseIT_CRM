@@ -1,0 +1,161 @@
+import { createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { AnimatePresence, domAnimation, LazyMotion, m } from 'motion/react'
+import { useRef, type ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PRESS_GUARD } from '@/lib/press-guard'
+import { useDecisionGuard, usePressGuard } from '../use-press-guard'
+
+const onPress = vi.fn()
+const onType = vi.fn()
+
+beforeEach(() => {
+  PRESS_GUARD.ms = 500
+  onPress.mockReset()
+  onType.mockReset()
+})
+afterEach(() => {
+  PRESS_GUARD.ms = 0
+  vi.restoreAllMocks()
+})
+
+/** Something that appeared at 1000. */
+function Question() {
+  const guard = usePressGuard(useRef(1000))
+  return (
+    <div {...guard}>
+      <button onClick={onPress}>Так</button>
+      <input aria-label="Причина" onKeyDown={onType} />
+    </div>
+  )
+}
+const button = () => screen.getByRole('button', { name: 'Так' })
+
+/** Dispatches the event as the browser stamps it; says whether its default action still runs. */
+function at(ms: number, type: 'pointerDown' | 'keyDown' | 'click', init = {}, on = button()) {
+  const event = createEvent[type](on, init)
+  Object.defineProperty(event, 'timeStamp', { value: ms })
+  return fireEvent(on, event)
+}
+
+describe('usePressGuard', () => {
+  it.each([
+    [1000, 1010, 0],
+    [1100, 1140, 0],
+    [1250, 1499, 0],
+    [1450, 1900, 0],
+    [800, 1100, 0],
+    [1499, 1501, 0],
+    [1500, 1560, 1],
+    [3000, 3050, 1],
+  ])('down at %i, up at %i: pressed %i times', (down, up, times) => {
+    render(<Question />)
+    at(down, 'pointerDown')
+    expect(at(up, 'click')).toBe(times === 1)
+    expect(onPress).toHaveBeenCalledTimes(times)
+  })
+
+  it('a normal press after a swallowed one works', () => {
+    render(<Question />)
+    at(1100, 'pointerDown')
+    at(1150, 'click')
+    at(1600, 'pointerDown')
+    at(1650, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('a click without a pointer, as a screen reader sends it, goes by its own time', () => {
+    render(<Question />)
+    at(1100, 'pointerDown')
+    at(1150, 'click')
+    at(1600, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Enter', ' '])('the key %j that went down early does nothing when it comes up', (key) => {
+    render(<Question />)
+    at(1400, 'keyDown', { key })
+    expect(at(1700, 'click')).toBe(false)
+    at(1800, 'keyDown', { key })
+    at(1801, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Enter', ' '])('a held %j presses no button, however long it is held', (key) => {
+    render(<Question />)
+    expect(at(9000, 'keyDown', { key, repeat: true })).toBe(false)
+    expect(at(9000, 'keyDown', { key })).toBe(true)
+  })
+
+  it('another key is not a press, and typing is free from the first moment', () => {
+    render(<Question />)
+    const field = screen.getByRole('textbox')
+    expect(at(1010, 'keyDown', { key: 'а', repeat: true }, field)).toBe(true)
+    expect(at(1020, 'keyDown', { key: ' ', repeat: true }, field)).toBe(true)
+    expect(onType).toHaveBeenCalledTimes(2)
+    at(1600, 'pointerDown')
+    at(1030, 'keyDown', { key: 'Tab', repeat: true })
+    at(1640, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useDecisionGuard', () => {
+  function Decision({ name }: { name: string }) {
+    const guard = useDecisionGuard()
+    return (
+      <div {...guard}>
+        <button onClick={() => onPress(name)}>{name}</button>
+      </div>
+    )
+  }
+  const press = (name: string, ms: number) => {
+    const target = screen.getByRole('button', { name })
+    at(ms, 'pointerDown', {}, target)
+    at(ms + 40, 'click', {}, target)
+  }
+  let now = 0
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+  })
+
+  it('the answers take a press at once while nothing has left', () => {
+    now = 10_000
+    render(<Decision name="A" />)
+    press('A', 10_010)
+    expect(onPress).toHaveBeenCalledExactlyOnceWith('A')
+  })
+
+  it('after a decision has left, the next one takes no press for half a second', () => {
+    const list = (names: string[]): ReactNode =>
+      names.map((name) => <Decision key={name} name={name} />)
+    const { rerender } = render(<>{list(['A', 'B', 'C'])}</>)
+    now = 20_000
+    rerender(<>{list(['B', 'C'])}</>)
+    press('B', 20_100)
+    press('C', 20_450)
+    expect(onPress).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'B' })).not.toHaveAttribute('aria-disabled')
+    press('B', 20_500)
+    expect(onPress).toHaveBeenCalledExactlyOnceWith('B')
+  })
+
+  it('counts from the moment a row begins to fade, before it has given up its place', () => {
+    const list = (names: string[]) => (
+      <LazyMotion features={domAnimation}><AnimatePresence>
+        {names.map((name) => (
+          <m.div key={name} exit={{ opacity: 0 }} transition={{ duration: 60 }}>
+            <Decision name={name} />
+          </m.div>
+        ))}
+      </AnimatePresence></LazyMotion>
+    )
+    const { rerender } = render(list(['A', 'B']))
+    now = 30_000
+    rerender(list(['B']))
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument()
+    press('B', 30_300)
+    expect(onPress).not.toHaveBeenCalled()
+    press('B', 30_600)
+    expect(onPress).toHaveBeenCalledExactlyOnceWith('B')
+  })
+})

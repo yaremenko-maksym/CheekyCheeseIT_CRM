@@ -48,7 +48,8 @@ export function SectionNav<T extends string>({
           className={cn(
             'min-h-11 whitespace-nowrap rounded-[9px] px-2.5 text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground',
             fill ? 'flex-1' : 'lg:text-sm lg:pointer-fine:min-h-8',
-            wrap && 'min-w-0 whitespace-normal py-1.5 wrap-anywhere max-sm:flex-1 max-sm:basis-2/5',
+            wrap &&
+              'min-w-0 whitespace-normal py-1.5 wrap-anywhere max-sm:flex-1 max-sm:basis-2/5 aria-[current=page]:bg-foreground aria-[current=page]:text-background',
           )}
         >
           {item.label}

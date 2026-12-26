@@ -17,6 +17,7 @@
  */
 
 import { test, expect, PROJECTS, USERS } from './fixtures'
+import { pressOnceRead } from './fixtures/press'
 
 // ---------------------------------------------------------------------------
 // Fixture project shapes
@@ -278,7 +279,7 @@ test.describe('Drop detach — confirm flow (AC2)', () => {
 
     await page.getByTestId('detach-drop-btn').click()
     await expect(page.getByTestId('detach-drop-confirm-btn')).toBeVisible()
-    await page.getByTestId('detach-drop-confirm-btn').click()
+    await pressOnceRead(page.getByTestId('detach-drop-confirm-btn'))
 
     // Confirm dialog closes
     await expect(page.getByTestId('detach-drop-confirm-btn')).not.toBeVisible()
@@ -314,7 +315,7 @@ test.describe('Drop detach — confirm flow (AC2)', () => {
     await expect(page.getByTestId('detach-drop-confirm-btn')).toBeVisible()
 
     // Cancel
-    await page.getByRole('button', { name: 'Скасувати' }).click()
+    await pressOnceRead(page.getByRole('button', { name: 'Скасувати' }))
     await expect(page.getByTestId('detach-drop-confirm-btn')).not.toBeVisible()
 
     // Drop row still present, no PATCH fired

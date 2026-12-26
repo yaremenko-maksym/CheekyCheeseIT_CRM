@@ -457,11 +457,10 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
                 {t`Частка: ${tx.seniorSharePercent}%`}
                 {tx.seniorSharePercentSource ? (
                   <span
-                    className="ml-1 text-[10px] uppercase tracking-wide opacity-75"
                     data-testid={`tx-row-senior-share-source-${tx.id}`}
                     data-share-source={tx.seniorSharePercentSource}
                   >
-                    ·{' '}
+                    {', '}
                     {tx.seniorSharePercentSource === 'PROJECT'
                       ? t`проєкт`
                       : tx.seniorSharePercentSource === 'TEAM'

@@ -50,21 +50,25 @@ export function ProjectMemberDialogs({
   const writer = useProjectWriter(projectId)
   const [adding, setAdding] = useState<string | null>(null)
 
+  const saved = (person: string, added: boolean) =>
+    writer.saved(added ? t`Додано до складу: ${person}` : t`Прибрано зі складу: ${person}`)
+
   const inTeam = (userId: string) =>
     readProject(projectId).then((project) =>
       project.members.some((member) => member.userId === userId && member.leftAt === null),
     )
 
-  const remove = async (userId: string) => {
+  const remove = async (userId: string, name: string) => {
     const result = await writer.send(
       () => api.delete(`/projects/${projectId}/members/${userId}`),
       () => inTeam(userId).then((still) => !still),
       t`Не вдалося прибрати зі складу. Спробуйте ще раз трохи пізніше.`,
     )
+    if (result.kind === 'saved') saved(name, false)
     if (result.kind === 'saved' || result.kind === 'unknown') onCloseRemoveMember()
   }
 
-  const add = async (userId: string) => {
+  const add = async (userId: string, name: string) => {
     setAdding(userId)
     const result = await writer.send(
       () => api.post(`/projects/${projectId}/members`, { userId }),
@@ -72,8 +76,10 @@ export function ProjectMemberDialogs({
       t`Не вдалося додати до складу. Спробуйте ще раз трохи пізніше.`,
     )
     setAdding(null)
-    if (result.kind === 'saved') onMemberAdded(userId)
-    else if (result.kind === 'unknown') onCloseAddMember()
+    if (result.kind === 'saved') {
+      saved(name, true)
+      onMemberAdded(userId)
+    } else if (result.kind === 'unknown') onCloseAddMember()
   }
 
   return (
@@ -94,7 +100,10 @@ export function ProjectMemberDialogs({
         testId="remove-member-dialog"
         leaveTo={TEAM_HEADING_ID}
         onBack={onCloseRemoveMember}
-        onAct={() => removeMemberTarget && void remove(removeMemberTarget.userId)}
+        onAct={() =>
+          removeMemberTarget &&
+          void remove(removeMemberTarget.userId, removeMemberTarget.displayName)
+        }
       />
       <PersonPicker
         open={addMemberOpen}
@@ -117,7 +126,12 @@ export function ProjectMemberDialogs({
               }
               pending={adding === person.id}
               blocked={added || writer.blocked}
-              onClick={() => void add(person.id)}
+              onClick={() => void add(person.id, person.displayName)}
+              aria-label={
+                added
+                  ? t`Додано до складу: ${person.displayName}`
+                  : t`Додати до складу: ${person.displayName}`
+              }
             >
               {added ? t`Додано` : t`Додати`}
             </PendingButton>

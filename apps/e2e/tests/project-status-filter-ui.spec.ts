@@ -36,6 +36,7 @@ import {
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
+import { pressOnceRead } from './fixtures/press'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -207,7 +208,7 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
 
       const row = page.getByTestId(`project-row-${projectId}`)
       await expect(row).toBeVisible()
-      await row.getByTestId(`project-approval-approve-${projectId}`).click()
+      await pressOnceRead(row.getByTestId(`project-approval-approve-${projectId}`))
 
       // The row leaves the Pending list once the mutation settles + the
       // shared query invalidates.
@@ -239,7 +240,7 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await page.goto('/projects?status=PENDING')
 
       const row = page.getByTestId(`project-row-${projectId}`)
-      await row.getByTestId(`project-approval-reject-${projectId}`).click()
+      await pressOnceRead(row.getByTestId(`project-approval-reject-${projectId}`))
 
       const submit = page.getByTestId('project-approval-reject-submit')
       const uk = await loadMessages('uk')
@@ -385,7 +386,7 @@ test.describe('Project status filter — AC3 (confirm/reject) + AC4 (badge/reaso
       await expect(item).toBeVisible()
       await expect(item.getByText(`AC3 Drop Confirm Co ${suffix}`)).toBeVisible()
 
-      await item.getByTestId(`project-approval-approve-${projectId}`).click()
+      await pressOnceRead(item.getByTestId(`project-approval-approve-${projectId}`))
       await expect(item).not.toBeVisible({ timeout: 10_000 })
 
       const res = await page.request.get(`${REAL_API}/projects/${projectId}`)

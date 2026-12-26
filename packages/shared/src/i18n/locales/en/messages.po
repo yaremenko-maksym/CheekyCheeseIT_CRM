@@ -551,6 +551,10 @@ msgstr "HR confirms the resume. You can still change the facts and submit again.
 msgid "Курс переказу не записано — зобов’язання залишиться {oldAmount}, зміниться лише виплачена сума"
 msgstr "No transfer rate is recorded — the salary obligation stays at {oldAmount}, only the paid amount changes"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Прибрано зі складу: {person}"
+msgstr "Removed from members: {person}"
+
 #: apps/web/app/components/pending/DecisionActions.tsx
 #: apps/web/app/components/pending/DecisionActions.tsx
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
@@ -5258,6 +5262,10 @@ msgstr "Account password"
 msgid "Браузер не підтримує перегляд PDF."
 msgstr "Your browser does not support PDF preview."
 
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Додано до складу: {person}"
+msgstr "Added to members: {person}"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "триває"
 msgstr "in progress"
@@ -5544,6 +5552,10 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Немає проєктів, що очікують рішення"
 msgstr "No projects awaiting a decision"
+
+#: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
+msgid "Проєкт створено. Він чекає на підтвердження."
+msgstr "Project created. It is waiting for approval."
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
@@ -5988,6 +6000,10 @@ msgstr "Total: {0}"
 msgid "Усі категорії"
 msgstr "All categories"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
+msgid "Умови щойно змінилися. Перевірте стовпець «Було»."
+msgstr "The terms have just changed. Check the “Was” column."
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "+{alsoSeen} на інших джерелах"
 msgstr "+{alsoSeen} on other sources"
@@ -6049,6 +6065,10 @@ msgstr "File is larger than {MAX_MB} MB — choose another one"
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
 msgid "Зарезервовано <0>{reservedText}</0>"
 msgstr "Reserved <0>{reservedText}</0>"
+
+#: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
+msgid "Проєкт створено"
+msgstr "Project created"
 
 #: apps/web/app/routes/_authenticated/projects/use-create-project-form.ts
 msgid "Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту."
@@ -7537,6 +7557,10 @@ msgstr "<0>{0}</0> and its senior <1>{1}</1> are a linked pair — you cannot re
 msgid "Перегенерувати CV і лист?"
 msgstr "Regenerate the CV and letter?"
 
+#: apps/web/app/components/pending-share/cancel-pending-share.tsx
+msgid "Частка сеньйора, {subject}"
+msgstr "Senior share, {subject}"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 msgid "Виправити транзакцію"
 msgstr "Fix transaction"
@@ -8077,6 +8101,10 @@ msgstr "No project share: the team share applies, or {usual}% if there is none"
 msgid "{n, plural, one {# сеньйор має збіг стеку} few {# сеньйори мають збіг стеку} many {# сеньйорів мають збіг стеку} other {# сеньйора мають збіг стеку}}"
 msgstr "{n, plural, one {# senior matches the stack} other {# seniors match the stack}}"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
+msgid "Зміни збережено. Частка сеньйора чекає на його підтвердження."
+msgstr "Changes saved. The senior share is waiting for the senior’s approval."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Виберіть проєкти та доходи, які увійдуть до заявки на виплату."
 msgstr "Select the projects and income entries to include in the payout request."
@@ -8437,6 +8465,10 @@ msgstr "section headings out of order"
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка за замовчуванням: пропозицію відхилено. Лишається попередня, адміністратор побачить причину."
 msgstr "Default share: the proposal is rejected. The previous one stays, and the administrator will see the reason."
+
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
+msgid "Не вдалося перевірити нинішні умови. Нічого не надіслано."
+msgstr "Could not check the current terms. Nothing was sent."
 
 #: apps/web/app/lib/amount-text-error.ts
 msgid "Вкажіть коректну суму"
@@ -9175,6 +9207,11 @@ msgstr "Replacing…"
 msgid "Нотатки за часом"
 msgstr "Timestamped notes"
 
+#. placeholder {0}: person.displayName
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Додати до складу: {0}"
+msgstr "Add to members: {0}"
+
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
@@ -9243,6 +9280,7 @@ msgstr "Sections that did not fit on the rail."
 
 #: apps/web/app/hooks/use-project-approvals.ts
 #: apps/web/app/lib/write-errors.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/use-project-writer.ts
 msgid "Немає з’єднання. Нічого не надіслано."
 msgstr "No connection. Nothing was sent."
@@ -9287,6 +9325,7 @@ msgstr "“{text}” can be read two ways. Write {whole}, or a number with no mo
 msgid "Не вдалося завантажити чергу"
 msgstr "Couldn’t load the queue"
 
+#: apps/web/app/components/pending-share/cancel-pending-share.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
@@ -10346,6 +10385,10 @@ msgstr "The administrator will see the reason and can propose the project again.
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Остання спроба"
 msgstr "Last attempt"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
+msgid "Дропа відв’язано"
+msgstr "Drop detached"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Можливо, у вас немає доступу до цієї команди"
@@ -12873,6 +12916,10 @@ msgstr "No contract yet"
 msgid "Змінити"
 msgstr "Change"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
+msgid "Дропа прив’язано"
+msgstr "Drop attached"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 msgid "Завантаження транзакцій"
 msgstr "Loading transactions"
@@ -13053,6 +13100,10 @@ msgstr "Hide"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнено"
 msgstr "Disabled"
+
+#: apps/web/app/components/ui/image-upload-field.tsx
+msgid "PNG, JPEG, WebP, до {MAX_MB} МБ. Файл завантажується в захищене сховище."
+msgstr "PNG, JPEG, WebP, up to {MAX_MB} MB. The file is uploaded to secure storage."
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 msgid "Особисті дані"
@@ -13550,6 +13601,11 @@ msgstr "Replace secret"
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
 msgstr "Fill in the facts by hand or upload a resume — we’ll prefill the fields from it, and you review them."
+
+#. placeholder {0}: person.displayName
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Додано до складу: {0}"
+msgstr "Added to members: {0}"
 
 #: apps/web/app/routes/_authenticated/projects/components/UnansweredWrite.tsx
 msgid "Дозволити новий запис"
@@ -14959,6 +15015,7 @@ msgstr "Project"
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/hooks/use-credentials.ts
 #: apps/web/app/hooks/use-credentials.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/use-project-writer.ts
 msgid "Зміни збережено"
 msgstr "Changes saved"
@@ -15636,10 +15693,6 @@ msgstr "You will act on their behalf. A banner will remind you of the active ses
 #: apps/web/app/components/job-queue/DismissMenu.tsx
 msgid "Приховано"
 msgstr "Hidden"
-
-#: apps/web/app/components/ui/image-upload-field.tsx
-msgid "PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище."
-msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure storage."
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"

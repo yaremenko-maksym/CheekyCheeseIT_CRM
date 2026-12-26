@@ -32,6 +32,7 @@ export function ProjectShareInfo({
   project: Pick<
     ProjectDetailDto,
     | 'id'
+    | 'companyName'
     | 'seniorSharePercentOverride'
     | 'seniorSharePercentDefault'
     | 'effectiveSeniorSharePercent'
@@ -81,6 +82,7 @@ export function ProjectShareInfo({
             <CancelPendingShareButton
               scope="project"
               id={project.id}
+              subject={project.companyName}
               currentPercent={inForce}
               pendingPercent={proposed}
             />

@@ -817,14 +817,26 @@ describe('ProjectCreateDialog, the frame', () => {
       expect(toastSuccess.mock.calls).toEqual([[TOO_LATE]])
     })
 
-    it('an untouched form closes without a word about it', async () => {
+    it('an untouched form closes and says that the project is there', async () => {
       toastSuccess.mockReset()
       post.mockResolvedValue({ data: { id: 'new' } })
       mount()
       fillRequired()
       fireEvent.click(screen.getByTestId('project-form-submit'))
       await waitFor(() => expect(dialogOpen).toBe(false))
-      expect(toastSuccess).not.toHaveBeenCalled()
+      expect(toastSuccess.mock.calls.map(([text]) => text)).toEqual(['Проєкт створено'])
+    })
+
+    it('a project that waits for a decision: its maker is told so', async () => {
+      toastSuccess.mockReset()
+      post.mockResolvedValue({ data: { id: 'new', status: 'DRAFT' } })
+      mount()
+      fillRequired()
+      fireEvent.click(screen.getByTestId('project-form-submit'))
+      await waitFor(() => expect(dialogOpen).toBe(false))
+      expect(toastSuccess.mock.calls.map(([text]) => text)).toEqual([
+        'Проєкт створено. Він чекає на підтвердження.',
+      ])
     })
   })
 

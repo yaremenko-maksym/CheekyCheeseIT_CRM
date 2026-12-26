@@ -101,5 +101,7 @@ export function useProjectWriter(projectId: string) {
 export type ProjectWriter = ReturnType<typeof useProjectWriter>
 
 /** The project as the server has it now, past the cache. */
-export const readProject = (projectId: string): Promise<ProjectDetailDto> =>
-  api.get<ProjectDetailDto>(`/projects/${projectId}`).then((r) => r.data)
+export const readProject = (projectId: string, timeout?: number): Promise<ProjectDetailDto> =>
+  api
+    .get<ProjectDetailDto>(`/projects/${projectId}`, ...(timeout ? [{ timeout }] : []))
+    .then((r) => r.data)

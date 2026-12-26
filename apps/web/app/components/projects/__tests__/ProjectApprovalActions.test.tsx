@@ -72,6 +72,9 @@ vi.mock('@/hooks/use-project-approvals', async (orig) => {
   }
 })
 
+// The lock against a second press has its test in `ProjectApprovalActions.answers.test.tsx`.
+vi.mock('@/hooks/use-one-at-a-time', () => ({ useOneAtATime: <T,>(mutation: T) => mutation }))
+
 vi.mock('sonner', () => ({
   toast: {
     error: (msg: string) => mockToastError(msg),

@@ -9,6 +9,7 @@ import {
 import { BlockFailure } from '@/components/projects/BlockFailure'
 import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { useMounted } from '@/hooks/use-mounted'
+import { useDecisionGuard } from '@/hooks/use-press-guard'
 import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
 import {
   resolveProjectApprovalCaption,
@@ -78,6 +79,7 @@ export function PendingShareApprovalBanner({
   const card = useRef<HTMLElement>(null)
   useFocusOnLeave(card, PROJECT_HEADING_ID)
   const mounted = useMounted()
+  const guard = useDecisionGuard()
 
   const approve = async () => {
     setSending('approve')
@@ -162,7 +164,7 @@ export function PendingShareApprovalBanner({
         </thead>
         <tbody>
           <tr>
-            <th scope="row" className="py-1 font-normal wrap-anywhere">
+            <th scope="row" className="py-1 pr-4 font-normal">
               <Trans>Частка сеньйора</Trans>
             </th>
             <td data-testid="pending-share-was" className="py-1">
@@ -177,7 +179,7 @@ export function PendingShareApprovalBanner({
       <p className="py-2 text-[13px] leading-[18px] text-muted-foreground">
         <Trans>Діє попередня частка, поки ви не підтвердите нову.</Trans>
       </p>
-      <div className="flex flex-wrap gap-2 pb-1 lg:max-w-90">
+      <div {...guard} className="flex flex-wrap gap-2 pb-1 lg:max-w-90">
         <PendingButton
           className="flex-1"
           onClick={() => void approve()}

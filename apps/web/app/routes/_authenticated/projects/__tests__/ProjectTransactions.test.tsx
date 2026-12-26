@@ -9,13 +9,15 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ProjectTransactions } from '../ProjectTransactions'
 import { detail } from './project-fixture'
 
-const { device, getTransactions, onRetry } = vi.hoisted(() => ({
+const { room, getTransactions, onRetry } = vi.hoisted(() => ({
   onRetry: vi.fn(),
-  device: { value: 'desktop' },
+  room: { value: true },
   getTransactions: vi.fn(),
 }))
 
-vi.mock('@/hooks/use-device-class', () => ({ useDeviceClass: () => device.value }))
+vi.mock('@/hooks/use-device-class', () => ({
+  useMediaQuery: (query: string) => query === '(min-width: 1440px)' && room.value,
+}))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, onClick }: { children: ReactNode; onClick?: () => void }) => (
@@ -75,7 +77,7 @@ function setup(over: Partial<ProjectDetailDto> = {}, viewer: Partial<SessionUser
 
 beforeEach(async () => {
   await loadCatalog('uk')
-  device.value = 'desktop'
+  room.value = true
   getTransactions.mockReset()
   getTransactions.mockResolvedValue([tx('t-1'), tx('t-2', { currency: 'USD', amount: '50' })])
 })
@@ -174,7 +176,7 @@ describe('ProjectTransactions: the list', () => {
     await screen.findByTestId('tx-row-t-1')
   })
 
-  it('from 640 px it is a table; a row opens the transaction and the dialog closes', async () => {
+  it('with room for its columns it is a table; a row opens the transaction and the dialog closes', async () => {
     setup()
     const table = await screen.findByRole('table')
     expect(
@@ -256,7 +258,7 @@ describe('ProjectTransactions: no answer', () => {
 
 describe('ProjectTransactions on a phone', () => {
   beforeEach(() => {
-    device.value = 'mobile'
+    room.value = false
   })
 
   it('a row says what, when, between whom, how much and its state, and opens the rest', async () => {

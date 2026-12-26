@@ -169,6 +169,10 @@ beforeEach(async () => {
   vi.clearAllMocks()
   send.mockReset()
   send.mockResolvedValue({ data: { id: 'proj-1' } })
+  // The edit form reads the project again before it asks about new money.
+  vi.mocked(api.get).mockImplementation((url) =>
+    Promise.resolve({ data: url.startsWith('/projects/') ? project() : [] }),
+  )
   upload.mockResolvedValue({ id: 'doc-1' })
   qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },

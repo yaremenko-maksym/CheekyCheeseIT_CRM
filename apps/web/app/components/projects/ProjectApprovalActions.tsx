@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { DecisionActions, type RejectState } from '@/components/pending/DecisionActions'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import {
   isAlreadyRespondedError,
   isUnansweredError,
@@ -38,8 +39,8 @@ export function ProjectApprovalActions({
   className,
 }: ProjectApprovalActionsProps) {
   const { t } = useLingui()
-  const approve = useApproveProjectDraft(companyName)
-  const reject = useRejectProjectDraft()
+  const approve = useOneAtATime(useApproveProjectDraft(companyName))
+  const reject = useOneAtATime(useRejectProjectDraft())
 
   /** An «already decided» 409 is no error, and an answer that never came has its own toast. */
   const errorOf = (m: { isError: boolean; error: unknown }) =>

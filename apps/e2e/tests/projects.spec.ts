@@ -5,6 +5,7 @@ import { jsonValid } from './fixtures/route-helpers'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
 import { settled } from '../fixtures/settled'
+import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
 import { apiErrorEnvelopeSchema } from '../../../packages/shared/src/schemas/api-errors'
 import { userProfileSchema } from '../../../packages/shared/src/schemas/users'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
@@ -13,6 +14,7 @@ import {
   projectDetailSchema,
   projectSchema,
 } from '../../../packages/shared/src/schemas/projects'
+import { EARLY, pressEarly, pressOnceRead } from './fixtures/press'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -827,12 +829,12 @@ test.describe('Projects list v2', () => {
     const question = page.getByTestId('project-form-discard')
     await expect(question).toBeVisible()
     await onEveryWidth(page, 'create-discard', question)
-    await question
-      .getByRole('button', { name: assertInCatalog(uk, 'Повернутися до форми') })
-      .click()
+    await pressOnceRead(
+      question.getByRole('button', { name: assertInCatalog(uk, 'Повернутися до форми') }),
+    )
     await expect(dialog.getByPlaceholder('AI Platform v2')).toHaveValue('Каталог')
     await dialog.getByTestId('project-form-cancel').click()
-    await page.getByTestId('project-form-discard-act').click()
+    await pressOnceRead(page.getByTestId('project-form-discard-act'))
     await expect(dialog).toHaveCount(0)
   })
 
@@ -1026,6 +1028,26 @@ test.describe('Project detail v2', () => {
     }
   })
 
+  test('the transactions are a table only where every column fits', async ({ asAdmin: page }) => {
+    await serve(page, (r) => giveDetail(r))
+    await open(page)
+    await page.getByTestId('tab-finance').click()
+    const block = page.getByTestId('project-transactions')
+    await expect(block).toBeVisible()
+    for (const width of [375, 640, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(block.getByRole('table')).toHaveCount(width < 1440 ? 0 : 1)
+      const hidden = await block.evaluate((el) =>
+        Math.max(
+          ...[el, ...el.querySelectorAll('*')].map((n) =>
+            getComputedStyle(n).overflowX === 'auto' ? n.scrollWidth - n.clientWidth : 0,
+          ),
+        ),
+      )
+      expect(hidden, `columns out of sight at ${width}`).toBeLessThanOrEqual(0)
+    }
+  })
+
   test('a pending share: its cancel button has room for a wider font and for a finger', async ({
     asAdmin: page,
   }) => {
@@ -1194,7 +1216,7 @@ test.describe('Project detail v2', () => {
     await expect(question.getByTestId('becomes-rate')).toContainText('2 700')
     await onEveryWidth(page, 'edit-money-confirm', question)
     expect(patches).toHaveLength(0)
-    await question.getByTestId('project-money-confirm-act').click()
+    await pressOnceRead(question.getByTestId('project-money-confirm-act'))
     await expect(page.getByTestId('project-form')).toHaveCount(0)
     expect(patches).toEqual([{ rate: 2700, currency: 'USDT' }])
   })
@@ -1221,8 +1243,300 @@ test.describe('Project detail v2', () => {
     await question.getByTestId('archive-confirm-submit').dispatchEvent('click')
     expect(deletes).toBe(0)
     await name.fill(DETAIL.name)
-    await question.getByTestId('archive-confirm-submit').click()
+    await pressOnceRead(question.getByTestId('archive-confirm-submit'))
     await expect(question).toHaveCount(0)
     expect(deletes).toBe(1)
   })
+
+  /** The writes of the page, as «METHOD path»; reads are answered by `serve`. */
+  const writesOf = (page: Page) => {
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/api/projects/'))
+        writes.push(`${r.method()} ${new URL(r.url()).pathname.replace(/^.*\/api/, '')}`)
+    })
+    return writes
+  }
+  const editRate = async (page: Page, rate: string) => {
+    await page.getByTestId('project-actions').click()
+    await page.getByTestId('project-edit-button').click()
+    const form = page.getByRole('dialog')
+    await form.getByPlaceholder('5000').fill(rate)
+    return form.getByTestId('project-form-submit')
+  }
+  const MEMBER = {
+    id: 'd2000000-0000-4000-8000-0000000000a1',
+    userId: USERS.hr.id,
+    displayName: USERS.hr.displayName,
+    email: USERS.hr.email,
+    avatarUrl: null,
+    avatarDocumentId: null,
+    role: 'HR',
+    joinedAt: '2026-01-10T00:00:00.000Z',
+    leftAt: null,
+  }
+  const QUESTIONS: {
+    name: string
+    act: string
+    over?: Record<string, unknown>
+    /** Does everything but the press that brings the question, and returns the button for that one. */
+    opener: (page: Page) => Promise<Locator>
+  }[] = [
+    {
+      name: 'new money',
+      act: 'project-money-confirm-act',
+      opener: (page) => editRate(page, '2700'),
+    },
+    {
+      name: 'a form left with text in it',
+      act: 'project-form-discard-act',
+      opener: async (page) => {
+        await editRate(page, '2700')
+        return page.getByTestId('project-form-cancel')
+      },
+    },
+    {
+      name: 'a member',
+      act: 'remove-member-dialog-act',
+      over: { members: [MEMBER] },
+      opener: async (page) => {
+        await page.getByTestId('tab-members').click()
+        return page.getByTestId('remove-member-btn')
+      },
+    },
+    {
+      name: 'a drop',
+      act: 'detach-drop-confirm-btn',
+      opener: async (page) => {
+        await page.getByTestId('tab-members').click()
+        return page.getByTestId('detach-drop-btn')
+      },
+    },
+    {
+      name: 'a proposal taken back',
+      act: 'cancel-pending-share-confirm-button-project',
+      over: { pendingSeniorShare: WAITING_SHARE },
+      opener: (page) => Promise.resolve(page.getByTestId('cancel-pending-share-project')),
+    },
+  ]
+  for (const width of [320, 375]) {
+    for (const { name, act, over = {}, opener } of QUESTIONS) {
+      test(`${width}px, ${name}: a press in the first half second answers nothing, a later one does`, async ({
+        asAdmin: page,
+      }) => {
+        await serve(page, (r) => giveDetail(r, over))
+        await page.setViewportSize({ width, height: 800 })
+        await open(page)
+        await expect(page.getByTestId('project-details')).toBeVisible()
+        const button = await opener(page)
+        const writes = writesOf(page)
+        const early = pressEarly(page, act)
+        await button.click()
+        expect(await early).toBe(EARLY.length)
+        await expect(page.getByTestId(act)).toBeVisible()
+        await expect(page.getByTestId(act)).not.toHaveAttribute('aria-disabled')
+        expect(writes).toEqual([])
+        await pressOnceRead(page.getByTestId(act))
+        await expect(page.getByTestId(act)).toHaveCount(0)
+      })
+    }
+
+    test(`${width}px: a finger that presses «Зберегти» twice sends no new money`, async ({
+      asAdmin: page,
+    }) => {
+      await serve(page, (r) => giveDetail(r))
+      await page.setViewportSize({ width, height: 800 })
+      await open(page)
+      const save = await editRate(page, '2700')
+      const writes = writesOf(page)
+      const box = (await save.boundingBox())!
+      for (const delay of [0, 100, 250])
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay })
+      const question = page.getByTestId('project-money-confirm')
+      await expect(question).toBeVisible()
+      expect(writes).toEqual([])
+      // Each sum stands on one line, with its currency.
+      const cells = await question
+        .getByTestId('becomes-rate')
+        .getByRole('cell')
+        .evaluateAll((all) => all.map((cell) => Math.round(cell.getBoundingClientRect().height)))
+      expect(Math.max(...cells)).toBeLessThanOrEqual(28)
+    })
+
+    test(`${width}px: the form of the menu has the focus, and gives it back`, async ({
+      asAdmin: page,
+    }) => {
+      await serve(page, (r) => giveDetail(r))
+      await page.setViewportSize({ width, height: 800 })
+      await open(page)
+      await page.getByTestId('project-actions').click()
+      await page.getByTestId('project-edit-button').click()
+      const form = page.getByRole('dialog')
+      await expect(form).toBeVisible()
+      await expect.poll(() => form.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+      await form.getByTestId('project-form-cancel').click()
+      await expect(form).toHaveCount(0)
+      await expect(page.getByTestId('project-actions')).toBeFocused()
+    })
+
+    test(`${width}px: the company is the title over the whole width`, async ({ asAdmin: page }) => {
+      await serve(page, (r) => giveDetail(r))
+      await page.setViewportSize({ width, height: 800 })
+      await open(page)
+      const title = page.getByRole('heading', { level: 1 })
+      await expect(title).toHaveText(DETAIL.companyName)
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      const identity = (await page.getByTestId('project-identity').boundingBox())!
+      const box = (await title.boundingBox())!
+      expect(Math.abs(box.width - identity.width)).toBeLessThan(1)
+      // Every word on one line: a broken one has pieces at two heights.
+      const broken = await title.evaluate((el) => {
+        const text = el.firstChild!
+        return [...text.textContent!.matchAll(/\S+/g)]
+          .filter(({ 0: word, index }) => {
+            const range = document.createRange()
+            range.setStart(text, index)
+            range.setEnd(text, index + word.length)
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1
+          })
+          .map(([word]) => word)
+      })
+      expect(broken).toEqual([])
+    })
+  }
+
+  test('a held Enter opens a question and does not answer it', async ({ asAdmin: page }) => {
+    await openDetail(page, { pendingSeniorShare: WAITING_SHARE })
+    const writes = writesOf(page)
+    await page.getByTestId('cancel-pending-share-project').focus()
+    // The second and later ones have `repeat`, as those of a held key.
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.down('Enter')
+      await page.waitForTimeout(80)
+    }
+    await page.keyboard.up('Enter')
+    const question = page.getByTestId('cancel-pending-share-confirm-project')
+    await expect(question).toBeVisible()
+    await expect(question.getByRole('button', { name: 'Залишити' })).toBeFocused()
+    expect(writes).toEqual([])
+    await page.keyboard.press('Enter')
+    await expect(question).toHaveCount(0)
+  })
+
+  test('money somebody has changed meanwhile: the question shows it, and nothing is sent by itself', async ({
+    asAdmin: page,
+  }) => {
+    let rate = 1500
+    await serve(page, (r) => giveDetail(r, { rate }))
+    await page.setViewportSize({ width: 375, height: 800 })
+    await open(page)
+    const save = await editRate(page, '2700')
+    const writes = writesOf(page)
+    rate = 1900
+    await save.click()
+    const row = page.getByTestId('becomes-rate')
+    await expect(row).toContainText('1 900')
+    await expect(row).toContainText('2 700')
+    await expect(page.getByTestId('project-money-moved')).toBeVisible()
+    expect(writes).toEqual([])
+  })
+
+  test('the focus stays on the page after a restore and after new money', async ({
+    asAdmin: page,
+  }) => {
+    let archivedAt: string | null = '2026-05-10T00:00:00.000Z'
+    await serve(page, (r) => giveDetail(r, { archivedAt }))
+    await page.route(`${API_GLOB}/projects/${DETAIL_ID}/unarchive`, (r) => {
+      archivedAt = null
+      return giveDetail(r)
+    })
+    await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) =>
+      r.request().method() === 'PATCH' ? giveDetail(r, { rate: 2700 }) : r.fallback(),
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page)
+    const focusIsLost = () => page.evaluate(() => document.activeElement === document.body)
+    await page.getByTestId('project-unarchive-button').dblclick()
+    await expect(page.getByTestId('project-edit-button')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+
+    await page.getByTestId('project-edit-button').click()
+    await page.getByRole('dialog').getByPlaceholder('5000').fill('2700')
+    await page.getByTestId('project-form-submit').click()
+    await pressOnceRead(page.getByTestId('project-money-confirm-act'))
+    await expect(page.getByTestId('project-form')).toHaveCount(0)
+    await expect.poll(focusIsLost).toBe(false)
+  })
+
+  test('the question about a proposal names the project on one line from a tablet up', async ({
+    asAdmin: page,
+  }) => {
+    await openDetail(page, { pendingSeniorShare: WAITING_SHARE, companyName: 'Northwind Labs' })
+    await page.getByTestId('cancel-pending-share-project').click()
+    const label = page
+      .getByTestId('cancel-pending-share-numbers-project')
+      .getByRole('rowheader', { name: 'Частка сеньйора, Northwind Labs' })
+    for (const width of [768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(label).toBeVisible()
+      expect((await label.boundingBox())?.height, `at ${width}`).toBeLessThanOrEqual(28)
+    }
+  })
+})
+
+test.describe('Decisions that move up', () => {
+  const answers = (id: string) => `project-approval-approve-${id}`
+  const [FIRST, SECOND] = [listRow(3, { status: 'DRAFT' }), listRow(4, { status: 'DRAFT' })]
+  const approvals = async (page: Page) => {
+    const left = [FIRST, SECOND]
+    const posts: string[] = []
+    await page.route(new RegExp(`${API_RE}/projects/[^/]+/approve$`), (r) => {
+      const id = r.request().url().split('/').at(-2)!
+      posts.push(id)
+      left.splice(0, left.length, ...left.filter((row) => row.id !== id))
+      return jsonValid(r, projectSchema, { ...FIRST, id, status: 'ACTIVE' })
+    })
+    return { left, posts }
+  }
+  const pendingItem = (row: { id: string }) => ({
+    kind: 'PROJECT_APPROVAL',
+    subjectType: 'PROJECT',
+    subjectId: row.id,
+    approvalId: row.id,
+    titleKind: 'PROJECT_APPROVAL',
+    titleParams: { projectName: `Acme ${row.id.slice(-1)}` },
+    actions: ['approve', 'reject', 'open'],
+    createdAt: '2026-05-10T00:00:00.000Z',
+    link: `/projects/${row.id}`,
+    proposedBy: 'Ihor Demo',
+    viewerSharePercent: 30,
+    seniorName: null,
+  })
+
+  for (const width of [320, 375]) {
+    for (const place of ['/pending', '/projects?status=PENDING']) {
+      test(`${width}px, ${place}: the next decision takes no press while it moves up`, async ({
+        asSenior: page,
+      }) => {
+        const { left, posts } = await approvals(page)
+        await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) =>
+          r.request().method() === 'GET' ? giveList(r, left) : r.fallback(),
+        )
+        await page.route(new RegExp(`${API_RE}/pending(\\?.*)?$`), (r) =>
+          jsonValid(r, pendingResponseSchema, { mine: left.map(pendingItem), proposedByMe: [] }),
+        )
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto(place)
+        const second = page.getByTestId(answers(SECOND.id))
+        await expect(second).toBeVisible()
+        const early = pressEarly(page, answers(SECOND.id), answers(FIRST.id))
+        await pressOnceRead(page.getByTestId(answers(FIRST.id)))
+        expect(await early).toBe(EARLY.length)
+        expect(posts).toEqual([FIRST.id])
+        await expect(second).not.toHaveAttribute('aria-disabled')
+        await pressOnceRead(second)
+        await expect.poll(() => posts).toEqual([FIRST.id, SECOND.id])
+      })
+    }
+  }
 })

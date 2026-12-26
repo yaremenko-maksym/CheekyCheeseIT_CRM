@@ -308,7 +308,7 @@ describe('/pending — AC6 states', () => {
       expect(row).toHaveAttribute('inert')
       expect(within(row).queryAllByRole('button')).toEqual([])
       const buttons = within(row).getAllByRole('button', { hidden: true })
-      expect(buttons.map((b) => b.textContent)).toEqual(['Відхилити', 'Підтвердити'])
+      expect(buttons.map((b) => b.textContent)).toEqual(['Підтвердити', 'Відхилити'])
       // A script can press past `inert`: still nothing happens.
       buttons.forEach((b) => fireEvent.click(b))
     }

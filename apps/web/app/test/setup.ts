@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom'
 import { i18n } from '@lingui/core'
+import { PRESS_GUARD } from '../lib/press-guard'
+
+// A test presses as soon as a button is there; the tests of the guard put the time back.
+PRESS_GUARD.ms = 0
 
 /**
  * fix-round 1 (PR #699). A growing set of test files call

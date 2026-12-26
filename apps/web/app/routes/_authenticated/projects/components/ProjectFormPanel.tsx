@@ -41,6 +41,7 @@ export function ProjectFormPanel({
   docked,
   dirty,
   writer,
+  busy = false,
   submitLabel,
   submitTrack,
   onSubmit,
@@ -54,6 +55,8 @@ export function ProjectFormPanel({
   docked?: boolean
   dirty: boolean
   writer: ProjectWriter
+  /** Something is looked up before the write goes: the form waits as it does for the write. */
+  busy?: boolean
   submitLabel: string
   submitTrack?: string
   onSubmit: () => void
@@ -67,7 +70,7 @@ export function ProjectFormPanel({
   const keyboard = useMediaQuery(FINE_POINTER_QUERY)
   const [asking, setAsking] = useState(false)
   const leave = useLeaveGuard(open && dirty)
-  const pending = writer.state === 'pending'
+  const pending = busy || writer.state === 'pending'
 
   const requestClose = () => {
     if (pending) return
@@ -75,7 +78,7 @@ export function ProjectFormPanel({
     else onClose()
   }
   const submit = () => {
-    if (!writer.blocked) onSubmit()
+    if (!writer.blocked && !busy) onSubmit()
   }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || !(IS_APPLE ? event.metaKey : event.ctrlKey)) return
@@ -112,7 +115,7 @@ export function ProjectFormPanel({
         type="button"
         className="relative order-1 h-11 px-7 aria-disabled:cursor-default aria-disabled:not-aria-busy:opacity-45 sm:order-2 lg:pointer-fine:h-9"
         aria-busy={pending || undefined}
-        aria-disabled={writer.blocked || undefined}
+        aria-disabled={writer.blocked || busy || undefined}
         onClick={submit}
         data-testid="project-form-submit"
         data-track={submitTrack}

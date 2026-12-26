@@ -30,6 +30,7 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance'
 import { projectSchema } from '../../../packages/shared/src/schemas/projects'
+import { EARLY, pressEarly, pressOnceRead } from './fixtures/press'
 
 // Origin-agnostic API path prefix — matches both direct (:3001) and proxied (:3000/:3020) origins.
 // RegExp patterns built from this prefix match on path only, so they work regardless of dev port.
@@ -821,7 +822,7 @@ test.describe('AC2 — JUNIOR /legend', () => {
     const question = page.getByTestId('legend-entry-confirm')
     await expect(question).toContainText('Тестовий запис від JUNIOR')
     expect(posted).toHaveLength(0)
-    await question.getByTestId('legend-entry-confirm-add').click()
+    await pressOnceRead(question.getByTestId('legend-entry-confirm-add'))
 
     // While the question is open the form is hidden from the role tree, so the question goes first.
     await expect(question).toBeHidden()
@@ -859,7 +860,7 @@ test.describe('AC6 — Legend persona edit form UX', () => {
     await form.getByLabel('ПІБ').fill('Зміни які не зберегти')
     await cancel.click()
     const question = page.getByTestId('project-form-discard')
-    await question.getByRole('button', { name: 'Закрити', exact: true }).click()
+    await pressOnceRead(question.getByRole('button', { name: 'Закрити', exact: true }))
     await expect(form).toBeHidden()
     await expect(page.getByTestId('legend-persona-block')).toContainText(LEGEND_FIXTURE.fullName)
 
@@ -904,6 +905,76 @@ test.describe('AC6 — Legend persona edit form UX', () => {
     await expect(page.getByLabel('Персону збережено')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Скасувати', exact: true })).toBeVisible()
   })
+})
+
+test.describe('Legend — presses that come at once', () => {
+  for (const width of [320, 375]) {
+    test(`${width}px: the question about an entry takes no press in its first half second`, async ({
+      asJunior: page,
+    }) => {
+      await mockJuniorProjectsAndLegend(page)
+      const posted: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/legend/entries')) posted.push(r.url())
+      })
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/legend')
+      await page.getByTestId('legend-entry-add-btn').click()
+      const form = page.getByRole('dialog', { name: 'Новий запис' })
+      await form.getByLabel('Запис', { exact: true }).fill('Тестовий запис')
+      const early = pressEarly(page, 'legend-entry-confirm-add')
+      await form.getByTestId('project-form-submit').click()
+      expect(await early).toBe(EARLY.length)
+      await expect(page.getByTestId('legend-entry-confirm')).toBeVisible()
+      expect(posted).toEqual([])
+      await pressOnceRead(page.getByTestId('legend-entry-confirm-add'))
+      await expect.poll(() => posted.length).toBe(1)
+    })
+  }
+
+  for (const width of [320, 375, 768, 1024, 1280, 1440]) {
+    test(`${width}px: the message of a saved persona is not under the press, and its way back waits`, async ({
+      asJunior: page,
+    }) => {
+      await mockJuniorProjectsAndLegend(page)
+      const puts: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'PUT' && r.url().endsWith('/legend')) puts.push(r.url())
+      })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/legend')
+      await page.getByRole('button', { name: 'Редагувати персону' }).click()
+      const form = page.getByRole('dialog', { name: 'Персона' })
+      await form.getByLabel('Адреса').fill('Львів, вул. Прикладна 7')
+      const save = form.getByTestId('project-form-submit')
+      const pressed = (await save.boundingBox())!
+      const at = { x: pressed.x + pressed.width / 2, y: pressed.y + pressed.height / 2 }
+      await save.click()
+      const message = page.getByLabel('Персону збережено')
+      await expect(message).toBeVisible()
+      const undo = message.getByRole('button', { name: 'Скасувати' })
+      await undo.dispatchEvent('click')
+      await expect(message).toBeVisible()
+      const box = (await message.boundingBox())!
+      const inside =
+        at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height
+      expect(inside, `${JSON.stringify(box)} over ${JSON.stringify(at)}`).toBe(false)
+      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+      const words = await message.getByText('Персону збережено').evaluate((el) => {
+        const text = el.firstChild!
+        return [...text.textContent!.matchAll(/\S+/g)].map(({ 0: word, index }) => {
+          const range = document.createRange()
+          range.setStart(text, index)
+          range.setEnd(text, index + word.length)
+          return range.getClientRects().length
+        })
+      })
+      expect(words).toEqual([1, 1])
+      expect(puts).toHaveLength(1)
+      await pressOnceRead(undo)
+      await expect.poll(() => puts.length).toBe(2)
+    })
+  }
 })
 
 // ---------------------------------------------------------------------------

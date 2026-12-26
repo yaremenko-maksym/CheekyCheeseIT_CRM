@@ -106,5 +106,8 @@ export const EDIT_FIELD_LABEL_MESSAGES = {
   MessageDescriptor
 >
 
+/** The seven columns of the transactions need 816 px; the page gives them that from here. */
+export const TABLE_QUERY = '(min-width: 1440px)'
+
 /** «Склад»: the focus goes here when the row it stood in leaves the team. */
 export const TEAM_HEADING_ID = 'project-team-heading'
