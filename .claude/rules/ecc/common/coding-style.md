@@ -66,6 +66,9 @@ ALWAYS validate at system boundaries:
 - Use schema-based validation where available
 - Fail fast with clear error messages
 - Never trust external data (API responses, user input, file content)
+- Clamp or reject a number before it reaches an external limiter (`ulimit`, a shell argument, a
+  database or HTTP timeout): `NaN`, `Infinity`, `0`, `-1` and `1e21` must end in the strict limit. All
+  are a valid `number`, and `ulimit` or Postgres can take them as "no limit"
 
 ## Naming Conventions
 

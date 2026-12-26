@@ -50,6 +50,7 @@ import type {
   SettleObligationResponseDto,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { errorName } from '../common/error-name'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -700,7 +701,7 @@ export class PendingSettlementService {
       managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
       managerReceipt,
     }
-    const paidRow = await this.db.db
+    const { paidRow, replaced } = await this.db.db
       .transaction((dbtx) => settleObligationInTx(dbtx, plan))
       .catch(rethrowReceiptAlreadyBound)
     const created: Transaction[] = [paidRow]
@@ -715,7 +716,7 @@ export class PendingSettlementService {
         // The settlement is committed and stands. Id and the error's name only:
         // its message may quote row data.
         this.logger.error(
-          `settleByAdmin: tx=${seniorIncomeId} is paid, its invoice failed (${(err as Error).name})`,
+          `settleByAdmin: tx=${seniorIncomeId} is paid, its invoice or the notification about it failed (${errorName(err)})`,
         )
       }
     }
@@ -730,7 +731,9 @@ export class PendingSettlementService {
     const flippedRow = created[0]
     if (flippedRow && actor.role !== 'MANAGER') {
       try {
-        await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
+        await this.db.db
+          .insert(transactionAuditLog)
+          .values(settlePayAuditValues(plan, flippedRow, replaced))
       } catch (auditErr) {
         this.logger.error(
           `settleByAdmin: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,

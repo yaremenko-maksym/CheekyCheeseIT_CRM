@@ -17,16 +17,18 @@ const adminUser: SessionUser = {
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'a@x.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const hrUser: SessionUser = {
   id: 'hr-1',
   role: 'HR',
   displayName: 'HR',
   email: 'h@x.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 vi.mock('drizzle-orm', async (importOriginal) => {
@@ -72,7 +74,7 @@ import {
   users as usersTable,
 } from '../database/schema'
 
-interface ProjectFixture {
+type ProjectFixture = {
   id: string
   name: string
   seniorId: string
@@ -257,7 +259,7 @@ function buildService(
   } = {},
 ) {
   const projectAuditLogService = {
-    record: vi.fn(async () => undefined),
+    record: vi.fn(async (_entry: unknown) => undefined),
     list: vi.fn(async () => ({ entries: [], total: 0 })),
   }
   // ProjectsService now calls `usersService.unarchivePairTx(tx, id, actorId)`
@@ -337,15 +339,6 @@ function seedActiveSeniorTeamProject(store: Store) {
       avatar: null,
     },
     members: [],
-    // Cast through unknown to satisfy ProjectFixture which doesn't declare startDate/companyName.
-  } as ProjectFixture & {
-    startDate: Date
-    companyName: string
-    domain: string
-    createdAt: Date
-    updatedAt: Date
-    currency: string
-    rate: number
   })
   // Augment the row with required fields the service reads via mapProject.
   Object.assign(store.projects[store.projects.length - 1] as unknown as Record<string, unknown>, {
@@ -772,8 +765,9 @@ describe('ProjectsService.findAll — RBAC matrix', () => {
     role,
     displayName: id,
     email: `${id}@x.com`,
-    avatar: null,
+    avatarUrl: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   })
 
   it('ADMIN sees all active projects', async () => {

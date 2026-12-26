@@ -53,6 +53,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { salaryMonthInitializations, transactions } from '../database/schema'
 
@@ -823,7 +824,8 @@ describe('paySalary — MED-3: archival is re-asserted in the write, not only pr
 
     const db = {
       db: {
-        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb({ update }),
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({ select: liveReceiptSelect, update }),
         query: {
           transactions: { findFirst: vi.fn().mockResolvedValue(SALARY_ROW) },
           users: { findFirst: usersFindFirst },

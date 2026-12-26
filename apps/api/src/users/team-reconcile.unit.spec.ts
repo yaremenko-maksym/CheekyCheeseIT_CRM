@@ -29,8 +29,8 @@ type LogEntry =
       where: string
       params: unknown[]
       joined: boolean
-      fields?: Record<string, string>
-      join?: { table: string; on: string; params: unknown[] }
+      fields?: Record<string, string> | undefined
+      join?: { table: string; on: string; params: unknown[] } | undefined
       lock?: string
     }
   | { op: 'update'; table: string; set: Record<string, unknown>; where: string; params: unknown[] }
