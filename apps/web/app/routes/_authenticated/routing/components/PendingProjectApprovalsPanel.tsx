@@ -144,12 +144,10 @@ export function PendingProjectApprovalsPanel({
       () =>
         setDecided((prev) => {
           const gone = prev.find((row) => row.item === item)!
-          return (
-            prev
-              .filter((row) => row !== gone)
-              // Stryker disable next-line EqualityOperator: two cards never stand at one index, so `>` and `>=` answer alike.
-              .map((row) => (row.at > gone.at ? { ...row, at: row.at - 1 } : row))
-          )
+          const up = (at: number) =>
+            // Stryker disable next-line EqualityOperator: two cards never stand at one index, so `>` and `>=` answer alike.
+            at > gone.at ? at - 1 : at
+          return prev.filter((row) => row !== gone).map((row) => ({ ...row, at: up(row.at) }))
         }),
       DECIDED_MS,
     )
@@ -244,7 +242,7 @@ export function PendingProjectApprovalsPanel({
                   onActed={(answer) => decide(item, answer)}
                   onRejectOpenChange={(open) => {
                     // The form that closes uncovers the buttons under the finger.
-                    hush()
+                    if (!open) hush()
                     if (open) openForm.current = item
                     // A late answer for another card must not forget the form that is open now.
                     else if (openForm.current?.approvalId === item.approvalId)

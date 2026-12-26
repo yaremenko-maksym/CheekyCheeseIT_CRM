@@ -70,6 +70,8 @@ beforeEach(async () => {
   approve.mockReset()
   reject.mockReset()
   vi.useFakeTimers()
+  // React takes the time 0 of an event for none.
+  vi.advanceTimersByTime(1)
 })
 afterEach(() => vi.useRealTimers())
 
@@ -143,8 +145,9 @@ describe('a decided project', () => {
   it('says that the question had been answered before', () => {
     show('1')
     press('approve', '1')
-    const taken = { response: { status: 409, data: { code: 'APPROVAL_ALREADY_DECIDED' } } }
-    act(() => approve.mock.lastCall![1].onError({ isAxiosError: true, ...taken }))
+    const data = { statusCode: 409, code: 'APPROVAL_ALREADY_DECIDED', message: 'taken' }
+    const taken = { isAxiosError: true, response: { status: 409, data } }
+    act(() => approve.mock.lastCall![1].onError(taken))
     expect(card('1')).toHaveTextContent('Рішення вже ухвалено')
   })
 

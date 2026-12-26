@@ -1,25 +1,28 @@
-import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QUIET_MS, useQuietList } from '../use-quiet-list'
 
 const answer = vi.fn()
-let hush = () => {}
 
 function List() {
-  const list = useQuietList()
-  hush = list.hush
+  const { hush, guard } = useQuietList()
   return (
-    <div {...list.guard}>
-      <button type="button" onClick={answer}>
-        Go
+    <>
+      <button type="button" onClick={hush}>
+        Move
       </button>
-    </div>
+      <div {...guard}>
+        <button type="button" onClick={answer}>
+          Go
+        </button>
+      </div>
+    </>
   )
 }
 
 /** Sends one event of the browser with its own time; true when nothing prevented it. */
 function send(type: 'pointerDown' | 'mouseDown' | 'keyDown' | 'click', at: number) {
-  const button = screen.getByRole('button')
+  const button = screen.getByRole('button', { name: 'Go' })
   const event = createEvent[type](button, { key: 'Enter' })
   Object.defineProperty(event, 'timeStamp', { value: at })
   return fireEvent(button, event)
@@ -32,7 +35,7 @@ const LATE = MOVED + QUIET_MS
 function moved() {
   render(<List />)
   vi.spyOn(performance, 'now').mockReturnValue(MOVED)
-  act(() => hush())
+  fireEvent.click(screen.getByRole('button', { name: 'Move' }))
 }
 
 afterEach(() => {
