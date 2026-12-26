@@ -24,7 +24,7 @@ const CONTROL =
 /** 32 px on desktop, 44 px under a finger. */
 const DESK_CONTROL =
   'h-8 rounded-lg border-input-border px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center'
-const TOUCH_CONTROL = 'h-11 rounded-full border-border bg-card px-4 text-[15px]'
+const TOUCH_CONTROL = 'h-11 rounded-full border-input-border bg-card px-4 text-[15px]'
 const ACTIVE_CONTROL = 'border-primary/40 bg-primary/10 text-foreground'
 
 /** One filter control: a 44 px pill on touch layouts, a box on desktop. */
@@ -115,7 +115,7 @@ export function DocumentsToolbar({
           'w-full border placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none',
           desk
             ? 'h-8 rounded-lg border-input-border bg-surface pl-8 pr-8 text-[13px] pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base'
-            : 'h-11 rounded-xl border-border bg-card pl-9 pr-11 text-base',
+            : 'h-11 rounded-xl border-input-border bg-card pl-9 pr-11 text-base',
           FOCUS_RING,
         )}
       />

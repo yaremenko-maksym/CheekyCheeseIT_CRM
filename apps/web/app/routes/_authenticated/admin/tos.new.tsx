@@ -194,7 +194,7 @@ function TosEditor() {
         <div
           data-testid="tos-editor-wrapper"
           className={cn(
-            'overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring',
+            'overflow-hidden rounded-xl border border-input-border bg-card focus-within:border-ring',
             '[&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!',
             // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'h-[340px] sm:h-auto sm:min-h-0 sm:flex-1',

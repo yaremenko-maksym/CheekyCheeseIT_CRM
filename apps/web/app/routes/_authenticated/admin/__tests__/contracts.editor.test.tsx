@@ -114,6 +114,7 @@ describe('opening', () => {
     await show()
 
     expect(await text()).toHaveValue('line one\nline two {{employeeName}}\n')
+    expect(screen.getByTestId('contract-editor-wrapper')).toHaveClass('border-input-border')
     expect(screen.getByRole('heading', { level: 2, name: 'Сеньйор' })).toBeInTheDocument()
     expect(screen.getByText('Версія 3')).toBeInTheDocument()
     expect(screen.queryByText('Є неопубліковані зміни')).not.toBeInTheDocument()

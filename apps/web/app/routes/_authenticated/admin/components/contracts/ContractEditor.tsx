@@ -329,7 +329,7 @@ function SourceEditor({
     <div className="flex min-h-0 flex-1 gap-4">
       <div
         data-testid="contract-editor-wrapper"
-        className="min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring [&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!"
+        className="min-w-0 flex-1 overflow-hidden rounded-xl border border-input-border bg-card focus-within:border-ring [&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!"
       >
         <Suspense fallback={<SkeletonLines />}>
           <CodeEditor

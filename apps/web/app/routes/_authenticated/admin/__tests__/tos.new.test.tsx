@@ -71,6 +71,7 @@ describe('the page', () => {
     expect(await text()).toHaveValue(OLD)
     // the text has no outline of its own: its frame shows where the keyboard is
     expect(screen.getByTestId('tos-editor-wrapper')).toHaveClass(
+      'border-input-border',
       'focus-within:border-ring',
       '[&_.cm-focused]:outline-none!',
     )
