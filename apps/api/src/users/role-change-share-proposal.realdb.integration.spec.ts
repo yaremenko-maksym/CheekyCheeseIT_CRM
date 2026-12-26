@@ -17,7 +17,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
@@ -26,6 +26,7 @@ import { approvals, jobDirtyWork, notifications, userAuditLog, users } from '../
 import * as schema from '../database/schema'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
+import { ProjectShareChangeService } from '../projects/project-share-change.service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { lockRace } from '../test/lock-race'
@@ -81,17 +82,26 @@ function buildUsersService(db: DatabaseService): UsersService {
   const notify = new NotificationsService(db, { record: () => undefined } as never)
   const teamAuditLogService = new TeamAuditLogService(db)
   const teamsService = new TeamsService(db, {} as never, teamAuditLogService, notify)
+  const approvalsService = buildApprovalsService(db, { notifications: notify })
+  const projectAuditLogService = new ProjectAuditLogService(db)
   const usersService = new UsersService(
     db,
     new UsersAccessService(db),
     new AuditLogService(db),
     new TosService(db),
     teamAuditLogService,
-    new ProjectAuditLogService(db),
+    projectAuditLogService,
     teamsService,
     {} as never,
-    new ApprovalsService(db, notify),
+    approvalsService,
     notify,
+    new ProjectShareChangeService(
+      db,
+      approvalsService,
+      {} as never,
+      projectAuditLogService,
+      notify,
+    ),
   )
   ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
   return usersService
@@ -448,13 +458,14 @@ describe.skipIf(!hasDatabaseUrl())('Role change and the pending share proposal (
     })
   })
 
-  it('archiving leaves the proposal open, and approving it is refused (as before)', async () => {
+  // Owner decision 2026-12-26; every archive path: `share-proposal-cancel.realdb.integration.spec.ts`.
+  it('archiving cancels the proposal, and approving it is refused', async () => {
     await propose()
     expect((await call('DELETE', '', admin)).status).toBeLessThan(300)
     expect((await person()).archivedAt).not.toBeNull()
-    await expectStillPending()
+    await expectCancelled()
     expect((await approve()).status).toBeGreaterThanOrEqual(400)
-    await expectStillPending()
+    await expectCancelled()
   })
 
   describe('races', () => {

@@ -124,6 +124,17 @@
     { "zone": "credentials", "glob": "apps/api/src/telemetry/session-hash.ts" },
     { "zone": "credentials", "glob": "apps/api/src/telemetry/telemetry-errors.service.ts" },
     { "zone": "credentials", "glob": "apps/api/src/telemetry/telemetry-exception.filter.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/job-sourcing/safe-failure-message.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/contact/contact.service.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/csp-reports/csp-reports.service.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/csp-reports/origin-check.ts" },
+    { "zone": "credentials", "glob": "apps/api/src/resumes/resume-header-extraction.ts" },
+    {
+      "zone": "credentials",
+      "glob": "apps/api/src/resumes/verification/resume-verification.service.ts"
+    },
+    { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailor-writer.client.ts" },
+    { "zone": "credentials", "glob": "services/signal-plus/**" },
     { "zone": "credentials", "glob": "apps/api/src/job-sourcing/http/**" },
     { "zone": "credentials", "glob": "apps/api/src/job-sourcing/queue/queue-cursor.ts" },
     { "zone": "credentials", "glob": "apps/api/src/common/crypto/**" },

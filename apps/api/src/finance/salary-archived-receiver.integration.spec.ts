@@ -1,8 +1,9 @@
 /**
  * task-finance-fix-wave1 / E-1 — real-DB behaviour of the archived-receiver
- * barrier. The unit spec (salary-archived-receiver.unit.spec.ts) pins the
- * predicate and the two throws; this one proves the OUTCOME against actual
- * PostgreSQL, where the `where` clause is executed rather than inspected:
+ * barrier. The unit specs (salary-archived-receiver.unit.spec.ts
+ * and its .cron sibling) pin the predicate and the two throws; this one
+ * proves the OUTCOME against actual PostgreSQL, where the `where` clause is
+ * executed rather than inspected:
  *
  *   1. one cron run → the ACTIVE HR get a PENDING salary and the
  *      ARCHIVED ones get NO row at all (the defect: they got one every month,

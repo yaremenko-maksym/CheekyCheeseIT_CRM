@@ -121,6 +121,7 @@ describe('/team — nothing-found hint', () => {
   it('a loaded list with matches shows no hint', async () => {
     renderPage()
     expect(await screen.findByText('Alpha')).toBeInTheDocument()
+    expect(screen.getByTestId(`team-card-${TEAM_ID}`)).toHaveClass('min-h-14', 'flex-wrap')
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
   })
 

@@ -142,7 +142,7 @@ describe('JobQueueCard', () => {
   it('Escape closes', async () => {
     const onClose = renderCard()
     await userEvent.keyboard('{Escape}')
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('traps focus inside the dialog', async () => {
@@ -582,7 +582,7 @@ describe('JobQueueCard', () => {
       wrapper: Wrapper,
     })
     view.rerender(<JobQueueCard scope={SCOPE} opportunityId={OPP} onClose={() => onClose()} />)
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith({ replace: true })
     expect(toast.error).toHaveBeenCalledTimes(1)
     expect(toast.error).toHaveBeenCalledWith('Цю вакансію не знайдено')
     expect(screen.queryByRole('dialog')).toBeNull()

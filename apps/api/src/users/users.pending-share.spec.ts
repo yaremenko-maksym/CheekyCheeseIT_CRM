@@ -199,6 +199,7 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
     {} as never,
     approvals as never,
     makeNotificationsStub(),
+    {} as never,
   )
 
   return {

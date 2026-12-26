@@ -203,6 +203,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // reach it here from reproducing the CI failure this round fixed.
         { getStatus: async () => 'NONE' as const } as never,
         makeNotificationsStub(),
+        {} as never,
       )
       teamsService = new TeamsService(dbSvc, usersService, teamAuditLog, makeNotificationsStub())
 
@@ -543,12 +544,12 @@ describe.skipIf(!hasDatabaseUrl())(
       // (teams.archive.spec.ts) — so nothing there would catch a regression
       // that silently dropped this write. This is the real production code
       // path against a real DB, not a hand-seeded fixture.
-      await teamsService.archiveDropTeam(DROP_TEAM_ID)
+      const db = drizzle(pool!, { schema })
+      await db.transaction((tx) => teamsService.archiveDropTeam(DROP_TEAM_ID, tx))
 
       const wasFormerMember = await teamsService.wasFormerMemberOfTeam(DROP_TEAM_ID, OLD_SENIOR_ID)
       expect(wasFormerMember).toBe(true)
 
-      const db = drizzle(pool!, { schema })
       const rows = await db
         .select()
         .from(teamAuditLog)
