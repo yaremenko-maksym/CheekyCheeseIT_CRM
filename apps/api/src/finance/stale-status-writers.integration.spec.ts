@@ -220,6 +220,29 @@ describe.skipIf(!hasDatabaseUrl())('a write that waited for another one (real DB
     })
   })
 
+  it('a restore journals the deletion that it undoes, not the one it read before', async () => {
+    await seed('SENIOR_INCOME', 'VALIDATED')
+    await raw.query(
+      `UPDATE transactions SET deleted_at = now(), deletion_reason = 'entered twice' WHERE id = $1`,
+      [TX_ID],
+    )
+
+    // Restored and deleted again by another ADMIN meanwhile.
+    expect(
+      await behind(`deleted_at = now(), deletion_reason = 'wrong project'`, () =>
+        service.restoreTransaction(TX_ID, 'it was right', admin),
+      ),
+    ).toBe('written')
+
+    expect(await row()).toMatchObject({ deleted: null })
+    expect(await journal()).toEqual([
+      {
+        action: 'RESTORE',
+        metadata: { reason: 'it was right', previousDeletionReason: 'wrong project' },
+      },
+    ])
+  })
+
   it('delete of an income that a payout request took meanwhile is refused', async () => {
     await seed('SENIOR_INCOME', 'VALIDATED')
 

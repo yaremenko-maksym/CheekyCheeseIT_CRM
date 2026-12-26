@@ -173,6 +173,9 @@ function InterviewsPage() {
   const selected = liveSelected ?? opened
   const leaveDetail = useRef<LeaveInterviewDetail>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const stopFocus = useRef<() => void>(() => {})
+  // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, so any constant array runs the effect once
+  useEffect(() => () => stopFocus.current(), [])
   const lastOpenedId = useRef<string | null>(null)
   // A deleted card takes the focus its sheet gave back to it down to <body>; the page heading takes it instead.
   useEffect(() => {
@@ -220,7 +223,10 @@ function InterviewsPage() {
     const at = position !== undefined ? { position } : {}
     const result = move({ interview: card, stage: target, ...at })
     if (result.status === 'needs-hire') setHireState({ id: card.id, snapshot: card, ...at })
-    if (result.status === 'sent') focusMovedCard(card.id, () => headingRef.current)
+    if (result.status === 'sent') {
+      stopFocus.current()
+      stopFocus.current = focusMovedCard(card.id, () => headingRef.current)
+    }
     return result
   }
 

@@ -255,9 +255,9 @@ describe('the generated seed delta', () => {
     // Web3.career and Findwork are no longer blocked: the controlled authenticated smoke of
     // 2026-11-29 from the production server committed a capture for each (issue #1535). Adzuna
     // has a capture too, but its status constant holds it (STATUS_CONSTANT_BLOCKED) until the
-    // owner decides on its licence terms; Careerjet (issue #1534) still has only a hand-written
-    // unit example, so NO_CAPTURE blocks it.
-    expect(blocked).toEqual(['EUREMOTEJOBS_RSS', 'ADZUNA_API', 'CAREERJET_API'])
+    // owner decides on its licence terms. Careerjet is no longer blocked either: its capture of
+    // 2026-12-26 replaced the hand-written example.
+    expect(blocked).toEqual(['EUREMOTEJOBS_RSS', 'ADZUNA_API'])
   })
 
   it('the 2026-11-29 captures clear the capture blockers: only Adzuna status constant still holds', () => {
@@ -267,6 +267,7 @@ describe('the generated seed delta', () => {
     expect(blockersOf('REED_API')).toEqual(['KEY_REQUIRED'])
     expect(blockersOf('WEB3CAREER_API')).toEqual(['KEY_REQUIRED'])
     expect(blockersOf('FINDWORK_API')).toEqual(['KEY_REQUIRED'])
+    expect(blockersOf('CAREERJET_API')).toEqual(['KEY_REQUIRED'])
     // The capture is declared, so neither NO_CAPTURE nor NO_API_CAPTURE joins the held status.
     expect(blockersOf('ADZUNA_API')).toEqual(['KEY_REQUIRED', 'STATUS_CONSTANT_BLOCKED'])
   })

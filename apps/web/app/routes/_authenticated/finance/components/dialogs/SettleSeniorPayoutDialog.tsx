@@ -26,7 +26,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../api'
@@ -648,7 +648,7 @@ export function SettleSeniorPayoutDialog({
           )}
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="settle-senior-cancel">
             <Trans>Скасувати</Trans>
           </Button>

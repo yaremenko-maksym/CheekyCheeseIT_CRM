@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, type Mock } from 'vitest'
+import { expect, vi, type Mock } from 'vitest'
 
 /**
  * Amounts a person copies from a statement, and what a money field must send: the amount, or
@@ -12,6 +12,7 @@ export const ENTERED_AMOUNTS = (
     ['1.000', null],
     ['45,500', null],
     ['12,345,678', null],
+    ['1 50', null],
     ['1,000.50', 1000.5],
   ] as const
 ).flatMap(([text, sent]) => (['typed', 'pasted'] as const).map((how) => [text, how, sent] as const))
@@ -47,4 +48,25 @@ export async function expectAmountSent(
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
   // the body is the last argument: (id, body), (url, body) or (body)
   expect(send.mock.calls[0]?.at(-1)).toMatchObject({ [key]: sent })
+}
+
+/**
+ * CR-M-5: a mouse press on the submit button leaves the focus in the amount (`keepFieldFocus`), so
+ * no blur ends the typing. One click must still name the half-typed amount, and send nothing.
+ */
+export async function expectHalfTypedAmountRefused(
+  input: HTMLElement,
+  submit: HTMLElement,
+  send: Mock,
+): Promise<void> {
+  await enterAmount(input, '1 50', 'typed')
+  expect(input).not.toHaveAttribute('aria-invalid')
+  const blurred = vi.fn()
+  input.addEventListener('blur', blurred)
+  await userEvent.setup().click(submit)
+  expect(blurred).not.toHaveBeenCalled()
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+  expect(input).toHaveAccessibleDescription(/Напишіть/)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  expect(send).not.toHaveBeenCalled()
 }

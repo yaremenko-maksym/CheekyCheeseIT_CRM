@@ -92,6 +92,16 @@ describe('FundingSourceFields — ADMIN payer: personal accounts only', () => {
 })
 
 describe('FundingSourceFields — payer list (manager finance parity)', () => {
+  it('says that the payers are loading until they are there', async () => {
+    let answer!: (payers: { id: string; displayName: string }[]) => void
+    getCashPartiesMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    renderFields({ account: '' })
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажуємо платників…')
+    answer([{ id: 'admin-a', displayName: 'Адмін А' }])
+    await screen.findByTestId('fsf-account-admin-admin-a')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   // `/users` also holds archived ADMINs, whom the server refuses as payers (backlog 542).
   it('ADMIN: the cards are the cash parties, his own one marked; /users is not read', async () => {
     currentUser = { id: 'admin-b', displayName: 'Адмін Б', role: 'ADMIN' }
