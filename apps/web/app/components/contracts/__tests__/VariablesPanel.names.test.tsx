@@ -108,3 +108,37 @@ it('listens before everything else for that key, and only while its row is there
   expect(keys(add).map(([type]) => type)).toEqual(['keydown', 'keydown'])
   expect(keys(remove)).toEqual(keys(add))
 })
+
+it.each(['before the field is opened', 'while it is open and nothing is typed'])(
+  'a name that a reload has changed %s is shown, and leaving the field writes nothing',
+  (when) => {
+    const { rerender } = render(panel(CITY), { wrapper: I18nTestProvider })
+    const open = () => fireEvent.click(screen.getByTestId('edit-cv-label-city'))
+    const reload = () => rerender(panel({ ...CITY, label: 'Місто роботи' }))
+    for (const step of when.startsWith('before') ? [reload, open] : [open, reload]) step()
+    const field = screen.getByTestId('cv-label-edit-city')
+    expect(field).toHaveValue('Місто роботи')
+    fireEvent.blur(field)
+    expect(change).not.toHaveBeenCalled()
+    expect(screen.getByText('Місто роботи')).toBeInTheDocument()
+  },
+)
+
+it.each(['Enter', 'Escape'])(
+  'after %s the field starts from the name of the draft again',
+  (key) => {
+    const { rerender } = render(panel(CITY), { wrapper: I18nTestProvider })
+    typeName('Місто підписання')
+    fireEvent.keyDown(screen.getByTestId('cv-label-edit-city'), { key })
+    rerender(panel({ ...CITY, label: 'Місто роботи' }))
+    change.mockClear()
+    fireEvent.click(screen.getByTestId('edit-cv-label-city'))
+    const field = screen.getByTestId('cv-label-edit-city')
+    expect(field).toHaveValue('Місто роботи')
+    // Emptied by hand it stays empty: the old name does not come back under the fingers.
+    fireEvent.change(field, { target: { value: '' } })
+    expect(field).toHaveValue('')
+    fireEvent.blur(field)
+    expect(change).not.toHaveBeenCalled()
+  },
+)

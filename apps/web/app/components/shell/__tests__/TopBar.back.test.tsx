@@ -42,7 +42,8 @@ const PUSHED: [route: string, address: string, viewer: Role, parent: string][] =
   ['/vacancies/$vacancyId', '/vacancies/7', 'HR', '/vacancies'],
 ]
 
-async function open(address: string, variant: DeviceClass = 'mobile') {
+/** `address` is the open page; `before` are the pages the history holds under it. */
+async function open(address: string, variant: DeviceClass = 'mobile', before: string[] = []) {
   const { router } = renderInRouter(
     (outlet) => (
       <>
@@ -50,7 +51,7 @@ async function open(address: string, variant: DeviceClass = 'mobile') {
         {outlet}
       </>
     ),
-    { paths: [...new Set(ROUTES)], entries: [address] },
+    { paths: [...new Set(ROUTES)], entries: [...before, address] },
   )
   await screen.findByTestId('top-bar')
   return router
@@ -135,6 +136,35 @@ describe('a section of the admin', () => {
       await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
     },
   )
+
+  it.each([
+    ['/admin/contracts/HR', '/admin/contracts'],
+    ['/admin/tos/new', '/admin/tos'],
+    ['/admin/sources/7', '/admin/sources'],
+  ])(
+    'opened directly, %s goes to %s and then to the list of sections',
+    async (address, section) => {
+      const router = await open(address)
+      for (const next of [section, '/admin']) {
+        fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+        await waitFor(() => expect(router.state.location.pathname).toBe(next))
+      }
+    },
+  )
+
+  it('after the terms are published it goes to the list of sections, not to the editor', async () => {
+    const router = await open('/admin/tos', 'mobile', ['/admin/tos/new'])
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
+  })
+
+  it('a page opened from its section goes back there by the history', async () => {
+    const router = await open('/admin/contracts/HR', 'mobile', ['/admin/contracts'])
+    const navigate = vi.spyOn(router, 'navigate')
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/contracts'))
+    expect(navigate).not.toHaveBeenCalled()
+  })
 
   it.each(['/admin', '/administration'])('%s is no section', async (address) => {
     await open(address)

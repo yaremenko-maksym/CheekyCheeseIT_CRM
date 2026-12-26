@@ -150,17 +150,15 @@ function CustomVariableRow({
   const { t } = useLingui()
   const token = `{{${variable.key}}}`
   const [editing, setEditing] = useState(false)
-  const [labelValue, setLabelValue] = useState(variable.label)
+  /** What is typed over the name; `undefined` while nobody has typed. */
+  const [typed, setTyped] = useState<string>()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   function commitLabel() {
-    const trimmed = labelValue.trim()
-    if (trimmed && trimmed !== variable.label) {
-      onUpdateLabel(variable.key, trimmed)
-    } else {
-      setLabelValue(variable.label)
-    }
+    const trimmed = typed?.trim()
+    if (trimmed && trimmed !== variable.label) onUpdateLabel(variable.key, trimmed)
+    setTyped(undefined)
     setEditing(false)
   }
 
@@ -235,13 +233,13 @@ function CustomVariableRow({
         {editing ? (
           <Input
             ref={inputRef}
-            value={labelValue}
-            onChange={(e) => setLabelValue(e.target.value)}
+            value={typed ?? variable.label}
+            onChange={(e) => setTyped(e.target.value)}
             onBlur={commitLabel}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commitLabel()
               if (e.key === 'Escape') {
-                setLabelValue(variable.label)
+                setTyped(undefined)
                 setEditing(false)
               }
             }}

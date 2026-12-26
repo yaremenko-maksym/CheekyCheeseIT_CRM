@@ -755,6 +755,7 @@ test('a phone shows the name of a section and one way back, both in the bar', as
   for (const [path, name, heading] of [
     ['/admin/contracts', 'Контракти', 'Шаблони договорів'],
     ['/admin/tos', 'Умови використання', 'Умови використання'],
+    ['/admin/company', 'Реквізити компанії', 'Реквізити компанії'],
   ] as const) {
     // Opened directly: there is no history to go back to.
     await page.goto(path)
@@ -765,12 +766,18 @@ test('a phone shows the name of a section and one way back, both in the bar', as
     await page.getByTestId('topbar-back').click()
     await expect(page).toHaveURL(/\/admin$/)
   }
-  await page.goto(EDITOR)
-  await expect(page.getByTestId('topbar-title')).toHaveText('Контракти')
-  await expect(page.getByTestId('back-button')).toHaveCount(0)
-  await page.setViewportSize({ width: 768, height: 800 })
-  await expect(page.getByTestId('back-button')).toBeVisible()
-  await expect(page.getByTestId('topbar-back')).toHaveCount(0)
+  for (const [path, name] of [
+    [EDITOR, 'Контракти'],
+    ['/admin/sources/11111111-1111-4111-8111-111111111111', 'Джерела вакансій'],
+  ] as const) {
+    await page.setViewportSize({ width: 375, height: 800 })
+    await page.goto(path)
+    await expect(page.getByTestId('topbar-title')).toHaveText(name)
+    await expect(page.getByTestId('back-button')).toHaveCount(0)
+    await page.setViewportSize({ width: 768, height: 800 })
+    await expect(page.getByTestId('back-button')).toBeVisible()
+    await expect(page.getByTestId('topbar-back')).toHaveCount(0)
+  }
 })
 
 test('the strip of sections shows every link whole from 640 px', async ({ asAdmin: page }) => {

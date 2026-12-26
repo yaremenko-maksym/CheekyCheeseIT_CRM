@@ -387,6 +387,22 @@ describe('upload', () => {
       expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
     })
 
+    it('of two people with one name the closed field shows the email too', async () => {
+      server.get['/users'] = () => [
+        ...PEOPLE,
+        { id: 'u2', displayName: 'Ірина Тест', email: 'iryna.two@example.com' },
+      ]
+      renderPage(DocumentsPage, 'ADMIN')
+      await add()
+      pick(pdf())
+      const owner = await screen.findByTestId('upload-owner')
+      expect(owner).toHaveTextContent(/^Олексій Коваленко$/)
+      for (const email of ['iryna@example.com', 'iryna.two@example.com']) {
+        await choose('upload-owner', `Ірина Тест (${email})`)
+        expect(owner).toHaveTextContent(`Ірина Тест (${email})`)
+      }
+    })
+
     it('a MANAGER keeps the person of the moment when the list of people changes', async () => {
       const person = (id: string, displayName: string) => ({
         id,
