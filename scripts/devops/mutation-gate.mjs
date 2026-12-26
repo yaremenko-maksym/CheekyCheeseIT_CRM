@@ -407,6 +407,9 @@ const PACKAGES = [
       'src/test/**',
       // ATS suite fixtures + helpers (verified-base-resume Task 7): test-only, run by `test:ats`, not the unit suite.
       'src/**/__ats__/**',
+      // Test doubles the specs import, as `__fixtures__` in @crm/shared below (backlog 261).
+      // test-mutation-gate-scope.sh fails when product code imports from such a folder.
+      'src/**/__test-helpers__/**',
       'src/db/**',
       // ── DECLARATIVE DRIZZLE SCHEMA DEFINITIONS — PATH-SCOPED EXCLUSION ────────
       // OWNER DECISION 2026-10-13 ("Исключить schema/** из mutation-гейта").
@@ -495,7 +498,8 @@ function isExcludedFromMutation(pkg, rel) {
 }
 
 function git(args, { allowFail = false } = {}) {
-  const res = spawnSyncCapture('git', args)
+  // quotePath off: a non-ASCII path stays as it is, else no package matches it and the file is skipped.
+  const res = spawnSyncCapture('git', ['-c', 'core.quotePath=false', ...args])
   if (res.code !== 0 && !allowFail) {
     fail(`git ${args.join(' ')} failed (exit ${res.code}):\n${res.output}`)
   }
@@ -1712,7 +1716,7 @@ const _integrationCorpusCache = new Map()
 function integrationSpecCorpus(root = REPO_ROOT) {
   if (_integrationCorpusCache.has(root)) return _integrationCorpusCache.get(root)
   let text = ''
-  const res = spawnSyncCapture('git', ['-C', root, 'ls-files', '--', '*.integration.spec.ts'])
+  const res = git(['-C', root, 'ls-files', '--', '*.integration.spec.ts'], { allowFail: true })
   if (res.code === 0) {
     for (const rel of res.output.split('\n').filter(Boolean)) {
       try {
@@ -2434,6 +2438,7 @@ if (isMain) {
 }
 
 export {
+  changedRanges,
   PACKAGES,
   resolveBase,
   isExcludedFromMutation,

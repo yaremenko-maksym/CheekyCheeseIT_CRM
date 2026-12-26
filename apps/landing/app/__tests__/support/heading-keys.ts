@@ -91,9 +91,13 @@ export const PROSE_KEYS: ReadonlySet<string> = new Set([
   'careers.p2',
   'careers.emptyBody',
 
+  // Site-wide 404
+  'notFound.body',
+
   // Vacancy detail
   'vacancy.notFoundSeoDescription',
   'vacancy.notFoundBody',
+  'vacancy.apply.emailFallback',
   'vacancy.apply.subheading',
   'vacancy.apply.coverPlaceholder',
   'vacancy.apply.protectedBy',

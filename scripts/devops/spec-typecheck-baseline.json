@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-26",
-  "total": 148,
+  "total": 146,
   "files": {
     "apps/api/src/extraction-worker/server.spec.ts": 2,
     "apps/api/src/finance/admin-edit.service.spec.ts": 1,
@@ -20,9 +20,7 @@
     "apps/api/src/finance/salary-cron-error-handling.spec.ts": 1,
     "apps/api/src/finance/salary-cron-retry.integration.spec.ts": 1,
     "apps/api/src/finance/salary-funding-source.integration.spec.ts": 1,
-    "apps/api/src/finance/salary-month-gap.unit.spec.ts": 1,
     "apps/api/src/finance/salary-payment.manager.unit.spec.ts": 8,
-    "apps/api/src/finance/salary-payment.service.spec.ts": 1,
     "apps/api/src/finance/salary.service.spec.ts": 1,
     "apps/api/src/finance/senior-summary.integration.spec.ts": 6,
     "apps/api/src/finance/senior-summary.unit.spec.ts": 3,

@@ -61,13 +61,18 @@ vi.mock('@/components/job-queue/JobQueueCard', () => ({
     focusFallback,
   }: {
     opportunityId: string
-    onClose: () => void
+    onClose: (options?: { replace: boolean }) => void
     focusFallback?: { current: HTMLElement | null }
   }) => (
     <>
-      <button type="button" data-testid="job-queue-card-stub" onClick={onClose}>
+      <button type="button" data-testid="job-queue-card-stub" onClick={() => onClose()}>
         {opportunityId}
       </button>
+      <button
+        type="button"
+        data-testid="job-queue-card-gone-stub"
+        onClick={() => onClose({ replace: true })}
+      />
       <button
         type="button"
         data-testid="job-queue-card-stub-fallback"
@@ -475,6 +480,21 @@ describe('/job-queue page', () => {
     expect(search(currentSearch)).toEqual({ tab: 'SUBMITTED', search: 'go' })
     // a late close leaves the card opened since, and the filters set since
     expect(search({ tab: 'NEW', card: ITEM_2 })).toEqual({ tab: 'NEW', card: ITEM_2 })
+  })
+
+  // QA1923-M-1: with a new history entry, browser Back returned to the dead link again and again
+  it('a card whose vacancy is gone replaces its history entry', async () => {
+    currentSearch = { tab: 'NEW', card: ITEM_ID }
+    serve()
+    renderPage()
+    await userEvent.click(await screen.findByTestId('job-queue-card-gone-stub'))
+    expect(mockNavigate).toHaveBeenLastCalledWith({
+      to: '/job-queue',
+      search: expect.any(Function) as unknown,
+      replace: true,
+    })
+    const [{ search }] = mockNavigate.mock.lastCall as [{ search: (now: object) => unknown }]
+    expect(search(currentSearch)).toEqual({ tab: 'NEW' })
   })
 
   it.each(['HR', 'ADMIN'] as const)(

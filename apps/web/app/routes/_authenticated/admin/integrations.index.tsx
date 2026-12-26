@@ -1,3 +1,4 @@
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useEffect, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
@@ -628,16 +629,18 @@ function RenameConnectionDialog({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const renameMutation = useMutation({
-    mutationFn: ({ id, nextName }: { id: string; nextName: string }) =>
-      meetingRecorderApi.updateConnection(id, { name: nextName }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
-      onOpenChange(null)
-      toast.success(t`Підключення перейменовано`)
-    },
-    onError: () => toast.error(t`Не вдалося перейменувати підключення`),
-  })
+  const renameMutation = useOneAtATime(
+    useMutation({
+      mutationFn: ({ id, nextName }: { id: string; nextName: string }) =>
+        meetingRecorderApi.updateConnection(id, { name: nextName }),
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
+        onOpenChange(null)
+        toast.success(t`Підключення перейменовано`)
+      },
+      onError: () => toast.error(t`Не вдалося перейменувати підключення`),
+    }),
+  )
 
   const form = useForm({
     // Stryker disable next-line StringLiteral: without a connection the dialog is closed, so nothing shows this text.

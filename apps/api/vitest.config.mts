@@ -258,6 +258,8 @@ const TZ_UNIT_SPECS = [
   'src/finance/summary.service.spec.ts',
   'src/finance/transaction-date.util.spec.ts',
   'src/finance/salary-payment.service.spec.ts',
+  'src/finance/salary-payment.onchain-claim.spec.ts',
+  'src/finance/salary-payment.accrual.spec.ts',
   'src/job-sourcing/scheduling/next-slot.spec.ts',
 ]
 const TZ_UNIT_SPECS_ZONES = ['Europe/Kyiv', 'America/Los_Angeles']
@@ -365,7 +367,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.module.ts', 'src/main.ts', 'src/**/*.spec.ts', 'src/**/*.test.ts'],
+      exclude: [
+        'src/**/*.module.ts',
+        'src/main.ts',
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/**/__test-helpers__/**',
+      ],
     },
     // backlog 338 (A) / SPEC-M-1: the month-boundary UNIT spec must pass under a
     // non-UTC process zone too (CI itself runs in UTC, which hides host-timezone

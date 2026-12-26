@@ -342,13 +342,14 @@ function QueueBody({
     void navigate({ to: '/job-queue', search: compact(next) })
 
   /** Closes this card only: a late answer never closes the next one or puts old filters back. */
-  const closeCard = (id: string) =>
+  const closeCard = (id: string, options?: { replace: boolean }) =>
     void navigate({
       to: '/job-queue',
       search: (now) => {
         const next = searchSchema.parse(now)
         return compact(next.card === id ? { ...next, card: undefined } : next)
       },
+      ...options,
     })
 
   // the bookmarklet's payload, stashed at boot (client.tsx); taken once, so a reload does not reopen
@@ -565,7 +566,7 @@ function QueueBody({
         <JobQueueCard
           scope={scope}
           opportunityId={cardId}
-          onClose={() => closeCard(cardId)}
+          onClose={(options) => closeCard(cardId, options)}
           focusFallback={focusPark}
         />
       )}

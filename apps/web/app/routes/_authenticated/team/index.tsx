@@ -352,7 +352,7 @@ function TeamPage() {
                     data-testid={`team-card-${team.id}`}
                     data-archived={isArchived ? 'true' : 'false'}
                     className={cn(
-                      'group relative flex h-14 items-center gap-3 rounded-lg border border-border/60 bg-card/50 px-3 transition-all duration-200 hover:border-primary/30 hover:bg-card cursor-pointer',
+                      'group relative flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1.5 py-2 sm:h-14 sm:flex-nowrap sm:py-0 rounded-lg border border-border/60 bg-card/50 px-3 transition-all duration-200 hover:border-primary/30 hover:bg-card cursor-pointer',
                       isArchived && 'opacity-60',
                     )}
                     onClick={() => navigate({ to: '/team/$teamId', params: { teamId: team.id } })}
@@ -414,7 +414,7 @@ function TeamPage() {
                     </div>
 
                     {/* Pills */}
-                    <div className="relative z-20 flex shrink-0 items-center gap-2">
+                    <div className="relative z-20 flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
                       {isArchived && (
                         <Badge
                           variant="outline"

@@ -11,6 +11,7 @@
 
 import { test, expect, USERS } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 // ---------------------------------------------------------------------------
 // R1 — Desktop ≥lg (1280×720). App shell v2 (Task 0.9): the identity lives in the
@@ -67,6 +68,7 @@ test.describe('R3 — No horizontal overflow', () => {
   test('no horizontal scroll at 375px on root route', async ({ asSenior }) => {
     await asSenior.goto('/')
     await asSenior.setViewportSize({ width: 375, height: 812 })
+    await settled(asSenior)
 
     const overflows = await asSenior.evaluate(() => {
       return document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -77,6 +79,7 @@ test.describe('R3 — No horizontal overflow', () => {
   test('no horizontal scroll at 1280px on root route', async ({ asSenior }) => {
     await asSenior.goto('/')
     await asSenior.setViewportSize({ width: 1280, height: 720 })
+    await settled(asSenior)
 
     const overflows = await asSenior.evaluate(() => {
       return document.documentElement.scrollWidth <= document.documentElement.clientWidth

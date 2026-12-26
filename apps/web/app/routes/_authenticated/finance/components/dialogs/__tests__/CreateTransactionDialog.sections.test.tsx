@@ -191,9 +191,10 @@ describe('SalaryFields', () => {
 
   it('choosing a year keeps the month and reports YYYY-MM', async () => {
     const props = renderField()
+    const year = new Date().getFullYear() // the list moves with the calendar, a fixed year leaves it
     fireEvent.click(screen.getByTestId('create-transaction-salary-year-select'))
-    fireEvent.click(await screen.findByTestId('salary-year-option-2024'))
-    expect(props.setSalaryMonth).toHaveBeenCalledWith('2024-03')
+    fireEvent.click(await screen.findByTestId(`salary-year-option-${year}`))
+    expect(props.setSalaryMonth).toHaveBeenCalledWith(`${year}-03`)
   })
 
   it('renders no native month input (nothing carries the YYYY-MM display value)', () => {
