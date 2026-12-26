@@ -22,6 +22,8 @@ import {
  * Dice and No Fluff Jobs specs against their captures.
  */
 const NOW = new Date('2026-11-21T10:00:00Z')
+const HOUR = 3_600_000
+const HOST_DOWN = 'no job page could be read: the host failed to serve them'
 const HOST = 'https://jobs.example.test'
 const ROBOTS = `${HOST}/robots.txt`
 const LIST_A = `${HOST}/list?page=1`
@@ -509,16 +511,29 @@ describe('collectListingDetail', () => {
     expect(batch.requests.at(-1)?.error?.code).toBe('UPSTREAM')
   })
 
-  it('a detail 5xx is stepped over; three in a row end the run, an answer between resets (backlog 480)', async () => {
+  it('a detail 5xx is stepped over; after three in a row the far end decides, an answer resets (backlog 480)', async () => {
     const down = { status: 500 }
     const stepped = await run([robots(), list('a,b'), list(''), down, { bodyText: page('b') }])
     expect(stepped.batch.observations).toHaveLength(1)
     expect(stepped.batch.outcome).toBe('SUCCEEDED')
     expect(stepped.batch.requests.at(-2)?.error?.code).toBe('UPSTREAM')
 
-    const ended = await run([robots(), list('a,b,c,d'), list(''), down, down, down])
-    expect(urls(ended.f).at(-1)).toBe(urlOf('c'))
+    const ended = await run([robots(), list('a,b,c,d,e'), list(''), down, down, down, down])
+    expect(urls(ended.f).slice(3)).toEqual(['a', 'b', 'c', 'e'].map(urlOf))
     expect(ended.batch.outcome).toBe('FAILED')
+    // the stop already says it: no second "host is down" entry after the last page
+    expect(ended.batch.requests).toHaveLength(7)
+
+    const nothingLeft = await run([robots(), list('a,b,c'), list(''), down, down, down])
+    expect(nothingLeft.batch.outcome).toBe('FAILED')
+    expect(nothingLeft.batch.requests).toHaveLength(6)
+
+    const stuckHead = await run([
+      ...[robots(), list('a,b,c,d,e'), list('')],
+      ...[down, down, down, { bodyText: page('e') }, { bodyText: page('d') }],
+    ])
+    expect(stuckHead.batch.observations).toHaveLength(2)
+    expect(stuckHead.batch.outcome).toBe('SUCCEEDED')
 
     const gone = { status: 404 }
     const reset = await run([
@@ -526,6 +541,48 @@ describe('collectListingDetail', () => {
       ...[down, down, gone, down, { bodyText: page('e') }],
     ])
     expect(reset.batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('a detail that gets no answer (a timeout) is stepped over like a 5xx', async () => {
+    const timeout = { throws: new Error('timeout') }
+    const { batch } = await run([
+      ...[robots(), list('a,b'), list(''), timeout],
+      { bodyText: page('b') },
+    ])
+    expect(batch.observations).toHaveLength(1)
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it.each([
+    ['one new posting', HOUR, [503], 'FAILED'],
+    ['two new postings', HOUR, [503, 503], 'FAILED'],
+    ['a 404 between the failures', HOUR, [503, 503, 404, 503, 503], 'FAILED'],
+    ['three postings of unknown age', null, [503, 503, 404, 503], 'FAILED'],
+    ['one posting of unknown age', null, [503], 'SUCCEEDED'],
+    ['two postings of unknown age', null, [503, 503], 'SUCCEEDED'],
+    ['one old posting', 50 * 24 * HOUR, [503], 'SUCCEEDED'],
+    ['old postings only', 50 * 24 * HOUR, [503, 503, 404, 503, 503], 'SUCCEEDED'],
+  ])('no detail read and some failed: %s', async (_label, ageMs, statuses, outcome) => {
+    const ids = ['a', 'b', 'c', 'd', 'e'].slice(0, statuses.length)
+    const { batch } = await run(
+      [robots(), list(ids.join(',')), list(''), ...statuses.map((status) => ({ status }))],
+      { over: { createdAtMs: () => (ageMs === null ? null : NOW.getTime() - ageMs) } },
+    )
+    expect(batch.outcome).toBe(outcome)
+    const down = batch.requests
+      .slice(3 + statuses.length)
+      .map((r) => [r.error?.code, r.error?.message])
+    expect(down).toEqual(outcome === 'FAILED' ? [['UPSTREAM', HOST_DOWN]] : [])
+  })
+
+  it('a page read without its JSON-LD is a page read: the host is not reported as down', async () => {
+    const { batch } = await run(
+      [robots(), list('a,b'), list(''), { status: 503 }, { bodyText: '<html></html>' }],
+      { over: { createdAtMs: () => NOW.getTime() - HOUR } },
+    )
+    expect(batch.counts).toMatchObject({ raw: 1, invalid: 1 })
+    expect(batch.requests).toHaveLength(5)
+    expect(batch.outcome).toBe('SUCCEEDED')
   })
 
   it('a listing 5xx ends the run at once', async () => {

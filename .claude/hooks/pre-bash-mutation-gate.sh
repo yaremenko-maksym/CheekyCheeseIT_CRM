@@ -333,6 +333,6 @@ case "$RC" in
     # suite was already red, or the local budget was exceeded. None of those
     # are a finding; see the header for why this is a SKIP, not a BLOCK.
     skip "mutation gate could not complete locally (exit $RC) — see its own output above for the reason." \
-      "Manual full check: MUTATION_BUDGET_SECONDS=900 node scripts/devops/mutation-gate.mjs --changed   |   narrow while iterating: MUTATION_ONLY_FILES=<path[:from-to]> node scripts/devops/mutation-gate.mjs --changed"
+      "Manual full check: node scripts/devops/mutation-gate.mjs --changed   |   narrow while iterating: MUTATION_ONLY_FILES=<path[:from-to]> node scripts/devops/mutation-gate.mjs --changed"
     ;;
 esac
