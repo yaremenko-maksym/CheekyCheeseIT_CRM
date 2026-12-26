@@ -97,8 +97,15 @@ function makeDb(projectRow: Record<string, unknown>, users: unknown[], locked: u
   })
   const queue = [...users]
   const lockedQueue = [...locked]
-  const select = () => ({
-    from: () => ({ where: () => ({ for: async () => [lockedQueue.shift()] }) }),
+  // Only the named-receiver re-check is queued; every other lock reads a live row.
+  const select = (fields: Record<string, unknown>) => ({
+    from: () => ({
+      where: () => ({
+        for: async () => [
+          'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
+        ],
+      }),
+    }),
   })
   const db = {
     db: {
