@@ -565,14 +565,18 @@ describe('requisites', () => {
   ])('the second tap on the way back of %s does not save', async (_name, ask, safe) => {
     pace.ms = 500
     const now = Date.now
+    let ahead = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => now.call(Date) + ahead)
     open('requisites')
     type(/^Мітка гаманця/, 'основний')
     fireEvent.click(screen.getByTestId(ask))
-    fireEvent.click(await screen.findByTestId(safe))
+    await screen.findByTestId(safe)
+    ahead = 500
+    fireEvent.click(screen.getByTestId(safe))
     fireEvent.click(screen.getByTestId('section-edit-save'))
     await waitFor(() => expect(screen.queryByTestId(safe)).toBeNull())
     expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull()
-    vi.spyOn(Date, 'now').mockImplementation(() => now.call(Date) + 500)
+    ahead = 1_000
     fireEvent.click(screen.getByTestId('section-edit-save'))
     expect(await screen.findByTestId('user-dialog-money-confirm')).toBeInTheDocument()
     expect(http.patch).not.toHaveBeenCalled()
