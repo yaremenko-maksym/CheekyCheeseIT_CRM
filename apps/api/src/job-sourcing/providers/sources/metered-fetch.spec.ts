@@ -88,7 +88,7 @@ describe('createMeteredFetch and a 410 Gone', () => {
       [true, true],
     ] as const) {
       const { fetched, reports } = await ask(410, notFound, redirect)
-      expect(fetched).toEqual({ ok: false, stop: 'ERROR', status: 410 })
+      expect(fetched).toEqual({ ok: false, stop: 'ERROR', status: 410, code: 'UPSTREAM' })
       expect(reports).toEqual([
         { code: 'UPSTREAM', message: 'provider answered HTTP 410', status: 410 },
       ])
@@ -98,7 +98,12 @@ describe('createMeteredFetch and a 410 Gone', () => {
   // backlog 342b: a list's 410 is the source gone, a code apart from the generic UPSTREAM.
   it('a LIST request reports a 410 as UPSTREAM_GONE, and any other failure as before', async () => {
     const gone = await ask(410, false, false, false, true)
-    expect(gone.fetched).toEqual({ ok: false, stop: 'ERROR', status: 410 })
+    expect(gone.fetched).toEqual({
+      ok: false,
+      stop: 'ERROR',
+      status: 410,
+      code: 'UPSTREAM_GONE',
+    })
     expect(gone.reports).toEqual([
       { code: 'UPSTREAM_GONE', message: 'provider answered HTTP 410', status: 410 },
     ])
@@ -111,6 +116,7 @@ describe('createMeteredFetch and a 410 Gone', () => {
       ok: false,
       stop: 'ERROR',
       status: 404,
+      code: 'UPSTREAM',
     })
     expect((await ask(404, true, false, true)).fetched).toMatchObject({ ok: true, status: 404 })
     for (const status of [400, 409, 411, 500]) {
@@ -118,6 +124,7 @@ describe('createMeteredFetch and a 410 Gone', () => {
         ok: false,
         stop: 'ERROR',
         status,
+        code: 'UPSTREAM',
       })
     }
   })

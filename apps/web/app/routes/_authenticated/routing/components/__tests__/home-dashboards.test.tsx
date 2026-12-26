@@ -689,7 +689,9 @@ describe('Home of DROP', () => {
     // The empty second line keeps the height of the tile.
     expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)Невідомо ')
     expect(await tile('drop-kpi-pending-obligation')).toBe('Очікує виплатиНевідомо ')
-    expect(await tile('drop-kpi-pending')).toBe('Доходи в роботіНевідомоОчікують валідації')
+    expect(await tile('drop-kpi-pending')).toBe(
+      'Доходи в роботіНевідомоОчікують валідації або виплати',
+    )
 
     answers['/finance/drop/me/summary'] = DROP
     await userEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
@@ -715,7 +717,19 @@ describe('Home of DROP', () => {
     expect(await tile('drop-kpi-active-projects')).toBe('Активні проєкти3Проєкти, де ви дроп')
     expect(await tile('drop-kpi-balance')).toBe('Мій баланс (частка)3 200,00 USDЧастка 30 %')
     expect(await tile('drop-kpi-pending-obligation')).toBe('Очікує виплати800,48 USD2 зобов’язання')
-    expect(await tile('drop-kpi-pending')).toBe('Доходи в роботі8Очікують валідації')
+    // the count holds the PENDING and the VALIDATED incomes, so its caption names both
+    expect(await tile('drop-kpi-pending')).toBe('Доходи в роботі8Очікують валідації або виплати')
+  })
+
+  it('a saved income of the DROP: its figures and its projects are read again', async () => {
+    const client = show(DropDashboard)
+    expect(await tile('drop-kpi-pending')).toContain('8')
+    answers['/finance/drop/me/summary'] = { ...DROP, pendingIncomesCount: 9 }
+    answers['/projects/drop/me'] = []
+    // what the form of an income asks for (`useCreateTransactionMutation`)
+    await act(() => client.invalidateQueries({ queryKey: ['drop'] }))
+    await waitFor(async () => expect(await tile('drop-kpi-pending')).toContain('9'))
+    expect(await tile('drop-kpi-active-projects')).toContain('0')
   })
 
   it.each([

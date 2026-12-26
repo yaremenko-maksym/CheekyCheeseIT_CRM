@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, notificationTextPreview } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
+import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
 import { projects, transactionAuditLog, transactions } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
@@ -87,6 +88,7 @@ export class TransactionLifecycleService {
     status: 'VALIDATED' | 'REJECTED',
     rejectionReason: string | null,
     currentUser: SessionUser,
+    decidedAt: Date,
   ): Promise<void> {
     try {
       const row = await this.db.db.query.transactions.findFirst({
@@ -115,7 +117,9 @@ export class TransactionLifecycleService {
         },
         // Статус входит в ключ: проверка и последующее отклонение — два разных
         // события об одной строке, и второе обязано доехать.
-        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}`,
+        // The time of the decision too: a resubmitted income can be rejected again. Taken from the
+        // write, because by now a resubmit may have cleared it on the row.
+        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}:${decidedAt.toISOString()}`,
       })
     } catch (notifyErr) {
       this.logger.error(
@@ -173,7 +177,7 @@ export class TransactionLifecycleService {
       }
     } catch (err) {
       this.logger.warn(
-        `auto-create invoice failed for ${kind} tx=${transactionId}: ${(err as Error).message}`,
+        `auto-create invoice failed for ${kind} tx=${transactionId} (${errorName(err)})`,
       )
     }
   }

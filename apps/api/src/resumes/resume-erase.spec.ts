@@ -36,7 +36,7 @@ function build(rows: (SeniorResume | undefined)[], removed: (statement: string) 
   Object.assign(db, { execute: async () => ({ rows: [] }) })
   const s3 = {
     delete: vi.fn(async () => undefined),
-    deleteOrThrow: vi.fn(async (_key: string) => undefined),
+    deleteOrThrow: vi.fn(async (_key: string, _limit?: { timeoutMs?: number }) => undefined),
     listObjects: vi.fn(async () => ({ objects: [], nextContinuationToken: undefined })),
   }
   const logger = { error: vi.fn(), warn: vi.fn(), log: vi.fn() }
@@ -59,10 +59,14 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('ResumeErasure.erase', () => {
   it('removes the row only while it still names the three files that were erased', async () => {
-    const { erasure, erased, deletes, logger } = build([ROW], () => true)
+    const { erasure, erased, deletes, logger, s3 } = build([ROW], () => true)
     await erasure.erase(HR, 'user-1')
 
     expect(erased()).toEqual(['source-key', 'pdf-key', 'staged-key'])
+    // Each delete is bounded: the tailored rows stay locked while the storage answers.
+    expect(s3.deleteOrThrow.mock.calls.map(([, limit]) => limit)).toEqual(
+      Array(3).fill({ timeoutMs: 5_000 }),
+    )
     expect(deletes()).toEqual([deleteOf(`'source-key'`, `'pdf-key'`, `'staged-key'`)])
     expect(logger.log.mock.calls).toEqual([['Resume of user-1 deleted by hr-1']])
     expect(logger.warn).not.toHaveBeenCalled()

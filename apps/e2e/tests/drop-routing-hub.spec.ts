@@ -973,6 +973,38 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
 })
 
 test.describe('Home: the other blocks', () => {
+  for (const [role, user, grid] of [
+    ['SENIOR', USERS.senior, 'senior-kpi-grid'],
+    ['DROP', USERS.drop, 'drop-kpi-grid'],
+  ] as const)
+    for (const width of [320, 360, 390, 640, 700, 740, 767, 768])
+      test(`${role}, ${width}px: the figures of a row stand on one line, no text is cut, also in a wider font`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, user)
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/')
+        const group = page.getByTestId(grid)
+        await expect(group).toBeVisible()
+        for (const by of [0, 0.3]) {
+          await widerFont(page, by)
+          await page.evaluate(() => document.fonts.ready)
+          const tiles = await group.locator('[data-slot="kpi"]').evaluateAll((all) =>
+            all.map((tile) => ({
+              row: Math.round(tile.getBoundingClientRect().top),
+              figure: Math.round(
+                tile.querySelector('[data-slot="kpi-value"]')!.getBoundingClientRect().top,
+              ),
+              cut: [tile, ...tile.children].some((el) => el.scrollWidth > el.clientWidth + 1),
+            })),
+          )
+          expect(tiles.length).toBeGreaterThan(2)
+          expect(tiles.filter((tile) => tile.cut)).toEqual([])
+          for (const tile of tiles)
+            expect(tile.figure, `at +${by} px`).toBe(tiles.find((t) => t.row === tile.row)!.figure)
+        }
+      })
+
   test('ADMIN, a phone: the label of a count takes one line', async ({ asAdmin: page }) => {
     // With a classic scrollbar 375 px are left of it.
     await page.setViewportSize({ width: 390, height: 1000 })

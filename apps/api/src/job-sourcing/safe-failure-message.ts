@@ -46,7 +46,7 @@ const SQL_MARKERS =
 
 /** What an operator sees instead of a statement dump. */
 export const DATABASE_FAILURE_MESSAGE =
-  'Ошибка базы данных при сборе вакансий — подробности в журнале сервера'
+  'Database error while collecting vacancies; see the server log for details'
 
 export function toSafeFailureMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err)
@@ -54,7 +54,7 @@ export function toSafeFailureMessage(err: unknown): string {
   // a log or a future table renderer (same rule as the telemetry pipeline).
   const flattened = stripControlChars(raw).replace(/\s+/g, ' ').trim()
 
-  if (flattened.length === 0) return 'Неизвестная ошибка сбора'
+  if (flattened.length === 0) return 'Unknown collection error'
   if (SQL_MARKERS.test(flattened)) return DATABASE_FAILURE_MESSAGE
 
   return sanitizeAndTruncate(flattened, MAX_FAILURE_MESSAGE_CHARS)

@@ -101,7 +101,7 @@ export function DropDashboard() {
           {
             label: t`Доходи в роботі`,
             value: shown ? String(shown.pendingIncomesCount) : missing,
-            sub: t`Очікують валідації`,
+            sub: t`Очікують валідації або виплати`,
             testId: 'drop-kpi-pending',
           },
         ]}

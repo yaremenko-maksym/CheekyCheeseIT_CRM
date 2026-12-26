@@ -62,7 +62,10 @@ export function KpiGroup({
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
         'overflow-hidden rounded-xl border border-border bg-card sm:grid sm:gap-3 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent',
-        items.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4',
+        // Three narrow tiles: a third line may wrap in one of them, so all keep two lines for it.
+        items.length === 3
+          ? 'sm:grid-cols-3 sm:max-md:[&_[data-slot=kpi-sub]]:min-h-9'
+          : 'sm:grid-cols-2 lg:grid-cols-4',
       )}
     >
       {items.map((item) => (

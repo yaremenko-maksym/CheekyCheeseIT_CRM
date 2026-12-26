@@ -19,6 +19,7 @@ import {
   buildRequestReport,
   type CollectionContext,
   type CollectionCounts,
+  type CollectionErrorCode,
   type InvalidSample,
   type RequestReport,
   type StopReason,
@@ -27,11 +28,11 @@ import {
 import { decodeXmlBody } from '../xml-source.provider'
 import { RobotsPolicy } from '../../structuring/robots-policy'
 import { jsonLdDates } from './listing-detail.collector'
-import { createMeteredFetch, type Failure } from './metered-fetch'
+import { createMeteredFetch, isHostFailure, type Failure } from './metered-fetch'
 import {
   hasDeclaredSitemap,
+  goesOnAfterFailure,
   isNotRobotsFile,
-  MAX_FAILED_DETAILS,
   MAX_REDIRECTED_DETAILS,
   ROBOTS_MAX_BYTES,
   ROBOTS_PRODUCT_TOKEN,
@@ -42,6 +43,7 @@ import {
   detailsToReadOf,
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
 } from './sitemap-choice'
 import type { SitemapJob, SitemapResult, SitemapJsonLdSite } from './sitemap-choice'
 
@@ -55,6 +57,7 @@ export {
   turningSelectionOf,
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
   canonicalUrlOf,
   selectByCanonical,
 } from './sitemap-choice'
@@ -614,8 +617,12 @@ export async function collectSitemapJsonLd(
   let recentInvalid = 0
   let redirects = 0
   let failed = 0
+  let lastFailure: CollectionErrorCode | null = null
+  // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
+  const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
-  for (const job of detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)) {
+  const due = detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)
+  for (let job = due.shift(); job !== undefined; job = due.shift()) {
     page += 1
     if (!(await beforeRequest(job.url))) break
     // A 404 or a 410 (gone, H-4) and an unfollowed 3xx (H-2) come back as answers.
@@ -628,7 +635,11 @@ export async function collectSitemapJsonLd(
     )
     if (!fetched.ok) {
       // Already reported. One page the host cannot serve must not hide every page after it.
-      if ((fetched.status ?? 0) >= 500 && ++failed < MAX_FAILED_DETAILS) continue
+      if (isHostFailure(fetched) && goesOnAfterFailure(++failed, due)) {
+        lastFailure = fetched.code
+        failedCreatedAtMs.push(site.createdAtMs(job))
+        continue
+      }
       stop = fetched.stop
       break
     }
@@ -713,6 +724,22 @@ export async function collectSitemapJsonLd(
     if (site.hasApplyButton?.(fetched.bodyText) === false) {
       samples.push(buildInvalidSample(page, 'apply-button: none', { url: job.url }, ctx.secrets))
     }
+  }
+  // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
+  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  if (
+    stop === 'PAGE_CAP' &&
+    // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
+    lastFailure !== null &&
+    counts.raw === 0 &&
+    isHostDown(failedCreatedAtMs, nowMs)
+  ) {
+    report(page, sitemapUrl, null, ctx.now(), null, {
+      code: lastFailure,
+      message: 'no job page could be read: the host failed to serve them',
+      status: null,
+    })
+    stop = 'ERROR'
   }
   // Drift, not bad luck: most pages read had no usable posting. Fails the run so health sees it.
   // CR-L-1 (PR #1443), the choice: a bad page counts only while its posting is under a day old. A

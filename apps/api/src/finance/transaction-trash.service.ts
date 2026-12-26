@@ -139,10 +139,28 @@ export class TransactionTrashService {
           deletionReason: trimmedReason,
           updatedAt: new Date(),
         })
-        .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)))
-        .returning({ id: transactions.id })
-      if (updated.length === 0) {
-        throw apiError('FINANCE_TRANSACTION_ALREADY_DELETED', HttpStatus.BAD_REQUEST)
+        .where(
+          and(
+            eq(transactions.id, id),
+            isNull(transactions.deletedAt),
+            // A payout request may have taken the income since the read above.
+            isNull(transactions.payoutRequestId),
+          ),
+        )
+        .returning({
+          type: transactions.type,
+          amount: transactions.amount,
+          currency: transactions.currency,
+        })
+      const [deleted] = updated
+      if (!deleted) {
+        const [row] = await dbtx
+          .select({ deletedAt: transactions.deletedAt })
+          .from(transactions)
+          .where(eq(transactions.id, id))
+        throw row && !row.deletedAt
+          ? apiError('FINANCE_DELETE_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN', HttpStatus.BAD_REQUEST)
+          : apiError('FINANCE_TRANSACTION_ALREADY_DELETED', HttpStatus.BAD_REQUEST)
       }
 
       // Journal INSIDE the same transaction — a delete without its record
@@ -151,12 +169,7 @@ export class TransactionTrashService {
         actorId: effectiveActorId,
         targetId: id,
         action: 'DELETE',
-        metadata: {
-          reason: trimmedReason,
-          type: tx.type,
-          amount: tx.amount,
-          currency: tx.currency,
-        },
+        metadata: { reason: trimmedReason, ...deleted },
       })
     })
 
