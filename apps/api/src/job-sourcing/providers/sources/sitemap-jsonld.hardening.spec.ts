@@ -17,6 +17,7 @@ import {
  */
 const NOW = new Date('2026-11-21T09:00:00Z')
 const HOUR = 3_600_000
+const HOST_DOWN = 'no job page could be read: the host failed to serve them'
 const ORIGIN = 'https://jobs.example'
 const ROBOTS = `${ORIGIN}/robots.txt`
 const SITEMAP = `${ORIGIN}/sitemap.xml`
@@ -816,9 +817,12 @@ describe('a detail page that fails', () => {
     const ended = await run([robots(), sitemap('a', 'b', 'c', 'd', 'e'), down, down, down, down])
     expect(urls(ended.f).slice(2)).toEqual(['a', 'b', 'c', 'e'].map(urlOf))
     expect(ended.batch.outcome).toBe('FAILED')
+    // the stop already says it: no second "host is down" entry after the last page
+    expect(ended.batch.requests).toHaveLength(6)
 
     const nothingLeft = await run([robots(), sitemap('a', 'b', 'c'), down, down, down])
     expect(nothingLeft.batch.outcome).toBe('FAILED')
+    expect(nothingLeft.batch.requests).toHaveLength(5)
 
     const stuckHead = await run([
       ...[robots(), sitemap('a', 'b', 'c', 'd', 'e')],
@@ -855,7 +859,7 @@ describe('a detail page that fails', () => {
     ['one new posting', HOUR, [503], 'FAILED'],
     ['two new postings', HOUR, [503, 503], 'FAILED'],
     ['a 404 between the failures', HOUR, [503, 503, 404, 503, 503], 'FAILED'],
-    ['postings of unknown age, more than three', null, [503, 503, 404, 503, 503], 'FAILED'],
+    ['three postings of unknown age', null, [503, 503, 404, 503], 'FAILED'],
     ['one posting of unknown age', null, [503], 'SUCCEEDED'],
     ['two postings of unknown age', null, [503, 503], 'SUCCEEDED'],
     ['one old posting', 50 * 24 * HOUR, [503], 'SUCCEEDED'],
@@ -867,8 +871,10 @@ describe('a detail page that fails', () => {
       { site: { ...SITE, createdAtMs: () => (ageMs === null ? null : NOW.getTime() - ageMs) } },
     )
     expect(batch.outcome).toBe(outcome)
-    const down = batch.requests.slice(2 + statuses.length).map((r) => r.error?.code)
-    expect(down).toEqual(outcome === 'FAILED' ? ['UPSTREAM'] : [])
+    const down = batch.requests
+      .slice(2 + statuses.length)
+      .map((r) => [r.error?.code, r.error?.message])
+    expect(down).toEqual(outcome === 'FAILED' ? [['UPSTREAM', HOST_DOWN]] : [])
   })
 
   it('a page read without its JSON-LD is a page read: the host is not reported as down', async () => {

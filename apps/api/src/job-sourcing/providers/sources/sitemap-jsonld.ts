@@ -618,6 +618,7 @@ export async function collectSitemapJsonLd(
   let redirects = 0
   let failed = 0
   let lastFailure: CollectionErrorCode | null = null
+  // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
   const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   const due = detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)
@@ -728,6 +729,7 @@ export async function collectSitemapJsonLd(
   // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
   if (
     stop === 'PAGE_CAP' &&
+    // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
     lastFailure !== null &&
     counts.raw === 0 &&
     isHostDown(failedCreatedAtMs, nowMs)

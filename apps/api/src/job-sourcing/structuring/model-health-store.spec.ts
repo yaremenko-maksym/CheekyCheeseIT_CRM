@@ -20,7 +20,10 @@ function busyDb(queueMs: number) {
 }
 
 describe('a health write queued for a pool connection (backlog 367)', () => {
-  beforeEach(() => vi.useFakeTimers())
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.advanceTimersByTime(60_000) // the monotonic clock does not start at 0 in a running process
+  })
   afterEach(() => vi.useRealTimers())
 
   it('never runs when the connection came too late to end inside the handler wait', async () => {
