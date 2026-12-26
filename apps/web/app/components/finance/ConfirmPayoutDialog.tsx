@@ -156,11 +156,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   function handleSubmit() {
     const wrongHash = method !== 'CASH' && hashField.check()
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    if (lacksReason) {
-      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (wrongHash || lacksReason) {
       focusFirstInvalidInDialog()
+      return
     }
-    if (wrongHash || lacksReason) return
     mutation.mutate()
   }
 

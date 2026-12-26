@@ -788,6 +788,23 @@ describe('ConfirmPayoutDialog: a day older than the backdating window', () => {
     expect(confirmPayoutMock).not.toHaveBeenCalled()
   })
 
+  it('with only the hash wrong, moves the focus to it and shows no error on the reason', async () => {
+    await openCash()
+    fireEvent.click(screen.getByTestId('confirm-payout-method-crypto'))
+    const hash = screen.getByTestId('confirm-payout-tx-hash')
+    fireEvent.change(hash, { target: { value: 'nope' } })
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid late' } })
+    screen.getByTestId('confirm-payout-submit').focus()
+    submit()
+    await waitFor(() => expect(hash).toHaveFocus())
+    expect(hash).toHaveAttribute('aria-invalid', 'true')
+    expect(hash).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    expect(confirmPayoutMock).not.toHaveBeenCalled()
+  })
+
   it('asks from the first day outside the window; a recent day drops the reason and its error', async () => {
     await openCash()
     pickDay(daysAgo(31))
