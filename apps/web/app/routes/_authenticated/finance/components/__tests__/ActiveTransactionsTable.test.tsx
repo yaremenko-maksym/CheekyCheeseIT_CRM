@@ -33,29 +33,19 @@ function render(ui: ReactElement): RenderResult {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
 
-vi.mock('motion/react', () => ({
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
-  m: new Proxy(
-    {},
-    {
-      get:
-        (_t, tag: string) =>
-        ({ children, ...props }: Record<string, unknown>) => {
-          const Tag = tag as keyof React.JSX.IntrinsicElements
-          const { layout, initial, animate, exit, transition, ...rest } = props as Record<
-            string,
-            unknown
-          >
-          void layout
-          void initial
-          void animate
-          void exit
-          void transition
-          return <Tag {...rest}>{children as React.ReactNode}</Tag>
-        },
-    },
-  ),
-}))
+vi.mock('motion/react', () => {
+  const plain = (Tag: keyof React.JSX.IntrinsicElements) =>
+    function Plain({ children, ...props }: Record<string, unknown>) {
+      const { layout, initial, animate, exit, transition, ...rest } = props
+      void [layout, initial, animate, exit, transition]
+      return <Tag {...rest}>{children as React.ReactNode}</Tag>
+    }
+  return {
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+    // One component for good: a new one at each read would mount the row again at every render.
+    m: { tr: plain('tr') },
+  }
+})
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (

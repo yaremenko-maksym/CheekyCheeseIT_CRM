@@ -55,6 +55,7 @@ import {
   closeRowDetail,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { savedMessage } from '../fixtures/money-text'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -222,7 +223,9 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await settleDialog.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
       await settleDialog.getByTestId('settle-senior-submit').click()
       await expect(settleDialog).not.toBeVisible()
-      await expect(page.getByText(/Розрахунок із сеньйором проведено/)).toBeVisible({
+      await expect(
+        savedMessage(page, uk, 'Розрахунок проведено', parseFloat(seniorPending!.amount), 'USDT'),
+      ).toBeVisible({
         timeout: 10_000,
       })
 
@@ -279,7 +282,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await settleDropDialog.getByTestId('settle-senior-submit').click()
       await expect(settleDropDialog).not.toBeVisible()
       await expect(
-        page.getByText(assertInCatalog(uk, 'Розрахунок із дропом проведено')),
+        savedMessage(page, uk, 'Розрахунок проведено', parseFloat(dropPending!.amount), 'USDT'),
       ).toBeVisible({
         timeout: 10_000,
       })
@@ -421,7 +424,9 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         payerAdminId: MAKSYM_ID,
       })
       await expect(settleSeniorDialog).not.toBeVisible()
-      await expect(page.getByText(/Розрахунок із сеньйором проведено/)).toBeVisible({
+      await expect(
+        savedMessage(page, uk, 'Розрахунок проведено', parseFloat(seniorPending!.amount), 'USDT'),
+      ).toBeVisible({
         timeout: 10_000,
       })
 
@@ -441,7 +446,7 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       })
       await expect(settleDropDialog).not.toBeVisible()
       await expect(
-        page.getByText(assertInCatalog(uk, 'Розрахунок із дропом проведено')),
+        savedMessage(page, uk, 'Розрахунок проведено', parseFloat(dropPending!.amount), 'USDT'),
       ).toBeVisible({
         timeout: 10_000,
       })

@@ -1,16 +1,20 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QUIET_MS, useQuietStart } from '../use-quiet-start'
 
 const pressed = vi.fn()
 let api: ReturnType<typeof useQuietStart>
 function Question({ isQuiet }: { isQuiet: boolean }) {
-  api = useQuietStart(isQuiet)
+  const quiet = useQuietStart(isQuiet)
+  useEffect(() => {
+    api = quiet
+  })
   return (
-    <div data-testid="box" className={api.className} onKeyDownCapture={api.onKeyDownCapture}>
+    <div data-testid="box" className={quiet.className} onKeyDownCapture={quiet.onKeyDownCapture}>
       <button onKeyDown={() => pressed('button')}>так</button>
-      <textarea aria-label="text" onKeyDown={() => pressed('text')} />
-      <input aria-label="field" onKeyDown={() => pressed('field')} />
+      <textarea data-testid="area" onKeyDown={() => pressed('text')} />
+      <input data-testid="field" onKeyDown={() => pressed('field')} />
     </div>
   )
 }
@@ -47,8 +51,8 @@ describe('a question about money keeps its first moments to itself', () => {
     api.open()
     return {
       button: screen.getByRole('button'),
-      area: screen.getByRole('textbox', { name: 'text' }),
-      field: screen.getByRole('textbox', { name: 'field' }),
+      area: screen.getByTestId('area'),
+      field: screen.getByTestId('field'),
     }
   }
 
@@ -84,10 +88,118 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(api.isTooEarly(outside(now + QUIET_MS))).toBe(false)
   })
 
+  /** One event of a press at a moment of the page's own clock; whether the page let it through. */
+  const press = (target: HTMLElement, type: string, at: number, detail = 1) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail })
+    Object.defineProperty(event, 'timeStamp', { value: at })
+    fireEvent(target, event)
+    return !event.defaultPrevented
+  }
+
+  it('an early press, inside or outside, leaves the focus where it is', () => {
+    const { button } = open()
+    for (const target of [button, document.body]) {
+      expect(press(target, 'mousedown', now)).toBe(false)
+      expect(press(target, 'mousedown', now + QUIET_MS - 1)).toBe(false)
+      expect(press(target, 'mousedown', now + QUIET_MS)).toBe(true)
+    }
+  })
+
+  it('an early press is not told to a field that takes the focus itself', () => {
+    const { field } = open()
+    const heard = vi.fn()
+    field.addEventListener('mousedown', heard)
+    press(field, 'mousedown', now + QUIET_MS - 1)
+    expect(heard).not.toHaveBeenCalled()
+    press(field, 'mousedown', now + QUIET_MS)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('a finger that came down early presses nothing, however long it stays', () => {
+    const { button } = open()
+    const clicked = vi.fn()
+    button.addEventListener('click', clicked)
+    // Nothing on the way to the button may hide the press.
+    screen.getByTestId('box').addEventListener('pointerdown', (e) => e.stopPropagation(), true)
+    expect(press(button, 'pointerdown', now + QUIET_MS - 1)).toBe(true)
+    expect(press(button, 'mousedown', now + QUIET_MS)).toBe(false)
+    expect(press(button, 'click', now + QUIET_MS)).toBe(false)
+    // A quick one that a busy page hears late: its own time is still early.
+    expect(press(button, 'click', now + QUIET_MS - 1)).toBe(false)
+    expect(clicked).not.toHaveBeenCalled()
+    // A key on the same button is another press.
+    expect(press(button, 'click', now + QUIET_MS, 0)).toBe(true)
+    expect(clicked).toHaveBeenCalledTimes(1)
+  })
+
+  it('the first later press ends it', () => {
+    const { button } = open()
+    press(button, 'pointerdown', now)
+    expect(press(button, 'pointerdown', now + QUIET_MS)).toBe(true)
+    expect(press(button, 'mousedown', now + QUIET_MS)).toBe(true)
+    expect(press(button, 'click', now + QUIET_MS)).toBe(true)
+    // Nothing listens any more.
+    expect(press(button, 'mousedown', now)).toBe(true)
+  })
+
+  it.each([
+    ['still leaves the screen', (box: HTMLElement) => box.setAttribute('data-state', 'closed')],
+    ['is gone', (box: HTMLElement) => box.parentElement?.remove()],
+  ])('a box closed early that %s takes no press from the page', (_name, close) => {
+    open()
+    const page = document.createElement('button')
+    document.body.append(page)
+    close(screen.getByTestId('box'))
+    expect(press(page, 'pointerdown', now + 300)).toBe(true)
+    expect(press(page, 'mousedown', now + 300)).toBe(true)
+    expect(press(page, 'click', now + 300)).toBe(true)
+    page.remove()
+  })
+
+  it('a press that began before the box closed reaches nothing', () => {
+    open()
+    const page = document.createElement('button')
+    document.body.append(page)
+    press(page, 'pointerdown', now + 90)
+    screen.getByTestId('box').setAttribute('data-state', 'closed')
+    expect(press(page, 'click', now + 300)).toBe(false)
+    page.remove()
+  })
+
+  it('ends with the page that asked, however often it asked', () => {
+    const { button } = open()
+    api.open()
+    cleanup()
+    document.body.append(button)
+    expect(press(button, 'mousedown', now)).toBe(true)
+    button.remove()
+  })
+
+  it('an ordinary dialog leaves every press to the browser', () => {
+    const { button } = open(false)
+    press(button, 'pointerdown', now)
+    expect(press(button, 'mousedown', now)).toBe(true)
+    expect(press(button, 'click', now + QUIET_MS)).toBe(true)
+  })
+
   it('takes every press before it was opened at all', () => {
     render(<Question isQuiet />)
     expect(api.isTooEarly(outside(1))).toBe(false)
     expect(key(screen.getByRole('button'), 1, { key: 'Enter' })).toBe(true)
+  })
+
+  it('counts from the frame that shows the box, not from the one that built it', () => {
+    let show: FrameRequestCallback = () => undefined
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => {
+      show = run
+      return 1
+    })
+    open()
+    expect(api.isTooEarly(outside(now))).toBe(true)
+    now += 80
+    show(now)
+    expect(api.isTooEarly(outside(now + QUIET_MS - 1))).toBe(true)
+    expect(api.isTooEarly(outside(now + QUIET_MS))).toBe(false)
   })
 
   it('starts again with every opening', () => {

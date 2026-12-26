@@ -30,6 +30,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 
@@ -675,6 +676,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       renderDialog(TX) // createdAt 2026-06-01, i.e. before the frozen today
       await screen.findByTestId('settle-senior-account-admin-maksym-id')
 
+      await afterQuietStart()
       await user.click(screen.getByTestId('settle-senior-txdate'))
       // The settle dialog is ITSELF role="dialog", so scope to the calendar
       // grid the popover renders — otherwise the query is ambiguous.
@@ -693,6 +695,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       renderDialog({ ...(TX as object), txDate: '2026-06-25T00:00:00.000Z' })
       await screen.findByTestId('settle-senior-account-admin-maksym-id')
 
+      await afterQuietStart()
       await user.click(screen.getByTestId('settle-senior-txdate'))
       // The settle dialog is ITSELF role="dialog", so scope to the calendar
       // grid the popover renders — otherwise the query is ambiguous.

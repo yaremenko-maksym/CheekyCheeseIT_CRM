@@ -215,6 +215,174 @@ const OWED = row({
   projectName: 'Orbit',
 })
 
+/** Kept in the page: when the question appeared, when the last press began, what the answer heard. */
+interface Seen {
+  opened: number
+  pressed: number
+  heard: number
+  focused: Element | null
+}
+const seenBy = (page: Page) =>
+  page.evaluate(() => {
+    const { opened, pressed, heard, focused } = (window as unknown as { seen: Seen }).seen
+    return { delay: pressed - opened, heard, isFocusKept: document.activeElement === focused }
+  })
+/** Keeps `Seen` in the page for the question under this test id. */
+const watch = (page: Page, question: string) =>
+  page.addInitScript((id) => {
+    const seen: Seen = { opened: 0, pressed: 0, heard: 0, focused: null }
+    Object.assign(window, { seen })
+    let isOpen = false
+    new MutationObserver(() => {
+      const now = document.querySelector(`[data-testid="${id}"]`) !== null
+      if (now && !isOpen) seen.opened = performance.now()
+      isOpen = now
+    }).observe(document, { childList: true, subtree: true })
+    addEventListener('pointerdown', (e) => (seen.pressed = e.timeStamp), true)
+  }, question)
+
+/** Waits for a moment of the question's own first second. */
+const until = (page: Page, ms: number) =>
+  page.evaluate(
+    (after) =>
+      new Promise((done) => {
+        const { opened } = (window as unknown as { seen: Seen }).seen
+        setTimeout(done, opened + after - performance.now())
+      }),
+    ms,
+  )
+
+const EARLY: Record<string, (page: Page, at: readonly [number, number]) => Promise<void>> = {
+  'a quick tap beside the question': async (page) => {
+    await until(page, 250)
+    await page.touchscreen.tap(4, 4)
+  },
+  'a finger that came down early and is lifted late': async (page, [x, y]) => {
+    const hand = await page.context().newCDPSession(page)
+    await until(page, 380)
+    await hand.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await until(page, 650)
+    await hand.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  },
+  'a quick tap that a busy page hears late': async (page, at) => {
+    await until(page, 330)
+    const busy = page.evaluate(() => {
+      const { opened } = (window as unknown as { seen: Seen }).seen
+      while (performance.now() < opened + 800);
+    })
+    await page.waitForTimeout(50)
+    await Promise.all([busy, page.touchscreen.tap(...at)])
+  },
+}
+
+test.describe('375, by touch: an early press presses nothing and leaves the focus', () => {
+  test.use({ viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true })
+  const windows: (Question & { user?: MockedUser; own?: string })[] = [
+    ...QUESTIONS,
+    {
+      ...QUESTIONS.find(({ name }) => name === 'pay salary')!,
+      name: 'pay salary, a field takes the focus itself',
+      own: '[data-testid="pay-salary-dialog"] [data-testid="amount-currency-amount-input"]',
+    },
+    {
+      name: 'payout request',
+      row: OWED,
+      user: USERS.senior,
+      launcher: async (page) => page.getByTestId('company-share-cta-button'),
+      question: 'company-share-payout-modal',
+      answer: 'company-share-create-payout',
+      back: 'dialog-close',
+    },
+  ]
+  for (const q of windows)
+    test(q.name, async ({ page }) => {
+      await watch(page, q.question)
+      // What `autoFocus` does: the field has the focus as soon as the box is in the page.
+      if (q.own)
+        await page.addInitScript((field) => {
+          const append = Node.prototype.appendChild
+          Node.prototype.appendChild = function <T extends Node>(node: T): T {
+            const added = append.call(this, node) as T
+            const input = document.querySelector<HTMLElement>(field)
+            if (input && node.contains(input)) input.focus()
+            return added
+          }
+        }, q.own)
+      const sent = await openFinance(page, q.row, q.user)
+      await page.route(new RegExp(`${API_RE}/payout-requests$`), (r) => {
+        if (r.request().method() === 'POST') sent.writes += 1
+        return r.abort()
+      })
+      const question = page.getByTestId(q.question)
+      // An answer that waits for a choice hears nothing: the way back is pressed instead.
+      const answer = page.getByTestId(q.name === 'confirm payout' ? q.back : q.answer)
+
+      for (const [what, press] of Object.entries(EARLY))
+        // A slow machine may press too late; that says nothing about the question, so again.
+        await expect(async () => {
+          if ((await question.count()) > 0) await page.getByTestId(q.back).tap()
+          await expect(question).toHaveCount(0)
+          const launcher = await q.launcher(page)
+          await expect(launcher).toBeVisible()
+          await page.waitForTimeout(600)
+          await launcher.tap()
+          await question.waitFor()
+          // Its answer is off until there is a reason.
+          if (q.name === 'delete') await question.fill('помилка')
+          await expect(answer).toBeEnabled()
+          await answer.evaluate(async (el) => {
+            const { seen } = window as unknown as { seen: Seen }
+            // The box shows a moment before it takes the focus.
+            const box = el.closest('[role="dialog"], [role="alertdialog"]')
+            while (!box?.contains(document.activeElement)) await new Promise(requestAnimationFrame)
+            seen.heard = 0
+            seen.focused = document.activeElement
+            el.addEventListener('click', () => (seen.heard += 1))
+          })
+          await expect(page.locator(q.own ?? ':focus')).toBeFocused()
+          await press(page, await middle(answer))
+          await page.waitForTimeout(300)
+          const seen = await seenBy(page)
+          expect(seen.delay, 'pressed in time').toBeLessThan(500)
+          expect.soft(await question.count(), `${what}: the question`).toBe(1)
+          expect.soft(seen.heard, `${what}: the answer`).toBe(0)
+          expect.soft(seen.isFocusKept, `${what}: the focus`).toBe(true)
+          expect.soft(sent.writes, `${what}: requests`).toBe(0)
+        }).toPass({ timeout: 20_000 })
+
+      // A press of its own counts.
+      await page.touchscreen.tap(...(await middle(answer)))
+      await expect.poll(async () => (await seenBy(page)).heard).toBe(1)
+    })
+
+  test('closed with Escape at once, the next tap on the page works, once', async ({ page }) => {
+    const q = QUESTIONS.find(({ name }) => name === 'pay salary')!
+    await watch(page, q.question)
+    await openFinance(page, q.row)
+    const question = page.getByTestId(q.question)
+    const create = page.getByTestId('finance-create-transaction-button')
+    await create.evaluate((el) => {
+      const { seen } = window as unknown as { seen: Seen }
+      el.addEventListener('click', () => (seen.heard += 1))
+    })
+    const at = await middle(create)
+    const launcher = await q.launcher(page)
+    await page.waitForTimeout(600)
+    await launcher.tap()
+    await question.waitFor()
+    await until(page, 100)
+    await page.keyboard.press('Escape')
+    await expect(question).toHaveCount(0)
+    // The shade behind it is still leaving.
+    await until(page, 330)
+    await page.touchscreen.tap(...at)
+    await expect(page.getByTestId('create-transaction-dialog')).toBeVisible()
+    const { delay, heard } = await seenBy(page)
+    expect(delay, 'pressed in time').toBeLessThan(490)
+    expect(heard).toBe(1)
+  })
+})
+
 test.describe('375, by touch: the window that asks the company for a payout', () => {
   test.use({ viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true })
   for (const [from, launcher] of [

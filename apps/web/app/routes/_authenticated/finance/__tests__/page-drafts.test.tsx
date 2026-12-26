@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 
 const { env, apiGet, navigate, blocker } = vi.hoisted(() => ({
   env: { device: 'desktop', wide: false, role: 'ADMIN', search: {}, rows: [] as object[] },
@@ -324,6 +325,7 @@ describe('from 1440 px the form stands beside the list', () => {
     await user.click(row('old'))
     expect(ask()).toBeInTheDocument()
     expect(detail()).not.toBeInTheDocument()
+    await afterQuietStart()
     await user.click(screen.getByTestId('create-transaction-dirty-close-act'))
     expect(await screen.findByTestId('finance-detail-docked')).toHaveTextContent('7,00')
     expect(form()).not.toBeInTheDocument()

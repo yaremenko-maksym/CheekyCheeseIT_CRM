@@ -37,6 +37,7 @@ import {
   uniqueExplorerTxUrl,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { fromField, inField, savedMessage } from '../fixtures/money-text'
 import { settled } from '../fixtures/settled'
 
 function uniqueSuffix(): string {
@@ -122,7 +123,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // AC1: amount input disabled. S1 removed the company account, so the
     // currency is never locked (an ADMIN's payer defaults to himself).
     await expect(amountInput).toBeDisabled()
-    await expect(amountInput).toHaveValue(dropShare.toFixed(2))
+    await expect(amountInput).toHaveValue(inField(dropShare))
     const currencySelect = amountField.getByRole('combobox')
     await expect(currencySelect).toBeEnabled()
 
@@ -131,7 +132,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // declareUsdtProjectIncome, dropCascadeOrigin=false.)
     await dialog.getByTestId(`settle-senior-account-admin-${MAKSYM_ID}`).click()
     // AC2 (default, no conversion yet): still the obligation's own currency.
-    await expect(amountInput).toHaveValue(dropShare.toFixed(2))
+    await expect(amountInput).toHaveValue(inField(dropShare))
 
     // AC1/AC2: switch currency via the REAL Radix Select (driveable in a real
     // browser — the happy-dom unit tests deliberately avoid this and use the
@@ -162,8 +163,8 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     // renders. That reading is then the one and only source of truth for the
     // post-submit comparison below — no second network call to race against.
     await expect(amountInput).not.toHaveValue('', { timeout: 10_000 })
-    await expect(amountInput).not.toHaveValue(dropShare.toFixed(2), { timeout: 10_000 })
-    const shownUah = parseFloat(await amountInput.inputValue())
+    await expect(amountInput).not.toHaveValue(inField(dropShare), { timeout: 10_000 })
+    const shownUah = fromField(await amountInput.inputValue())
     expect(shownUah, 'converted UAH figure must be a real positive number').toBeGreaterThan(0)
 
     // Non-USDT currency → the receipt is no longer explorer-only (a file/url
@@ -180,7 +181,7 @@ test.describe('Выплатить дропу — currency picker (task-drop-payo
     const res = await settleRes
     expect(res.status()).toBeLessThan(300)
     await expect(dialog).not.toBeVisible()
-    await expect(page.getByText(/Розрахунок із дропом проведено/)).toBeVisible({
+    await expect(savedMessage(page, uk, 'Розрахунок проведено', shownUah, 'UAH')).toBeVisible({
       timeout: 10_000,
     })
 

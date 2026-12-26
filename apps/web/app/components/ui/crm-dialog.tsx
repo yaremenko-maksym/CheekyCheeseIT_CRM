@@ -5,7 +5,7 @@ import { msg } from '@lingui/core/macro'
 import { i18n } from '@/lib/i18n'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
-import { useQuietStart } from '@/hooks/use-quiet-start'
+import { QuietStart, useQuietStart } from '@/hooks/use-quiet-start'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   Dialog,
@@ -58,10 +58,7 @@ const CrmDialogContent = React.forwardRef<
   ) => {
     // Return focus to a state opener, as DialogContent does: see useReturnFocus.
     const quiet = useQuietStart(quietStart)
-    const focus = useReturnFocus((event) => {
-      quiet.open()
-      onOpenAutoFocus?.(event)
-    }, onCloseAutoFocus)
+    const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
     return (
       <DialogPortal>
         <DialogOverlay />
@@ -84,6 +81,7 @@ const CrmDialogContent = React.forwardRef<
           onKeyDownCapture={quiet.onKeyDownCapture}
           {...props}
         >
+          <QuietStart onAppear={quiet.open} />
           {children}
           <DialogPrimitive.Close
             // 44 px to press, the icon where it was, as in `DialogContent`.

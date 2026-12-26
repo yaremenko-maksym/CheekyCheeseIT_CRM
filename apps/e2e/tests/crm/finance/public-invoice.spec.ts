@@ -2,10 +2,10 @@
  * public-invoice.spec.ts: what only a browser shows of the public invoice: the pages of its print
  * and the room its amount has on the narrowest phone.
  */
-import { test, expect, API_RE, USERS } from './fixtures'
+import { test, expect, API_RE, USERS } from '../../fixtures'
 import type { Page } from '@playwright/test'
-import { jsonValid } from './fixtures/route-helpers'
-import { invoiceVerifyResponseSchema } from '../../../packages/shared/src/schemas/invoices'
+import { jsonValid } from '../../fixtures/route-helpers'
+import { invoiceVerifyResponseSchema } from '../../../../../packages/shared/src/schemas/invoices'
 
 const TX_ID = '11111111-1111-4111-8111-1111111111aa'
 

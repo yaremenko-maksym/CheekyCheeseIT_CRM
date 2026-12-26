@@ -13,6 +13,7 @@ import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 
 const deleteTransaction = vi.fn().mockResolvedValue({})
 const restoreTransaction = vi.fn().mockResolvedValue({})
@@ -125,6 +126,7 @@ describe.each([
       const { spy } = renderWith(<Dialog tx={TX} onClose={onClose} />)
       await userEvent.type(screen.getByTestId(input), '  because  ')
       expect(screen.queryByTestId(hint)).not.toBeInTheDocument()
+      await afterQuietStart()
       await userEvent.click(screen.getByTestId(confirm))
       await waitFor(() => expect(api).toHaveBeenCalledWith('tx-9', 'because'))
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -137,6 +139,7 @@ describe.each([
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)
       await userEvent.type(screen.getByTestId(input), 'because')
+      await afterQuietStart()
       await userEvent.click(screen.getByTestId(confirm))
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
       resetRowWrites()
@@ -150,6 +153,7 @@ describe.each([
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)
       await userEvent.type(screen.getByTestId(input), 'because')
+      await afterQuietStart()
       await userEvent.click(screen.getByTestId(confirm))
       await waitFor(() => expect(api).toHaveBeenCalled())
       await new Promise((r) => setTimeout(r, 20))
@@ -161,6 +165,7 @@ describe.each([
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)
       await userEvent.type(screen.getByTestId(input), 'typed reason')
+      await afterQuietStart()
       await userEvent.click(screen.getByRole('button', { name: cancel }))
       expect(onClose).toHaveBeenCalledTimes(1)
       expect(screen.getByTestId(input)).toHaveValue('')
@@ -189,6 +194,7 @@ describe.each([
       api.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)))
       renderWith(<Dialog tx={TX} onClose={() => {}} />)
       await userEvent.type(screen.getByTestId(input), 'because')
+      await afterQuietStart()
       await userEvent.click(screen.getByTestId(confirm))
       await waitFor(() => expect(screen.getByTestId(confirm)).toHaveAttribute('aria-busy', 'true'))
       expect(screen.getByTestId(confirm)).toHaveTextContent(confirmText)
@@ -222,6 +228,7 @@ describe.each([
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)
       await userEvent.type(screen.getByTestId(input), 'because')
+      await afterQuietStart()
       await userEvent.click(screen.getByTestId(confirm))
       expect(await screen.findByRole('alert')).toHaveTextContent(expected)
       expect(toast.error).not.toHaveBeenCalled()

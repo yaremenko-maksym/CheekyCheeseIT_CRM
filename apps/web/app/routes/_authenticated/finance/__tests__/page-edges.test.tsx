@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 import { getRowWrite, resetRowWrites, trackRowWrite } from '../row-writes'
 
 const { device, viewer, rows, url, navigate, fail } = vi.hoisted(() => ({
@@ -424,8 +425,11 @@ describe('/finance round-4 leftovers', () => {
     await user.click(await screen.findByTestId('tx-row-validate-a'))
     const dialog = await screen.findByTestId('validate-transaction-dialog')
     expect(dialog).toHaveTextContent('Перший')
+    await afterQuietStart()
     await user.click(screen.getByTestId('validate-transaction-confirm'))
-    await user.click(await screen.findByTestId('validate-confirm-ok'))
+    const yes = await screen.findByTestId('validate-confirm-ok')
+    await afterQuietStart()
+    await user.click(yes)
     await waitFor(() =>
       expect(screen.getByTestId('validate-transaction-dialog')).toHaveTextContent('Другий'),
     )

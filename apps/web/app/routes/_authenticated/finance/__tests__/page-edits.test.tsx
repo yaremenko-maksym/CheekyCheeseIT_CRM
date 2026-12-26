@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 
 const { env, apiGet } = vi.hoisted(() => ({
   env: { role: 'ADMIN', device: 'desktop', wide: false, rows: [] as object[] },
@@ -172,7 +173,9 @@ describe('beside the docked form', () => {
     await waitFor(() => expect(notes()).toHaveValue('Перша'))
     fireEvent.change(notes(), { target: { value: 'Правка' } })
     await editRow('two')
-    fireEvent.click(await screen.findByTestId('edit-dirty-close-safe'))
+    const stay = await screen.findByTestId('edit-dirty-close-safe')
+    await afterQuietStart()
+    fireEvent.click(stay)
     expect(notes()).toHaveValue('Правка')
     await editRow('two')
     fireEvent.click(await screen.findByTestId('edit-dirty-close-act'))
