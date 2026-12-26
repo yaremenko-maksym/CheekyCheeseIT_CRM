@@ -15,6 +15,13 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
+// The real one waits until the picture is loaded, and nothing loads here.
+vi.mock('@/components/ui/avatar', () => ({
+  Avatar: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  AvatarImage: (props: { src: string; alt: string }) => <img {...props} />,
+  AvatarFallback: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}))
+
 beforeEach(() => loadCatalog('uk'))
 
 const DROP = { dropId: 'drop-1', dropName: 'Denys' }
@@ -97,6 +104,14 @@ describe('ProjectTeam: the people', () => {
     ])
     expect(screen.getByRole('link', { name: 'June' })).toHaveAttribute('href', '/profile/user-June')
     expect(screen.queryByTestId('effective-team-juniors-empty')).toBeNull()
+  })
+
+  it('shows the picture of a person who has one, and only theirs', () => {
+    setup({ members: [member('June', { avatarUrl: 'https://x.io/june.png' }), HANNA] })
+    // The name stands beside it: the picture itself is not read out.
+    const picture = screen.getByRole('presentation')
+    expect(picture).toHaveAttribute('src', 'https://x.io/june.png')
+    expect(within(screen.getAllByRole('listitem')[2]!).getByRole('presentation')).toBe(picture)
   })
 
   it('a SENIOR reads names without links', () => {

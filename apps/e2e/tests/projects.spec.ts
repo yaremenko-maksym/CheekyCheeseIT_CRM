@@ -18,6 +18,7 @@ import {
 } from '../../../packages/shared/src/schemas/projects'
 import { projectCredentialSchema } from '../../../packages/shared/src/schemas/credentials'
 import {
+  holdWhile,
   pointAtRest,
   pressEarly,
   pressOnceRead,
@@ -594,6 +595,12 @@ function intersects(
 const giveList = (r: Route, rows: unknown[]) => jsonValid(r, projectSchema.array(), rows)
 const giveDetail = (r: Route, over: Record<string, unknown> = {}) =>
   jsonValid(r, projectDetailSchema, { ...DETAIL, ...over })
+/** Holds an answer back until `resolve()`. */
+const gate = () => {
+  let resolve = () => {}
+  const promise = new Promise<void>((done) => (resolve = done))
+  return { promise, resolve }
+}
 const refuse = (r: Route, status: 404 | 500) => {
   const code = status === 404 ? 'PROJECT_NOT_FOUND' : 'GENERIC'
   return jsonValid(r, apiErrorEnvelopeSchema, { statusCode: status, code, message: code }, status)
@@ -1263,6 +1270,37 @@ test.describe('Project detail v2', () => {
 
   test.describe('the tap that closed a question or a sheet', () => {
     test.use({ hasTouch: true })
+
+    for (const width of [320, 375])
+      test(`${width}px: a finger that is down while the question about money comes answers nothing`, async ({
+        asAdmin: page,
+      }) => {
+        const patches: string[] = []
+        let read = Promise.resolve()
+        await serve(page, async (r) => {
+          if (r.request().method() === 'PATCH') patches.push('PATCH')
+          await read
+          return giveDetail(r)
+        })
+        await page.setViewportSize({ width, height: 700 })
+        await open(page)
+        await page.getByTestId('project-actions').click()
+        await page.getByTestId('project-edit-button').click()
+        await page.getByRole('dialog').getByPlaceholder('5000').fill('6100')
+        const submit = page.getByTestId('project-form-submit')
+        const at = await pointAtRest(submit)
+        await page.waitForTimeout(600)
+        const answer = gate()
+        read = answer.promise
+        await page.touchscreen.tap(at.x, at.y)
+        await holdWhile(page, at, async () => {
+          answer.resolve()
+          await expect(page.getByRole('alertdialog')).toBeVisible()
+        })
+        await expect(page.getByRole('alertdialog')).toBeVisible()
+        expect(patches).toEqual([])
+      })
+
     const ID = 'c3000000-0000-4000-8000-000000000001'
     const PASSWORD = {
       id: ID,
@@ -1677,32 +1715,56 @@ test.describe('Project detail v2', () => {
     expect(broken).toEqual([])
   })
 
-  test('detail-nobody-to-add: the heading and the reason do not push each other out', async ({
-    asAdmin: page,
-  }) => {
-    await page.route(new RegExp(`${API_RE}/users$`), (r) =>
-      jsonValid(r, userProfileSchema.array(), []),
-    )
-    await serve(page, (r) => giveDetail(r))
-    await page.setViewportSize({ width: 375, height: 900 })
-    await open(page)
-    await page.getByTestId('tab-members').click()
-    const card = page.getByTestId('effective-team-card')
-    const reason = card.getByText(assertInCatalog(uk, 'Немає кого додати'))
-    await expect(reason).toBeVisible()
-    await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    for (const width of [320, 375]) {
-      await page.setViewportSize({ width, height: 900 })
-      const cut = await card.evaluate((el) => {
-        const heading = el.querySelector('h2')!
-        return {
-          card: el.scrollWidth - el.clientWidth,
-          heading: heading.scrollWidth - heading.clientWidth,
+  for (const locale of ['uk', 'en'] as const)
+    for (const [people, count] of [
+      ['somebody', 1],
+      ['nobody', 0],
+    ] as const)
+      test(`detail-${people}-to-add, ${locale}: the heading and its button do not push each other out`, async ({
+        asAdmin: page,
+      }) => {
+        await mockAuthAs(page, { ...USERS.admin, locale })
+        await page.route(new RegExp(`${API_RE}/users$`), (r) =>
+          jsonValid(r, userProfileSchema.array(), [person(1, {})].slice(0, count)),
+        )
+        await serve(page, (r) => giveDetail(r))
+        await page.setViewportSize({ width: 375, height: 900 })
+        await open(page)
+        await page.getByTestId('tab-members').click()
+        const card = page.getByTestId('effective-team-card')
+        await expect(card.locator('#project-nobody-to-add')).toHaveCount(1 - count)
+        await expect(card.getByTestId('add-member-btn')).toBeVisible()
+        await page.evaluate(() => document.fonts.ready.then(() => undefined))
+        const measure = () =>
+          card.evaluate((el) => {
+            const heading = el.querySelector('h2')!
+            const button = el.querySelector('[data-testid="add-member-btn"]')!
+            const [h, b] = [heading.getBoundingClientRect(), button.getBoundingClientRect()]
+            return {
+              cut: el.scrollWidth - el.clientWidth,
+              word: heading.scrollWidth - heading.clientWidth,
+              touching: b.x < h.right && b.y < h.bottom - 0.5,
+              beside: b.y < h.bottom - 0.5,
+            }
+          })
+        const fits = { cut: 0, word: 0, touching: false }
+        // Another system draws the same font a little wider: the letters stand further apart there.
+        for (const wider of [0, 0.4, 1.5]) {
+          await card.evaluate((el, px) => {
+            for (const part of el.querySelectorAll<HTMLElement>('h2, button, p')) {
+              part.style.letterSpacing = ''
+              const own = parseFloat(getComputedStyle(part).letterSpacing) || 0
+              part.style.letterSpacing = `${own + px}px`
+            }
+          }, wider)
+          for (const width of [320, 375]) {
+            await page.setViewportSize({ width, height: 900 })
+            const { beside, ...room } = await measure()
+            expect(room, `at ${width}, letters ${wider} px wider`).toEqual(fits)
+            expect(beside || width < 375 || wider > 1, `beside at ${width}, ${wider}`).toBe(true)
+          }
         }
       })
-      expect(cut, `at ${width}`).toEqual({ card: 0, heading: 0 })
-    }
-  })
 
   test('detail-share-banner: the senior reads both numbers on every width', async ({
     asSenior: page,
@@ -2150,80 +2212,171 @@ test.describe('Decisions that move up', () => {
   test.describe('by touch', () => {
     test.use({ hasTouch: true })
     const MANY = Array.from({ length: 16 }, (_, n) => listRow(n, { status: 'DRAFT' }))
+    /** Scrolls «Підтвердити» of another row under a place of the sheet; the point it can be hit at. */
+    const approvalBehind = async (page: Page, room: Locator, at: { x: number; y: number }) => {
+      const { x: left, width } = (await room.boundingBox())!
+      const x = await page.evaluate(
+        ({ x, y, own }) => {
+          const others = [
+            ...document.querySelectorAll<HTMLElement>('[data-testid^="project-approval-approve-"]'),
+          ].filter((el) => !el.dataset['testid']!.endsWith(own))
+          const middle = (el: HTMLElement) => {
+            const box = el.getBoundingClientRect()
+            return box.y + box.height / 2
+          }
+          let scroller = others[0]!.parentElement!
+          while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+            scroller = scroller.parentElement!
+          const next = others.find((el) => middle(el) > y) ?? others.at(-1)!
+          scroller.scrollTop += middle(next) - y
+          const box = next.getBoundingClientRect()
+          if (y <= box.top || y >= box.bottom) return -1
+          return x > box.left && x < box.right ? x : box.x + box.width / 2
+        },
+        { ...at, own: MANY[7]!.id },
+      )
+      expect(x, 'an approval behind the place').toBeGreaterThan(left + 4)
+      expect(x, 'an approval behind the place').toBeLessThan(left + width - 4)
+      return { x, y: at.y }
+    }
+    /** The reads and the answers wait for `slow` ms, or an answer for its own `gate`. */
+    const manyApprovals = async (page: Page) => {
+      const state = { slow: 0, left: MANY, posts: [] as string[], gate: Promise.resolve() }
+      const pause = () => new Promise((done) => setTimeout(done, state.slow))
+      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), async (r) => {
+        if (r.request().method() !== 'GET') return r.fallback()
+        await pause()
+        return giveList(r, state.left)
+      })
+      await page.route(new RegExp(`${API_RE}/pending(\\?.*)?$`), async (r) => {
+        await pause()
+        return jsonValid(r, pendingResponseSchema, {
+          mine: state.left.map(pendingItem),
+          proposedByMe: [],
+        })
+      })
+      await page.route(new RegExp(`${API_RE}/projects/[^/]+/(approve|reject)$`), async (r) => {
+        const [id, answer] = r.request().url().split('/').slice(-2)
+        state.posts.push(answer!)
+        await Promise.all([pause(), state.gate])
+        state.left = state.left.filter((row) => row.id !== id)
+        return jsonValid(r, projectSchema, { ...FIRST, id, status: 'ACTIVE' })
+      })
+      return state
+    }
+    const openRefusal = async (page: Page) => {
+      await pressOnceRead(page.getByTestId(`project-approval-reject-${MANY[7]!.id}`))
+      return page.getByTestId('project-approval-reject-submit')
+    }
 
     for (const width of [320, 375])
-      for (const place of ['/', '/pending', '/projects?status=PENDING'])
-        test(`${width}px, ${place}: a second tap on a sent refusal approves no other project`, async ({
+      for (const url of ['/', '/pending', '/projects?status=PENDING'])
+        test(`${width}px, ${url}: a second tap on a sent refusal approves no other project`, async ({
           asSenior: page,
         }) => {
           test.slow()
-          let slow = 0
-          let left = MANY
-          const posts: string[] = []
-          const pause = () => new Promise((done) => setTimeout(done, slow))
-          await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), async (r) => {
-            if (r.request().method() !== 'GET') return r.fallback()
-            await pause()
-            return giveList(r, left)
-          })
-          await page.route(new RegExp(`${API_RE}/pending(\\?.*)?$`), async (r) => {
-            await pause()
-            return jsonValid(r, pendingResponseSchema, {
-              mine: left.map(pendingItem),
-              proposedByMe: [],
-            })
-          })
-          await page.route(new RegExp(`${API_RE}/projects/[^/]+/(approve|reject)$`), async (r) => {
-            const [id, answer] = r.request().url().split('/').slice(-2)
-            posts.push(answer!)
-            await pause()
-            left = left.filter((row) => row.id !== id)
-            return jsonValid(r, projectSchema, { ...FIRST, id, status: 'ACTIVE' })
-          })
+          const state = await manyApprovals(page)
+          const { posts } = state
           await page.setViewportSize({ width, height: 700 })
           for (const [wait, gap] of [0, 200].flatMap((ms) =>
             [100, 250, 450, 600].map((g) => [ms, g]),
           )) {
-            slow = wait!
-            left = MANY
+            state.slow = wait!
+            state.left = MANY
             posts.length = 0
-            await page.goto(place)
-            await pressOnceRead(page.getByTestId(`project-approval-reject-${MANY[7]!.id}`))
+            await page.goto(url)
+            const submit = await openRefusal(page)
             await page.getByTestId('project-approval-reject-reason').fill('Немає бюджету')
-            const submit = page.getByTestId('project-approval-reject-submit')
             const at = await pointAtRest(submit)
-            const { width: room } = (await submit.boundingBox())!
-            // «Підтвердити» of another row stands right behind the button, or behind a part of it.
-            const shift = await page.evaluate(
-              ({ x, y, own }) => {
-                const others = [
-                  ...document.querySelectorAll<HTMLElement>(
-                    '[data-testid^="project-approval-approve-"]',
-                  ),
-                ].filter((el) => !el.dataset['testid']!.endsWith(own))
-                const middle = (el: HTMLElement) => {
-                  const box = el.getBoundingClientRect()
-                  return box.y + box.height / 2
-                }
-                let scroller = others[0]!.parentElement!
-                while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY))
-                  scroller = scroller.parentElement!
-                const next = others.find((el) => middle(el) > y) ?? others.at(-1)!
-                scroller.scrollTop += middle(next) - y
-                const box = next.getBoundingClientRect()
-                if (y <= box.top || y >= box.bottom) return Infinity
-                return x > box.left && x < box.right ? 0 : box.x + box.width / 2 - x
-              },
-              { ...at, own: MANY[7]!.id },
-            )
-            expect(Math.abs(shift), 'an approval behind the button').toBeLessThan(room / 2 - 4)
-            const { heard, after, due } = await tapAgainAfterClose(submit, gap!, shift)
+            const place = await approvalBehind(page, submit, at)
+            const { heard, after, due } = await tapAgainAfterClose(submit, gap!, place)
             const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
             expect.soft(heard, what).toBe(due)
             // A tap that counts may answer the other row; one that does not sends nothing.
             expect.soft(due ? posts.slice(0, 1) : posts, what).toEqual(['reject'])
           }
         })
+
+    for (const width of [320, 375])
+      for (const url of ['/', '/pending', '/projects?status=PENDING']) {
+        for (const [late, closing] of [
+          ['as it closes', '[role=dialog][data-state=open]'],
+          ['when it has gone', '[role=dialog]'],
+        ] as const)
+          test(`${width}px, ${url}: a finger that is down while the refusal closes, lifted ${late}, approves nothing`, async ({
+            asSenior: page,
+          }) => {
+            const state = await manyApprovals(page)
+            await page.setViewportSize({ width, height: 700 })
+            await page.goto(url)
+            const submit = await openRefusal(page)
+            await page.getByTestId('project-approval-reject-reason').fill('Немає бюджету')
+            const place = await approvalBehind(page, submit, await pointAtRest(submit))
+            await page.waitForTimeout(600)
+            const answer = gate()
+            state.gate = answer.promise
+            // The list is read again later than the sheet closes.
+            state.slow = 700
+            await page.touchscreen.tap(place.x, place.y)
+            await expect.poll(() => state.posts).toEqual(['reject'])
+            await holdWhile(page, place, async () => {
+              answer.resolve()
+              await expect(page.locator(closing)).toHaveCount(0)
+            })
+            expect(state.posts).toEqual(['reject'])
+          })
+
+        test(`${width}px, ${url}: a finger that is down while a decision leaves answers no other one`, async ({
+          asSenior: page,
+        }) => {
+          const state = await manyApprovals(page)
+          await page.setViewportSize({ width, height: 700 })
+          await page.goto(url)
+          const own = page.getByTestId(answers(MANY[0]!.id))
+          await expect(own).toBeVisible()
+          await page.waitForTimeout(600)
+          const at = await pointAtRest(own)
+          const answer = gate()
+          state.gate = answer.promise
+          await page.touchscreen.tap(at.x, at.y)
+          await expect.poll(() => state.posts).toEqual(['approve'])
+          await holdWhile(page, at, async () => {
+            answer.resolve()
+            await expect(own).toHaveCount(0)
+            await expect
+              .poll(() =>
+                page.evaluate(
+                  ({ x, y }) =>
+                    document
+                      .elementFromPoint(x, y)
+                      ?.closest('[data-testid^="project-approval-approve-"]') !== null,
+                  at,
+                ),
+              )
+              .toBe(true)
+          })
+          expect(state.posts).toEqual(['approve'])
+        })
+
+        test(`${width}px, ${url}: the second tap beside a refusal approves nothing behind it`, async ({
+          asSenior: page,
+        }) => {
+          test.slow()
+          const state = await manyApprovals(page)
+          await page.setViewportSize({ width, height: 700 })
+          for (const gap of [100, 250, 450, 600]) {
+            state.posts.length = 0
+            await page.goto(url)
+            const submit = await openRefusal(page)
+            const { x } = await pointAtRest(submit)
+            const place = await approvalBehind(page, page.locator('body'), { x, y: 160 })
+            const { heard, after, due } = await tapAgainAfterClose(submit, gap, place)
+            const what = `${gap} ms after the close (really ${Math.round(after)})`
+            expect.soft(heard, what).toBe(due)
+            expect.soft(due ? [] : state.posts, what).toEqual([])
+          }
+        })
+      }
   })
 
   for (const width of [320, 375]) {

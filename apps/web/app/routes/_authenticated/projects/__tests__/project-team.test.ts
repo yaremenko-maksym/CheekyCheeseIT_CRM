@@ -92,6 +92,12 @@ describe('projectTeam', () => {
     })
   })
 
+  it('gives the profile of the senior when the API says nothing about it', () => {
+    const { profileNavigable: _flag, ...senior } = FULL.effectiveTeam.senior!
+    const project = withTeam({ senior: senior as typeof FULL.effectiveTeam.senior })
+    expect(projectTeam(project, 'HR').current[0]!.userId).toBe('senior-anna')
+  })
+
   it('an answer without the worked out team still names the senior and the members', () => {
     const { effectiveTeam: _team, ...old } = detail({ members: [member('June')] })
     expect(names(old, 'ADMIN')).toEqual(['SENIOR Anna Kit', 'JUNIOR June'])

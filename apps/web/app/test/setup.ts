@@ -1,9 +1,13 @@
 import '@testing-library/jest-dom'
 import { i18n } from '@lingui/core'
+import { afterEach, beforeEach } from 'vitest'
 import { PRESS_GUARD } from '../lib/press-guard'
+import { forgetPress } from './press-at'
 
 // A test presses as soon as a button is there; the tests of the guard put the time back.
 PRESS_GUARD.ms = 0
+// The document outlives a case, and so would the last press of the case before.
+if (typeof document !== 'undefined') beforeEach(forgetPress)
 
 /**
  * fix-round 1 (PR #699). A growing set of test files call
@@ -63,3 +67,11 @@ if (animationProto) {
     return originalCancel.call(this)
   }
 }
+
+/*
+ * One document serves every case of a file, and `use-quiet-start.ts` listens on it for the key that
+ * closed a box: Enter of one case would be the held Enter of the next. Any other key ends that.
+ */
+afterEach(() => {
+  globalThis.document?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+})

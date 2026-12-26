@@ -34,7 +34,7 @@ const button = () => screen.getByRole('button', { name: 'Так' })
 /** Dispatches the event as the browser stamps it; says whether its default action still runs. */
 function at(
   ms: number,
-  type: 'pointerDown' | 'mouseDown' | 'keyDown' | 'click',
+  type: 'pointerDown' | 'pointerUp' | 'mouseDown' | 'keyDown' | 'keyUp' | 'click',
   init = {},
   on = button(),
 ) {
@@ -42,6 +42,9 @@ function at(
   Object.defineProperty(event, 'timeStamp', { value: ms })
   return fireEvent(on, event)
 }
+
+/** Long after every press, so that the next click has no start. */
+const LATER = 600
 
 /** A whole press of a finger; says whether the click still runs. */
 function tap(ms: number) {
@@ -84,9 +87,17 @@ describe('usePressGuard', () => {
     expect(at(mouse, 'mouseDown')).toBe(moves)
   })
 
-  it('a finger that was down before the question came moves no focus to it', () => {
+  it.each([
+    [990, 1100],
+    [990, 9000],
+    [1450, 9000],
+  ])('a finger that came down elsewhere at %i presses nothing here at %i', (down, up) => {
     render(<Question />)
-    expect(at(1100, 'mouseDown')).toBe(false)
+    at(down, 'pointerDown', {}, document.body)
+    at(up, 'pointerUp')
+    expect(at(up, 'mouseDown')).toBe(false)
+    expect(at(up, 'click')).toBe(false)
+    expect(onPress).not.toHaveBeenCalled()
   })
 
   it('a normal press after a swallowed one works', () => {
@@ -99,29 +110,28 @@ describe('usePressGuard', () => {
   })
 
   it('a click that nothing started, as a screen reader sends it, counts at once', () => {
+    const failed = vi.fn()
+    window.addEventListener('error', failed)
     render(<Question />)
     expect(at(1100, 'click')).toBe(true)
+    window.removeEventListener('error', failed)
     expect(onPress).toHaveBeenCalledTimes(1)
+    expect(failed).not.toHaveBeenCalled()
   })
 
-  it('so it does right after a press that was swallowed', () => {
+  it('so it does when the press before it is over', () => {
     render(<Question />)
-    at(1100, 'pointerDown')
-    at(1150, 'click')
-    expect(onPress).not.toHaveBeenCalled()
-    at(1200, 'click')
+    at(500, 'pointerDown')
+    at(520, 'pointerUp')
+    expect(at(520 + LATER, 'click')).toBe(true)
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it('a key that presses nothing does not count as the beginning of a press', () => {
-    const { unmount } = render(<Question />)
+  it('a key that is up again does not count as the beginning of a press', () => {
+    render(<Question />)
     at(1100, 'keyDown', { key: 'Tab' })
-    at(1600, 'click')
-    expect(onPress).toHaveBeenCalledTimes(1)
-    unmount()
-    onPress.mockReset()
-    render(<Question />)
-    at(1600, 'click')
+    at(1110, 'keyUp', { key: 'Tab' })
+    at(1110 + LATER, 'click')
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 

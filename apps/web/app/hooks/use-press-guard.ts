@@ -1,47 +1,38 @@
-import {
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent,
-  type MouseEvent,
-  type PointerEvent,
-  type RefObject,
-} from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { useIsPresent } from 'motion/react'
 import { PRESS_GUARD } from '@/lib/press-guard'
+import { pressStart } from '@/lib/press-start'
 // The other end of the rule, for the whole app: the second tap of a press that closed a dialog.
 import './use-quiet-start'
 
-/** By the clock of the press itself: a busy page handles an early press late. */
-const isEarly = (event: { timeStamp: number }, since: number) =>
-  event.timeStamp - since < PRESS_GUARD.ms
+/**
+ * By the start of the press and its own clock: a finger can come down before the change, on any place
+ * of the page, and a busy page handles an early press late.
+ */
+const beganEarly = (event: { timeStamp: number }, since: number) => {
+  const press = pressStart(event)
+  return press !== null && press.at - since < PRESS_GUARD.ms
+}
 
 /**
- * Handlers for the element around the buttons. A press that begins or ends within `PRESS_GUARD.ms`
- * after `since` does nothing and moves no focus, and neither does a key that is still held down from
- * before. A click that no press was seen to start counts at once: a screen reader sends one like that.
+ * Handlers for the element around the buttons. A press that began before `since` or within
+ * `PRESS_GUARD.ms` after it does nothing and moves no focus, however late it ends, and neither does a
+ * held key. A click that no press was seen to start counts at once: a screen reader sends one like that.
  * The look of the buttons does not change. `since` is on the clock of `performance.now()`.
  */
 export function usePressGuard(since: RefObject<number>) {
-  /** The start of the press that is under way: by a finger, a mouse or a key. */
-  const start = useRef<{ isEarly: boolean }>(undefined)
   return {
-    onPointerDownCapture: (event: PointerEvent) => {
-      start.current = { isEarly: isEarly(event, since.current) }
-    },
     // The browser moves the focus for a press here: a later Enter would press what it landed on.
     onMouseDownCapture: (event: MouseEvent) => {
-      if (start.current?.isEarly || isEarly(event, since.current)) event.preventDefault()
+      if (beganEarly(event, since.current)) event.preventDefault()
     },
     onKeyDownCapture: (event: KeyboardEvent) => {
       if (event.key !== 'Enter' && event.key !== ' ') return
       // A held Enter presses a button again and again.
       if (event.repeat && (event.target as Element).closest('button')) event.preventDefault()
-      else start.current = { isEarly: isEarly(event, since.current) }
     },
     onClickCapture: (event: MouseEvent) => {
-      const press = start.current
-      start.current = undefined
-      if (!press || !(press.isEarly || isEarly(event, since.current))) return
+      if (!beganEarly(event, since.current)) return
       event.preventDefault()
       event.stopPropagation()
     },

@@ -20,8 +20,12 @@ function send(target: HTMLElement, event: Event) {
 }
 /** Everything the browser sends for one press, and what of it the page has heard. */
 const PARTS = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const
-function press(target: HTMLElement, { x, y }: Place = HERE) {
-  return PARTS.filter((type) => {
+function press(
+  target: HTMLElement,
+  { x, y }: Place = HERE,
+  parts: readonly (typeof PARTS)[number][] = PARTS,
+) {
+  return parts.filter((type) => {
     const init = { bubbles: true, cancelable: true, clientX: x, clientY: y }
     return send(
       target,
@@ -40,7 +44,13 @@ const listen = Object.fromEntries(
   ),
 )
 
-function Page({ state, role = 'dialog' }: { state?: string | undefined; role?: string | undefined }) {
+function Page({
+  state,
+  role = 'dialog',
+}: {
+  state?: string | undefined
+  role?: string | undefined
+}) {
   return (
     <div {...listen}>
       <button>behind</button>
@@ -86,17 +96,51 @@ afterEach(() => {
 })
 
 describe.each(['dialog', 'alertdialog'])('after a press closed a %s', (role) => {
-  it.each([undefined, 'closed'])('the same place takes no press for a while (%s)', async (state) => {
-    const { close } = open(role)
-    expect(press(button('answer'))).toEqual([...PARTS])
-    // The answer of a server comes later; the time counts from the close.
-    now += 5_000
-    await close(state)
-    now += QUIET_MS - 1
-    expect(press(button('behind'))).toEqual([])
-    now += 1
-    expect(press(button('behind'))).toEqual([...PARTS])
-  })
+  it.each([undefined, 'closed'])(
+    'the same place takes no press for a while (%s)',
+    async (state) => {
+      const { close } = open(role)
+      expect(press(button('answer'))).toEqual([...PARTS])
+      // The answer of a server comes later; the time counts from the close.
+      now += 5_000
+      await close(state)
+      now += QUIET_MS - 1
+      expect(press(button('behind'))).toEqual([])
+      now += 1
+      expect(press(button('behind'))).toEqual([...PARTS])
+    },
+  )
+})
+
+it('a press that meets the document itself is no trouble', () => {
+  const failed = vi.fn((event: ErrorEvent) => event.preventDefault())
+  window.addEventListener('error', failed)
+  const pressDocument = () => document.dispatchEvent(new PointerEvent('pointerdown'))
+  expect(pressDocument).not.toThrow()
+  window.removeEventListener('error', failed)
+  expect(failed).not.toHaveBeenCalled()
+})
+
+it('after a press closed a menu the same place takes no press for a while', async () => {
+  const page = (isOpen: boolean) => (
+    <div {...listen}>
+      <button>behind</button>
+      {isOpen ? (
+        <div data-radix-popper-content-wrapper="">
+          <div role="menu" data-state="open">
+            <button>delete</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+  const view = render(page(true))
+  expect(press(button('delete'))).toEqual([...PARTS])
+  view.rerender(page(false))
+  await settle()
+  expect(press(button('behind'))).toEqual([])
+  now += QUIET_MS
+  expect(press(button('behind'))).toEqual([...PARTS])
 })
 
 it('a press 40 px away is still on the same place, one farther counts at once', async () => {
@@ -154,30 +198,214 @@ it('another change of the page is not the close of the box', async () => {
   expect(press(button('behind'))).toEqual([...PARTS])
 })
 
-it('a press beside the box, or in a popover of it, closes nothing of ours', async () => {
+it('the second press beside a box that closed presses nothing behind it', async () => {
   const { close } = open()
-  press(button('behind'))
-  await close()
   expect(press(button('behind'))).toEqual([...PARTS])
+  await close()
+  expect(press(button('behind'))).toEqual([])
+  now += QUIET_MS
+  expect(press(button('behind'))).toEqual([...PARTS])
+})
+
+it('beside a box that asks before it closes, or a second one, only the top box counts', async () => {
+  const page = (states: (string | undefined)[]) => (
+    <div {...listen}>
+      <button>behind</button>
+      {states.map((state, i) => state && <div key={i} role="dialog" data-state={state} />)}
+    </div>
+  )
+  const { rerender } = render(page(['open', undefined]))
+  press(button('behind'))
+  // It asks: nothing has closed.
+  rerender(page(['open', 'open']))
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+  rerender(page(['open', 'closed']))
+  await settle()
+  expect(press(button('behind'))).toEqual([])
+  now += QUIET_MS
+  // The one on its way out is no box any more: it leaves, and the other still stands.
+  press(button('behind'))
+  rerender(page(['open', undefined]))
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+  rerender(page([undefined, undefined]))
+  await settle()
+  expect(press(button('behind'))).toEqual([])
+})
+
+it('a press on a page that stays in use beside the box, or in a popover, closes nothing', async () => {
+  const root = document.createElement('div')
+  root.id = 'root'
+  document.body.append(root)
+  const view = render(<Page state="open" />, { container: root })
+  press(button('behind'))
+  view.rerender(<Page />)
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+  view.unmount()
+  root.remove()
   const second = open()
   press(button('day'))
   await second.close()
-  expect(press(screen.getAllByRole('button', { name: 'behind' })[1]!)).toEqual([...PARTS])
+  expect(press(button('behind'))).toEqual([...PARTS])
+})
+
+it('a popover alone is no box that a press beside it closes', async () => {
+  const page = (isOpen: boolean) => (
+    <div {...listen}>
+      <button>behind</button>
+      {isOpen ? (
+        <div data-radix-popper-content-wrapper="">
+          <div role="dialog" />
+        </div>
+      ) : null}
+    </div>
+  )
+  const { rerender } = render(page(true))
+  press(button('behind'))
+  rerender(page(false))
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+})
+
+describe('a finger that is down while the box closes', () => {
+  const UP = PARTS.slice(1)
+  it.each(['answer', 'beside'])(
+    'presses nothing behind, however long it is held (%s)',
+    async (on) => {
+      const { close } = open()
+      press(on === 'beside' ? button('behind') : button('answer'), HERE, ['pointerdown'])
+      await close()
+      now += 5_000
+      // Another place too: the page may have moved under it.
+      expect(press(button('behind'), { x: 300, y: 500 }, UP)).toEqual(['pointerup'])
+      // The next press is a new one.
+      expect(press(button('behind'), { x: 300, y: 500 })).toEqual([...PARTS])
+    },
+  )
+
+  it('that closed it has pressed what it closed', async () => {
+    const { close } = open()
+    expect(press(button('answer'))).toEqual([...PARTS])
+    await close()
+    now += 200
+    // A screen reader sends a click alone.
+    expect(press(button('behind'), { x: 300, y: 500 }, ['click'])).toEqual(['click'])
+  })
+
+  it('and scrolls the page is no press any more', async () => {
+    const { close } = open()
+    press(button('answer'), HERE, ['pointerdown'])
+    fireEvent.pointerCancel(document.body)
+    await close()
+    expect(press(button('behind'), HERE, ['click'])).toEqual(['click'])
+  })
+
+  it('that came down on the page behind is a press of its own', async () => {
+    const { close } = open()
+    press(button('answer'), HERE, ['pointerdown'])
+    await close()
+    now += QUIET_MS
+    press(button('behind'), HERE, ['pointerdown'])
+    expect(press(button('behind'), HERE, UP)).toEqual([...UP])
+  })
+
+  it('leaves the key that clicks behind alone', async () => {
+    const { close } = open()
+    press(button('answer'), HERE, ['pointerdown'])
+    await close()
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    expect(send(button('behind'), click)).toBe(true)
+  })
+})
+
+/** What a screen reader may send: a press without its start, or a click alone. */
+const NO_START = [['mousedown', 'mouseup', 'click'], ['click']] as const
+
+it.each(NO_START.map((parts) => ({ parts })))(
+  'a press that nobody saw start counts beside a closed box: $parts',
+  async ({ parts }) => {
+    const { close } = open()
+    press(button('answer'))
+    await close()
+    expect(press(button('behind'))).toEqual([])
+    now += QUIET_MS
+    expect(press(button('behind'), HERE, parts)).toEqual([...parts])
+  },
+)
+
+it('the mark of a refused press is over 100 ms after its release, or when it is called off', async () => {
+  const { close } = open()
+  press(button('answer'))
+  await close()
+  expect(press(button('behind'), HERE, ['pointerdown', 'pointerup'])).toEqual([])
+  now += 99
+  expect(press(button('behind'), HERE, ['click'])).toEqual([])
+  now += 1
+  expect(press(button('behind'), HERE, ['click'])).toEqual(['click'])
+  expect(press(button('behind'), HERE, ['pointerdown'])).toEqual([])
+  fireEvent.pointerCancel(button('behind'))
+  expect(press(button('behind'), HERE, ['click'])).toEqual(['click'])
+})
+
+describe.each(['data-feedback', 'data-sonner-toast'])('a message with a button (%s)', (mark) => {
+  /** The styles let a press through a button for the first moments. */
+  const show = (isQuiet: boolean) => {
+    render(
+      <div {...listen}>
+        <div {...{ [mark]: '' }}>
+          <span>saved</span>
+          <button style={isQuiet ? { pointerEvents: 'none' } : undefined}>undo</button>
+        </div>
+        <p>page</p>
+      </div>,
+    )
+    return button('undo')
+  }
+
+  it('a finger that came down early presses nothing, however late it is lifted', () => {
+    const undo = show(true)
+    expect(press(screen.getByText('saved'), HERE, ['pointerdown'])).toEqual([])
+    now += 700
+    undo.style.pointerEvents = ''
+    expect(press(undo, HERE, ['pointerup', 'mousedown', 'mouseup', 'click'])).toEqual([])
+    expect(press(undo)).toEqual([...PARTS])
+  })
+
+  it('a press on another place of the page counts at once', () => {
+    show(true)
+    expect(press(screen.getByText('page'))).toEqual([...PARTS])
+  })
+
+  it.each([PARTS, ...NO_START].map((parts) => ({ parts })))(
+    'later every press counts: $parts',
+    ({ parts }) => {
+      const undo = show(true)
+      press(screen.getByText('saved'))
+      now += QUIET_MS
+      undo.style.pointerEvents = ''
+      expect(press(undo, HERE, parts)).toEqual([...parts])
+    },
+  )
 })
 
 describe('a key that closed a box', () => {
-  it.each(['Enter', ' '])('presses nothing behind while it is held, nor again at once: "%s"', async (name) => {
-    const { close } = open()
-    expect(key(button('answer'), name)).toBe(true)
-    await close()
-    now += 5_000
-    expect(key(button('behind'), name, true)).toBe(false)
-    now -= 5_000 - QUIET_MS + 1
-    expect(key(button('behind'), name)).toBe(false)
-    now += 1
-    expect(key(button('behind'), name)).toBe(true)
-    expect(key(button('behind'), name, true)).toBe(true)
-  })
+  it.each(['Enter', ' '])(
+    'presses nothing behind while it is held, nor again at once: "%s"',
+    async (name) => {
+      const { close } = open()
+      expect(key(button('answer'), name)).toBe(true)
+      await close()
+      now += 5_000
+      expect(key(button('behind'), name, true)).toBe(false)
+      now -= 5_000 - QUIET_MS + 1
+      expect(key(button('behind'), name)).toBe(false)
+      now += 1
+      expect(key(button('behind'), name)).toBe(true)
+      expect(key(button('behind'), name, true)).toBe(true)
+    },
+  )
 
   it('leaves another key, a text and a press of a finger alone', async () => {
     const { close } = open()

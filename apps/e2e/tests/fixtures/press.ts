@@ -120,14 +120,14 @@ export async function pressTwice(
 export async function tapAgainAfterClose(
   button: Locator,
   gap: number,
-  /** So far from the middle of the button, px. */
-  shift = 0,
+  /** Another place than the middle of the button; it may lie beside the sheet. */
+  at?: { x: number; y: number },
 ): Promise<{ heard: number; after: number; due: number }> {
   const page = button.page()
   await expect(button).toBeVisible()
   await page.waitForTimeout(READ_MS)
-  const { x: middle, y } = await pointAtRest(button)
-  const x = middle + shift
+  const middle = await pointAtRest(button)
+  const { x, y } = at ?? middle
   await button.evaluate((el) => {
     const box = el.closest('[role=dialog], [role=alertdialog]')!
     const told = { closed: 0, pressed: 0, heard: 0 }
@@ -159,4 +159,22 @@ export async function tapAgainAfterClose(
   if (gap < 500 && after >= 500)
     test.info().annotations.push({ type: 'not judged', description: `${gap} ms became ${after}` })
   return { heard, after, due: Number(after >= 500) }
+}
+
+/** A finger that stays on the glass while the page changes under it, and goes up 80 ms later. */
+export async function holdWhile(
+  page: Page,
+  at: { x: number; y: number },
+  change: () => Promise<unknown>,
+): Promise<void> {
+  const finger = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
+    finger.send('Input.dispatchTouchEvent', { type, touchPoints })
+  await touch('touchStart', [at])
+  await change()
+  await page.waitForTimeout(80)
+  await touch('touchEnd', [])
+  // A request of that press would have left by now.
+  await page.waitForTimeout(300)
+  await finger.detach()
 }

@@ -3,6 +3,7 @@
  * entry that asks first, and what each write says when it was refused, unanswered or overtaken.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -1079,8 +1080,8 @@ describe('/legend: a log entry', () => {
     expect(post).not.toHaveBeenCalled()
     const add = question.getByRole('button', { name: 'Додати' })
     act(() => {
-      fireEvent.click(add)
-      fireEvent.click(add)
+      pressAt(add, performance.now())
+      pressAt(add, performance.now())
     })
     await formClosed()
     expect(post.mock.calls).toEqual([

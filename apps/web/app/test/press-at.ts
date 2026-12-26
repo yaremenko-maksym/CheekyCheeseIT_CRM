@@ -13,3 +13,10 @@ export function pressAt(target: Element, ms: number): boolean {
   }
   return runs
 }
+
+/** Ends the last press of the page, long ago: nothing that comes now belongs to it. */
+export function forgetPress(): void {
+  const event = createEvent.pointerUp(document.body)
+  Object.defineProperty(event, 'timeStamp', { value: -Infinity })
+  fireEvent(document.body, event)
+}
