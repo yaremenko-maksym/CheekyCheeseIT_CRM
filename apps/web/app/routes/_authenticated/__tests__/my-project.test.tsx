@@ -312,6 +312,11 @@ describe('/project: no project to show', () => {
         'bar-payouts',
         'bar-passwords',
       ])
+      const lines = (id: string) =>
+        within(screen.getByTestId(id)).queryAllByTestId('bar-row').length
+      expect(['bar-facts', 'bar-hr', 'bar-salary', 'bar-passwords'].map(lines)).toEqual([
+        4, 2, 1, 2,
+      ])
     } finally {
       vi.useRealTimers()
     }
@@ -352,14 +357,27 @@ describe('/project: one block at a time', () => {
     const bars = await screen.findByTestId('payouts-loading')
     expect(bars).toHaveAttribute('aria-hidden', 'true')
     expect(within(bars).queryAllByRole('listitem')).toEqual([])
-    const classes = within(bars)
-      .getAllByRole('listitem', { hidden: true })
-      .map((row) => row.className)
+    const samples = within(bars).getAllByRole('listitem', { hidden: true })
+    const classes = samples.map((row) => row.className)
+    // As long as the words of a real one, so the line wraps where that one does.
+    for (const row of samples)
+      expect(row.textContent.replace(/\s/g, ' ')).toBe('травень 2026 р.1 200 USDВиплачено')
     cleanup()
     replies.payouts = async () => [payout(3, 'PAID'), payout(4, 'PAID'), payout(5, 'PAID')]
     renderPage()
     const rows = await screen.findAllByTestId('salary-tx-row')
     expect(classes).toEqual(rows.map((row) => row.className))
+  })
+
+  it('a payout goes under the month it is for, or the one it was made in', async () => {
+    const made = { createdAt: '2026-12-31T00:00:00.000Z' }
+    replies.payouts = async () => [
+      payout(3, 'PAID', made),
+      payout(4, 'PAID', { ...made, salaryMonth: null }),
+    ]
+    renderPage()
+    const rows = await screen.findAllByTestId('salary-tx-row')
+    expect(rows.map((row) => row.textContent.split(' ')[0])).toEqual(['березень', 'грудень'])
   })
 
   it('the contacts on their way have a bar for the person and one for each way to write', async () => {

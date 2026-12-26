@@ -272,6 +272,8 @@ describe('search, filter and order', () => {
       renderPage()
       const title = await screen.findByRole('heading', { level: 1, name: 'Проєкти' })
       expect(title).toHaveClass(look, { exact: true })
+      // It takes the focus of a row that leaves, and is no stop of the Tab key.
+      expect(title).toHaveAttribute('tabindex', '-1')
     },
   )
 

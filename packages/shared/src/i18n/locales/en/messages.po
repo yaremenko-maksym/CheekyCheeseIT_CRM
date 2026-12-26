@@ -9591,11 +9591,6 @@ msgstr "Confirm validation?"
 msgid "Посилання на дзвінок"
 msgstr "Call link"
 
-#. placeholder {0}: fmtAmount(remainingToPay, tx.currency)
-#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
-msgid " · до сплати {0}"
-msgstr " · remaining {0}"
-
 #: apps/web/app/hooks/use-documents.ts
 msgid "Не вдалося відновити документ. Спробуйте ще раз"
 msgstr "Could not restore the document. Try again"
@@ -12554,6 +12549,8 @@ msgid "Не вдалося підписати контракт"
 msgstr "Could not sign the contract"
 
 #. placeholder {0}: fmtAmount(remaining, tx.currency)
+#. placeholder {0}: fmtAmount(remainingToPay, tx.currency)
+#: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectTransactionList.tsx
 msgid ", до сплати {0}"
 msgstr ", remaining {0}"

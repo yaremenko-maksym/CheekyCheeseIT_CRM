@@ -67,7 +67,11 @@ export function BarRow({ className }: { className: string }) {
   return (
     <div
       data-testid="bar-row"
-      className={cn('flex items-center border-t border-border/60', className)}
+      className={cn(
+        // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+        'flex items-center border-t border-border/60',
+        className,
+      )}
     >
       <Skeleton className="h-4 w-52 max-w-full" />
     </div>
@@ -255,7 +259,7 @@ function PayoutRow({ tx, testId }: { tx: Payout; testId?: string }) {
 }
 
 const SAMPLE_PAYOUT: Payout = {
-  salaryMonth: '2026-05',
+  salaryMonth: null,
   createdAt: '2026-05-31T00:00:00.000Z',
   amount: '1200',
   currency: 'USD',

@@ -664,6 +664,7 @@ describe('ProjectCreateDialog, the frame', () => {
     })
 
     it('a check that finds the new project closes the form and empties it', async () => {
+      toastSuccess.mockReset()
       const { qc } = mount()
       qc.setQueryData(['projects', { archived: 'active' }], [listed('old')])
       await unanswered()
@@ -672,6 +673,18 @@ describe('ProjectCreateDialog, the frame', () => {
       await waitFor(() => expect(dialogOpen).toBe(false))
       expect(get).toHaveBeenCalledWith('/projects')
       expect(form().state.values.name).toBe('')
+      expect(toastSuccess.mock.calls).toEqual([['Проєкт створено']])
+    })
+
+    it('a form emptied before the check lost no words, so the message speaks of none', async () => {
+      toastSuccess.mockReset()
+      mount()
+      await unanswered()
+      act(() => form().reset())
+      get.mockResolvedValue({ data: [listed('new')] })
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await waitFor(() => expect(dialogOpen).toBe(false))
+      expect(toastSuccess.mock.calls).toEqual([['Проєкт створено']])
     })
 
     it.each([
@@ -766,6 +779,20 @@ describe('ProjectCreateDialog, the frame', () => {
       },
     )
 
+    it.each([
+      ['five minutes before the press', 5 * 60_000, true],
+      ['a moment later than that', 5 * 60_000 - 1, false],
+    ])('a project made %s: the form stays open: %s', async (_when, before, stays) => {
+      mount()
+      const pressedAt = Date.now()
+      await unanswered()
+      const createdAt = new Date(pressedAt - Number(before)).toISOString()
+      get.mockResolvedValue({ data: [listed('it', { createdAt })] })
+      fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+      await waitFor(() => expect(get).toHaveBeenCalled())
+      await waitFor(() => expect(dialogOpen).toBe(stays))
+    })
+
     it('a MANAGER over the limit knows that a project which is not listed was not created', async () => {
       viewer.role = 'MANAGER'
       mount()
@@ -786,6 +813,7 @@ describe('ProjectCreateDialog, the frame', () => {
     })
 
     it('text typed after the unanswered press stays when the press turns out saved', async () => {
+      toastSuccess.mockReset()
       mount()
       await unanswered()
       fireEvent.change(screen.getByPlaceholderText('AI Platform v2'), { target: { value: 'Next' } })
@@ -794,6 +822,9 @@ describe('ProjectCreateDialog, the frame', () => {
       await waitFor(() => expect(screen.queryByTestId('project-write-unanswered')).toBeNull())
       expect(dialogOpen).toBe(true)
       expect(screen.getByPlaceholderText('AI Platform v2')).toHaveValue('Next')
+      expect(toastSuccess.mock.calls).toEqual([
+        ['Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту.'],
+      ])
     })
   })
 
@@ -829,13 +860,14 @@ describe('ProjectCreateDialog, the frame', () => {
 
     it('a project that waits for a decision: its maker is told so', async () => {
       toastSuccess.mockReset()
-      post.mockResolvedValue({ data: { id: 'new', status: 'DRAFT' } })
+      const names = { companyName: 'Acme', name: 'Proj' }
+      post.mockResolvedValue({ data: { id: 'new', status: 'DRAFT', ...names } })
       mount()
       fillRequired()
       fireEvent.click(screen.getByTestId('project-form-submit'))
       await waitFor(() => expect(dialogOpen).toBe(false))
-      expect(toastSuccess.mock.calls.map(([text]) => text)).toEqual([
-        'Проєкт створено. Він чекає на підтвердження.',
+      expect(toastSuccess.mock.calls).toEqual([
+        ['Проєкт створено. Він чекає на підтвердження.', { description: 'Acme, Proj' }],
       ])
     })
   })

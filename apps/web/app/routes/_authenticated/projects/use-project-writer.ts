@@ -8,6 +8,7 @@ import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import {
   checkWrite,
+  NEW_PROJECT,
   releaseWrite,
   sendWrite,
   useProjectWrite,
@@ -71,7 +72,8 @@ export function useProjectWriter(projectId: string) {
     const result = await checkWrite(key)
     if (result === 'saved') {
       refresh()
-      toast.success(t`Зміни збережено`, ...about())
+      // The create form says itself what became of the new project.
+      if (projectId !== NEW_PROJECT) toast.success(t`Зміни збережено`, ...about())
     } else if (result === 'unchanged') {
       refresh()
       toast.error(t`Зміни не збереглися. Можна спробувати ще раз.`, ...about())

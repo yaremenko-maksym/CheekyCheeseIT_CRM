@@ -66,13 +66,17 @@ function TouchRow({
       >
         {rate}
       </span>
-      <span className="min-w-0 text-sm leading-5 text-muted-foreground wrap-anywhere">
+      {/* On a narrow phone the name takes the column of the amount too, the marks stand below. */}
+      <span
+        data-testid={`project-row-${project.id}-name`}
+        className="min-w-0 text-sm leading-5 text-muted-foreground wrap-anywhere max-[375px]:col-span-2"
+      >
         {project.name}
       </span>
-      <span className="flex min-h-5 flex-col items-end gap-1">
+      <span className="flex min-h-5 flex-col items-end gap-1 max-[375px]:col-span-2 max-[375px]:col-start-2 max-[375px]:flex-row max-[375px]:flex-wrap max-[375px]:empty:hidden">
         <StatusPills project={project} viewer={viewer} />
       </span>
-      <span className="col-span-2 flex min-h-5 min-w-0 items-center gap-3 text-[13px] leading-[18px] text-muted-foreground">
+      <span className="col-span-2 col-start-2 flex min-h-5 min-w-0 items-center gap-3 text-[13px] leading-[18px] text-muted-foreground">
         {/* No id: the name is the persona a JUNIOR gets, or an admin the viewer may not open. */}
         {project.seniorId !== null ? (
           <span

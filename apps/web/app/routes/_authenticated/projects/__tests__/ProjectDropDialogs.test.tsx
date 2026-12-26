@@ -38,6 +38,7 @@ beforeEach(async () => {
   vi.mocked(api.patch).mockReset()
   vi.mocked(api.get).mockReset()
   vi.mocked(toast.error).mockReset()
+  vi.mocked(toast.success).mockReset()
   clearWrites()
 })
 
@@ -114,6 +115,7 @@ describe('ProjectDropDialogs — picker', () => {
     await userEvent.click(screen.getByTestId('assign-drop-btn-d2'))
     await waitFor(() => expect(onCloseDropPicker).toHaveBeenCalled())
     expect(api.patch).toHaveBeenCalledWith('/projects/proj-1', { dropId: 'd2' })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Дропа прив’язано')
     expect(onCloseDetachDropConfirm).toHaveBeenCalled()
   })
 
@@ -137,6 +139,7 @@ describe('ProjectDropDialogs — picker', () => {
     const pressed = screen.getByTestId('assign-drop-btn-d1')
     await userEvent.click(pressed)
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити дропа'))
+    expect(toast.success).not.toHaveBeenCalled()
     await waitFor(() => expect(pressed).not.toHaveAttribute('aria-busy'))
     expect(pressed).not.toHaveAttribute('aria-disabled')
     expect(onCloseDropPicker).not.toHaveBeenCalled()
@@ -195,6 +198,7 @@ describe('ProjectDropDialogs — detach confirm', () => {
     await userEvent.click(screen.getByTestId('detach-drop-confirm-btn'))
     await waitFor(() => expect(onCloseDetachDropConfirm).toHaveBeenCalled())
     expect(api.patch).toHaveBeenCalledWith('/projects/proj-1', { dropId: null })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Дропа відв’язано')
     expect(onCloseDropPicker).toHaveBeenCalled()
   })
 

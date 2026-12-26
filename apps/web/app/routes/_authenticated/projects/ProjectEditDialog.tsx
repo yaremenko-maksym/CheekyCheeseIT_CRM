@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import type { ProjectDetailDto, ProjectDto, UpdateProjectDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
-import { hasNoAnswer } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { ProjectConfirm, WasBecomes } from './components/ProjectConfirm'
 import { ProjectFormPanel } from './components/ProjectFormPanel'
@@ -151,11 +150,11 @@ export function ProjectEditDialog({
       if (Object.keys(data).length === 0) onClose()
       else if (moneyOf(data, now).length === 0) void save(data, from)
       else setAsked({ data, from, seen: termsOf(data, seen) })
-    } catch (error) {
+    } catch {
       toast.error(
-        hasNoAnswer(error) && !navigator.onLine
-          ? t`Немає з’єднання. Нічого не надіслано.`
-          : t`Не вдалося перевірити нинішні умови. Нічого не надіслано.`,
+        navigator.onLine
+          ? t`Не вдалося перевірити нинішні умови. Нічого не надіслано.`
+          : t`Немає з’єднання. Нічого не надіслано.`,
       )
     } finally {
       looking.current = false

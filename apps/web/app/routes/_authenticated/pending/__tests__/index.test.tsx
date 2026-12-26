@@ -300,6 +300,20 @@ describe('/pending — AC6 states', () => {
     expect(shape(grey!.innerHTML)).toEqual(real)
   })
 
+  it('a grey row has the words of a usual row, so the lines wrap where they will', async () => {
+    mockState = { ...mockState, isLoading: true }
+    renderPage()
+    const [row] = await screen.findAllByTestId('pending-loading-row')
+    const words = (id: string) => within(row!).getByTestId(id).textContent
+    expect(words('pending-item-meta-sample')).toBe(
+      'Пропонує Kateryna Kovalchuk3 дні томуЧасткаБуло26%Стане31%',
+    )
+    const buttons = within(row!).getAllByRole('button', { hidden: true })
+    expect(buttons.map((one) => one.getAttribute('aria-disabled'))).toEqual(['true', 'true'])
+    // The one id it has is no uuid, so no real row can repeat it.
+    expect(words('pending-item-row-SHARE_APPROVAL-sample')).toContain('Частка за замовчуванням')
+  })
+
   it('a grey row is silent, out of reach and asks the server nothing', async () => {
     mockState = { ...mockState, isLoading: true }
     renderPage()

@@ -57,6 +57,17 @@ describe('useProjectWriter', () => {
     expect(toast[kind]).toHaveBeenCalledExactlyOnceWith(text, NAMED)
   })
 
+  it('a check that finds a new project leaves the word to its form', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const writer = writerOf(NEW_PROJECT)
+    const lost = () => Promise.reject(new Error('no answer'))
+    await act(() => writer.current.send(lost, () => Promise.resolve(true), 'Ні'))
+    vi.setSystemTime(Date.now() + 100_000)
+    expect(await act(() => writer.current.check())).toBe('saved')
+    vi.useRealTimers()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it('a project that does not exist yet has no name to give', async () => {
     const writer = writerOf(NEW_PROJECT)
     const no = { response: { status: 400, data: {} } }

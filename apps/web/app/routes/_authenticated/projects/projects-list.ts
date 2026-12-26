@@ -54,10 +54,11 @@ export function sortProjects(projects: ProjectDto[], sort: ProjectSort): Project
         ? // null for a JUNIOR
           (p.rate ?? 0)
         : new Date(p.startDate).getTime()
-  const sign = direction === 'asc' ? 1 : -1
   return [...projects].sort((a, b) => {
-    const [x, y] = [value(a), value(b)]
-    return (Number(x > y) - Number(x < y)) * sign
+    const [x, y] = direction === 'asc' ? [value(a), value(b)] : [value(b), value(a)]
+    if (x < y) return -1
+    // Stryker disable next-line EqualityOperator: the sort of the engine tells only a negative answer from the rest
+    return Number(x > y)
   })
 }
 

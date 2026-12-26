@@ -166,6 +166,15 @@ describe('ProjectTeam: nobody to offer', () => {
     expect(attach).toHaveAccessibleDescription('Немає доступних дропів')
   })
 
+  it('with somebody to add nothing speaks of nobody', () => {
+    setup({}, { availableToAddCount: 1, dropCandidatesCount: 1 })
+    expect(screen.queryByText(/Немає (кого|доступних)/)).toBeNull()
+    for (const id of ['add-member-btn', 'attach-drop-btn']) {
+      expect(screen.getByTestId(id)).toBeEnabled()
+      expect(screen.getByTestId(id)).not.toHaveAttribute('aria-describedby')
+    }
+  })
+
   it('until the people arrive nothing is claimed', () => {
     setup(
       {},

@@ -86,12 +86,16 @@ export function ProjectConfirm({
   const stopped = pending || disabled
   const sheetKind = useSheetKind()
   const opener = useRef<Element | null>(null)
-  const shownAt = useRef(-Infinity)
+  const shownAt = useRef(0)
   const guard = usePressGuard(shownAt)
   // As the card comes to the page, so before any press can; the focus moves later.
-  const markShown = useCallback((card: HTMLElement | null) => {
-    if (card) shownAt.current = performance.now()
-  }, [])
+  const markShown = useCallback(
+    () => {
+      shownAt.current = performance.now()
+    },
+    // Stryker disable next-line ArrayDeclaration: any constant list keeps the callback the same
+    [],
+  )
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
       <AlertDialogContent
@@ -106,7 +110,7 @@ export function ProjectConfirm({
         data-testid={testId}
         onCloseAutoFocus={(event) => {
           const next = leaveTo && document.getElementById(leaveTo)
-          if (!next || opener.current?.isConnected) return
+          if (!next || opener.current!.isConnected) return
           event.preventDefault()
           next.focus()
         }}
@@ -175,6 +179,13 @@ export function WasBecomes({
   rows: readonly { key: string; label: string; was: string; becomes: string }[]
 }) {
   const { t } = useLingui()
+  // A sum stays with its currency; a card too narrow for two long ones puts the currency below it.
+  const cell = (key: string) =>
+    cn(
+      // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+      'py-1 pl-3 text-right',
+      key === 'rate' && 'min-[360px]:whitespace-nowrap',
+    )
   return (
     <table className="w-full text-left text-[15px] leading-5 tabular-nums">
       <thead>
@@ -190,8 +201,8 @@ export function WasBecomes({
             <th scope="row" className="py-1 font-normal">
               {row.label}
             </th>
-            <td className="py-1 pl-3 text-right">{row.was}</td>
-            <td className="py-1 pl-3 text-right font-semibold">{row.becomes}</td>
+            <td className={cell(row.key)}>{row.was}</td>
+            <td className={cn(cell(row.key), 'font-semibold')}>{row.becomes}</td>
           </tr>
         ))}
       </tbody>

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate } from '@tanstack/react-router'
 import { Briefcase, FileSignature, HelpCircle, Percent, type LucideIcon } from 'lucide-react'
-import { DecisionActions, type RejectState } from '@/components/pending/DecisionActions'
+import { DecisionButtons, type RejectState } from '@/components/pending/DecisionActions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/lib/i18n'
@@ -10,7 +10,11 @@ import { DOCUMENT_STATUS_MESSAGES } from '@/components/documents/document-labels
 import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
 import { CancelPendingShareButton } from '@/components/pending-share/cancel-pending-share'
 import { SeniorShareApprovalActions } from '@/components/pending/SeniorShareApprovalActions'
-import { renderPendingTitle, resolveProposer } from '@/components/pending/pending-title'
+import {
+  renderPendingTitle,
+  resolveProposer,
+  type DrawnPendingItem,
+} from '@/components/pending/pending-title'
 import { formatRelativeTime } from '@crm/shared'
 import type { Locale, PendingItem, PendingItemOrUnknown } from '@crm/shared'
 
@@ -37,7 +41,7 @@ function shareScopeOf(item: PendingItem): 'user' | 'project' {
 }
 
 /** The pieces of a line keep a gap between them and wrap whole, never inside «2 год тому». */
-function Meta({ item, zone }: { item: PendingItemOrUnknown; zone: PendingZone }) {
+function Meta({ item, zone }: { item: DrawnPendingItem; zone: PendingZone }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   // `in`: a degraded row (`kind: 'UNKNOWN'`) carries nothing beyond the structural fields.
@@ -70,7 +74,7 @@ function SharePart({ label, children }: { label: ReactNode; children: ReactNode 
 }
 
 /** What a yes would change, in numbers: the row is all there is before «Підтвердити». */
-function ShareChange({ item }: { item: PendingItem & { kind: 'SHARE_APPROVAL' } }) {
+function ShareChange({ item }: { item: DrawnPendingItem & { kind: 'SHARE_APPROVAL' } }) {
   return (
     <div className="flex items-end pt-1.5" data-testid={`pending-share-change-${item.subjectId}`}>
       <span className="w-24 text-sm leading-5">
@@ -90,7 +94,7 @@ function ShareChange({ item }: { item: PendingItem & { kind: 'SHARE_APPROVAL' } 
  * The viewer's own share of the project they are asked to join. A DROP cannot open the project, so
  * without this line, or the warning in its place, «Підтвердити» would be a yes given blind.
  */
-function ViewerShare({ item }: { item: PendingItem & { kind: 'PROJECT_APPROVAL' } }) {
+function ViewerShare({ item }: { item: DrawnPendingItem & { kind: 'PROJECT_APPROVAL' } }) {
   if (item.viewerSharePercent == null) {
     return (
       <p className="text-amber-300">
@@ -206,7 +210,11 @@ function RowShape({
   item,
   zone,
   children,
-}: Pick<PendingItemRowProps, 'item' | 'zone'> & { children: ReactNode }) {
+}: {
+  item: DrawnPendingItem
+  zone: PendingZone
+  children: ReactNode
+}) {
   const { t, i18n } = useLingui()
   const Icon = ICONS[item.kind] ?? HelpCircle
   return (
@@ -262,51 +270,26 @@ const GHOST =
 const SAMPLE_AGE_MS = 3 * 24 * 60 * 60_000
 const SAMPLE = {
   kind: 'SHARE_APPROVAL',
+  // Stryker disable next-line StringLiteral: read only for a row of one's own proposals, never here
   subjectType: 'USER',
   subjectId: 'sample',
-  approvalId: 'sample',
   titleKind: 'SHARE_BASE_MINE',
   titleParams: {},
-  link: '/pending',
   proposedBy: 'Kateryna Kovalchuk',
-  actions: ['approve', 'reject'],
   currentPercent: 26,
   pendingPercent: 31,
-} satisfies Omit<PendingItem & { kind: 'SHARE_APPROVAL' }, 'createdAt'>
-const GHOST_IDS = {
-  actions: 'pending-ghost-actions',
-  approve: 'pending-ghost-approve',
-  reject: 'pending-ghost-reject',
-  submit: 'pending-ghost-submit',
-  reason: 'pending-ghost-reason',
-  discard: 'pending-ghost-discard',
-}
-const nothing = () => {}
+} satisfies Omit<DrawnPendingItem & { kind: 'SHARE_APPROVAL' }, 'createdAt'>
 
 /**
  * The grey stand-in of a usual share row: the row itself with sample words, so it wraps where the row
- * does. Its buttons are the bare ones, without the hooks that send: a sample value reaches no request.
+ * does. Its buttons are the bare ones, with nothing behind them.
  */
 export function PendingGhostRow() {
   const [createdAt] = useState(() => new Date(Date.now() - SAMPLE_AGE_MS).toISOString())
   return (
     <div aria-hidden inert data-testid="pending-loading-row" className={GHOST}>
       <RowShape item={{ ...SAMPLE, createdAt }} zone="mine">
-        <DecisionActions
-          testIds={GHOST_IDS}
-          busy
-          approve={{ pending: false, error: null, run: nothing }}
-          reject={{
-            pending: false,
-            error: null,
-            unanswered: false,
-            title: '',
-            description: '',
-            placeholder: '',
-            run: nothing,
-          }}
-          className={DECISION}
-        />
+        <DecisionButtons held className={DECISION} />
       </RowShape>
     </div>
   )

@@ -818,7 +818,11 @@ describe('ProjectEditDialog: new money is shown before it is sent', () => {
       vi.mocked(api.get).mockResolvedValue({ data: makeProject({ rate: 55 }) })
       setField('rate', '55')
       setField('name', 'Beta')
-      expect(await save()).toStrictEqual({ name: 'Beta' })
+      await press()
+      await waitFor(() =>
+        expect(api.patch).toHaveBeenCalledExactlyOnceWith('/projects/proj-1', { name: 'Beta' }),
+      )
+      expect(screen.queryByTestId('project-money-confirm')).toBeNull()
     })
 
     it.each([

@@ -46,15 +46,19 @@ export function useCreateProjectForm({
 
   /** The project is there: the form closes, unless something was typed after the press. */
   const created = (project?: ProjectDto) => {
-    if (sent.current === JSON.stringify(createForm.state.values)) {
-      // It is not in the list of active ones yet, so its maker would look for it in vain.
-      if (project)
-        toast.success(
-          project.status === 'DRAFT'
-            ? t`Проєкт створено. Він чекає на підтвердження.`
-            : t`Проєкт створено`,
-          { description: `${project.companyName}, ${project.name}` },
-        )
+    if (
+      // A form opened again is empty: nothing was typed in it.
+      createForm.state.isDefaultValue ||
+      sent.current === JSON.stringify(createForm.state.values)
+    ) {
+      toast.success(
+        // It is not in the list of active ones yet, so its maker would look for it in vain.
+        project?.status === 'DRAFT'
+          ? t`Проєкт створено. Він чекає на підтвердження.`
+          : t`Проєкт створено`,
+        // A check that finds the project knows only that it is there.
+        ...(project ? [{ description: `${project.companyName}, ${project.name}` }] : []),
+      )
       return close()
     }
     toast.success(

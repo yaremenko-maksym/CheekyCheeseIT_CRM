@@ -439,6 +439,21 @@ it('sections of equal width share the strip, others keep their own', () => {
   expect(screen.getByTestId('equal')).toHaveClass('flex')
   expect(screen.getByTestId('equal')).not.toHaveClass('inline-flex')
   expect(screen.getByTestId('own')).toHaveClass('inline-flex', 'max-w-full')
+  render(
+    <SectionNav
+      label="names"
+      testId="names"
+      items={[{ value: 'a', label: 'A long name' }]}
+      value="a"
+      onChange={vi.fn()}
+      wrap
+    />,
+  )
+  expect(screen.getByRole('button', { name: 'A long name' })).toHaveClass('whitespace-normal')
+  for (const one of screen.getAllByRole('button', { name: 'One' }))
+    expect(one).not.toHaveClass('whitespace-normal')
+  // Only the strip of long names wraps.
+  expect(screen.getByTestId('own')).not.toHaveClass('flex-wrap')
   const [equal, own] = screen.getAllByRole('button', { name: 'One' })
   // 44 px under a finger, 32 px for a mouse.
   expect(equal).toHaveClass('min-h-11', 'flex-1')

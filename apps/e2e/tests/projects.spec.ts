@@ -516,6 +516,20 @@ test.describe('Projects page', () => {
   })
 })
 
+/** The words of a plain text that do not stand on one line: a broken one has pieces at two heights. */
+const brokenWords = (line: Locator) =>
+  line.evaluate((el) => {
+    const text = el.firstChild!
+    return [...text.textContent!.matchAll(/\S+/g)]
+      .filter(({ 0: word, index }) => {
+        const range = document.createRange()
+        range.setStart(text, index)
+        range.setEnd(text, index + word.length)
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1
+      })
+      .map(([word]) => word)
+  })
+
 // The v2 list (docs/design/screens/projects/projects.md §3): requests, widths and every state.
 const listRow = (n: number, over: Record<string, unknown> = {}) => ({
   ...PROJECTS[0]!,
@@ -688,6 +702,32 @@ test.describe('Projects list v2', () => {
     await expect(page.getByTestId('projects-list')).toBeVisible()
     await onEveryWidth(page, 'list-senior', content(page))
   })
+
+  for (const width of [320, 359, 360, 375]) {
+    test(`${width}px: the name of a project wraps between its words, beside a long sum`, async ({
+      asAdmin: page,
+    }) => {
+      const name = 'Портал самообслуговування клієнтів'
+      const sum = { name, rate: 128000, currency: 'UAH' }
+      const [active, waiting] = [listRow(1, sum), { ...PENDING[0]!, ...sum }]
+      await serve(page, (r) => giveList(r, [active, waiting]))
+      await page.setViewportSize({ width, height: 800 })
+      for (const [query, { id }] of [
+        ['', active],
+        ['?status=PENDING', waiting],
+      ] as const) {
+        await page.goto(`/projects${query}`)
+        const row = page.getByTestId(`project-row-${id}`)
+        const text = row.getByText(name, { exact: true })
+        await expect(text).toBeVisible()
+        await settled(page)
+        expect(await brokenWords(text)).toEqual([])
+        const rate = row.getByTestId(`project-row-${id}-rate`)
+        const status = row.getByTestId(`project-row-${id}-status-pending`)
+        await standApart(row, query ? { text, rate, status } : { text, rate }, width)
+      }
+    })
+  }
 
   /**
    * `scrollWidth` cannot see two cells painted over each other, so the boxes of the pieces of a row
@@ -1090,7 +1130,10 @@ test.describe('Project detail v2', () => {
     for (const width of [320, 375]) {
       await page.setViewportSize({ width, height: 900 })
       // «International» is the longest word: with less room it breaks into pieces.
-      expect((await name.boundingBox())?.width, `name at ${width}`).toBeGreaterThan(150)
+      // The side menu folds after the resize, so the width is read until it stands.
+      await expect
+        .poll(async () => (await name.boundingBox())?.width, { message: `name at ${width}` })
+        .toBeGreaterThan(150)
     }
   })
 
@@ -1369,6 +1412,38 @@ test.describe('Project detail v2', () => {
       expect(Math.max(...cells)).toBeLessThanOrEqual(28)
     })
 
+    test(`${width}px: two long sums stand whole in the question about new money`, async ({
+      asAdmin: page,
+    }) => {
+      await serve(page, (r) => giveDetail(r, { rate: 128000, currency: 'UAH' }))
+      await page.setViewportSize({ width, height: 800 })
+      await open(page)
+      await (await editRate(page, '130000')).click()
+      const question = page.getByTestId('project-money-confirm')
+      const row = question.getByTestId('becomes-rate')
+      await expect(row).toContainText(/128\s000\sUAH/)
+      await expect(row).toContainText(/130\s000\sUAH/)
+      const fit = await question.evaluate((card) => {
+        const right = card.getBoundingClientRect().right
+        const all = [card, ...card.querySelectorAll('*')]
+        return {
+          sideways: all.filter(
+            (el) =>
+              el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX),
+          ).length,
+          cut: [...card.querySelectorAll('td, th')].filter(
+            (cell) => cell.getBoundingClientRect().right > right,
+          ).length,
+        }
+      })
+      expect(fit).toEqual({ sideways: 0, cut: 0 })
+      // The number itself never breaks; only at 320 px may its currency stand below it.
+      const cells = await row
+        .getByRole('cell')
+        .evaluateAll((all) => all.map((cell) => Math.round(cell.getBoundingClientRect().height)))
+      expect(Math.max(...cells)).toBeLessThanOrEqual(width < 360 ? 48 : 28)
+    })
+
     test(`${width}px: the form of the menu has the focus, and gives it back`, async ({
       asAdmin: page,
     }) => {
@@ -1395,19 +1470,7 @@ test.describe('Project detail v2', () => {
       const identity = (await page.getByTestId('project-identity').boundingBox())!
       const box = (await title.boundingBox())!
       expect(Math.abs(box.width - identity.width)).toBeLessThan(1)
-      // Every word on one line: a broken one has pieces at two heights.
-      const broken = await title.evaluate((el) => {
-        const text = el.firstChild!
-        return [...text.textContent!.matchAll(/\S+/g)]
-          .filter(({ 0: word, index }) => {
-            const range = document.createRange()
-            range.setStart(text, index)
-            range.setEnd(text, index + word.length)
-            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1
-          })
-          .map(([word]) => word)
-      })
-      expect(broken).toEqual([])
+      expect(await brokenWords(title)).toEqual([])
     })
   }
 

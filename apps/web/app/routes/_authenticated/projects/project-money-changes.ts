@@ -27,7 +27,7 @@ export function moneyChanges(
   const changes: MoneyChange[] = []
   if (request.rate !== undefined) {
     const amount = (rate: number | null, currency: string | null | undefined) =>
-      rate === null ? i18n._(NO_RATE) : `${formatNumber(rate, locale)}\u00a0${currency}`
+      rate === null ? i18n._(NO_RATE) : `${formatNumber(rate, locale)} ${currency}`
     changes.push({
       key: 'rate',
       label: i18n._(RATE),

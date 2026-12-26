@@ -51,6 +51,70 @@ export interface DecisionActionsProps {
   className?: string | undefined
 }
 
+/** The look of the two answers; the grey row of a loading page has them with nothing behind. */
+export function DecisionButtons({
+  testIds = {},
+  held,
+  approving,
+  labelOnly,
+  className,
+  onApprove,
+  onReject,
+  ...guard
+}: {
+  testIds?: Partial<DecisionActionsProps['testIds']>
+  /** A press does nothing now; the label, the width and the focus stay. */
+  held: boolean
+  approving?: boolean
+  labelOnly?: boolean | undefined
+  className?: string | undefined
+  onApprove?: (event: MouseEvent) => void
+  onReject?: (event: MouseEvent) => void
+} & Partial<ReturnType<typeof useDecisionGuard>>) {
+  const { t } = useLingui()
+  return (
+    <div
+      {...guard}
+      data-testid={testIds.actions}
+      className={cn('relative z-[2] flex flex-wrap justify-end gap-3', className)}
+    >
+      <Button
+        type="button"
+        className="relative h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+        onClick={onApprove}
+        aria-busy={approving || undefined}
+        aria-disabled={held || undefined}
+        data-testid={testIds.approve}
+      >
+        {approving ? (
+          <Loader2
+            className={cn(
+              'size-4 motion-safe:animate-spin',
+              // In the padding beside the label: the button keeps its width.
+              labelOnly && 'absolute left-0.5 size-3!',
+            )}
+            aria-hidden
+            data-testid={`${testIds.approve}-spinner`}
+          />
+        ) : labelOnly ? null : (
+          <Check className="size-4" aria-hidden />
+        )}
+        {t`Підтвердити`}
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+        onClick={onReject}
+        aria-disabled={held || undefined}
+        data-testid={testIds.reject}
+      >
+        {t`Відхилити`}
+      </Button>
+    </div>
+  )
+}
+
 /** The two answers to a proposal and the form of a refusal. The words and the requests come from outside. */
 export function DecisionActions({
   testIds,
@@ -114,45 +178,16 @@ export function DecisionActions({
   const formError = missing ? t`Вкажіть причину відмови.` : reject.error
   return (
     <>
-      <div
+      <DecisionButtons
         {...guard}
-        data-testid={testIds.actions}
-        className={cn('relative z-[2] flex flex-wrap justify-end gap-3', className)}
-      >
-        <Button
-          type="button"
-          className="relative h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
-          onClick={press(approve.run)}
-          aria-busy={approve.pending || undefined}
-          aria-disabled={held || undefined}
-          data-testid={testIds.approve}
-        >
-          {approve.pending ? (
-            <Loader2
-              className={cn(
-                'size-4 motion-safe:animate-spin',
-                // In the padding beside the label: the button keeps its width.
-                labelOnly && 'absolute left-0.5 size-3!',
-              )}
-              aria-hidden
-              data-testid={`${testIds.approve}-spinner`}
-            />
-          ) : labelOnly ? null : (
-            <Check className="size-4" aria-hidden />
-          )}
-          {t`Підтвердити`}
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
-          onClick={press(() => setOpen(true))}
-          aria-disabled={held || undefined}
-          data-testid={testIds.reject}
-        >
-          {t`Відхилити`}
-        </Button>
-      </div>
+        testIds={testIds}
+        held={held}
+        approving={approve.pending}
+        labelOnly={labelOnly}
+        className={className}
+        onApprove={press(approve.run)}
+        onReject={press(() => setOpen(true))}
+      />
       {approve.unread ? (
         <div {...guard} className="relative z-[2] pt-2">
           <BlockFailure

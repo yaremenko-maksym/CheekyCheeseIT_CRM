@@ -14,9 +14,9 @@ export async function pressOnceRead(answer: Locator): Promise<void> {
 }
 
 /** The moments after an answer appeared at which a second press may still come. */
-const EARLY = [0, 100, 250, 450]
+const EARLY = [0, 100, 250, 400]
 /** A timer of a busy page may fire late: a press after this one would be a normal press. */
-const TOO_LATE_MS = 480
+const TOO_LATE_MS = 430
 
 /**
  * Waits inside the page for `testId` to appear, after `gone` has left when it is given, and presses

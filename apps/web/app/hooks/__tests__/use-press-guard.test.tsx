@@ -71,6 +71,26 @@ describe('usePressGuard', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('so does the very first one', () => {
+    render(<Question />)
+    at(1100, 'click')
+    expect(onPress).not.toHaveBeenCalled()
+    at(1600, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
+  it('a key that presses nothing does not count as the beginning of a press', () => {
+    const { unmount } = render(<Question />)
+    at(1100, 'keyDown', { key: 'Tab' })
+    at(1600, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+    unmount()
+    onPress.mockReset()
+    render(<Question />)
+    at(1600, 'click')
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['Enter', ' '])('the key %j that went down early does nothing when it comes up', (key) => {
     render(<Question />)
     at(1400, 'keyDown', { key })

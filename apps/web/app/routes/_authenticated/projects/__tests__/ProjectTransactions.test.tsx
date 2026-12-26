@@ -290,6 +290,18 @@ describe('ProjectTransactions on a phone', () => {
     expect(screen.queryByTestId('tx-row-settled-t-2')).toBeNull()
   })
 
+  it('a salary names its month, and a refused row its reason', async () => {
+    getTransactions.mockResolvedValue([
+      tx('t-1', { type: 'SALARY', salaryMonth: '2026-01' } as Partial<TransactionDto>),
+      tx('t-2', { status: 'REJECTED', rejectionReason: 'Не той проєкт' }),
+    ])
+    setup()
+    expect((await screen.findByTestId('tx-row-month-t-1')).textContent).toMatch(/^січень 2026/)
+    expect(screen.queryByTestId('tx-row-reason-t-1')).toBeNull()
+    expect(screen.getByTestId('tx-row-reason-t-2')).toHaveTextContent('Не той проєкт')
+    expect(screen.queryByTestId('tx-row-month-t-2')).toBeNull()
+  })
+
   it.each([
     ['PROJECT', 'Частка: 30%, проєкт'],
     ['TEAM', 'Частка: 30%, команда'],

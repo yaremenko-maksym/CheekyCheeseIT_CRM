@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { msg } from '@lingui/core/macro'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -11,6 +11,7 @@ import {
   snackbar,
   undoToast,
 } from '@/lib/undo-toast'
+import { PRESS_GUARD } from '@/lib/press-guard'
 import { dismissUpload, enqueueUpload } from '@/lib/upload-queue'
 
 function renderIndicator(extra?: React.ReactNode) {
@@ -50,6 +51,26 @@ describe('undo toast', () => {
     expect(screen.getByText('Архівовано: Богдан Ткач', T)).toBeInTheDocument()
     act(() => vi.advanceTimersByTime(1))
     expect(screen.queryByText('Архівовано: Богдан Ткач', T)).not.toBeInTheDocument()
+  })
+
+  it('a toast that has just come takes no press, and a moment later it does', () => {
+    PRESS_GUARD.ms = 500
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    renderIndicator()
+    const undo = vi.fn(() => Promise.resolve())
+    act(() => undoToast({ message: msg`Архівовано: Олена Коваль`, undo }))
+    const press = (ms: number) => {
+      const button = screen.getByRole('button', { name: 'Скасувати' })
+      const click = createEvent.click(button)
+      Object.defineProperty(click, 'timeStamp', { value: ms })
+      fireEvent(button, click)
+    }
+    press(1499)
+    expect(undo).not.toHaveBeenCalled()
+    press(1500)
+    expect(undo).toHaveBeenCalledTimes(1)
+    now.mockRestore()
+    PRESS_GUARD.ms = 0
   })
 
   it('«Скасувати» runs undo and closes the toast', () => {

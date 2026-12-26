@@ -108,9 +108,17 @@ it('a field to focus that is not there does no harm', () => {
 })
 
 it('the numbers stand under what was and what will be', () => {
-  render(<WasBecomes rows={[{ key: 'rate', label: 'Ставка', was: '1', becomes: '2' }]} />, {
-    wrapper: I18nTestProvider,
-  })
+  const rows = [
+    { key: 'rate', label: 'Ставка', was: '1 USD', becomes: '2 USD' },
+    { key: 'senior-share', label: 'Частка', was: '3%', becomes: '4%' },
+  ]
+  render(<WasBecomes rows={rows} />, { wrapper: I18nTestProvider })
+  // Only a sum is kept on one line: what a share becomes may be a sentence.
+  const kept = screen
+    .getAllByRole('cell')
+    .filter((cell) => cell.classList.contains('min-[360px]:whitespace-nowrap'))
+  expect(kept.map((cell) => cell.textContent)).toEqual(['1 USD', '2 USD'])
+  expect(screen.getByRole('cell', { name: '4%' })).toHaveClass('font-semibold')
   expect(screen.getByRole('columnheader', { name: 'Було' })).toBeInTheDocument()
   expect(screen.getByRole('columnheader', { name: 'Стане' })).toBeInTheDocument()
 })

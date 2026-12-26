@@ -119,16 +119,19 @@ describe('ProjectMemberDialogs — remove confirm', () => {
   })
 
   it('confirm deletes the member by userId, refreshes project queries and closes on success', async () => {
+    vi.mocked(toast.success).mockClear()
     vi.mocked(api.delete).mockResolvedValue({ data: {} })
     const { onCloseRemoveMember, invalidate } = setup({ removeMemberTarget: TARGET })
     await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
     await waitFor(() => expect(onCloseRemoveMember).toHaveBeenCalledTimes(1))
     expect(api.delete).toHaveBeenCalledWith('/projects/proj-1/members/u9')
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Прибрано зі складу: Олег Джуніор')
     // The key of the list is the beginning of the key of this project, so it covers both.
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
   it('toasts the mapped catalog text when a remove is refused (403) and keeps the confirm open', async () => {
+    vi.mocked(toast.success).mockClear()
     vi.mocked(toast.error).mockClear()
     vi.mocked(api.delete).mockRejectedValue(
       Object.assign(new Error('Request failed with status code 403'), {
@@ -145,6 +148,7 @@ describe('ProjectMemberDialogs — remove confirm', () => {
     const { onCloseRemoveMember } = setup({ removeMemberTarget: TARGET })
     await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Це не ваш проєкт'))
+    expect(toast.success).not.toHaveBeenCalled()
     expect(onCloseRemoveMember).not.toHaveBeenCalled()
   })
 
@@ -238,6 +242,7 @@ describe('ProjectMemberDialogs — add picker', () => {
 
   it('click posts the userId, shows pending, then reports the add to the page', async () => {
     let resolve: (v: unknown) => void = () => {}
+    vi.mocked(toast.success).mockClear()
     vi.mocked(api.post).mockReturnValue(new Promise((r) => (resolve = r)))
     const { onMemberAdded, invalidate } = setup({ addMemberOpen: true })
     const [first] = screen.getAllByRole('button', { name: /^Додати до складу: / })
@@ -253,6 +258,9 @@ describe('ProjectMemberDialogs — add picker', () => {
     expect(api.post).toHaveBeenCalledWith('/projects/proj-1/members', { userId: 'c1' })
     resolve({ data: {} })
     await waitFor(() => expect(onMemberAdded).toHaveBeenCalledWith('c1'))
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      `Додано до складу: ${CANDIDATES[0]!.displayName}`,
+    )
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
     await waitFor(() => expect(first).not.toHaveAttribute('aria-busy'))

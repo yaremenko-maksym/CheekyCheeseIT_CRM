@@ -4,12 +4,13 @@
  * Playwright; the mutation gate runs the unit suite only, so this file pins the
  * CURRENT behavior (labels, request URLs, 409-cascade hand-off, modal close).
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { UnarchiveCascadeEntity } from '@/hooks/use-archive'
+import { PROJECT_HEADING_ID } from '../constants'
 import { checkWrite, clearWrites, writeKey } from '../project-writes'
 import { UnansweredWrite } from '../components/UnansweredWrite'
 import { useProjectWriter } from '../use-project-writer'
@@ -77,6 +78,20 @@ describe('ProjectUnarchiveHeaderButton', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith(`/projects/${PROJECT_ID}/unarchive`)
     expect(onCascade).not.toHaveBeenCalled()
+  })
+
+  it('the focus goes to the heading when the pressed button leaves', async () => {
+    const heading = document.createElement('h1')
+    heading.id = PROJECT_HEADING_ID
+    heading.tabIndex = -1
+    document.body.append(heading)
+    const { unmount } = wrap(
+      <ProjectUnarchiveHeaderButton projectId={PROJECT_ID} onCascadeRequired={vi.fn()} />,
+    )
+    act(() => screen.getByTestId('project-unarchive-button').focus())
+    unmount()
+    await waitFor(() => expect(heading).toHaveFocus())
+    heading.remove()
   })
 
   it('is busy while the request is pending', async () => {

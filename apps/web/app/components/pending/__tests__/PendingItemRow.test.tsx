@@ -219,6 +219,9 @@ describe('a senior share that waits for an answer', () => {
       'proposedByMe',
     )
     expect(screen.getByText('Частка за замовчуванням, Anna Kit')).toBeVisible()
+    expect(JSON.parse(screen.getByTestId('cancel-share').textContent!)).toMatchObject({
+      subject: 'Anna Kit',
+    })
     expect(meta()).not.toHaveTextContent('Anna Kit')
   })
 

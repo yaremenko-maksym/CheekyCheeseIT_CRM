@@ -271,6 +271,14 @@ describe('a write that got no answer', () => {
     expect(check()).not.toHaveAttribute('aria-disabled')
   })
 
+  it('while something is looked up a press sends nothing', async () => {
+    panel({ busy: true })
+    const submit = screen.getByTestId('project-form-submit')
+    expect(submit).toHaveAttribute('aria-busy', 'true')
+    await userEvent.click(submit)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('a check on its way is not asked for again', async () => {
     const ask = vi.fn()
     unanswered({ state: 'checking', check: ask })

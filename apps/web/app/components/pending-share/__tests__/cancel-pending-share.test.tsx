@@ -473,6 +473,10 @@ describe('CancelPendingShareButton — the confirmation step', () => {
     await user.click(screen.getByTestId('cancel-pending-share-user'))
     await screen.findByTestId('cancel-pending-share-confirm-user')
     expect(screen.getByRole('button', { name: 'Залишити' })).toBeInTheDocument()
+    // Nothing agreed is lost: red words on a quiet button.
+    expect(screen.getByTestId('cancel-pending-share-confirm-button-user')).toHaveClass(
+      'text-red-400',
+    )
     expect(screen.getByTestId('cancel-pending-share-confirm-button-user')).toHaveTextContent(
       'Скасувати пропозицію',
     )
@@ -661,6 +665,22 @@ describe('CancelPendingShareButton: the two numbers of the question', () => {
     await userEvent.click(screen.getByTestId('cancel-pending-share-project'))
     expect((await screen.findByTestId('cancel-pending-share-numbers-project')).textContent).toBe(
       'ДіючаПропозиціяЧастка сеньйора, Acme26%45%',
+    )
+  })
+
+  it('a caller that cannot name the subject leaves only the word for the share', async () => {
+    renderWithClient(
+      <CancelPendingShareButton
+        scope="project"
+        id="proj-1"
+        subject={undefined}
+        currentPercent={26}
+        pendingPercent={45}
+      />,
+    )
+    await userEvent.click(screen.getByTestId('cancel-pending-share-project'))
+    expect((await screen.findByTestId('cancel-pending-share-numbers-project')).textContent).toBe(
+      'ДіючаПропозиціяЧастка сеньйора26%45%',
     )
   })
 

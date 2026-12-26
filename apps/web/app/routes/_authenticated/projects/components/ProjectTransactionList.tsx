@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import type { SessionUser, TransactionDto } from '@crm/shared'
+import { formatMonthLabel, type SessionUser, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { settlementSplit } from '@/routes/_authenticated/finance/cascade-preview'
@@ -120,6 +120,11 @@ export function ProjectTransactionList({
             {/* The names stay links above the button that covers the row. */}
             <div className="mt-1 text-[13px] leading-[18px] [&_a]:relative [&_a]:z-[1]">
               <Parties tx={tx} viewer={viewer} />
+              {tx.salaryMonth ? (
+                <p data-testid={`tx-row-month-${tx.id}`} className="text-muted-foreground">
+                  {formatMonthLabel(tx.salaryMonth, locale)}
+                </p>
+              ) : null}
             </div>
             <AmountNotes tx={tx} viewer={viewer} />
             <div className="mt-1.5 flex flex-wrap gap-1">
@@ -134,6 +139,14 @@ export function ProjectTransactionList({
               </span>
               {tx.adminPeriod ? <AdminPeriodBadge /> : null}
             </div>
+            {tx.rejectionReason ? (
+              <p
+                data-testid={`tx-row-reason-${tx.id}`}
+                className="mt-1 text-[13px] leading-[18px] text-destructive wrap-anywhere"
+              >
+                {tx.rejectionReason}
+              </p>
+            ) : null}
           </li>
         )
       })}

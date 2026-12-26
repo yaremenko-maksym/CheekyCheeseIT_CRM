@@ -134,10 +134,14 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   // to <body>.
   const returnFocus = useRef<HTMLElement | null>(null)
   /** «Скасувати» of a toast that has just come may lie where the last press was. */
-  const shownAt = useRef(-Infinity)
-  useLayoutEffect(() => {
-    shownAt.current = performance.now()
-  }, [])
+  const shownAt = useRef(0)
+  useLayoutEffect(
+    () => {
+      shownAt.current = performance.now()
+    },
+    // Stryker disable next-line ArrayDeclaration: any constant list runs it once, as the toast comes
+    [],
+  )
   const guard = usePressGuard(shownAt)
 
   useEffect(() => {

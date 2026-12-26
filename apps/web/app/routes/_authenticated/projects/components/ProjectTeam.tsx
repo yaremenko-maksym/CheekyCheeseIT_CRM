@@ -64,6 +64,7 @@ function PersonRow({
       </Avatar>
       <div className="min-w-0">
         <ProfileNameLink
+          // Stryker disable next-line StringLiteral: without an id there is no link to put it in
           userId={userId ?? ''}
           nonNavigable={!userId}
           // Stryker disable next-line StringLiteral: only DROP and SENIOR read differently
