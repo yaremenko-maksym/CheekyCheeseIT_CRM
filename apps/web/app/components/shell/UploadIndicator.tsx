@@ -172,7 +172,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       }}
       // The action is the toast's only focusable, so any blur leaves the toast.
       onBlur={() => setFocused(false)}
-      className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
+      // A phone has little room beside the action, so the text gets what the gaps can give.
+      className="relative flex w-full items-center gap-2 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-1 pl-3 shadow-lg sm:gap-3 sm:pr-2 sm:pl-4"
     >
       <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-400" />
       <span id={messageId} className="min-w-0 flex-1 py-1 text-[15px] leading-snug break-words">
@@ -190,7 +191,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
         <button
           type="button"
           onClick={(e) => runAction(action, e.currentTarget)}
-          className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
+          className="min-h-11 shrink-0 rounded-md px-2 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:px-3 pointer-fine:min-h-10"
         >
           {i18n._(action.label)}
         </button>

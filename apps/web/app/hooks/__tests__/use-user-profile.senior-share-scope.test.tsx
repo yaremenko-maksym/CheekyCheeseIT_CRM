@@ -18,6 +18,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 // task-i18n-stage3a (Task 2) — both hooks now call `useLingui()` for their
 // toasts, which needs an `I18nProvider` in the tree or `useLingui()` throws
 // before the mutation callbacks even run.
+import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({
@@ -84,6 +86,7 @@ const USER_ID = 'a0000000-0000-4000-8000-00000000c002'
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+  clearSnackbars()
 })
 
 describe('useApproveSeniorShareChange — scope: "project" (never exercised via a real call before)', () => {
@@ -100,7 +103,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41 } })
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
+    await waitFor(() => expect(said()).toContain('Частка в проєкті тепер 41%'))
   })
 
   it('COPY-L-1: names the project when the response carries it — on /pending the row disappears as the toast appears', async () => {
@@ -113,7 +116,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка в проєкті «TechFlow» тепер 41%'),
+      expect(said()).toContain('Частка в проєкті «TechFlow» тепер 41%'),
     )
   })
 
@@ -123,7 +126,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     })
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
+    await waitFor(() => expect(said()).toContain('Частка в проєкті тепер 41%'))
   })
 
   it('invalidates the PROJECT + pending queries, never the user-profile ones', async () => {
@@ -149,7 +152,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
+      expect(said()).toContain('Пропозицію щодо частки підтверджено'),
     )
   })
 })
@@ -160,7 +163,7 @@ describe('useApproveSeniorShareChange — scope: "user" (a response with no `use
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
+      expect(said()).toContain('Пропозицію щодо частки підтверджено'),
     )
   })
 
@@ -172,7 +175,7 @@ describe('useApproveSeniorShareChange — scope: "user" (a response with no `use
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
+      expect(said()).toContain('Пропозицію щодо частки підтверджено'),
     )
   })
 
@@ -244,7 +247,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+      expect(said()).toContain('Частка за замовчуванням тепер 30%'),
     )
   })
 
@@ -258,7 +261,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     // share proposal, and the confirming half of this very pair («Доля по
     // проекту «X» теперь 30%») already names it that way.
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
+      expect(said()).toContain(
         'Частка в проєкті «TechFlow»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину',
       ),
     )
@@ -269,7 +272,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     renderProbe(() => useRejectSeniorShareChange('project', PROJECT_ID), 'слишком поздно')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
+      expect(said()).toContain(
         'Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину',
       ),
     )
@@ -279,14 +282,14 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41, companyName: 123 } })
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
+    await waitFor(() => expect(said()).toContain('Частка в проєкті тепер 41%'))
   })
 
   it('an EMPTY project name is ignored as well — «Доля по проекту «» теперь 41%» is worse than saying nothing', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41, companyName: '' } })
     renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
+    await waitFor(() => expect(said()).toContain('Частка в проєкті тепер 41%'))
   })
 
   it('a user-scope response carrying a stray `companyName` never leaks it into the base-share sentence', async () => {
@@ -296,7 +299,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+      expect(said()).toContain('Частка за замовчуванням тепер 30%'),
     )
   })
 
@@ -305,7 +308,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     renderProbe(() => useRejectSeniorShareChange('user', USER_ID), 'ошиблись')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
+      expect(said()).toContain(
         'Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину',
       ),
     )

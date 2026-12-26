@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TeamDto } from '@crm/shared'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { EmailText } from '@/components/user-profile/RecordSection'
 import { salaryText } from './money-changes'
 import type { UserFormValue } from './requests'
 
@@ -13,18 +14,6 @@ export interface CreatedUser {
   salaryUsd: number | null | undefined
   /** The share in force: a changed one waits for the senior's answer. */
   seniorSharePercent: number
-}
-
-/** The email breaks before «@» first; inside a word only when a part is wider than the line. */
-function Email({ value }: { value: string }) {
-  const at = value.lastIndexOf('@')
-  return (
-    <>
-      {value.slice(0, at)}
-      <wbr />
-      {value.slice(at)}
-    </>
-  )
 }
 
 /** «Користувача створено»: what was created, and that the contract is a step of its own. */
@@ -53,7 +42,7 @@ export function CreateResult({
   const rows: [string, React.ReactNode][] = [
     [t`Ім’я`, value.displayName],
     [t`Роль`, i18n._(ROLE_LABEL_MESSAGES[value.role])],
-    ['Email', <Email key="email" value={value.email} />],
+    ['Email', <EmailText key="email">{value.email}</EmailText>],
     senior
       ? [t`Частка`, `${created.seniorSharePercent}%`]
       : [t`Зарплата`, salaryText(value.monthlySalary, value.salaryCurrency, created.salaryUsd)],

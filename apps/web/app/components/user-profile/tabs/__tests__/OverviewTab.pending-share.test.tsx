@@ -64,6 +64,8 @@ vi.mock('sonner', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { toast } from 'sonner'
 
 const PENDING: PendingSeniorShare = {
@@ -414,6 +416,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
 
   beforeEach(() => {
     vi.clearAllMocks()
+    clearSnackbars()
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: { user: { seniorSharePercent: CONFIRMED_PERCENT }, permissions: {}, data: {} },
     })
@@ -441,9 +444,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
       expect(api.post).toHaveBeenCalledWith(`/users/${USER_ID}/senior-share/approve`),
     )
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        `Частка за замовчуванням тепер ${CONFIRMED_PERCENT}%`,
-      ),
+      expect(said()).toContain(`Частка за замовчуванням тепер ${CONFIRMED_PERCENT}%`),
     )
   })
 
@@ -669,7 +670,7 @@ describe('OverviewTab — pending base share banner, approve/reject interactions
       }),
     )
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
+      expect(said()).toContain(
         // task-648-fix-round-5 (COPY-M-20): the profile-half toast now
         // matches the dialog's own canonical wording verbatim ("Отклонить
         // предложение" two screens up) — "предложение", not "новый

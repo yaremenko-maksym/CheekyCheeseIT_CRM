@@ -7,7 +7,7 @@ import { formatAmount } from '@/lib/format-amount'
 import { hasRealPhone } from '@/lib/format-phone'
 import { useLocale } from '@/lib/i18n'
 import { safeTelegramHref } from '@/lib/tg-url'
-import { EmailText, RecordField, RecordFields, RecordSection } from '../RecordSection'
+import { EmailText, RecordField, RecordFields, RecordSection, TelegramText } from '../RecordSection'
 import { cn } from '@/lib/utils'
 
 /** The read-only groups of the overview. What is shown follows `permissions`, never the values. */
@@ -67,7 +67,7 @@ export function ContactFields({ user, action }: { user: UserProfileDto; action?:
         <RecordField label="Telegram">
           {telegram ? (
             <a href={telegram} target="_blank" rel="noopener noreferrer" className={LINK}>
-              {user.telegram}
+              <TelegramText>{user.telegram ?? ''}</TelegramText>
             </a>
           ) : (
             user.telegram

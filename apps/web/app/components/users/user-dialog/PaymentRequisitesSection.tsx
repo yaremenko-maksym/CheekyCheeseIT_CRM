@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Coins, Info, Landmark } from 'lucide-react'
 import type { PaymentMethod } from '@crm/shared'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { translateZodCode } from '@/lib/axios-utils'
@@ -105,17 +106,25 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                             required
                           >
                             {(control) => (
-                              <Input
+                              // It wraps, so the whole address can be read before it is saved.
+                              <Textarea
                                 {...control}
                                 placeholder="0x"
+                                // Two lines where a browser cannot fit the field to its text.
+                                rows={2}
                                 value={field.state.value}
-                                onChange={(e) => field.handleChange(e.target.value)}
+                                onChange={(e) =>
+                                  field.handleChange(e.target.value.replace(/[\r\n]/g, ''))
+                                }
+
                                 onBlur={field.handleBlur}
                                 autoComplete="off"
                                 autoCapitalize="off"
                                 autoCorrect="off"
                                 spellCheck={false}
                                 className={cn(
+                                  // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+                                  'field-sizing-content min-h-9 py-1.5 text-base break-all max-lg:min-h-11 max-lg:py-2.5 md:text-sm',
                                   err && 'border-destructive focus-visible:ring-destructive/30',
                                 )}
                                 data-testid="user-dialog-wallet"

@@ -108,7 +108,8 @@ export function OptionPicker<V extends string>({
     return (
       <DropdownMenu>
         {trigger}
-        <DropdownMenuContent align="start" aria-label={listLabel}>
+        {/* As far from the edge of the window as the page itself. */}
+        <DropdownMenuContent align="start" collisionPadding={16} aria-label={listLabel}>
           <DropdownMenuRadioGroup value={value} onValueChange={(next) => onPick(next as V)}>
             {options.map((o) => (
               <DropdownMenuRadioItem

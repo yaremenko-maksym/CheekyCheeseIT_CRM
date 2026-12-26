@@ -20,7 +20,9 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+import { said } from '@/test/feedback'
 import { api } from '@/lib/axios'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { toast } from 'sonner'
 import {
   useArchiveEntity,
@@ -62,14 +64,22 @@ function renderProbe<TVariables>(
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+  clearSnackbars()
 })
 
 afterEach(() => onlineManager.setOnline(true))
 
 describe('useArchiveEntity — success toast per entity type', () => {
+  it('team: the snackbar, as the other writes of a team', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
+    renderProbe(() => useArchiveEntity('team', 'e-1'), undefined)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(said()).toEqual(['Команду та сеньйора архівовано']))
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it.each<[EntityType, string]>([
     ['user', 'Користувача заархівовано'],
-    ['team', 'Команду та сеньйора архівовано'],
     ['project', 'Проєкт заархівовано'],
   ])('%s → %s', async (entityType, expected) => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
@@ -162,7 +172,7 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
     renderProbe(() => useUnarchiveEntity('team', 'e-1', true), {})
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду та дропа відновлено'))
+    await waitFor(() => expect(said()).toContain('Команду та дропа відновлено'))
   })
 
   it('team', async () => {
@@ -170,7 +180,7 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     renderProbe(() => useUnarchiveEntity('team', 'e-1'), {})
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Команду та сеньйора відновлено'),
+      expect(said()).toContain('Команду та сеньйора відновлено'),
     )
   })
 

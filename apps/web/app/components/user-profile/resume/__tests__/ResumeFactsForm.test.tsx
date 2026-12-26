@@ -104,8 +104,8 @@ describe('ResumeFactsForm', () => {
     const expectations: Array<[RegExp, () => HTMLElement]> = [
       [/^Цільова посада/, () => screen.getByLabelText('Цільова посада')],
       [/^Навички/, () => screen.getByRole('textbox', { name: 'Навички' })],
-      [/^Місце роботи 1 · Компанія/, () => screen.getByLabelText('Компанія, місце роботи 1')],
-      [/^Місце роботи 1 · Нотатки/, () => screen.getByLabelText('Нотатки, місце роботи 1')],
+      [/^Місце роботи 1, Компанія/, () => screen.getByLabelText('Компанія, місце роботи 1')],
+      [/^Місце роботи 1, Нотатки/, () => screen.getByLabelText('Нотатки, місце роботи 1')],
       [/^Мови/, () => screen.getByRole('button', { name: 'Додати мову' })],
     ]
     for (const [name, field] of expectations) {
@@ -124,7 +124,7 @@ describe('ResumeFactsForm', () => {
     render(<Wired facts={facts} telegram="alex_doe_tg" />, { wrapper: Providers })
     const rows = within(issues()!).getAllByRole('button')
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/^Місце роботи 1 · Нотатки/),
+      expect.stringMatching(/^Місце роботи 1, Нотатки/),
     ])
   })
 

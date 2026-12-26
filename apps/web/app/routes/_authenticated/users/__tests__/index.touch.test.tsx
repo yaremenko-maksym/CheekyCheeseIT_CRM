@@ -1438,14 +1438,15 @@ describe('a person brought back from the archive', () => {
     const qc = renderRoute(px)
     await screen.findByTestId('user-row-b')
     const before = order()
-    askUnarchive.mock.calls
-      .filter(([id]) => id === 'b')
-      .slice(0, 1)
-      .forEach(([, asked]) => act(() => (asked as { onRestored: () => void }).onRestored()))
+    const [, asked] = askUnarchive.mock.calls.findLast(([id]) => id === 'b')!
+    act(() => (asked as { onRestored: () => void }).onRestored())
 
     // The archive that the server answers after it has one person less.
     apiGet.mockResolvedValue({ data: archived.filter(({ id }) => id !== 'b') })
-    await act(() => qc.invalidateQueries({ queryKey: ['users'] }))
+    await act(async () => {
+      await qc.invalidateQueries()
+      await new Promise((drawn) => setTimeout(drawn))
+    })
     expect(order()).toEqual(before)
     expect(row('b')).toHaveTextContent('Відновлено')
     expect(row('b')).not.toHaveTextContent('Архівовано')

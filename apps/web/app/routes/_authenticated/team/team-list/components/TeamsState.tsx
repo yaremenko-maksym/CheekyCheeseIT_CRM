@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export type TeamsStateKind = 'offline' | 'error' | 'no-results' | 'empty-archive' | 'empty'
 
@@ -88,7 +89,10 @@ export function TeamsState({
       className="py-4 text-left"
     >
       <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
-        <Icon aria-hidden className="size-5 text-muted-foreground" />
+        <Icon
+          aria-hidden
+          className={cn('size-5', kind === 'error' ? 'text-destructive' : 'text-muted-foreground')}
+        />
       </div>
       <h2 className="mt-4 text-lg leading-6 font-semibold">{title}</h2>
       {body ? (

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TabKey } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ProfileIdentity } from '../ProfileIdentity'
-import { EmailText } from '../RecordSection'
+import { EmailText, TelegramText } from '../RecordSection'
 import { visibleSections } from '../profile-sections'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
@@ -36,11 +36,19 @@ describe('visibleSections', () => {
 })
 
 it.each([
-  ['oleh@example.com', 'oleh<wbr>@example.com'],
-  ['@example.com', '<wbr>@example.com'],
+  ['oleh.t@example.com', 'oleh.<wbr>t<wbr>@example.<wbr>com'],
+  ['@example.com', '@example.<wbr>com'],
   ['oleh', 'oleh'],
-])('%s breaks only before its «@»', (email, html) => {
+  ['', ''],
+])('«%s» breaks only before its «@» and after a dot', (email, html) => {
   expect(render(<EmailText>{email}</EmailText>).container.innerHTML).toBe(html)
+})
+
+it.each([
+  ['@oleh_tkach_dev', '@oleh_<wbr>tkach_<wbr>dev'],
+  ['@oleh', '@oleh'],
+])('%s breaks only after «_»', (name, html) => {
+  expect(render(<TelegramText>{name}</TelegramText>).container.innerHTML).toBe(html)
 })
 
 it('the avatar is a button for its owner only', async () => {

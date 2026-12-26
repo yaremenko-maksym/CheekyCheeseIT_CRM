@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { EmailText } from '@/components/user-profile/RecordSection'
+import { EmailText, TelegramText } from '@/components/user-profile/RecordSection'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { useRowFocus } from '@/hooks/use-restored-rows'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
@@ -330,7 +330,7 @@ export function UsersTouchRow({
       pending={restore.isPending}
       onRestore={restoreNow}
       className={ICON_BUTTON}
-      iconClassName="h-5 w-5"
+      iconClassName="h-5 w-5 text-primary"
     />
   )
 
@@ -442,7 +442,7 @@ export function UsersTouchRow({
           className="col-start-2 row-start-2 min-w-0 max-md:data-[empty=true]:hidden md:col-start-3 md:row-start-1"
         >
           <div className="min-h-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {user.telegram}
+            {user.telegram ? <TelegramText>{user.telegram}</TelegramText> : null}
           </div>
           <div
             data-testid="user-chips"

@@ -122,6 +122,7 @@ describe('conflictNotes', () => {
       }),
       value,
       profile({ phone: '+1' }),
+      profile(),
     )
     expect(notes).toEqual({
       displayName: ['Ірена'],
@@ -140,6 +141,7 @@ describe('conflictNotes', () => {
       }),
       value,
       profile({ paymentMethod: 'USDT_ERC20' }),
+      profile(),
     )
     expect(notes.monthlySalary?.[0]).toMatch(/48.000.*\(.*1.200.*\)/)
     expect(notes.technicalRoles).toEqual([TECHNICAL_ROLE_LABELS.BACKEND_ENGINEER])
@@ -155,7 +157,29 @@ describe('conflictNotes', () => {
         request({ monthlySalary: null, technicalRoles: null, phone: null }),
         empty,
         now,
+        now,
       ),
     ).toEqual({ monthlySalary: [], technicalRoles: [], phone: [''] })
+  })
+
+  it('payout details go as a set: only the typed one is a value of the person', () => {
+    const before = profile({ paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x1' })
+    const sent = request({
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: '0x1',
+      walletUsdtLabel: 'основний',
+    })
+    expect(
+      conflictNotes(
+        sent,
+        value,
+        profile({ paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x2' }),
+        before,
+      ),
+    ).toEqual({ walletUsdtLabel: ['основний'] })
+    // Another method hides the field, so what was typed there stands with the method.
+    expect(
+      conflictNotes(sent, value, profile({ paymentMethod: 'BANK_UAH_FOP' }), before).paymentMethod,
+    ).toEqual([PAYMENT_METHOD_LABELS.USDT_ERC20, 'основний'])
   })
 })

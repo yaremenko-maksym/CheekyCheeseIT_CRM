@@ -317,7 +317,9 @@ for (const width of [320, 375]) {
       await save.scrollIntoViewIfNeeded()
       await save.click({ trial: true })
       await doubleTap(page, save, gap)
-      await expect(page.getByText(assertInCatalog(uk, 'Доступність збережено'))).toBeVisible()
+      await expect(page.getByTestId('feedback-live')).toHaveText(
+        assertInCatalog(uk, 'Доступність збережено'),
+      )
       await page.waitForTimeout(600)
       expect(writes.map(({ method }) => method)).toEqual(['PUT'])
     })

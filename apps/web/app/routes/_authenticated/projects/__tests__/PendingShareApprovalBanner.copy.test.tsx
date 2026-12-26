@@ -23,6 +23,8 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto } from '@crm/shared'
+import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { PendingShareApprovalBanner } from '../ProjectApprovalBanners'
 
@@ -42,6 +44,7 @@ import { toast } from 'sonner'
 // `contracts-editor-layout.test.tsx`'s SPEC-H-1 fix).
 beforeEach(async () => {
   await loadCatalog('uk')
+  clearSnackbars()
 })
 
 const PROJECT_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -87,17 +90,16 @@ describe('PendingShareApprovalBanner — the approve toast', () => {
     [{ effectiveSeniorSharePercent: null }, 'Пропозицію щодо частки підтверджено'],
   ])('response %j -> "%s"', async (data, text) => {
     vi.mocked(api.post).mockReset().mockResolvedValue({ data })
-    vi.mocked(toast.success).mockReset()
     renderBanner()
     await userEvent.setup().click(screen.getByTestId('pending-share-approve-button'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(text))
+    await waitFor(() => expect(said()).toContain(text))
   })
 })
 
 describe('PendingShareApprovalBanner — the refusal path names the proposal', () => {
   beforeEach(() => {
     vi.mocked(api.post).mockReset()
-    vi.mocked(toast.success).mockReset()
+
     vi.mocked(toast.error).mockReset()
   })
 
@@ -125,14 +127,14 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
     await user.click(screen.getByTestId('pending-share-reject-confirm'))
 
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
+      expect(said()).toContain(
         'Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину',
       ),
     )
     // «Частка» is the thing that did NOT move. Asserted negatively as well as
     // positively so that a future edit cannot quietly reintroduce the second
     // name for one object while keeping this test green on the first clause.
-    expect(vi.mocked(toast.success).mock.calls.at(-1)?.[0]).not.toMatch(/^Частку відхилено/)
+    expect(said().at(-1)).not.toMatch(/^Частку відхилено/)
   })
 })
 
@@ -163,7 +165,7 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
 describe('PendingShareApprovalBanner — approving', () => {
   beforeEach(() => {
     vi.mocked(api.post).mockReset()
-    vi.mocked(toast.success).mockReset()
+
     vi.mocked(toast.error).mockReset()
   })
 
@@ -180,7 +182,7 @@ describe('PendingShareApprovalBanner — approving', () => {
     // The number comes from the SERVER's resolved answer, never from the
     // proposal the client happened to be holding — the round-1 lesson
     // (COPY-M-3) that this banner's base-share twin also carries.
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 55%'))
+    await waitFor(() => expect(said()).toContain('Частка в проєкті тепер 55%'))
     // Both keys, both spellings: the detail query that this page reads and
     // the list query that the projects index reads. A refetch of one and not
     // the other leaves the other screen showing a proposal that is gone.
@@ -265,7 +267,7 @@ describe('PendingShareApprovalBanner — the sentence the senior actually reads'
 describe('PendingShareApprovalBanner — the refusal dialog', () => {
   beforeEach(() => {
     vi.mocked(api.post).mockReset()
-    vi.mocked(toast.success).mockReset()
+
     vi.mocked(toast.error).mockReset()
   })
 

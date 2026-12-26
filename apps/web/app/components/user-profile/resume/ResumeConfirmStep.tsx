@@ -241,7 +241,7 @@ export function ResumeConfirmStep({
     topSkills.join(', '),
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join(', ')
 
   return (
     <div className="space-y-4" data-testid="resume-confirm-step">
@@ -256,7 +256,7 @@ export function ResumeConfirmStep({
           >
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <CheckingBadge />
-              <Trans>Оновлюємо й перевіряємо текст…</Trans>
+              <Trans>Оновлюємо й перевіряємо текст</Trans>
             </div>
             <ProgressBar />
           </div>
@@ -382,7 +382,7 @@ export function ResumeConfirmStep({
               <WrittenBlock
                 key={i}
                 testId={`resume-confirm-block-experience-${i}`}
-                title={[item.role, item.company].filter(Boolean).join(' · ')}
+                title={[item.role, item.company].filter(Boolean).join(', ')}
                 period={item.period}
                 edited={underPath(editedPaths, prefix)}
                 fallback={underPath(fallbacks, `experience.${i}`)}
@@ -479,7 +479,7 @@ function EditedBadge({ small = false }: { small?: boolean }) {
     <Badge
       variant="outline"
       className={cn('border-dashed font-medium', small && 'px-1.5 py-0 text-[11px]')}
-      title={t`Цей текст змінила людина — перевірку фактів для нього не запускали.`}
+      title={t`Цей текст змінила людина, перевірку фактів для нього не запускали.`}
     >
       <Trans>Змінено вручну</Trans>
     </Badge>
@@ -524,7 +524,7 @@ function WrittenBlock({
       {fallback && (
         <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-500" aria-hidden />
-          <Trans>Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є.</Trans>
+          <Trans>Згенерований текст не пройшов звірку з фактами. Тут ваші нотатки як є.</Trans>
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-[2fr_3fr]">

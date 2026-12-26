@@ -205,7 +205,14 @@ test.describe('Users: the consequences are read before the answer', () => {
           projectNames: ['Проєкт Перший', 'Проєкт Другий', 'Проєкт Третій'],
           hrAccountantsOnTeam: 1,
           juniorsAffected: 1,
-          pendingTransactions: [],
+          pendingTransactions: [1, 2, 3].map((n) => ({
+            id: `00000000-0000-4000-8000-00000000000${n}`,
+            type: 'SENIOR_INCOME',
+            salaryMonth: null,
+            txDate: `2026-12-0${n}`,
+            amount: '1500.00',
+            currency: 'USD',
+          })),
         }),
       )
       await page.setViewportSize({ width, height })
@@ -216,10 +223,10 @@ test.describe('Users: the consequences are read before the answer', () => {
         await page.getByRole('menuitem', { name: archive }).click()
       } else {
         await page.goto('/users')
-        if (width < 640) {
-          // The phone row opens its actions by a long press; the context-menu gesture is the same.
+        if (width < 1024) {
+          // A touch row opens its actions by a long press; the context-menu gesture is the same.
           await page.getByTestId(`user-row-${id}`).click({ button: 'right' })
-          await page.getByRole('button', { name: archive }).click()
+          await page.getByRole('button', { name: new RegExp(`^${archive}`) }).click()
         } else {
           await page.getByTestId(`user-row-menu-${id}`).click()
           await page.getByTestId(`user-row-archive-${id}`).click()

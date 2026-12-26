@@ -24,7 +24,9 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { said } from '@/test/feedback'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -45,6 +47,7 @@ import { ArchiveConfirmDialog } from '../ArchiveConfirmDialog'
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  clearSnackbars()
   await loadCatalog('uk')
 })
 
@@ -573,7 +576,7 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
 
       await user.type(screen.getByTestId('archive-confirm-input'), 'Gamma')
       await user.click(screen.getByTestId('archive-confirm-submit'))
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду архівовано'))
+      await vi.waitFor(() => expect(said()).toEqual(['Команду архівовано']))
     },
   )
 
@@ -724,7 +727,7 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
       await user.type(field, name)
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+      await vi.waitFor(() => expect(said()).toEqual([expected]))
     },
   )
 })

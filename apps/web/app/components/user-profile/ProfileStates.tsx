@@ -228,7 +228,7 @@ export function SectionRowsSkeleton() {
   const { t } = useLingui()
   return (
     <div role="status" aria-label={t`Завантаження`} className="pt-11">
-      <div className="divide-y divide-border border-y border-border bg-card sm:rounded-xl sm:border-x">
+      <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {
           // Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape
           [0, 1, 2].map((row) => (
@@ -254,7 +254,7 @@ export function OverviewSkeleton() {
             <div className="flex h-11 items-center">
               <Skeleton className="h-3 w-20" />
             </div>
-            <div className="border-y border-border bg-card sm:border-b-0 sm:bg-transparent">
+            <div className="rounded-xl border border-border bg-card sm:rounded-none sm:border-x-0 sm:border-b-0 sm:bg-transparent">
               {
                 // Stryker disable next-line ObjectLiteral,ArrowFunction: a hidden placeholder, only its shape
                 Array.from({ length: rows }, (_, row) => (

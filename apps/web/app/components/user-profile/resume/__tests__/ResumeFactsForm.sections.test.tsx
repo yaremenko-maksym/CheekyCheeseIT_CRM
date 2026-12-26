@@ -107,7 +107,7 @@ function expectErrorAfterBlur(field: HTMLElement, message: string) {
   expect(field).toHaveAccessibleDescription(message)
 }
 
-const NON_LATIN = 'Пишіть лише латиницею — резюме англійською'
+const NON_LATIN = 'Пишіть лише латиницею: резюме англійською'
 
 beforeEach(async () => {
   vi.clearAllMocks()

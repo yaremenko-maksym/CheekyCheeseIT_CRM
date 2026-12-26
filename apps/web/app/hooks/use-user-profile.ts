@@ -14,7 +14,7 @@ import {
   hasNoAnswer,
   isUserSavedViewUnavailable,
 } from '@/lib/axios-utils'
-import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
+import { dismissUndoOf, feedbackSession, snackbar } from '@/lib/undo-toast'
 import { dropWrite, putWrite } from '@/lib/user-writes'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
@@ -322,15 +322,16 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
       // each other and the row acted on vanishes as the toast appears.
       // «Доля по умолчанию» is also exactly how the row is titled there.
       const projectName = projectNameOf(data)
-      toast.success(
-        percent === null
-          ? t`Пропозицію щодо частки підтверджено`
-          : scope === 'user'
-            ? t`Частка за замовчуванням тепер ${percent}%`
-            : projectName !== null
-              ? t`Частка в проєкті «${projectName}» тепер ${percent}%`
-              : t`Частка в проєкті тепер ${percent}%`,
-      )
+      snackbar({
+        message:
+          percent === null
+            ? msg`Пропозицію щодо частки підтверджено`
+            : scope === 'user'
+              ? msg`Частка за замовчуванням тепер ${percent}%`
+              : projectName !== null
+                ? msg`Частка в проєкті «${projectName}» тепер ${percent}%`
+                : msg`Частка в проєкті тепер ${percent}%`,
+      })
     },
     // task-648-fix-round-1 (QA-MED-5): refetch on failure too — a stale
     // banner/row from a proposal already resolved elsewhere (409/404) must
@@ -385,13 +386,14 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       // lowercase and the en translator never sees the full sentence, so the
       // two languages agreeing on grammar was accidental.
       const projectName = projectNameOf(data)
-      toast.success(
-        scope === 'user'
-          ? t`Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
-          : projectName !== null
-            ? t`Частка в проєкті «${projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
-            : t`Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину`,
-      )
+      snackbar({
+        message:
+          scope === 'user'
+            ? msg`Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
+            : projectName !== null
+              ? msg`Частка в проєкті «${projectName}»: пропозицію відхилено, лишається попередня. Адміністратор побачить причину`
+              : msg`Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину`,
+      })
     },
     onError: (e: unknown) => {
       toast.error(seniorShareErrorMessage(e, t`Не вдалося відхилити. Спробуйте ще раз`))

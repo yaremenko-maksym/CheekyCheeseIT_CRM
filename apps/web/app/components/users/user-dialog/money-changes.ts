@@ -13,6 +13,8 @@ export interface MoneyChange {
   now: string | MessageDescriptor | null
   /** Signed, for an amount and a share; a payout destination has none. */
   diff?: string
+  /** Not changed, but it goes out with the rest: the account that the money comes to. */
+  kept?: true
 }
 
 /** «+150,00 USD», «-5%»; nothing to compare with, or no difference: none. */
@@ -69,6 +71,10 @@ export function moneyChanges(
   ) => {
     if (was !== now) rows.push({ field, label, was, now, ...(diff && { diff }) })
   }
+  const account = (field: string, label: MessageDescriptor, was: string | null, now: string) =>
+    was === now
+      ? void rows.push({ field, label, was, now, kept: true })
+      : add(field, label, was, now)
   const share = (was: number | null | undefined, now: number | null) =>
     [percent(was), percent(now), signed(was, now, (value) => `${value}%`)] as const
 
@@ -116,11 +122,11 @@ export function moneyChanges(
     )
   }
   if (request.paymentMethod === 'USDT_ERC20') {
-    add(
+    account(
       'walletUsdtErc20',
       msg`Гаманець USDT (ERC-20)`,
       user.walletUsdtErc20 || null,
-      request.walletUsdtErc20 || null,
+      request.walletUsdtErc20 ?? '',
     )
   }
   if (request.paymentMethod === 'BANK_UAH_FOP') {
@@ -130,7 +136,7 @@ export function moneyChanges(
       user.bankUahRecipient || null,
       request.bankUahRecipient || null,
     )
-    add('bankUahIban', msg`IBAN`, user.bankUahIban || null, request.bankUahIban || null)
+    account('bankUahIban', msg`IBAN`, user.bankUahIban || null, request.bankUahIban ?? '')
     add('bankUahRnokpp', msg`РНОКПП`, user.bankUahRnokpp || null, request.bankUahRnokpp || null)
   }
   // The label and the bank can change alone: they say where the money goes too.

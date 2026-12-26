@@ -356,13 +356,11 @@ function ArchiveDialog({
         </div>
       ) : failed ? (
         <div className="flex flex-col items-start gap-3">
-          {phone ? (
-            <p>
-              <Trans>
-                Користувач: <strong>{name}</strong>
-              </Trans>
-            </p>
-          ) : null}
+          <p>
+            <Trans>
+              Користувач: <strong>{name}</strong>
+            </Trans>
+          </p>
           <p className="text-sm text-destructive" data-testid="archive-impact-error" role="alert">
             <Trans>Не вдалося порахувати наслідки архівації</Trans>
           </p>
@@ -534,7 +532,8 @@ function ArchiveDialog({
             make the box grow. A short window takes it from the body, never from the buttons. */}
           <CrmDialogBody
             data-testid="archive-body"
-            className="min-h-[min(18rem,calc(90dvh-13rem))] flex-initial pb-2"
+            // Without consequences there is nothing to keep the room for.
+            className={cn('flex-initial pb-2', !failed && 'min-h-[min(18rem,calc(90dvh-13rem))]')}
           >
             {body}
           </CrmDialogBody>

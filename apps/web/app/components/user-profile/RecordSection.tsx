@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { Fragment, useId, type ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 
@@ -109,15 +109,21 @@ export function RecordList({ children }: { children: ReactNode }) {
 export const ROW_LINK =
   'flex min-h-[58px] items-center gap-3 px-4 py-2 transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset'
 
-/** An address breaks before its «@», if it has to break at all. */
+/** `part`: a run of the text that stays whole as long as it fits on a line. */
+const broken = (text: string, part: RegExp) =>
+  (text.match(part) ?? []).filter(Boolean).map((run, at) => (
+    <Fragment key={at}>
+      {at > 0 ? <wbr /> : null}
+      {run}
+    </Fragment>
+  ))
+
+/** An address breaks before its «@» or after a dot, if it has to break at all. */
 export function EmailText({ children }: { children: string }) {
-  const at = children.indexOf('@')
-  if (at < 0) return children
-  return (
-    <>
-      {children.slice(0, at)}
-      <wbr />
-      {children.slice(at)}
-    </>
-  )
+  return broken(children, /@?[^@.]*\.?/g)
+}
+
+/** A Telegram name breaks after «_», if it has to break at all. */
+export function TelegramText({ children }: { children: string }) {
+  return broken(children, /[^_]*_?/g)
 }

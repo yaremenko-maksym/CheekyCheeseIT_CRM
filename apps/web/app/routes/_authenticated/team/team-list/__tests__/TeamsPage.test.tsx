@@ -446,6 +446,11 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('create a senior on a %s
 
 describe('a team brought back beside the list of archived ones', () => {
   const NEXT = { ...OLD, id: 'next', name: 'Епсилон' }
+  const again = (client: QueryClient) =>
+    act(async () => {
+      await client.invalidateQueries({ queryKey: ['teams'] })
+      await new Promise((drawn) => setTimeout(drawn))
+    })
 
   it.each(['desktop', 'tablet'] as const)('%s: its row stays and says so', async (on) => {
     replies['/teams?archived=true'] = [OLD, NEXT]
@@ -453,7 +458,7 @@ describe('a team brought back beside the list of archived ones', () => {
     expect(await card('old')).toHaveTextContent('В архіві')
 
     replies['/teams?archived=true'] = [NEXT]
-    await act(() => client.invalidateQueries({ queryKey: ['teams'] }))
+    await again(client)
     expect(names()).toEqual(['Дельта', 'Епсилон'])
     expect(await card('old')).toHaveTextContent('Відновлено')
     expect(await card('old')).not.toHaveTextContent('В архіві')
@@ -465,7 +470,7 @@ describe('a team brought back beside the list of archived ones', () => {
     const { client } = renderPage({ from: { status: 'archived' }, selectedId: 'next' })
     await card('old')
     replies['/teams?archived=true'] = [NEXT]
-    await act(() => client.invalidateQueries({ queryKey: ['teams'] }))
+    await again(client)
     expect(names()).toEqual(['Епсилон'])
   })
 })

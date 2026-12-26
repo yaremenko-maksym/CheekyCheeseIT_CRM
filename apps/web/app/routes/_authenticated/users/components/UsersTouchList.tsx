@@ -400,7 +400,8 @@ export function UsersTouchList({
       ref={rolePicker}
       data-testid="users-role-chip"
       data-active={roleLabel ? 'true' : undefined}
-      className="group flex shrink-0 items-center max-[359px]:order-first"
+      // The cross stands inside the chip. A ring, not a border: the buttons keep the whole 44 px.
+      className="group flex shrink-0 items-center rounded-full ring-inset max-[359px]:order-first data-[active=true]:bg-primary/10 data-[active=true]:ring-1 data-[active=true]:ring-primary/60"
     >
       <OptionPicker<Role | typeof ALL_ROLES>
         device={device}
@@ -416,7 +417,7 @@ export function UsersTouchList({
           className: cn(
             CHIP_LAYOUT,
             'h-11 border border-dashed border-border active:bg-accent',
-            'group-data-[active=true]:border-solid group-data-[active=true]:border-primary/60 group-data-[active=true]:bg-primary/10',
+            'group-data-[active=true]:border-transparent group-data-[active=true]:pr-0',
             FOCUS_RING,
           ),
         }}
@@ -605,6 +606,15 @@ export function UsersTouchList({
         >
           {roleLabel ? [roleChip, statusPills] : [statusPills, roleChip]}
         </div>
+        {online || !users ? null : (
+          <p
+            data-testid="users-offline-line"
+            className="mx-4 flex items-start gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm"
+          >
+            <WifiOff aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <Trans>Немає з’єднання. Показано збережені дані.</Trans>
+          </p>
+        )}
         <div className="flex h-11 items-center justify-between gap-3 pl-4 pr-2">
           <p
             data-testid="users-count"
@@ -636,12 +646,6 @@ export function UsersTouchList({
             </OptionPicker>
           ) : null}
         </div>
-        {online || !users ? null : (
-          <p className="flex items-center gap-2 bg-muted px-4 py-2 text-sm text-muted-foreground">
-            <WifiOff aria-hidden className="h-4 w-4 shrink-0" />
-            <Trans>Немає з’єднання. Показано збережені дані.</Trans>
-          </p>
-        )}
       </div>
       {body()}
       {mobile ? (

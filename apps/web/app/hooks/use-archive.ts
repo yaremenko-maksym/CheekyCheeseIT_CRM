@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
@@ -10,6 +11,7 @@ import {
 } from '@/components/users/user-dialog/useUserDialogMutations'
 import { assertOnline, extractBackendMessage, OfflineError } from '@/lib/axios-utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { snackbar } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
 
 export type EntityType = 'user' | 'team' | 'project'
@@ -138,17 +140,19 @@ export function useArchiveEntity(
       if (entityType === 'project') {
         qc.invalidateQueries({ queryKey: ['projects'] })
       }
-      const labels: Record<EntityType, string> = {
-        user: t`Користувача заархівовано`,
-        team:
-          pair === 'SENIOR'
-            ? t`Команду та сеньйора архівовано`
-            : pair === 'DROP'
-              ? t`Команду та дропа архівовано`
-              : t`Команду архівовано`,
-        project: t`Проєкт заархівовано`,
-      }
-      toast.success(labels[entityType])
+      if (entityType === 'team')
+        snackbar({
+          message:
+            pair === 'SENIOR'
+              ? msg`Команду та сеньйора архівовано`
+              : pair === 'DROP'
+                ? msg`Команду та дропа архівовано`
+                : msg`Команду архівовано`,
+        })
+      else
+        toast.success(
+          entityType === 'user' ? t`Користувача заархівовано` : t`Проєкт заархівовано`,
+        )
     },
     onError: (err: unknown) => {
       if (toldForTeam(entityType, entityId, err)) return
@@ -205,14 +209,20 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
           qc.invalidateQueries({ queryKey: ['users'] })
         }
       }
-      const labels: Record<EntityType, string> = {
-        user: t`Користувача відновлено`,
-        team: isDropTeam ? t`Команду та дропа відновлено` : t`Команду та сеньйора відновлено`,
-        project: variables?.cascade
-          ? t`Відновлено: проєкт, сеньйор, команда`
-          : t`Проєкт відновлено`,
-      }
-      toast.success(labels[entityType])
+      if (entityType === 'team')
+        snackbar({
+          message: isDropTeam
+            ? msg`Команду та дропа відновлено`
+            : msg`Команду та сеньйора відновлено`,
+        })
+      else
+        toast.success(
+          entityType === 'user'
+            ? t`Користувача відновлено`
+            : variables?.cascade
+              ? t`Відновлено: проєкт, сеньйор, команда`
+              : t`Проєкт відновлено`,
+        )
     },
     onError: (err: unknown) => {
       // The caller opens the cascade modal for this one; any other 409 has a text to show.

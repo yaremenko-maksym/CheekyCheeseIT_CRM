@@ -50,7 +50,7 @@ export function SeniorAvailabilitySection({
   })
   return (
     <RecordSection title={<Trans>Доступність</Trans>} testId="senior-availability-section">
-      <div className="space-y-3 border-y border-border bg-card px-4 py-3 sm:border-b-0 sm:bg-transparent sm:px-0">
+      <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:bg-transparent sm:px-0">
         {query.isPending && <AvailabilitySkeleton form={canEdit} />}
         {query.data === undefined && query.isError && <SectionFailed query={query} />}
         {query.data !== undefined &&

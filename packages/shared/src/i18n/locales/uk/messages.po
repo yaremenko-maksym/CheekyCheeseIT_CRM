@@ -544,10 +544,6 @@ msgstr "Завантаження лише заповнює поля. Стату�
 msgid "Роль"
 msgstr "Роль"
 
-#: apps/web/app/components/users/user-dialog/FormFailures.tsx
-msgid "Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз."
-msgstr "Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз."
-
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "сплив термін авторизації"
 msgstr "сплив термін авторизації"
@@ -783,10 +779,6 @@ msgstr "У черзі на перевірку"
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "Архівувати проєкт"
 msgstr "Архівувати проєкт"
-
-#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
-msgid "Приберіть ім’я, email або телефон — контакти не потрапляють у текст резюме"
-msgstr "Приберіть ім’я, email або телефон — контакти не потрапляють у текст резюме"
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Сума всіх оплачених операційних витрат компанії."
@@ -1829,10 +1821,6 @@ msgstr "Прикріпити чек"
 msgid "Перейти"
 msgstr "Перейти"
 
-#: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
-msgid "Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є."
-msgstr "Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є."
-
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Сума всіх виплачених зарплат співробітникам компанії за весь час."
 msgstr "Сума всіх виплачених зарплат співробітникам компанії за весь час."
@@ -1914,10 +1902,6 @@ msgstr "Хеш PDF (8)"
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Банк (необов’язково)"
 msgstr "Банк (необов’язково)"
-
-#: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
-msgid "Оновлюємо й перевіряємо текст…"
-msgstr "Оновлюємо й перевіряємо текст…"
 
 #: apps/web/app/components/user-profile/CredentialEditPanel.tsx
 msgid "Дані для входу збережено"
@@ -2376,6 +2360,12 @@ msgstr "Деталі проєкту"
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Створити вакансію"
 msgstr "Створити вакансію"
+
+#. placeholder {0}: resume.version
+#. placeholder {1}: resume.updatedByName
+#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
+msgid "Версія {0}, останній редактор: {1}"
+msgstr "Версія {0}, останній редактор: {1}"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PossibleDuplicates.tsx
@@ -5646,6 +5636,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/user-dialog/ContractStep.tsx
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
@@ -6345,6 +6336,10 @@ msgstr "Розпізнати текст"
 msgid "Завантаження…"
 msgstr "Завантаження…"
 
+#: apps/web/app/components/users/user-dialog/RolesSection.tsx
+msgid "вже обрано"
+msgstr "вже обрано"
+
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
 msgid "Проєкт відхилено, адмін побачить причину"
 msgstr "Проєкт відхилено, адмін побачить причину"
@@ -6664,6 +6659,10 @@ msgstr "Добовий ліміт автоматичного розпізнав�
 msgid "Розбивка зароблених сум"
 msgstr "Розбивка зароблених сум"
 
+#: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
+msgid "Оновлюємо й перевіряємо текст"
+msgstr "Оновлюємо й перевіряємо текст"
+
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Частка невідома. Оновіть сторінку"
 msgstr "Частка невідома. Оновіть сторінку"
@@ -6718,13 +6717,13 @@ msgstr "Нотатка"
 msgid "Активні проєкти"
 msgstr "Активні проєкти"
 
-#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
-msgid "Пишіть лише латиницею — резюме англійською"
-msgstr "Пишіть лише латиницею — резюме англійською"
-
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "Виплата в USDT (підтверджено вручну)"
+
+#: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
+msgid "Пишемо текст, звіряємо з фактами, збираємо PDF, ATS-перевірка, візуальна перевірка"
+msgstr "Пишемо текст, звіряємо з фактами, збираємо PDF, ATS-перевірка, візуальна перевірка"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -7617,6 +7616,10 @@ msgstr "Створити знову"
 msgid "Почалося зі зміни конфігурації на версію {0}"
 msgstr "Почалося зі зміни конфігурації на версію {0}"
 
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Нічого не надіслано, зміни залишилися у формі."
+msgstr "Нічого не надіслано, зміни залишилися у формі."
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Показати"
@@ -8111,6 +8114,7 @@ msgstr "Текст вакансії"
 
 #. placeholder {0}: label(role)
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
+#: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Прибрано: {0}"
 msgstr "Прибрано: {0}"
 
@@ -8482,10 +8486,6 @@ msgstr "Поля заповнено зі сторінки {prefillHost}. Пер�
 msgid "Список"
 msgstr "Список"
 
-#: apps/web/app/components/users/user-dialog/FormFailures.tsx
-msgid "Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі."
-msgstr "Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі."
-
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Усі відповідальні"
@@ -8513,6 +8513,10 @@ msgstr "Розрахуватися"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
 msgstr "Сума відрізняється від розрахунку за курсом на {0}% ({1}). Перевірте, чи все правильно — зарплата буде закрита повністю на введену суму."
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Не вдалося перевірити поточні реквізити"
+msgstr "Не вдалося перевірити поточні реквізити"
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -8723,6 +8727,10 @@ msgstr "Залишити"
 msgid "Ліміт джерела на добу: залишилось {remaining} з {limit}"
 msgstr "Ліміт джерела на добу: залишилось {remaining} з {limit}"
 
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Реквізити змінили, поки форма була відкрита"
+msgstr "Реквізити змінили, поки форма була відкрита"
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Відв’язати запис?"
 msgstr "Відв’язати запис?"
@@ -8730,6 +8738,10 @@ msgstr "Відв’язати запис?"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Пункти"
 msgstr "Пункти"
+
+#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+msgid "Приберіть ім’я, email або телефон: контакти не потрапляють у текст резюме"
+msgstr "Приберіть ім’я, email або телефон: контакти не потрапляють у текст резюме"
 
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "USDT (ERC-20), мережа Ethereum"
@@ -9396,6 +9408,10 @@ msgstr "Сума"
 msgid "Заповніть виділені поля"
 msgstr "Заповніть виділені поля"
 
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Нічого не створено. <0>{email}</0> або особистий email <1>{personalEmail}</1> уже використовує інший користувач. Введене залишилось у формі."
+msgstr "Нічого не створено. <0>{email}</0> або особистий email <1>{personalEmail}</1> уже використовує інший користувач. Введене залишилось у формі."
+
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "День"
 msgstr "День"
@@ -9457,12 +9473,6 @@ msgstr "Гаманець USDT (ERC-20)"
 #: apps/web/app/lib/documents-filter-sort.ts
 msgid "Ім’я: Я–А"
 msgstr "Ім’я: Я–А"
-
-#. placeholder {0}: resume.version
-#. placeholder {1}: resume.updatedByName
-#: apps/web/app/components/user-profile/resume/ResumeTab.tsx
-msgid "Версія {0} · останній редактор: {1}"
-msgstr "Версія {0} · останній редактор: {1}"
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Очікує перевірки"
@@ -9885,6 +9895,10 @@ msgstr "Редагувати пункт {bulletN}, місце роботи {posi
 msgid "Максимум"
 msgstr "Максимум"
 
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Нічого не створено: користувач з email <0>{email}</0> уже є. Введене залишилось у формі."
+msgstr "Нічого не створено: користувач з email <0>{email}</0> уже є. Введене залишилось у формі."
+
 #: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
 msgid "Ви вийшли з команди"
 msgstr "Ви вийшли з команди"
@@ -10114,6 +10128,10 @@ msgstr "Користувач: <0>{name}</0>"
 #: apps/web/app/components/user-profile/contract/MissingFieldsBanner.tsx
 msgid "З профілю співробітника (заповніть там):"
 msgstr "З профілю співробітника (заповніть там):"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Користувач з email <0>{email}</0> уже є в списку. Перевірте його, перш ніж створювати ще раз."
+msgstr "Користувач з email <0>{email}</0> уже є в списку. Перевірте його, перш ніж створювати ще раз."
 
 #. placeholder {0}: parts.length
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExistingSalaryParts.tsx
@@ -10525,6 +10543,10 @@ msgstr "Поки немає відгуків"
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Є незбережені зміни. Якщо перейти, їх буде втрачено"
 msgstr "Є незбережені зміни. Якщо перейти, їх буде втрачено"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Нічого не створено. <0>{email}</0> уже використовує інший користувач. Введене залишилось у формі."
+msgstr "Нічого не створено. <0>{email}</0> уже використовує інший користувач. Введене залишилось у формі."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не вдалося скопіювати Webhook URL"
@@ -11267,10 +11289,6 @@ msgstr "Створити дропа"
 msgid "Скинути прив’язку"
 msgstr "Скинути прив’язку"
 
-#: apps/web/app/components/users/user-dialog/FormFailures.tsx
-msgid "Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у формі."
-msgstr "Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у формі."
-
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "Зображення JPEG"
@@ -11999,6 +12017,10 @@ msgstr "Запит ще може виконуватися. Зачекайте х
 msgid "Основне"
 msgstr "Основне"
 
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Ще невідомо, чи створено <0>{email}</0>. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується."
+msgstr "Ще невідомо, чи створено <0>{email}</0>. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується."
+
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Пароль скопійовано"
 msgstr "Пароль скопійовано"
@@ -12085,6 +12107,10 @@ msgstr "{label}: {used} / {total, plural, one {# запис} few {# записи
 #: apps/web/app/components/documents/document-labels.ts
 msgid "Підписано"
 msgstr "Підписано"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Нічого не надіслано. Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть вручну."
+msgstr "Нічого не надіслано. Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть вручну."
 
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 msgid "Верстка резюме не зібралася. Змініть оформлення або зверніться до адміністратора."
@@ -12645,6 +12671,10 @@ msgstr "Розділ доступний лише для ролі «{roleLabel}»
 msgid "Витрата ділиться з обраним менеджером за його часткою."
 msgstr "Витрата ділиться з обраним менеджером за його часткою."
 
+#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+msgid "Пишіть лише латиницею: резюме англійською"
+msgstr "Пишіть лише латиницею: резюме англійською"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Збережена версія змінилася."
 msgstr "Збережена версія змінилася."
@@ -12964,10 +12994,6 @@ msgstr "Адміністратор"
 msgid "Компанія (лише власник)"
 msgstr "Компанія (лише власник)"
 
-#: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
-msgid "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
-msgstr "Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна перевірка"
-
 #: apps/web/app/hooks/use-document-download.ts
 msgid "Файл не завантажено. Спробуйте ще раз"
 msgstr "Файл не завантажено. Спробуйте ще раз"
@@ -12983,10 +13009,6 @@ msgstr "Готових медіафайлів ще немає."
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Свою роль змінити не можна"
 msgstr "Свою роль змінити не можна"
-
-#: apps/web/app/components/users/user-dialog/FormFailures.tsx
-msgid "Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший користувач. Введене залишилось у формі."
-msgstr "Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший користувач. Введене залишилось у формі."
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Підписати рахунок?"
@@ -13183,6 +13205,10 @@ msgstr "Не вдалося завантажити документ — спро
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Термін вакансії на джерелі минув"
 msgstr "Термін вакансії на джерелі минув"
+
+#: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
+msgid "Цей текст змінила людина, перевірку фактів для нього не запускали."
+msgstr "Цей текст змінила людина, перевірку фактів для нього не запускали."
 
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "немає перевіреного зразка відповіді"
@@ -13429,6 +13455,10 @@ msgstr "Створити свою команду"
 msgid "Ступінь / спеціальність"
 msgstr "Ступінь / спеціальність"
 
+#: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
+msgid "Згенерований текст не пройшов звірку з фактами. Тут ваші нотатки як є."
+msgstr "Згенерований текст не пройшов звірку з фактами. Тут ваші нотатки як є."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Потрібен секрет"
 msgstr "Потрібен секрет"
@@ -13586,10 +13616,6 @@ msgstr "Призначено: {team}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Назва і опис вакансії для лендингу іншими мовами."
 msgstr "Назва і опис вакансії для лендингу іншими мовами."
-
-#: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
-msgid "Перевірено {date} · {name}"
-msgstr "Перевірено {date} · {name}"
 
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Усього доходів"
@@ -14763,10 +14789,6 @@ msgstr "Текст контракту"
 msgid "Додайте будь-яку сторінку в закладки кнопкою поширення (квадрат зі стрілкою вгору). Потім відкрийте закладки, увімкніть редагування й виберіть її."
 msgstr "Додайте будь-яку сторінку в закладки кнопкою поширення (квадрат зі стрілкою вгору). Потім відкрийте закладки, увімкніть редагування й виберіть її."
 
-#: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
-msgid "Цей текст змінила людина — перевірку фактів для нього не запускали."
-msgstr "Цей текст змінила людина — перевірку фактів для нього не запускали."
-
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Історія подій"
 msgstr "Історія подій"
@@ -15532,6 +15554,10 @@ msgstr "{count, plural, one {Враховано # запис, внесений �
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "{0} в архіві"
 msgstr "{0} в архіві"
+
+#: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
+msgid "Перевірено {date}, {name}"
+msgstr "Перевірено {date}, {name}"
 
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна: резюме доведеться завантажити або заповнити заново."
@@ -16303,6 +16329,10 @@ msgstr "Рахуємо, що зміниться…"
 msgid "Сторони"
 msgstr "Сторони"
 
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Не змінюється"
+msgstr "Не змінюється"
+
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -16638,11 +16668,6 @@ msgstr "Дохід за останній місяць"
 msgid " (адмін)"
 msgstr " (адмін)"
 
-#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
-#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
-msgid "Усе заповнено — можна надсилати"
-msgstr "Усе заповнено — можна надсилати"
-
 #. placeholder {0}: formatMoney(thisMonthEarned, 'USD', locale)
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "+{0} цього місяця"
@@ -16797,6 +16822,11 @@ msgstr "Київ, вул. Хрещатик, 1"
 msgid "Дохід з проєкту (готівка)"
 msgstr "Дохід з проєкту (готівка)"
 
+#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+#: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
+msgid "Усе заповнено, можна надсилати"
+msgstr "Усе заповнено, можна надсилати"
+
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
 msgstr "З клієнтом"
@@ -16903,10 +16933,6 @@ msgstr "PDF не пройшов перевірку читабельності д
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Ліміт акаунта на добу"
 msgstr "Ліміт акаунта на добу"
-
-#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
-msgid "Ще невідомо, чи створено {email}. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується."
-msgstr "Ще невідомо, чи створено {email}. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується."
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx

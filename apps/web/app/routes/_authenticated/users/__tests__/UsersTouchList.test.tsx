@@ -786,7 +786,9 @@ describe('UsersTouchList: exact contracts', () => {
 
   it.each(['SENIOR', 'DROP', 'JUNIOR'] as const)('restores a %s with the role', (role) => {
     setup({ all: [makeUser({ role })] })
-    expect(restoreArgs).toStrictEqual([['u-1', { name: 'Олена Коваль', role }]])
+    expect(restoreArgs).toStrictEqual([
+      ['u-1', { name: 'Олена Коваль', role, onRestored: expect.any(Function) }],
+    ])
   })
 
   it('flags only the own row as self', () => {
@@ -919,9 +921,12 @@ describe('UsersTouchList: exact contracts', () => {
     expect(screen.getByTestId('users-role-chip')).not.toHaveAttribute('data-active')
     expect(screen.getByRole('button', { name: 'Роль' })).toHaveClass(
       'border-dashed',
-      'group-data-[active=true]:border-solid',
-      'group-data-[active=true]:border-primary/60',
-      'group-data-[active=true]:bg-primary/10',
+      'group-data-[active=true]:border-transparent',
+    )
+    // The outline goes round the cross too.
+    expect(screen.getByTestId('users-role-chip')).toHaveClass(
+      'data-[active=true]:ring-primary/60',
+      'data-[active=true]:bg-primary/10',
     )
   })
 

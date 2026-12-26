@@ -358,7 +358,7 @@ export function ResumeTab({
                 <span className="min-w-0 break-words">
                   {resume.updatedByName ? (
                     <Trans>
-                      Версія {resume.version} · останній редактор: {resume.updatedByName}
+                      Версія {resume.version}, останній редактор: {resume.updatedByName}
                     </Trans>
                   ) : (
                     <Trans>Версія {resume.version}</Trans>

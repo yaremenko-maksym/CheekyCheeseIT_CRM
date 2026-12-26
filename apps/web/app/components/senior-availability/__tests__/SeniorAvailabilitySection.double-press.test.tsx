@@ -14,7 +14,6 @@ let now = 10_000
 beforeEach(async () => {
   now += 10_000
   vi.spyOn(Date, 'now').mockImplementation(() => now)
-  vi.spyOn(performance, 'now').mockImplementation(() => now)
   await loadCatalog('uk')
 })
 afterEach(() => vi.restoreAllMocks())

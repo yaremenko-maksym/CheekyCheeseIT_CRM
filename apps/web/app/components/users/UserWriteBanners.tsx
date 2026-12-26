@@ -1,10 +1,11 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { CircleAlert, CircleHelp, Info, Loader2 } from 'lucide-react'
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { UserProfileDto } from '@crm/shared'
+import { EmailText } from '@/components/user-profile/RecordSection'
 import { PendingLabel } from '@/components/users/PendingLabel'
 import { Button } from '@/components/ui/button'
 import { snackbar } from '@/lib/undo-toast'
@@ -39,16 +40,6 @@ export async function checkArchiveWrite(
   }
 }
 
-/** Breaks before «@» and after a dot, never inside a word (R7-30). */
-function Email({ children }: { children: string }) {
-  return children.split(/(?=@)|(?<=\.)/).map((part, at) => (
-    <Fragment key={at}>
-      {at > 0 ? <wbr /> : null}
-      {part}
-    </Fragment>
-  ))
-}
-
 type NamedKind = Exclude<Write['kind'], 'create'>
 /** After a reload, or for a person outside the list, no name is known (CP-M-1). */
 const NAMELESS: Record<'unknown' | 'failed', Record<NamedKind, MessageDescriptor>> = {
@@ -78,7 +69,7 @@ export function WriteTitle({ write, name }: { write: Write; name: string }) {
     if (state === 'pending') {
       return (
         <Trans>
-          Створюємо користувача: <Email>{email}</Email>
+          Створюємо користувача: <EmailText>{email}</EmailText>
         </Trans>
       )
     }
@@ -86,7 +77,7 @@ export function WriteTitle({ write, name }: { write: Write; name: string }) {
     if (state === 'unchanged') {
       return (
         <Trans>
-          <Email>{email}</Email> у списку немає, схоже, користувача не створено.
+          <EmailText>{email}</EmailText> у списку немає, схоже, користувача не створено.
         </Trans>
       )
     }
@@ -100,7 +91,7 @@ export function WriteTitle({ write, name }: { write: Write; name: string }) {
     if (state === 'unknown') {
       return (
         <Trans>
-          Невідомо, чи створено <Email>{email}</Email>
+          Невідомо, чи створено <EmailText>{email}</EmailText>
         </Trans>
       )
     }

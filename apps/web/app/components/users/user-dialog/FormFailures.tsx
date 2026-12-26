@@ -8,6 +8,8 @@ import {
   NotSentError,
   type CreateFailure,
 } from './useUserDialogMutations'
+import { EmailText } from '@/components/user-profile/RecordSection'
+import { PayoutNotCheckedError } from './payout-check'
 
 /** The archived person who has the refused email; restoring them is often the real way forward. */
 export interface ArchivedHolder {
@@ -67,7 +69,8 @@ export function CreateFailureAlert({
         title={<Trans>Схоже, цього користувача вже створено</Trans>}
       >
         <Trans>
-          Користувач з email {email} уже є в списку. Перевірте його, перш ніж створювати ще раз.
+          Користувач з email <EmailText>{email}</EmailText> уже є в списку. Перевірте його, перш ніж
+          створювати ще раз.
         </Trans>
       </FormAlert>
     )
@@ -100,7 +103,8 @@ export function CreateFailureAlert({
         actions={holder ? [openProfile(holder)] : []}
       >
         <Trans>
-          Нічого не створено: користувач з email {email} уже є. Введене залишилось у формі.
+          Нічого не створено: користувач з email <EmailText>{email}</EmailText> уже є. Введене
+          залишилось у формі.
         </Trans>{' '}
         {holder ? <HolderLine name={holder.name} /> : null}
       </FormAlert>
@@ -130,13 +134,14 @@ export function CreateFailureAlert({
       >
         {personalEmail ? (
           <Trans>
-            Нічого не створено. {email} або особистий email {personalEmail} уже використовує інший
-            користувач. Введене залишилось у формі.
+            Нічого не створено. <EmailText>{email}</EmailText> або особистий email{' '}
+            <EmailText>{personalEmail}</EmailText> уже використовує інший користувач. Введене
+            залишилось у формі.
           </Trans>
         ) : (
           <Trans>
-            Нічого не створено. {email} уже використовує інший користувач. Введене залишилось у
-            формі.
+            Нічого не створено. <EmailText>{email}</EmailText> уже використовує інший користувач.
+            Введене залишилось у формі.
           </Trans>
         )}
       </FormAlert>
@@ -202,9 +207,23 @@ export function HeldNotice() {
   )
 }
 
-/** Someone else changed the same fields while this save had no answer. */
-export function ConflictNotice() {
-  return (
+/**
+ * Someone else changed the same fields while this save had no answer; `payout`: the payout details,
+ * found before the send.
+ */
+export function ConflictNotice({ payout = false }: { payout?: boolean }) {
+  return payout ? (
+    <FormAlert
+      tone="unknown"
+      testId="payout-moved"
+      title={<Trans>Реквізити змінили, поки форма була відкрита</Trans>}
+    >
+      <Trans>
+        Нічого не надіслано. Поля показують поточні значення з сервера. Ваше значення стоїть під
+        кожним зміненим полем. Перевірте й збережіть вручну.
+      </Trans>
+    </FormAlert>
+  ) : (
     <FormAlert
       tone="unknown"
       testId="user-edit-conflict"
@@ -218,8 +237,30 @@ export function ConflictNotice() {
   )
 }
 
-export function EditFailureAlert({ error, checked, checkFailed, stillRunning }: CheckedProps) {
+/** The payout details could not be read right before the send, so nothing went out. */
+export function PayoutNotCheckedAlert({ onRetry }: { onRetry: () => void }) {
+  return (
+    <FormAlert
+      testId="payout-not-checked"
+      title={<Trans>Не вдалося перевірити поточні реквізити</Trans>}
+      actions={[
+        { label: <Trans>Повторити</Trans>, onClick: onRetry, testId: 'payout-check-retry' },
+      ]}
+    >
+      <Trans>Нічого не надіслано, зміни залишилися у формі.</Trans>
+    </FormAlert>
+  )
+}
+
+export function EditFailureAlert({
+  error,
+  checked,
+  checkFailed,
+  stillRunning,
+  onRetry,
+}: CheckedProps & { onRetry: () => void }) {
   const { t } = useLingui()
+  if (error instanceof PayoutNotCheckedError) return <PayoutNotCheckedAlert onRetry={onRetry} />
   const shareOnly = error instanceof ManagerShareNotSavedError
   if (isUnknownOutcome(error) && !checked) {
     return (

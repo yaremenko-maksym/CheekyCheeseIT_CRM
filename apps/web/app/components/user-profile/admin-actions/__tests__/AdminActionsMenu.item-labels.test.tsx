@@ -96,11 +96,12 @@ describe('AdminActionsMenu: focus after a dialog', () => {
     const user = userEvent.setup()
     await user.click(screen.getByTestId('admin-actions-trigger'))
     await user.click(screen.getByRole('menuitem', { name }))
-    const dialog = await screen.findByRole('dialog')
+    const role = action === 'archive' ? 'alertdialog' : 'dialog'
+    const dialog = await screen.findByRole(role)
     // eslint-disable-next-line testing-library/no-node-access -- any field of the dialog may hold the focus
     await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
     await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole(role)).not.toBeInTheDocument())
     await waitFor(() => expect(screen.getByTestId('admin-actions-trigger')).toHaveFocus())
   })
 })

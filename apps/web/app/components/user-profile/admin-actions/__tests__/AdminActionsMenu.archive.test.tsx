@@ -122,7 +122,7 @@ describe('«Архівувати» in the menu of a profile', () => {
     await archive()
     await screen.findByTestId('archive-unknown')
     expect(screen.queryByTestId('user-write-banners')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Закрити' })[0]!)
     expect(await screen.findByTestId('user-write-archive-unknown')).toBeVisible()
 
     await ask()
@@ -181,7 +181,7 @@ describe('«Архівувати» in the menu of a profile', () => {
   })
 
   it('an undo that failed stays on the page with a way to repeat it', async () => {
-    vi.mocked(api.post).mockRejectedValue(refused(500, 'x'))
+    vi.mocked(api.post).mockRejectedValue(refused(409, 'x'))
     show()
     await archive()
     await waitFor(() => expect(feedback().at(-1)?.action).toBeDefined())

@@ -804,16 +804,31 @@ test.describe('Team page', () => {
       await expect(page.getByText(/^Невідомо, чи/)).toHaveCount(0)
     })
 
-    test('«Змінити сеньйора» opens on the select', async ({ asAdmin: page }) => {
-      await page.route(new RegExp(`${API_RE}/teams/${DROP_TEAM.id}$`), (r) =>
-        jsonValid(r, teamSchema, DROP_TEAM),
-      )
-      await page.setViewportSize({ width: 1440, height: 900 })
-      await page.goto(`/team/${DROP_TEAM.id}`)
-      await page.getByTestId('team-actions').click()
-      await page.getByTestId('team-rotate-senior-button').click()
-      await expect(page.getByTestId('team-rotate-senior-select')).toBeFocused()
-    })
+    for (const width of [375, 1440]) {
+      test(`${width} px: «Змінити сеньйора» takes the focus from «Інші дії»`, async ({
+        asAdmin: page,
+      }) => {
+        await page.route(new RegExp(`${API_RE}/teams/${DROP_TEAM.id}$`), (r) =>
+          jsonValid(r, teamSchema, DROP_TEAM),
+        )
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto(`/team/${DROP_TEAM.id}`)
+        const actions = page.getByTestId('team-actions')
+        await actions.click()
+        await page.getByTestId('team-rotate-senior-button').click()
+        const select = page.getByTestId('team-rotate-senior-select')
+        await expect(select).toBeVisible()
+        await expect(page.getByRole('menu')).toHaveCount(0)
+        // A phone opens a sheet, and no field of it takes the focus: only what is in it may have it.
+        if (width === 1440) await expect(select).toBeFocused()
+        else
+          await expect
+            .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]')))
+            .toBe(true)
+        await page.keyboard.press('Escape')
+        await expect(actions).toBeFocused()
+      })
+    }
 
     for (const width of [375, 1440]) {
       test(`${width} px, two HR and the notes: the members do not move when the team comes`, async ({

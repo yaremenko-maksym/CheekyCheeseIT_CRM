@@ -890,7 +890,11 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(await undoButton())
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/users/u-1/unarchive'))
     // Nothing but the person was archived, so nothing else is said to be back (SOL-U3B-M-4).
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringMatching(/^Користувача відновлено: \S/),
+      ),
+    )
   })
 
   const tx = {
@@ -933,7 +937,11 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       undo.click()
       undo.click()
     })
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
+    await vi.waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringMatching(/^Користувача відновлено: \S/),
+      ),
+    )
     expect(post.mock.calls).toEqual([['/users/u-1/unarchive']])
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
@@ -1621,6 +1629,7 @@ describe('ArchiveUserConfirmDialog (users list): main’s #1892 and #1900', () =
       await vi.waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
       expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
         ['users-admin'],
+        ['users'],
         ['user-profile', 'u-1'],
         ...more,
       ])

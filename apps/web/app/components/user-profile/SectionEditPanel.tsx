@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import type { UserProfileDto } from '@crm/shared'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -8,6 +9,11 @@ import { FormIssuesContext, type FormIssues } from '@/components/users/form-issu
 import { FormAlert } from '@/components/users/user-dialog/FormAlert'
 import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
 import { useDoublePress } from '@/hooks/use-double-press'
+import { PayoutNotCheckedAlert } from '@/components/users/user-dialog/FormFailures'
+import {
+  PayoutMovedError,
+  PayoutNotCheckedError,
+} from '@/components/users/user-dialog/payout-check'
 import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
 import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { UserFormDialog } from '@/components/users/user-dialog/UserFormDialog'
@@ -30,6 +36,8 @@ export interface SectionSave {
   target: string
   /** Asked before the send and before the undo; `false` or a failure means nothing is sent. */
   mayGo?: (() => Promise<boolean>) | undefined
+  /** Asked right before the send; a failure of it means nothing is sent. */
+  check?: (() => Promise<void>) | undefined
   send: () => Promise<unknown>
   /** The write that brings the previous value back; none where the API cannot. */
   undo?: (() => Promise<unknown>) | undefined
@@ -60,12 +68,17 @@ export function useSectionSave() {
     void toast.error(getApiErrorMessage(error, t`Не вдалося зберегти зміни`))
 
   /** `false`: another account is signed in by now, and none of this is theirs. */
-  const run = async ({ target, mayGo, refresh }: SectionSave, send: () => Promise<unknown>) => {
+  const run = async (
+    { target, mayGo, refresh }: SectionSave,
+    send: () => Promise<unknown>,
+    check?: SectionSave['check'],
+  ) => {
     const session = feedbackSession()
     const isMine = () => session === feedbackSession()
     assertOnline()
     // Stryker disable next-line ArrowFunction: equivalent, `undefined` refuses like `false`
     if (mayGo && !(await mayGo().catch(() => false))) throw new NotSentError(false)
+    await check?.()
     dismissUndoOf(target)
     try {
       await sendRequest(target, send)
@@ -79,7 +92,7 @@ export function useSectionSave() {
   const save = async (one: SectionSave): Promise<void> => {
     const session = feedbackSession()
     try {
-      if (!(await run(one, one.send))) return
+      if (!(await run(one, one.send, one.check))) return
     } catch (error) {
       if (!isUserSavedViewUnavailable(error)) throw error
       // Saved, only not shown: the form closes, and nothing says that it failed.
@@ -116,6 +129,7 @@ export function SectionEditPanel({
   issues,
   prepare,
   onClose,
+  onPayoutMoved,
   dialog,
   children,
 }: {
@@ -130,6 +144,8 @@ export function SectionEditPanel({
   /** `null`: nothing changed, the form just closes. */
   prepare: () => SectionSave | null
   onClose: () => void
+  /** The payout details are not the ones the form was opened with; nothing was sent. */
+  onPayoutMoved?: (now: UserProfileDto) => void
   /** The words of the dialog; its button is `{testId}-submit`. */
   dialog?: {
     description?: ReactNode
@@ -161,6 +177,11 @@ export function SectionEditPanel({
       },
       onError: (error) => {
         if (!body.current) onError(error)
+        else if (error instanceof PayoutMovedError) {
+          mutation.reset()
+          setPressed(false)
+          onPayoutMoved?.(error.now)
+        }
       },
     }),
   )
@@ -223,6 +244,8 @@ export function SectionEditPanel({
             <Trans>Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.</Trans>
           )}
         </FormAlert>
+      ) : mutation.error instanceof PayoutNotCheckedError ? (
+        <PayoutNotCheckedAlert onRetry={press} />
       ) : mutation.isError ? (
         <FormAlert
           testId="section-edit-error"

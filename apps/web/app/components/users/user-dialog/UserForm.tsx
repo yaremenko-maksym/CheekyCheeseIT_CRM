@@ -195,7 +195,7 @@ export function UserForm({
     viewerId,
     createdUserId,
     onUnchanged: () => setChecked(true),
-    onConflict: (submit, user) => setNow({ submit, user }),
+    onConflict: (submit, user, payout = false) => setNow({ submit, user, payout }),
     onStartAgain: () => {
       createMutation.reset()
       setStep(1)
@@ -261,6 +261,8 @@ export function UserForm({
   const [checked, setChecked] = useState(false)
   /** What was typed and is not what the server has now, by field (R7-02). */
   const [notes, setNotes] = useState<FieldNotes | null>(null)
+  /** The notes come from the look at the payout details before the send. */
+  const [payoutMoved, setPayoutMoved] = useState(false)
   /** How often a save was pressed while the last request may still run: each press says why. */
   const [held, setHeld] = useState(0)
   const form = useForm({ defaultValues: saved.values })
@@ -325,10 +327,15 @@ export function UserForm({
   const current = isCreate ? checkCreate() : checkEdit()
 
   /** The current values in the fields, the person's own ones under them; nothing is sent by itself. */
-  const compare = ({ userId, request, values, hrIds }: EditSubmit, now: UserProfileDto) => {
+  const compare = (
+    { userId, request, before, values, hrIds }: EditSubmit,
+    now: UserProfileDto,
+    payout: boolean,
+  ) => {
     // Stryker disable next-line ObjectLiteral: equivalent, `hrOnly` picks a role only for a user who has none yet
     const current = buildUserDialogDefaults(now, { hrOnly })
-    setNotes(conflictNotes(request, values, now))
+    setNotes(conflictNotes(request, values, now, before))
+    setPayoutMoved(payout)
     form.reset(current)
     markSaved({ user: now, values: current, hrIds })
     // It may still land over what is shown now, so what it changed goes with the next save.
@@ -401,11 +408,15 @@ export function UserForm({
     onOpen: () => void navigate({ to: '/profile/$userId', params: { userId: archived.id } }),
   }
 
-  const [now, setNow] = useState<{ submit: EditSubmit; user: UserProfileDto } | null>(null)
+  const [now, setNow] = useState<{
+    submit: EditSubmit
+    user: UserProfileDto
+    payout: boolean
+  } | null>(null)
   useEffect(() => {
     if (!open || !now) return
     setNow(null)
-    compare(now.submit, now.user)
+    compare(now.submit, now.user, now.payout)
   }, [open, now])
 
   const showFirstIssue = () => requestAnimationFrame(() => focusFirstInvalid(body.current))
@@ -754,7 +765,7 @@ export function UserForm({
                       onWithoutPersonal={createWithoutPersonal}
                     />
                   ) : null}
-                  {notes ? <ConflictNotice /> : null}
+                  {notes ? <ConflictNotice payout={payoutMoved} /> : null}
                   {held > 0 ? <HeldNotice key={held} /> : null}
                   {updateMutation.isError && !emailRefused && !refused?.all ? (
                     <EditFailureAlert
@@ -764,6 +775,7 @@ export function UserForm({
                       checked={checked}
                       checkFailed={write?.checkFailed}
                       stillRunning={write?.stillRunning}
+                      onRetry={save}
                     />
                   ) : null}
                   {emailRefused && holder ? <EmailHolderNotice holder={holder} /> : null}

@@ -21,6 +21,12 @@ import {
   hasNoAnswer,
   isUserSavedViewUnavailable,
 } from '@/lib/axios-utils'
+import {
+  assertSamePayout,
+  carriesPayout,
+  PayoutMovedError,
+  PayoutNotCheckedError,
+} from './payout-check'
 import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import {
   dropWrite,
@@ -67,6 +73,7 @@ export class OtherViewerError extends Error {}
 
 export function isUnknownOutcome(error: unknown): boolean {
   if (error instanceof ManagerShareNotSavedError) return isUnknownOutcome(error.original)
+  if (error instanceof PayoutNotCheckedError) return false
   return error instanceof NotSentError ? error.afterUnknown : hasNoAnswer(error)
 }
 
@@ -152,7 +159,7 @@ export function useUserDialogMutations({
   /** A check found that an edit or a contract save changed nothing. */
   onUnchanged: () => void
   /** A check found other values in the fields the save changed. */
-  onConflict: (submit: EditSubmit, now: UserProfileDto) => void
+  onConflict: (submit: EditSubmit, now: UserProfileDto, payout?: boolean) => void
   /** A check found no created user: the form goes back to its first step. */
   onStartAgain: () => void
   onClose: () => void
@@ -389,6 +396,7 @@ export function useUserDialogMutations({
       const { managerSharePercent, ...data } = request
       // Never after an unknown outcome: such a form stays shut until a check has settled it.
       await assertRepeated(false)
+      if (carriesPayout(data)) await assertSamePayout(`/users/${userId}`, before)
       let user: UserProfileDto | null = before
       /** The answer of a saved PATCH that the server could not show. */
       let notShown: unknown
@@ -432,6 +440,11 @@ export function useUserDialogMutations({
     },
     onMutate: ({ userId, before }) => begin({ kind: 'edit', userId, name: before.displayName }),
     onError: (error, submit) => {
+      if (error instanceof PayoutMovedError) {
+        patchWrite(writeId, { state: 'conflict' })
+        onConflict(submit, error.now, true)
+        return
+      }
       const shareOnly = error instanceof ManagerShareNotSavedError
       const unknown = isUnknownOutcome(error)
       end(error, unknown, () => checkEdited(submit, shareOnly))

@@ -27,7 +27,7 @@ import {
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROLES, type Role } from '@/components/users/constants'
-import { EmailText } from '@/components/user-profile/RecordSection'
+import { EmailText, TelegramText } from '@/components/user-profile/RecordSection'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { useOnline } from '@/hooks/use-online'
 import { useSearchText } from '@/hooks/use-search-text'
@@ -390,7 +390,7 @@ function DeskRow({
               <Trans>Не вказано</Trans>
             ) : telegramHref ? (
               <a href={telegramHref} target="_blank" rel="noopener noreferrer" className={LINK}>
-                {user.telegram}
+                <TelegramText>{user.telegram}</TelegramText>
               </a>
             ) : (
               user.telegram

@@ -244,8 +244,7 @@ export function ResumeVerificationProgress({
             <Trans>Перевірка</Trans>
             <span className="block text-xs text-muted-foreground">
               <Trans>
-                Пишемо текст · Звіряємо з фактами · Збираємо PDF · ATS-перевірка · Візуальна
-                перевірка
+                Пишемо текст, звіряємо з фактами, збираємо PDF, ATS-перевірка, візуальна перевірка
               </Trans>
             </span>
           </Stage>
@@ -368,7 +367,7 @@ export function VerificationBadge({ resume }: { resume: SeniorResumeDto }) {
             <span className="tabular-nums" data-testid="resume-verified-meta">
               {name ? (
                 <Trans>
-                  Перевірено {date} · {name}
+                  Перевірено {date}, {name}
                 </Trans>
               ) : (
                 <Trans>Перевірено {date}</Trans>

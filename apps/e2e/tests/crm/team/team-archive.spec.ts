@@ -112,7 +112,9 @@ test.describe('Team archive — list page tab', () => {
     // Toast confirms pair-unarchive happened
     // task-i18n-stage3a (Task 2) — use-archive.ts's toast is now uk (source
     // locale) via useLingui(), not the pre-i18n Russian literal.
-    await expect(page.getByText(/Команду та сеньйора відновлено/)).toBeVisible({ timeout: 3000 })
+    await expect(page.getByText(/Команду та сеньйора відновлено/).first()).toBeVisible({
+      timeout: 3000,
+    })
   })
 })
 

@@ -16,7 +16,7 @@ import type { SelfEditGroup } from '../self-request'
 
 const { http, blocker, toastError, sameUser } = vi.hoisted(() => ({
   sameUser: vi.fn(),
-  http: { patch: vi.fn() },
+  http: { get: vi.fn(), patch: vi.fn() },
   blocker: vi.fn(),
   toastError: vi.fn(),
 }))
@@ -69,6 +69,7 @@ let seq = 0
 
 function open(group: SelfEditGroup, over: Partial<UserProfileDto> = {}) {
   const user = { ...OLEH, id: `u${++seq}`, ...over }
+  http.get.mockReset().mockResolvedValue({ data: { user } })
   client = new QueryClient()
   client.setQueryData(['user-profile', 'me'], { user, viewPermissions: 'kept' })
   return render(<SelfEditPanel user={user} group={group} onClose={onClose} />, {
@@ -541,6 +542,78 @@ describe('requisites', () => {
     await save()
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(1))
+  })
+
+  const OTHER_WALLET = `0x${'c'.repeat(40)}`
+  const confirm = () => userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+
+  it('the own details are read again after the question, and the kept address is in it', async () => {
+    open('requisites')
+    type(/^Мітка гаманця/, 'основний')
+    await save()
+    expect(screen.getByTestId('money-change-walletUsdtErc20')).toHaveTextContent(
+      `Не змінюється${WALLET}`,
+    )
+    expect(http.get).not.toHaveBeenCalled()
+    await confirm()
+    await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+    expect(http.get).toHaveBeenCalledExactlyOnceWith('/users/me')
+  })
+
+  it.each([
+    ['another address', { walletUsdtErc20: OTHER_WALLET }],
+    ['another label', { walletUsdtLabel: 'новий' }],
+  ])('%s stored meanwhile: nothing goes until the person decides again', async (_, moved) => {
+    open('requisites')
+    const now = { ...cachedUser(), ...moved }
+    http.get.mockResolvedValue({ data: { user: now } })
+    type(/^Гаманець USDT/, NEW_WALLET)
+    await save()
+    await confirm()
+    expect(await screen.findByTestId('payout-moved')).toHaveTextContent('Нічого не надіслано')
+    expect(http.patch).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('user-dialog-wallet')).toHaveValue(now.walletUsdtErc20)
+    expect(screen.getByTestId('field-note-walletUsdtErc20')).toHaveTextContent(
+      `Ваше: ${NEW_WALLET}`,
+    )
+    type(/^Гаманець USDT/, NEW_WALLET)
+    await save()
+    await confirm()
+    await waitFor(() =>
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me/requisites', {
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: NEW_WALLET,
+        walletUsdtLabel: now.walletUsdtLabel,
+      }),
+    )
+  })
+
+  it('a bank account instead of the wallet, stored meanwhile: nothing goes', async () => {
+    open('requisites')
+    http.get.mockResolvedValue({
+      data: { user: { ...cachedUser(), paymentMethod: 'BANK_UAH_FOP', bankUahIban: IBAN } },
+    })
+    type(/^Мітка гаманця/, 'основний')
+    await save()
+    await confirm()
+    expect(await screen.findByTestId('payout-moved')).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-bank-iban')).toHaveValue(IBAN)
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
+  it('a read that fails sends nothing, and «Повторити» tries again', async () => {
+    open('requisites')
+    http.get.mockRejectedValueOnce(noAnswer())
+    type(/^Гаманець USDT/, NEW_WALLET)
+    await save()
+    await confirm()
+    expect(await screen.findByTestId('payout-not-checked')).toHaveTextContent('Нічого не надіслано')
+    expect(http.patch).not.toHaveBeenCalled()
+    expect(screen.getByTestId('user-dialog-wallet')).toHaveValue(NEW_WALLET)
+    await userEvent.click(screen.getByTestId('payout-check-retry'))
+    await confirm()
+    await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
   })
 
   // R2-CR-M-1: a double tap answers no question it did not see.

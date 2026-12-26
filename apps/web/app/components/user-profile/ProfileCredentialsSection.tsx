@@ -36,7 +36,7 @@ export function ProfileCredentialsSection({ userId }: ProfileCredentialsSectionP
   return (
     <RecordSection title={<Trans>Паролі проєкту</Trans>} testId="profile-credentials-section">
       {credentials && query.isError && <StaleNotice query={query} />}
-      <div className="border-y border-border bg-card px-4 sm:border-b-0 sm:bg-transparent sm:px-0">
+      <div className="rounded-xl border border-border bg-card px-4 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:bg-transparent sm:px-0">
         {isLoading ? (
           <div className="space-y-2 py-3">
             <Skeleton className="h-12 w-full rounded-md" />

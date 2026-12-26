@@ -60,7 +60,7 @@ export function ProfileSectionNav({
             ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'space-y-0.5'
             : // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'divide-y divide-border overflow-hidden border-y border-border bg-card sm:rounded-xl sm:border-x'
+              'divide-y divide-border overflow-hidden rounded-xl border border-border bg-card'
         }
       >
         {rows.map((section) => {

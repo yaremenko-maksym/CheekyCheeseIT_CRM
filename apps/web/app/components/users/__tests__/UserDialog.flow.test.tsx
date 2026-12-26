@@ -1341,6 +1341,102 @@ describe('edit', () => {
     expect(http.patch.mock.calls[0]?.[1]).toEqual({ displayName: 'Олег Ткаченко' })
   })
 
+  describe('payout details that were changed while the form was open', () => {
+    const NEW_IBAN = `UA${'2'.repeat(27)}`
+    const OTHER_IBAN = `UA${'3'.repeat(27)}`
+    const WALLET = `0x${'b'.repeat(40)}`
+    const profile = (over: Record<string, unknown>) => async () => ({
+      data: { user: { ...OLEH_FULL, ...over }, permissions: {}, data: {} },
+    })
+    const confirm = async () =>
+      fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+
+    it('the same details: read once more, then sent', async () => {
+      openEdit()
+      await ready()
+      const reads = () => http.get.mock.calls.filter(([url]) => url === '/users/u1').length
+      const before = reads()
+      type('user-dialog-bank-recipient', 'Ткач О. П.')
+      press('user-dialog-submit')
+      // The account goes out with the set, so the question shows it.
+      expect(await screen.findByTestId('money-change-bankUahIban')).toHaveTextContent(
+        `Не змінюється${IBAN}`,
+      )
+      expect(reads()).toBe(before)
+      await confirm()
+      await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+      expect(reads()).toBeGreaterThan(before)
+      expect(http.patch.mock.calls[0]?.[1]).toMatchObject({
+        bankUahRecipient: 'Ткач О. П.',
+        bankUahIban: IBAN,
+      })
+    })
+
+    it('a save without payout details is not held by a read', async () => {
+      openEdit()
+      await ready()
+      profileAnswer = () => Promise.reject(NO_ANSWER)
+      type('user-dialog-name', 'Олег Ткаченко')
+      press('user-dialog-submit')
+      await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+    })
+
+    it('another account: nothing goes, the current one stands with the typed value under it', async () => {
+      openEdit()
+      await ready()
+      profileAnswer = profile({ bankUahIban: OTHER_IBAN })
+      type('user-dialog-bank-recipient', 'Ткач О. П.')
+      type('user-dialog-bank-iban', NEW_IBAN)
+      press('user-dialog-submit')
+      await confirm()
+      expect(await screen.findByTestId('payout-moved')).toHaveTextContent('Нічого не надіслано')
+      expect(screen.queryByTestId('user-dialog-money-confirm')).toBeNull()
+      expect(http.patch).not.toHaveBeenCalled()
+      expect(screen.getByTestId('user-dialog-bank-iban')).toHaveValue(OTHER_IBAN)
+      expect(screen.getByTestId('field-note-bankUahIban')).toHaveTextContent(`Ваше: ${NEW_IBAN}`)
+
+      // The next comparison starts from what is shown now.
+      type('user-dialog-bank-iban', NEW_IBAN)
+      press('user-dialog-submit')
+      expect(await screen.findByTestId('money-change-bankUahIban')).toHaveTextContent(OTHER_IBAN)
+      await confirm()
+      await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+      expect(http.patch.mock.calls[0]?.[1]).toMatchObject({ bankUahIban: NEW_IBAN })
+    })
+
+    it('another currency and network: nothing goes', async () => {
+      openEdit()
+      await ready()
+      profileAnswer = profile({ paymentMethod: 'USDT_ERC20', walletUsdtErc20: WALLET })
+      type('user-dialog-bank-recipient', 'Ткач О. П.')
+      press('user-dialog-submit')
+      await confirm()
+      expect(await screen.findByTestId('payout-moved')).toBeInTheDocument()
+      expect(http.patch).not.toHaveBeenCalled()
+      expect(screen.getByTestId('user-dialog-wallet')).toHaveValue(WALLET)
+    })
+
+    it('a read that fails sends nothing, and «Повторити» tries again', async () => {
+      openEdit()
+      await ready()
+      const answer = profileAnswer
+      profileAnswer = () => Promise.reject(NO_ANSWER)
+      type('user-dialog-bank-iban', NEW_IBAN)
+      press('user-dialog-submit')
+      await confirm()
+      expect(await screen.findByTestId('payout-not-checked')).toHaveTextContent(
+        'Не вдалося перевірити поточні реквізити',
+      )
+      expect(http.patch).not.toHaveBeenCalled()
+      expect(writes().some((write) => write.state === 'unknown')).toBe(false)
+      expect(screen.getByTestId('user-dialog-bank-iban')).toHaveValue(NEW_IBAN)
+      profileAnswer = answer
+      press('payout-check-retry')
+      await confirm()
+      await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
+    })
+  })
+
   it('a manager share that was refused after the profile was saved', async () => {
     const boss = { ...OLEH_FULL, role: 'MANAGER', managerSharePercent: 30 }
     profileAnswer = async () => ({ data: { user: boss, permissions: {}, data: {} } })

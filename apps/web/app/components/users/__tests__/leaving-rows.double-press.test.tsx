@@ -35,9 +35,11 @@ it('an HR: one pick is one person, also while the list closes', async () => {
   // The closing list stays for its animation, as in a browser.
   const styles = window.getComputedStyle.bind(window)
   vi.spyOn(window, 'getComputedStyle').mockImplementation((node, pseudo) => {
-    const animationName = (node as HTMLElement).dataset?.state === 'closed' ? 'exit' : 'enter'
+    // Asked once and read later, like the live object it is.
+    const animationName = () =>
+      (node as HTMLElement).dataset?.state === 'closed' ? 'exit' : 'enter'
     return new Proxy(styles(node, pseudo), {
-      get: (style, key) => (key === 'animationName' ? animationName : Reflect.get(style, key)),
+      get: (style, key) => (key === 'animationName' ? animationName() : Reflect.get(style, key)),
     })
   })
   const picked = vi.fn()

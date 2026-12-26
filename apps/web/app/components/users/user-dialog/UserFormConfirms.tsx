@@ -1,9 +1,15 @@
 import { msg } from '@lingui/core/macro'
+import type { ReactNode } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
+import { EmailText } from '@/components/user-profile/RecordSection'
 import { ConfirmCard } from './ConfirmCard'
 import type { MoneyChange } from './money-changes'
+
+// Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
+const PAIRS =
+  'grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere] [&>dt]:text-xs [&>dt]:text-muted-foreground'
 
 // «Вийти» alone is «Log out» in the catalog.
 // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's descriptor macro must read this object as a literal at compile time (the `{}` mutant makes the transform throw before any test runs)
@@ -57,8 +63,8 @@ export function LeaveConfirm({
       description={
         reason === 'unknown' ? (
           <Trans>
-            Ще невідомо, чи створено {email}. Список оновиться, а над ним залишиться нагадування,
-            доки це не з’ясується.
+            Ще невідомо, чи створено <EmailText>{email}</EmailText>. Список оновиться, а над ним
+            залишиться нагадування, доки це не з’ясується.
           </Trans>
         ) : reason === 'unsaved' ? (
           <Trans>
@@ -103,12 +109,12 @@ function WasNow({
   diff,
 }: {
   /** `null`: nothing was stored. */
-  was: string | null
-  now: string
+  was: ReactNode
+  now: ReactNode
   diff?: string | undefined
 }) {
   return (
-    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere] [&>dt]:text-xs [&>dt]:text-muted-foreground">
+    <dl className={PAIRS}>
       <dt>
         <Trans>Було</Trans>
       </dt>
@@ -173,7 +179,7 @@ export function EmailConfirm({
       testId="email-change-warning"
     >
       <div className="rounded-lg border border-border p-4 text-sm">
-        <WasNow was={was} now={now} />
+        <WasNow was={<EmailText>{was}</EmailText>} now={<EmailText>{now}</EmailText>} />
       </div>
     </ConfirmCard>
   )
@@ -209,10 +215,19 @@ export function MoneyConfirm({
       testId="user-dialog-money-confirm"
     >
       <ul className="divide-y divide-border rounded-lg border border-border px-4 text-sm">
-        {changes.map(({ field, label, was, now, diff }) => (
+        {changes.map(({ field, label, was, now, diff, kept }) => (
           <li key={field} className="py-3" data-testid={`money-change-${field}`}>
             <p className="pb-1 font-medium">{i18n._(label)}</p>
-            <WasNow was={was === null ? null : text(was)} now={text(now)} diff={diff} />
+            {kept ? (
+              <dl className={PAIRS}>
+                <dt>
+                  <Trans>Не змінюється</Trans>
+                </dt>
+                <dd>{text(now)}</dd>
+              </dl>
+            ) : (
+              <WasNow was={was === null ? null : text(was)} now={text(now)} diff={diff} />
+            )}
           </li>
         ))}
       </ul>

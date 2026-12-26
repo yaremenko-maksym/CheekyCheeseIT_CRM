@@ -323,7 +323,7 @@ describe('«Перевірити»', () => {
   it('a restored user whose name is not known is said without a name', async () => {
     get.mockResolvedValue(row(null))
     put({ kind: 'restore', state: 'unknown', name: '' })
-    show()
+    show([])
     fireEvent.click(act$())
     await waitFor(() => expect(feedback()[0]?.message.message).toBe('Користувача відновлено'))
   })

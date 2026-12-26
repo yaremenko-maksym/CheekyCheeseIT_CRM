@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Archive, ArchiveRestore, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TeamDto } from '@crm/shared'
@@ -42,12 +43,16 @@ export function TeamActionsMenu({
   // The API restores a team together with its active drop or senior; without one it only refuses.
   const canRestore =
     mayArchive && !!team.archivedAt && !!(isDropTeam ? activeMember(team, 'DROP') : senior)
+  const trigger = useRef<HTMLButtonElement>(null)
+  /** What was chosen opens a dialog: only when the menu is gone, or it takes the focus back. */
+  const opens = useRef<(() => void) | null>(null)
   if (!canRotateSenior && !canArchive && !canRestore) return null
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           variant="ghost"
           size="icon"
           className="size-11 shrink-0"
@@ -58,12 +63,20 @@ export function TeamActionsMenu({
           <MoreHorizontal aria-hidden className="size-5" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          trigger.current?.focus()
+          opens.current?.()
+          opens.current = null
+        }}
+      >
         {canRotateSenior ? (
           <DropdownMenuItem
             className={ITEM}
             data-testid="team-rotate-senior-button"
-            onClick={onRotateSenior}
+            onClick={() => (opens.current = onRotateSenior)}
           >
             <RefreshCw aria-hidden className="mr-2 size-4" />
             {senior ? <Trans>Змінити сеньйора</Trans> : <Trans>Призначити сеньйора</Trans>}
@@ -74,7 +87,7 @@ export function TeamActionsMenu({
             // Stryker disable next-line StringLiteral: layout and colour only
             className={`${ITEM} text-destructive focus:text-destructive`}
             data-testid="team-archive-button"
-            onClick={onArchive}
+            onClick={() => (opens.current = onArchive)}
           >
             <Archive aria-hidden className="mr-2 size-4" />
             <Trans>Архівувати</Trans>
