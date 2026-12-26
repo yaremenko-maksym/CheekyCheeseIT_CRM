@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import mmap
 import os
+import shutil
 import subprocess
 import time
 from dataclasses import replace
@@ -435,7 +436,8 @@ def _unpacked(tmpdir: Path, name: str, *, age: float) -> Path:
 
 def test_a_call_removes_the_leftovers_of_earlier_runs_first(config, tmp_path):
     old = [_unpacked(tmp_path, f"libsignal{n}", age=7200) for n in range(3)]
-    for name in ("sqlite-3.49-libsqlitejdbc.so", "sqlite-3.49-libsqlitejdbc.so.lck"):
+    library = "sqlite-3.51.2.0-0f8fad5b-d9cb-469f-a165-70867728950e-libsqlitejdbc.so"
+    for name in (library, f"{library}.lck"):
         (tmp_path / name).touch()
         old.append(_age(tmp_path / name, 7200))
     seen_by_the_call = []
@@ -455,11 +457,18 @@ def test_the_cleanup_leaves_everything_else_alone(tmp_path, caplog):
         _unpacked(tmpdir, "libsignal-notes", age=7200),
         _unpacked(tmpdir, "keep-libsignal2", age=7200),
         _unpacked(tmpdir, "libsignal6-notes", age=7200),
-        _unpacked(tmpdir, "sqlite-backups", age=7200),
+        _unpacked(tmpdir, "sqlite-1-x-libsqlitejdbc.so", age=7200),  # a directory
         _unpacked(tmpdir / "other", "libsignal3", age=7200),
         _unpacked(tmp_path, "libsignal4", age=7200),  # next to the directory, not in it
     ]
-    for name in ("libsignal5", "notes.txt", "etilqs_abc"):
+    for name in (
+        "libsignal5",
+        "notes.txt",
+        "etilqs_abc",
+        "sqlite-backup.db",
+        "sqlite-3.51.2.0-x-libsqlitejdbc.so.bak",
+        "old-sqlite-3.51.2.0-x-libsqlitejdbc.so",
+    ):
         (tmpdir / name).touch()
         kept.append(_age(tmpdir / name, 7200))
     remove_stale_leftovers(tmpdir)
@@ -541,6 +550,24 @@ def test_a_failed_cleanup_is_logged_and_the_call_still_runs(config, tmp_path, mo
     assert receive(replace(config, signal_tmpdir=tmp_path), run=fake).ok
     assert len(fake.calls) == 1
     assert f"leftover cleanup: cannot remove {stuck}" in caplog.text
+
+
+def test_one_leftover_that_cannot_be_removed_does_not_keep_the_next(tmp_path, monkeypatch, caplog):
+    old = [_unpacked(tmp_path, f"libsignal{n}", age=7200) for n in range(2)]
+    tried = []
+
+    def refuse_the_first(path):
+        tried.append(path)
+        if len(tried) == 1:
+            raise PermissionError("no")
+        real_rmtree(path)
+
+    real_rmtree = shutil.rmtree
+    monkeypatch.setattr("signal_plus.signal.shutil.rmtree", refuse_the_first)
+    remove_stale_leftovers(tmp_path)
+    assert sorted(tried) == old
+    assert [path.exists() for path in tried] == [True, False]
+    assert f"leftover cleanup: cannot remove {tried[0]}" in caplog.text
 
 
 def test_an_unreadable_tmpdir_is_logged_and_a_missing_one_is_silent(tmp_path, caplog):

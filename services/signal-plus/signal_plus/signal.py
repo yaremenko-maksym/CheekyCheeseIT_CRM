@@ -37,7 +37,7 @@ logger = logging.getLogger("signal_plus")
 # What the binary unpacks into java.io.tmpdir on every run and never removes: libsignal's
 # directory, and sqlite-jdbc's library with its lock file. (SQLite's own temp files are `etilqs_*`.)
 _LIBSIGNAL_DIR = re.compile(r"libsignal\d+")
-_SQLITE_PREFIX = "sqlite-"
+_SQLITE_FILE = re.compile(r"sqlite-.+-libsqlitejdbc\.so(\.lck)?")
 # Never the library of a signal-cli that still runs. The service calls signal-cli one at a time,
 # waits for it and kills it at the timeout above, so none of ours is this old. One started by hand
 # (`link` waits for a scan) loads its library in its first seconds; on Linux a loaded library
@@ -61,7 +61,7 @@ def remove_stale_leftovers(tmpdir: Path) -> None:
                 continue
             if _LIBSIGNAL_DIR.fullmatch(entry.name) and entry.is_dir():
                 shutil.rmtree(entry)  # does not follow symlinks inside
-            elif entry.name.startswith(_SQLITE_PREFIX) and entry.is_file():
+            elif _SQLITE_FILE.fullmatch(entry.name) and entry.is_file():
                 entry.unlink()
         except OSError as exc:
             logger.warning("leftover cleanup: cannot remove %s: %s", entry, exc)
