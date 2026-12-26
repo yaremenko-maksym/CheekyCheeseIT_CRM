@@ -16,7 +16,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
-import { CrmDialogContent, Dialog, DialogTitle } from '../crm-dialog'
+import { CrmDialogContent, CrmDialogHeader, Dialog, DialogTitle } from '../crm-dialog'
 
 function renderDialog() {
   return render(
@@ -59,4 +59,13 @@ describe('CrmDialogContent — placement in the v2 shell', () => {
       'sm:max-w-md',
     )
   })
+})
+
+it('a title of any length stays clear of the close button', () => {
+  render(
+    <CrmDialogHeader className="own" data-testid="header">
+      title
+    </CrmDialogHeader>,
+  )
+  expect(screen.getByTestId('header')).toHaveClass('pr-12', 'own')
 })

@@ -63,12 +63,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { formatBytes } from '@/lib/format-bytes'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
 import { saveBlobUrl, useDocumentDownload } from '@/hooks/use-document-download'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
 import { fetchContractPdfBlob } from '@/components/user-profile/contract/useEmployeeContract'
 import { DocumentImage } from './document-image'
@@ -117,7 +119,7 @@ function formatMessageFor(mimeType: string): MessageDescriptor {
  * Загружает PDF контракта через same-origin API (/api/users/:id/contract/pdf).
  * Не кешируется в SW (no-store). Revoke при закрытии.
  */
-function useContractBlob(userId: string | undefined, open: boolean) {
+export function useContractBlob(userId: string | undefined, open: boolean) {
   // `blobUrl: null`: it did not load.
   const [result, setResult] = useState<{ userId: string; blobUrl: string | null } | null>(null)
 
@@ -233,9 +235,9 @@ export function DocumentDetailDialog({
 
   const { download, isDownloading } = useDocumentDownload(doc, displayName)
 
-  const softDelete = useDeleteDocument()
-  const restore = useRestoreDocument()
-  const hardDelete = useHardDeleteDocument()
+  const softDelete = useOneAtATime(useDeleteDocument())
+  const restore = useOneAtATime(useRestoreDocument())
+  const hardDelete = useOneAtATime(useHardDeleteDocument())
 
   // -------------------------------------------------------------------------
   // Download handler
@@ -264,7 +266,7 @@ export function DocumentDetailDialog({
             so the new 2-column layout (metadata left, large preview right)
             has room to breathe. On narrow viewports the grid collapses to
             a single column — metadata first, preview below. */}
-        <CrmDialogContent maxWidth="sm:max-w-4xl">
+        <CrmDialogContent quietStart maxWidth="sm:max-w-4xl">
           <CrmDialogHeader>
             <DialogTitle
               data-testid="document-detail-title"
@@ -451,8 +453,12 @@ export function DocumentDetailDialog({
             {canSoftDelete ? (
               <Button
                 variant="outline"
-                onClick={() => setConfirmSoftDelete(true)}
-                className="border-destructive/40 text-destructive hover:bg-destructive/5"
+                onClick={() => {
+                  if (!softDelete.isPending) setConfirmSoftDelete(true)
+                }}
+                className="border-destructive/40 text-destructive hover:bg-destructive/5 aria-disabled:opacity-50"
+                // Not `disabled`: the closing question gives the focus back to this button.
+                aria-disabled={softDelete.isPending || undefined}
                 data-testid="document-detail-delete"
               >
                 <Trash className="mr-1.5 h-4 w-4" />
@@ -474,7 +480,8 @@ export function DocumentDetailDialog({
 
             {canHardDelete ? (
               <Button
-                variant="destructive"
+                variant="outline"
+                className={OUTLINE_DESTRUCTIVE}
                 onClick={() => setConfirmHardDelete(true)}
                 disabled={hardDelete.isPending}
                 data-testid="document-detail-hard-delete"
@@ -489,7 +496,7 @@ export function DocumentDetailDialog({
 
       {/* Soft delete confirm */}
       <AlertDialog open={confirmSoftDelete} onOpenChange={setConfirmSoftDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent quietStart>
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Перенести в архів?</Trans>
@@ -503,6 +510,8 @@ export function DocumentDetailDialog({
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
+              // The question fades out after the press and can be pressed meanwhile.
+              disabled={softDelete.isPending}
               onClick={() => {
                 softDelete.mutate(doc.id)
                 setConfirmSoftDelete(false)
@@ -517,7 +526,7 @@ export function DocumentDetailDialog({
 
       {/* Hard delete confirm — ADMIN only */}
       <AlertDialog open={confirmHardDelete} onOpenChange={setConfirmHardDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent quietStart>
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Видалити назавжди?</Trans>
@@ -531,7 +540,8 @@ export function DocumentDetailDialog({
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={OUTLINE_DESTRUCTIVE}
+              disabled={hardDelete.isPending}
               onClick={() => {
                 hardDelete.mutate(doc.id)
                 setConfirmHardDelete(false)

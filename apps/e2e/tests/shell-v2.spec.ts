@@ -18,7 +18,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { loginViaApi } from './fixtures/api-helpers/auth'
 import { SEED_EMAILS } from './fixtures/api-helpers/common'
-import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
+import { recordNetwork, expectNoDuplicates, expectNoRequests } from '../fixtures/network-log'
 import { settled } from '../fixtures/settled'
 import { D, SHELL, type Dest } from '../fixtures/shell-destinations'
 
@@ -65,7 +65,7 @@ async function expectNoOverflow(page: Page): Promise<void> {
 }
 
 async function expectLanded(page: Page, dest: Dest): Promise<void> {
-  // /admin redirects to /admin/contracts; every other destination lands on its own path.
+  // From 640 px /admin opens /admin/contracts; every other destination lands on its own path.
   await expect(page).toHaveURL((url) =>
     dest.path === '/' ? url.pathname === '/' : url.pathname.startsWith(dest.path),
   )
@@ -261,6 +261,122 @@ test.describe('shell v2 — network', () => {
     await page.waitForTimeout(500) // let any refetch a remount would trigger go out
     const summary = await log.stop()
     console.log(`[shell-v2] switch: ${summary.requests} requests`)
-    expect(summary.requests).toBe(0)
+    expectNoRequests(summary)
+  })
+})
+
+/** Every page under /admin and the link of its section. */
+const ADMIN_PAGES = [
+  { path: '/admin/contracts', section: 'contracts' },
+  { path: '/admin/contracts/hr', section: 'contracts' },
+  { path: '/admin/company', section: 'company' },
+  { path: '/admin/tos', section: 'tos' },
+  { path: '/admin/tos/new', section: 'tos' },
+  { path: '/admin/login-as', section: 'login-as' },
+  { path: '/admin/integrations', section: 'integrations' },
+  { path: '/admin/sources', section: 'sources' },
+  // No such source: the page still opens inside the layout and says so.
+  { path: '/admin/sources/00000000-0000-4000-8000-000000000000', section: 'sources' },
+] as const
+
+test.describe('admin sections', () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== 'chromium', 'the shell tests above cover WebKit')
+    await loginViaApi(page, SEED_EMAILS.admin)
+  })
+
+  for (const { path, section } of ADMIN_PAGES) {
+    test(`${path} opens inside the layout on every width`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(path)
+      const strip = page.getByTestId('admin-tabs-nav')
+      const content = page.getByTestId('admin-content')
+      for (const width of [1440, 1024, 768, 640]) {
+        await page.setViewportSize({ width, height: 900 })
+        const open = strip.locator('[aria-current="page"]')
+        await expect(open).toHaveCount(1)
+        await expect(open).toHaveAttribute('data-testid', `admin-templates-tab-${section}`)
+        await expect(open).toBeInViewport({ ratio: 1 })
+        await expect(page.getByTestId('topbar-back')).toHaveCount(0)
+        const box = (await open.boundingBox())!
+        expect(Math.round(box.height)).toBe(width >= 1024 ? 40 : 48)
+        await expectNoOverflow(page)
+      }
+      for (const width of [375, 320]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect(strip).toHaveCount(0)
+        await expect(page.getByTestId('topbar-back')).toBeVisible()
+        const box = (await page.getByTestId('topbar-back').boundingBox())!
+        expect(box.height).toBeGreaterThanOrEqual(44)
+        await expectNoOverflow(page)
+      }
+      await expect(page).toHaveURL((url) => url.pathname === path)
+      await expect(content.locator('*').first()).toBeVisible()
+    })
+  }
+
+  test('the strip keeps every link in place from section to section', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/admin/contracts')
+    const links = page.getByTestId('admin-tabs-nav').getByRole('link')
+    await expect(links).toHaveCount(6)
+    const boxes = async () =>
+      Promise.all((await links.all()).map(async (link) => (await link.boundingBox())!))
+    // A font that arrives between the two measurements changes the size by itself.
+    await page.evaluate(() => document.fonts.ready.then(() => null))
+    const before = await boxes()
+    for (const section of ['company', 'tos', 'login-as', 'integrations', 'sources']) {
+      await page.getByTestId(`admin-templates-tab-${section}`).click()
+      await expect(page).toHaveURL(new RegExp(`/admin/${section}$`))
+      await expect(page.getByTestId('admin-content').locator('h2').first()).toBeFocused()
+      expect(await boxes()).toEqual(before)
+    }
+  })
+
+  test('the phone list opens every section and takes you back', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
+    await page.goto('/admin')
+    const list = page.getByTestId('admin-hub')
+    await expect(list.getByRole('link')).toHaveCount(6)
+    await expect(page).toHaveURL(/\/admin$/)
+    await expectNoOverflow(page)
+    for (const section of ['contracts', 'tos', 'company', 'login-as', 'integrations', 'sources']) {
+      const row = list.locator(`a[href="/admin/${section}"]`)
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(64)
+      await row.click()
+      await expect(page).toHaveURL(new RegExp(`/admin/${section}$`))
+      await page.getByTestId('topbar-back').click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Адмін' })).toBeFocused()
+    }
+    // Turned sideways the list has no place: the first section opens.
+    await page.setViewportSize({ width: 700, height: 375 })
+    await expect(page).toHaveURL(/\/admin\/contracts$/)
+  })
+
+  test('a load and a section change ask once; a width change asks nothing', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const load = recordNetwork(page)
+    await page.goto('/admin/company')
+    await expect(page.getByTestId('company-details-form')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.getByTestId('admin-templates-tab-login-as').click()
+    await expect(
+      page.getByTestId('admin-content').getByRole('heading', { level: 2, name: 'Увійти як' }),
+    ).toBeVisible()
+    // The heading is drawn before the page of the section, so the request of that page may still be
+    // ahead; and `networkidle` does not wait here, this document has reached it once already.
+    await expect(page.getByTestId(/^login-as-row-/).first()).toBeVisible()
+    // Every navigation checks whose session it is: once for the load, once for the section.
+    expect((await load.stop()).duplicates).toEqual([
+      { key: expect.stringMatching(/^GET .*\/api\/auth\/me$/), count: 2 },
+    ])
+
+    const change = recordNetwork(page)
+    await page.setViewportSize({ width: 375, height: 900 })
+    await expect(page.getByTestId('topbar-back')).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.getByTestId('admin-tabs-nav')).toBeVisible()
+    await page.waitForTimeout(500) // let any refetch a remount would trigger go out
+    expectNoRequests(await change.stop())
   })
 })

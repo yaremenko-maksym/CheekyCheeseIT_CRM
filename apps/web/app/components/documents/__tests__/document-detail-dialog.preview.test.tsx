@@ -92,7 +92,7 @@ const file = () => ({ ok: true, blob: async () => new Blob(['%PDF']) })
 
 /** What a person sees in the preview pane. */
 const pane = () => ({
-  spinner: screen.queryByText('Завантаження PDF…') !== null,
+  spinner: screen.queryByText('Завантаження PDF') !== null,
   error: screen.queryByTestId('document-pdf-preview-error') !== null,
   file: screen.queryByTitle(/^Попередній перегляд: /)?.getAttribute('src'),
 })

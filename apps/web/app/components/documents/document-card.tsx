@@ -51,12 +51,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { OUTLINE_DESTRUCTIVE } from '@/components/ui/outline-destructive'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { formatBytes } from '@/lib/format-bytes'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
 import { useDocumentDownload } from '@/hooks/use-document-download'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { DocumentImage } from './document-image'
 import { DocumentStatusBadge } from './document-status-badge'
 import { getDocumentDisplayName } from './document-display-name'
@@ -94,9 +96,9 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   const [confirmSoftDelete, setConfirmSoftDelete] = useState(false)
   const [confirmHardDelete, setConfirmHardDelete] = useState(false)
 
-  const softDelete = useDeleteDocument()
-  const restore = useRestoreDocument()
-  const hardDelete = useHardDeleteDocument()
+  const softDelete = useOneAtATime(useDeleteDocument())
+  const restore = useOneAtATime(useRestoreDocument())
+  const hardDelete = useOneAtATime(useHardDeleteDocument())
 
   const isDeleted = doc.deletedAt !== null
   const isReceipt = doc.category === 'RECEIPT'
@@ -276,8 +278,12 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
             <Button
               size="sm"
               variant="ghost"
-              className="text-muted-foreground hover:text-destructive"
-              onClick={() => setConfirmSoftDelete(true)}
+              className="text-muted-foreground hover:text-destructive aria-disabled:opacity-50"
+              onClick={() => {
+                if (!softDelete.isPending) setConfirmSoftDelete(true)
+              }}
+              // Not `disabled`: the closing question gives the focus back to this button.
+              aria-disabled={softDelete.isPending || undefined}
               data-testid="document-delete"
               aria-label={t`Видалити`}
             >
@@ -344,7 +350,8 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
           {canHardDelete ? (
             <Button
               size="sm"
-              variant="destructive"
+              variant="outline"
+              className={OUTLINE_DESTRUCTIVE}
               onClick={() => setConfirmHardDelete(true)}
               disabled={hardDelete.isPending}
               data-testid="document-hard-delete"
@@ -358,7 +365,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
 
       {/* Soft delete confirm */}
       <AlertDialog open={confirmSoftDelete} onOpenChange={setConfirmSoftDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent quietStart>
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Перенести в архів?</Trans>
@@ -372,6 +379,8 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
+              // The question fades out after the press and can be pressed meanwhile.
+              disabled={softDelete.isPending}
               onClick={() => {
                 softDelete.mutate(doc.id)
                 setConfirmSoftDelete(false)
@@ -385,7 +394,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
 
       {/* Hard delete confirm — ADMIN only */}
       <AlertDialog open={confirmHardDelete} onOpenChange={setConfirmHardDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent quietStart>
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Видалити назавжди?</Trans>
@@ -399,7 +408,8 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
               <Trans>Скасувати</Trans>
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className={OUTLINE_DESTRUCTIVE}
+              disabled={hardDelete.isPending}
               onClick={() => {
                 hardDelete.mutate(doc.id)
                 setConfirmHardDelete(false)

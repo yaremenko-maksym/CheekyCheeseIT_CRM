@@ -1,5 +1,6 @@
 /**
- * Who sees delete, restore and delete for good, on each of the three places that offer them:
+ * Who sees delete, restore and delete for good, on the card and in the dialog (the rows of the
+ * documents page: `row-actions.test.ts`):
  * every mix of deleted or not, kind of document and viewer.
  */
 import type { ReactNode } from 'react'
@@ -32,7 +33,6 @@ vi.mock('../pdf-preview', () => ({ PdfPreview: () => null }))
 
 import { DocumentCard } from '../document-card'
 import { DocumentDetailDialog } from '../document-detail-dialog'
-import { DocumentRow } from '../document-row'
 
 const other: SessionUser = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -106,7 +106,6 @@ const FROM_THE_BIN = ['admin: restore', 'admin: hard-delete']
 
 describe.each([
   { surface: 'card', Surface: DocumentCard, ready: 'document-card' },
-  { surface: 'row', Surface: DocumentRow, ready: 'document-row' },
   {
     surface: 'dialog',
     Surface: (props: Props) => (

@@ -174,7 +174,10 @@ for (const bp of BREAKPOINTS) {
       await expect(detail).toBeVisible()
       await expect(detail.getByTestId('job-source-detail-error')).toHaveCount(0)
       await expect(detail.getByRole('heading', { level: 2, name: 'DOU_RSS' })).toBeVisible()
-      await expect(detail.getByTestId('back-button')).toBeVisible()
+      // One way back: the arrow of the bar on a phone, the link of the page from 640 px on.
+      const phone = bp.width < 640
+      await expect(detail.getByTestId('back-button')).toHaveCount(phone ? 0 : 1)
+      await expect(page.getByTestId('topbar-back')).toHaveCount(phone ? 1 : 0)
       await expect(detail.getByTestId('job-source-event-row')).toHaveCount(2)
       await expect(detail.getByTestId('job-source-event-row').last()).toBeVisible()
       await expect(detail.getByTestId('job-source-run-row')).toHaveCount(1)
@@ -185,6 +188,10 @@ for (const bp of BREAKPOINTS) {
       await expect(form.getByRole('textbox')).toBeVisible()
       await expect(form.getByRole('button', { name: /.+/ })).toBeVisible()
       await expectNoHorizontalOverflow(page)
+
+      await page.getByTestId(phone ? 'topbar-back' : 'back-button').click()
+      await expect(page).toHaveURL(/\/admin\/sources$/)
+      await expect(page.getByTestId('job-source-admin-list')).toBeVisible()
     })
   })
 }

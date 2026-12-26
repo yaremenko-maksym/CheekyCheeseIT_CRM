@@ -8,7 +8,6 @@
  * - AC4: RECEIPT row with statusBadge receipt/validated → "Підтверджено" badge
  * - AC5: employee_contract virtual entry (source='employee_contract') shows contract badge
  * - AC6: RESUME row has no status badge
- * - AC7: List view renders badges same as grid view (view toggle)
  * - AC8: Category filter narrows list (CONTRACT shows contract rows only)
  *
  * All tests use Playwright route mocks — no real backend required.
@@ -161,7 +160,7 @@ async function mockDocumentsList(page: import('@playwright/test').Page, docs: ty
 // ---------------------------------------------------------------------------
 
 test.describe('PR-2: INVOICE status badges', () => {
-  test('AC1: INVOICE/ready → "Очікує підпису" badge visible in grid view', async ({ page }) => {
+  test('AC1: INVOICE/ready → "Очікує підпису" badge visible', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
     await mockDocumentsList(page, [DOC_INVOICE_READY])
 
@@ -175,7 +174,7 @@ test.describe('PR-2: INVOICE status badges', () => {
     await expect(badge).toHaveText(assertInCatalog(uk, 'Очікує підпису'))
   })
 
-  test('AC2: INVOICE/signed → "Підписано" badge visible in grid view', async ({ page }) => {
+  test('AC2: INVOICE/signed → "Підписано" badge visible', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
     await mockDocumentsList(page, [DOC_INVOICE_SIGNED])
 
@@ -194,7 +193,7 @@ test.describe('PR-2: INVOICE status badges', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('PR-2: RECEIPT status badges', () => {
-  test('AC3: RECEIPT/pending → "Очікує валідації" badge visible in grid view', async ({ page }) => {
+  test('AC3: RECEIPT/pending → "Очікує валідації" badge visible', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
     await mockDocumentsList(page, [DOC_RECEIPT_PENDING])
 
@@ -207,7 +206,7 @@ test.describe('PR-2: RECEIPT status badges', () => {
     await expect(badge).toHaveText(assertInCatalog(uk, 'Очікує валідації'))
   })
 
-  test('AC4: RECEIPT/validated → "Підтверджено" badge visible in grid view', async ({ page }) => {
+  test('AC4: RECEIPT/validated → "Підтверджено" badge visible', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
     await mockDocumentsList(page, [DOC_RECEIPT_VALIDATED])
 
@@ -273,50 +272,8 @@ test.describe('PR-2: RESUME has no status badge', () => {
 
     await page.goto('/documents')
 
-    // Default view is list — wait for document-row to appear
     await expect(page.getByTestId('document-row').first()).toBeVisible()
     // No status badge present
-    await expect(page.getByTestId('document-status-badge')).not.toBeVisible()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// AC7 — list view renders badges same as grid view
-// ---------------------------------------------------------------------------
-
-test.describe('PR-2: list view badges', () => {
-  test('AC7: switch to list view — INVOICE/ready badge still visible as DocumentRow', async ({
-    page,
-  }) => {
-    await mockAuthAs(page, USERS.admin)
-    await mockDocumentsList(page, [DOC_INVOICE_READY])
-
-    await page.goto('/documents')
-
-    // Switch to list view
-    await page.getByTestId('documents-view-list').click()
-
-    // document-row should be visible
-    await expect(page.getByTestId('document-row').first()).toBeVisible()
-
-    // Status badge within the row
-    const badge = page.getByTestId('document-status-badge').first()
-    await expect(badge).toBeVisible()
-    await expect(badge).toHaveAttribute('data-badge-kind', 'invoice')
-    await expect(badge).toHaveAttribute('data-badge-state', 'ready')
-    await expect(badge).toHaveText(assertInCatalog(uk, 'Очікує підпису'))
-  })
-
-  test('AC7b: list view — RESUME row has no status badge', async ({ page }) => {
-    await mockAuthAs(page, USERS.admin)
-    await mockDocumentsList(page, [DOC_RESUME])
-
-    await page.goto('/documents')
-
-    // Switch to list view
-    await page.getByTestId('documents-view-list').click()
-
-    await expect(page.getByTestId('document-row').first()).toBeVisible()
     await expect(page.getByTestId('document-status-badge')).not.toBeVisible()
   })
 })
@@ -372,42 +329,20 @@ test.describe('PR-2: category filter', () => {
   test('AC8: selecting CONTRACT filter shows only CONTRACT rows', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
 
-    // Mock that respects the ?category= query param — filters server-side like the real API
-    await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) => {
-      if (r.request().method() !== 'GET') return r.fallback()
-      const url = new URL(r.request().url())
-      const category = url.searchParams.get('category')
-      const docs = category ? ALL_DOCS.filter((d) => d.category === category) : ALL_DOCS
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(docs),
-      })
-    })
+    await mockDocumentsList(page, ALL_DOCS)
 
     await page.goto('/documents')
 
-    // Default view is list — wait for document-row to appear (7 docs total)
-    await expect(page.getByTestId('document-row').first()).toBeVisible()
+    await expect(page.getByTestId('document-row')).toHaveCount(7)
 
     // Open category filter
     const filterTrigger = page.getByTestId('documents-category-filter')
     await filterTrigger.click()
 
-    // Pick CONTRACT option from the dropdown — text from the uk catalog
-    // (task-i18n-stage3e-pr1: CATEGORY_LABEL_MESSAGES, COPY-H-docs-3), not
-    // the pre-migration "Договоры" literal.
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Договір') }).click()
-
-    // After filtering: only CONTRACT badges visible
+    await page.getByRole('option', { name: assertInCatalog(uk, 'Договори') }).click()
+    await expect(page.getByTestId('document-row')).toHaveCount(2)
     const badges = page.getByTestId('document-status-badge')
-    await expect(badges.first()).toBeVisible()
-
-    // All visible badges should be contract kind
-    const count = await badges.count()
-    for (let i = 0; i < count; i++) {
-      await expect(badges.nth(i)).toHaveAttribute('data-badge-kind', 'contract')
-    }
+    await expect(badges).toHaveCount(2)
 
     // INVOICE / RECEIPT badges must not be visible
     const allBadgeKinds = await badges.evaluateAll((els) =>

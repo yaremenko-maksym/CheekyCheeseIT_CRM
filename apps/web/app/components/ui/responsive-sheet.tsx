@@ -37,6 +37,7 @@ export interface ResponsiveSheetProps {
   detents?: SheetDetents | undefined // mobile only; default ['content']
   side?: 'right' | 'center' | undefined // tablet/desktop presentation; default 'right'
   dismissible?: boolean | undefined // default true; false while a write is in flight
+  quietStart?: boolean | undefined // the press that opened it presses nothing inside (`useQuietStart`)
   footer?: React.ReactNode | undefined // sticky action bar, above the keyboard on mobile
   children: React.ReactNode
 }
@@ -75,6 +76,7 @@ export function ResponsiveSheet({
   detents,
   side,
   dismissible = true,
+  quietStart = false,
   footer,
   children,
 }: ResponsiveSheetProps): React.JSX.Element {
@@ -91,6 +93,7 @@ export function ResponsiveSheet({
           description={description}
           detents={detents}
           dismissible={dismissible}
+          quietStart={quietStart}
           footer={footer}
         >
           {children}
@@ -113,6 +116,7 @@ export function ResponsiveSheet({
         <Dialog open={open} onOpenChange={handleOpenChange}>
           <DialogContent
             data-presentation="center"
+            quietStart={quietStart}
             showCloseButton={dismissible}
             className="flex max-h-[calc(var(--modal-height)-2rem)] flex-col"
           >
@@ -139,6 +143,7 @@ export function ResponsiveSheet({
         <SheetContent
           side="right"
           data-presentation="side"
+          quietStart={quietStart}
           showCloseButton={dismissible}
           className="flex w-full flex-col sm:max-w-[400px] lg:max-w-[420px] min-[90rem]:max-w-[480px]"
         >

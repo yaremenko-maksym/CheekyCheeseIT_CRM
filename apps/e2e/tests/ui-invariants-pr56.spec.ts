@@ -13,7 +13,7 @@
  *   E2: TransactionDetailDialog receipt preview frame — height capped at
  *       max-h-[520px] (60vh) so tall portrait photos don't stretch the
  *       dialog past the viewport.
- *   E3: DocumentDetailDialog 2-column layout, no «Имя файла» row (display
+ *   E3: the document preview, no «Имя файла» row (display
  *       name already in the title).
  *   E4: InvoiceDetailDialog — card-per-signature list (NOT a 5-column
  *       table), no «Хэш» column anywhere on the main view.
@@ -190,10 +190,10 @@ test.describe('Flow E2 — Transaction receipt height capped at max-h-[520px]', 
 })
 
 // ---------------------------------------------------------------------------
-// E3 — DocumentDetailDialog 2-column layout, no «Имя файла» row
+// E3 — the document preview, no «Имя файла» row
 // ---------------------------------------------------------------------------
 
-test.describe('Flow E3 — DocumentDetailDialog layout', () => {
+test.describe('Flow E3 — document preview', () => {
   test('preview panel testid is present + no «Имя файла» row in metadata', async ({ asSenior }) => {
     // `?openDocId` route schema enforces UUID — using a non-UUID id will
     // trip TanStack Router's validateSearch and bypass dialog auto-open.
@@ -230,41 +230,21 @@ test.describe('Flow E3 — DocumentDetailDialog layout', () => {
     await asSenior.route(new RegExp(`${API_RE}/documents/${docId}$`), (r) =>
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(doc) }),
     )
-    // /documents list — the page fires this WITH and WITHOUT a category
-    // filter (the INVOICE-banner query always runs alongside the main
-    // list). Return [doc] only when no category filter is sent so the
-    // openDocId deep-link finds the row; INVOICE-scoped queries get [].
-    await asSenior.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) => {
-      const url = new URL(r.request().url())
-      const cat = url.searchParams.get('category')
-      const body = cat === 'INVOICE' ? '[]' : JSON.stringify([doc])
-      return r.fulfill({ status: 200, contentType: 'application/json', body })
-    })
+    await asSenior.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([doc]) }),
+    )
 
     await asSenior.goto(`/documents?openDocId=${docId}`)
-    // Detail dialog auto-opens via the openDocId deep link once the list
-    // query resolves and finds the matching row. The page renders multiple
-    // SelectTriggers (which Radix exposes via role=combobox) ahead of the
-    // dialog, so we scope the role lookup by the title we know lives only
-    // inside the dialog body.
-    await expect(asSenior.getByTestId('document-detail-title')).toBeVisible()
-    const dialog = asSenior
-      .getByRole('dialog')
-      .filter({ has: asSenior.getByTestId('document-detail-title') })
-      .first()
-    await expect(dialog).toBeVisible()
-
-    // Title shows original (cyrillic) name.
-    await expect(asSenior.getByTestId('document-detail-title')).toContainText('CV 2026 финал')
-
-    // Preview column present (2-column layout — the testid lives on the
-    // right column).
-    await expect(asSenior.getByTestId('document-detail-preview')).toBeVisible()
+    // The preview opens by itself once the list has the document of the link.
+    const panel = asSenior.getByTestId('document-detail')
+    await expect(panel).toBeVisible()
+    await expect(asSenior.getByRole('heading', { name: 'CV 2026 финал.pdf' })).toBeVisible()
+    await expect(panel.getByTestId('document-detail-preview')).toBeVisible()
 
     // «Имя файла» row deliberately removed in PR #56 final UT AC5 — must
     // NOT appear anywhere inside the dialog.
     // ru/uk/en spellings — the Russian-only literal passed vacuously once the UI went uk.
-    await expect(dialog.getByText(/Имя файла|Ім.я файлу|File name/i)).not.toBeVisible()
+    await expect(panel.getByText(/Имя файла|Ім.я файлу|File name/i)).toHaveCount(0)
   })
 })
 

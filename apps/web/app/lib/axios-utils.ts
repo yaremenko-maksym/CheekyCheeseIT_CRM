@@ -317,10 +317,8 @@ const STATUS_MESSAGES: Readonly<Record<number, MessageDescriptor>> = {
   409: msg`Конфлікт даних. Оновіть сторінку і спробуйте ще раз.`,
   413: msg`Файл занадто великий.`,
   415: msg`Формат файлу не підтримується.`,
-  // Канон 429 — тот же текст, что TosPdfPreview.tsx (Task 1, Step 5,
-  // COPY-M-core-16) — grep там сверяет, что тексты не разошлись. Не трогать
-  // здесь (COPY-L-1 круга 1) — единое правило точки для тостов решается
-  // отдельной задачей.
+  // The canonical 429 text (COPY-M-core-16). Leave its missing full stop alone: one rule for the
+  // punctuation of toasts is a separate task (COPY-L-1).
   429: msg`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`,
 }
 
@@ -385,4 +383,13 @@ export function getUserFacingErrorMessage(err: unknown): string {
   if (isAxiosErrorShape(err)) return i18n._(NETWORK_ERROR_MESSAGE)
 
   return i18n._(UNKNOWN_ERROR_FALLBACK)
+}
+
+/**
+ * No answer, or a server that failed after it may have written: neither «saved» nor «not saved».
+ * A 4xx is an answer, and nothing was written.
+ */
+export function hasNoAnswer(error: unknown): boolean {
+  const status = getAxiosStatus(error)
+  return status === undefined || status >= 500
 }

@@ -136,9 +136,4 @@ describe('legacy pages paint without an entrance fade', () => {
     await expectRoutePendingPhases()
     expect(firstPaintOpacity(firstSkeletonBlock(), 1)).toBe('1')
   })
-
-  it('/documents: the ADMIN status filter', () => {
-    renderPage(DocumentsRoute, 'ADMIN')
-    expect(firstPaintOpacity(screen.getByTestId('documents-status-tabs'), 1)).toBe('1')
-  })
 })

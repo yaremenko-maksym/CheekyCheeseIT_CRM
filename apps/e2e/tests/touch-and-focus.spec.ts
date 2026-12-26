@@ -12,7 +12,6 @@ const TABS = [
   ['/users', 'users-status-tabs'],
   ['/team', 'team-status-tabs'],
   ['/projects', 'projects-status-tabs'],
-  ['/documents', 'documents-status-tabs'],
   ['/vacancies', 'vacancies-status-filter'],
 ] as const
 
@@ -245,17 +244,18 @@ test('a "Download" button that waits looks disabled and keeps the focus', async 
   // The link never comes.
   await page.route(`**/api/documents/${id}/download`, () => undefined)
   await page.goto('/documents')
-  for (const [view, testId] of [
-    ['documents-view-grid', 'document-download'],
-    ['documents-view-list', 'document-row-download'],
-  ] as const) {
-    await page.getByTestId(view).click()
-    const button = page.getByTestId(testId)
-    await button.press('Enter')
-    await expect(button, view).toHaveCSS('opacity', '0.5')
-    await expect(button, view).toHaveCSS('pointer-events', 'none')
-    await expect(button, view).toBeFocused()
-  }
+  // In a row the action is an item of the menu, which closes and hands the focus back.
+  const menu = page.getByTestId('document-row-menu')
+  const item = page.getByTestId('document-row-download')
+  await menu.press('Enter')
+  await item.press('Enter')
+  await expect(item).toHaveCount(0)
+  await expect(menu).toBeFocused()
+  await menu.press('Enter')
+  await expect(item).toHaveCSS('opacity', '0.5')
+  await expect(item).toHaveCSS('pointer-events', 'none')
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
   // In the details it waits for the preview.
   await page.getByTestId('document-row-title').click()
   const button = page.getByTestId('document-detail-download')
