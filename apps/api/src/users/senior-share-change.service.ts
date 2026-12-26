@@ -10,6 +10,10 @@ import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { NotificationsService } from '../notifications/notifications.service'
+import {
+  ProjectShareChangeService,
+  type TeamToLock,
+} from '../projects/project-share-change.service'
 import { ARCHIVED_ENTITLEMENT_CODE, changedEntitlementFields } from './archived-entitlement'
 import { assertManagerMayWriteUser } from './manager-user-writes'
 import { readAfterUserWrite } from './saved-view.util'
@@ -52,6 +56,7 @@ export class SeniorShareChangeService {
     private readonly approvals: ApprovalsService,
     private readonly profile: UserProfileService,
     private readonly notifications: NotificationsService,
+    private readonly projectShare: ProjectShareChangeService,
   ) {}
 
   /**
@@ -226,6 +231,23 @@ export class SeniorShareChangeService {
   async cancelPendingSeniorShareChangeInTx(tx: DrizzleTx, userId: string): Promise<void> {
     const status = await this.approvals.getStatusInTx(tx, SENIOR_SHARE_SUBJECT_TYPE, userId)
     if (status === 'PENDING') await this.cancelSeniorShareChangeCore(tx, userId)
+  }
+
+  /**
+   * Owner decision 2026-12-26: a person who stops being a senior, or is archived, leaves no pending
+   * proposal: neither the personal one nor one on a project they are the senior of. The caller holds
+   * the person's `users` row `FOR UPDATE` and the operator's `FOR KEY SHARE`, and no team or project.
+   * `team` and `alsoProjectIds`: see `ProjectShareChangeService.cancelPendingOfSeniorInTx`.
+   */
+  async cancelShareProposalsInTx(
+    tx: DrizzleTx,
+    userId: string,
+    operatorId: string | null,
+    team?: TeamToLock,
+    alsoProjectIds?: string[],
+  ): Promise<void> {
+    await this.cancelPendingSeniorShareChangeInTx(tx, userId)
+    await this.projectShare.cancelPendingOfSeniorInTx(tx, userId, operatorId, team, alsoProjectIds)
   }
 
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {

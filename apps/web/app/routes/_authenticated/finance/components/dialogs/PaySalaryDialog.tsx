@@ -389,6 +389,8 @@ export function PaySalaryDialog({
               onChange={(day) => {
                 setPayoutDate(day)
                 setBackdateReasonError(null)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
               }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}

@@ -21,11 +21,13 @@ import {
   formatDate,
   kyivToday,
   latestSettleBusinessDay,
+  oldestUnexplainedDay,
   transactionBusinessDay,
 } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { FIELD, FIELD_MONO } from './write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from './WriteDialog'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -61,6 +63,7 @@ import {
 import { useFormSession } from '@/routes/_authenticated/finance/hooks/useFormSession'
 import { useTellWritten } from '@/routes/_authenticated/finance/hooks/useTellWritten'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
+import { BackdateReasonField } from '@/routes/_authenticated/finance/components/dialogs/BackdateReasonField'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
 import {
   useCashParties,
@@ -85,10 +88,15 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const [method, setMethod] = useState<PayoutMethod>('CRYPTO')
   const [txHash, setTxHash] = useState<string>('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
   // Manager finance parity (A1): recipients come from `/finance/cash-parties` (active ADMINs) for
   // every role; a MANAGER sees himself first. The backend re-validates the recipient.
   const { user } = useAuth()
   const isManager = user?.role === 'MANAGER'
+  // Only an ADMIN may go past the backdating window; a MANAGER is refused with or without a reason.
+  const needsBackdateReason =
+    user?.role === 'ADMIN' && payoutDate < oldestUnexplainedDay(kyivToday())
   // One flag for both hooks: they share the query key, so a separate `!!tx` per call would leave
   // the manager-options flag unobservable (the dialog's own query already fetches the key).
   const isOpen = !!tx
@@ -149,13 +157,22 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setMethod('CRYPTO')
     setTxHash('')
     setPayoutDate(kyivToday())
+    setBackdateReason('')
+    setBackdateReasonError(null)
     onClose()
   }
 
   const hashField = useCheckedError(txHash, txHashError)
 
   function handleSubmit() {
-    if (!tx || submittingRef.current || (method !== 'CASH' && hashField.check())) return
+    if (!tx || submittingRef.current) return
+    const wrongHash = method !== 'CASH' && hashField.check()
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (wrongHash || lacksReason) {
+      focusRefusedField()
+      return
+    }
     submittingRef.current = true
     mutation.mutate({
       tx,
@@ -164,6 +181,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         method,
         ...(method === 'CRYPTO' ? { txHash: txHash.trim() } : {}),
         txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
       },
       isCurrent: startWrite(),
     })
@@ -244,7 +262,12 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               id="confirm-payout-txdate"
               data-testid="confirm-payout-txdate"
               value={payoutDate}
-              onChange={setPayoutDate}
+              onChange={(day) => {
+                setPayoutDate(day)
+                setBackdateReasonError(null)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
+              }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               className={FIELD}
             />
@@ -254,6 +277,18 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               </p>
             )}
           </div>
+          {needsBackdateReason && (
+            <BackdateReasonField
+              idPrefix="confirm-payout"
+              look="dialog"
+              value={backdateReason}
+              onChange={(reason) => {
+                setBackdateReason(reason)
+                setBackdateReasonError(null)
+              }}
+              error={backdateReasonError}
+            />
+          )}
 
           {/* AC10 — payment method radio: crypto / cash, both credit the chosen
               recipient. task-i18n-stage3d-pr4 (COPY-M-fin-10): the emoji markers

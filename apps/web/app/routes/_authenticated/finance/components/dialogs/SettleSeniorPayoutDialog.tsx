@@ -572,7 +572,11 @@ export function SettleSeniorPayoutDialog({
             <DatePickerField
               id="settle-senior-date"
               value={txDate}
-              onChange={setTxDate}
+              onChange={(day) => {
+                setTxDate(day)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
+              }}
               // Stryker disable next-line MethodExpression: `.slice(0,10)` matters for a REAL browser in a non-UTC local timezone — DatePickerField's parseISO treats a date-only string as LOCAL midnight (matching the operator's own calendar day), while a full ISO instant anchors to UTC and could shift the boundary by the TZ offset. This project's test environment (mutation gate + CI) is TZ=UTC-pinned, where "local" IS "UTC", so the two collapse to the identical calendar day for every time-of-day; no test run under the mandated TZ can observe the difference, though the slice is still the semantically correct one to ship
               //
               // security-review PR #521 round 3 (LOW, decided NOT to fix):

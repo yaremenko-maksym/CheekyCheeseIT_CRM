@@ -75,6 +75,7 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
       {} as never,
       { getStatus: async () => 'NONE' as const } as never,
       makeNotificationsStub(),
+      {} as never,
     )
     ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
     await db.delete(seniorResumes).where(inArray(seniorResumes.userId, IDS))

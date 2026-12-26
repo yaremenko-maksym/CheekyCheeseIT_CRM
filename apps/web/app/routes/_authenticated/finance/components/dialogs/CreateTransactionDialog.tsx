@@ -796,7 +796,12 @@ function CreateTransactionForm({
         }
       >
         <div ref={bodyRef}>
-          {draft && isUnresolved(draft) && <OutcomeAlert draft={draft} />}
+          {draft &&
+            isUnresolved(draft) &&
+            // The server may have refused the old day.
+            !(draft.phase === 'failed' && draft.form.txDate !== txDate) && (
+              <OutcomeAlert draft={draft} />
+            )}
           {isRecord && draft ? (
             <DraftRecord draft={draft} />
           ) : (

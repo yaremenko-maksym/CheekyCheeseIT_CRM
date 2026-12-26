@@ -251,6 +251,14 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument()
   })
 
+  it('a server refusal leaves when the day changes', async () => {
+    await failOnce(SENIOR_IOU)
+    fireEvent.click(screen.getByTestId('settle-senior-txdate'))
+    const calendar = within(await screen.findByRole('grid'))
+    fireEvent.click(calendar.getByRole('button', { name: /20-е грудня 2026/ }))
+    await waitFor(() => expect(screen.queryByTestId('settle-senior-error')).not.toBeInTheDocument())
+  })
+
   // SO8 SO-2: a settle whose read-back is refused answers 201 with `created: []`.
   it('a settle answered with no created rows still succeeds and closes', async () => {
     clearSnackbars()

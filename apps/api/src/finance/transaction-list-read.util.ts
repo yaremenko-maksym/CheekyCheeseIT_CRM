@@ -4,7 +4,8 @@
  * `transaction-read.util` (the single-row read).
  */
 
-import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, or, sql, type AnyColumn } from 'drizzle-orm'
+import { z } from 'zod'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
@@ -67,12 +68,29 @@ export async function listTransactionsForViewer(
       )
     : and(isNull(transactions.deletedAt), managerReadScope(currentUser.id, formerPartner))
 
+  // Backlog 368: leave in the database every row the filters below would drop anyway. They stay
+  // the rule (this only narrows the read). A filter comes from the query string: a value that is no
+  // uuid or no enum label must match nothing, not fail the cast. Ids keep their type, for the index.
+  const isId = (column: AnyColumn, value: string) =>
+    z.guid().safeParse(value).success ? eq(column, value) : sql`false`
+  const isText = (column: AnyColumn, value: string) => sql`${column}::text = ${value}`
+  const hasParty = (id: string) =>
+    or(eq(transactions.senderId, id), eq(transactions.receiverId, id))
+  const narrowed = and(
+    showDeleted ? undefined : isNull(transactions.deletedAt),
+    privileged ? undefined : hasParty(currentUser.id),
+    partyUserId ? hasParty(partyUserId) : undefined,
+    seniorId
+      ? or(isId(transactions.senderId, seniorId), isId(transactions.receiverId, seniorId))
+      : undefined,
+    projectId ? isId(transactions.projectId, projectId) : undefined,
+    filters?.type ? isText(transactions.type, filters.type) : undefined,
+    filters?.status ? isText(transactions.status, filters.status) : undefined,
+    filters?.month ? eq(transactions.salaryMonth, filters.month) : undefined,
+  )
+
   const allTxs = (await db.query.transactions.findMany({
-    ...(isManager
-      ? { where: managerWhere }
-      : showDeleted
-        ? {}
-        : { where: isNull(transactions.deletedAt) }),
+    where: isManager ? managerWhere : narrowed,
     // CR-809-M-6: order by the BUSINESS date, falling back to `created_at`
     // for the rows that predate #809 (and for any type that never carries a
     // `tx_date`). The list renders `txDate ?? createdAt` as "the date" and
@@ -111,7 +129,11 @@ export async function listTransactionsForViewer(
     // lets an ordered index scan stop early, which a Sort node cannot — and
     // the index to add then is
     // `((coalesce(tx_date, created_at)) DESC) WHERE deleted_at IS NULL`.
-    orderBy: [desc(sql`coalesce(${transactions.txDate}, ${transactions.createdAt})`)],
+    // `id` last: rows of one moment keep one order from read to read.
+    orderBy: [
+      desc(sql`coalesce(${transactions.txDate}, ${transactions.createdAt})`),
+      desc(transactions.id),
+    ],
     with: {
       // task-counterparty-role-masking: `role` drives ADMIN-party masking in mapTx.
       sender: { columns: { displayName: true, role: true } },

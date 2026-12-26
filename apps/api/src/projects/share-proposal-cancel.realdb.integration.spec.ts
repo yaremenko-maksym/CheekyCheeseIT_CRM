@@ -1,0 +1,1031 @@
+/**
+ * Owner decision 2026-12-26: a pending senior-share proposal does not outlive its ground. A person who
+ * stops being a SENIOR loses the pending proposals of their projects; archiving a project or a person
+ * cancels theirs. The real services on real Postgres; the races hold real row locks
+ * (`test/lock-race.ts`). The person-level half of the role change: `users/role-change-share-proposal`.
+ *
+ * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())`; a set-but-unusable DATABASE_URL fails
+ * `beforeAll` loudly.
+ */
+import { and, asc, eq, inArray } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { Pool } from 'pg'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+
+import { ApprovalsService } from '../approvals/approvals.service'
+import { captureRejection } from '../common/testing/capture-rejection'
+import { DatabaseService } from '../database/database.service'
+import {
+  approvals,
+  jobDirtyWork,
+  notifications,
+  projectAuditLog,
+  projectFinanceSettings,
+  projects,
+  teamAuditLog,
+  teamMembers,
+  teams,
+  transactions,
+  userAuditLog,
+  users,
+} from '../database/schema'
+import * as schema from '../database/schema'
+import { HrAccessService } from '../common/hr-access.service'
+import { withPeriodMonth } from '../finance/period-month.util'
+import { NotificationsService } from '../notifications/notifications.service'
+import { TeamAuditLogService } from '../teams/team-audit-log.service'
+import { TeamsService } from '../teams/teams.service'
+import { lockRace } from '../test/lock-race'
+import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
+import { TosService } from '../tos/tos.service'
+import { AuditLogService } from '../users/audit-log.service'
+import { SENIOR_SHARE_SUBJECT_TYPE } from '../users/user-profile.service'
+import { UsersAccessService } from '../users/users-access.service'
+import { UsersService } from '../users/users.service'
+import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE, ProjectAccessService } from './project-access.service'
+import { ProjectArchiveService } from './project-archive.service'
+import { ProjectAuditLogService } from './project-audit-log.service'
+import { ProjectReadService } from './project-read.service'
+import { ProjectShareChangeService } from './project-share-change.service'
+import { ProjectsService } from './projects.service'
+
+const APP_NAME = 'share-proposal-cancel'
+const ACTIVE = 40
+const PROPOSED = 35
+
+const id = (n: number) => `5c5b0000-0000-4000-aa00-${String(n).padStart(12, '0')}`
+const ADMIN_ID = id(1)
+const OPERATOR_ID = id(2)
+const SENIOR_ID = id(3)
+const OTHER_ID = id(4)
+const DROP_ID = id(5)
+const ADMIN_SENIOR_ID = id(6)
+const USER_IDS = [ADMIN_ID, OPERATOR_ID, SENIOR_ID, OTHER_ID, DROP_ID, ADMIN_SENIOR_ID]
+
+const P1 = id(11)
+const P2 = id(12)
+/** Archived in the fixture; its senior is SENIOR. */
+const P_OLD = id(13)
+const P_OTHER = id(14)
+/** Drop projects: their senior is OTHER, who stays when the drop is archived. */
+const P_DROP = id(15)
+const P_DROP2 = id(16)
+const P_ADMIN = id(17)
+const PROJECT_IDS = [P1, P2, P_OLD, P_OTHER, P_DROP, P_DROP2, P_ADMIN]
+const SENIOR_OF: Record<string, string> = {
+  [P1]: SENIOR_ID,
+  [P2]: SENIOR_ID,
+  [P_OLD]: SENIOR_ID,
+  [P_OTHER]: OTHER_ID,
+  [P_DROP]: OTHER_ID,
+  [P_DROP2]: OTHER_ID,
+  [P_ADMIN]: ADMIN_SENIOR_ID,
+}
+const TEAM_ID = id(21)
+const DROP_TEAM_ID = id(22)
+
+const session = (userId: string, role: SessionUser['role'], impersonatorId?: string) =>
+  ({
+    id: userId,
+    email: `spc-${userId.slice(-2)}@test.spec`,
+    role,
+    ...(impersonatorId && { impersonatorId }),
+  }) as unknown as SessionUser
+const admin = session(ADMIN_ID, 'ADMIN')
+const senior = session(SENIOR_ID, 'SENIOR')
+
+function build(pool: Pool) {
+  const db = Object.create(DatabaseService.prototype) as DatabaseService
+  Object.assign(db, { pool, db: drizzle(pool, { schema }) })
+  const notify = new NotificationsService(db, { record: () => undefined } as never)
+  const approvalsService = new ApprovalsService(db, notify)
+  const projectAudit = new ProjectAuditLogService(db)
+  const teamAudit = new TeamAuditLogService(db)
+  const read = new ProjectReadService(
+    db,
+    new ProjectAccessService(db, approvalsService),
+    approvalsService,
+  )
+  const share = new ProjectShareChangeService(db, approvalsService, read, projectAudit, notify)
+  const teamsService = new TeamsService(db, {} as never, teamAudit, notify)
+  const usersService = new UsersService(
+    db,
+    new UsersAccessService(db),
+    new AuditLogService(db),
+    new TosService(db),
+    teamAudit,
+    projectAudit,
+    teamsService,
+    {} as never,
+    approvalsService,
+    notify,
+    share,
+  )
+  ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
+  return {
+    db: db.db,
+    share,
+    usersService,
+    teamsService,
+    archive: new ProjectArchiveService(db, projectAudit, usersService, read, share),
+    projectsService: new ProjectsService(
+      db,
+      projectAudit,
+      usersService,
+      new HrAccessService(db),
+      approvalsService,
+      notify,
+    ),
+  }
+}
+
+describe.skipIf(!hasDatabaseUrl())(
+  'Pending share proposals end with their ground (real DB)',
+  () => {
+    let pool: Pool
+    let raw: Pool
+    let svc: ReturnType<typeof build>
+    let db: DatabaseService['db']
+
+    const propose = (projectId: string, value: number | null = PROPOSED, actor = admin) =>
+      svc.share.proposeSeniorShareChange(
+        projectId,
+        SENIOR_OF[projectId]!,
+        value,
+        actor,
+        'SPC',
+        undefined,
+      )
+    const approve = (projectId = P1, as = senior) =>
+      svc.share.approveSeniorShareChange(projectId, as)
+    const proposePersonal = (userId = SENIOR_ID) =>
+      svc.usersService.changeSalary(userId, { seniorSharePercent: PROPOSED }, ADMIN_ID, admin)
+    const setUser = (userId: string, patch: Partial<typeof users.$inferInsert>) =>
+      db.update(users).set(patch).where(eq(users.id, userId))
+    const setProject = (projectId: string, patch: Partial<typeof projects.$inferInsert>) =>
+      db.update(projects).set(patch).where(eq(projects.id, projectId))
+    /** A proposal opened on a live project that was archived before the archive cancelled anything. */
+    const stickOnArchived = async (projectId: string) => {
+      await setProject(projectId, { archivedAt: null })
+      await propose(projectId)
+      await setProject(projectId, { archivedAt: new Date('2026-01-01') })
+    }
+
+    const project = async (projectId: string) =>
+      (await db.query.projects.findFirst({ where: eq(projects.id, projectId) }))!
+    const person = async (userId: string) =>
+      (await db.query.users.findFirst({ where: eq(users.id, userId) }))!
+    const statuses = async (subjectId: string, subjectType = PROJECT_SENIOR_SHARE_SUBJECT_TYPE) =>
+      (
+        await db
+          .select({ status: approvals.status, superseded: approvals.supersededAt })
+          .from(approvals)
+          .where(and(eq(approvals.subjectType, subjectType), eq(approvals.subjectId, subjectId)))
+          .orderBy(asc(approvals.createdAt))
+      ).map((a) => `${a.status}${a.superseded ? '' : ' live'}`)
+    const edits = (projectId: string) =>
+      db
+        .select({ actorId: projectAuditLog.actorId, changes: projectAuditLog.changes })
+        .from(projectAuditLog)
+        .where(
+          and(
+            eq(projectAuditLog.targetId, projectId),
+            eq(projectAuditLog.action, 'project_edited'),
+          ),
+        )
+    const cancelEntry = (actorId: string, before: number | null = PROPOSED) => ({
+      actorId,
+      changes: { pendingSeniorSharePercentOverride: { before, after: null } },
+    })
+
+    const expectCancelled = async (projectIds: string[], actorId = ADMIN_ID) => {
+      for (const projectId of projectIds) {
+        expect(await statuses(projectId)).toEqual(['CANCELLED'])
+        expect(await project(projectId)).toMatchObject({
+          pendingSeniorSharePercentOverride: null,
+          seniorSharePercentOverride: ACTIVE,
+        })
+        expect(await edits(projectId)).toEqual([cancelEntry(actorId)])
+      }
+    }
+    const expectPending = async (projectId: string) => {
+      expect(await statuses(projectId)).toEqual(['PENDING live'])
+      expect((await project(projectId)).pendingSeniorSharePercentOverride).toBe(PROPOSED)
+      expect(await edits(projectId)).toEqual([])
+    }
+    /** Nothing of a refused proposal is stored. */
+    const expectUntouched = async (projectId: string) => {
+      expect(await statuses(projectId)).toEqual([])
+      expect((await project(projectId)).pendingSeniorSharePercentOverride).toBeNull()
+      const asked = await db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(eq(notifications.subjectId, projectId))
+      expect(asked).toEqual([])
+    }
+
+    async function clean(): Promise<void> {
+      await db.delete(transactions).where(inArray(transactions.projectId, PROJECT_IDS))
+      await db.delete(approvals).where(inArray(approvals.subjectId, [...PROJECT_IDS, ...USER_IDS]))
+      await db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
+      await db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
+      await db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, [TEAM_ID, DROP_TEAM_ID]))
+      await db.delete(teams).where(inArray(teams.id, [TEAM_ID, DROP_TEAM_ID]))
+      await db.delete(userAuditLog).where(inArray(userAuditLog.targetId, USER_IDS))
+      await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, USER_IDS))
+      await db.delete(users).where(inArray(users.id, USER_IDS))
+    }
+
+    beforeAll(async () => {
+      await assertRealDbSchema([
+        { table: 'projects', column: 'pending_senior_share_percent_override' },
+        { table: 'users', column: 'pending_senior_share_percent' },
+      ])
+      pool = new Pool({ connectionString: process.env['DATABASE_URL'], application_name: APP_NAME })
+      raw = new Pool({ connectionString: process.env['DATABASE_URL'] })
+      svc = build(pool)
+      db = svc.db
+    })
+
+    beforeEach(async () => {
+      await clean()
+      const user = (userId: string, role: SessionUser['role']) => ({
+        id: userId,
+        email: `spc-${userId.slice(-2)}@test.spec`,
+        displayName: `SPC ${role} ${userId.slice(-2)}`,
+        role,
+        seniorSharePercent: ACTIVE,
+        monthlySalary: '1000',
+        ...(role === 'SENIOR' && { technicalRoles: ['BACKEND_ENGINEER' as const] }),
+      })
+      await db
+        .insert(users)
+        .values([
+          user(ADMIN_ID, 'ADMIN'),
+          user(OPERATOR_ID, 'ADMIN'),
+          user(SENIOR_ID, 'SENIOR'),
+          user(OTHER_ID, 'SENIOR'),
+          user(DROP_ID, 'DROP'),
+          user(ADMIN_SENIOR_ID, 'ADMIN'),
+        ])
+      await db.insert(teams).values([
+        { id: TEAM_ID, name: 'SPC senior team', type: 'SENIOR' },
+        { id: DROP_TEAM_ID, name: 'SPC drop team', type: 'DROP' },
+      ])
+      await db.insert(teamMembers).values([
+        { teamId: TEAM_ID, userId: SENIOR_ID },
+        { teamId: DROP_TEAM_ID, userId: DROP_ID },
+      ])
+      await db.insert(projects).values(
+        PROJECT_IDS.map((projectId) => ({
+          id: projectId,
+          name: `SPC ${projectId.slice(-2)}`,
+          companyName: 'SPC',
+          domain: 'AI',
+          startDate: new Date('2026-01-01'),
+          rate: 5000,
+          seniorId: SENIOR_OF[projectId]!,
+          seniorSharePercentOverride: ACTIVE,
+          dropId: projectId === P_DROP || projectId === P_DROP2 ? DROP_ID : null,
+          archivedAt: projectId === P_OLD ? new Date('2026-01-01') : null,
+        })),
+      )
+    })
+
+    afterAll(async () => {
+      if (db) await clean()
+      await pool?.end()
+      await raw?.end()
+    })
+
+    // ---------------------------------------------------------------------------------------------
+    // Who ends the proposal
+    // ---------------------------------------------------------------------------------------------
+
+    const ROLE_ROUTES = [
+      {
+        via: 'PATCH /users/:id',
+        setRole: (role: 'JUNIOR' | 'HR' | 'SENIOR', as = admin, userId = SENIOR_ID) =>
+          svc.usersService.adminUpdateUser(userId, { role }, as.id, as),
+      },
+      {
+        via: 'PATCH /users/:id/role',
+        setRole: (role: 'JUNIOR' | 'HR' | 'SENIOR', as = admin, userId = SENIOR_ID) =>
+          svc.usersService.changeRole(userId, role, as.id, as),
+      },
+    ]
+
+    describe.each(ROLE_ROUTES)('role change, $via', ({ setRole }) => {
+      it.each(['JUNIOR', 'HR'] as const)(
+        'SENIOR -> %s cancels the proposals of every project of the person, archived ones too',
+        async (role) => {
+          await propose(P1)
+          await propose(P2)
+          await stickOnArchived(P_OLD)
+          await proposePersonal()
+          await propose(P_OTHER)
+
+          await setRole(role)
+
+          expect((await person(SENIOR_ID)).role).toBe(role)
+          await expectCancelled([P1, P2, P_OLD])
+          expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+          await expectPending(P_OTHER)
+        },
+      )
+
+      it('names the real operator under impersonation', async () => {
+        await propose(P1)
+        await setRole('JUNIOR', session(ADMIN_ID, 'ADMIN', OPERATOR_ID))
+        await expectCancelled([P1], OPERATOR_ID)
+      })
+
+      it('with nothing pending it writes no entry, and an approved share stays', async () => {
+        await propose(P1)
+        await approve()
+        const approved = await edits(P1)
+
+        await setRole('JUNIOR')
+
+        expect(await edits(P1)).toEqual(approved)
+        expect(await edits(P2)).toEqual([])
+        expect(await statuses(P1)).toEqual(['APPROVED live'])
+        expect((await project(P1)).seniorSharePercentOverride).toBe(PROPOSED)
+      })
+
+      it('SENIOR -> SENIOR keeps the proposals', async () => {
+        await propose(P1)
+        await setRole('SENIOR')
+        await expectPending(P1)
+      })
+
+      it('waits for the operator before it holds the person', async () => {
+        const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
+        await whileHolding(
+          'SELECT id FROM users WHERE id = $1 FOR UPDATE',
+          [OPERATOR_ID],
+          async (release) => {
+            const change = setRole('JUNIOR', session(ADMIN_ID, 'ADMIN', OPERATOR_ID))
+            await untilQueued(1)
+            // NOWAIT: an error here means the role change already holds the row.
+            const free = await raw.query('SELECT id FROM users WHERE id = $1 FOR UPDATE NOWAIT', [
+              SENIOR_ID,
+            ])
+            expect(free.rowCount).toBe(1)
+            await release()
+            await change
+          },
+        )
+      })
+    })
+
+    describe('project archive', () => {
+      it('cancels the proposal of that project alone', async () => {
+        await propose(P1)
+        await propose(P2)
+        await svc.archive.archive(P1, admin)
+        expect((await project(P1)).archivedAt).not.toBeNull()
+        await expectCancelled([P1])
+        await expectPending(P2)
+      })
+
+      it('writes the entry a manual cancel writes, naming the real operator', async () => {
+        const impersonating = session(ADMIN_ID, 'ADMIN', OPERATOR_ID)
+        await propose(P1)
+        await svc.share.cancelSeniorShareChange(P1, impersonating)
+        await propose(P2)
+        await svc.archive.archive(P2, impersonating)
+
+        expect(await edits(P2)).toEqual(await edits(P1))
+        expect(await edits(P2)).toEqual([cancelEntry(OPERATOR_ID)])
+        expect(await statuses(P2)).toEqual(await statuses(P1))
+      })
+
+      it('a proposal to clear the override is cancelled with an entry too', async () => {
+        await propose(P1, null)
+        await svc.archive.archive(P1, admin)
+        expect(await statuses(P1)).toEqual(['CANCELLED'])
+        expect(await edits(P1)).toEqual([cancelEntry(ADMIN_ID, null)])
+      })
+
+      it('with nothing pending it archives and writes no entry', async () => {
+        await svc.archive.archive(P1, admin)
+        expect((await project(P1)).archivedAt).not.toBeNull()
+        expect(await edits(P1)).toEqual([])
+      })
+
+      it('a refused archive keeps the proposal', async () => {
+        await stickOnArchived(P_OLD)
+        expect(await captureRejection(() => svc.archive.archive(P_OLD, admin))).toMatchObject({
+          response: { code: 'PROJECT_ALREADY_ARCHIVED' },
+        })
+        await expectPending(P_OLD)
+      })
+
+      it('the restored project does not get the proposal back', async () => {
+        await propose(P1)
+        await svc.archive.archive(P1, admin)
+        await svc.archive.unarchive(P1, admin)
+        expect((await project(P1)).archivedAt).toBeNull()
+        await expectCancelled([P1])
+        // A new one can be opened.
+        await propose(P1)
+        expect(await statuses(P1)).toEqual(['CANCELLED', 'PENDING live'])
+      })
+    })
+
+    describe('person archive', () => {
+      const PERSON_DOORS = [
+        {
+          door: 'DELETE /users/:id',
+          archive: (as: SessionUser) => svc.usersService.archive(SENIOR_ID, as.id, as),
+        },
+        {
+          door: 'team archive',
+          archive: (as: SessionUser) => svc.teamsService.archive(TEAM_ID, as),
+        },
+      ]
+
+      it.each(PERSON_DOORS)(
+        '$door: a SENIOR loses the personal proposal and those of every project',
+        async ({ archive }) => {
+          await propose(P1)
+          await propose(P2)
+          await stickOnArchived(P_OLD)
+          await proposePersonal()
+          await propose(P_OTHER)
+
+          await archive(session(ADMIN_ID, 'ADMIN', OPERATOR_ID))
+
+          expect(await person(SENIOR_ID)).toMatchObject({
+            archivedAt: expect.any(Date),
+            pendingSeniorSharePercent: null,
+            seniorSharePercent: ACTIVE,
+          })
+          expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+          await expectCancelled([P1, P2, P_OLD], OPERATOR_ID)
+          expect((await project(P1)).archivedAt).not.toBeNull()
+          await expectPending(P_OTHER)
+        },
+      )
+
+      it.each(['JUNIOR', 'HR', 'MANAGER', 'DROP'] as const)(
+        'a person who is a %s by now loses them too, and the live project stays live',
+        async (role) => {
+          await propose(P1)
+          await proposePersonal()
+          await setUser(SENIOR_ID, { role })
+          await db.delete(teamMembers).where(eq(teamMembers.userId, SENIOR_ID))
+
+          await svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin)
+
+          await expectCancelled([P1])
+          expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+          expect((await person(SENIOR_ID)).pendingSeniorSharePercent).toBeNull()
+          expect((await project(P1)).archivedAt).toBeNull()
+        },
+      )
+
+      it('an archive without a named actor (an ADMIN senior) cancels and names nobody', async () => {
+        await propose(P_ADMIN)
+        await svc.usersService.archive(ADMIN_SENIOR_ID, null, session(ADMIN_SENIOR_ID, 'ADMIN'))
+        expect(await statuses(P_ADMIN)).toEqual(['CANCELLED'])
+        expect(await edits(P_ADMIN)).toMatchObject([{ actorId: null }])
+      })
+
+      it('with nothing pending it writes no entry', async () => {
+        await svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin)
+        expect(await edits(P1)).toEqual([])
+      })
+
+      it('the restored person does not get the proposals back', async () => {
+        await propose(P1)
+        await proposePersonal()
+        await svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin)
+        await svc.usersService.unarchive(SENIOR_ID, ADMIN_ID, admin)
+
+        expect(await person(SENIOR_ID)).toMatchObject({
+          archivedAt: null,
+          pendingSeniorSharePercent: null,
+        })
+        expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+        await expectCancelled([P1])
+      })
+    })
+
+    const DROP_DOORS = [
+      {
+        door: 'DELETE /users/drops/:id',
+        archive: (as: SessionUser) => svc.usersService.archiveDrop(DROP_ID, as),
+      },
+      {
+        door: 'DELETE /users/:id',
+        archive: (as: SessionUser) => svc.usersService.archive(DROP_ID, as.id, as),
+      },
+      {
+        door: 'drop-team archive',
+        archive: (as: SessionUser) => svc.teamsService.archive(DROP_TEAM_ID, as),
+      },
+    ]
+
+    describe('drop archive', () => {
+      it.each(DROP_DOORS)(
+        '$door cancels the proposals of the projects it archives',
+        async ({ archive }) => {
+          await propose(P_DROP)
+          await propose(P_DROP2)
+          await propose(P_OTHER)
+
+          await archive(session(ADMIN_ID, 'ADMIN', OPERATOR_ID))
+
+          expect((await person(DROP_ID)).archivedAt).not.toBeNull()
+          expect((await project(P_DROP)).archivedAt).not.toBeNull()
+          await expectCancelled([P_DROP, P_DROP2], OPERATOR_ID)
+          // The senior of the drop projects stays, and so do the proposals of the other projects.
+          await expectPending(P_OTHER)
+        },
+      )
+
+      it.each(DROP_DOORS)('$door: with nothing pending it writes no entry', async ({ archive }) => {
+        await archive(admin)
+        expect((await project(P_DROP)).archivedAt).not.toBeNull()
+        expect(await edits(P_DROP)).toEqual([])
+      })
+
+      it.each(DROP_DOORS)(
+        '$door cancels what is pending for the drop itself',
+        async ({ archive }) => {
+          await proposePersonal(OTHER_ID)
+          await propose(P_OTHER)
+          // No write path leads here; the archive must not depend on the role.
+          await db
+            .update(approvals)
+            .set({ subjectId: DROP_ID, approverUserId: DROP_ID })
+            .where(eq(approvals.subjectId, OTHER_ID))
+          await setUser(DROP_ID, { pendingSeniorSharePercent: PROPOSED })
+          await setProject(P_OTHER, { seniorId: DROP_ID })
+
+          await archive(admin)
+
+          expect(await statuses(DROP_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+          expect((await person(DROP_ID)).pendingSeniorSharePercent).toBeNull()
+          await expectCancelled([P_OTHER])
+        },
+      )
+
+      it.each(DROP_DOORS.slice(0, 2))(
+        '$door of a drop without a team: the live projects and their proposals stay',
+        async ({ archive }) => {
+          await db.delete(teamMembers).where(eq(teamMembers.userId, DROP_ID))
+          await propose(P_DROP)
+          await setProject(P_OTHER, { seniorId: DROP_ID, pendingSeniorSharePercentOverride: 1 })
+          await db.insert(approvals).values({
+            subjectType: PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
+            subjectId: P_OTHER,
+            approverUserId: DROP_ID,
+            proposedByUserId: ADMIN_ID,
+          })
+
+          await archive(admin)
+
+          expect((await project(P_DROP)).archivedAt).toBeNull()
+          await expectPending(P_DROP)
+          expect(await statuses(P_OTHER)).toEqual(['CANCELLED'])
+        },
+      )
+    })
+
+    it('no cancellation touches a share, the finance settings or a transaction', async () => {
+      await db
+        .insert(projectFinanceSettings)
+        .values(
+          [P1, P_DROP].map((projectId) => ({ projectId, seniorSharePercentOverride: ACTIVE })),
+        )
+      await db.insert(transactions).values(
+        [P1, P_DROP].map((projectId) =>
+          withPeriodMonth({
+            type: 'EXPENSE' as const,
+            status: 'PAID' as const,
+            amount: '100',
+            currency: 'USDT' as const,
+            projectId,
+            createdBy: ADMIN_ID,
+            txDate: new Date('2026-05-05'),
+          }),
+        ),
+      )
+      const money = async () => ({
+        settings: await db
+          .select()
+          .from(projectFinanceSettings)
+          .where(inArray(projectFinanceSettings.projectId, PROJECT_IDS))
+          .orderBy(asc(projectFinanceSettings.projectId)),
+        ledger: await db
+          .select()
+          .from(transactions)
+          .where(inArray(transactions.projectId, PROJECT_IDS))
+          .orderBy(asc(transactions.id)),
+        overrides: await db
+          .select({ id: projects.id, share: projects.seniorSharePercentOverride })
+          .from(projects)
+          .where(inArray(projects.id, PROJECT_IDS))
+          .orderBy(asc(projects.id)),
+        personal: await db
+          .select({ id: users.id, share: users.seniorSharePercent })
+          .from(users)
+          .where(inArray(users.id, USER_IDS))
+          .orderBy(asc(users.id)),
+      })
+      for (const projectId of [P1, P2, P_DROP]) await propose(projectId)
+      await proposePersonal()
+      const before = await money()
+
+      await svc.archive.archive(P1, admin)
+      await svc.usersService.archiveDrop(DROP_ID, admin)
+      await svc.usersService.changeRole(SENIOR_ID, 'JUNIOR', ADMIN_ID, admin)
+      await svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin)
+
+      expect(before.ledger).toHaveLength(2)
+      expect(await money()).toEqual(before)
+      await expectCancelled([P1, P2, P_DROP])
+    })
+
+    // ---------------------------------------------------------------------------------------------
+    // Who may be asked
+    // ---------------------------------------------------------------------------------------------
+
+    describe('a new proposal is refused', () => {
+      it.each([
+        { why: 'the project is archived', on: P_OLD, code: 'PROJECT_ALREADY_ARCHIVED' },
+        {
+          why: 'the approver is archived',
+          on: P1,
+          patch: { archivedAt: new Date() },
+          code: 'ENTITLEMENT_TARGET_ARCHIVED',
+        },
+        {
+          why: 'the approver is no senior any more',
+          on: P1,
+          patch: { role: 'JUNIOR' as const },
+          code: 'USER_NOT_SENIOR_OR_ADMIN',
+        },
+      ])('$why', async ({ on, patch, code }) => {
+        if (patch) await setUser(SENIOR_ID, patch)
+        expect(await captureRejection(() => propose(on))).toMatchObject({
+          status: 400,
+          response: { code },
+        })
+        await expectUntouched(on)
+      })
+
+      it('an ADMIN edits an archived project: the share is refused through the edit too', async () => {
+        const edit = () =>
+          svc.projectsService.update(P_OLD, { seniorSharePercentOverride: PROPOSED }, admin)
+        expect(await captureRejection(edit)).toMatchObject({
+          response: { code: 'PROJECT_ALREADY_ARCHIVED' },
+        })
+        await expectUntouched(P_OLD)
+      })
+
+      it('not for an ADMIN senior', async () => {
+        await propose(P_ADMIN)
+        await expectPending(P_ADMIN)
+      })
+    })
+
+    // Opened before the proposal ended with its ground, so it is still there to answer.
+    describe('an open proposal is not approved', () => {
+      it.each([
+        { why: 'the project is archived', on: P_OLD, code: 'PROJECT_ALREADY_ARCHIVED' },
+        {
+          why: 'the approver is archived',
+          on: P1,
+          patch: { archivedAt: new Date() },
+          code: 'ENTITLEMENT_TARGET_ARCHIVED',
+        },
+        {
+          why: 'the approver is no senior any more',
+          on: P1,
+          patch: { role: 'JUNIOR' as const },
+          code: 'USER_NOT_SENIOR_OR_ADMIN',
+        },
+      ])('$why: refused, nothing moves', async ({ on, patch, code }) => {
+        await db
+          .insert(projectFinanceSettings)
+          .values({ projectId: on, seniorSharePercentOverride: ACTIVE })
+        if (on === P_OLD) await stickOnArchived(on)
+        else await propose(on)
+        if (patch) await setUser(SENIOR_ID, patch)
+        const settings = () =>
+          db.select().from(projectFinanceSettings).where(eq(projectFinanceSettings.projectId, on))
+        const before = { project: await project(on), settings: await settings() }
+
+        // The session still says SENIOR.
+        expect(await captureRejection(() => approve(on))).toMatchObject({
+          status: 400,
+          response: { code },
+        })
+
+        await expectPending(on)
+        expect({ project: await project(on), settings: await settings() }).toEqual(before)
+        expect(before.settings).toHaveLength(1)
+      })
+
+      it('not for an ADMIN senior', async () => {
+        await propose(P_ADMIN)
+        await approve(P_ADMIN, session(ADMIN_SENIOR_ID, 'ADMIN'))
+        expect(await statuses(P_ADMIN)).toEqual(['APPROVED live'])
+        expect((await project(P_ADMIN)).seniorSharePercentOverride).toBe(PROPOSED)
+      })
+    })
+
+    // ---------------------------------------------------------------------------------------------
+    // Races: `first` queues for the held row before `second`; both have started by then.
+    // ---------------------------------------------------------------------------------------------
+
+    describe('races', () => {
+      const settle = (p: Promise<unknown>) =>
+        p.then(
+          () => 'ok',
+          (e: { response?: { code?: string }; code?: string }) =>
+            e.response?.code ?? e.code ?? String(e),
+        )
+      async function race(
+        held: { table: 'users' | 'projects' | 'approvals'; id: string },
+        first: () => Promise<unknown>,
+        second: () => Promise<unknown>,
+      ): Promise<string[]> {
+        const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
+        const key = held.table === 'approvals' ? 'subject_id' : 'id'
+        let started: Promise<string>[] = []
+        await whileHolding(
+          `SELECT id FROM ${held.table} WHERE ${key} = $1 FOR UPDATE`,
+          [held.id],
+          async (release) => {
+            const a = settle(first())
+            await untilQueued(1)
+            const b = settle(second())
+            await untilQueued(2)
+            started = [a, b]
+            await release()
+          },
+        )
+        return Promise.all(started)
+      }
+      /** `first` queues for the held row; `meanwhile` commits before it goes on. */
+      async function overtake(
+        projectId: string,
+        first: () => Promise<unknown>,
+        meanwhile: () => Promise<unknown>,
+      ): Promise<string> {
+        const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
+        let started: Promise<string> | undefined
+        await whileHolding(
+          'SELECT id FROM projects WHERE id = $1 FOR UPDATE',
+          [projectId],
+          async (release) => {
+            started = settle(first())
+            await untilQueued(1)
+            await meanwhile()
+            await release()
+          },
+        )
+        return started!
+      }
+      const onSenior = { table: 'users' as const, id: SENIOR_ID }
+      const expectApproved = async (projectId: string) => {
+        expect(await statuses(projectId)).toEqual(['APPROVED live'])
+        expect(await project(projectId)).toMatchObject({
+          pendingSeniorSharePercentOverride: null,
+          seniorSharePercentOverride: PROPOSED,
+        })
+        // The approval's own entry only: nothing was cancelled.
+        expect(await edits(projectId)).toHaveLength(1)
+      }
+
+      describe.each(ROLE_ROUTES)('role change, $via', ({ setRole }) => {
+        const demote = () => setRole('JUNIOR')
+
+        it('role change before propose: refused', async () => {
+          expect(await race(onSenior, demote, () => propose(P1))).toEqual([
+            'ok',
+            'USER_NOT_SENIOR_OR_ADMIN',
+          ])
+          await expectUntouched(P1)
+        })
+
+        it('propose before role change: opened, then cancelled', async () => {
+          expect(await race(onSenior, () => propose(P1), demote)).toEqual(['ok', 'ok'])
+          await expectCancelled([P1])
+        })
+
+        it('role change before approve: cancelled, the approve finds nothing', async () => {
+          await propose(P1)
+          expect(await race(onSenior, demote, () => approve())).toEqual([
+            'ok',
+            'APPROVAL_NOT_FOUND_OR_CLOSED',
+          ])
+          await expectCancelled([P1])
+        })
+
+        it('approve before role change: applied, nothing left to cancel', async () => {
+          await propose(P1)
+          expect(await race(onSenior, () => approve(), demote)).toEqual(['ok', 'ok'])
+          await expectApproved(P1)
+          expect((await person(SENIOR_ID)).role).toBe('JUNIOR')
+        })
+      })
+
+      describe('project archive', () => {
+        const archive = () => svc.archive.archive(P1, admin)
+        const onProject = { table: 'projects' as const, id: P1 }
+
+        it('archive before propose: refused', async () => {
+          expect(await race(onProject, archive, () => propose(P1))).toEqual([
+            'ok',
+            'PROJECT_ALREADY_ARCHIVED',
+          ])
+          await expectUntouched(P1)
+        })
+
+        it('propose before archive: the archive starts again and cancels it', async () => {
+          expect(await race(onProject, () => propose(P1), archive)).toEqual(['ok', 'ok'])
+          await expectCancelled([P1])
+          expect((await project(P1)).archivedAt).not.toBeNull()
+        })
+      })
+
+      // Both need the open approval row: whoever gets it second reads what the first one decided.
+      describe.each([
+        {
+          what: 'project archive',
+          id: P1,
+          as: senior,
+          archive: () => svc.archive.archive(P1, admin),
+        },
+        {
+          what: 'person archive',
+          id: P1,
+          as: senior,
+          archive: () => svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin),
+        },
+        {
+          what: 'drop-team archive',
+          id: P_DROP,
+          as: session(OTHER_ID, 'SENIOR'),
+          archive: () => svc.teamsService.archive(DROP_TEAM_ID, admin),
+        },
+      ])('$what against a decision', ({ id: projectId, as, archive }) => {
+        const onApproval = { table: 'approvals' as const, id: projectId }
+        const expectRejected = async () => {
+          expect(await statuses(projectId)).toEqual(['REJECTED live'])
+          expect(await project(projectId)).toMatchObject({
+            pendingSeniorSharePercentOverride: null,
+            seniorSharePercentOverride: ACTIVE,
+          })
+          expect(await edits(projectId)).toEqual([])
+        }
+
+        describe.each([
+          {
+            name: 'approve',
+            decide: () => approve(projectId, as),
+            expectDecided: () => expectApproved(projectId),
+          },
+          {
+            name: 'reject',
+            decide: () => svc.share.rejectSeniorShareChange(projectId, 'Too low', as),
+            expectDecided: expectRejected,
+          },
+          {
+            name: 'manual cancel',
+            decide: () => svc.share.cancelSeniorShareChange(projectId, admin),
+            expectDecided: () => expectCancelled([projectId]),
+          },
+        ])('$name', ({ decide, expectDecided }) => {
+          it('archive first: cancelled once, the decision finds nothing', async () => {
+            await propose(projectId)
+            expect(await race(onApproval, archive, decide)).toEqual([
+              'ok',
+              'APPROVAL_NOT_FOUND_OR_CLOSED',
+            ])
+            await expectCancelled([projectId])
+            expect((await project(projectId)).archivedAt).not.toBeNull()
+          })
+
+          it('decision first: it stands, nothing left to cancel', async () => {
+            await propose(projectId)
+            expect(await race(onApproval, decide, archive)).toEqual(['ok', 'ok'])
+            await expectDecided()
+            expect((await project(projectId)).archivedAt).not.toBeNull()
+          })
+        })
+      })
+
+      // An ADMIN senior: the archive leaves their projects live, so only the person's row can refuse.
+      describe('person archive', () => {
+        const onPerson = { table: 'users' as const, id: ADMIN_SENIOR_ID }
+        const archive = () =>
+          svc.usersService.archive(ADMIN_SENIOR_ID, null, session(ADMIN_SENIOR_ID, 'ADMIN'))
+
+        it('archive before propose: refused', async () => {
+          expect(await race(onPerson, archive, () => propose(P_ADMIN))).toEqual([
+            'ok',
+            'ENTITLEMENT_TARGET_ARCHIVED',
+          ])
+          await expectUntouched(P_ADMIN)
+        })
+
+        it('propose before archive: opened, then cancelled', async () => {
+          expect(await race(onPerson, () => propose(P_ADMIN), archive)).toEqual(['ok', 'ok'])
+          expect(await statuses(P_ADMIN)).toEqual(['CANCELLED'])
+          expect((await project(P_ADMIN)).pendingSeniorSharePercentOverride).toBeNull()
+        })
+
+        describe('the personal proposal of a SENIOR', () => {
+          const fire = () => svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin)
+
+          it('archive before propose: refused', async () => {
+            expect(await race(onSenior, fire, () => proposePersonal())).toEqual([
+              'ok',
+              'ENTITLEMENT_TARGET_ARCHIVED',
+            ])
+            expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual([])
+            expect((await person(SENIOR_ID)).pendingSeniorSharePercent).toBeNull()
+          })
+
+          it('propose before archive: opened, then cancelled', async () => {
+            expect(await race(onSenior, () => proposePersonal(), fire)).toEqual(['ok', 'ok'])
+            expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+            expect(await person(SENIOR_ID)).toMatchObject({
+              archivedAt: expect.any(Date),
+              pendingSeniorSharePercent: null,
+              seniorSharePercent: ACTIVE,
+            })
+          })
+        })
+      })
+
+      // The proposal is for the senior, whom the drop archive does not lock: only the project row and
+      // the second reading of the proposals stand between the two.
+      describe('drop-team archive', () => {
+        const onDropProject = { table: 'projects' as const, id: P_DROP }
+        const archive = () => svc.teamsService.archive(DROP_TEAM_ID, admin)
+
+        it('archive before propose: refused', async () => {
+          expect(await race(onDropProject, archive, () => propose(P_DROP))).toEqual([
+            'ok',
+            'PROJECT_ALREADY_ARCHIVED',
+          ])
+          await expectUntouched(P_DROP)
+        })
+
+        it('propose before archive: the archive starts again and cancels it', async () => {
+          expect(await race(onDropProject, () => propose(P_DROP), archive)).toEqual(['ok', 'ok'])
+          await expectCancelled([P_DROP])
+        })
+
+        // What it archives is what it cancelled: the projects of the drop can change while it waits.
+        it.each(DROP_DOORS)(
+          '$door, a project restored meanwhile: archived and its new proposal cancelled',
+          async ({ archive: fire }) => {
+            await setProject(P_OLD, { dropId: DROP_ID })
+
+            const result = await overtake(
+              P_DROP,
+              () => fire(admin),
+              async () => {
+                await svc.archive.unarchive(P_OLD, admin)
+                await propose(P_OLD)
+              },
+            )
+
+            expect(result).toBe('ok')
+            expect((await project(P_OLD)).archivedAt).not.toBeNull()
+            await expectCancelled([P_OLD])
+          },
+        )
+
+        it.each(DROP_DOORS)(
+          '$door, a project that left the drop meanwhile: it stays live and keeps its proposal',
+          async ({ archive: fire }) => {
+            await propose(P_DROP)
+            await propose(P_DROP2)
+
+            const result = await overtake(
+              P_DROP,
+              () => fire(admin),
+              () => setProject(P_DROP2, { dropId: null }),
+            )
+
+            expect(result).toBe('ok')
+            await expectCancelled([P_DROP])
+            expect((await project(P_DROP2)).archivedAt).toBeNull()
+            await expectPending(P_DROP2)
+          },
+        )
+      })
+    })
+  },
+)
