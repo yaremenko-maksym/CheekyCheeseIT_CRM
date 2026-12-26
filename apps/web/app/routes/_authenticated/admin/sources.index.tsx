@@ -12,7 +12,6 @@ import {
   sourceShortId,
 } from '@/components/job-sourcing/SourceAdminControls'
 import { SourceTypeName } from '@/components/job-sourcing/SourceTypeName'
-import { Badge } from '@/components/ui/badge'
 import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useJobSourceHealth } from '@/hooks/use-job-source-admin'
@@ -21,6 +20,7 @@ import {
   stateBadgeVariant,
   useSourceHealthLabels,
 } from '@/components/job-sourcing/use-source-health-labels'
+import { Pill } from './components/facts'
 import { IconTile, LoadFailed, StaleNotice } from './components/publish/LoadFailed'
 
 export const Route = createFileRoute('/_authenticated/admin/sources/')({
@@ -128,12 +128,7 @@ function SourceRow({
           </span>
         </span>
         <span className="flex min-w-0 flex-col items-start gap-1 max-sm:col-start-1">
-          <Badge
-            variant={stateBadgeVariant(source.state)}
-            className="h-[22px] rounded-full px-2 font-medium"
-          >
-            {stateLabel(source.state)}
-          </Badge>
+          <Pill variant={stateBadgeVariant(source.state)}>{stateLabel(source.state)}</Pill>
           {source.reasonCode && (
             <span className="text-[13px] leading-[18px] text-muted-foreground">
               {reasonLabel(source.reasonCode)}
