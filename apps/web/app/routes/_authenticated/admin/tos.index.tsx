@@ -218,7 +218,7 @@ function Version({ row, add }: { row: TosVersionDto; add: ReactNode }) {
         </div>
         {add}
       </div>
-      <MarkdownText body={row.bodyMarkdown} label={t`Текст умов`} testId="tos-text" />
+      <MarkdownText body={row.bodyMarkdown} kind="terms" label={t`Текст умов`} testId="tos-text" />
     </div>
   )
 }

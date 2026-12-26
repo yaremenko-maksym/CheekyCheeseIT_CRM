@@ -68,29 +68,57 @@ interface TextNode {
   type: string
   value?: string
   children?: TextNode[]
+  position?: { start: { line: number } }
 }
 
-/** Of all HTML only a line break is drawn, and none inside a list: the PDF prints one there as text. */
-function drawLineBreaks(node: TextNode): void {
-  if (node.type === 'html' && /^<br\s*\/?>$/i.test(node.value!)) node.type = 'break'
-  if (node.type !== 'list') node.children?.forEach(drawLineBreaks)
+/**
+ * The PDF reads a text line by line. On these lines (a quote, a point, a row of a table in a contract,
+ * a numbered step in the terms) it prints a `<br>` as the characters it is; on any other it breaks.
+ */
+const PRINTS_BREAK = {
+  contract: /^(>|[-*] |\s*\|.*\|\s*$)/,
+  terms: /^(>|[-*] |\d+\.\s)/,
+}
+
+/** Markdown takes the text right under a lone `<br>` for HTML too; an empty line ends that. */
+const LONE_BREAK = /^([ \t]*<br\s*\/?>[ \t\r]*)\n(?=.)/gim
+
+/** Of all HTML only a line break is drawn, where the PDF has one. */
+function drawLineBreaks(lines: string[], printsBreak: RegExp) {
+  const visit = (node: TextNode): void => {
+    if (
+      node.type === 'html' &&
+      /^\s*<br\s*\/?>/i.test(node.value!) &&
+      !printsBreak.test(lines[node.position!.start.line - 1]!)
+    )
+      node.type = 'break'
+    node.children?.forEach(visit)
+  }
+  return visit
 }
 
 /** The document as a reader sees it, with every template variable marked. */
 export function MarkdownText({
   body,
+  kind,
   label,
   testId,
 }: {
   body: string
+  /** Whose PDF the text is printed in: the two break lines in different places. */
+  kind: keyof typeof PRINTS_BREAK
   /** Not needed inside a region that has a name. */
   label?: string
   testId: string
 }) {
+  const text = body.replace(LONE_BREAK, '$1\n\n')
   return (
     <article aria-label={label} data-testid={testId} className={TYPOGRAPHY}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, () => drawLineBreaks]} components={COMPONENTS}>
-        {body}
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, () => drawLineBreaks(text.split('\n'), PRINTS_BREAK[kind])]}
+        components={COMPONENTS}
+      >
+        {text}
       </ReactMarkdown>
     </article>
   )

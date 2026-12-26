@@ -189,7 +189,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
         <span className="self-start rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary tabular-nums">
           <Trans>Версія {tos.version}</Trans>
         </span>
-        <MarkdownText body={tos.bodyMarkdown} testId="tos-step-text" />
+        <MarkdownText body={tos.bodyMarkdown} kind="terms" testId="tos-step-text" />
       </div>
 
       <Consent

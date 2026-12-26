@@ -167,6 +167,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
           <div className="flex-1">
             <MarkdownText
               body={content.body}
+              kind="contract"
               label={t`Текст шаблону`}
               testId="contract-template-text"
             />
