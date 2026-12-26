@@ -70,10 +70,7 @@ function TouchRow({
         </span>
       </span>
       {/* On a narrow phone the name takes the column of the amount too, the marks stand below. */}
-      <span
-        data-testid={`project-row-${project.id}-name`}
-        className="min-w-0 text-sm leading-5 text-muted-foreground wrap-anywhere max-[375px]:col-span-2"
-      >
+      <span className="min-w-0 text-sm leading-5 text-muted-foreground wrap-anywhere max-[375px]:col-span-2">
         {project.name}
       </span>
       <span className="flex min-h-5 flex-col items-end gap-1 max-[375px]:col-span-2 max-[375px]:col-start-2 max-[375px]:flex-row max-[375px]:flex-wrap max-[375px]:empty:hidden">

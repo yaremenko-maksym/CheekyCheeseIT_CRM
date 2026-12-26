@@ -79,6 +79,7 @@ export function useChangeGuard(state: string | boolean, fromStart = false) {
 }
 
 /** When a decision last left its place, on any screen. */
+// Stryker disable next-line ObjectLiteral: no time at all guards nothing either, like one long ago
 const lastLeft = { current: -Infinity }
 
 /**

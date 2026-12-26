@@ -57,7 +57,7 @@ export function sortProjects(projects: ProjectDto[], sort: ProjectSort): Project
   return [...projects].sort((a, b) => {
     const [x, y] = direction === 'asc' ? [value(a), value(b)] : [value(b), value(a)]
     if (x < y) return -1
-    // Stryker disable next-line EqualityOperator: the sort of the engine tells only a negative answer from the rest
+    // Stryker disable next-line EqualityOperator,ConditionalExpression: the sort of the engine tells only a negative answer from the rest
     return Number(x > y)
   })
 }

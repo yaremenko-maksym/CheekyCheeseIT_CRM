@@ -272,7 +272,10 @@ describe('/legend: what it shows', () => {
       route.search = { project: 'Alpha' }
       again()
       await screen.findByTestId('legend-persona-block')
-      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+      const heading = screen.getByRole('heading', { level: 1 })
+      expect(heading).toHaveFocus()
+      // It takes the focus from the page, and is no stop of the Tab key.
+      expect(heading).toHaveAttribute('tabindex', '-1')
     })
 
     it('a project the person has left is not replaced by another one', async () => {
@@ -365,6 +368,19 @@ describe('/legend: what it shows', () => {
       cleanup()
       renderPage(client)
       expect(get).not.toHaveBeenCalledWith('/projects')
+    })
+
+    it('a list from long ago is read again', async () => {
+      route.search = {}
+      const { client } = renderPage()
+      await screen.findByTestId('legend-persona-block')
+      cleanup()
+      client.setQueryData(['junior', 'projects'], [project('Alpha')], {
+        updatedAt: Date.now() - 6 * 60_000,
+      })
+      get.mockClear()
+      renderPage(client)
+      expect(get).toHaveBeenCalledWith('/projects')
     })
 
     it('without any own project it says that there is none yet', async () => {

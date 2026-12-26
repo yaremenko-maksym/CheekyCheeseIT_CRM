@@ -5,11 +5,13 @@
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ProjectDetailDto } from '@crm/shared'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { PRESS_GUARD } from '@/lib/press-guard'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { pressAt } from '@/test/press-at'
 
 const { viewer, answers, http } = vi.hoisted(() => ({
   viewer: { user: null as null | { id: string; role: string; displayName: string } },
@@ -158,6 +160,27 @@ describe('adding a member', () => {
     expect(screen.queryByTestId('project-people-error')).not.toBeInTheDocument()
   })
 })
+
+it.each([
+  ['add-member-btn', 'add-member-dialog'],
+  ['attach-drop-btn', 'attach-drop-dialog'],
+])(
+  'the team under the list of «%s» takes no press right after it has closed',
+  async (opener, list) => {
+    openPage({ dropId: null, members: [member('June')] })
+    await waitFor(() => expect(screen.getByTestId(opener)).toBeEnabled())
+    await press(opener)
+    await screen.findByTestId(list)
+    PRESS_GUARD.ms = 60_000
+    onTestFinished(() => {
+      PRESS_GUARD.ms = 0
+    })
+    await userEvent.keyboard('{Escape}')
+    await gone(list)
+    expect(pressAt(screen.getByTestId('remove-member-btn'), performance.now())).toBe(false)
+    expect(screen.queryByTestId('remove-member-dialog')).not.toBeInTheDocument()
+  },
+)
 
 it('asks before a member leaves, and the way back sends nothing', async () => {
   openPage({ members: [member('June')] })

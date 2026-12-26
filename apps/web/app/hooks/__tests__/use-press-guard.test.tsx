@@ -3,6 +3,7 @@ import { AnimatePresence, domAnimation, LazyMotion, m } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PRESS_GUARD } from '@/lib/press-guard'
+import { QUIET_MS } from '../use-quiet-start'
 import { noteChange, useChangeGuard, useDecisionGuard, usePressGuard } from '../use-press-guard'
 
 const onPress = vi.fn()
@@ -47,6 +48,13 @@ function tap(ms: number) {
   at(ms, 'pointerDown')
   return at(ms, 'click')
 }
+
+it('the app holds a button as long as a question stays quiet', async () => {
+  // `test/setup.ts` puts the time of the shared one to nothing.
+  vi.resetModules()
+  const { PRESS_GUARD: own } = await import('@/lib/press-guard')
+  expect(own.ms).toBe(QUIET_MS)
+})
 
 describe('usePressGuard', () => {
   it.each([

@@ -76,6 +76,8 @@ function renderRow(tx: TransactionDto) {
   )
 }
 
+const REMAINDER = 'до сплати'
+
 function digitsOf(text: string): string {
   return text.replace(/[^\d]/g, '')
 }
@@ -93,6 +95,8 @@ describe('TransactionRow — the settle accumulator in the list', () => {
     // Both literals written out: 5 000 paid, 3 000 left of an 8 000 obligation.
     expect(digitsOf(line.textContent ?? '')).toContain('5000')
     expect(digitsOf(line.textContent ?? '')).toContain('3000')
+    // The word the cases below look for in vain.
+    expect(line).toHaveTextContent(REMAINDER)
   })
 
   it('TR-2. no accumulator ⇒ no line at all', () => {
@@ -121,7 +125,7 @@ describe('TransactionRow — the settle accumulator in the list', () => {
     // that clause: zero owed is not information, it is a line to read and
     // discard. What the test was ACTUALLY guarding — that an overpaid row never
     // renders a negative debt — is unchanged and asserted below.
-    expect(line.textContent).not.toContain('доплате')
+    expect(line).not.toHaveTextContent(REMAINDER)
     expect(line.textContent).not.toContain('-')
     expect(line.textContent).not.toContain('−')
   })
@@ -137,11 +141,8 @@ describe('TransactionRow — the settle accumulator in the list', () => {
     const line = screen.getByTestId(`tx-row-settled-${TX_ID}`)
 
     expect(digitsOf(line.textContent ?? '')).toContain('8000')
-    // Asserted on the SEPARATOR, not on a word: the second clause is what must
-    // disappear, whatever it is called. Checking for a particular noun would
-    // pass vacuously the moment the wording changes — which it just did
-    // (COPY-M-2, «осталось» → «к доплате»).
-    expect(line.textContent).not.toContain('·')
+    // TR-1 asks for the same word, so a new wording cannot make this pass by itself.
+    expect(line).not.toHaveTextContent(REMAINDER)
   })
 
   it('TR-5. money paid in another currency reports the figure but no remainder', () => {
@@ -156,6 +157,18 @@ describe('TransactionRow — the settle accumulator in the list', () => {
     // Subtracting UAH from USDT would produce a number that means nothing, and
     // «осталось …» is exactly the phrasing an operator would act on.
     expect(line.textContent).toContain('UAH')
-    expect(line.textContent).not.toContain('осталось')
+    expect(line).not.toHaveTextContent(REMAINDER)
+  })
+
+  it('names where the share of the senior comes from after a comma', () => {
+    renderRow({
+      ...BASE_TX,
+      type: 'SENIOR_INCOME',
+      status: 'VALIDATED',
+      seniorSharePercentSource: 'PROJECT',
+    } as TransactionDto)
+    expect(screen.getByTestId(`tx-row-senior-share-${TX_ID}`).textContent).toBe(
+      'Частка: 40%, проєкт',
+    )
   })
 })

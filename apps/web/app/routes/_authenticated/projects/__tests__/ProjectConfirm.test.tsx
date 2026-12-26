@@ -92,6 +92,15 @@ it('the way back is held only while the answer is on its way', () => {
   expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveAttribute('aria-disabled', 'true')
 })
 
+it('only a quiet question has the wider card', () => {
+  const { unmount } = ask()
+  expect(screen.getByTestId('question')).toHaveClass('sm:max-w-[440px]')
+  unmount()
+  ask({ quiet: true })
+  expect(screen.getByTestId('question')).toHaveClass('sm:max-w-[520px]')
+  expect(screen.getByTestId('question')).not.toHaveClass('sm:max-w-[440px]')
+})
+
 it('a question that is gone leaves no frame behind', () => {
   const stop = vi.spyOn(window, 'cancelAnimationFrame')
   const { unmount } = ask()
