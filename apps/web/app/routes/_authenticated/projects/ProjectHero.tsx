@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Archive, Ellipsis, Pencil } from 'lucide-react'
 import type { ProjectDetailDto, Role } from '@crm/shared'
@@ -7,7 +7,7 @@ import { type ExchangeRates, fmtUsd } from '@/routes/_authenticated/finance/cons
 import { cn } from '@/lib/utils'
 import { PROJECT_HEADING_ID } from './constants'
 import { useDeviceClass } from '@/hooks/use-device-class'
-import { usePressGuard } from '@/hooks/use-press-guard'
+import { useChangeGuard } from '@/hooks/use-press-guard'
 import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
@@ -147,14 +147,8 @@ export function ProjectHero({
   const locale = useLocale()
   const { rate, currency } = project
   const archived = Boolean(project.archivedAt)
-  const shown = useRef(archived)
-  /** The buttons of the other state come to the place of the pressed one. */
-  const changedAt = useRef(-Infinity)
-  useLayoutEffect(() => {
-    if (shown.current !== archived) changedAt.current = performance.now()
-    shown.current = archived
-  }, [archived])
-  const guard = usePressGuard(changedAt)
+  // The buttons of the other state come to the place of the pressed one.
+  const guard = useChangeGuard(archived)
   return (
     <header
       data-testid="project-identity"
@@ -168,7 +162,7 @@ export function ProjectHero({
       >
         {project.companyName}
       </h1>
-      <div className="col-start-1 sm:row-span-2 sm:row-start-1">
+      <div className="col-start-1 max-[360px]:row-start-3 sm:row-span-2 sm:row-start-1">
         <ProjectLogo
           documentId={project.logoDocumentId}
           externalUrl={project.logoExternalUrl}
@@ -177,30 +171,36 @@ export function ProjectHero({
           avatarClassName="size-14 shrink-0 rounded-[14px] border border-border bg-surface *:rounded-[inherit] *:bg-surface"
         />
       </div>
-      <div className="col-start-2 flex min-w-0 flex-col gap-1">
-        <p className="text-[17px] font-medium leading-6 wrap-anywhere">{project.name}</p>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <ProjectStatusBadge project={project} />
-          {/* Only ADMIN and HR may know that there is a drop behind the project. */}
-          {project.dropId !== null && (viewerRole === 'ADMIN' || viewerRole === 'HR') ? (
-            <ProjectPill testId="project-drop-badge">
-              <Trans>З дропом</Trans>
-            </ProjectPill>
-          ) : null}
-          {/* A JUNIOR gets no rate: the API sends null. */}
-          {rate !== null && currency !== null ? (
-            <span
-              data-testid="project-rate"
-              className="text-[13px] leading-[18px] tabular-nums text-muted-foreground"
-            >
-              {formatNumber(rate, locale)} {currency}
-              {rates && currency !== 'USD' && currency !== 'USDT' ? (
-                <> ≈ {fmtUsd(rate, currency, rates)}</>
-              ) : null}
-            </span>
-          ) : null}
+      {/* On the narrowest phones the name takes a line of its own: beside the logo and the menu a long
+          word would break. */}
+      <div className="col-start-2 flex min-w-0 flex-col gap-1 max-[360px]:contents">
+        <p className="text-[17px] font-medium leading-6 wrap-anywhere max-[360px]:col-span-3 max-[360px]:row-start-2 max-[360px]:pb-2">
+          {project.name}
+        </p>
+        <div className="flex min-w-0 flex-col gap-1 max-[360px]:col-start-2 max-[360px]:row-start-3">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <ProjectStatusBadge project={project} />
+            {/* Only ADMIN and HR may know that there is a drop behind the project. */}
+            {project.dropId !== null && (viewerRole === 'ADMIN' || viewerRole === 'HR') ? (
+              <ProjectPill testId="project-drop-badge">
+                <Trans>З дропом</Trans>
+              </ProjectPill>
+            ) : null}
+            {/* A JUNIOR gets no rate: the API sends null. */}
+            {rate !== null && currency !== null ? (
+              <span
+                data-testid="project-rate"
+                className="text-[13px] leading-[18px] tabular-nums text-muted-foreground"
+              >
+                {formatNumber(rate, locale)} {currency}
+                {rates && currency !== 'USD' && currency !== 'USDT' ? (
+                  <> ≈ {fmtUsd(rate, currency, rates)}</>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+          <ProjectHeaderApprovalNote project={project} viewerId={viewerId} />
         </div>
-        <ProjectHeaderApprovalNote project={project} viewerId={viewerId} />
       </div>
       {/* «Відновити» is wide: below the desktop it takes a line of its own, not the room of the name. */}
       <div
@@ -208,9 +208,9 @@ export function ProjectHero({
         data-testid="project-hero-actions"
         className={cn(
           // Stryker disable next-line StringLiteral: presentational classes; the E2E measures the row
-          'col-start-3 row-start-2 flex items-center gap-2 sm:row-span-2 sm:row-start-1',
+          'col-start-3 row-start-2 flex items-center gap-2 max-[360px]:row-start-3 sm:row-span-2 sm:row-start-1',
           archived &&
-            'max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-lg:pt-3 empty:hidden',
+            'max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-lg:pt-3 max-[360px]:row-start-4! empty:hidden',
         )}
       >
         {archived ? (

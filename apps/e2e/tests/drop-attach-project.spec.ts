@@ -163,7 +163,7 @@ test.describe('Drop attach — happy-path (AC1)', () => {
     const dialog = page.getByTestId('attach-drop-dialog')
     await expect(dialog).toBeVisible()
 
-    await page.getByTestId(`assign-drop-btn-${DROP.id}`).click()
+    await pressOnceRead(page.getByTestId(`assign-drop-btn-${DROP.id}`))
 
     // Dialog closes after success
     await expect(dialog).not.toBeVisible()

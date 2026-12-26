@@ -3,7 +3,7 @@ import { AnimatePresence, domAnimation, LazyMotion, m } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PRESS_GUARD } from '@/lib/press-guard'
-import { useDecisionGuard, usePressGuard } from '../use-press-guard'
+import { noteChange, useChangeGuard, useDecisionGuard, usePressGuard } from '../use-press-guard'
 
 const onPress = vi.fn()
 const onType = vi.fn()
@@ -31,7 +31,12 @@ function Question() {
 const button = () => screen.getByRole('button', { name: 'Так' })
 
 /** Dispatches the event as the browser stamps it; says whether its default action still runs. */
-function at(ms: number, type: 'pointerDown' | 'mouseDown' | 'keyDown' | 'click', init = {}, on = button()) {
+function at(
+  ms: number,
+  type: 'pointerDown' | 'mouseDown' | 'keyDown' | 'click',
+  init = {},
+  on = button(),
+) {
   const event = createEvent[type](on, init)
   Object.defineProperty(event, 'timeStamp', { value: ms })
   return fireEvent(on, event)
@@ -107,14 +112,17 @@ describe('usePressGuard', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['Enter', ' '])('the key %j that went down early does nothing when it comes up', (key) => {
-    render(<Question />)
-    at(1400, 'keyDown', { key })
-    expect(at(1700, 'click')).toBe(false)
-    at(1800, 'keyDown', { key })
-    at(1801, 'click')
-    expect(onPress).toHaveBeenCalledTimes(1)
-  })
+  it.each(['Enter', ' '])(
+    'the key %j that went down early does nothing when it comes up',
+    (key) => {
+      render(<Question />)
+      at(1400, 'keyDown', { key })
+      expect(at(1700, 'click')).toBe(false)
+      at(1800, 'keyDown', { key })
+      at(1801, 'click')
+      expect(onPress).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it.each(['Enter', ' '])('a held %j presses no button, however long it is held', (key) => {
     render(<Question />)
@@ -132,6 +140,81 @@ describe('usePressGuard', () => {
     at(1030, 'keyDown', { key: 'Tab', repeat: true })
     at(1640, 'click')
     expect(onPress).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('noteChange', () => {
+  const frames: (() => void)[] = []
+  let now = 0
+  beforeEach(() => {
+    frames.length = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(() => run(0)))
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames[id - 1] = () => {}
+    })
+  })
+
+  it('notes now, and again after the frame that shows the change', () => {
+    const at = { current: 0 }
+    now = 1000
+    noteChange(at)
+    expect(at.current).toBe(1000)
+    now = 1040
+    // The frame begins before it is drawn: the time still counts from the change.
+    frames[0]!()
+    expect(at.current).toBe(1000)
+    now = 1120
+    frames[1]!()
+    expect(at.current).toBe(1120)
+  })
+
+  it.each([0, 1])('stopped after %i frames it notes nothing more', (drawn) => {
+    const at = { current: 0 }
+    now = 1000
+    const stop = noteChange(at)
+    if (drawn) frames[0]!()
+    stop()
+    now = 2000
+    for (let next = drawn; next < frames.length; next++) frames[next]!()
+    expect(at.current).toBe(1000)
+  })
+})
+
+describe('useChangeGuard', () => {
+  function Rows({ state, fromStart }: { state: string; fromStart?: boolean }) {
+    return (
+      <div {...useChangeGuard(state, fromStart)}>
+        <button onClick={onPress}>Так</button>
+      </div>
+    )
+  }
+  let now = 0
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
+  })
+
+  it('holds the buttons for half a second after every change, and only then', () => {
+    now = 1000
+    const { rerender } = render(<Rows state="a" />)
+    expect(at(1001, 'click')).toBe(true)
+    now = 2000
+    rerender(<Rows state="a" />)
+    expect(at(2001, 'click')).toBe(true)
+    rerender(<Rows state="b" />)
+    expect(at(2499, 'click')).toBe(false)
+    expect(at(2500, 'click')).toBe(true)
+    now = 3000
+    rerender(<Rows state="a" />)
+    expect(at(3100, 'click')).toBe(false)
+  })
+
+  it('from the start: holds the buttons as they come', () => {
+    now = 1000
+    render(<Rows state="a" fromStart />)
+    expect(at(1499, 'click')).toBe(false)
+    expect(at(1500, 'click')).toBe(true)
   })
 })
 
@@ -177,13 +260,15 @@ describe('useDecisionGuard', () => {
 
   it('counts from the moment a row begins to fade, before it has given up its place', () => {
     const list = (names: string[]) => (
-      <LazyMotion features={domAnimation}><AnimatePresence>
-        {names.map((name) => (
-          <m.div key={name} exit={{ opacity: 0 }} transition={{ duration: 60 }}>
-            <Decision name={name} />
-          </m.div>
-        ))}
-      </AnimatePresence></LazyMotion>
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence>
+          {names.map((name) => (
+            <m.div key={name} exit={{ opacity: 0 }} transition={{ duration: 60 }}>
+              <Decision name={name} />
+            </m.div>
+          ))}
+        </AnimatePresence>
+      </LazyMotion>
     )
     const { rerender } = render(list(['A', 'B']))
     now = 30_000

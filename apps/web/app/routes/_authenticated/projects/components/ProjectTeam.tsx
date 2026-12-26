@@ -4,6 +4,7 @@ import { UserPlus } from 'lucide-react'
 import type { ProjectDetailDto, ProjectMemberDto, Role } from '@crm/shared'
 import { formatDate } from '@crm/shared'
 import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
+import { useChangeGuard } from '@/hooks/use-press-guard'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -151,6 +152,8 @@ export interface ProjectTeamProps {
   people: PeopleState
   availableToAddCount: number
   dropCandidatesCount: number
+  /** One of the two lists of people lies over the team. */
+  listOpen: boolean
   onAddMember: () => void
   onRemoveMember: (member: ProjectMemberDto) => void
   onAttachDrop: () => void
@@ -167,6 +170,7 @@ export function ProjectTeam({
   people,
   availableToAddCount,
   dropCandidatesCount,
+  listOpen,
   onAddMember,
   onRemoveMember,
   onAttachDrop,
@@ -179,6 +183,8 @@ export function ProjectTeam({
   const open = !project.archivedAt
   const canAttachDrop = open && canManageDrop && project.dropId === null
   const canAdd = open && canAddMembers
+  // A list that closes, or a person who comes or goes, puts another row under the finger.
+  const guard = useChangeGuard(`${listOpen} ${current.map((p) => p.key).join()}`)
 
   return (
     <>
@@ -208,7 +214,7 @@ export function ProjectTeam({
             <Trans>Сеньйор не призначений</Trans>
           </Missing>
         )}
-        <ul>
+        <ul {...guard}>
           {current.map((p) => (
             <PersonRow
               key={p.key}

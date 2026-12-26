@@ -42,6 +42,7 @@ import {
   useUpdateCredential,
 } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
+import { useChangeGuard } from '@/hooks/use-press-guard'
 import { snackbar } from '@/lib/undo-toast'
 import { OfflineWriteError } from '@/lib/write-errors'
 import { cn } from '@/lib/utils'
@@ -185,10 +186,13 @@ function CredentialList({
   // Two-column grid for >= 2 items when twoColumn prop is set (junior hub full-width).
   // Single item → 1-col (avoids rogue right-side gap on full-width strip).
   const useTwoCol = twoColumn && credentials.length >= 2
+  // A deleted row leaves, and the next one comes under the finger.
+  const guard = useChangeGuard(credentials.map((cred) => cred.id).join())
 
   const rows = (
     <TooltipProvider delayDuration={300}>
       <ul
+        {...guard}
         className={cn(useTwoCol ? 'grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1' : 'space-y-1')}
         data-testid="credentials-list"
       >

@@ -51,20 +51,23 @@ function TouchRow({
           avatarClassName={cn(TILE, LOGO_TILE, 'text-[15px]')}
         />
       </span>
-      <Link
-        id={projectLinkId(project.id)}
-        to="/projects/$projectId"
-        params={{ projectId: project.id }}
-        // The link covers the whole row; its text is the company, so that is its name.
-        className="min-w-0 text-base font-semibold leading-[22px] wrap-anywhere before:absolute before:inset-0 before:z-[1] before:content-[''] active:before:bg-accent/40 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring"
-      >
-        {project.companyName}
-      </Link>
-      <span
-        data-testid={`project-row-${project.id}-rate`}
-        className="whitespace-nowrap text-right text-[15px] leading-[22px] tabular-nums"
-      >
-        {rate}
+      {/* The sum goes under the company when its longest word leaves no room beside it. */}
+      <span className="col-span-2 flex min-w-0 flex-wrap justify-end gap-x-2.5 min-[360px]:gap-x-3">
+        <Link
+          id={projectLinkId(project.id)}
+          to="/projects/$projectId"
+          params={{ projectId: project.id }}
+          // The link covers the whole row; its text is the company, so that is its name.
+          className="max-w-full flex-1 text-base font-semibold leading-[22px] wrap-break-word before:absolute before:inset-0 before:z-[1] before:content-[''] active:before:bg-accent/40 focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-inset focus-visible:before:ring-ring"
+        >
+          {project.companyName}
+        </Link>
+        <span
+          data-testid={`project-row-${project.id}-rate`}
+          className="whitespace-nowrap text-right text-[15px] leading-[22px] tabular-nums"
+        >
+          {rate}
+        </span>
       </span>
       {/* On a narrow phone the name takes the column of the amount too, the marks stand below. */}
       <span

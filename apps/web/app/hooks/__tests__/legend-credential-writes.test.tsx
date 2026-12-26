@@ -26,7 +26,12 @@ import { useAddLegendEntry, useUpsertLegend } from '../use-legend'
 type Mutation = { mutate: (variables: never) => void }
 const update = { id: 'c-1', data: { label: 'Mail' } }
 const WRITES: [string, () => Mutation, unknown, unknown[]][] = [
-  ['legend', () => useUpsertLegend('p-1'), { values: { fullName: 'Test Person' }, from: null }, ['legend', 'p-1']],
+  [
+    'legend',
+    () => useUpsertLegend('p-1'),
+    { values: { fullName: 'Test Person' }, from: null },
+    ['legend', 'p-1'],
+  ],
   ['legend entry', () => useAddLegendEntry('p-1'), { text: 'Call' }, ['legend', 'p-1']],
   [
     'new credential',

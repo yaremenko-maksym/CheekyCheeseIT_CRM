@@ -44,6 +44,36 @@ export function usePressGuard(since: RefObject<number>) {
   }
 }
 
+/**
+ * Notes now as the time of a change on the screen, and again once the frame that shows it is drawn: a
+ * busy page draws late, and nobody can read what is not there yet. Returns what stops the second note.
+ */
+export function noteChange(at: RefObject<number>): () => void {
+  const note = () => {
+    at.current = performance.now()
+  }
+  note()
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(note)
+  })
+  return () => cancelAnimationFrame(frame)
+}
+
+/**
+ * The guard of buttons that move or change places under a finger: they take no press for a moment
+ * after `state` changes. `fromStart` holds them as they come to the screen too.
+ */
+export function useChangeGuard(state: string | boolean, fromStart = false) {
+  const changedAt = useRef(-Infinity)
+  const shown = useRef(fromStart ? undefined : state)
+  useLayoutEffect(() => {
+    if (shown.current === state) return
+    shown.current = state
+    return noteChange(changedAt)
+  }, [state])
+  return usePressGuard(changedAt)
+}
+
 /** When a decision last left its place, on any screen. */
 const lastLeft = { current: -Infinity }
 
@@ -56,7 +86,7 @@ export function useDecisionGuard() {
   const present = useIsPresent()
   useLayoutEffect(
     () => () => {
-      lastLeft.current = performance.now()
+      noteChange(lastLeft)
     },
     [present],
   )

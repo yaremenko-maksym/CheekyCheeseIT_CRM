@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
-import { usePressGuard } from '@/hooks/use-press-guard'
+import { noteChange, usePressGuard } from '@/hooks/use-press-guard'
 import { cn } from '@/lib/utils'
 
 /** From here the create form stands beside the list instead of over it (spec §3.3). */
@@ -96,7 +96,7 @@ export function ProjectConfirm({
   // As the card comes to the page, so before any press can; the focus moves later.
   const markShown = useCallback(
     () => {
-      shownAt.current = performance.now()
+      noteChange(shownAt)
       document.addEventListener('mousedown', keepFocus)
       return () => document.removeEventListener('mousedown', keepFocus)
     },

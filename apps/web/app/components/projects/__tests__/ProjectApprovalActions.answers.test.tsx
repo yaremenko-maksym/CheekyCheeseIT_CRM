@@ -3,13 +3,14 @@
  * focus, and an answer that never came is reported as neither success nor failure.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 
 import { api } from '@/lib/axios'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { keepClosing } from '@/test/slow-exit'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -67,6 +68,36 @@ async function sendReject() {
   await userEvent.type(screen.getByTestId('project-approval-reject-reason'), ' дорого ')
   await userEvent.click(submit())
 }
+
+describe('a form of a refusal that is closing', () => {
+  /** The form without a word in it, just closed and still on the screen. */
+  async function closing() {
+    keepClosing()
+    show()
+    await userEvent.click(reject())
+    const back = screen.getByRole('button', { name: 'Скасувати' })
+    fireEvent.click(back)
+    return back
+  }
+
+  it('asks for no reason', async () => {
+    await closing()
+    fireEvent.click(submit())
+    expect(screen.queryByText('Вкажіть причину відмови.')).not.toBeInTheDocument()
+    expect(requests).toEqual([])
+  })
+
+  it('sends nothing and asks nothing about a late key', async () => {
+    const back = await closing()
+    fireEvent.change(screen.getByTestId('project-approval-reject-reason'), {
+      target: { value: 'дорого' },
+    })
+    fireEvent.click(submit())
+    expect(requests).toEqual([])
+    fireEvent.click(back)
+    expect(screen.queryByText('Закрити без збереження?')).not.toBeInTheDocument()
+  })
+})
 
 describe('a row that stays until the list is read again', () => {
   it.each([

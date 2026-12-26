@@ -1,11 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronUp, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
-import { usePressGuard } from '@/hooks/use-press-guard'
+import { useChangeGuard } from '@/hooks/use-press-guard'
 import {
   ANNOUNCE_DELAY_MS,
   dismissFeedback,
@@ -134,15 +134,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   // to <body>.
   const returnFocus = useRef<HTMLElement | null>(null)
   /** «Скасувати» of a toast that has just come may lie where the last press was. */
-  const shownAt = useRef(0)
-  useLayoutEffect(
-    () => {
-      shownAt.current = performance.now()
-    },
-    // Stryker disable next-line ArrayDeclaration: any constant list runs it once, as the toast comes
-    [],
-  )
-  const guard = usePressGuard(shownAt)
+  const guard = useChangeGuard(entry.id, true)
 
   useEffect(() => {
     if (paused) return
@@ -169,6 +161,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   return (
     <div
       {...guard}
+      data-feedback
       role="group"
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}

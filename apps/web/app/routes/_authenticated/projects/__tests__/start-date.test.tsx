@@ -45,21 +45,33 @@ const PLACES = {
   'the page of a junior': <ProjectFacts project={project('p-1', START)} />,
 }
 
-const zone = process.env.TZ
+/** What reads the zone of the reader gets this one. `TZ` alone does not reach a test in a thread. */
+function readIn(timeZone: string, hours: number) {
+  const { DateTimeFormat } = Intl
+  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (locale, options) {
+    return new DateTimeFormat(locale, { timeZone, ...options })
+  })
+  vi.spyOn(Date.prototype, 'getDate').mockImplementation(function (this: Date) {
+    return new Date(this.getTime() + hours * 3_600_000).getUTCDate()
+  })
+}
+
 beforeEach(() => loadCatalog('uk'))
 afterEach(() => {
-  if (zone === undefined) delete process.env.TZ
-  else process.env.TZ = zone
+  vi.restoreAllMocks()
 })
 
 it.each(
   Object.entries(PLACES).flatMap(([place, view]) =>
-    ['America/New_York', 'Pacific/Kiritimati'].map((tz) => [place, tz, view] as const),
+    (
+      [
+        ['America/New_York', -4],
+        ['Pacific/Kiritimati', 14],
+      ] as const
+    ).map(([zone, hours]) => [place, zone, hours, view] as const),
   ),
-)('%s in %s', (_, tz, view) => {
-  process.env.TZ = tz
-  // The zone did change: this midnight is another hour here.
-  expect(new Date(START.startDate).getHours()).not.toBe(0)
+)('%s in %s', (_, zone, hours, view) => {
+  readIn(zone, hours)
   render(view, { wrapper: I18nTestProvider })
   expect(screen.getByText('15.03.2026')).toBeInTheDocument()
 })

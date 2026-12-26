@@ -729,6 +729,36 @@ test.describe('Projects list v2', () => {
     })
   }
 
+  for (const width of [320, 359, 360]) {
+    test(`${width}px: a long company keeps its words whole, and the sum goes under it`, async ({
+      asAdmin: page,
+    }) => {
+      const sum = { rate: 123456, currency: 'USDT' }
+      const long = listRow(1, { ...sum, companyName: 'Довгоназванська Агропромислова' })
+      const short = listRow(2, { ...sum, companyName: 'Acme' })
+      await serve(page, (r) => giveList(r, [long, short]))
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/projects')
+      const parts = (id: string, company: string) => {
+        const row = page.getByTestId(`project-row-${id}`)
+        return {
+          row,
+          text: row.getByRole('link', { name: company }),
+          rate: row.getByTestId(`project-row-${id}-rate`),
+        }
+      }
+      const { row, ...pieces } = parts(long.id, long.companyName)
+      await expect(pieces.text).toBeVisible()
+      await settled(page)
+      expect(await brokenWords(pieces.text)).toEqual([])
+      await standApart(row, pieces, width)
+      // A company that fits keeps the sum on its line.
+      const beside = parts(short.id, short.companyName)
+      const tops = await Promise.all([beside.text.boundingBox(), beside.rate.boundingBox()])
+      expect(Math.abs(tops[0]!.y - tops[1]!.y)).toBeLessThanOrEqual(1)
+    })
+  }
+
   /**
    * `scrollWidth` cannot see two cells painted over each other, so the boxes of the pieces of a row
    * are compared: none is cut, leaves the row or covers another.
@@ -965,6 +995,10 @@ const WAITING_SHARE = {
 }
 
 test.describe('Project detail v2', () => {
+  const serveImpact = (page: Page) =>
+    page.route(`${API_GLOB}/projects/${DETAIL_ID}/archive-impact`, (r) =>
+      jsonValid(r, archiveImpactSchema, { type: 'project', activeMembersCount: 1 }),
+    )
   const serve = (page: Page, reply: (route: Route) => unknown) =>
     page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) =>
       r.request().method() === 'GET' ? reply(r) : r.fallback(),
@@ -1093,6 +1127,214 @@ test.describe('Project detail v2', () => {
       for (const name of await block.getByRole('link').all())
         expect((await name.boundingBox())!.height, `a name at ${width}`).toBeGreaterThanOrEqual(44)
     }
+  })
+
+  for (const width of [320, 375, 768]) {
+    test(`${width}px: a tap on a name of a payout opens that person`, async ({ asAdmin: page }) => {
+      const people = [
+        { id: 'a1000000-0000-4000-8000-0000000000a1', name: 'Олександра Коваленко-Гай' },
+        { id: 'a1000000-0000-4000-8000-0000000000a2', name: 'Максиміліан Вишневецький' },
+      ]
+      await serve(page, (r) => giveDetail(r))
+      await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+        jsonValid(r, transactionSchema.array(), [
+          {
+            ...MOCK_TRANSACTION,
+            type: 'PAYOUT_ADMIN',
+            projectId: DETAIL_ID,
+            senderId: people[0]!.id,
+            senderName: people[0]!.name,
+            receiverId: people[1]!.id,
+            receiverName: people[1]!.name,
+          },
+        ]),
+      )
+      await page.setViewportSize({ width, height: 800 })
+      for (const { id, name } of people) {
+        await open(page)
+        await page.getByTestId('tab-finance').click()
+        const links = page.getByTestId('project-transactions').getByRole('link')
+        await expect(links).toHaveCount(2)
+        const [upper, lower] = await links.evaluateAll((all) =>
+          all.map((link) => link.getBoundingClientRect().toJSON() as DOMRect),
+        )
+        for (const area of [upper!, lower!]) expect(area.height).toBeGreaterThanOrEqual(44)
+        const apart = lower!.top >= upper!.bottom - 0.5 || lower!.left >= upper!.right
+        expect(apart, `areas ${JSON.stringify([upper, lower])}`).toBe(true)
+        const link = links.filter({ hasText: name })
+        await link.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        const area = (await link.boundingBox())!
+        await page.mouse.click(area.x + area.width / 2, area.y + area.height / 2)
+        await expect(page).toHaveURL(new RegExp(`/profile/${id}`))
+      }
+    })
+  }
+
+  const MEMBER = {
+    id: 'd2000000-0000-4000-8000-0000000000a1',
+    userId: USERS.hr.id,
+    displayName: USERS.hr.displayName,
+    email: USERS.hr.email,
+    avatarUrl: null,
+    avatarDocumentId: null,
+    role: 'HR',
+    joinedAt: '2026-01-10T00:00:00.000Z',
+    leftAt: null,
+  }
+
+  /** A row of `GET /users`: someone the lists of the team tab can offer. */
+  const person = (n: number, over: Record<string, unknown>) => ({
+    ...USERS.hr,
+    id: `c1000000-0000-4000-8000-00000000000${n}`,
+    locale: undefined,
+    updatedAt: undefined,
+    walletUsdtErc20: null,
+    walletUsdtLabel: null,
+    bankUahRecipient: null,
+    bankUahIban: null,
+    bankUahRnokpp: null,
+    bankUahBankName: null,
+    dropSharePercent: null,
+    archivedAt: null,
+    adminNote: null,
+    ...over,
+  })
+
+  test.describe('by touch', () => {
+    test.use({ hasTouch: true })
+
+    for (const width of [320, 375]) {
+      test(`${width}px: a double tap in the list of people adds one person`, async ({
+        asAdmin: page,
+      }) => {
+        const people = ['Гай', 'Кос', 'Рак', 'Лис'].map((name, i) =>
+          person(i, { displayName: `Леся ${name}` }),
+        )
+        const added: string[] = []
+        await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
+          jsonValid(r, userProfileSchema.array(), people),
+        )
+        await serve(page, (r) =>
+          giveDetail(r, {
+            members: added.map((userId, i) => ({
+              ...MEMBER,
+              id: `c2000000-0000-4000-8000-00000000000${i}`,
+              userId,
+              displayName: `Додано ${i}`,
+            })),
+          }),
+        )
+        await page.route(`${API_GLOB}/projects/${DETAIL_ID}/members`, (r) => {
+          added.push((r.request().postDataJSON() as { userId: string }).userId)
+          return giveDetail(r)
+        })
+        await page.setViewportSize({ width, height: 700 })
+        await open(page)
+        await page.getByTestId('tab-members').click()
+        await page.getByTestId('add-member-btn').tap()
+        const buttons = page.getByTestId('add-member-dialog').getByRole('button')
+        await expect(buttons).toHaveCount(4)
+        // The second row: whatever way the list moves, another row comes under the finger.
+        await buttons.nth(1).tap({ trial: true })
+        await page.waitForTimeout(600)
+        const box = (await buttons.nth(1).boundingBox())!
+        const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+        await tap()
+        await expect(buttons).toHaveCount(3)
+        await tap()
+        await page.waitForTimeout(150)
+        await tap()
+        await page.waitForTimeout(600)
+        expect(added).toHaveLength(1)
+        // A person who has read the list adds the next one.
+        await buttons.first().tap()
+        await expect(buttons).toHaveCount(2)
+        expect(added).toHaveLength(2)
+      })
+    }
+  })
+
+  test('the page under a list of drops that has just closed takes no press at once', async ({
+    asAdmin: page,
+  }) => {
+    const drop = person(9, { role: 'DROP', displayName: 'Остап Дроп' })
+    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
+      jsonValid(r, userProfileSchema.array(), [drop]),
+    )
+    await serve(page, (r) => giveDetail(r, { dropId: null, members: [MEMBER] }))
+    await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) =>
+      r.request().method() === 'PATCH' ? giveDetail(r) : r.fallback(),
+    )
+    await page.setViewportSize({ width: 375, height: 700 })
+    await open(page)
+    await page.getByTestId('tab-members').click()
+    await page.getByTestId('attach-drop-btn').click()
+    const assign = page.getByTestId(`assign-drop-btn-${drop.id}`)
+    await expect(assign).toBeVisible()
+    const early = pressEarly(page, 'remove-member-btn', '[role="dialog"][data-state="open"]')
+    await pressOnceRead(assign)
+    await early
+    await expect(page.getByTestId('remove-member-dialog')).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await pressOnceRead(page.getByTestId('remove-member-btn').first())
+    await expect(page.getByTestId('remove-member-dialog')).toBeVisible()
+  })
+
+  test('a slow page counts the time of a question from its first frame', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page, (r) => giveDetail(r))
+    await page.setViewportSize({ width: 375, height: 800 })
+    await open(page)
+    const save = await editRate(page, '2700')
+    const writes = writesOf(page)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 })
+    /** Presses 440 ms after the frame that drew the question; says when the press came. */
+    const pressed = page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          const find = () =>
+            document.querySelector<HTMLElement>('[data-testid="project-money-confirm-act"]')
+          const look = () => {
+            if (!find()) return requestAnimationFrame(look)
+            return requestAnimationFrame(() => {
+              const drawn = performance.now()
+              setTimeout(() => {
+                const act = find()!
+                const late = performance.now() - drawn
+                if (late < 490) {
+                  act.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+                  act.click()
+                }
+                done(late)
+              }, 440)
+            })
+          }
+          look()
+        }),
+    )
+    await save.click()
+    expect(await pressed, 'ms after the question was drawn').toBeLessThan(490)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await page.waitForTimeout(300)
+    expect(writes).toEqual([])
+    await expect(page.getByTestId('project-money-confirm')).toBeVisible()
+  })
+
+  test('320px: the name of a project keeps its words whole beside the menu', async ({
+    asAdmin: page,
+  }) => {
+    const name = 'Платформа документообмінювання для складів'
+    await serve(page, (r) => giveDetail(r, { name }))
+    await page.setViewportSize({ width: 320, height: 800 })
+    await open(page)
+    const text = page.getByTestId('project-identity').getByText(name, { exact: true })
+    await expect(text).toBeVisible()
+    await settled(page)
+    expect(await brokenWords(text)).toEqual([])
+    await expect(page.getByTestId('project-hero-actions')).toBeInViewport()
+    expect(await nothingCut(page)(320)).toBeUndefined()
   })
 
   test('a pending share: its cancel button has room for a wider font and for a finger', async ({
@@ -1290,9 +1532,7 @@ test.describe('Project detail v2', () => {
     asAdmin: page,
   }) => {
     let deletes = 0
-    await page.route(`${API_GLOB}/projects/${DETAIL_ID}/archive-impact`, (r) =>
-      jsonValid(r, archiveImpactSchema, { type: 'project', activeMembersCount: 1 }),
-    )
+    await serveImpact(page)
     await openDetail(page)
     await page.route(`${API_GLOB}/projects/${DETAIL_ID}`, (r) => {
       if (r.request().method() !== 'DELETE') return r.fallback()
@@ -1328,17 +1568,6 @@ test.describe('Project detail v2', () => {
     const form = page.getByRole('dialog')
     await form.getByPlaceholder('5000').fill(rate)
     return form.getByTestId('project-form-submit')
-  }
-  const MEMBER = {
-    id: 'd2000000-0000-4000-8000-0000000000a1',
-    userId: USERS.hr.id,
-    displayName: USERS.hr.displayName,
-    email: USERS.hr.email,
-    avatarUrl: null,
-    avatarDocumentId: null,
-    role: 'HR',
-    joinedAt: '2026-01-10T00:00:00.000Z',
-    leftAt: null,
   }
   const QUESTIONS: {
     name: string
@@ -1390,6 +1619,9 @@ test.describe('Project detail v2', () => {
         asAdmin: page,
       }) => {
         await serve(page, (r) => giveDetail(r, over))
+        await page.route(`${API_GLOB}/projects/${DETAIL_ID}/senior-share/cancel`, (r) =>
+          giveDetail(r),
+        )
         await page.setViewportSize({ width, height: 800 })
         await open(page)
         await expect(page.getByTestId('project-details')).toBeVisible()
@@ -1568,6 +1800,7 @@ test.describe('Project detail v2', () => {
         await new Promise((done) => setTimeout(done, archivedAt ? 0 : slow))
         return giveDetail(r, { archivedAt })
       })
+      await serveImpact(page)
       const restores: string[] = []
       await page.route(`${API_GLOB}/projects/${DETAIL_ID}/unarchive`, (r) => {
         restores.push(r.request().url())

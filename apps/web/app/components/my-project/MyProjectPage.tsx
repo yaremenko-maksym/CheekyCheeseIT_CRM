@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { BriefcaseBusiness } from 'lucide-react'
 import { z } from 'zod'
 import type { ProjectDto } from '@crm/shared'
+import { Button } from '@/components/ui/button'
+import { useFocusOnLeave } from '@/hooks/use-focus-on-leave'
 import { useJuniorProjects } from '@/hooks/use-junior-projects'
 import { useOnline } from '@/hooks/use-online'
 import { useRoutePending } from '@/hooks/use-route-pending'
@@ -21,6 +23,46 @@ export const myProjectSearchSchema = z.object({ project: z.string().optional().c
 // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
 export const COLUMN = 'flex min-w-0 flex-col gap-3'
 export const TWO_COLUMNS = 'grid grid-cols-1 items-start gap-3 min-[90rem]:grid-cols-2'
+
+const HEADING_ID = 'my-project-heading'
+
+/** The address names a project that is not in the list: nothing opens by itself. */
+function Unavailable({
+  projects,
+  inert,
+  onPick,
+}: {
+  projects: ProjectDto[]
+  inert: boolean | undefined
+  onPick: (projectId: string) => void
+}) {
+  const place = useRef<HTMLDivElement>(null)
+  useFocusOnLeave(place, HEADING_ID)
+  return (
+    <div ref={place} inert={inert}>
+      <StateBlock
+        icon={BriefcaseBusiness}
+        testId="my-project-unavailable"
+        title={<Trans>Цей проєкт недоступний</Trans>}
+        text={<Trans>Відкрийте один зі своїх проєктів.</Trans>}
+      >
+        <div className="mt-4 flex w-full max-w-80 flex-col gap-2">
+          {projects.map((project) => (
+            <Button
+              key={project.id}
+              type="button"
+              variant="secondary"
+              className="h-auto min-h-11 whitespace-normal wrap-anywhere"
+              onClick={() => onPick(project.id)}
+            >
+              {project.companyName}
+            </Button>
+          ))}
+        </div>
+      </StateBlock>
+    </div>
+  )
+}
 
 /**
  * The frame of the two pages a JUNIOR has for a project: which one, and what to say when there is
@@ -51,12 +93,15 @@ export function MyProjectPage({
   const { t } = useLingui()
   const online = useOnline()
   const query = useJuniorProjects()
-  // Another try after a failed first load keeps the failure on the screen, with its button busy.
-  const { pending, showSkeleton } = useRoutePending(query.isLoading && query.errorUpdateCount === 0)
-  const retry = () => void query.refetch()
-
   const projects = query.data
-  const project = projects?.find((p) => p.id === wanted) ?? projects?.[0]
+  const project = wanted === undefined ? projects?.[0] : projects?.find((p) => p.id === wanted)
+  // Another try after a failed first load keeps the failure on the screen, with its button busy.
+  // A list from before may not know the project of the address yet: the page waits for the new one.
+  const { pending, showSkeleton } = useRoutePending(
+    query.errorUpdateCount === 0 &&
+      (query.isLoading || (!project && query.isFetching && !query.isFetchedAfterMount)),
+  )
+  const retry = () => void query.refetch()
 
   const content = () => {
     if (pending) {
@@ -85,6 +130,8 @@ export function MyProjectPage({
             </div>
             {children(project)}
           </>
+        ) : projects.length > 0 ? (
+          <Unavailable projects={projects} inert={formOpen} onPick={onPick} />
         ) : (
           <StateBlock
             icon={BriefcaseBusiness}
@@ -113,7 +160,13 @@ export function MyProjectPage({
           formOpen && DOCK_ROOM,
         )}
       >
-        <h1 className="text-[28px] font-bold leading-9 sm:sr-only">{title}</h1>
+        <h1
+          id={HEADING_ID}
+          tabIndex={-1}
+          className="text-[28px] font-bold leading-9 outline-none sm:sr-only"
+        >
+          {title}
+        </h1>
         {content()}
       </div>
     </div>

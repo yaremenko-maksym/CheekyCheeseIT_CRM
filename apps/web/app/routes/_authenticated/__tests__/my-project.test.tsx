@@ -223,11 +223,12 @@ describe('/project: which project', () => {
     expect(get).not.toHaveBeenCalledWith('/projects/Alpha/hr-contact')
   })
 
-  it('falls back to the first project for one the viewer is not on', async () => {
+  it('opens no other project for one the viewer is not on', async () => {
     replies.projects = async () => [ALPHA, BETA]
     route.search = { project: 'gone' }
     renderPage()
-    expect(await screen.findByTestId('project-identity')).toHaveTextContent('Alpha')
+    expect(await screen.findByTestId('my-project-unavailable')).toBeInTheDocument()
+    expect(screen.queryByTestId('project-identity')).toBeNull()
   })
 
   it('reads any address without an error', () => {

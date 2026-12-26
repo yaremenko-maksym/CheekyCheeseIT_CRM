@@ -7333,6 +7333,10 @@ msgstr "Create a connection and set a signing secret right away. You can't view 
 msgid "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку."
 msgstr "Could not check whether a project decision is waiting for you. Refresh the page."
 
+#: apps/web/app/components/my-project/MyProjectPage.tsx
+msgid "Цей проєкт недоступний"
+msgstr "This project is not available"
+
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Сітка"
 msgstr "Grid"
@@ -10442,6 +10446,10 @@ msgstr "Choose the account it was paid from"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Дозволено лише PNG, JPEG, GIF, WebP"
 msgstr "Only PNG, JPEG, GIF, WebP are allowed"
+
+#: apps/web/app/components/my-project/MyProjectPage.tsx
+msgid "Відкрийте один зі своїх проєктів."
+msgstr "Open one of your own projects."
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося завантажити запис."

@@ -167,45 +167,49 @@ export function useLegend(projectId: string | undefined, enabled = true) {
 export function useUpsertLegend(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useOneAtATime(useMutation({
-    // Another project is another write: the one on its way keeps its own answer.
-    mutationKey: [projectId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: (write: LegendWrite) => putLegend(projectId, write),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['legend', projectId] })
-      toast.success(t`Легенду збережено`)
-    },
-    onError: (e: Error) => {
-      // It may be there all the same: the list read again shows it.
-      void qc.invalidateQueries({ queryKey: ['legend', projectId] })
-      // The form shows what was changed, beside the fields.
-      if (!(e instanceof LegendChangedError))
-        toast.error(writeErrorMessage(e, t`Не вдалося зберегти легенду. Спробуйте ще раз`))
-    },
-  }))
+  return useOneAtATime(
+    useMutation({
+      // Another project is another write: the one on its way keeps its own answer.
+      mutationKey: [projectId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: (write: LegendWrite) => putLegend(projectId, write),
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: ['legend', projectId] })
+        toast.success(t`Легенду збережено`)
+      },
+      onError: (e: Error) => {
+        // It may be there all the same: the list read again shows it.
+        void qc.invalidateQueries({ queryKey: ['legend', projectId] })
+        // The form shows what was changed, beside the fields.
+        if (!(e instanceof LegendChangedError))
+          toast.error(writeErrorMessage(e, t`Не вдалося зберегти легенду. Спробуйте ще раз`))
+      },
+    }),
+  )
 }
 
 export function useAddLegendEntry(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useOneAtATime(useMutation({
-    mutationKey: [projectId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async (data: AddLegendEntryDto) => {
-      assertOnline()
-      return postLegendEntry(projectId, data)
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['legend', projectId] })
-      toast.success(t`Запис додано`)
-    },
-    onError: (e: Error) => {
-      // It may be there all the same: the list read again shows it.
-      void qc.invalidateQueries({ queryKey: ['legend', projectId] })
-      toast.error(writeErrorMessage(e, t`Не вдалося додати запис. Спробуйте ще раз`))
-    },
-  }))
+  return useOneAtATime(
+    useMutation({
+      mutationKey: [projectId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async (data: AddLegendEntryDto) => {
+        assertOnline()
+        return postLegendEntry(projectId, data)
+      },
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: ['legend', projectId] })
+        toast.success(t`Запис додано`)
+      },
+      onError: (e: Error) => {
+        // It may be there all the same: the list read again shows it.
+        void qc.invalidateQueries({ queryKey: ['legend', projectId] })
+        toast.error(writeErrorMessage(e, t`Не вдалося додати запис. Спробуйте ще раз`))
+      },
+    }),
+  )
 }

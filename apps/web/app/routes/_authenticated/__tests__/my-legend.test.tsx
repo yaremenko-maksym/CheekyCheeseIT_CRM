@@ -89,10 +89,9 @@ function Feedback() {
   )
 }
 
-function renderPage() {
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = () => (
     <QueryClientProvider client={client}>
       <Page />
@@ -232,6 +231,88 @@ describe('/legend: what it shows', () => {
       to: '/legend',
       search: { project: 'Alpha' },
       replace: true,
+    })
+  })
+
+  describe('a project of the address that is not among the own ones', () => {
+    const projects = (answer: () => Promise<unknown>) =>
+      get.mockImplementation(async (url: string) => ({
+        data: url === '/projects' ? await answer() : LEGEND,
+      }))
+    const openedLegends = () =>
+      get.mock.calls.map(([url]) => url as string).filter((url) => url.endsWith('/legend'))
+
+    it('opens nothing by itself, says so and offers the own projects', async () => {
+      route.search = { project: 'Foreign' }
+      renderPage()
+      const block = await screen.findByTestId('my-project-unavailable')
+      expect(block).toHaveTextContent('Цей проєкт недоступний')
+      expect(block).toHaveTextContent('Відкрийте один зі своїх проєктів.')
+      expect(
+        within(block)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['Alpha', 'Beta'])
+      expect(screen.queryByTestId('project-switcher')).toBeNull()
+      expect(openedLegends()).toEqual([])
+      await userEvent.click(within(block).getByRole('button', { name: 'Beta' }))
+      expect(route.navigate).toHaveBeenCalledWith({
+        to: '/legend',
+        search: { project: 'Beta' },
+        replace: true,
+      })
+    })
+
+    it('one own project is one button, and the title takes the focus after it', async () => {
+      projects(async () => [project('Alpha')])
+      route.search = { project: 'Foreign' }
+      const { again } = renderPage()
+      const own = await screen.findByRole('button', { name: 'Alpha' })
+      await userEvent.click(own)
+      route.search = { project: 'Alpha' }
+      again()
+      await screen.findByTestId('legend-persona-block')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    })
+
+    it('a project the person has left is not replaced by another one', async () => {
+      route.search = { project: 'Beta' }
+      const { client } = renderPage()
+      await screen.findByTestId('legend-persona-block')
+      projects(async () => [project('Alpha')])
+      await act(() => client.invalidateQueries())
+      expect(await screen.findByTestId('my-project-unavailable')).toBeInTheDocument()
+      expect(screen.queryByTestId('legend-persona-block')).toBeNull()
+      expect(openedLegends()).not.toContain('/projects/Alpha/legend')
+    })
+
+    it('waits for a list that is still loading, and for one from before', async () => {
+      let answer: (list: unknown) => void = () => {}
+      const later = () => new Promise((done) => (answer = done))
+      projects(later)
+      route.search = { project: 'Gamma' }
+      const { client } = renderPage()
+      expect(screen.queryByTestId('my-project-unavailable')).toBeNull()
+      await act(async () => answer([project('Alpha')]))
+      expect(await screen.findByTestId('my-project-unavailable')).toBeInTheDocument()
+
+      cleanup()
+      projects(later)
+      await act(async () => void client.invalidateQueries({ refetchType: 'none' }))
+      renderPage(client)
+      expect(screen.queryByTestId('my-project-unavailable')).toBeNull()
+      expect(screen.getByTestId('legend-page')).toHaveAttribute('aria-busy', 'true')
+      await act(async () => answer([project('Alpha'), project('Gamma')]))
+      expect(await screen.findByTestId('legend-persona-block')).toBeInTheDocument()
+      expect(openedLegends()).toEqual(['/projects/Gamma/legend'])
+    })
+
+    it('without any own project it says that there is none yet', async () => {
+      projects(async () => [])
+      route.search = { project: 'Foreign' }
+      renderPage()
+      expect(await screen.findByTestId('my-project-none')).toBeInTheDocument()
+      expect(screen.queryByTestId('my-project-unavailable')).toBeNull()
     })
   })
 

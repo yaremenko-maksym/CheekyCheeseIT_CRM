@@ -7333,6 +7333,10 @@ msgstr "Створіть підключення та одразу задайте
 msgid "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку."
 msgstr "Не вдалося перевірити, чи чекає на вас рішення щодо проєкту. Оновіть сторінку."
 
+#: apps/web/app/components/my-project/MyProjectPage.tsx
+msgid "Цей проєкт недоступний"
+msgstr "Цей проєкт недоступний"
+
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 msgid "Сітка"
 msgstr "Сітка"
@@ -10442,6 +10446,10 @@ msgstr "Оберіть рахунок, з якого оплачено"
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Дозволено лише PNG, JPEG, GIF, WebP"
 msgstr "Дозволено лише PNG, JPEG, GIF, WebP"
+
+#: apps/web/app/components/my-project/MyProjectPage.tsx
+msgid "Відкрийте один зі своїх проєктів."
+msgstr "Відкрийте один зі своїх проєктів."
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Не вдалося завантажити запис."

@@ -154,8 +154,9 @@ export function DecisionActions({
     setAsking(false)
     setLost(false)
   }
+  // A form that is closing is still on the screen for a moment: a press on it means nothing any more.
   const requestClose = () => {
-    if (busy) return
+    if (busy || !open) return
     if (reason.trim()) setAsking(true)
     else close()
   }
@@ -166,7 +167,7 @@ export function DecisionActions({
     if (!held) act()
   }
   const submit = () => {
-    if (busy) return
+    if (busy || !open) return
     const text = reason.trim()
     if (text) return reject.run(text, close)
     setMissing(true)

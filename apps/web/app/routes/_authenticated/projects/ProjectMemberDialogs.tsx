@@ -126,7 +126,8 @@ export function ProjectMemberDialogs({
               }
               pending={adding === person.id}
               blocked={added || writer.blocked}
-              onClick={() => void add(person.id, person.displayName)}
+              // The list is still on the screen for a moment after it is closed.
+              onClick={() => addMemberOpen && void add(person.id, person.displayName)}
               aria-label={
                 added
                   ? t`Додано до складу: ${person.displayName}`

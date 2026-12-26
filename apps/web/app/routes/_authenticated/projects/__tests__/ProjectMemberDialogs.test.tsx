@@ -4,12 +4,23 @@
  * are hand-written literals (labels, URLs, payloads), not derived from the code.
  */
 import { useState } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest'
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+  type Mock,
+  type MockInstance,
+} from 'vitest'
 import type { ProjectMemberDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { PRESS_GUARD } from '@/lib/press-guard'
+import { keepClosing } from '@/test/slow-exit'
 import { ProjectMemberDialogs, type UserForAdd } from '../ProjectMemberDialogs'
 import { checkWrite, clearWrites, writeKey } from '../project-writes'
 
@@ -64,6 +75,8 @@ interface Handlers {
   onCloseAddMember: Mock<() => void>
   onMemberAdded: Mock<(id: string) => void>
   invalidate: MockInstance<QueryClient['invalidateQueries']>
+  close: () => void
+  offer: (people: UserForAdd[]) => void
 }
 
 function setup(props: Partial<React.ComponentProps<typeof ProjectMemberDialogs>> = {}): Handlers {
@@ -72,12 +85,14 @@ function setup(props: Partial<React.ComponentProps<typeof ProjectMemberDialogs>>
     onCloseAddMember: vi.fn<() => void>(),
     onMemberAdded: vi.fn<(id: string) => void>(),
     invalidate: undefined as unknown as Handlers['invalidate'],
+    close: () => rerender(page({ ...props, addMemberOpen: false })),
+    offer: (availableToAdd) => rerender(page({ ...props, availableToAdd })),
   }
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   handlers.invalidate = vi.spyOn(qc, 'invalidateQueries')
-  render(
+  const page = (over: typeof props) => (
     <QueryClientProvider client={qc}>
       <ProjectMemberDialogs
         projectId="proj-1"
@@ -88,13 +103,48 @@ function setup(props: Partial<React.ComponentProps<typeof ProjectMemberDialogs>>
         onCloseRemoveMember={handlers.onCloseRemoveMember}
         onCloseAddMember={handlers.onCloseAddMember}
         onMemberAdded={handlers.onMemberAdded}
-        {...props}
+        {...over}
       />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
+  const { rerender } = render(page(props), { wrapper: I18nTestProvider })
   return handlers
 }
+
+it('a list that is closing takes no second choice', () => {
+  keepClosing()
+  const { close } = setup({ addMemberOpen: true })
+  close()
+  fireEvent.click(screen.getByRole('button', { name: 'Додати до складу: Іван Петренко' }))
+  expect(api.post).not.toHaveBeenCalled()
+})
+
+it('a list that comes, or whose people change, takes no press at once', () => {
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
+  PRESS_GUARD.ms = 500
+  onTestFinished(() => {
+    PRESS_GUARD.ms = 0
+    vi.restoreAllMocks()
+  })
+  vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+  const { offer } = setup({ addMemberOpen: true })
+  const press = (ms: number) => {
+    const button = screen.getByRole('button', { name: 'Додати до складу: Марія Шевченко' })
+    const click = createEvent.click(button)
+    Object.defineProperty(click, 'timeStamp', { value: ms })
+    fireEvent(button, click)
+  }
+  press(1499)
+  now = 5000
+  // As many people as before, and not the same ones.
+  offer([CANDIDATES[1]!, { ...CANDIDATES[0]!, id: 'c9' }])
+  press(5499)
+  expect(api.post).not.toHaveBeenCalled()
+  press(5500)
+  expect(api.post).toHaveBeenCalledExactlyOnceWith('/projects/proj-1/members', { userId: 'c2' })
+})
 
 describe('ProjectMemberDialogs — remove confirm', () => {
   it('renders nothing while both dialogs are closed', () => {

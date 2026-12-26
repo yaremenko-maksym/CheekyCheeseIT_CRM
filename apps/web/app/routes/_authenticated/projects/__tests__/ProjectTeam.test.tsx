@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto } from '@crm/shared'
+import { PRESS_GUARD } from '@/lib/press-guard'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ProjectTeam, type ProjectTeamProps } from '../components/ProjectTeam'
 import { detail, member } from './project-fixture'
@@ -27,9 +28,9 @@ function setup(over: Partial<ProjectDetailDto> = {}, props: Partial<ProjectTeamP
     onDetachDrop: vi.fn(),
   }
   const retry = vi.fn()
-  render(
+  const team = (next: typeof over, more: typeof props) => (
     <ProjectTeam
-      project={detail(over)}
+      project={detail(next)}
       viewerRole="ADMIN"
       canAddMembers
       canRemoveMembers
@@ -37,13 +38,51 @@ function setup(over: Partial<ProjectDetailDto> = {}, props: Partial<ProjectTeamP
       people={{ ready: true, failed: false, busy: false, onRetry: retry }}
       availableToAddCount={2}
       dropCandidatesCount={1}
+      listOpen={false}
       {...calls}
-      {...props}
-    />,
-    { wrapper: I18nTestProvider },
+      {...more}
+    />
   )
-  return { ...calls, retry }
+  const { rerender } = render(team(over, props), { wrapper: I18nTestProvider })
+  return {
+    ...calls,
+    retry,
+    again: (next: typeof over, more: typeof props = {}) => rerender(team(next, more)),
+  }
 }
+
+describe('ProjectTeam: a row that comes under the finger', () => {
+  beforeEach(() => {
+    PRESS_GUARD.ms = 500
+  })
+  afterEach(() => {
+    PRESS_GUARD.ms = 0
+  })
+  const remove = () => fireEvent.click(screen.getAllByTestId('remove-member-btn')[0]!)
+
+  it('takes a press at once while nothing moves', () => {
+    const { onRemoveMember } = setup({ members: [JUNE, HANNA] })
+    remove()
+    expect(onRemoveMember).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no press right after a list over it has closed', () => {
+    const { again, onRemoveMember } = setup({ members: [JUNE] }, { listOpen: true })
+    again({ members: [JUNE] })
+    remove()
+    expect(onRemoveMember).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['left', [JUNE, HANNA]],
+    ['given the place to this one', [HANNA]],
+  ])('takes no press right after another person has %s', (_, members) => {
+    const { again, onRemoveMember } = setup({ members })
+    again({ members: [JUNE] })
+    remove()
+    expect(onRemoveMember).not.toHaveBeenCalled()
+  })
+})
 
 describe('ProjectTeam: the people', () => {
   it('names everyone with a role; a name leads to the profile', () => {

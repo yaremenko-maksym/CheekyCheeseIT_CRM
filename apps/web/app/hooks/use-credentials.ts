@@ -59,76 +59,82 @@ export function useCredentials(projectId: string | undefined, enabled = true) {
 export function useCreateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useOneAtATime(useMutation({
-    mutationKey: [projectId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async (data: CreateCredentialDto) => {
-      const dto = createCredentialSchema.parse(data)
-      assertOnline()
-      return api
-        .post<unknown>(`/projects/${projectId}/credentials`, dto)
-        .then((r) => projectCredentialSchema.parse(r.data))
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
-      toast.success(t`Пароль додано`)
-    },
-    onError: (e: Error) => {
-      // It may be there all the same: the list read again shows it.
-      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
-      toast.error(writeErrorMessage(e, t`Не вдалося додати пароль. Спробуйте ще раз`))
-    },
-  }))
+  return useOneAtATime(
+    useMutation({
+      mutationKey: [projectId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async (data: CreateCredentialDto) => {
+        const dto = createCredentialSchema.parse(data)
+        assertOnline()
+        return api
+          .post<unknown>(`/projects/${projectId}/credentials`, dto)
+          .then((r) => projectCredentialSchema.parse(r.data))
+      },
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+        toast.success(t`Пароль додано`)
+      },
+      onError: (e: Error) => {
+        // It may be there all the same: the list read again shows it.
+        void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+        toast.error(writeErrorMessage(e, t`Не вдалося додати пароль. Спробуйте ще раз`))
+      },
+    }),
+  )
 }
 
 export function useUpdateCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useOneAtATime(useMutation({
-    mutationKey: [projectId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
-      const dto = updateCredentialSchema.parse(data)
-      assertOnline()
-      return api
-        .patch<unknown>(`/projects/${projectId}/credentials/${id}`, dto)
-        .then((r) => projectCredentialSchema.parse(r.data))
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
-      toast.success(t`Зміни збережено`)
-    },
-    onError: (e: Error) => {
-      // It may be there all the same: the list read again shows it.
-      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
-      toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
-    },
-  }))
+  return useOneAtATime(
+    useMutation({
+      mutationKey: [projectId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
+        const dto = updateCredentialSchema.parse(data)
+        assertOnline()
+        return api
+          .patch<unknown>(`/projects/${projectId}/credentials/${id}`, dto)
+          .then((r) => projectCredentialSchema.parse(r.data))
+      },
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+        toast.success(t`Зміни збережено`)
+      },
+      onError: (e: Error) => {
+        // It may be there all the same: the list read again shows it.
+        void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+        toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
+      },
+    }),
+  )
 }
 
 export function useDeleteCredential(projectId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useOneAtATime(useMutation({
-    mutationKey: [projectId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async (id: string) => {
-      assertOnline()
-      return api.delete(`/projects/${projectId}/credentials/${id}`)
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
-      toast.success(t`Пароль видалено`)
-    },
-    onError: (e: Error) => {
-      // It may be there all the same: the list read again shows it.
-      void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
-      toast.error(writeErrorMessage(e, t`Не вдалося видалити пароль. Спробуйте ще раз`))
-    },
-  }))
+  return useOneAtATime(
+    useMutation({
+      mutationKey: [projectId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async (id: string) => {
+        assertOnline()
+        return api.delete(`/projects/${projectId}/credentials/${id}`)
+      },
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+        toast.success(t`Пароль видалено`)
+      },
+      onError: (e: Error) => {
+        // It may be there all the same: the list read again shows it.
+        void qc.invalidateQueries({ queryKey: credentialsKey(projectId) })
+        toast.error(writeErrorMessage(e, t`Не вдалося видалити пароль. Спробуйте ще раз`))
+      },
+    }),
+  )
 }
 
 /**
@@ -141,17 +147,19 @@ export function useDeleteCredential(projectId: string) {
  * — no toast here so the component owns the messaging.
  */
 export function useRevealCredential(projectId: string) {
-  return useOneAtATime(useMutation<string, unknown, string>({
-    mutationKey: [projectId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async (credentialId: string) => {
-      assertOnline()
-      return api
-        .get<unknown>(`/projects/${projectId}/credentials/${credentialId}/reveal`)
-        .then((r) => revealResponseSchema.parse(r.data).password)
-    },
-  }))
+  return useOneAtATime(
+    useMutation<string, unknown, string>({
+      mutationKey: [projectId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async (credentialId: string) => {
+        assertOnline()
+        return api
+          .get<unknown>(`/projects/${projectId}/credentials/${credentialId}/reveal`)
+          .then((r) => revealResponseSchema.parse(r.data).password)
+      },
+    }),
+  )
 }
 
 // ── User-scoped surface (task-junior-ut-round2 §6) ──────────────────────────
@@ -187,39 +195,43 @@ export function useUserCredentials(userId: string | undefined, enabled = true) {
 export function useUpdateUserCredential(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useOneAtATime(useMutation({
-    mutationKey: [userId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
-      const dto = updateCredentialSchema.parse(data)
-      assertOnline()
-      return api
-        .patch<unknown>(`/users/${userId}/credentials/${id}`, dto)
-        .then((r) => projectCredentialSchema.parse(r.data))
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
-      toast.success(t`Зміни збережено`)
-    },
-    onError: (e: Error) => {
-      // It may be there all the same: the list read again shows it.
-      void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
-      toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
-    },
-  }))
+  return useOneAtATime(
+    useMutation({
+      mutationKey: [userId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async ({ id, data }: { id: string; data: UpdateCredentialDto }) => {
+        const dto = updateCredentialSchema.parse(data)
+        assertOnline()
+        return api
+          .patch<unknown>(`/users/${userId}/credentials/${id}`, dto)
+          .then((r) => projectCredentialSchema.parse(r.data))
+      },
+      onSuccess: () => {
+        void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
+        toast.success(t`Зміни збережено`)
+      },
+      onError: (e: Error) => {
+        // It may be there all the same: the list read again shows it.
+        void qc.invalidateQueries({ queryKey: userCredentialsKey(userId) })
+        toast.error(writeErrorMessage(e, t`Не вдалося зберегти пароль. Спробуйте ще раз`))
+      },
+    }),
+  )
 }
 
 export function useRevealUserCredential(userId: string) {
-  return useOneAtATime(useMutation<string, unknown, string>({
-    mutationKey: [userId],
-    // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
-    networkMode: 'always',
-    mutationFn: async (credentialId: string) => {
-      assertOnline()
-      return api
-        .get<unknown>(`/users/${userId}/credentials/${credentialId}/reveal`)
-        .then((r) => revealResponseSchema.parse(r.data).password)
-    },
-  }))
+  return useOneAtATime(
+    useMutation<string, unknown, string>({
+      mutationKey: [userId],
+      // Stryker disable next-line StringLiteral: react-query holds a write back only in the mode 'online'; an empty one sends as 'always' does
+      networkMode: 'always',
+      mutationFn: async (credentialId: string) => {
+        assertOnline()
+        return api
+          .get<unknown>(`/users/${userId}/credentials/${credentialId}/reveal`)
+          .then((r) => revealResponseSchema.parse(r.data).password)
+      },
+    }),
+  )
 }

@@ -2,10 +2,10 @@
  * One password of the project: the mask, the password and the wait share one line, a copy says so
  * without the password in the words, and the questions and forms keep their buttons while they wait.
  */
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useLingui } from '@lingui/react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
@@ -14,6 +14,7 @@ const { api } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/axios', () => ({ api }))
 
+import { PRESS_GUARD } from '@/lib/press-guard'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 import { ProjectCredentialsSection } from '../ProjectCredentialsSection'
 
@@ -45,14 +46,16 @@ function Feedback() {
   )
 }
 async function show(canEdit = false) {
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <ProjectCredentialsSection projectId={PROJECT} canEdit={canEdit} />
       <Feedback />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
   await screen.findByTestId(`credentials-item-${ID}`)
+  return client
 }
 const reveal = vi.fn()
 const eye = () => screen.getByTestId(`credentials-reveal-btn-${ID}`)
@@ -73,6 +76,25 @@ afterEach(() => {
 })
 
 describe('a password of the project', () => {
+  it('takes no press right after the row above it has left', async () => {
+    const above = { ...PASSWORD, id: '33333333-3333-4333-8333-333333333334' }
+    let rows = [above, PASSWORD]
+    api.get.mockImplementation(async () => ({ data: rows }))
+    const client = await show()
+    // As many rows as before, and not the same ones.
+    rows = [PASSWORD, { ...PASSWORD, id: '33333333-3333-4333-8333-333333333335' }]
+    PRESS_GUARD.ms = 60_000
+    onTestFinished(() => {
+      PRESS_GUARD.ms = 0
+    })
+    await act(() => client.invalidateQueries())
+    await waitFor(() =>
+      expect(screen.queryByTestId(`credentials-item-${above.id}`)).not.toBeInTheDocument(),
+    )
+    // `fireEvent` says whether the press went through.
+    expect(fireEvent.click(eye())).toBe(false)
+  })
+
   it('shows the whole login and address, not the start of them', async () => {
     await show()
     // A long login gives way to the line instead of widening it.

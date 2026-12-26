@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { useChangeGuard } from '@/hooks/use-press-guard'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { ROLE_VARIANT } from '../constants'
 
@@ -13,6 +14,15 @@ export interface PickerPerson {
   displayName: string
   email: string
   avatarUrl: string | null
+}
+
+/** Who is chosen leaves the list, and somebody else comes under the finger. */
+function People({ ids, children }: { ids: string; children: ReactNode }) {
+  return (
+    <ul {...useChangeGuard(ids, true)} className="divide-y divide-border">
+      {children}
+    </ul>
+  )
 }
 
 /** A list of people with one action each: whom to add to the team, whom to make the drop. */
@@ -51,7 +61,7 @@ export function PersonPicker<P extends PickerPerson>({
         {people.length === 0 ? (
           <p className="py-2 text-[15px] leading-5 text-muted-foreground">{empty}</p>
         ) : (
-          <ul className="divide-y divide-border">
+          <People ids={people.map((person) => person.id).join()}>
             {people.map((person) => {
               const role = roleOf(person)
               return (
@@ -80,7 +90,7 @@ export function PersonPicker<P extends PickerPerson>({
                 </li>
               )
             })}
-          </ul>
+          </People>
         )}
       </div>
     </ResponsiveSheet>

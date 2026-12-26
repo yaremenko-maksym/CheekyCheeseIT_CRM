@@ -199,6 +199,7 @@ function ProjectDetailScreen() {
       }}
       availableToAddCount={availableToAdd.length}
       dropCandidatesCount={dropCandidates.length}
+      listOpen={addMemberOpen || dropPickerOpen}
       onAddMember={() => {
         setAddedMemberIds(new Set())
         setAddMemberOpen(true)

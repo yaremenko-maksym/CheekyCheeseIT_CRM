@@ -65,6 +65,8 @@ describe('undo toast', () => {
       Object.defineProperty(click, 'timeStamp', { value: ms })
       fireEvent(button, click)
     }
+    // The rule of `globals.css` finds the message by this mark.
+    expect(screen.getByRole('group')).toHaveAttribute('data-feedback')
     press(1499)
     expect(undo).not.toHaveBeenCalled()
     press(1500)

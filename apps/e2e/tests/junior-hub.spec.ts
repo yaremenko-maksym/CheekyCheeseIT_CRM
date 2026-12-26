@@ -1482,6 +1482,27 @@ test.describe('My project and legend: layout and requests', () => {
     expect((await box(salary)).width).toBeLessThanOrEqual(760)
   })
 
+  test('/legend of a project that is not among the own ones opens nothing by itself', async ({
+    asJunior: page,
+  }) => {
+    await mockJuniorProjectsAndLegend(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    const reads: string[] = []
+    page.on('request', (r) => {
+      if (r.url().endsWith('/legend')) reads.push(new URL(r.url()).pathname)
+    })
+    await page.goto('/legend?project=a0000000-0000-4000-8000-0000000000ff')
+    const block = page.getByTestId('my-project-unavailable')
+    await expect(block).toContainText('Цей проєкт недоступний')
+    expect(reads.filter((path) => path.startsWith('/api/'))).toEqual([])
+    const own = block.getByRole('button', { name: JUNIOR_PROJECT.companyName })
+    expect((await own.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await own.click()
+    await expect(page).toHaveURL(`/legend?project=${JUNIOR_PROJECT.id}`)
+    await expect(page.getByTestId('legend-persona-block')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  })
+
   test('/legend actions are 44 px for a finger', async ({ asJunior: page }) => {
     await mockJuniorProjectsAndLegend(page)
     await page.setViewportSize({ width: 375, height: 800 })
