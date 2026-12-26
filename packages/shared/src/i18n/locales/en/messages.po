@@ -423,6 +423,7 @@ msgid "Деталі"
 msgstr "Details"
 
 #: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Рішення вже ухвалено"
 msgstr "Already decided"
 
