@@ -3,6 +3,14 @@
 import { DEFAULT_LOCALE, SITE_ORIGIN } from './prerender-constants.mjs'
 import { localizedUrl, computeAlternateHrefs } from './prerender-sitemap.mjs'
 
+// ---------------------------------------------------------------------------
+// 2. JSON-LD structural validation (task §2 "валидируй структуру против
+//    schema.org") — a belt-and-suspenders runtime check on top of the unit
+//    tests in app/__tests__/seo.spec.ts: parse the *actual* captured HTML's
+//    <script type="application/ld+json"> and assert the required fields are
+//    really there. Catches a real regression (e.g. useDocumentHead silently
+//    broken) at build time instead of shipping bad structured data.
+// ---------------------------------------------------------------------------
 /**
  * @param {string} html
  * @returns {unknown}
