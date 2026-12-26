@@ -35,8 +35,8 @@ root timer (every 60 s) -> /usr/local/sbin/crm-log-export.sh -> writes those fil
 `nginx` logs contain client IPs and, in access-log URLs, raw invite tokens
 (`/api/auth/invite/<64 hex>`); the exporter redacts those tokens, but check that no other
 secret-bearing path appears in the sample. Read a sample of each (`docker logs --tail 200 crm-api`) and
-decide whether the manager may see them. `postgres` and `signal-plus` logs are deliberately NOT in
-the allowlist (query text, phone numbers). To add a service later, edit the two scripts below in
+decide whether the manager may see them. `postgres` logs are deliberately NOT in
+the allowlist (query text). To add a service later, edit the two scripts below in
 step with each other.
 
 ## 1. Create the user and group
@@ -91,7 +91,7 @@ done
 tmp=$(mktemp -p "$OUT" ".status.XXXXXX")
 {
   echo "exported at $(date -u +%FT%TZ)"
-  docker ps -a --filter name=crm- --filter name=signal-plus --format 'table {{.Names}}\t{{.Status}}'
+  docker ps -a --filter name=crm- --format 'table {{.Names}}\t{{.Status}}'
 } >"$tmp" 2>&1 || echo "export failed at $(date -u +%FT%TZ)" >"$tmp"
 publish "$tmp" status.txt
 EOF

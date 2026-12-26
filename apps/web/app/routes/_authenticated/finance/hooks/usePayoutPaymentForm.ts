@@ -2,9 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm/shared'
+import {
+  kyivToday,
+  oldestUnexplainedDay,
+  transactionBusinessDay,
+  type ManualPayoutMethod,
+} from '@crm/shared'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 import { payoutName } from '../utils/late-answer'
@@ -62,6 +68,10 @@ export function usePayoutPaymentForm(
   const [manualNote, setManualNote] = useState('')
   const [manualTxHash, setManualTxHash] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
+  // Only the manual confirmation (ADMIN) sends it.
+  const needsBackdateReason = payoutDate < oldestUnexplainedDay(kyivToday())
   const payHash = useCheckedError(txHash, txHashError)
   const manualHash = useCheckedError(manualTxHash, txHashError)
 
@@ -100,6 +110,8 @@ export function usePayoutPaymentForm(
       setManualNote('')
       setManualTxHash('')
       setPayoutDate(kyivToday())
+      setBackdateReason('')
+      setBackdateReasonError(null)
     }
   }, [active, payoutId])
 
@@ -186,6 +198,7 @@ export function usePayoutPaymentForm(
         ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
         ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
         txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
       })
     },
     onMutate: sentNow,
@@ -246,12 +259,18 @@ export function usePayoutPaymentForm(
     payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payHash.check()) payMutation.mutate()
+    if (payHash.check()) focusFirstInvalidInDialog('#payout-tx-hash-input')
+    else payMutation.mutate()
   }
 
   function submitManual() {
     // A cash confirmation sends no hash.
-    if (manualMethod === 'CASH' || !manualHash.check()) manualMutation.mutate()
+    const hashRefused = manualMethod !== 'CASH' && manualHash.check()
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (hashRefused || lacksReason) {
+      focusFirstInvalidInDialog('#payout-payment-backdate-reason, #payout-manual-tx-hash')
+    } else manualMutation.mutate()
   }
 
   return {
@@ -275,8 +294,18 @@ export function usePayoutPaymentForm(
     manualTxHashError: manualHash.error,
     checkManualTxHash: manualHash.check,
     payoutDate,
-    setPayoutDate,
+    setPayoutDate: (day: string) => {
+      setPayoutDate(day)
+      setBackdateReasonError(null)
+    },
     payoutMinDate,
+    needsBackdateReason,
+    backdateReason,
+    setBackdateReason: (reason: string) => {
+      setBackdateReason(reason)
+      setBackdateReasonError(null)
+    },
+    backdateReasonError,
     payMutation,
     payError,
     manualMutation,

@@ -55,7 +55,12 @@ function makeDb(opts: {
   const insert = vi.fn().mockReturnValue({ values })
   const obligationFindFirst = vi.fn().mockResolvedValue(null)
   const txFindFirst = vi.fn().mockResolvedValue(opts.txRow)
+  // The restore's locked read of the row it undoes.
+  const rowLock = vi.fn(async () => [{ deletionReason: 'the reason under the lock' }])
+  const lockedWhere = vi.fn(() => ({ for: rowLock }))
+  const select = vi.fn(() => ({ from: () => ({ where: lockedWhere }) }))
   const dbtx = {
+    select,
     update,
     insert,
     query: { pendingObligations: { findFirst: obligationFindFirst } },
@@ -74,6 +79,9 @@ function makeDb(opts: {
     where,
     returning,
     values,
+    select,
+    lockedWhere,
+    rowLock,
   }
 }
 
@@ -145,6 +153,24 @@ describe('TransactionTrashService.restoreTransactionRow', () => {
       receiptExternalUrl: transactions.receiptExternalUrl,
       receiptDocumentId: transactions.receiptDocumentId,
       invoiceDocumentId: transactions.invoiceDocumentId,
+    })
+  })
+
+  it('locks the row before the update and journals the deletion reason read under that lock', async () => {
+    const m = makeDb({ txRow: DELETED_ROW })
+    await new TransactionTrashService(m.db).restoreTransactionRow(TX_ID, 'reason', ADMIN)
+
+    expect(m.select).toHaveBeenCalledExactlyOnceWith({
+      deletionReason: transactions.deletionReason,
+    })
+    expect(m.lockedWhere).toHaveBeenCalledExactlyOnceWith(eq(transactions.id, TX_ID))
+    expect(m.rowLock).toHaveBeenCalledExactlyOnceWith('no key update')
+    expect(m.rowLock).toHaveBeenCalledBefore(m.update)
+    expect(m.values).toHaveBeenCalledExactlyOnceWith({
+      actorId: 'admin-1',
+      targetId: TX_ID,
+      action: 'RESTORE',
+      metadata: { reason: 'reason', previousDeletionReason: 'the reason under the lock' },
     })
   })
 

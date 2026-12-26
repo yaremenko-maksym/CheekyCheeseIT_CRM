@@ -2977,7 +2977,6 @@ test('backlog 584b: role checks, contact redaction and provider requests require
       'job-sourcing/queue/queue-cursor.ts',
       'common/crypto/aes-256-gcm-hkdf.ts',
     ].map(api),
-    'services/signal-plus/docker-entrypoint.sh',
     'packages/shared/src/utils/normalize-unicode.ts',
   ]) {
     // a renamed file would leave its entry matching nothing

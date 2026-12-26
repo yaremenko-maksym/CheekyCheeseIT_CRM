@@ -214,6 +214,8 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     renderDialog()
     await pickPayer()
     await fillReceipt('https://etherscan.io/tx/0xabc')
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('settle-senior-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
       /Вкажіть повне посилання на транзакцію/,

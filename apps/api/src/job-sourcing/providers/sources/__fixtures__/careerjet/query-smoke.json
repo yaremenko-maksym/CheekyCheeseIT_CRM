@@ -1,0 +1,43 @@
+{
+  "hits": 871,
+  "jobs": [
+    {
+      "company": "ROI Automotive",
+      "date": "Fri, 25 Dec 2026 07:46:45 GMT",
+      "description": ", <b>TypeScript</b>, AWS, automated testing and Agile delivery   For Senior Developer applicants, we're particularly interested",
+      "locations": "United Kingdom",
+      "salary": "",
+      "site": "",
+      "title": "Senior Software Developer",
+      "url": "https://jobviewtrack.com/v2/CAREERJET_TRACKING_REDACTED_1"
+    },
+    {
+      "company": "ECS Resource Group",
+      "date": "Fri, 25 Dec 2026 06:17:46 GMT",
+      "description": ".  At least one pro-code language (C#, JavaScript/<b>TypeScript</b> or Python) and REST APIs.  Source control and environment-based deployment.  Agile",
+      "locations": "London",
+      "salary": "£400 - 450 per day",
+      "salary_currency_code": "GBP",
+      "salary_max": 450,
+      "salary_min": 400,
+      "salary_type": "D",
+      "site": "",
+      "title": "Power Platform Engineer/AI Developer",
+      "url": "https://jobviewtrack.com/v2/CAREERJET_TRACKING_REDACTED_3"
+    },
+    {
+      "company": "Overwolf",
+      "date": "Thu, 24 Dec 2026 23:59:47 GMT",
+      "description": " and Laravel to Node.js and <b>TypeScript</b>. You'll build the first Node.js services, set the standards the rest of the team will follow... is eligible to work full-time.   Responsibilities:    Build the first Node.js and <b>TypeScript</b> services in our migration, using",
+      "locations": "United Kingdom",
+      "salary": "",
+      "site": "",
+      "title": "Staff Backend Engineer (Node.js and TypeScript)",
+      "url": "https://jobviewtrack.com/v2/CAREERJET_TRACKING_REDACTED_9"
+    }
+  ],
+  "message": "871 matching jobs found",
+  "pages": 44,
+  "response_time": 0.067,
+  "type": "JOBS"
+}

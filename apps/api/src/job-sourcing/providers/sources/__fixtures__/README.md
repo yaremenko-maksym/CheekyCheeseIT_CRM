@@ -13,15 +13,16 @@ received (it differs from `fileSha256`, because the committed file was trimmed b
 ## A unit example - NOT a capture
 
 Written by hand from documentation, when no key is provisioned. It is for unit tests only and proves
-nothing about a provider's real response. One is committed today: `careerjet/query-example.json`
-(issue #1534), so that type stays BLOCKED by `NO_CAPTURE` until the owner's controlled smoke replaces
-it with a capture. jooble, jsearch, theirstack and reed hold the captures of the owner's controlled
-smoke of 2026-11-16, trimmed by `trim-keyed-captures.mjs`; web3career, findwork and adzuna hold the
-captures of the controlled authenticated smoke of 2026-11-29 from the production server, trimmed by
-`trim-captures-2026-11-29.mjs` (Adzuna stays BLOCKED by its status constant, not by its fixture).
-Re-running that script (the three commands at its top) on the raw captures reproduces the committed
-fixtures byte for byte. It also replaces the Web3.career referral ref and the Adzuna `adref`; the
-Adzuna `utm_source=<ADZUNA_APP_ID>` placeholder was already in the capture as handed over.
+nothing about a provider's real response. None is committed today. jooble, jsearch, theirstack and
+reed hold the captures of the owner's controlled smoke of 2026-11-16, trimmed by
+`trim-keyed-captures.mjs`; web3career, findwork and adzuna hold the captures of the controlled
+authenticated smoke of 2026-11-29 from the production server, trimmed by
+`trim-captures-2026-11-29.mjs` (Adzuna stays BLOCKED by its status constant, not by its fixture);
+careerjet holds the capture of the controlled authenticated request of 2026-12-26 from the production
+server, trimmed by `trim-careerjet-capture.mjs`.
+Re-running the 2026-11-29 script (the three commands at its top) on the raw captures reproduces the
+committed fixtures byte for byte. It also replaces the Web3.career referral ref and the Adzuna
+`adref`; the Adzuna `utm_source=<ADZUNA_APP_ID>` placeholder was already in the capture as handed over.
 The manifest specs build a sentinel in a temporary copy when they need one.
 A manifest reader must treat all of these as the marker, in this order of strength:
 

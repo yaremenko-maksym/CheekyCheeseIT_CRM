@@ -1,4 +1,3 @@
 # Allow-list for check-test-scripts-wired.sh: tracked shell tests run by a runner that
 # script cannot read. One entry per line: `<repo-relative path> <reason, >= 20 chars>`.
 # An entry for a file that is no longer tracked fails the check: prune it.
-services/signal-plus/tests/test_verify_release_signature.sh run by its pytest wrapper tests/test_verify_release_signature_shell.py in the Dockerfile `test` stage (`RUN python -m pytest`), which deploy-signal-plus.yml builds on every PR touching services/signal-plus

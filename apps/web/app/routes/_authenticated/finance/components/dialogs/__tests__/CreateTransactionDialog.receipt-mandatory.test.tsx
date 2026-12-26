@@ -137,6 +137,8 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     renderDialog()
     clickTypeCard('create-transaction-type-expense')
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('create-transaction-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
     expect(createExpenseMock).not.toHaveBeenCalled()
