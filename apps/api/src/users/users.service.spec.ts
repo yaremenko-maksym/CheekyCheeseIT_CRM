@@ -111,6 +111,7 @@ const makeUsersService = (
     makeInviteMailer(),
     (approvalsService ?? makeApprovalsService()) as never,
     makeNotificationsStub(),
+    {} as never,
   )
 
 // ---------------------------------------------------------------------------
@@ -840,6 +841,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       inviteMailer as never,
       makeApprovalsService() as never,
       makeNotificationsStub(),
+      {} as never,
     )
 
     const before = Date.now()
@@ -916,6 +918,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         inviteMailer as never,
         makeApprovalsService() as never,
         makeNotificationsStub(),
+        {} as never,
       )
       await service.createUser({
         email: junior.email,
@@ -1081,6 +1084,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       inviteMailer as never,
       makeApprovalsService() as never,
       makeNotificationsStub(),
+      {} as never,
     )
 
     // 1st `.returning()` call (inside makeDb) already resolves [createdUser]
@@ -3443,6 +3447,7 @@ function makeServiceForProfileViewWithAudit(
     undefined as never,
     (approvalsService ?? makeApprovalsService()) as never,
     makeNotificationsStub(),
+    {} as never,
   )
   return { service, auditRecord }
 }
@@ -3651,6 +3656,7 @@ describe('UsersService.buildProfileView — ForbiddenException on empty tabs', (
       undefined as never,
       makeApprovalsService(),
       makeNotificationsStub(),
+      {} as never,
     )
   }
 
@@ -3815,6 +3821,7 @@ describe('UsersService.buildProfileView — PII field masking matrix (RBAC A01)'
       undefined as never,
       makeApprovalsService(),
       makeNotificationsStub(),
+      {} as never,
     )
   }
 
@@ -4199,6 +4206,7 @@ describe('UsersService.buildProfileView — ToS hidden from JUNIOR self (data-pr
       undefined as never,
       makeApprovalsService(),
       makeNotificationsStub(),
+      {} as never,
     )
   }
 
