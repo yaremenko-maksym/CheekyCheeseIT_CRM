@@ -45,9 +45,8 @@ export function useQuietStart(
       'pointerdown',
       (event) => {
         const isClosed = !box?.isConnected || box.dataset['state'] === 'closed'
-        const isRefused = !isClosed && isEarly(event.timeStamp)
-        beganEarly = isRefused && isOurs(event)
-        if (!isRefused) over.abort()
+        if (isClosed || !isEarly(event.timeStamp)) over.abort()
+        beganEarly = isOurs(event)
       },
       options,
     )

@@ -275,6 +275,9 @@ describe('preview', () => {
     const close = within(box).getByRole('button', { name: 'Закрити' })
     expect(fireEvent.keyDown(close, { key: 'Enter' })).toBe(false)
     expect(fireEvent.keyDown(close, { key: 'Enter', repeat: true })).toBe(false)
+    // The list takes a press from the first moment when it stands beside the panel, not under it.
+    const row = screen.getByRole('button', { name: 'Паспорт.jpg', hidden: true })
+    expect(fireEvent.mouseDown(row)).toBe(wide)
   })
 
   it('reads the project once and never asks for a view link of a PDF', async () => {
@@ -447,6 +450,7 @@ describe('preview', () => {
 
   it('beside the list, it is no open dialog, and tells the corner how high its buttons stand', async () => {
     let report = () => {}
+    const watch = vi.fn()
     const stop = vi.fn()
     vi.stubGlobal(
       'ResizeObserver',
@@ -454,7 +458,7 @@ describe('preview', () => {
         constructor(told: () => void) {
           report = told
         }
-        observe = () => {}
+        observe = watch
         disconnect = stop
       },
     )
@@ -465,6 +469,7 @@ describe('preview', () => {
     await panel()
     expect(aDialogIsOpen()).toBe(false)
     const height = () => document.documentElement.style.getPropertyValue('--dock-footer')
+    expect(watch).toHaveBeenCalledTimes(1)
     report()
     expect(height()).toBe('104px')
     fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
