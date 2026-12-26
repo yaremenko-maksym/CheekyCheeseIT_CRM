@@ -714,6 +714,10 @@ msgstr "Senior’s share at the team level"
 msgid "Запуски"
 msgstr "Runs"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
+msgstr "These entries belong to the profit, but a share is missing on them, so “Earned” and the net profit of projects may be inaccurate."
+
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -754,6 +758,10 @@ msgstr "Remove the name, email or phone number — contacts never go into the re
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Вибір команди"
 msgstr "Choose a team"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+msgid "Залишок після часток"
+msgstr "Left after the shares"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Видалити місце роботи {position}"
@@ -796,6 +804,10 @@ msgstr "Income this month"
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 msgid "Не вдалося завантажити ще"
 msgstr "Couldn’t load more"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку менеджера"
+msgstr "no manager share was recorded"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -1434,6 +1446,10 @@ msgstr "Changing the facts discards the result of this check."
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 msgstr "{max, plural, one {Showing the first # senior} other {Showing the first # seniors}}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts
+msgid "Транзакцію створено"
+msgstr "Transaction created"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
@@ -3370,11 +3386,6 @@ msgstr "The record changed while you were working with it — reload the page an
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH"
-msgstr "This employee's salary for the selected month already exists"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_IDEMPOTENCY_CONFLICT"
 msgstr "This salary was not saved: a record with different details already exists for this employee and month. The existing record is unchanged."
 
@@ -4199,6 +4210,11 @@ msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Only an admin can change the project's payment type"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/base.ts
+msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
+msgstr "You're signed in as another employee — only they can create their payout request. To act as yourself, click “Return to your profile”"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PERSONAL_EMAIL_ALREADY_VERIFIED"
 msgstr "The personal email is already verified — there's no need to send another invitation"
@@ -4923,6 +4939,7 @@ msgid "Ви винні менеджеру <0>{amount}</0>"
 msgstr "You owe the manager <0>{amount}</0>"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявку на виплату створено"
 msgstr "The payout request has been created"
 
@@ -5480,6 +5497,10 @@ msgstr "Edit team"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Mark all read"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Показати менше"
+msgstr "Show less"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
@@ -6755,6 +6776,16 @@ msgstr "You were added to the project “{projectName}”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.line"
+msgstr "After the last automatic attempt some people still have no salary. The month and the number are in the CRM. Add these salaries by hand."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.subject"
+msgstr "Salaries not created"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SHARE_CONFIRM_REQUIRED.line1.base"
 msgstr "A change to your default share has been proposed."
 
@@ -7215,6 +7246,10 @@ msgstr "Notes"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "ФОП / гіг-контракт / USDT"
 msgstr "FOP / gig contract / USDT"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку сеньйора або дропа"
+msgstr "no senior or drop share was recorded"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -8013,10 +8048,6 @@ msgstr "Your share: {0}%"
 msgid "Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR."
 msgstr "A senior account will be created and a team formed with you as HR."
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Партнерам (50 / 50)"
-msgstr "To partners (50 / 50)"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -8317,6 +8348,7 @@ msgstr "Collection runs on a schedule"
 
 #: apps/web/app/routes/_authenticated/finance/components/ActiveTransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
 msgid "Невідома особа"
 msgstr "Unknown person"
 
@@ -8447,6 +8479,10 @@ msgstr "{n, plural, one {# file failed to upload} other {# files failed to uploa
 msgid "Мій баланс (частка)"
 msgstr "My balance (share)"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+msgstr "Not counted in the figures ({count, plural, one {# entry} other {# entries}})"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Додати учасника"
@@ -8519,10 +8555,6 @@ msgstr "Fill these in to mark the contract ready to sign"
 msgid "Що ви зробили і з яким результатом"
 msgstr "What you did and what came of it"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
-msgid "Ефективний склад<0>(HR — з поточної команди сеньйора)</0>"
-msgstr "Effective team<0>(HR — from the senior’s current team)</0>"
-
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
@@ -8573,6 +8605,7 @@ msgid "Транзакції у виплаті ({0})"
 msgstr "Transactions in the payout ({0})"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
 msgid "Показати всі ({count})"
 msgstr "Show all ({count})"
 
@@ -10296,6 +10329,10 @@ msgstr "Behind"
 msgid "Сума: {0}"
 msgstr "Amount: {0}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
+msgid "Щоб замінити чек, виберіть інший файл або вкажіть інше посилання."
+msgstr "To replace the receipt, choose another file or enter another link."
+
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Немає команд, яким можна призначити вакансію."
 msgstr "No team can take this vacancy."
@@ -10955,6 +10992,11 @@ msgstr "Open project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.action.SALARY_ACCRUAL_FAILED"
+msgstr "Open finance"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.action.SHARE_CONFIRM_REQUIRED"
 msgstr "Open proposal"
 
@@ -11084,6 +11126,16 @@ msgstr "Project {projectName}"
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.PROJECT_MEMBER_ADDED.title"
 msgstr "You were added to a project"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.detail"
+msgstr "{count, plural, one {# person has} other {# people have}} no salary for {month}. Add it by hand"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.title"
+msgstr "Salaries not created"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
@@ -13069,6 +13121,10 @@ msgstr "{n, plural, one {Maximum # character} other {Maximum # characters}}"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Копіювати пароль"
 msgstr "Copy password"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
+msgid "Поточний склад<0>(HR — з поточної команди сеньйора)</0>"
+msgstr "Current members<0>(HR — from the senior’s current team)</0>"
 
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Для ролі «{roleLabel}» доступні лише виплати в USDT ERC-20."

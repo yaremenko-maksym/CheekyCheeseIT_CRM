@@ -32,6 +32,7 @@ import { LegacyErrorText, PartnerAccountDetail } from './PartnerAccountDetail'
 import { OwnerHoldings } from './OwnerHoldings'
 import { PartnerAccountMarkers } from './PartnerAccountMarkers'
 import { PartnerBalanceFigure } from './PartnerBalanceFigure'
+import { UncountedRows } from './UncountedRows'
 import { formatPartnerAmount, partnerStatus, sortAccounts } from './partner-format'
 
 // 6.5rem, not the spec's 7.5rem: four 7.5rem columns pushed the table past the card at 768 / 1024 (QA-R2-L-1).
@@ -50,6 +51,7 @@ const CARDS_QUERY = '(max-width: 63.99rem), (min-width: 90rem)'
 function withPeople(list: PartnerAccountsListDto) {
   return {
     owners: list.owners,
+    uncountedRows: list.uncountedRows,
     accounts: sortAccounts(list.accounts),
     people: new Map([...list.accounts, ...list.owners].map((p) => [p.userId, p.displayName])),
   }
@@ -457,6 +459,7 @@ export function PartnerAccountsSection() {
             <Trans>≈ Баланс розраховано за приблизним курсом НБУ; сума може трохи змінитися.</Trans>
           </p>
         )}
+        <UncountedRows rows={data.uncountedRows} people={data.people} />
         <OwnerHoldings owners={data.owners} />
         <ResponsiveSheet
           open={selected !== undefined}

@@ -380,6 +380,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
         originalCurrency: null,
         exchangeRate: null,
         settledAmount: null,
+        settledCurrency: null,
         hasClosedObligation: false,
       },
       derivatives: [

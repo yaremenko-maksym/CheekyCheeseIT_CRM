@@ -138,9 +138,9 @@ async function mockAdminStats(
   )
 }
 
-async function mockPartnerList(page: Page, accounts: unknown[]) {
+async function mockPartnerList(page: Page, accounts: unknown[], uncountedRows: unknown[] = []) {
   await page.route(new RegExp(`${API_RE}/finance/partner-accounts(\\?.*)?$`), (r) =>
-    jsonValid(r, partnerAccountsListSchema, { accounts, owners: [] }),
+    jsonValid(r, partnerAccountsListSchema, { accounts, owners: [], uncountedRows }),
   )
 }
 
@@ -261,6 +261,40 @@ test.describe('Partner accounts — ADMIN /stats', () => {
           await right(card.locator('dl')),
         )
       }
+    })
+
+  for (const width of [320, 375, 768, 1024, 1280, 1440, 1920])
+    test(`${width}px: the entries that no figure counts stay inside the card, all of them on request`, async ({
+      asAdmin,
+    }) => {
+      await asAdmin.setViewportSize({ width, height: 900 })
+      await mockAdminStats(asAdmin)
+      const uncounted = [1, 2, 3, 4, 5, 6].map((n) => ({
+        transactionId: `a0000000-0000-4000-8000-0000000002${n}0`,
+        type: 'EXPENSE',
+        managerId: KOSTYA,
+        projectName: n === 1 ? 'Invented project with a name that needs a second line' : `P${n}`,
+        periodMonth: '2026-12',
+        amount: '1234567.890000',
+        currency: 'USD',
+        reason: 'NO_MANAGER_SHARE',
+      }))
+      await mockPartnerList(asAdmin, [account()], uncounted)
+      await asAdmin.goto('/stats')
+      const block = asAdmin.getByTestId('partner-accounts-uncounted-rows')
+      await expect(block.getByRole('listitem')).toHaveCount(5)
+      const all = block.getByRole('button')
+      if (width < 1024) expect((await all.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await all.click()
+      await expect(block.getByRole('listitem')).toHaveCount(6)
+      await asAdmin.evaluate(() => document.fonts.ready)
+      const outside = await block.evaluate((el) => {
+        const right = el.getBoundingClientRect().right
+        return [...el.querySelectorAll('*')].filter(
+          (x) => x.getBoundingClientRect().right > right + 0.5,
+        ).length
+      })
+      expect(outside).toBe(0)
     })
 
   test('a stale balance is marked approximate', async ({ asAdmin }) => {

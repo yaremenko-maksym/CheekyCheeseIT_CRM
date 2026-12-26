@@ -259,7 +259,11 @@ export async function mockRolePages(page: Page, role: ShellRole): Promise<void> 
     }),
   )
   await page.route(new RegExp(`${API_RE}/finance/partner-accounts$`), (r) =>
-    jsonValid(r, partnerAccountsListSchema, { accounts: [PARTNER_ACCOUNT], owners: [] }),
+    jsonValid(r, partnerAccountsListSchema, {
+      accounts: [PARTNER_ACCOUNT],
+      owners: [],
+      uncountedRows: [],
+    }),
   )
   if (role === 'MANAGER') {
     await page.route(new RegExp(`${API_RE}/finance/summary(\\?.*)?$`), (r) =>
