@@ -8,6 +8,7 @@
 
 import type { Page } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixtures'
+import { answerable } from './fixtures/question'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 /** What `buildSelfView` gives the junior. */
@@ -109,6 +110,7 @@ test.describe('Requisites edit form', () => {
     await expect(confirm).toContainText(SAVED_IBAN)
     await expect(confirm).toContainText(TARGET_IBAN)
     expect(sent).toEqual([])
+    await answerable(page)
     await confirm.getByRole('button', { name: assertInCatalog(uk, 'Зберегти зміну') }).click()
     await expect(page.getByText(assertInCatalog(uk, 'Реквізити збережено')).last()).toBeVisible()
     expect(sent).toEqual([
@@ -125,7 +127,10 @@ test.describe('Requisites edit form', () => {
     await mockAuthAs(page, USERS.junior)
     await openForm(page)
     await fillBank(page)
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Повернутися до форми') }).click()
+    const back = page.getByRole('button', { name: assertInCatalog(uk, 'Повернутися до форми') })
+    await expect(back).toBeVisible()
+    await answerable(page)
+    await back.click()
     await expect(page.getByTestId('user-dialog-money-confirm')).toHaveCount(0)
     await expect(page.getByTestId('user-dialog-bank-iban')).toHaveValue(TARGET_IBAN)
     expect(sent).toEqual([])
