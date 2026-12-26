@@ -2,7 +2,7 @@
  * The server refuses an ADMIN's day older than the backdating window without a reason, so the
  * create form must be able to give one. Real react-query + dialog; only the API is mocked.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { kyivToday } from '@crm/shared'
@@ -91,7 +91,7 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
-    expect(field).toHaveFocus()
+    await waitFor(() => expect(field).toHaveFocus())
     expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
     expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(createSalary).not.toHaveBeenCalled()
@@ -104,6 +104,44 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
       txDate: daysAgo(40),
       backdateReason: 'late invoice',
     })
+  })
+
+  it('moves the focus to the empty reason on every submit, not only the first', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    // The closed select gives its trigger the focus back in a later task.
+    await waitFor(() =>
+      expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveFocus(),
+    )
+    const submit = screen.getByTestId('create-transaction-submit')
+    for (let press = 0; press < 2; press++) {
+      submit.focus()
+      fireEvent.click(submit)
+      await waitFor(() => expect(reasonField()).toHaveFocus())
+    }
+    expect(createSalary).not.toHaveBeenCalled()
+  })
+
+  it('clears the server refusal of the old day when the day changes', async () => {
+    createSalary.mockRejectedValueOnce(new Error('Too old'))
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(await screen.findByText('Too old')).toBeInTheDocument()
+    pickDay(daysAgo(3))
+    await waitFor(() => expect(screen.queryByText('Too old')).not.toBeInTheDocument())
+  })
+
+  it('shows a refusal that comes after the day was changed', async () => {
+    let refuse!: (error: Error) => void
+    createSalary.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
+    await openSalary()
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(1))
+    pickDay(daysAgo(3))
+    await act(async () => refuse(new Error('Too old')))
+    expect(await screen.findByText('Too old')).toBeInTheDocument()
   })
 
   it('takes spaces alone as no reason', async () => {
