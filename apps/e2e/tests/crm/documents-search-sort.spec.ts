@@ -26,6 +26,7 @@ import {
 import { userProfileSchema } from '../../../../packages/shared/src/schemas/users'
 import { profileUser } from '../fixtures/view-builders'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { centre, expectQuietStart, HANDS, press } from '../../fixtures/double-press'
 import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
 // ---------------------------------------------------------------------------
@@ -588,6 +589,55 @@ for (const width of [375, 1440])
     await page.getByRole('button', { name: 'Очистити пошук' }).click()
     await expect(search).toHaveValue('')
     await expect(rowsOf(page).first()).toBeVisible()
+  })
+
+for (const { viewport, hasTouch } of HANDS)
+  test.describe(`${viewport.width}: a second press on a row`, () => {
+    test.use({ viewport, hasTouch })
+    test('opens the preview and deletes nothing', async ({ page }) => {
+      test.slow()
+      // A panel that slides in would let the press fall beside its button.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await mockAuthAs(page, USERS.admin)
+      await mockDocumentsList(page, ALL_DOCS)
+      const writes: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+      })
+      const row = rowsOf(page).first().getByTestId('document-row-title')
+      const question = page.getByRole('dialog')
+      const answer = page.getByTestId('document-detail-delete')
+      const open = async () => {
+        await page.goto('/documents')
+        await row.waitFor()
+        return centre(row)
+      }
+      if (viewport.width < 1440) {
+        await expectQuietStart(page, hasTouch, { open, question, answer, writes })
+      } else {
+        // Beside the list, which answers at once: only the panel has the quiet start.
+        for (const gap of [0, 100, 250, 400]) {
+          await press(page, hasTouch, await open())
+          await answer.waitFor()
+          await page.waitForTimeout(gap)
+          await press(page, hasTouch, await centre(answer))
+        }
+      }
+      await page.waitForTimeout(600)
+      expect(writes).toEqual([])
+      await press(page, hasTouch, await centre(answer))
+      await expect.poll(() => writes).toEqual(['DELETE'])
+
+      // The same way by the keyboard.
+      await open()
+      await row.focus()
+      await page.keyboard.press('Enter')
+      await answer.waitFor()
+      await page.waitForTimeout(600)
+      await answer.focus()
+      await page.keyboard.press('Enter')
+      await expect.poll(() => writes).toEqual(['DELETE', 'DELETE'])
+    })
   })
 
 test.describe('under a finger', () => {

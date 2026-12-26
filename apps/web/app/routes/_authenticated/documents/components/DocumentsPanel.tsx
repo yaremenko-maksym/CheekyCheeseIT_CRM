@@ -11,7 +11,8 @@ const DOCK_QUERY = '(min-width: 90rem)'
 
 /**
  * The one container of the preview and the upload form: a sheet on a phone, a side panel over the
- * page from 640 px, and from 1440 px a 480 px panel beside the list, which stays usable.
+ * page from 640 px, and from 1440 px a 480 px panel beside the list, which stays usable. It can
+ * appear under the hand that pressed a row, and «Видалити» in its footer asks nothing: quiet start.
  */
 export function DocumentsPanel({
   open,
@@ -32,7 +33,7 @@ export function DocumentsPanel({
 
   if (!beside) {
     return (
-      <ResponsiveSheet open={open} onOpenChange={onClose} title={title} footer={footer}>
+      <ResponsiveSheet open={open} onOpenChange={onClose} title={title} footer={footer} quietStart>
         {children}
       </ResponsiveSheet>
     )
@@ -46,7 +47,8 @@ export function DocumentsPanel({
           onCloseAutoFocus={focus.onCloseAutoFocus}
           // A press on the list is a press on the list, not a way out of the panel.
           onInteractOutside={(event) => event.preventDefault()}
-          className="fixed bottom-[var(--modal-bottom)] right-0 top-[calc(var(--safe-top)+3.5rem)] z-40 flex w-[480px] flex-col border-l border-border bg-card outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right motion-reduce:animate-none"
+          // The styles alone: the list beside it answers at once.
+          className="quiet-start fixed bottom-[var(--modal-bottom)] right-0 top-[calc(var(--safe-top)+3.5rem)] z-40 flex w-[480px] flex-col border-l border-border bg-card outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right motion-reduce:animate-none"
         >
           <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border py-2 pl-6 pr-4">
             <DialogPrimitive.Title className="min-w-0 flex-1 text-[17px] font-semibold leading-6 [overflow-wrap:anywhere]">

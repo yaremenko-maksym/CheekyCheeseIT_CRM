@@ -85,6 +85,7 @@ export function PreviewDialog({
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent
+        quietStart
         className="flex max-h-[calc(var(--modal-height)-1rem)] w-full max-w-4xl flex-col"
         data-testid="preview-dialog"
       >

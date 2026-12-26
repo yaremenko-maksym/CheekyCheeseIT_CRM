@@ -101,7 +101,9 @@ export async function expectQuietStart(
         await page.waitForTimeout(300)
         expect.soft(writes, `${what}: requests`).toEqual([])
         expect.soft(await question.count(), `${what}: the question`).toBe(1)
-        expect.soft(await question.locator(':focus').count(), `${what}: the focus`).toBe(1)
+        // On a control of the box or on the box itself: a sheet of a phone takes the focus whole.
+        const hasFocus = await question.evaluate((box) => box.contains(document.activeElement))
+        expect.soft(hasFocus, `${what}: the focus`).toBe(true)
       }).toPass({ timeout: 20_000 })
     }
 }
