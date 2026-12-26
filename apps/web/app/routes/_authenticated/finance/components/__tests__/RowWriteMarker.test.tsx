@@ -7,7 +7,7 @@ import { i18n } from '@/lib/i18n'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
 import { RowStatusPill, swipeTilesFor } from '../TransactionList'
-import { RowActionButtons, buildRowActionItems } from '../RowActionButtons'
+import { buildRowActionItems } from '../RowActionButtons'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
 
 beforeAll(async () => {
@@ -81,24 +81,6 @@ describe('money action while the outcome is unknown', () => {
     const [tile] = swipeTilesFor(items)
     expect(tile?.disabledReason).toBe('Недоступно: результат попередньої дії ще невідомий')
     tile?.run()
-    expect(onValidate).not.toHaveBeenCalled()
-  })
-
-  it('the detail button is aria-disabled with the reason as its description', async () => {
-    await unknownFail()
-    const onValidate = vi.fn()
-    wrap(
-      <RowActionButtons
-        tx={pendingIncome}
-        role="ADMIN"
-        currentUserId="me"
-        onValidate={onValidate}
-      />,
-    )
-    const btn = screen.getByTestId('row-action-validate')
-    expect(btn).toHaveAttribute('aria-disabled', 'true')
-    expect(btn).toHaveAccessibleDescription('Недоступно: результат попередньої дії ще невідомий')
-    fireEvent.click(btn)
     expect(onValidate).not.toHaveBeenCalled()
   })
 

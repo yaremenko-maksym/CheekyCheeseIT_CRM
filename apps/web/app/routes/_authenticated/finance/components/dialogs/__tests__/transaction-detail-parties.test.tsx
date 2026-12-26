@@ -73,7 +73,7 @@ async function parties(over: Partial<TransactionDto>, who = { id: 'adm', role: '
   await act(() => new Promise<void>((done) => setTimeout(done, 0)))
   const side = (label: string) =>
     screen.queryByText(label)?.parentElement?.textContent?.replace(label, '') ?? null
-  return [side('Відправник'), side('Отримувач')]
+  return [side('Платник'), side('Отримувач')]
 }
 
 beforeEach(() => {
@@ -108,7 +108,7 @@ describe('the detail names who paid whom', () => {
     ],
   ])('%s', async (type, over, from, to) => {
     expect(await parties({ type: type as TransactionDto['type'], ...over })).toEqual([from, to])
-    expect(screen.getByRole('link', { name: 'Олег' })).toHaveAttribute('href', '/profile/p')
+    expect(screen.getByRole('link', { name: /Олег$/ })).toHaveAttribute('href', '/profile/p')
     expect(screen.queryByRole('link', { name: /Рахунок|Клієнт/ })).toBeNull()
   })
 
@@ -142,7 +142,7 @@ describe('ADMIN_INCOME: who received the money (M-3)', () => {
   it('the receiver is named, not the admin who wrote the row; project and notes stay', async () => {
     const row = { type: 'ADMIN_INCOME', senderId: 'adm', senderName: 'Віктор', ...OLEH } as const
     expect((await parties({ ...row, ...PROJECT }))[1]).toBe('Олег')
-    expect(screen.getByRole('link', { name: 'Олег' })).toHaveAttribute('href', '/profile/p')
+    expect(screen.getByRole('link', { name: /Олег$/ })).toHaveAttribute('href', '/profile/p')
     expect(screen.getByText('Альфа')).toBeInTheDocument()
     expect(screen.getByText('Етап 2')).toBeInTheDocument()
   })
@@ -150,7 +150,7 @@ describe('ADMIN_INCOME: who received the money (M-3)', () => {
   it('an old row without a receiver names the admin it was written by', async () => {
     const row = { type: 'ADMIN_INCOME', senderId: 'p', senderName: 'Марія' } as const
     expect((await parties(row))[1]).toBe('Марія')
-    expect(screen.getByRole('link', { name: 'Марія' })).toHaveAttribute('href', '/profile/p')
+    expect(screen.getByRole('link', { name: /Марія$/ })).toHaveAttribute('href', '/profile/p')
   })
 
   it('a row that names nobody has no such line', async () => {
@@ -161,7 +161,7 @@ describe('ADMIN_INCOME: who received the money (M-3)', () => {
 it('a MANAGER opens himself from his own payout, whose receiver arrives masked', async () => {
   const [, to] = await parties({ type: 'MANAGER_PAYOUT' }, { id: 'mgr', role: 'MANAGER' })
   expect(to).toBe('Віктор')
-  expect(screen.getByRole('link', { name: 'Віктор' })).toHaveAttribute('href', '/profile/mgr')
+  expect(screen.getByRole('link', { name: /Віктор$/ })).toHaveAttribute('href', '/profile/mgr')
 })
 
 it('a detail that did not load still names the parties of its row', async () => {

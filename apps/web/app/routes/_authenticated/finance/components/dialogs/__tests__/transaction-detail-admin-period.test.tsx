@@ -5,7 +5,7 @@
  * `canQuickPayout`. The control row (same DTO, no `adminPeriod`) shows both actions.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
@@ -19,6 +19,10 @@ beforeAll(async () => {
   await loadCatalog('uk')
 })
 
+vi.mock('@/hooks/use-device-class', async (orig) => ({
+  ...(await orig<object>()),
+  useDeviceClass: () => device.current,
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: '00000000-0000-4000-8000-0000000000bb', role: 'MANAGER' } }),
 }))
@@ -26,6 +30,7 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
 
+const device = vi.hoisted(() => ({ current: 'desktop' }))
 const RATES = { usdUah: '41', usdtUah: '41', eurUah: '45', date: '2026-12-01' }
 let currentTx: TransactionDto | null = null
 vi.mock('@/lib/axios', () => ({
@@ -53,29 +58,15 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
   it('control: the same row without adminPeriod offers replace receipt and quick payout', async () => {
     renderDetail(ROW)
     expect(await screen.findByTestId('detail-attach-receipt')).toBeInTheDocument()
-    for (const id of ['detail-quick-payout', 'detail-close'])
-      expect(screen.getByTestId(id)).toHaveClass('min-h-11', 'sm:pointer-coarse:min-h-11')
+    expect(screen.getByTestId('detail-quick-payout')).toHaveClass('h-11')
+    expect(screen.getByTestId('detail-close')).toHaveClass('pointer-coarse:h-11')
     expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
   })
 
-  it('footer buttons keep a 44px touch target on mobile', async () => {
-    renderDetail(ROW)
-    expect(await screen.findByTestId('detail-quick-payout')).toHaveClass('min-h-11', 'sm:min-h-8')
-    expect(screen.getByTestId('detail-close')).toHaveClass('min-h-11', 'sm:min-h-8')
-  })
-
-  it('the type pill leads the title as a one-line pill (it must not wrap at 320px)', async () => {
-    renderDetail(ROW)
-    await screen.findByTestId('detail-attach-receipt')
-    const heading = screen.getByRole('heading', { name: /Деталі транзакції/ })
-    // The fixture is an ADMIN_TRANSFER, so the pill reads the short «Переказ» label.
-    expect(within(heading).getByText('Переказ')).toHaveClass('rounded-full', 'whitespace-nowrap')
-  })
-
-  it('adminPeriod: badge in the title, the receipt stays, no attach and no quick payout', async () => {
+  it('adminPeriod: badge beside the status, the receipt stays, no attach and no quick payout', async () => {
     renderDetail({ ...ROW, adminPeriod: true })
     expect(await screen.findByTestId('receipt-panel-external')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /Деталі транзакції/ })).toContainElement(
+    expect(screen.getByTestId('detail-head')).toContainElement(
       screen.getByTestId('tx-admin-period-badge'),
     )
     expect(screen.getByTestId('tx-admin-period-badge')).toHaveTextContent('Попередній період')
@@ -116,7 +107,8 @@ describe('TransactionDetailDialog — ADMIN-period row is read-only', () => {
 })
 
 describe('row actions of the redesigned detail on an ADMIN-period row', () => {
-  const actions = () => <button type="button">Дія</button>
+  const actions = { onAttachReceipt: () => {} }
+  const action = { name: 'Замінити чек' }
   function renderBoth(tx: TransactionDto, ui: ReactNode) {
     currentTx = tx
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -126,23 +118,25 @@ describe('row actions of the redesigned detail on an ADMIN-period row', () => {
   }
   const OLD = { ...ROW, adminPeriod: true }
 
-  it('dialog: no action buttons; the control row has them', async () => {
+  it('the screen of a phone: no action buttons, no close button beside the arrow', async () => {
+    device.current = 'mobile'
     renderBoth(OLD, <TransactionDetailDialog tx={OLD} onClose={() => {}} actions={actions} />)
     expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Дія' })).toBeNull()
+    expect(screen.queryByRole('button', action)).toBeNull()
+    expect(screen.queryByTestId('detail-close')).toBeNull()
   })
-  it('dialog control', async () => {
+  it('the control row has them', async () => {
     renderBoth(ROW, <TransactionDetailDialog tx={ROW} onClose={() => {}} actions={actions} />)
-    expect(await screen.findByRole('button', { name: 'Дія' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', action)).toBeInTheDocument()
   })
-  it('pane: badge beside the title, no action buttons', async () => {
-    renderBoth(OLD, <TransactionDetailPane onAttachReceipt={() => {}} tx={OLD} actions={actions} />)
+  it('pane: the badge, no action buttons', async () => {
+    renderBoth(OLD, <TransactionDetailPane tx={OLD} actions={actions} />)
     expect(await screen.findByTestId('tx-admin-period-badge')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Дія' })).toBeNull()
+    expect(screen.queryByRole('button', action)).toBeNull()
   })
   it('pane control: actions, no badge', async () => {
-    renderBoth(ROW, <TransactionDetailPane onAttachReceipt={() => {}} tx={ROW} actions={actions} />)
-    expect(await screen.findByRole('button', { name: 'Дія' })).toBeInTheDocument()
+    renderBoth(ROW, <TransactionDetailPane tx={ROW} actions={actions} />)
+    expect(await screen.findByRole('button', action)).toBeInTheDocument()
     expect(screen.queryByTestId('tx-admin-period-badge')).toBeNull()
   })
 })

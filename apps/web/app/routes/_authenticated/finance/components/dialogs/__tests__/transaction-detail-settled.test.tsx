@@ -23,11 +23,12 @@ import {
   type RenderResult,
 } from '@testing-library/react'
 import { describe, expect, it, vi, beforeAll } from 'vitest'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
+import type { RowActionHandlers } from '../../RowActionButtons'
 import { TransactionDetailDialog } from '../TransactionDetailDialog'
 
 beforeAll(async () => {
@@ -43,6 +44,10 @@ function render(ui: ReactElement): RenderResult {
 const mockUser = vi.fn()
 
 vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
+vi.mock('@/hooks/use-device-class', async (orig) => ({
+  ...(await orig<object>()),
+  useDeviceClass: () => 'desktop',
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: mockUser() }),
 }))
@@ -107,7 +112,11 @@ const TX = {
 
 let qc: QueryClient
 
-function renderDetail(tx: TransactionDto, role: string, over: { actions?: () => ReactNode } = {}) {
+function renderDetail(
+  tx: TransactionDto,
+  role: string,
+  over: { actions?: RowActionHandlers } = {},
+) {
   currentTx = tx
   mockUser.mockReturnValue({ id: 'viewer-id', role })
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -132,8 +141,7 @@ describe('TransactionDetailDialog — settle accumulator and payment fact', () =
     const settled = await screen.findByTestId('tx-detail-settled')
 
     expect(digitsOf(settled.textContent ?? '')).toContain('5000')
-    // «К доплате» lives in the same Row, under the paid figure.
-    expect(digitsOf(settled.parentElement?.textContent ?? '')).toContain('3000')
+    expect(digitsOf(screen.getByTestId('tx-detail-remaining').textContent ?? '')).toContain('3000')
   })
 
   it('DS-5. UX-8 — a fully closed row says what was paid and NOT «к доплате 0,00»', async () => {
@@ -151,7 +159,7 @@ describe('TransactionDetailDialog — settle accumulator and payment fact', () =
 
     // What WAS paid still matters and stays.
     expect(digitsOf(settled.textContent ?? '')).toContain('8000')
-    expect(settled.parentElement?.textContent ?? '').not.toContain('До сплати')
+    expect(screen.queryByText('До сплати')).toBeNull()
   })
 
   it('DS-2. a row with no accumulator does not grow a row about it', async () => {
@@ -178,8 +186,8 @@ describe('TransactionDetailDialog — settle accumulator and payment fact', () =
     // COPY-M-6: «Обязательство» named an entity (`pending_obligations`) that a
     // SALARY row — one of the two writers of this triplet — does not have. The
     // label has to be true for both writers.
-    expect(fact.textContent).toContain('Нараховано')
-    expect(fact.textContent).not.toContain('Обов’язок')
+    expect(screen.getByText('Нараховано')).toBeInTheDocument()
+    expect(screen.queryByText('Обов’язок')).toBeNull()
     // The rate is what makes the refusal legible: `amount = original × rate`,
     // so editing `amount` alone would silently break the identity.
     //
@@ -188,8 +196,8 @@ describe('TransactionDetailDialog — settle accumulator and payment fact', () =
     // be checked by the accountant this row exists for: it did not say what to
     // multiply by what, and a rate is indistinguishable from its reciprocal.
     // The dot is the module's rate convention (`fmtRate`), unchanged.
-    expect(fact.parentElement?.textContent).toContain('1 USD = 37,5000 USDT')
-    expect(fact.parentElement?.textContent).not.toContain('×')
+    expect(screen.getByText('Курс розрахунку')).toBeInTheDocument()
+    expect(screen.getByTestId('tx-detail-payment-rate')).toHaveTextContent(/^1 USD = 37,5000 USDT$/)
   })
 
   it('PF-2. no triplet ⇒ no row — most transactions are untouched', async () => {
@@ -254,13 +262,8 @@ describe('TransactionDetailDialog — settle accumulator and payment fact', () =
       'ADMIN',
     )
 
-    const fact = await screen.findByTestId('tx-detail-payment-fact')
-    // Matched on «Курс:», the CURRENT wording. The old assertion still said
-    // «Применённый курс» after COPY-M-5 renamed the line, so it passed by
-    // matching nothing — the mutation gate is what surfaced that: removing the
-    // `!= null` guard entirely (rendering «Курс: 1 USDT = 0.0000 USDT») left
-    // every test green.
-    expect(fact.parentElement?.textContent).not.toContain('Курс:')
+    await screen.findByTestId('tx-detail-payment-fact')
+    expect(screen.queryByTestId('tx-detail-payment-rate')).toBeNull()
   })
 
   it('PF-7. no session user ⇒ no payment fact — «not known yet» is not «privileged»', async () => {
@@ -321,7 +324,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(await screen.findByText('Нотатка')).toBeInTheDocument()
   })
 
-  it('SENIOR_INCOME: Сеньйор / Проєкт / Частка сеньйора / Хто перевірив / Причина відмови', async () => {
+  it('SENIOR_INCOME: Отримувач / Проєкт / Частка сеньйора / Частка компанії / Перевірено / Причина відмови', async () => {
     renderDetail(
       {
         ...TX,
@@ -339,12 +342,12 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
       'ADMIN',
     )
     await screen.findByText('Дата')
-    expect(await screen.findByText('Сеньйор')).toBeInTheDocument()
+    expect(await screen.findByText('Отримувач')).toBeInTheDocument()
     expect(await screen.findByText('Проєкт')).toBeInTheDocument()
     expect(await screen.findByText('Частка сеньйора')).toBeInTheDocument()
-    expect(await screen.findByText('команда', { exact: false })).toBeInTheDocument()
-    expect(await screen.findByText(/до отримання/)).toBeInTheDocument()
-    expect(await screen.findByText('Хто перевірив')).toBeInTheDocument()
+    expect(await screen.findByText('20% за командою')).toBeInTheDocument()
+    expect(await screen.findByText('Частка компанії')).toBeInTheDocument()
+    expect(await screen.findByText('Перевірено')).toBeInTheDocument()
     expect(await screen.findByText('Причина відмови')).toBeInTheDocument()
     expect(await screen.findByText('Чек нечіткий')).toBeInTheDocument()
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
@@ -397,7 +400,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
   })
 
-  it('ADMIN_TRANSFER: Відправник / Отримувач / Примітки', async () => {
+  it('ADMIN_TRANSFER: Платник / Отримувач / Примітки', async () => {
     renderDetail(
       {
         ...TX,
@@ -411,12 +414,12 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
       'ADMIN',
     )
     await screen.findByText('Дата')
-    expect(await screen.findByText('Відправник')).toBeInTheDocument()
+    expect(await screen.findByText('Платник')).toBeInTheDocument()
     expect(await screen.findByText('Отримувач')).toBeInTheDocument()
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
   })
 
-  it('PAYOUT: Сеньйор / Отримувач / Дохід сеньйора / Частка сеньйора / виплачено / Хеш транзакції', async () => {
+  it('PAYOUT: Платник / Отримувач / Дохід сеньйора / Частка сеньйора / Частка компанії / Хеш транзакції', async () => {
     renderDetail(
       {
         ...TX,
@@ -436,18 +439,19 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
       'ADMIN',
     )
     await screen.findByText('Дата')
-    expect(await screen.findByText('Сеньйор')).toBeInTheDocument()
+    expect(await screen.findByText('Платник')).toBeInTheDocument()
     expect(await screen.findByText('Отримувач')).toBeInTheDocument()
     expect(await screen.findByText('Дохід сеньйора')).toBeInTheDocument()
     expect(await screen.findByText('Частка сеньйора')).toBeInTheDocument()
-    expect(await screen.findByText('проєкт', { exact: false })).toBeInTheDocument()
-    expect(await screen.findByText('→ виплачено: 900,00 USDT')).toBeInTheDocument()
+    expect(await screen.findByText('10% за проєктом')).toBeInTheDocument()
+    expect(await screen.findByText('Частка компанії')).toBeInTheDocument()
+    expect(await screen.findByText(/^900,00\sUSDT$/)).toBeInTheDocument()
     expect(await screen.findByText('Хеш транзакції')).toBeInTheDocument()
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
     expect(await screen.findByText('Нотатка')).toBeInTheDocument()
   })
 
-  it('ShareSourceTag: the "USER_DEFAULT" source renders "за замовчуванням"', async () => {
+  it('the "USER_DEFAULT" source renders "за замовчуванням"', async () => {
     renderDetail(
       {
         ...TX,
@@ -462,7 +466,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(await screen.findByText('за замовчуванням', { exact: false })).toBeInTheDocument()
   })
 
-  it('PAYOUT_ADMIN: Джерело / Отримувач / Загальний дохід / Хеш транзакції', async () => {
+  it('PAYOUT_ADMIN: Платник / Отримувач / Загальний дохід / Хеш транзакції', async () => {
     renderDetail(
       {
         ...TX,
@@ -477,13 +481,13 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
       'ADMIN',
     )
     await screen.findByText('Дата')
-    expect(await screen.findByText('Джерело')).toBeInTheDocument()
+    expect(await screen.findByText('Платник')).toBeInTheDocument()
     expect(await screen.findByText('Отримувач')).toBeInTheDocument()
     expect(await screen.findByText('Загальний дохід')).toBeInTheDocument()
     expect(await screen.findByText('Хеш транзакції')).toBeInTheDocument()
   })
 
-  it('dialog title, footer close/payout buttons, and attach-receipt trigger text', async () => {
+  it('the title of the detail', async () => {
     renderDetail(
       {
         ...TX,
@@ -516,14 +520,14 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(btn).toHaveTextContent('Прикріпити чек')
   })
 
-  it('the row actions below hold the receipt, so the body does not offer it twice', async () => {
+  it('the receipt of the row actions stands in the body once', async () => {
     renderDetail(
       { ...TX, type: 'ADMIN_INCOME', receiptDocumentId: null, receiptExternalUrl: null },
       'ADMIN',
-      { actions: () => <button type="button">Прикріпити</button> },
+      { actions: { onAttachReceipt: () => {} } },
     )
-    expect(await screen.findByTestId('receipt-panel-empty')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Прикріпити' })).toBeInTheDocument()
+    await screen.findByTestId('detail-facts')
+    expect(screen.getAllByRole('button', { name: 'Прикріпити чек' })).toHaveLength(1)
     expect(screen.queryByTestId('detail-attach-receipt')).not.toBeInTheDocument()
   })
 
@@ -583,7 +587,7 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(await screen.findByText(/8\s?000,00\s?USDT/)).toBeInTheDocument()
   })
 
-  it('"Виплачено" and "Факт переказу" row labels render with their values', async () => {
+  it('"Сплачено" and "Нараховано" row labels render with their values', async () => {
     renderDetail(
       {
         ...TX,
@@ -595,8 +599,8 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
       } as TransactionDto,
       'ADMIN',
     )
-    expect(await screen.findByText('Виплачено')).toBeInTheDocument()
-    expect(await screen.findByText('Факт переказу')).toBeInTheDocument()
+    expect(await screen.findByText('Сплачено')).toBeInTheDocument()
+    expect(await screen.findByText('Нараховано')).toBeInTheDocument()
   })
 
   it('the date row falls back to createdAt when txDate is null, and uses txDate when set', async () => {
@@ -612,10 +616,10 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(await screen.findByText('15 вересня 2026 р.')).toBeInTheDocument()
   })
 
-  it('a EUR transaction with loaded rates shows the "Курс (USD)" row with "· НБУ"', async () => {
+  it('a EUR transaction with loaded rates shows the "Курс (USD)" row with "НБУ"', async () => {
     renderDetail({ ...TX, currency: 'EUR', amount: '100.00' } as TransactionDto, 'ADMIN')
     expect(await screen.findByText('Курс (USD)')).toBeInTheDocument()
-    expect(screen.getByText('НБУ')).toBeInTheDocument()
+    expect(await screen.findByText(/НБУ$/)).toBeInTheDocument()
   })
 
   it('a UAH transaction with loaded rates also shows the "Курс (USD)" row', async () => {

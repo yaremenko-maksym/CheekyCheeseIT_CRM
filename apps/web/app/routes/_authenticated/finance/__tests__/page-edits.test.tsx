@@ -181,7 +181,7 @@ describe('beside the docked form', () => {
 })
 
 describe('from the detail of a row', () => {
-  const attach = async () => fireEvent.click(await screen.findByTestId('detail-attach-receipt'))
+  const attach = async () => fireEvent.click(await screen.findByTestId('row-action-receipt'))
   const receipt = () => screen.findByTestId('attach-receipt-sheet-submit')
 
   it('«Прикріпити чек»: the form replaces the detail that lay over the list', async () => {
@@ -211,7 +211,7 @@ describe('from the detail of a row', () => {
   it.each([
     ['tablet', 'row-action-receipt', 'attach-receipt-sheet-submit'],
     ['mobile', 'row-action-receipt', 'attach-receipt-sheet-submit'],
-    ['tablet with a pane', 'detail-attach-receipt', 'attach-receipt-sheet-submit'],
+    ['tablet with a pane', 'row-action-receipt', 'attach-receipt-sheet-submit'],
     ['tablet', 'row-action-fix', 'edit-senior-income-resubmit'],
     ['tablet', 'row-action-edit', 'admin-edit-save'],
   ])('%s: %s opens %s', async (device, action, form) => {

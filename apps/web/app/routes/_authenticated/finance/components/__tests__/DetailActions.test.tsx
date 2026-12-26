@@ -1,9 +1,17 @@
-/** Phone / tablet detail actions: every §1.2 gate reaches its handler, nothing else renders. */
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+/** The actions of the detail: every §1.2 gate reaches its handler from its own place, nothing else renders. */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { RowActionButtons, type RowActionHandlers } from '../RowActionButtons'
+import { resetRowWrites, trackRowWrite } from '../../row-writes'
+import { DetailFooterActions, DetailHeaderActions, useDetailActions } from '../DetailActions'
+import type { RowActionHandlers } from '../RowActionButtons'
+
+const viewer = vi.hoisted(() => ({ id: 'me', role: 'ADMIN' }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: viewer }) }))
+
+beforeEach(() => resetRowWrites())
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -46,25 +54,41 @@ function handlers(): Required<RowActionHandlers> {
   }
 }
 
+/** Footer, receipt section, header: the three places, in the reading order of a phone. */
+function Places({ row, h }: { row: TransactionDto; h: RowActionHandlers }) {
+  const items = useDetailActions(row, h)
+  return (
+    <>
+      <DetailFooterActions items={items} />
+      {items.receipt ? <button onClick={items.receipt.run}>{items.receipt.label}</button> : null}
+      <DetailHeaderActions items={items} dense={false} />
+    </>
+  )
+}
+
 function renderButtons(t: TransactionDto, role: string, h: RowActionHandlers) {
+  viewer.role = role
   return render(
     <I18nTestProvider>
-      <RowActionButtons tx={t} role={role} currentUserId={ME} {...h} />
+      <Places row={t} h={h} />
     </I18nTestProvider>,
   )
 }
 
-const names = () => screen.queryAllByRole('button').map((b) => b.textContent?.trim())
+const names = () =>
+  screen.queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())
+const openMenu = () => userEvent.click(screen.getByRole('button', { name: 'Інші дії' }))
 
-describe('RowActionButtons', () => {
-  it('ADMIN on a pending senior income: validate, attach, edit, delete (P11 order)', () => {
+describe('the actions of the detail', () => {
+  it('ADMIN on a pending senior income: validate, attach, edit, delete (P11 order)', async () => {
     const h = handlers()
     const t = tx({ type: 'SENIOR_INCOME', status: 'PENDING' })
     renderButtons(t, 'ADMIN', h)
-    expect(names()).toEqual(['Валідувати', 'Прикріпити чек', 'Редагувати', 'Видалити'])
+    expect(names()).toEqual(['Валідувати', 'Прикріпити чек', 'Редагувати', 'Інші дії'])
     fireEvent.click(screen.getByRole('button', { name: 'Валідувати' }))
     expect(h.onValidate).toHaveBeenCalledWith(t)
-    fireEvent.click(screen.getByRole('button', { name: 'Видалити' }))
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Видалити' }))
     expect(h.onDelete).toHaveBeenCalledWith(t)
   })
 
@@ -86,7 +110,7 @@ describe('RowActionButtons', () => {
       'Додати частину зарплати',
       'Прикріпити чек',
       'Редагувати',
-      'Видалити',
+      'Інші дії',
     ])
     fireEvent.click(screen.getByRole('button', { name: 'Розрахуватися' }))
     expect(h.onPaySalary).toHaveBeenCalledWith(t)
@@ -161,5 +185,34 @@ describe('RowActionButtons', () => {
     expect(names()).toEqual(['Замінити чек'])
     fireEvent.click(screen.getByRole('button', { name: 'Замінити чек' }))
     expect(h.onAttachReceipt).toHaveBeenCalledWith(t)
+  })
+
+  it('the money action is filled, the second one is not', () => {
+    renderButtons(tx({ type: 'SALARY', status: 'PENDING' }), 'ADMIN', handlers())
+    expect(screen.getByTestId('row-action-salary')).toHaveClass('bg-primary')
+    expect(screen.getByTestId('row-action-part')).toHaveClass('bg-secondary')
+  })
+
+  it('an unknown outcome holds every write with its reason; a new part of a salary stays', async () => {
+    const t = tx({ type: 'SALARY', status: 'PENDING' })
+    await trackRowWrite(t, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const h = handlers()
+    renderButtons(t, 'ADMIN', h)
+    const reason = 'Недоступно: результат попередньої дії ще невідомий'
+    for (const id of ['row-action-salary', 'row-action-edit']) {
+      const button = screen.getByTestId(id)
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription(reason)
+      fireEvent.click(button)
+    }
+    await openMenu()
+    expect(screen.getByRole('menuitem')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem')).toHaveTextContent(reason)
+    fireEvent.click(screen.getByTestId('row-action-part'))
+    expect(h.onPaySalary).not.toHaveBeenCalled()
+    expect(h.onAdminEdit).not.toHaveBeenCalled()
+    expect(h.onAddSalaryPart).toHaveBeenCalledTimes(1)
   })
 })

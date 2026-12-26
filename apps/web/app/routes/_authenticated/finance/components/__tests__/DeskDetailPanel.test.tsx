@@ -67,11 +67,10 @@ function renderPanel(docked: boolean, onClose = vi.fn()) {
     <QueryClientProvider client={qc}>
       <I18nTestProvider>
         <DeskDetailPanel
-          onAttachReceipt={() => {}}
           tx={TX}
           docked={docked}
           onClose={onClose}
-          actions={() => <button type="button">row-action</button>}
+          actions={{ onAdminEdit: vi.fn() }}
         />
       </I18nTestProvider>
     </QueryClientProvider>,
@@ -90,20 +89,20 @@ describe('DeskDetailPanel', () => {
     expect(aside.tagName).toBe('ASIDE')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByTestId('transaction-detail-pane')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'row-action' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Редагувати/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('docked: Esc inside the panel closes it', () => {
     const onClose = renderPanel(true)
-    fireEvent.keyDown(screen.getByRole('button', { name: 'row-action' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('button', { name: /Редагувати/ }), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('docked: other keys do not close it', () => {
     const onClose = renderPanel(true)
-    fireEvent.keyDown(screen.getByRole('button', { name: 'row-action' }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('button', { name: /Редагувати/ }), { key: 'Enter' })
     expect(onClose).not.toHaveBeenCalled()
   })
 
@@ -138,7 +137,7 @@ describe('DeskDetailPanel', () => {
     const { container } = render(
       <QueryClientProvider client={qc}>
         <I18nTestProvider>
-          <DeskDetailPanel onAttachReceipt={() => {}} tx={null} docked onClose={() => {}} />
+          <DeskDetailPanel tx={null} docked onClose={() => {}} />
         </I18nTestProvider>
       </QueryClientProvider>,
     )
@@ -179,7 +178,7 @@ describe('overlay: the focus after it closes', () => {
       <QueryClientProvider client={qc}>
         <I18nTestProvider>
           <button type="button">row</button>
-          <DeskDetailPanel onAttachReceipt={() => {}} tx={tx} docked={false} onClose={onClose} />
+          <DeskDetailPanel tx={tx} docked={false} onClose={onClose} />
         </I18nTestProvider>
       </QueryClientProvider>
     )

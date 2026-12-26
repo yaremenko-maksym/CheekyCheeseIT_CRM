@@ -10,8 +10,10 @@ export function useListedDetail<T extends { id: string }>(
   loading: boolean,
   /** Runs after a detail closed because its row left the list (focus repair). */
   onGone?: () => void,
+  /** The detail an address asks for. */
+  initialId: string | null = null,
 ) {
-  const [id, setId] = useState<string | null>(null)
+  const [id, setId] = useState(initialId)
   const [goneCount, setGoneCount] = useState(0)
   const row = id ? (rows.find((r) => r.id === id) ?? null) : null
   // Adjusting state while rendering (React docs), so a returning row never reopens it.
@@ -24,6 +26,6 @@ export function useListedDetail<T extends { id: string }>(
     if (goneCount > 0) onGone?.()
   }, [goneCount, onGone])
   // Stryker disable next-line ArrayDeclaration: any constant deps array keeps the callback stable, so no test can tell them apart
-  const open = useCallback((next: T | null) => setId(next?.id ?? null), [])
-  return [row, open] as const
+  const open = useCallback((next: { id: string } | null) => setId(next?.id ?? null), [])
+  return [row, open, id] as const
 }

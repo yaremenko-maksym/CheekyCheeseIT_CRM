@@ -771,6 +771,6 @@ test.describe('Transaction receipts — регрессия истории', () =
     await expect(page.getByText(assertInCatalog(uk, 'Немає прикріпленого чека'))).toBeVisible()
     // Privileged viewer (ADMIN) + no receipt yet → the attach entry-point is
     // offered, proving the empty-state doesn't dead-end the flow.
-    await expect(page.getByTestId('detail-attach-receipt')).toBeVisible()
+    await expect(page.getByTestId('row-action-receipt')).toBeVisible()
   })
 })

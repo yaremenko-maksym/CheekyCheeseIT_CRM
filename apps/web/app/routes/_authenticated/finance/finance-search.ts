@@ -39,6 +39,8 @@ const financeSearchSchema = z.object({
   dir: z.enum(['asc', 'desc']).optional().catch(undefined),
   queue: z.literal('validate').optional().catch(undefined),
   page: z.coerce.number().int().min(1).optional().catch(undefined),
+  // The open transaction: a detail that is a screen of its own has an address (use-detail-address).
+  tx: z.string().uuid().optional().catch(undefined),
   // DROP cabinet filters (SOL-M-4): its own income status enum and a period preset.
   income: dropIncomeStatusSchema.optional().catch(undefined),
   period: z.enum(['current', 'prev', '3m']).optional().catch(undefined),
@@ -54,6 +56,7 @@ export type FinanceSearch = {
   dir?: FinanceDir
   queue?: 'validate'
   page?: number
+  tx?: string
   income?: DropIncomeStatus
   period?: 'current' | 'prev' | '3m'
 }
@@ -72,6 +75,7 @@ export function parseFinanceSearch(raw: Record<string, unknown>): FinanceSearch 
   if (parsed.queue !== undefined) out.queue = parsed.queue
   // Stryker disable next-line ConditionalExpression: `undefined > 1` is false, so dropping the undefined check changes nothing
   if (parsed.page !== undefined && parsed.page > 1) out.page = parsed.page
+  if (parsed.tx !== undefined) out.tx = parsed.tx
   if (parsed.income !== undefined) out.income = parsed.income
   if (parsed.period !== undefined) out.period = parsed.period
   return out
