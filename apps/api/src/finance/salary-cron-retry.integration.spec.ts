@@ -300,20 +300,18 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
   }, 60_000)
 
   it('a salary changed or a person archived after the list was read counts as it is now', async () => {
-    const listHr = salaryService.resolveHrAccountantSalaryReceivers.bind(salaryService)
+    const listHr = salaryService.resolveHrSalaryReceivers.bind(salaryService)
     const listJuniors = salaryService.resolveJuniorSalaryPopulation.bind(salaryService)
     const set = (id: string, change: Partial<typeof users.$inferInsert>) =>
       db.update(users).set(change).where(eq(users.id, id))
-    vi.spyOn(salaryService, 'resolveHrAccountantSalaryReceivers').mockImplementation(
-      async (month, one) => {
-        const list = await listHr(month, one)
-        if (!one) {
-          await set(HR_ID, { monthlySalary: '1550' })
-          await set(HR_2_ID, { archivedAt: new Date() })
-        }
-        return list
-      },
-    )
+    vi.spyOn(salaryService, 'resolveHrSalaryReceivers').mockImplementation(async (month, one) => {
+      const list = await listHr(month, one)
+      if (!one) {
+        await set(HR_ID, { monthlySalary: '1550' })
+        await set(HR_2_ID, { archivedAt: new Date() })
+      }
+      return list
+    })
     vi.spyOn(salaryService, 'resolveJuniorSalaryPopulation').mockImplementation(
       async (month, one) => {
         const list = await listJuniors(month, one)
@@ -342,7 +340,7 @@ describe.skipIf(!hasDatabaseUrl())('salary cron: retry on the 1st (real DB)', ()
   }, 60_000)
 
   it('a first run that fails as a whole is recovered by the next tick', async () => {
-    vi.spyOn(salaryService, 'resolveHrAccountantSalaryReceivers').mockRejectedValueOnce(
+    vi.spyOn(salaryService, 'resolveHrSalaryReceivers').mockRejectedValueOnce(
       new Error('connection terminated'),
     )
 

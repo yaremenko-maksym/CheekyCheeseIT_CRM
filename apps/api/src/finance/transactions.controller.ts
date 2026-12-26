@@ -332,7 +332,7 @@ export class TransactionsController {
     return this.svc.getEditCascadePreview(id, amount, user)
   }
 
-  // task-receipts-backend (pm-brief §6): generic attach/replace of a receipt on
+  // task-receipts-backend: generic attach/replace of a receipt on
   // an existing transaction. NO @Roles — RBAC is ownership+role-based and lives
   // in the service (ADMIN → any; author → own; replace after PAID →
   // only ADMIN). Body validated via attachReceiptSchema (XOR, one of

@@ -142,14 +142,12 @@ if (workerDatabaseUrl) {
 // ── Integration-run detection ──────────────────────────────────────────────
 //
 // The `*.integration.spec.ts` specs hit ONE shared Postgres. Some of them read
-// GLOBAL / cross-row aggregate state — e.g. accountant-summary asserts on the
-// DELTA of a company-wide `count(*) / sum(amount) / count(distinct party)` over
-// the WHOLE `transactions` table (`getAccountantSummary` has no per-caller WHERE
-// scoping). When vitest runs those files in PARALLEL worker forks against the
+// GLOBAL / cross-row aggregate state — e.g. usdt-income-obligations asserts on the
+// company-wide figures of an ADMIN's `getSummary`, which reads the WHOLE
+// `transactions` table (no per-caller WHERE scoping). When vitest runs those files in PARALLEL worker forks against the
 // single DB, another spec's income inserts (receipt-replace, drop.rbac,
 // documents-unified, transactions.junior-findall — all insert SENIOR_INCOME /
-// DROP_INCOME) land inside accountant-summary's baseline→assert window and
-// corrupt its deltas. This is a cross-file data race, reproduced locally on a
+// DROP_INCOME) land between its reads and corrupt them. This is a cross-file data race, reproduced locally on a
 // seeded scratch DB on the first full integration run.
 //
 // CI invokes the integration suite as `vitest run … integration.spec` (a path

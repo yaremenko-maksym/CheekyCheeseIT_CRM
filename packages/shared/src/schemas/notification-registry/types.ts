@@ -116,7 +116,7 @@ export const OPERATIONS_NOTIFICATION_TYPES = [
 /**
  * The types a person can switch the email channel of (`GET/PUT /notifications/preferences`). The
  * operational types are NOT among them: they go to active ADMIN users only, are
- * decided by the system, and listing them for every role would hand SENIOR/JUNIOR/HR/ACCOUNTANT/
+ * decided by the system, and listing them for every role would hand SENIOR/JUNIOR/HR/MANAGER/
  * DROP a switch for a message they can never receive.
  */
 export const CONFIGURABLE_NOTIFICATION_TYPES = [
