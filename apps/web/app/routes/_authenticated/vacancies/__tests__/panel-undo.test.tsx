@@ -89,6 +89,16 @@ describe('the undo in the panel', () => {
     expect(undo).not.toHaveBeenCalled()
   })
 
+  it('the way back of the first change is a new button, quiet anew under the same finger', () => {
+    show()
+    change()
+    change()
+    const pressed = inPanel()!
+    fireEvent.click(pressed)
+    expect(pressed).not.toBeInTheDocument()
+    expect(inPanel()).toBeInTheDocument()
+  })
+
   it('unused, it goes on in the corner once the panel closes, for its whole window, once', async () => {
     vi.useFakeTimers()
     const panel = show()

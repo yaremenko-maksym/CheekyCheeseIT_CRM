@@ -672,6 +672,70 @@ test('the page of a vacancy has no accessibility violation', async ({ asAdmin: p
   }
 })
 
+test.describe('by touch at 375', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+
+  test('after two changes a double tap on «Скасувати» takes back one; a later tap the other', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page)
+    const own = await serveApplications(page)
+    await page.goto(`${DETAIL}?tab=applications`)
+    const touch = await longQuiet(page)
+    await page.getByTestId(`candidate-open-${FIRST.id}`).tap()
+    const status = (to: string) => page.getByTestId(`candidate-status-${FIRST.id}-${to}`)
+    const sent = ['PATCH {"status":"VIEWED"}', 'PATCH {"status":"REJECTED"}']
+    const undo = page.getByTestId('application-undo').getByRole('button', { name: 'Скасувати' })
+    await status('VIEWED').tap()
+    await expect(undo).toBeVisible()
+    await expect(status('REJECTED')).toBeEnabled()
+    await status('REJECTED').tap()
+    await expect.poll(() => writes(own.sent)).toEqual(sent)
+    await expect(page.getByTestId('floating-stack').getByText('Скасувати')).toHaveCount(2)
+    await loud(undo)
+    await touch(undo)
+    await touch(undo)
+    await loud(undo)
+    sent.push('PATCH {"status":"VIEWED"}')
+    await expect.poll(() => writes(own.sent)).toEqual(sent)
+    await touch(undo)
+    sent.push('PATCH {"status":"NEW"}')
+    await expect.poll(() => writes(own.sent)).toEqual(sent)
+  })
+
+  test('the button of a message at the top takes no tap in its first moment; a later one it does', async ({
+    asAdmin: page,
+  }) => {
+    await serve(page)
+    const own = await serveApplications(page)
+    await page.goto(`${DETAIL}?tab=applications`)
+    const touch = await longQuiet(page)
+    await page.getByTestId(`candidate-open-${FIRST.id}`).tap()
+    await page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`).tap()
+    const undo = page.getByTestId('application-undo').getByRole('button', { name: 'Скасувати' })
+    await expect(undo).toBeVisible()
+    // Somebody else gave it a third status, so the undo sends nothing and says so.
+    own.list = own.list.map((a) => (a.id === FIRST.id ? { ...a, status: 'REJECTED' } : a))
+    await loud(undo)
+    await touch(undo)
+    const message = page.locator('[data-sonner-toast]').filter({ hasText: 'вже змінили' })
+    const close = message.getByRole('button', { name: 'Закрити сповіщення' })
+    // It slides in: a tap by place would miss a button that still moves.
+    await expect(message).toHaveAttribute('data-mounted', 'true')
+    await message.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    // What was closed still fades for a moment, so the press itself is asked for.
+    await close.evaluate((el) =>
+      el.addEventListener('click', () => el.setAttribute('data-pressed', '')),
+    )
+    await touch(close)
+    await loud(close)
+    await expect(close).toBeVisible()
+    await expect(close).not.toHaveAttribute('data-pressed')
+    await touch(close)
+    await expect(message).toHaveCount(0)
+  })
+})
+
 test.describe('by touch at 320', () => {
   test.use({ viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true })
 

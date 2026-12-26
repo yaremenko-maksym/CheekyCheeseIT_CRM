@@ -99,7 +99,7 @@ function Resume({
 /**
  * A panel over the page hides the messages of the shell, so what was changed in the panel says so
  * here, with the same «Скасувати». It is the message itself: the shell holds its time still under a
- * modal panel and goes on with the rest of it, in the corner, once the panel closes.
+ * modal panel, and once the panel closes it stands in the corner for its whole time.
  */
 function PanelUndo({ applicationId }: { applicationId: string }) {
   const { i18n } = useLingui()
@@ -119,6 +119,8 @@ function PanelUndo({ applicationId }: { applicationId: string }) {
       </p>
       {last?.action ? (
         <Button
+          // A button per change: the one of the change before it is quiet anew under the same finger.
+          key={last.id}
           type="button"
           variant="ghost"
           className="h-11 shrink-0 px-3 font-semibold text-primary lg:pointer-fine:h-9"

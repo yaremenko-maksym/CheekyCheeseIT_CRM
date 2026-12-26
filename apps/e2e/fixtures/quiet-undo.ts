@@ -7,7 +7,8 @@ import { expect, type Locator, type Page } from '@playwright/test'
  */
 export async function longQuiet(page: Page): Promise<(undo: Locator) => Promise<void>> {
   await page.addStyleTag({
-    content: '[data-feedback] button { animation-duration: 3s !important }',
+    content:
+      '[data-feedback] button, [data-sonner-toast] :is(button, a) { animation-duration: 3s !important }',
   })
   return async (undo) => {
     await expect(undo).toBeVisible()
