@@ -186,9 +186,10 @@ function allowDataCollection(body: string): string {
  * refused key (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other
  * model is asked.
  * When no model gives a valid reply but at least one answered with a JSON object outside the
- * schema, the provider works: the check is ok, with a note in the log. Otherwise it is red with the last class and one step line per model. The whole attempt is
- * bound by OPENROUTER_TIMEOUT_MS: before each model the loop stops, once the two calls it may need
- * no longer fit into what is left, and the answers so far decide as above (`timeout` when none).
+ * schema, the provider works: the check is ok, with a note in the log. Otherwise it is red with the
+ * last class and one step line per model. The whole attempt is bound by OPENROUTER_TIMEOUT_MS:
+ * before each model the loop stops, once the two calls it may need no longer fit into what is left,
+ * and the answers so far decide as above (`timeout` when none).
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
