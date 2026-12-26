@@ -209,23 +209,21 @@ it('what Markdown would take away stays the characters the author wrote', () => 
   )
 })
 
-/** The texts of the repository: what a new company starts with, and the drafts. */
+/** The texts of the repository: what a new company starts with, and the drafts. Both by an alias of `vitest.config.ts`. */
 const SEEDS = Object.entries(
   import.meta.glob<Record<string, { bodyMarkdown: string }>>(
-    [
-      '../../../../api/src/database/seed-templates/contract-*.ts',
-      '!../../../../api/src/database/seed-templates/*.spec.ts',
-    ],
+    ['@crm/seed-templates/contract-*.ts', '!@crm/seed-templates/*.spec.ts'],
     { eager: true },
   ),
 ).flatMap(([file, texts]) =>
   Object.values(texts).map(({ bodyMarkdown }) => [file, 'contract', bodyMarkdown] as const),
 )
 const DRAFTS = Object.entries(
-  import.meta.glob<string>(
-    '../../../../../docs/legal/contract-drafts/{contract-*,user-agreement-tos}.md',
-    { eager: true, query: '?raw', import: 'default' },
-  ),
+  import.meta.glob<string>('@crm/contract-drafts/{contract-*,user-agreement-tos}.md', {
+    eager: true,
+    query: '?raw',
+    import: 'default',
+  }),
 ).map(([file, body]) => [file, file.includes('tos') ? 'terms' : 'contract', body] as const)
 
 it('the texts of the repository are read', () => {
