@@ -367,7 +367,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.module.ts', 'src/main.ts', 'src/**/*.spec.ts', 'src/**/*.test.ts'],
+      exclude: [
+        'src/**/*.module.ts',
+        'src/main.ts',
+        'src/**/*.spec.ts',
+        'src/**/*.test.ts',
+        'src/**/__test-helpers__/**',
+      ],
     },
     // backlog 338 (A) / SPEC-M-1: the month-boundary UNIT spec must pass under a
     // non-UTC process zone too (CI itself runs in UTC, which hides host-timezone

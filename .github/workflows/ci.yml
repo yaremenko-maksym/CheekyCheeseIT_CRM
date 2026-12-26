@@ -338,6 +338,12 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-e2e-shard-coverage.py
 
+      # Also here, not only in guard_tests: that job skips a PR that touches just apps/api/src,
+      # and such a PR is the one that can import a `__test-helpers__` file into product code.
+      - name: Mutation gate scope guard
+        if: steps.scope.outputs.code == 'true'
+        run: bash scripts/devops/tests/test-mutation-gate-scope.sh
+
       # Incident guard (task-infra-vacancy-i18n-ddl, 2026-07-25): PR #422 shipped
       # apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql, but deploy.yml was
       # never updated to copy/apply it — the DDL and its deploy-time application live
