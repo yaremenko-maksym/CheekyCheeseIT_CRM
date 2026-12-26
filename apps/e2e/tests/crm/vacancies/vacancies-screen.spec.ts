@@ -128,6 +128,10 @@ test('a filter changes the rows without a request and moves nothing above them',
   const server = await serve(page)
   await page.goto('/vacancies')
   const filter = page.getByTestId('vacancies-status-filter')
+  // with the rows, their counts and the font of the page, which all have a width of their own
+  await expect(page.locator('[data-testid^="vacancy-card-"]')).not.toHaveCount(0)
+  await page.evaluate(() => document.fonts.ready)
+  await settled(page)
   const before = await filter.boundingBox()
   await page.getByTestId('vacancies-status-filter-CLOSED').click()
   await expect(page.locator('[data-testid^="vacancy-card-"]')).toHaveCount(1)

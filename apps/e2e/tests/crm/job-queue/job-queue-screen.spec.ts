@@ -15,9 +15,11 @@ import { tailoredResumeRowSchema } from '../../../../../packages/shared/src/sche
 import {
   MOCK_IDS,
   card,
+  jobSource,
   listItem,
   listResponse,
   mockJobQueue,
+  mockJobSources,
   serverFailure,
 } from '../../../fixtures/job-queue'
 import { answerable } from '../../../fixtures/question'
@@ -288,6 +290,7 @@ for (const [sourceType, name, most] of [
     asAdmin: page,
   }) => {
     await serve(page)
+    await mockJobSources(page, jobSource())
     const url = 'https://example.com/invented'
     const primarySource = { sourceRecordId: MOCK_IDS.source, sourceType, url }
     await page.route(new RegExp(`${API_RE}/job-queue/${OPP}(\\?|$)`), (route) =>
