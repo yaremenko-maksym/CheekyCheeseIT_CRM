@@ -1,5 +1,6 @@
 import type { TransactionDto } from '@crm/shared'
 import { canAttachReceipt } from './components/receipt-permissions'
+import { isManagerAttributionRow } from './components/transaction-row/manager-attribution'
 import { isValidateQueueRow } from './finance-search'
 
 export type RowActionKey =
@@ -15,6 +16,7 @@ export type RowActionKey =
   | 'delete'
   | 'restore'
   | 'attachReceipt'
+  | 'attribution'
 
 export type RowActions = Record<RowActionKey, boolean>
 
@@ -93,5 +95,6 @@ export function getRowActions(
     delete: adminEdit,
     restore: !!tx.deletedAt && !tx.adminPeriod && isAdmin,
     attachReceipt: live && canAttachReceipt(tx, currentUserId, role),
+    attribution: live && isAdmin && isManagerAttributionRow(tx),
   }
 }

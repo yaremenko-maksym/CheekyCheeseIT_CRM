@@ -61,6 +61,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import type { TransactionDto } from '@crm/shared'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { setSessionCheck } from '@/lib/session-check'
 import { resetRowFailures, useRowFailures } from '../../../row-failures'
 import { resetRowWrites } from '../../../row-writes'
@@ -172,6 +173,24 @@ describe('PaySalaryDialog — MANAGER pays as himself or an active ADMIN (PR 7b 
     view.rerender(dialog(DTO.manualSalary))
     await screen.findByTestId('pay-salary-account-admin-manager-id')
     expect(screen.queryByTestId('pay-salary-error')).not.toBeInTheDocument()
+  })
+
+  it('a salary paid in the meantime: he is told that it is not awaiting payment', async () => {
+    const response = {
+      status: 400,
+      data: { statusCode: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING', message: 'x' },
+    }
+    // `lib/axios` puts the text of the code into the message of the error.
+    const refusal = new Error(getApiErrorMessage({ response }))
+    paySalaryMock.mockRejectedValueOnce(Object.assign(refusal, { response }))
+    renderDialog()
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error')).toHaveTextContent(
+      'Транзакція не в статусі очікування',
+    )
   })
 
   // QA-LOW-1 (fix round 9): a row that keeps its receipt pays in the default currency, no error.

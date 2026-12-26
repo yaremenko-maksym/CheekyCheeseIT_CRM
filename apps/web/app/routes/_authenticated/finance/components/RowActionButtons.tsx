@@ -12,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Trash2,
+  UserCog,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ import {
 import { cn } from '@/lib/utils'
 import { draftIdOfRow } from '../draft-view'
 import { getRowActions } from '../row-actions'
+import { JuniorSalaryOnly } from './transaction-row/JuniorSalaryOnly'
 import { HELD_PENDING, HELD_UNKNOWN, getRowWrite, useRowWrite, type RowWrite } from '../row-writes'
 
 export interface RowActionHandlers {
@@ -43,11 +45,12 @@ export interface RowActionHandlers {
   onDelete?: (tx: TransactionDto) => void
   onRestore?: (tx: TransactionDto) => void
   onAttachReceipt?: (tx: TransactionDto) => void
+  onEditManagerAttribution?: (tx: TransactionDto) => void
 }
 
 /**
  * `primary` = the row's money action (key `A`), `secondary` = its other §1.2 actions, `tool` =
- * receipt and edit (key `E`), `destructive` = delete, always last (P11: one order everywhere).
+ * receipt, manager and edit (key `E`), `destructive` = delete, always last (P11: one order everywhere).
  */
 export type RowActionKind = 'primary' | 'secondary' | 'tool' | 'destructive'
 
@@ -61,6 +64,8 @@ export type RowActionItem = {
   testId: string
   /** §9.2: set while the row's write is pending or unknown; `run` is then a no-op. */
   disabledReason?: string
+  /** The receiver of a salary: the action is for the salary of a JUNIOR only. */
+  juniorOnly?: { receiverId: string | null }
 }
 
 /**
@@ -173,6 +178,15 @@ export function buildRowActionItems(
     icon: Paperclip,
     testId: `tx-row-attach-receipt-${id}`,
   })
+  add(a.attribution && !!h.onEditManagerAttribution, {
+    key: 'attribution',
+    label: tr(msg`Змінити менеджера`),
+    run: () => h.onEditManagerAttribution?.(tx),
+    kind: 'tool',
+    icon: UserCog,
+    testId: `tx-row-manager-attribution-${id}`,
+    ...(tx.type === 'SALARY' && { juniorOnly: { receiverId: tx.receiverId } }),
+  })
   add(a.adminEdit && !!h.onAdminEdit, {
     key: 'edit',
     label: tr(msg`Редагувати`),
@@ -201,7 +215,7 @@ export function ActionMenuItem({
   testId: string
   hint?: string | undefined
 }) {
-  return (
+  const row = (
     <DropdownMenuItem
       data-testid={testId}
       onSelect={item.run}
@@ -223,6 +237,7 @@ export function ActionMenuItem({
       {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
     </DropdownMenuItem>
   )
+  return item.juniorOnly ? <JuniorSalaryOnly {...item.juniorOnly}>{row}</JuniorSalaryOnly> : row
 }
 
 interface RowActionMenuProps extends RowActionHandlers {
@@ -239,7 +254,7 @@ interface RowActionMenuProps extends RowActionHandlers {
 
 /**
  * The desktop row's «…» menu (§6.3, P11, A-4): the primary money action first (`A`), the other
- * §1.2 actions, «Відкрити» (`Enter`), receipt, «Редагувати» (`E`), a separator, delete last.
+ * §1.2 actions, «Відкрити» (`Enter`), receipt, manager, «Редагувати» (`E`), a separator, delete last.
  * There is no inline primary at any width (OP-10 superseded, F0-37).
  */
 export function RowActionMenu({

@@ -51,6 +51,7 @@ function handlers(): Required<RowActionHandlers> {
     onDelete: vi.fn(),
     onRestore: vi.fn(),
     onAttachReceipt: vi.fn(),
+    onEditManagerAttribution: vi.fn(),
   }
 }
 

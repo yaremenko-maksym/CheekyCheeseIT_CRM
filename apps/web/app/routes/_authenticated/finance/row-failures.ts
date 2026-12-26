@@ -4,7 +4,15 @@ import { useAuth } from '@/context/auth'
 
 /** What a write on a row was for. An edit is not here, it keeps its own state (`edit-writes`). */
 export type RowAction =
-  'validate' | 'reject' | 'salary' | 'confirm' | 'settle' | 'payoutRequest' | 'delete' | 'restore'
+  | 'validate'
+  | 'reject'
+  | 'salary'
+  | 'confirm'
+  | 'settle'
+  | 'payoutRequest'
+  | 'attribution'
+  | 'delete'
+  | 'restore'
 
 /** A write that was refused after its form was closed. The row and the pill say it. */
 export interface RowFailure {

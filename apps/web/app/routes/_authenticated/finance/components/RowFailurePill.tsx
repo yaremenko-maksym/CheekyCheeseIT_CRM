@@ -19,6 +19,7 @@ const ACTION: Record<RowAction, ReturnType<typeof msg>> = {
   confirm: msg`Підтвердження оплати`,
   settle: msg`Розрахунок`,
   payoutRequest: msg`Заявка на виплату`,
+  attribution: msg`Зміна менеджера`,
   delete: msg`Видалення`,
   restore: msg`Відновлення`,
 }

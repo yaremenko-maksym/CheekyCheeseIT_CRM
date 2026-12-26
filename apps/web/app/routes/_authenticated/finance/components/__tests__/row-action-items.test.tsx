@@ -29,6 +29,7 @@ const ALL = [
   'settle',
   'addSalaryPart',
   'attachReceipt',
+  'attribution',
   'adminEdit',
   'delete',
 ]
@@ -62,6 +63,7 @@ function handlers(): Required<RowActionHandlers> {
     onDelete: vi.fn(),
     onRestore: vi.fn(),
     onAttachReceipt: vi.fn(),
+    onEditManagerAttribution: vi.fn(),
   }
 }
 
@@ -101,6 +103,7 @@ describe('buildRowActionItems', () => {
       ['settle', 'tx-row-settle-senior-payout-tx-1', 'primary'],
       ['part', 'tx-row-add-salary-part-tx-1', 'secondary'],
       ['receipt', 'tx-row-attach-receipt-tx-1', 'tool'],
+      ['attribution', 'tx-row-manager-attribution-tx-1', 'tool'],
       ['edit', 'tx-row-admin-edit-tx-1', 'tool'],
       ['delete', 'tx-row-delete-tx-1', 'destructive'],
     ])
@@ -115,6 +118,7 @@ describe('buildRowActionItems', () => {
       'Розрахуватися',
       'Додати частину зарплати',
       'Прикріпити чек',
+      'Змінити менеджера',
       'Редагувати',
       'Видалити',
     ])
@@ -129,6 +133,7 @@ describe('buildRowActionItems', () => {
     expect(h.onSettleSeniorPayout).toHaveBeenCalledWith(t)
     expect(h.onAddSalaryPart).toHaveBeenCalledWith(t)
     expect(h.onAttachReceipt).toHaveBeenCalledWith(t)
+    expect(h.onEditManagerAttribution).toHaveBeenCalledWith(t)
     expect(h.onAdminEdit).toHaveBeenCalledWith(t)
     expect(h.onDelete).toHaveBeenCalledWith(t)
   })

@@ -2,7 +2,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
-import { Hash, Plus } from 'lucide-react'
+import { CalendarX2, Hash, Plus } from 'lucide-react'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -55,6 +55,8 @@ import {
 } from './components/dialogs/TransactionDetailDialog'
 import { DeleteTransactionDialog } from './components/dialogs/DeleteTransactionDialog'
 import { CheckHashDialog } from './components/dialogs/CheckHashDialog'
+import { ManagerAttributionDialog } from './components/dialogs/ManagerAttributionDialog'
+import { SalaryMonthGapDialog } from './components/dialogs/SalaryMonthGapDialog'
 import { RestoreTransactionDialog } from './components/dialogs/RestoreTransactionDialog'
 import { AdminEditTransactionDialog } from './components/dialogs/AdminEditTransactionDialog'
 import { AttachReceiptSheet } from './components/dialogs/AttachReceiptSheet'
@@ -67,6 +69,8 @@ import { SalaryList } from './components/SalaryList'
 import { SalaryTable } from './components/SalaryTable'
 import { DraftsBadge } from './components/PinnedDrafts'
 import { LostSendsDialog } from './components/LostSendsDialog'
+import { getRowActions } from './row-actions'
+import { useAllUsers } from './components/transaction-row/manager-attribution'
 import { draftIdOfRow } from './draft-view'
 import { useSheetRequest } from './create-drafts'
 import { useDraftRows, useOpenSavedRow } from './use-draft-rows'
@@ -165,6 +169,9 @@ function FinancePage() {
   const [restoreTx, setRestoreTx] = useState<TransactionDto | null>(null)
   // Issue #1697. ADMIN-only «Перевірити хеш» window.
   const [checkHashOpen, setCheckHashOpen] = useState(false)
+  // ADMIN-only: the salary month gap window and the row whose manager attribution is edited.
+  const [salaryGapOpen, setSalaryGapOpen] = useState(false)
+  const [attributionTx, setAttributionTx] = useState<TransactionDto | null>(null)
   const [paySalaryTx, setPaySalaryTx] = useState<TransactionDto | null>(null)
   // task-senior-settle-owner. SENIOR_PENDING_PAYOUT row whose «Выплатить» funding
   // dialog is open (ADMIN). null = closed.
@@ -266,6 +273,13 @@ function FinancePage() {
   useEffect(() => {
     if (detailId) forgetRowFailures([detailId])
   }, [detailId])
+  // The menu of a salary asks this list whether its receiver is a JUNIOR: read ahead of the first menu.
+  useAllUsers(
+    isAdmin &&
+      transactions.some(
+        (tx) => tx.type === 'SALARY' && getRowActions(tx, role, userId).attribution,
+      ),
+  )
   const { rows: listedRows, onOpen: openRow } = useDraftRows(transactions, search, setDetailTx)
   const docked = useMediaQuery(DOCK_QUERY)
   const isCreateWanted = useSheetRequest() !== null || showCreate
@@ -480,7 +494,7 @@ function FinancePage() {
     onConfirmPayout: setConfirmPayoutTx,
     onAttachReceipt: openEditOf('receipt'),
     ...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {}),
-    ...(isAdmin ? { onRestore: setRestoreTx } : {}),
+    ...(isAdmin ? { onRestore: setRestoreTx, onEditManagerAttribution: setAttributionTx } : {}),
   }
 
   // task-company-share-cta. SENIOR only — task boundary excludes ADMIN here since /finance's
@@ -553,7 +567,7 @@ function FinancePage() {
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
     <div className={cn('flex flex-col h-full', DOCK_ROOM)} data-testid="finance-page">
-      {/* On the phone only the tool of the ADMIN is left here. */}
+      {/* On the phone only the tools of the ADMIN are left here. */}
       {(!isPhone || isAdmin) && (
         <StickyPageHeader>
           {/* Header */}
@@ -562,6 +576,18 @@ function FinancePage() {
             {/* Icon-only below `sm`, and `flex-wrap` as the safety net (foundation.md §10). The senior pays
               from the strip above the list: one payout call to action (R3-18). */}
             <div className="flex flex-wrap justify-end gap-2">
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  onClick={() => setSalaryGapOpen(true)}
+                  className={touchList ? 'h-11 min-w-11' : undefined}
+                  data-testid="finance-salary-gap-button"
+                  aria-label={t`Пропущені зарплати`}
+                >
+                  <CalendarX2 className="h-4 w-4 sm:mr-1" />
+                  <span className="hidden sm:inline">{t`Пропущені зарплати`}</span>
+                </Button>
+              )}
               {isAdmin && (
                 <Button
                   variant="outline"
@@ -712,7 +738,9 @@ function FinancePage() {
                       onMove={(tx) => {
                         if (docked && deskDetail && draftIdOfRow(tx.id) === null) setDetailTx(tx)
                       }}
-                      {...(isAdmin ? { onRestore: setRestoreTx } : {})}
+                      {...(isAdmin
+                        ? { onRestore: setRestoreTx, onEditManagerAttribution: setAttributionTx }
+                        : {})}
                       {...(canSeeDeleted
                         ? {
                             showDeleted,
@@ -806,6 +834,12 @@ function FinancePage() {
             {/* ADMIN-only: find what holds a tx hash and release it. */}
             {isAdmin && (
               <CheckHashDialog open={checkHashOpen} onClose={() => setCheckHashOpen(false)} />
+            )}
+            {isAdmin && salaryGapOpen && (
+              <SalaryMonthGapDialog onClose={() => setSalaryGapOpen(false)} />
+            )}
+            {isAdmin && (
+              <ManagerAttributionDialog tx={attributionTx} onClose={() => setAttributionTx(null)} />
             )}
           </div>
         </div>

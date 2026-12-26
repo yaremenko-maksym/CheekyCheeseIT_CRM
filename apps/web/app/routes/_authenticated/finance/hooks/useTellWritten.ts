@@ -15,6 +15,7 @@ type Written =
   | 'payoutConfirmed'
   | 'settled'
   | 'closedUnpaid'
+  | 'managerChanged'
   | 'deleted'
   | 'restored'
   | 'gone'
@@ -26,6 +27,7 @@ const SAID: Record<Written, (what: string) => MessageDescriptor> = {
   payoutConfirmed: (what) => msg`Оплату підтверджено: ${what}`,
   settled: (what) => msg`Розрахунок проведено: ${what}`,
   closedUnpaid: (what) => msg`Зобов’язання закрито без розрахунку: ${what}`,
+  managerChanged: (what) => msg`Менеджера транзакції змінено: ${what}`,
   deleted: (what) => msg`Транзакцію видалено: ${what}`,
   restored: (what) => msg`Транзакцію відновлено: ${what}`,
   // The answer was lost: the dashboard only knows that its list has the row no more.

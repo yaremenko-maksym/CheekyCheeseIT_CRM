@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { MoreHorizontal } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
@@ -5,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/context/auth'
@@ -25,7 +27,7 @@ export interface DetailActionItems {
   receipt: RowActionItem | undefined
   /** In the header. */
   edit: RowActionItem | undefined
-  /** Destructive: only behind «…». */
+  /** The rare «Змінити менеджера», then the destructive one: only behind «…». */
   menu: RowActionItem[]
   /** Why the actions wait: a write on the row runs or its outcome is unknown (§9.2). */
   held: string | undefined
@@ -54,7 +56,7 @@ export function useDetailActions(
     footer: items.filter((i) => i.kind === 'primary' || i.kind === 'secondary'),
     receipt: items.find((i) => i.key === 'receipt'),
     edit: items.find((i) => i.key === 'edit'),
-    menu: items.filter((i) => i.kind === 'destructive'),
+    menu: items.filter((i) => i.key === 'attribution' || i.kind === 'destructive'),
     held: items.find((i) => i.disabledReason)?.disabledReason,
   }
 }
@@ -118,7 +120,10 @@ export function DetailHeaderActions({
             className="min-w-60 data-[state=closed]:hidden"
           >
             {menu.map((item) => (
-              <ActionMenuItem key={item.key} item={item} testId={`row-action-${item.key}`} />
+              <Fragment key={item.key}>
+                {menu.length > 1 && item.kind === 'destructive' ? <DropdownMenuSeparator /> : null}
+                <ActionMenuItem item={item} testId={`row-action-${item.key}`} />
+              </Fragment>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
