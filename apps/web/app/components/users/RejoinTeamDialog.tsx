@@ -1,8 +1,8 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Sparkles, Users } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import type { TeamDto, TeamHrOptionDto, TeamMode } from '@crm/shared'
+import { useEffect, useState } from 'react'
+import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -50,21 +50,14 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     enabled: open,
   })
 
-  const { data: dropTeams } = useQuery({
-    queryKey: ['teams', { type: 'DROP', vacant: true }],
-    queryFn: () => api.get<TeamDto[]>('/teams').then((r) => r.data),
+  // `GET /teams` holds only the teams the SENIOR is on now; this read returns the drop teams the
+  // rejoin accepts from them, id and name only.
+  const dropTeamsQuery = useQuery({
+    queryKey: ['teams', 'rejoin-options'],
+    queryFn: () => api.get<TeamRejoinOptionDto[]>('/teams/rejoin-options').then((r) => r.data),
     enabled: open,
-    staleTime: 30_000,
   })
-  const vacantDropTeams = useMemo(() => {
-    if (!dropTeams) return []
-    return dropTeams.filter(
-      (t) =>
-        t.type === 'DROP' &&
-        !t.archivedAt &&
-        !t.members.some((m) => m.role === 'SENIOR' && !m.leftAt),
-    )
-  }, [dropTeams])
+  const vacantDropTeams = dropTeamsQuery.data ?? []
 
   const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
 
@@ -90,6 +83,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
+      // The team may have been taken or archived since the list was read: choose from the new list.
+      form.setFieldValue('dropTeamId', '')
+      void dropTeamsQuery.refetch()
     },
   })
 
@@ -207,8 +203,12 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Trans>Приєднатися до команди дропа</Trans>
                       </div>
                       <p className="text-muted-foreground mt-0.5">
-                        {vacantDropTeams.length === 0 ? (
-                          <Trans>Немає команд дропа без активного сеньйора.</Trans>
+                        {dropTeamsQuery.isPending ? (
+                          <Trans>Завантаження…</Trans>
+                        ) : dropTeamsQuery.isError ? (
+                          <Trans>Не вдалося завантажити команди.</Trans>
+                        ) : vacantDropTeams.length === 0 ? (
+                          <Trans>Немає вільної команди дропа, у якій ви були сеньйором.</Trans>
                         ) : (
                           <Plural
                             value={vacantDropTeams.length}
@@ -245,21 +245,11 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                             <SelectValue placeholder={t`— оберіть команду —`} />
                           </SelectTrigger>
                           <SelectContent>
-                            {vacantDropTeams.map((dropTeam) => {
-                              const drop = dropTeam.members.find(
-                                (m) => m.role === 'DROP' && !m.leftAt,
-                              )
-                              return (
-                                <SelectItem key={dropTeam.id} value={dropTeam.id}>
-                                  <div className="flex flex-col items-start">
-                                    <span className="font-medium">{dropTeam.name}</span>
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {drop?.displayName ?? t`Дропа не призначено`}
-                                    </span>
-                                  </div>
-                                </SelectItem>
-                              )
-                            })}
+                            {vacantDropTeams.map((dropTeam) => (
+                              <SelectItem key={dropTeam.id} value={dropTeam.id}>
+                                {dropTeam.name}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       )}

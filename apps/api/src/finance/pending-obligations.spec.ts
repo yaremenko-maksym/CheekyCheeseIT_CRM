@@ -19,6 +19,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorA: SessionUser = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -28,6 +29,7 @@ const seniorA: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorB: SessionUser = {
   id: '22222222-2222-4222-8222-222222222222',
@@ -37,6 +39,7 @@ const seniorB: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const juniorUser: SessionUser = {
   id: 'junior-1',
@@ -46,6 +49,7 @@ const juniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const hrUser: SessionUser = {
   id: 'hr-1',
@@ -55,6 +59,7 @@ const hrUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const dropUser: SessionUser = {
   id: 'drop-1',
@@ -64,6 +69,7 @@ const dropUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface ObligationRow {

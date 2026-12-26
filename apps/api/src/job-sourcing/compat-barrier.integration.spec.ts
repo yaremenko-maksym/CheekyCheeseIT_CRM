@@ -72,6 +72,7 @@ function seniorUser(n: number, label: string): SessionUser {
     role: 'SENIOR',
     seniorSharePercent: 26,
     legalFullName: null,
+    locale: 'uk',
   }
 }
 
@@ -96,6 +97,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 50,
   legalFullName: null,
+  locale: 'uk',
 }
 const SEEDED_USERS = [...SENIORS, ADMIN]
 const SEEDED_USER_IDS = SEEDED_USERS.map((u) => u.id)

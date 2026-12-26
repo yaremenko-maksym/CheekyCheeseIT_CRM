@@ -80,6 +80,7 @@ const SENIOR_USER: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const SETTLER_ADMIN: SessionUser = {
@@ -90,6 +91,7 @@ const SETTLER_ADMIN: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function makeTx(overrides: Record<string, unknown> = {}) {

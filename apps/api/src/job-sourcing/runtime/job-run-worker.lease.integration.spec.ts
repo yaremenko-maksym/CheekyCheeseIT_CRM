@@ -231,7 +231,7 @@ describe.skipIf(!hasDatabaseUrl())('ownership in flight against Postgres (T7)', 
     const hostKey = w.fx.host('frozen')
     const a = await scriptedSource(hostKey)
     const sibling = await scriptedSource(hostKey)
-    let successorClaim: Awaited<ReturnType<typeof manualClaim>> | null = null
+    let successorClaim = null as Awaited<ReturnType<typeof manualClaim>> | null
     const outcomes: string[] = []
     behave = async (ctx) => {
       await ctx.fetchText({ url: `https://${HOST}/one` })

@@ -570,7 +570,9 @@ describe('JobMatchReconciliationCronService.onApplicationBootstrap (senior roles
     expect(rekey).toHaveBeenCalledTimes(1)
     expect(rekey).toHaveBeenCalledWith(db.db)
     expect(reconcile).toHaveBeenCalledTimes(1)
-    expect(log.mock.calls.map((c) => String(c[0]))).toContain('Identity rekey: enqueued=4')
+    expect(log.mock.calls.map((c: unknown[]) => String(c[0]))).toContain(
+      'Identity rekey: enqueued=4',
+    )
   })
 
   it('an empty identity rekey logs nothing of its own', async () => {
@@ -578,7 +580,9 @@ describe('JobMatchReconciliationCronService.onApplicationBootstrap (senior roles
     svc.onApplicationBootstrap()
     await settle()
     expect(rekey).toHaveBeenCalledTimes(1)
-    expect(log.mock.calls.some((c) => String(c[0]).includes('Identity rekey'))).toBe(false)
+    expect(log.mock.calls.some((c: unknown[]) => String(c[0]).includes('Identity rekey'))).toBe(
+      false,
+    )
   })
 
   it('no identity rekey while the flag is off or absent', async () => {

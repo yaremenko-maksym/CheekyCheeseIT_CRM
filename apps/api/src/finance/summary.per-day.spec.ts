@@ -9,6 +9,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { adminSummary } from './__test-helpers__/admin-summary'
 import { collectParamValues } from './__test-helpers__/drizzle-where-introspection'
 import { pendingObligations } from '../database/schema'
 import { SummaryService } from './summary.service'
@@ -30,6 +31,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface Data {
@@ -62,7 +64,7 @@ function makeDb(data: Data) {
   }
   const nbu = {
     getRates: vi.fn().mockResolvedValue(data.live ?? LIVE),
-    getRatesForDays: vi.fn((days: readonly string[]) =>
+    getRatesForDays: vi.fn((days: readonly string[], _live?: unknown) =>
       Promise.resolve(
         new Map(days.map((d) => [d, { stale: false, ...(data.ratesByDay?.[d] ?? LIVE), date: d }])),
       ),
@@ -118,7 +120,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       ],
       ratesByDay: { '20260302': MAR_02, '20260601': JUN_01 },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
 
     expect(r.totalIncome).toBe(200) // 50 + 120 + 30 (today: 255)
     expect(r.totalExpenses).toBe(11)
@@ -158,7 +160,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       drops: [{ id: 'd1', displayName: 'Dan', dropSharePercent: 7 }],
       ratesByDay: { '20260302': MAR_02, '20260601': JUN_01 },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.dropBalances).toEqual([
       {
         userId: 'd1',
@@ -193,7 +195,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       drops: [{ id: 'd1', displayName: 'Dan', dropSharePercent: 5 }],
       ratesByDay: { '20260302': MAR_02, '20260601': JUN_01 },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 10, stale: false },
     ])
@@ -221,7 +223,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       admins: [{ id: 'a1', displayName: 'Alice' }],
       ratesByDay: { '20260302': { ...MAR_02, stale: true } },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.totalIncome).toBe(19) // 800 / 80 + 9
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 9, stale: false },
@@ -272,7 +274,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       admins: [{ id: 'a1', displayName: 'Alice' }],
       drops: [{ id: 'd1', displayName: 'Dan', dropSharePercent: 5 }],
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(nbu.getRatesForDays).not.toHaveBeenCalled()
     expect(r.totalIncome).toBe(0)
     expect(r.monthly).toEqual([
@@ -308,7 +310,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       ],
       ratesByDay: { '20260302': { ...MAR_02, stale: true }, '20260601': JUN_01 },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.stale).toBe(true)
     expect(r.monthly.map((m) => [m.month, m.stale])).toEqual([
       ['2026-03', true],
@@ -335,7 +337,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       drops: [{ id: 'd1', displayName: 'Dan', dropSharePercent: 5 }],
       ratesByDay: { '20260302': { ...MAR_02, stale: true }, '20260601': JUN_01 },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.totalExpenses).toBe(2) // 100 / 50
     expect(r.stale).toBe(false)
     expect(r.monthly.map((m) => m.stale)).toEqual([false, false])
@@ -371,7 +373,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       admins: [{ id: 'a1', displayName: 'Alice' }],
       ratesByDay: { '20260302': MAR_02 },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.totalIncome).toBe(0)
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 10, stale: false },
@@ -387,7 +389,7 @@ describe('getSummary — PR 7b part 3: per-day rate for totals, monthly and drop
       ],
       live: { ...LIVE, eurUah: 'n/a' },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     expect(r.monthly).toEqual([
       { month: '2026-06', income: 0, expenses: 6, salaries: 0, profit: -6, stale: false },
     ])
@@ -434,7 +436,7 @@ describe('getSummary — admin HOLDING per day (PR 8), with the totals on the sa
         '20260601': { usdUah: '50', usdtUah: '50', eurUah: '55' },
       },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     // a1: 4000/40 + 1000/50 - 20*55/50 = 100 + 20 - 22 = 98 (today's rate would give 100)
     expect(r.adminBalances).toEqual([
       { userId: 'a1', displayName: 'Alice', balance: 98, stale: false },
@@ -491,7 +493,7 @@ describe('getSummary — admin HOLDING per day (PR 8), with the totals on the sa
         '20260303': { usdUah: '41.5', usdtUah: '41.5', eurUah: '44.8', stale: true },
       },
     })
-    const r = await svc.getSummary(ADMIN)
+    const r = await adminSummary(svc.getSummary(ADMIN))
     // the company-account income still counts in totalIncome, so its day is priced
     // (4150 / 41.5 = 100) and its stale rate marks the totals — but the PAYOUT no figure reads never is.
     expect(nbu.getRatesForDays).toHaveBeenCalledTimes(1)

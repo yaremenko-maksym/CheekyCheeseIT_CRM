@@ -1484,7 +1484,9 @@ describe('the decision gate: without the owner decision robots.txt stands and no
 
   it('only THE recorded decision object arms it: absent, another source, informational, or a structurally equal forgery do not', async () => {
     const armed = (ownerDecision: OwnerDecision | undefined) =>
-      createSmartRecruitersProvider(PAGED_BOUNDS, { ownerDecision })
+      createSmartRecruitersProvider(PAGED_BOUNDS, {
+        ownerDecision: ownerDecision as OwnerDecision,
+      })
     await expectRefused(armed(undefined))
     await expectRefused(armed({ ...SMARTRECRUITERS_OWNER_DECISION, decision: 'INFORMATIONAL' }))
     await expectRefused(armed(HN_OWNER_DECISION))

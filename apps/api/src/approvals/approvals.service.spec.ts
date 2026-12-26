@@ -95,14 +95,16 @@ function makeUpdateChain(returningRows: unknown[]) {
       Promise.resolve(returningRows).then(resolve, reject),
   }
   const chain = {
-    set: vi.fn(() => chain),
-    where: vi.fn(() => whereResult),
+    set: vi.fn((_values: unknown) => chain),
+    where: vi.fn((_condition: unknown) => whereResult),
   }
   return chain
 }
 
 function makeInsertChain(returningRows: unknown[]) {
-  const valuesFn = vi.fn(() => ({ returning: vi.fn().mockResolvedValue(returningRows) }))
+  const valuesFn = vi.fn((_rows: unknown) => ({
+    returning: vi.fn().mockResolvedValue(returningRows),
+  }))
   return { values: valuesFn }
 }
 
@@ -796,7 +798,7 @@ describe('ApprovalsService.getRejectionReasons', () => {
     ]
     const chain = {
       from: vi.fn(() => chain),
-      where: vi.fn(() => Promise.resolve(rows)),
+      where: vi.fn((_condition: unknown) => Promise.resolve(rows)),
     }
     const select = vi.fn(() => chain)
     const service = buildApprovalsService({ db: { select } } as unknown as DatabaseService)
@@ -874,7 +876,7 @@ describe('ApprovalsService.getPendingApproverIds', () => {
     ]
     const chain = {
       from: vi.fn(() => chain),
-      where: vi.fn(() => Promise.resolve(rows)),
+      where: vi.fn((_condition: unknown) => Promise.resolve(rows)),
     }
     const select = vi.fn(() => chain)
     const service = buildApprovalsService({ db: { select } } as unknown as DatabaseService)
@@ -933,7 +935,7 @@ describe('ApprovalsService.getPendingApproverIds', () => {
 function makeSelectOrderedChain(rows: unknown[]) {
   const chain = {
     from: vi.fn(() => chain),
-    where: vi.fn(() => chain),
+    where: vi.fn((_condition: unknown) => chain),
     orderBy: vi.fn().mockResolvedValue(rows),
   }
   return chain

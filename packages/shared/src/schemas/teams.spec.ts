@@ -3,6 +3,7 @@ import {
   addTeamMemberSchema,
   createTeamSchema,
   teamHrOptionSchema,
+  teamRejoinOptionSchema,
   teamMemberSchema,
   teamSchema,
   updateTeamSchema,
@@ -162,5 +163,22 @@ describe('teamHrOptionSchema', () => {
 
   it.each([{ email: 'hr@example.com' }, { role: 'HR' }])('rejects one more field: %o', (extra) => {
     expect(teamHrOptionSchema.safeParse({ ...row, ...extra }).success).toBe(false)
+  })
+})
+
+describe('teamRejoinOptionSchema', () => {
+  const row = { id: '22222222-2222-4222-8222-222222222222', name: 'Team Beta' }
+
+  it('accepts an id and a name', () => {
+    expect(teamRejoinOptionSchema.parse(row)).toEqual(row)
+  })
+
+  it.each(['id', 'name'] as const)('rejects a row without %s', (field) => {
+    const { [field]: _, ...without } = row
+    expect(teamRejoinOptionSchema.safeParse(without).success).toBe(false)
+  })
+
+  it('rejects one more field', () => {
+    expect(teamRejoinOptionSchema.safeParse({ ...row, dropId: row.id }).success).toBe(false)
   })
 })

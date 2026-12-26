@@ -111,7 +111,7 @@ export class TransactionsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.svc.findOne(id, user)
   }
 
@@ -153,7 +153,7 @@ export class TransactionsController {
 
   @Patch('senior-income/:id')
   updateSeniorIncome(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
@@ -181,7 +181,7 @@ export class TransactionsController {
   @Patch('drop-income/:id')
   @Roles('DROP')
   updateDropIncome(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {
@@ -243,7 +243,11 @@ export class TransactionsController {
 
   @Patch(':id/validate')
   @Roles('ADMIN')
-  validate(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  validate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     const data = validateTransactionSchema.parse(body)
     return this.svc.validateTransaction(id, data.action, data.rejectionReason, user)
   }
@@ -257,7 +261,11 @@ export class TransactionsController {
   // with himself only (`manager-cash-write.policy.ts`).
   @Post(':id/confirm-payout')
   @Roles('ADMIN', 'MANAGER')
-  confirmPayout(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  confirmPayout(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     const data = confirmPayoutSchema.parse(body)
     return this.svc.confirmPayout(id, data.recipientAdminId, user, {
       method: data.method,
@@ -280,7 +288,11 @@ export class TransactionsController {
   // any active JUNIOR or HR but himself, owner 2026-12-20 (`manager-cash-write.policy.ts`).
   @Patch(':id/pay')
   @Roles('ADMIN', 'MANAGER')
-  paySalary(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  paySalary(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     // Owner decision 2026-12-08: a MANAGER may omit the receipt when his pay keeps one he did not
     // bind; the service re-applies the mandatory rule to every other pay.
     const schema = user.role === 'MANAGER' ? managerPaySalarySchema : paySalarySchema
@@ -388,7 +400,11 @@ export class TransactionsController {
   @Delete(':id')
   @Roles('ADMIN')
   @HttpCode(200)
-  adminDelete(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  adminDelete(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     const data = deleteTransactionSchema.parse(body)
     return this.svc.adminDeleteTransaction(id, data.reason, user)
   }
@@ -399,7 +415,11 @@ export class TransactionsController {
   // Reason is mandatory for the same audit-trail reason as delete.
   @Patch(':id/restore')
   @Roles('ADMIN')
-  restore(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  restore(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     const data = restoreTransactionSchema.parse(body)
     return this.svc.restoreTransaction(id, data.reason, user)
   }
@@ -408,7 +428,7 @@ export class TransactionsController {
   // ADMIN only. See TransactionsService.getTransactionAuditLog's doc for why.
   @Get(':id/audit-log')
   @Roles('ADMIN')
-  getAuditLog(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+  getAuditLog(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.svc.getTransactionAuditLog(id, user)
   }
 }
@@ -464,7 +484,7 @@ export class PayoutRequestsController {
   // per-row ownership narrowing `@Roles` cannot express.
   @Get(':id')
   @Roles('ADMIN', 'SENIOR', 'DROP')
-  findOne(@Param('id') id: string, @CurrentUser() user: SessionUser) {
+  findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.svc.findPayoutRequest(id, user)
   }
 
@@ -477,7 +497,11 @@ export class PayoutRequestsController {
 
   @Patch(':id/pay')
   @Roles('SENIOR', 'DROP')
-  pay(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  pay(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     const data = payPayoutRequestSchema.parse(body)
     // simulateResult is a DEV-only escape hatch: forwarded only when the
     // client opted in, so production builds (which can't render the toggle)
@@ -496,7 +520,11 @@ export class PayoutRequestsController {
   // defense-in-depth.
   @Post(':id/manual-confirm')
   @Roles('ADMIN')
-  manualConfirm(@Param('id') id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+  manualConfirm(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
     const data = manualConfirmPayoutSchema.parse(body)
     return this.svc.manualConfirmPayout(id, data.method, user, {
       ...(data.note !== undefined && data.note !== null ? { note: data.note } : {}),
@@ -734,13 +762,13 @@ export class ProjectFinanceSettingsController {
   constructor(private readonly svc: TransactionsService) {}
 
   @Get()
-  get(@Param('projectId') projectId: string, @CurrentUser() user: SessionUser) {
+  get(@Param('projectId', ParseUUIDPipe) projectId: string, @CurrentUser() user: SessionUser) {
     return this.svc.getProjectFinanceSettings(projectId, user)
   }
 
   @Patch()
   upsert(
-    @Param('projectId') projectId: string,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {

@@ -54,6 +54,7 @@ const persona = (suffix: string, role: SessionUser['role']): SessionUser => ({
   role,
   seniorSharePercent: role === 'SENIOR' ? 26 : 0,
   legalFullName: null,
+  locale: 'uk',
 })
 
 const ADMIN = persona('01', 'ADMIN')
@@ -146,9 +147,9 @@ describe.skipIf(!hasDatabaseUrl())(
         method,
         url,
         cookies: { jwt: signFor(as) },
-        // A body only where the verb carries one. `undefined` on DELETE/GET, so an
+        // A body only where the verb carries one. Left out on DELETE/GET, so an
         // empty object is never mistaken for a payload the route must validate.
-        payload: method === 'GET' || method === 'DELETE' ? undefined : (body ?? {}),
+        ...(method === 'GET' || method === 'DELETE' ? {} : { payload: body ?? {} }),
       })
       const parsed = res.body ? (JSON.parse(res.body) as { code?: string }) : {}
       return { status: res.statusCode, code: parsed.code ?? '' }
@@ -510,7 +511,7 @@ describe.skipIf(!hasDatabaseUrl())(
           const res = await app.inject({
             method: verb,
             url,
-            payload: verb === 'GET' || verb === 'DELETE' ? undefined : {},
+            ...(verb === 'GET' || verb === 'DELETE' ? {} : { payload: {} }),
           })
           expect(res.statusCode, `${verb} ${url}`).toBe(401)
         }

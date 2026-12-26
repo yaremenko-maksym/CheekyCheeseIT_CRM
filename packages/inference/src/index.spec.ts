@@ -81,7 +81,6 @@ describe('package index public surface (SPEC-M-1)', () => {
     'isPromoted',
     'pinnedModelsOnly',
     'MANAGED_LIST_TARGET',
-    'clearAuth',
     'clearRetired',
     'markStartupRefresh',
     'setModelRecords',
