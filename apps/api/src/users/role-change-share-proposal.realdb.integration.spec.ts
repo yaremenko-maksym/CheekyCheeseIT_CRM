@@ -17,7 +17,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
@@ -90,7 +90,7 @@ function buildUsersService(db: DatabaseService): UsersService {
     new ProjectAuditLogService(db),
     teamsService,
     {} as never,
-    new ApprovalsService(db, notify),
+    buildApprovalsService(db, { notifications: notify }),
     notify,
   )
   ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService

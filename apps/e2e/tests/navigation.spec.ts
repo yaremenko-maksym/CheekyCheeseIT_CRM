@@ -10,6 +10,7 @@
  */
 
 import { test, expect, API_GLOB, mockAuthAs, USERS } from './fixtures'
+import type { MockUser } from './fixtures/mock-data'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // ---------------------------------------------------------------------------
@@ -411,14 +412,14 @@ for (const user of [
   USERS.hr,
   USERS.junior,
   USERS.drop,
-  { ...USERS.hr, role: 'MANAGER' as const },
+  { ...USERS.hr, role: 'MANAGER' } as unknown as MockUser,
 ]) {
   test(`mockAuthAs answers every request the layout sends for ${user.role}`, async ({ page }) => {
     const unmocked = new Set<string>()
     // Registered first, so it runs last: only what no mock has answered gets here.
     await page.route(`${API_GLOB}/**`, (r) => {
       unmocked.add(`${r.request().method()} ${new URL(r.request().url()).pathname}`)
-      return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' })
+      return r.abort()
     })
     await mockAuthAs(page, user)
 
