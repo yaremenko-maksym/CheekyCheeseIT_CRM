@@ -5,7 +5,7 @@ import { z } from 'zod'
 // ---------------------------------------------------------------------------
 //
 // Returned by `GET /api/finance/drop/me/summary` — DROP-only (every other role
-// gets 403). This is the drop-facing slice of the admin/accountant
+// gets 403). This is the drop-facing slice of the ADMIN
 // `financeSummarySchema.dropBalances` aggregate, computed ONLY for the
 // authenticated drop. It NEVER carries any other drop's figures.
 //
@@ -261,27 +261,12 @@ export const financeSummarySchema = z.object({
 export type FinanceSummaryDto = z.infer<typeof financeSummarySchema>
 
 // ---------------------------------------------------------------------------
-// Accountant summary DTO (ACCOUNTANT Sprint 1)
+// Accountant summary DTO (REMOVED endpoint, schema unused)
 // ---------------------------------------------------------------------------
 //
-// KPI snapshot for the ACCOUNTANT financial hub dashboard (and ADMIN, who sees
-// the same financial scope). Surfaced by GET /api/finance/accountant-summary —
-// RBAC: ACCOUNTANT + ADMIN only; every other role gets 403 (the endpoint would
-// otherwise leak company-wide payment-validation figures).
-//
-// All amounts are USD-equivalent (numeric → JS number, scaled-integer accumulation
-// in the service to avoid float drift). Counts are non-negative integers.
-//
-// Fields:
-//   pendingValidation   — income rows (SENIOR_INCOME + DROP_INCOME) still in
-//                         PENDING status, i.e. awaiting accountant validation.
-//                         { count, amount }.
-//   validatedThisMonth  — rows the accountant VALIDATED in the current calendar
-//                         month (by `validatedAt`). { count, amount }.
-//   paidThisMonth       — income/payout money settled (status PAID) whose
-//                         `createdAt` falls in the current month. { amount }.
-//   recipientCount      — number of distinct income parties (seniors / drops)
-//                         whose finances the accountant oversees.
+// Served GET /api/finance/accountant-summary for the retired ACCOUNTANT role.
+// The route is gone (it answers 404); nothing but this file's specs reads the
+// schema.
 export const accountantSummarySchema = z.object({
   pendingValidation: z.object({
     count: z.number().int().nonnegative(),
@@ -307,7 +292,7 @@ export type AccountantSummaryDto = z.infer<typeof accountantSummarySchema>
 // endpoint is STRICTLY scoped to currentUser.id, so a senior can NEVER read
 // another senior's projects / income / payouts). Surfaced by
 // GET /api/finance/senior-summary — RBAC: SENIOR + ADMIN only; every other role
-// (JUNIOR / HR / ACCOUNTANT / DROP) gets 403.
+// (JUNIOR / HR / DROP / MANAGER) gets 403.
 //
 // Content chosen by USER (only this — no "team" / "interviews"):
 //   1. "My projects + income"  → activeProjects + seniorShareIncome.
@@ -396,13 +381,13 @@ export type SeniorSummaryDto = z.infer<typeof seniorSummarySchema>
 // Income compliance overview DTO ("Income control" — task-income-compliance)
 // ---------------------------------------------------------------------------
 //
-// Company-wide control surface for ADMIN + ACCOUNTANT: "which income
+// Company-wide control surface for ADMIN: "which income
 // receivers have NOT yet reported income for the month". Surfaced by
-// GET /api/finance/income-compliance?month=YYYY-MM — RBAC: ADMIN + ACCOUNTANT
-// only; every other role (SENIOR / JUNIOR / HR / DROP) gets 403. This is an
-// AGGREGATE over MANY income receivers (NOT self-scoped), so it must never reach
-// a non-privileged caller — both a @Roles gate AND a service-side role check
-// guard it (defense-in-depth, same pattern as getAccountantSummary).
+// GET /api/finance/income-compliance?month=YYYY-MM — RBAC: ADMIN
+// only; every other role (SENIOR / JUNIOR / HR / DROP / MANAGER) gets 403. This
+// is an AGGREGATE over MANY income receivers (NOT self-scoped), so it must never
+// reach a non-privileged caller — both a @Roles gate AND a service-side role
+// check guard it (defense-in-depth).
 //
 // Receivers = SENIOR + ADMIN-as-senior (projects.seniorId) AND DROP
 // (projects.dropId). Only receivers with ≥1 active (archivedAt IS NULL) project
@@ -438,7 +423,7 @@ export type SeniorSummaryDto = z.infer<typeof seniorSummarySchema>
 // It gets its OWN third state, `accrued`, tracked in separate counters
 // (`accruedCount` / `totals.accruedProjects`) so it is never silently folded
 // into either `submitted` or `pendingCount` (which keeps meaning exactly what
-// it always meant: a self-declared income still awaiting accountant
+// it always meant: a self-declared income still awaiting ADMIN
 // validation — a DIFFERENT wait, on a DIFFERENT party).
 
 // Role label on a receiver row — drives the UI sub-label (senior / admin-as-
@@ -455,7 +440,7 @@ export type IncomeComplianceRole = z.infer<typeof incomeComplianceRoleSchema>
 // type-aware classification in `getIncomeComplianceOverview`, security-review
 // PR #531 MED-2 — PENDING_PAYMENT is NOT exclusive to a booked obligation).
 // `pendingValidation` = has ONLY a self-declared PENDING income this month
-// (awaiting the ACCOUNTANT). `accrued` = has ONLY a company-booked obligation
+// (awaiting an ADMIN). `accrued` = has ONLY a company-booked obligation
 // (SENIOR_PENDING_PAYOUT/DROP_PENDING_PAYOUT — never a self-declare type)
 // still PENDING_PAYMENT this month (awaiting the COMPANY's payout — nothing for
 // this receiver to do). A project is `submitted`, OR `accrued`, OR
@@ -480,7 +465,7 @@ export type IncomeComplianceProjectDto = z.infer<typeof incomeComplianceProjectS
 // this month. `missingProjects` = the projects WITHOUT a counted income (for
 // the expand drawer), each flagged whether it is merely pending validation or
 // merely an unpaid accrued obligation. `pendingCount` = how many of the
-// missing projects await accountant validation (self-declared PENDING).
+// missing projects await ADMIN validation (self-declared PENDING).
 // `accruedCount` = how many of the missing projects have an unpaid
 // company-booked obligation instead (PENDING_PAYMENT) — kept as its OWN counter,
 // never summed into `submitted` or `pendingCount` (AC2).

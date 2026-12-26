@@ -22,12 +22,17 @@ async function readContractToSign(page: Page) {
   return { userId, textHash: res.headers()['x-contract-text-hash'] }
 }
 
-/** Accepts the ToS for the signed-in user: `POST /tos/accept` wants the id of the account it is for. */
+/** Accepts the active ToS for the signed-in user: `POST /tos/accept` wants the account and the version. */
 export async function acceptTosViaAPI(page: Page): Promise<APIResponse> {
   const me = await page.request.get(`${REAL_API_BASE}/api/auth/me`)
   if (!me.ok()) return me
   const { id } = (await me.json()) as { id: string }
-  return page.request.post(`${REAL_API_BASE}/api/tos/accept`, { data: { userId: id } })
+  const tos = await page.request.get(`${REAL_API_BASE}/api/tos/current`)
+  if (!tos.ok()) return tos
+  const { id: tosVersionId } = (await tos.json()) as { id: string }
+  return page.request.post(`${REAL_API_BASE}/api/tos/accept`, {
+    data: { userId: id, tosVersionId },
+  })
 }
 
 // ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@
  *   - RBAC: ADMIN ONLY (HR is refused too, matching paySalary's ADMIN-only bar).
  *   - It re-invokes createMonthlySalaries (idempotent insert path is exercised) and returns the
  *     post-backfill gap. The gap report itself: salary-month-gap.unit.spec.ts.
+ *   - CR-M-1: the report and the backfill name the same people, only those who worked in the month.
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
@@ -13,6 +14,7 @@ import {
   juniorMember,
   makeService,
   MONTH,
+  type StubData,
   user,
 } from './__test-helpers__/salary-month-gap-service'
 import { salaryMonthInitializations, transactions } from '../database/schema'
@@ -68,7 +70,7 @@ describe('backfillSalaryMonth — RBAC guard (ADMIN only, narrower than the repo
 describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then reports the residual gap', () => {
   it('inserts a SALARY row for the missing HR and the post-backfill report is clean', async () => {
     const { svc, insertedValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       // No existing row initially — the insert stub doesn't feed back into the
       // `existingSalaryReceiverIds` fixture (it's a separate stub), so the
       // POST-backfill resolveSalaryMonthGap call still sees "no row" from the
@@ -142,7 +144,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
       getAutomaticFindFirstArgs,
       getTransactionReturningProjection,
     } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
     })
 
     await svc.createMonthlySalaries(MONTH, user('ADMIN', 'backfill-admin'))
@@ -170,7 +172,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
 
   it('a marker-claim conflict alone stops before the automatic-row lookup and salary insert', async () => {
     const { svc, insertedValues, getAutomaticFindFirstArgs } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       conflictReceiverIds: ['hr-1'],
     })
 
@@ -182,7 +184,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
 
   it('a legacy/CRON automatic row blocks a second automatic insert even after this process claimed the marker', async () => {
     const { svc, insertedValues, getAutomaticFindFirstArgs } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       existingSalaryReceiverIds: ['hr-1'],
     })
 
@@ -194,7 +196,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
 
   it('treats an unexpected empty salary INSERT RETURNING result as no created row instead of turning it into a cron failure', async () => {
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       missingInsertedReceiverIds: ['hr-1'],
     })
     const loggerError = vi.spyOn(
@@ -218,7 +220,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     // month via `conflictReceiverIds`: marker RETURNING is empty, so no salary
     // write is even attempted and no creation audit is emitted.
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       existingSalaryReceiverIds: ['hr-1'],
       conflictReceiverIds: ['hr-1'],
     })
@@ -239,7 +241,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
   it('attributes createdBy to the REAL calling admin, not an arbitrary one, and journals the creation', async () => {
     const CALLING_ADMIN = user('ADMIN', 'the-real-caller')
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       admin: { id: 'some-other-admin-arbitrary-lookup', role: 'ADMIN' },
     })
     await svc.backfillSalaryMonth(CALLING_ADMIN, MONTH)
@@ -270,7 +272,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
       impersonatorId: 'real-admin-operator-id',
     }
     const { svc, insertedValues, auditValues } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
     })
     await svc.backfillSalaryMonth(IMPERSONATING_ADMIN, MONTH)
 
@@ -350,7 +352,7 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     const { svc, insertedValues, auditValues } = makeService({
       // BOTH loops populated — the spy assertion below must hold for
       // whichever loop's `actor && inserted[0]` guard a mutant flips.
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       activeMembers: [juniorMember(jr, { id: 'proj-1', name: 'Proj One', financeSettings: null })],
       admin: { id: 'cron-arbitrary-admin', role: 'ADMIN' },
     })
@@ -381,5 +383,105 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     // fire the call with `actor=undefined`, which `auditValues.toHaveLength(0)`
     // alone cannot distinguish from a correct skip (see the comment above).
     expect(recordCreationAuditSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('CR-M-1: only people who worked in the month', () => {
+  // November 2026 in Kyiv (UTC+2) ends at 2026-11-30T22:00Z.
+  const NOVEMBER = '2026-11'
+  const LAST_INSTANT = new Date('2026-11-30T21:59:59.999Z')
+  const DECEMBER_START = new Date('2026-11-30T22:00:00.000Z')
+  const jun = (id: string) => ({
+    id,
+    email: `${id}@test.spec`,
+    displayName: id,
+    role: 'JUNIOR',
+    monthlySalary: '900',
+    archivedAt: null,
+  })
+  const joined = (userId: string, joinedAt: Date, leftAt: Date | null = null) => ({
+    userId,
+    joinedAt,
+    leftAt,
+  })
+
+  const data = (): StubData => ({
+    hrEmployees: [
+      hrEmployee({ id: 'hr-before', createdAt: new Date('2026-10-05T10:00:00Z') }),
+      hrEmployee({ id: 'hr-inside', createdAt: new Date('2026-11-20T10:00:00Z') }),
+      hrEmployee({ id: 'hr-last-instant', createdAt: LAST_INSTANT }),
+      hrEmployee({ id: 'hr-first-instant-after', createdAt: DECEMBER_START }),
+      hrEmployee({ id: 'hr-after', createdAt: new Date('2026-12-10T10:00:00Z') }),
+    ],
+    activeMembers: [
+      'jun-before',
+      'jun-inside',
+      'jun-last-instant',
+      'jun-first-instant-after',
+      'jun-after',
+      'jun-changed-project',
+      'jun-gap-between-projects',
+      'jun-no-salary-after',
+    ].map((id) =>
+      juniorMember({ ...jun(id), monthlySalary: id === 'jun-no-salary-after' ? null : '900' }),
+    ),
+    memberships: [
+      joined('jun-before', new Date('2026-10-05T10:00:00Z')),
+      joined('jun-inside', new Date('2026-11-20T10:00:00Z')),
+      joined('jun-last-instant', LAST_INSTANT),
+      joined('jun-first-instant-after', DECEMBER_START),
+      joined('jun-after', new Date('2026-12-10T10:00:00Z')),
+      // Worked in November on a project they have since left.
+      joined(
+        'jun-changed-project',
+        new Date('2026-10-05T10:00:00Z'),
+        new Date('2026-12-05T10:00:00Z'),
+      ),
+      joined('jun-changed-project', new Date('2026-12-05T10:00:00Z')),
+      joined(
+        'jun-gap-between-projects',
+        new Date('2026-08-05T10:00:00Z'),
+        new Date('2026-10-05T10:00:00Z'),
+      ),
+      joined('jun-gap-between-projects', new Date('2026-12-05T10:00:00Z')),
+      joined('jun-no-salary-after', new Date('2026-12-05T10:00:00Z')),
+    ],
+  })
+  const WORKED = [
+    'hr-before',
+    'hr-inside',
+    'hr-last-instant',
+    'jun-before',
+    'jun-inside',
+    'jun-last-instant',
+    'jun-changed-project',
+  ]
+
+  it('the gap lists them and nobody who started after the month', async () => {
+    const { svc, getMembershipDatesWhere } = makeService(data())
+    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), NOVEMBER)
+    expect(report.missing.map((m) => m.userId)).toEqual(WORKED)
+    const where = compileWhere(getMembershipDatesWhere())
+    expect(where.sql).toBe('"project_members"."user_id" in ($1, $2, $3, $4, $5, $6, $7, $8)')
+    expect(where.params).toContain('jun-changed-project')
+  })
+
+  it('the backfill accrues exactly the people the gap listed', async () => {
+    const { svc, insertedValues } = makeService(data())
+    const result = await svc.backfillSalaryMonth(user('ADMIN'), NOVEMBER)
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(WORKED)
+    expect(result.missing).toEqual([])
+  })
+
+  it('the monthly cron does not ask who worked, only whose account is younger than the month', async () => {
+    const { svc, insertedValues, getMembershipDatesWhere } = makeService(data())
+    await svc.createMonthlySalaries(NOVEMBER)
+    const accrued = [...data().hrEmployees!, ...data().activeMembers!]
+      .map((e) => (e['user'] as { id: string } | undefined)?.id ?? e['id'])
+      .filter(
+        (id) => !['hr-first-instant-after', 'hr-after', 'jun-no-salary-after'].includes(String(id)),
+      )
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(accrued)
+    expect(getMembershipDatesWhere()).toBeUndefined()
   })
 })

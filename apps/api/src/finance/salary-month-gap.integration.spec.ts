@@ -117,7 +117,7 @@ const HR_COVERED: SessionUser = {
   legalFullName: null,
   locale: 'uk',
 }
-// HR_UNCONFIGURED — no monthlySalary at all → legitimately never in the gap.
+// HR_UNCONFIGURED — no monthlySalary at all → listed with a reason, never accrued.
 const HR_UNCONFIGURED: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000006',
   email: 'sal-gap-hr-unconfigured@test.spec',
@@ -579,7 +579,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // this far-future month. Assert CONTAINS/EXCLUDES for this spec's own
     // known personas instead — the correct granularity for a shared-DB
     // company-wide read.
-    it('the gap report includes HR_MISSING and JUNIOR_MISSING, and excludes HR_COVERED / HR_UNCONFIGURED / SENIOR / HR_SOFT_DELETED', async () => {
+    it('the gap report includes HR_MISSING, JUNIOR_MISSING and HR_UNCONFIGURED, and excludes HR_COVERED / SENIOR / HR_SOFT_DELETED', async () => {
       const res = await app.inject({
         method: 'GET',
         url: `/api/finance/salary-month-gap?month=${TARGET_MONTH}`,
@@ -593,7 +593,8 @@ describe.skipIf(!hasDatabaseUrl())(
           role: string
           projectId: string | null
           projectName: string | null
-          expectedAmount: number
+          expectedAmount: number | null
+          reason: string | null
         }>
       }
       expect(body.month).toBe(TARGET_MONTH)
@@ -601,10 +602,14 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(missingIds).toContain(HR_MISSING.id)
       expect(missingIds).toContain(JUNIOR_MISSING.id)
-      // Legitimately absent (AC5 negative space): covered, unconfigured, and a
+      expect(body.missing.find((m) => m.userId === HR_UNCONFIGURED.id)).toMatchObject({
+        role: 'HR',
+        expectedAmount: null,
+        reason: 'MISSING_MONTHLY_SALARY',
+      })
+      // Legitimately absent (AC5 negative space): covered, and a
       // configured-but-not-cron-eligible SENIOR must never appear.
       expect(missingIds).not.toContain(HR_COVERED.id)
-      expect(missingIds).not.toContain(HR_UNCONFIGURED.id)
       expect(missingIds).not.toContain(SENIOR.id)
       // security-review MED-1: a SOFT-DELETED SALARY row still blocks the
       // unique index — the report must NOT advertise a backfill it cannot
@@ -664,6 +669,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const afterFirstIds = afterFirst.missing.map((m) => m.userId)
       expect(afterFirstIds).not.toContain(HR_MISSING.id)
       expect(afterFirstIds).not.toContain(JUNIOR_MISSING.id)
+      // No salary to accrue: still listed, and no row was written for this person.
+      expect(afterFirstIds).toContain(HR_UNCONFIGURED.id)
 
       // Real DB proof: backfill creates exactly one automatic salary component
       // per missing receiver for this month.
@@ -671,6 +678,7 @@ describe.skipIf(!hasDatabaseUrl())(
         where: (t, { and: andOp, eq: eqOp }) =>
           andOp(eqOp(t.type, 'SALARY'), eqOp(t.salaryMonth, TARGET_MONTH)),
       })
+      expect(rows.filter((r) => r.receiverId === HR_UNCONFIGURED.id)).toHaveLength(0)
       const hrMissingRows = rows.filter((r) => r.receiverId === HR_MISSING.id)
       const juniorRows = rows.filter((r) => r.receiverId === JUNIOR_MISSING.id)
       expect(hrMissingRows).toHaveLength(1)
@@ -690,6 +698,49 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       expect(rowsAfterSecond.filter((r) => r.receiverId === HR_MISSING.id)).toHaveLength(1)
       expect(rowsAfterSecond.filter((r) => r.receiverId === JUNIOR_MISSING.id)).toHaveLength(1)
+    })
+
+    it('CR-M-1: someone who started after the month is neither listed nor accrued', async () => {
+      const month = '2020-02'
+      // Two of the seeded people worked that month; every other one starts today.
+      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id]
+      const late = [HR_MISSING.id, JUNIOR_MISSING.id]
+      // The late junior has an old account too: only their project membership starts today.
+      await dbSvc.db
+        .update(users)
+        .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
+        .where(inArray(users.id, [...worked, JUNIOR_MISSING.id]))
+      await dbSvc.db
+        .update(projectMembers)
+        .set({ joinedAt: new Date('2020-02-20T10:00:00.000Z') })
+        .where(eq(projectMembers.projectId, PROJ_JUNIOR_MULTI_A))
+
+      const list = await app.inject({
+        method: 'GET',
+        url: `/api/finance/salary-month-gap?month=${month}`,
+        cookies: { jwt: tokenFor(ADMIN) },
+      })
+      expect(list.statusCode).toBe(200)
+      const listed = (list.json() as { missing: Array<{ userId: string }> }).missing.map(
+        (m) => m.userId,
+      )
+      expect(listed).toEqual(expect.arrayContaining(worked))
+      for (const id of late) expect(listed).not.toContain(id)
+
+      const backfill = await app.inject({
+        method: 'POST',
+        url: '/api/finance/salary-month-backfill',
+        cookies: { jwt: tokenFor(ADMIN) },
+        payload: { month },
+      })
+      expect(backfill.statusCode).toBe(201)
+      const accrued = await dbSvc.db
+        .select({ receiverId: transactions.receiverId })
+        .from(transactions)
+        .where(and(eq(transactions.type, 'SALARY'), eq(transactions.salaryMonth, month)))
+      const accruedIds = accrued.map((r) => r.receiverId)
+      expect(accruedIds).toEqual(expect.arrayContaining(worked))
+      for (const id of late) expect(accruedIds).not.toContain(id)
     })
 
     // security-review HIGH-1 — real end-to-end proof: the row `createdBy` is
