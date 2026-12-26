@@ -279,9 +279,13 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
     })
     await saveObservationPage(db, H, page)
     const update = seen.statements.find((s) => /^\s*UPDATE job_source_records/.test(s.sql))
-    expect(update?.sql).toContain('last_observed_at = clock_timestamp()')
+    // The whole head of the SET list: nothing but the link may stand before `last_observed_at`.
+    expect(update?.sql).toMatch(
+      moves
+        ? /SET\s+source_url = \$\d+, last_observed_at = clock_timestamp\(\)/
+        : /SET\s+last_observed_at = clock_timestamp\(\)/,
+    )
     expect(update?.sql).not.toContain('application_url')
-    expect(update?.sql.includes('source_url')).toBe(moves)
     expect(update?.params.includes('https://fixture.test/jobs/a')).toBe(moves)
   })
 
