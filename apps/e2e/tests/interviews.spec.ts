@@ -169,7 +169,7 @@ test.describe('Interviews (Kanban) page', () => {
         // task-sources-07c: SUBMITTED is the first active column and the one a
         // senior does not create — an HR submission on the vacancy queue puts the
         // card here. It must render for a SENIOR viewer like every other column.
-        assertInCatalog(uk, 'Надіслано'),
+        assertInCatalog(uk, 'Подано'),
         assertInCatalog(uk, 'HR-скринінг'),
         assertInCatalog(uk, 'Англійська'),
         assertInCatalog(uk, 'Технічна'),
