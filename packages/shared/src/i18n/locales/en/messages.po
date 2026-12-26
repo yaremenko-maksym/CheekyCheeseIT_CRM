@@ -718,10 +718,6 @@ msgstr "The final payout will be in USDT at the NBU rate at the time of creation
 msgid "Запуски"
 msgstr "Runs"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
-msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
-msgstr "These entries belong to the profit, but a share is missing on them, so “Earned” and the net profit of projects may be inaccurate."
-
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -11163,6 +11159,10 @@ msgstr "Choose a category"
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Закр. ({0})"
 msgstr "Closed ({0})"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "У цих записах бракує частки, тому «Зароблено» і «Баланс» можуть бути неточними."
+msgstr "A share is missing on these entries, so “Earned” and “Balance” may be inaccurate."
 
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Остання спроба: {lastAttempt}"
