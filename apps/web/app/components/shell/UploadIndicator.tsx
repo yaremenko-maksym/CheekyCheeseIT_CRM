@@ -13,6 +13,7 @@ import {
   type FeedbackEntry,
 } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { closedByPress } from '@/lib/closed-message'
 import { isOwnPress } from '@/lib/own-press'
 import { SHELL_CONTENT_ID } from './shell-ids'
 
@@ -169,6 +170,7 @@ function FeedbackToast({ entry, guard }: { entry: FeedbackEntry; guard: Guard })
         : document.getElementById(SHELL_CONTENT_ID)
       back?.focus()
     }
+    closedByPress()
     dismissFeedback(entry.id)
     run.run()
   }

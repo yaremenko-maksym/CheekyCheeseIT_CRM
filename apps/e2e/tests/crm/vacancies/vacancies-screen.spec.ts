@@ -386,6 +386,60 @@ test('a status is one request, and its undo another', async ({ asAdmin: page }) 
     .toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
 })
 
+/** Enter as a hand holds it: the browser repeats the key until it is let go. */
+async function holdEnter(page: Page) {
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.down('Enter')
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 40)))
+  }
+}
+
+test('a held Enter on «Скасувати» does not press the menu it returns to', async ({
+  asAdmin: page,
+}) => {
+  const server = await serve(page)
+  await page.goto('/vacancies')
+  const badge = page.getByTestId(`vacancy-status-badge-${PUBLISHED.id}`)
+  await openMenu(page, PUBLISHED.id)
+  await page.getByTestId(`vacancy-close-${PUBLISHED.id}`).press('Enter')
+  await expect(badge).toHaveText('Закрита')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Скасувати' }).focus()
+  await holdEnter(page)
+  await expect(badge).toHaveText('Опублікована')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.keyboard.up('Enter')
+  await expect
+    .poll(() => writes(server.sent))
+    .toEqual(['PATCH {"status":"CLOSED"}', 'PATCH {"status":"PUBLISHED"}'])
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+})
+
+test('a held Enter on «Скасувати» does not press the status it returns to', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page)
+  const own = await serveApplications(page)
+  await page.goto(`${DETAIL}?tab=applications`)
+  await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+  const pill = page.getByTestId(`candidate-status-badge-${FIRST.id}`)
+  const viewed = page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`)
+  await viewed.press('Enter')
+  await expect(pill).toHaveText('Переглянуто')
+  await page.getByRole('button', { name: 'Скасувати' }).focus()
+  await holdEnter(page)
+  await page.keyboard.up('Enter')
+  await expect(pill).toHaveText('Новий')
+  await expect
+    .poll(() => writes(own.sent))
+    .toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
+  await expect(viewed).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(pill).toHaveText('Переглянуто')
+})
+
 test('a typed edit asks before another page takes its place', async ({ asAdmin: page }) => {
   await serve(page)
   await serveApplications(page)
