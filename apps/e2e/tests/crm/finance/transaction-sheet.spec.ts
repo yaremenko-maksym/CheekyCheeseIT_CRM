@@ -11,6 +11,7 @@ import {
   SEED_EMAILS,
   findUserByEmailViaApi,
   loginViaApi,
+  uniqueExplorerTxUrl,
 } from '../../fixtures'
 import type { Page } from '@playwright/test'
 import { pickKind } from '../../../fixtures/pick-kind'
@@ -154,16 +155,20 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     await page.goto(`/finance?tx=${id}`)
     await read
     await expect(detail(page).getByTestId('detail-status')).toHaveText('Очікує оплати')
+    await expect(page.getByTestId(`tx-row-${id}`).getByTestId(/^tx-status-badge-/)).toHaveCount(1)
     const pay = detail(page).getByTestId('row-action-salary')
     await pay.click()
     const form = page.getByTestId('pay-salary-dialog')
-    await form.getByTestId('receipt-input-mode-url').click()
-    await form.getByTestId('receipt-input-url-field').fill('https://drive.example.com/receipt.pdf')
+    // The form opens in USDT: its receipt is a link to the transfer.
+    await form.getByTestId('receipt-input-url-field').fill(uniqueExplorerTxUrl())
     await form.getByTestId('pay-salary-submit').click()
     await expect(form).toHaveCount(0)
     await expect(detail(page).getByTestId('detail-status')).toHaveText('Оплачено')
     await expect(pay).toHaveCount(0)
-    await expect(page.getByTestId(`tx-row-${id}`)).toContainText('Оплачено')
+    // The row has the paid amount; a paid row draws no status.
+    const paidRow = page.getByTestId(`tx-row-${id}`)
+    await expect(paidRow).toContainText('321,00 USDT')
+    await expect(paidRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
     const saved = await page.request.get(`${REAL_API_BASE}/api/transactions/${id}`)
     expect(((await saved.json()) as { status: string }).status).toBe('PAID')
   })
