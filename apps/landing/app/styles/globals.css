@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -7,8 +6,9 @@
    Google Fonts CDN — see index.html; the JetBrains Mono `<link
    rel="stylesheet" href="https://fonts.googleapis.com/...">` was flagged by
    Lighthouse as a ~1s render-blocking-resources cost, even though the mono
-   face isn't used anywhere above the fold). Variable fonts, latin subset only
-   (site copy is 100% English, `lang="en"`) — extracted 1:1 from Google's own
+   face isn't used anywhere above the fold). Variable fonts, latin subset only:
+   the uk/ru pages show their Cyrillic text in the fallback font of the stack.
+   Extracted 1:1 from Google's own
    css2 API response for the exact axes/weights we request. `font-weight`
    ranges + `font-optical-sizing: auto` (browser default, Inter only — JBM
    has no opsz axis) cover the whole variable range without listing every

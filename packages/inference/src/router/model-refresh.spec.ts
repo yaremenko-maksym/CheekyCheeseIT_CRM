@@ -31,7 +31,7 @@ import { MANAGED_LIST_TARGET } from './managed-models'
 import { runDailyModelRefresh, runProviderRefresh, runStartupModelRefresh } from './model-refresh'
 import {
   EMPTY_ROUTE_STATE,
-  isProviderBlocked,
+  providerBlock,
   markAuth,
   markRetired,
   markSpent,
@@ -1636,12 +1636,12 @@ describe('a list that nothing could replace is not rested (CR3-M-1)', () => {
     const { w, recover } = allDownOnDay0()
     await runOn(w, [DAY_0])
     await w.state.update(markAuth('gemini'))
-    expect(isProviderBlocked(w.state.snapshot(), 'gemini', DAY_1)).toBe(true)
+    expect(providerBlock(w.state.snapshot(), 'gemini', DAY_1)).not.toBeNull()
     recover()
     w.clock.ms = noonOf(DAY_1)
     await runStartupModelRefresh({ ...w.deps, hadOkCall: () => true })
     expect(w.chatModels().slice(2)).toEqual([G1])
-    expect(isProviderBlocked(w.state.snapshot(), 'gemini', DAY_1)).toBe(false)
+    expect(providerBlock(w.state.snapshot(), 'gemini', DAY_1)).toBeNull()
   })
 
   it('the last entry to answer 404 stays probed although an earlier one rests', async () => {
@@ -1984,7 +1984,7 @@ describe('held entries and a failing disk at the edges (backlog 356)', () => {
     })
     expect(w.chats()).toEqual([])
     expect(w.fileText()).toBe(managed)
-    expect(isProviderBlocked(w.state.snapshot(), 'gemini', DAYS[0]!)).toBe(true)
+    expect(providerBlock(w.state.snapshot(), 'gemini', DAYS[0]!)).not.toBeNull()
   })
 
   it('a held id listed without a context comes due; a too small or never held one does not', async () => {

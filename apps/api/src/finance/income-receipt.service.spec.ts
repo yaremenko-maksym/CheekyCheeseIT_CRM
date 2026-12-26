@@ -1455,9 +1455,19 @@ describe('attachOrReplaceReceipt', () => {
 
     it('an UNRELATED unique violation is rethrown untouched (not blamed on the hash)', async () => {
       const h = makeHarness({ tx: row(), transition })
-      const other = violation('uq_transactions_receipt_document_id')
+      const other = violation('uq_something_else')
       consumeTxHashMock.mockRejectedValueOnce(other)
       expect(await rejection(attach(h, { receiptExternalUrl: 'https://a' }))).toBe(other)
+    })
+
+    it('a receipt bound to another transaction -> 409 RECEIPT_DOCUMENT_ALREADY_BOUND', async () => {
+      const h = makeHarness({ tx: row(), transition })
+      consumeTxHashMock.mockRejectedValueOnce(violation('uq_transactions_receipt_document_id'))
+      const err = await rejection(attach(h, { receiptExternalUrl: 'https://a' }))
+      expect(apiCode(err)).toEqual({
+        code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND',
+        status: 409,
+      })
     })
 
     it('a non-DB error is rethrown untouched', async () => {

@@ -41,6 +41,7 @@ function sessionUser(over: Partial<SessionUser> = {}): SessionUser {
     avatarUrl: null,
     role: 'ADMIN',
     seniorSharePercent: 26,
+    locale: 'uk',
     ...over,
   }
 }

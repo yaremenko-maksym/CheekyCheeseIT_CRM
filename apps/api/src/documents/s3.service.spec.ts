@@ -8,7 +8,8 @@
  *   - delete() swallows errors (idempotency for the hard-delete flow)
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { ConfigService } from '@nestjs/config'
+import type { ConfigService } from '@nestjs/config'
+import type { Env } from '../config/env'
 import {
   DeleteObjectCommand,
   HeadObjectCommand,
@@ -35,7 +36,7 @@ vi.mock('@aws-sdk/s3-request-presigner', () => ({
   getSignedUrl: (...args: unknown[]) => getSignedUrlSpy(...args),
 }))
 
-function makeConfig(overrides: Record<string, unknown> = {}): ConfigService {
+function makeConfig(overrides: Record<string, unknown> = {}): ConfigService<Env, true> {
   const env: Record<string, unknown> = {
     S3_ENDPOINT: 'http://s3.local:9000',
     S3_REGION: 'us-east-1',
@@ -48,7 +49,7 @@ function makeConfig(overrides: Record<string, unknown> = {}): ConfigService {
   }
   return {
     get: (key: string) => env[key],
-  } as unknown as ConfigService
+  } as unknown as ConfigService<Env, true>
 }
 
 beforeEach(() => {

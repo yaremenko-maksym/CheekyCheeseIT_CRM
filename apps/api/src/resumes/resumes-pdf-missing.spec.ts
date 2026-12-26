@@ -110,12 +110,12 @@ function build(overrides: Record<string, unknown> = {}) {
       objects: [...objects.keys()]
         .filter((key) => key.startsWith(prefix))
         .map((key) => ({ key, sizeBytes: 1, lastModified: new Date(0) })),
-      nextContinuationToken: undefined,
+      nextContinuationToken: undefined as string | undefined,
     })),
   }
   const typst = {
-    fingerprint: vi.fn(() => FP),
-    render: vi.fn(async (_input: unknown, onStart: () => void) => {
+    fingerprint: vi.fn((_input: unknown) => FP),
+    render: vi.fn(async (_input: unknown, onStart: () => void): Promise<Buffer> => {
       onStart()
       return Buffer.from('%PDF re-rendered')
     }),

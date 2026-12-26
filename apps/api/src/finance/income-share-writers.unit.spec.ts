@@ -57,6 +57,7 @@ function session(role: SessionUser['role'], id: string): SessionUser {
     email: `${id}@test.spec`,
     avatarUrl: null,
     seniorSharePercent: 0,
+    locale: 'uk',
   }
 }
 const ADMIN = session('ADMIN', 'admin-1')
@@ -151,7 +152,13 @@ async function dropIncome(p: Record<string, unknown>, users: unknown[], amount =
 async function adminIncome(p: Record<string, unknown>, amount = 100) {
   const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id }, [])
   await new AdminIncomeService(db as never, lifecycle as never).createAdminIncome(
-    { projectId: PROJECT_ID, amount, currency: 'EUR', receiptExternalUrl: RECEIPT },
+    {
+      projectId: PROJECT_ID,
+      amount,
+      currency: 'EUR',
+      idempotencyKey: KEY,
+      receiptExternalUrl: RECEIPT,
+    },
     ADMIN,
   )
   return inserted[0]!
@@ -161,7 +168,7 @@ async function adminIncome(p: Record<string, unknown>, amount = 100) {
 const ADMIN_RECEIVER_ROW = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
 
 async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount = 1000.01) {
-  const row = { ...p, paymentType: 'USDT' }
+  const row: Record<string, unknown> = { ...p, paymentType: 'USDT' }
   const { db, inserted } = makeDb(
     row,
     [ADMIN_RECEIVER_ROW, ...users],
@@ -378,7 +385,12 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
     await applyDropProjectPayout(
       dbtx as never,
       {} as never,
-      { incomeAmount: String(row['amount']), seniorId: null },
+      // No payer, so nothing was kept before paying: payable = the gross.
+      {
+        incomeAmount: String(row['amount']),
+        payableAmount: String(row['amount']),
+        seniorId: null,
+      },
       [{ ...row, id: 'inc-1', projectId: PROJECT_ID } as unknown as PaidIncomeTx],
       ADMIN,
       'req-1',

@@ -11,7 +11,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 
 // A module-level `msg` plural, not the `plural()` macro: the latter breaks under
 // Stryker instrumentation (see DropDashboard). `days` is the server's window.
-const REASON_PLACEHOLDER = msg`Для дат давніших за {days, plural, one {# день} few {# дні} many {# днів} other {# дня}}`
+export const REASON_PLACEHOLDER = msg`Для дат давніших за {days, plural, one {# день} few {# дні} many {# днів} other {# дня}}`
 
 interface TxDateFieldProps {
   value: string

@@ -7,7 +7,7 @@
  * written — one `legal_name_change` and one generic action — and both carry
  * the redacted token (п.1 enforced by the real AuditLogService.diff).
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest'
 import { DrizzleQueryError } from 'drizzle-orm'
 import { of, lastValueFrom, throwError } from 'rxjs'
 import { HttpException, HttpStatus, type CallHandler, type ExecutionContext } from '@nestjs/common'
@@ -62,10 +62,10 @@ describe('AuditInterceptor — legal_name_change (п.2)', () => {
   let auditLogService: AuditLogService
   let usersService: { findById: ReturnType<typeof vi.fn> }
   let reflector: Reflector
-  let recordSpy: ReturnType<typeof vi.fn>
+  let recordSpy: Mock<AuditLogService['record']>
 
   beforeEach(() => {
-    recordSpy = vi.fn().mockResolvedValue(undefined)
+    recordSpy = vi.fn<AuditLogService['record']>().mockResolvedValue(undefined)
 
     // Use the real AuditLogService.diff to get correct PII-redaction (п.1)
     // but mock only the DB-dependent `record()` method.

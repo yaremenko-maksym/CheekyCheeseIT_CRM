@@ -34,6 +34,7 @@ import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
+import { adminSummary } from './__test-helpers__/admin-summary'
 import { SummaryService } from './summary.service'
 import { resolveTransactionDate } from './transaction-date.util'
 import type { NbuCurrencyService } from './nbu-currency.service'
@@ -59,6 +60,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   ...ADMIN,
@@ -215,7 +217,7 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
   })
 
   it('the graph files the boundary row in November and the mid-October row in October', async () => {
-    const { monthly } = await atBoundaryClock(() => summary.getSummary(ADMIN))
+    const { monthly } = await atBoundaryClock(() => adminSummary(summary.getSummary(ADMIN)))
     const byMonth = Object.fromEntries(monthly.map((m) => [m.month, m.income]))
     expect(byMonth).toEqual({ '2026-10': 11, '2026-11': 100 })
   })
@@ -243,7 +245,7 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
 
   it('both views assign the boundary amount to one and the same month', async () => {
     const { graph, senior } = await atBoundaryClock(async () => ({
-      graph: await summary.getSummary(ADMIN),
+      graph: await adminSummary(summary.getSummary(ADMIN)),
       senior: await summary.getSeniorSummary(SENIOR),
     }))
     const graphCurrent = graph.monthly.find((m) => m.month === '2026-11')?.income

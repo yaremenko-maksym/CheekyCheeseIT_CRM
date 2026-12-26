@@ -52,6 +52,7 @@ const settlerAdmin: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const adminAUser: SessionUser = { ...settlerAdmin, id: ADMIN_A_ID, role: 'ADMIN' }
 

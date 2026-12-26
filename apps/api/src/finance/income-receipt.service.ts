@@ -28,7 +28,11 @@ import {
   receiptUnchanged,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  rethrowReceiptAlreadyBound,
+} from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
 /**
@@ -98,7 +102,7 @@ export class IncomeReceiptService {
       }
     }
 
-    await this.db.db.transaction(async (dbtx) => {
+    const replaced = this.db.db.transaction(async (dbtx) => {
       // security-review PR #456 (MED-1, delete↔write TOCTOU): the caller
       // already ran `assertTransactionWritable` against a row read BEFORE
       // this transaction opened — a concurrent `adminDeleteTransaction` could
@@ -145,6 +149,7 @@ export class IncomeReceiptService {
       }
       if (runInTx) await runInTx(dbtx)
     })
+    await replaced.catch(rethrowReceiptAlreadyBound)
 
     if (oldS3Key) {
       await this.documentsService.deleteS3Keys(oldS3Key, oldThumbKey)

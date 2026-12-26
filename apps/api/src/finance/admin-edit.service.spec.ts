@@ -538,6 +538,27 @@ describe('AdminEditService.adminUpdateTransaction — on-chain claim', () => {
     expect(ctx.onChainClaim.logReclaimAfterRelease).not.toHaveBeenCalled()
   })
 
+  it('a receipt bound to another transaction is a 409, not a raw database error', async () => {
+    const ctx = makeCtx()
+    ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
+      txHashPatch: {},
+      claimHash: null,
+      staleClaim: true,
+    })
+    ctx.onChainClaim.recordReceiptClaimDivergence.mockRejectedValue(
+      Object.assign(new Error('duplicate key'), {
+        code: '23505',
+        constraint: 'uq_transactions_receipt_document_id',
+      }),
+    )
+    await expect(
+      ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u' }, ADMIN),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND' },
+    })
+  })
+
   it('records a stale-claim divergence against the actor', async () => {
     const ctx = makeCtx()
     ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({

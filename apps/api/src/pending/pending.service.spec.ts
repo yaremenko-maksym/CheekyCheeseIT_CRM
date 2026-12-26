@@ -978,8 +978,8 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBe(40)
-    expect(result.mine[0]?.seniorName).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 40 })
+    expect(result.mine[0]).toMatchObject({ seniorName: null })
     const leaves = leafValues(result)
     expect(leaves).not.toContain(9)
     expect(leaves).not.toContain(7)
@@ -998,8 +998,8 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: DROP_ID, role: 'DROP' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBe(9)
-    expect(result.mine[0]?.seniorName).toBe('Senior One')
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 9 })
+    expect(result.mine[0]).toMatchObject({ seniorName: 'Senior One' })
     const leaves = leafValues(result)
     expect(leaves).not.toContain(40)
     expect(leaves).not.toContain(26)
@@ -1017,7 +1017,7 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: DROP_ID, role: 'DROP' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBe(7)
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 7 })
   })
 
   it('applies the senior team override when the project has none (same resolver as the project page)', async () => {
@@ -1035,7 +1035,7 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBe(33)
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 33 })
   })
 
   it('backlog 187: a failed team-override query gives viewerSharePercent null (not the user default) and logs without params', async () => {
@@ -1054,7 +1054,7 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: null })
     expect(logSpy).toHaveBeenCalledWith({
       event: 'team_overrides_load_failed',
       seniorCount: 1,
@@ -1080,7 +1080,7 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
       role: 'SENIOR',
     } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: null })
     expect(logSpy).toHaveBeenCalledWith(expect.objectContaining({ errorName: 'string' }))
     logSpy.mockRestore()
   })
@@ -1100,7 +1100,7 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
     // 37, never 26: `resolveSeniorShare`'s user-default step falls back to 26
     // when it is handed nothing, so a percent of 26 here would be
     // indistinguishable from passing the senior through at all.
-    expect(result.mine[0]?.viewerSharePercent).toBe(37)
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 37 })
   })
 
   it("returns null — not an absent field — when the viewer's own user row is missing", async () => {
@@ -1114,8 +1114,8 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBeNull()
-    expect(result.mine[0]?.seniorName).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: null })
+    expect(result.mine[0]).toMatchObject({ seniorName: null })
   })
 
   it('gives neither figure to an approver who is neither the senior nor the drop of that project', async () => {
@@ -1137,8 +1137,8 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: SENIOR_ID, role: 'SENIOR' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBeNull()
-    expect(result.mine[0]?.seniorName).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: null })
+    expect(result.mine[0]).toMatchObject({ seniorName: null })
   })
 
   it('returns null for a DROP viewer whose own user row is missing, instead of throwing', async () => {
@@ -1153,8 +1153,8 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: DROP_ID, role: 'DROP' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBeNull()
-    expect(result.mine[0]?.seniorName).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: null })
+    expect(result.mine[0]).toMatchObject({ seniorName: null })
   })
 
   it("keeps the DROP viewer's own share when the SENIOR's row is missing — seniorName just goes null", async () => {
@@ -1169,8 +1169,8 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: DROP_ID, role: 'DROP' } as never)
 
-    expect(result.mine[0]?.viewerSharePercent).toBe(9)
-    expect(result.mine[0]?.seniorName).toBeNull()
+    expect(result.mine[0]).toMatchObject({ viewerSharePercent: 9 })
+    expect(result.mine[0]).toMatchObject({ seniorName: null })
   })
 
   it('gives an ADMIN neither figure on a proposedByMe project row (the widget showed them none either)', async () => {
@@ -1193,8 +1193,7 @@ describe('PendingService.getPending — PROJECT_APPROVAL viewer share (decision 
 
     const result = await service.getPending({ id: ADMIN_ID, role: 'ADMIN' } as never)
 
-    expect(result.proposedByMe[0]?.viewerSharePercent).toBeNull()
-    expect(result.proposedByMe[0]?.seniorName).toBeNull()
+    expect(result.proposedByMe[0]).toMatchObject({ viewerSharePercent: null, seniorName: null })
     const leaves = leafValues(result)
     expect(leaves).not.toContain(40)
     expect(leaves).not.toContain(9)
