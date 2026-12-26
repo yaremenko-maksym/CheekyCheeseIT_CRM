@@ -32,7 +32,7 @@ import {
   managerReceiptWriteGuard,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { assertReceiptDocumentLive } from './receipt.util'
+import { assertReceiptDocumentLive, lockStoredReceipt, replacedReceipt } from './receipt.util'
 import { sameStoredTxDate } from './finance-predicates.util'
 import { resolveSoleAdmin } from './sole-admin'
 
@@ -92,13 +92,17 @@ export function settledObligationNote(isDrop: boolean, obligationId: string): st
     : `Закриття зобов’язання сеньйора (${obligationId})`
 }
 
-/** The settle's PAY entry: the receipt it wrote, none when it kept the row's (SO-4; fix round 7). */
+/**
+ * The settle's PAY entry: the receipt it replaced and the one it wrote, none of either when it kept
+ * the row's (SO-4; fix round 7).
+ */
 export function settlePayAuditValues(
   plan: Pick<SettleObligationPlan, 'actor' | 'obligation' | 'managerReceipt' | 'managerScopeId'>,
   row: Pick<
     Transaction,
     'id' | 'type' | 'amount' | 'currency' | 'receiptDocumentId' | 'receiptExternalUrl'
   >,
+  replaced: ReturnType<typeof replacedReceipt>,
 ): typeof transactionAuditLog.$inferInsert {
   const wrote = plan.managerReceipt?.keep !== true
   return {
@@ -111,6 +115,7 @@ export function settlePayAuditValues(
       currency: row.currency,
       obligationId: plan.obligation.id,
       fundingSource: ADMIN_PERSONAL,
+      ...replaced,
       newDocId: wrote ? (row.receiptDocumentId ?? null) : null,
       newExtUrl: wrote ? (row.receiptExternalUrl ?? null) : null,
       // D-AUDIT: `managerScopeId` is set only for a MANAGER actor and equals `actor.id` (the
@@ -164,11 +169,14 @@ export async function throwSettleClaimFailure(
   throw apiError('FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING', HttpStatus.BAD_REQUEST)
 }
 
-/** Runs inside the caller's single `db.transaction`; returns the flipped source row. */
+/**
+ * Runs inside the caller's single `db.transaction`; returns the flipped source row and the receipt
+ * it replaced.
+ */
 export async function settleObligationInTx(
   dbtx: DrizzleTx,
   plan: SettleObligationPlan,
-): Promise<Transaction> {
+): Promise<{ paidRow: Transaction; replaced: ReturnType<typeof replacedReceipt> }> {
   const {
     obligation,
     actor,
@@ -292,6 +300,7 @@ export async function settleObligationInTx(
   // round differently into the two of them.
   const accumulatedAmount = sql`coalesce(${transactions.settledAmount}, 0) + ${settledAmountThisSettle}`
 
+  const storedReceipt = await lockStoredReceipt(dbtx, obligation.sourceTransactionId)
   const [paidRow] = await dbtx
     .update(transactions)
     .set({
@@ -446,10 +455,11 @@ export async function settleObligationInTx(
     )
   }
   await assertReceiptDocumentLive(dbtx, funding?.receiptDocumentId)
+  const replaced = replacedReceipt(storedReceipt, plan.managerReceipt?.keep ? null : paidRow)
   // A MANAGER's PAY entry commits with the flip: his paid-row visibility (D-RECEIPT) reads it, so a
   // lost entry would hide the row from him (SO2-2). An ADMIN's stays post-commit best-effort.
   if (plan.managerScopeId) {
-    await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow))
+    await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow, replaced))
   }
   // Point closingTransactionId at the SAME row we just flipped (self-
   // reference). This keeps the C4 discriminator working: the flipped
@@ -462,5 +472,5 @@ export async function settleObligationInTx(
       updatedAt: new Date(),
     })
     .where(eq(pendingObligations.id, obligation.id))
-  return paidRow
+  return { paidRow, replaced }
 }
