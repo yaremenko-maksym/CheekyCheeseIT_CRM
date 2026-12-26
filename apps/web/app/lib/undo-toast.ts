@@ -91,10 +91,22 @@ export function undoToast(p: {
     ((error: unknown) => {
       reportCaughtError(error)
     })
+  // A double press is one request; a press after its end is a new try.
+  let running = false
+  const run = () => {
+    if (running) return
+    running = true
+    void p
+      .undo()
+      .catch(onError)
+      .finally(() => {
+        running = false
+      })
+  }
   push({
     kind: 'undo',
     message: p.message,
-    action: { label: p.label ?? msg`Скасувати`, run: () => void p.undo().catch(onError) },
+    action: { label: p.label ?? msg`Скасувати`, run },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
     ...(p.subject ? { subject: p.subject } : {}),
   })

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createFileRoute, Outlet, useNavigate, useParams } from '@tanstack/react-router'
+import { UsersRound } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { TeamsPage } from './team-list/TeamsPage'
@@ -30,15 +31,21 @@ function TeamsRoute() {
     // Stryker disable next-line ArrayDeclaration: equivalent, the router keeps one navigate for the route
   }, [navigate])
 
-  // The panel closes with the focus in it: it goes to the row the panel was opened from.
+  // A team picked in the list takes the focus: the rest of the table is not between it and a
+  // keyboard. The panel closes with the focus in it: it goes to the row it was opened from.
   const last = useRef(teamId)
   useLayoutEffect(() => {
-    const closed = teamId ? undefined : last.current
+    const before = last.current
     last.current = teamId
-    if (!closed) return
+    if (teamId === before) return
     const frame = requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) return
-      document.querySelector<HTMLElement>(`[data-testid="team-card-${closed}"] a`)?.focus()
+      if (teamId) {
+        document
+          .querySelector<HTMLElement>('[data-testid="team-detail-page"]')
+          ?.focus({ preventScroll: true })
+      } else if (document.activeElement === document.body) {
+        document.querySelector<HTMLElement>(`[data-testid="team-card-${before}"] a`)?.focus()
+      }
     })
     return () => cancelAnimationFrame(frame)
   }, [teamId])
@@ -89,8 +96,13 @@ function TeamsRoute() {
           <Outlet />
         </div>
       ) : kind === 'pane' ? (
-        <div key="none" className="flex min-w-0 flex-1 items-center px-6">
-          <h2 data-testid="team-pane-empty" className="text-lg font-semibold">
+        <div
+          key="none"
+          data-testid="team-pane-empty"
+          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
+        >
+          <UsersRound aria-hidden className="size-7" />
+          <h2 className="text-[15px] leading-5">
             <Trans>Оберіть команду зі списку</Trans>
           </h2>
         </div>

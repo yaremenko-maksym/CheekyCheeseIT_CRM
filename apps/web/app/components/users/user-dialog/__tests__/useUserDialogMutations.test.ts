@@ -300,10 +300,10 @@ describe('who and when', () => {
       const { result } = setup()
       await act(() => write(result).catch(() => {}))
       const sent = post.mock.calls.length + patch.mock.calls.length
-      expect(sent).toBe(1)
+      expect(sent).toBe(0)
       onlineManager.setOnline(true)
       await act(() => Promise.resolve())
-      expect(post.mock.calls.length + patch.mock.calls.length).toBe(sent)
+      expect(post.mock.calls.length + patch.mock.calls.length).toBe(0)
     } finally {
       onlineManager.setOnline(true)
     }

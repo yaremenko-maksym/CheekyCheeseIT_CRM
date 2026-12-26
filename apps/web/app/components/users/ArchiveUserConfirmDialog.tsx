@@ -302,9 +302,8 @@ function ArchiveDialog({
   }
 
   const name = user.displayName
-  const description = (
-    <Trans>{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву.</Trans>
-  )
+  // How to bring the profile back is said with the consequences below.
+  const description = <Trans>{name} більше не зможе увійти в CRM.</Trans>
 
   const failure = unknown ? (
     <FormAlert

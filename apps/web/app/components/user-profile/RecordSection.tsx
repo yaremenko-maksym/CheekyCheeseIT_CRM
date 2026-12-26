@@ -62,7 +62,9 @@ export function SectionAction({
 
 export function RecordFields({ children }: { children: ReactNode }) {
   return (
-    <dl className="border-y border-border bg-card sm:border-y-0 sm:bg-transparent">{children}</dl>
+    <dl className="rounded-xl border border-border bg-card sm:rounded-none sm:border-0 sm:bg-transparent">
+      {children}
+    </dl>
   )
 }
 
@@ -99,7 +101,7 @@ export function RecordField({
 /** People, projects: one row each, the whole of it a link. */
 export function RecordList({ children }: { children: ReactNode }) {
   return (
-    <ul className="divide-y divide-border overflow-hidden border-y border-border bg-card sm:rounded-xl sm:border-x">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
       {children}
     </ul>
   )

@@ -38,6 +38,8 @@ export function RotateSeniorDialog({
   // Who was there when it opened: a reload under it must not rewrite «Було».
   const [before] = useState(activeSenior?.displayName ?? null)
   const [newSeniorId, setNewSeniorId] = useState('')
+  const [listed, setListed] = useState(false)
+  const ready = !!vacantSeniors?.length
   const next = vacantSeniors?.find((senior) => senior.id === newSeniorId)
   const title = before ? t`Змінити сеньйора` : t`Призначити сеньйора`
 
@@ -75,12 +77,18 @@ export function RotateSeniorDialog({
             hint={vacantSeniors?.length === 0 ? t`Немає сеньйорів без активної команди` : undefined}
           >
             {(control) => (
-              <Select value={newSeniorId} onValueChange={setNewSeniorId}>
+              <Select
+                value={newSeniorId}
+                onValueChange={setNewSeniorId}
+                open={listed}
+                onOpenChange={(open) => setListed(open && ready)}
+              >
                 <SelectTrigger
                   {...control}
-                  className="h-11 w-full lg:pointer-fine:h-9"
+                  className="h-11 w-full aria-disabled:cursor-default aria-disabled:opacity-50 lg:pointer-fine:h-9"
                   data-testid="team-rotate-senior-select"
-                  disabled={!vacantSeniors?.length}
+                  // Not `disabled`: the dialog opens with the focus on it, before the seniors come.
+                  aria-disabled={!ready || undefined}
                   aria-busy={!vacantSeniors || undefined}
                 >
                   <SelectValue placeholder={t`Оберіть сеньйора`} />

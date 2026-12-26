@@ -370,7 +370,7 @@ export function ContractTab({
       </div>
 
       {/* Editor and PDF side by side where the section is wide enough for both */}
-      <div className="grid gap-6 @min-[700px]:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 @min-[700px]:grid-cols-2">
         {/* Left: Markdown editor */}
         <ContractEditor
           value={editorBody}

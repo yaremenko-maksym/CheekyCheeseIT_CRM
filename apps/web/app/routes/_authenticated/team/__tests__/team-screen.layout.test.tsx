@@ -180,6 +180,24 @@ describe('the create form of the list', () => {
 })
 
 describe('picking and closing', () => {
+  it.each([960, 1440])('%i px: a team opened from the list takes the focus', async (width) => {
+    await setWidth(width)
+    renderTeams('/team')
+    const user = userEvent.setup()
+    await user.click(within(await row('alpha')).getByRole('link'))
+    await waitFor(async () => expect(await team()).toHaveFocus())
+    await user.click(within(await row('beta')).getByRole('link'))
+    await screen.findByRole('heading', { name: 'Бета' })
+    await waitFor(async () => expect(await team()).toHaveFocus())
+  })
+
+  it('a team opened by its address leaves the focus alone', async () => {
+    renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    await act(() => new Promise((done) => requestAnimationFrame(done)))
+    expect(document.body).toHaveFocus()
+  })
+
   it.each([960, 1440])(
     '%i px: the picked row carries the one cue, and the next pick moves it',
     async (width) => {
@@ -286,6 +304,13 @@ describe('the name and the kind of the team', () => {
     expect(within(await team()).getByText('БЕ')).toBeTruthy()
   })
 
+  it('the mark of an archived team is muted on a page', async () => {
+    server.teams = [{ ...ALPHA, archivedAt: '2026-02-01T00:00:00.000Z' }]
+    await setWidth(375)
+    renderTeams('/team/alpha')
+    expect(await within(await team()).findByText('АЛ')).toHaveClass('text-muted-foreground')
+  })
+
   it.each([960, 1280, 1440])('%i px: beside the list it is the second heading', async (width) => {
     await setWidth(width)
     renderTeams('/team/alpha')
@@ -332,6 +357,38 @@ describe('before the team is there, and when it does not come', () => {
     },
   )
 
+  it('the skeleton of a team from the list has its lines: every HR, the notes, every member', async () => {
+    const hr = ALPHA.members.find(({ role }) => role === 'HR')!
+    server.teams = [
+      { ...ALPHA, notes: 'Є', members: [...ALPHA.members, { ...hr, id: 'm-2', userId: 'hr-2' }] },
+    ]
+    server.answers['GET /teams/alpha'] = () => new Promise(() => {})
+    renderTeams('/team')
+    await userEvent.setup().click(within(await row('alpha')).getByRole('link'))
+    const loading = await screen.findByTestId('team-loading', {}, { timeout: 3000 })
+    expect(within(loading).getByText('Нотатки')).toBeTruthy()
+    expect(within(loading).getAllByTestId('skeleton-hr')).toHaveLength(
+      server.teams[0]!.members.filter(({ role }) => role === 'HR').length,
+    )
+    expect(within(loading).getAllByTestId('team-skeleton-row')).toHaveLength(
+      server.teams[0]!.members.length,
+    )
+  })
+
+  it.each([
+    ['ADMIN', 'admin', true],
+    ['HR', 'oksana', true],
+    ['SENIOR', 'oleksii', false],
+    ['DROP', 'denys', false],
+  ])('%s, by the address: a line for the notes in the skeleton: %s', async (role, id, there) => {
+    as(role, id)
+    server.answers['GET /teams/alpha'] = () => new Promise(() => {})
+    server.answers['GET /teams'] = () => new Promise(() => {})
+    renderTeams('/team/alpha')
+    const loading = await screen.findByTestId('team-loading', {}, { timeout: 3000 })
+    expect(within(loading).queryByText('Нотатки') !== null).toBe(there)
+  })
+
   it.each([400, 403, 404])(
     '%i: not found, with the way to the list that keeps its search',
     async (status) => {
@@ -342,6 +399,7 @@ describe('before the team is there, and when it does not come', () => {
       const message = await screen.findByTestId('team-not-found')
       // Beside the list: the heading of the page is the one of the list.
       expect(within(message).getByRole('heading', { level: 2 })).toBeTruthy()
+      expect(screen.getAllByText('Команду не знайдено')).toHaveLength(1)
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
       expect(screen.getByRole('link', { name: 'До списку команд' }).getAttribute('href')).toBe(
         '/team?q=a',

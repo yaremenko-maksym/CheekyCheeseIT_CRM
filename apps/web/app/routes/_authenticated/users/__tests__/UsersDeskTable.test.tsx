@@ -206,7 +206,8 @@ describe('desktop table: columns and row anatomy', () => {
     expect(name).toHaveAttribute('href', '/profile/u-1')
     expect(name).not.toHaveAttribute('aria-describedby')
     expect(row().getByTestId('user-role')).toHaveTextContent(/^Джуніор$/)
-    const mail = row().getByRole('link', { name: 'olena@example.com' })
+    // The space is the test library's reading of `<wbr>`; a browser reads one word.
+    const mail = row().getByRole('link', { name: 'olena @example.com' })
     expect(mail).toHaveAttribute('href', 'mailto:olena@example.com')
     expect(row().getByTestId('user-added')).toHaveTextContent(
       usersRelativeDate(user.createdAt, 'uk', 'щойно'),
@@ -787,13 +788,13 @@ describe('desktop table: toolbar', () => {
   it('offers to clear a search only when there is one', async () => {
     const h = setup({ search: { q: 'ол' } })
     expect(screen.getByRole('searchbox')).toHaveValue('ол')
-    await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
+    const clear = screen.getByRole('button', { name: 'Очистити пошук' })
+    expect(clear).toHaveClass('pointer-coarse:h-11', 'pointer-coarse:w-11')
+    await userEvent.click(clear)
     // Strict: the patch names `q`, so the address drops it.
     expect(h.onSearchChange.mock.calls.at(-1)).toStrictEqual([{ q: undefined }, { replace: true }])
-    expect(screen.getByRole('button', { name: 'Очистити пошук' })).toHaveClass(
-      'pointer-coarse:h-11',
-      'pointer-coarse:w-11',
-    )
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Очистити пошук' })).toBeNull()
   })
 
   it('has no clear button for an empty search', () => {

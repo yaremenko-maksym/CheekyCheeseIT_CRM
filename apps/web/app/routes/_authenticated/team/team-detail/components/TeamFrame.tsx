@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useHeldFocus } from '@/hooks/use-held-focus'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
+import { cn } from '@/lib/utils'
 import { teamInitials } from '../../team-list/components/TeamRows'
 import type { TeamFrameKind } from '../../use-team-frame'
 
@@ -51,7 +52,11 @@ function Identity({
     <div className="flex items-start gap-4 px-4 pt-4 pb-3 sm:px-0">
       <span
         aria-hidden
-        className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-xl font-bold text-primary lg:size-16 lg:text-2xl"
+        className={cn(
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          'flex size-14 shrink-0 items-center justify-center rounded-xl text-xl font-bold lg:size-16 lg:text-2xl',
+          team.archivedAt ? 'bg-muted text-muted-foreground' : 'bg-primary/15 text-primary',
+        )}
       >
         {teamInitials(team.name)}
       </span>

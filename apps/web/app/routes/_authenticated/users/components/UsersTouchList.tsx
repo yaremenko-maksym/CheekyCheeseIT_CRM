@@ -19,6 +19,7 @@ import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROLES, type Role } from '@/components/users/constants'
 import { useOnline } from '@/hooks/use-online'
+import { useSearchText } from '@/hooks/use-search-text'
 import { cn } from '@/lib/utils'
 import {
   hasActiveFilters,
@@ -351,6 +352,9 @@ export function UsersTouchList({
   const { t, i18n } = useLingui()
   const heading = useRef<HTMLHeadingElement>(null)
   const searchBox = useRef<HTMLInputElement>(null)
+  const { text, type } = useSearchText(search.q ?? '', (q) =>
+    onSearchChange({ q: q || undefined }, { replace: true }),
+  )
   const rolePicker = useRef<HTMLDivElement>(null)
   const online = useOnline()
   const mobile = device === 'mobile'
@@ -552,21 +556,19 @@ export function UsersTouchList({
               data-testid="users-touch-search"
               enterKeyHint="search"
               maxLength={SEARCH_MAX_LENGTH}
-              value={search.q ?? ''}
-              onChange={(e) =>
-                onSearchChange({ q: e.target.value || undefined }, { replace: true })
-              }
+              value={text}
+              onChange={(e) => type(e.target.value)}
               placeholder={t`Ім’я, email, Telegram`}
               aria-label={t`Пошук користувачів`}
               className="h-11 w-full rounded-full border border-border bg-card pl-9 pr-11 text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            {search.q ? (
+            {text ? (
               <button
                 type="button"
                 aria-label={t`Очистити пошук`}
                 onClick={() => {
                   searchBox.current!.focus()
-                  onSearchChange({ q: undefined }, { replace: true })
+                  type('')
                 }}
                 className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >

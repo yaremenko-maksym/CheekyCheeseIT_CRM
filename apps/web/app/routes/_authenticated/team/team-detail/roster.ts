@@ -13,6 +13,13 @@ export const activeMember = (team: TeamDto, role: Role): TeamMember | null =>
 export const opensNoProfile = (role: Role | undefined): boolean =>
   role === 'DROP' || role === 'SENIOR'
 
+/** SENIOR and JUNIOR do not see who the juniors are (RBAC rule #1). */
+export const visibleMembers = (
+  members: TeamDto['members'],
+  viewer: Role | undefined,
+): TeamDto['members'] =>
+  viewer === 'JUNIOR' || viewer === 'SENIOR' ? members.filter((m) => m.role !== 'JUNIOR') : members
+
 /** Whose profile this viewer cannot open: a MANAGER is closed to an HR and to another MANAGER. */
 export const isProfileClosed = (
   member: TeamMember,

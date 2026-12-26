@@ -33,6 +33,7 @@ import {
   opensNoProfile,
   teamActiveProjects,
   vacantSeniors,
+  visibleMembers,
 } from './team-detail/roster'
 import { useRemoveMember } from './team-detail/use-remove-member'
 import { useTeamFrame } from './use-team-frame'
@@ -111,7 +112,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
     [usersQuery.data, teamsQuery.data, locale],
   )
 
-  const remove = useRemoveMember(teamId, () => toList(true))
+  const { remove, removing } = useRemoveMember(teamId, team?.members, () => toList(true))
   // The first load again after a failure: its message stays in place until the answer.
   const retrying = teamQuery.isLoading && teamQuery.errorUpdatedAt > 0
   const { pending, showSkeleton } = useRoutePending(teamQuery.isLoading && !retrying)
@@ -140,7 +141,8 @@ function TeamDetail({ teamId }: { teamId: string }) {
     />
   ) : null
   const canEdit = canManage && !shown?.archivedAt
-  const label = missing ? t`Команду не знайдено` : pending ? t`Завантажуємо команду` : t`Команда`
+  // A team that did not come has a message with a heading of its own.
+  const label = pending ? t`Завантажуємо команду` : t`Команда`
 
   return (
     <>
@@ -181,6 +183,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
               viewerRole={user?.role}
               viewerId={user?.id}
               canManage={canManage}
+              removing={removing}
               onRemove={(userId) => {
                 if (userId === user?.id) setForm('leave')
                 else remove({ userId, self: false })
@@ -223,6 +226,9 @@ function TeamDetail({ teamId }: { teamId: string }) {
               facts={opensNoProfile(user?.role)}
               // The list beside the team knows its type; a DROP has no other team.
               drop={user?.role === 'DROP' || listed?.type === 'DROP'}
+              notes={(user?.role === 'ADMIN' || user?.role === 'HR') && (!listed || !!listed.notes)}
+              hrs={listed ? Math.max(1, listed.members.filter((m) => m.role === 'HR').length) : 1}
+              members={listed ? visibleMembers(listed.members, user?.role).length : 3}
             />
           ) : (
             <div aria-busy="true" />

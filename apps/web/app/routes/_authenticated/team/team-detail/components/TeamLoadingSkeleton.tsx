@@ -51,10 +51,23 @@ const Value = ({ className }: { className?: string }) => (
 )
 
 /**
- * The sections of a team before it is there: the real titles, keys and tracks, empty values. `drop`:
- * it is known already that the team has a drop, so his line is there too.
+ * The sections of a team before it is there: the real titles, keys and tracks, empty values. The
+ * lines it will have are known from the list, or are a guess: `drop` and `notes` have one each, an
+ * HR and a member one per person.
  */
-export function TeamLoadingSkeleton({ facts, drop }: { facts: boolean; drop: boolean }) {
+export function TeamLoadingSkeleton({
+  facts,
+  drop,
+  notes,
+  hrs,
+  members,
+}: {
+  facts: boolean
+  drop: boolean
+  notes: boolean
+  hrs: number
+  members: number
+}) {
   return (
     <div data-testid="team-loading">
       <p role="status" className="sr-only">
@@ -72,7 +85,13 @@ export function TeamLoadingSkeleton({ facts, drop }: { facts: boolean; drop: boo
               <Value />
             </RecordField>
             <RecordField label={<Trans>HR</Trans>}>
-              <Value />
+              <div className="grid gap-1 pointer-coarse:gap-[22px]">
+                {Array.from({ length: hrs }, (_, at) => (
+                  <div key={at} data-testid="skeleton-hr">
+                    <Value />
+                  </div>
+                ))}
+              </div>
             </RecordField>
             <RecordField label={<Trans>Статус</Trans>}>
               {/* The badge is 2 px higher than a line of text. */}
@@ -81,10 +100,15 @@ export function TeamLoadingSkeleton({ facts, drop }: { facts: boolean; drop: boo
             <RecordField label={<Trans>Створено</Trans>}>
               <Value />
             </RecordField>
+            {notes ? (
+              <RecordField label={<Trans>Нотатки</Trans>}>
+                <Value />
+              </RecordField>
+            ) : null}
           </RecordFields>
         </RecordSection>
         <RecordSection title={<Trans>Учасники</Trans>}>
-          <TeamRowsSkeleton rows={3} facts={facts} />
+          <TeamRowsSkeleton rows={members} facts={facts} />
         </RecordSection>
       </div>
     </div>

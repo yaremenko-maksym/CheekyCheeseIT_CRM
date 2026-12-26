@@ -4,8 +4,13 @@ import { useLingui } from '@lingui/react/macro'
 import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { assertOnline, extractBackendMessage, hasNoAnswer, OfflineError } from '@/lib/axios-utils'
+import {
+  isUnknownOutcome,
+  NotSentError,
+} from '@/components/users/user-dialog/useUserDialogMutations'
+import { assertOnline, extractBackendMessage, OfflineError } from '@/lib/axios-utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { mayStillRun, sendRequest } from '@/lib/user-writes'
 
 export type EntityType = 'user' | 'team' | 'project'
 
@@ -72,9 +77,16 @@ export function isPlainUserArchive(impact: Extract<ArchiveImpact, { type: 'user'
 
 // ── Writes ────────────────────────────────────────────────────────────────────
 
-/** A team write is refused at the press while there is no connection: nothing is sent. */
-const assertMaySend = (entityType: EntityType) => {
-  if (entityType === 'team') assertOnline()
+/**
+ * A team write is refused at the press while there is no connection, and while the last one of the
+ * same team has no answer and may still run: nothing is sent.
+ */
+async function sendWrite<T>(entityType: EntityType, entityId: string, send: () => Promise<T>) {
+  if (entityType !== 'team') return send()
+  assertOnline()
+  const target = `team-archive ${entityId}`
+  if (mayStillRun(target)) throw new NotSentError(true)
+  return sendRequest(target, send)
 }
 
 function useTeamWriteFailure() {
@@ -87,7 +99,7 @@ function useTeamWriteFailure() {
       toast.error(err.message)
       return true
     }
-    if (!hasNoAnswer(err)) return false
+    if (!isUnknownOutcome(err)) return false
     void qc.invalidateQueries({ queryKey: ['team', entityId] })
     void qc.invalidateQueries({ queryKey: ['teams'] })
     toast.error(t`Невідомо, чи зміни збережено`, {
@@ -108,12 +120,12 @@ export function useArchiveEntity(
   const qc = useQueryClient()
   const { t } = useLingui()
   const toldForTeam = useTeamWriteFailure()
-  return useMutation({
+  const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: async () => {
-      assertMaySend(entityType)
-      return (await api.delete(`/${ENDPOINTS[entityType]}/${entityId}`)).data
+      const path = `/${ENDPOINTS[entityType]}/${entityId}`
+      return (await sendWrite(entityType, entityId, () => api.delete(path))).data
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
@@ -149,6 +161,7 @@ export function useArchiveEntity(
       )
     },
   })
+  return useOneAtATime(mutation)
 }
 
 // ── Unarchive mutation ────────────────────────────────────────────────────────
@@ -176,9 +189,8 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: async ({ cascade }: { cascade?: boolean } = {}) => {
-      assertMaySend(entityType)
-      const suffix = cascade ? '?cascade=true' : ''
-      return (await api.post(`/${ENDPOINTS[entityType]}/${entityId}/unarchive${suffix}`)).data
+      const path = `/${ENDPOINTS[entityType]}/${entityId}/unarchive${cascade ? '?cascade=true' : ''}`
+      return (await sendWrite(entityType, entityId, () => api.post(path))).data
     },
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })

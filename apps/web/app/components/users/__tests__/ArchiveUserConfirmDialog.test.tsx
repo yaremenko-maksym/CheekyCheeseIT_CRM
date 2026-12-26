@@ -159,9 +159,7 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     renderDialog(makeUser({ displayName: 'Oleksiy Kovalenko' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(
-      within(dialog).getByText(
-        'Oleksiy Kovalenko більше не зможе увійти в CRM. Профіль можна відновити з архіву.',
-      ),
+      within(dialog).getByText('Oleksiy Kovalenko більше не зможе увійти в CRM.'),
     ).toBeInTheDocument()
   })
 
@@ -1694,9 +1692,8 @@ describe('ArchiveUserConfirmDialog (users list): the phone sheet', () => {
     const input = await nameField()
     const sheet = screen.getByRole('alertdialog', { name: 'Архівувати' })
     expect(sheet).toHaveAttribute('data-presentation', 'bottom')
-    expect(sheet).toHaveAccessibleDescription(
-      'Oleksiy Kovalenko більше не зможе увійти в CRM. Профіль можна відновити з архіву.',
-    )
+    expect(sheet).toHaveAccessibleDescription('Oleksiy Kovalenko більше не зможе увійти в CRM.')
+    expect(sheet.textContent.match(/Профіль можна відновити з архіву/g)).toHaveLength(1)
     expect(within(sheet).getAllByRole('button')).toEqual([cancel(), submit()])
     expect(submit()).toHaveClass('h-11', 'w-full')
     expect(input).toHaveClass('h-11')

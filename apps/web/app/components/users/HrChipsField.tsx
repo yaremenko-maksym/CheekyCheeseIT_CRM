@@ -153,6 +153,8 @@ export function HrChipsField({
                 variant="ghost"
                 size="sm"
                 className="h-11 gap-1 text-xs lg:pointer-fine:h-7"
+                // The first control of the field: a refused step puts the focus here.
+                aria-invalid={error ? true : undefined}
                 data-testid="user-dialog-hr-add-trigger"
               >
                 <Plus className="h-3.5 w-3.5" /> <Trans>Додати HR</Trans>

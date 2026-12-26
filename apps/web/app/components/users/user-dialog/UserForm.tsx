@@ -462,6 +462,8 @@ export function UserForm({
   }
 
   const next = () => {
+    // The second press of a double one finds the next step under it.
+    if (presses.tooSoon()) return
     setCheckedStep(step)
     if (firstBrokenStep(issuesUpTo(checkCreate().issues, step)) !== null) {
       showFirstIssue()

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { MoreHorizontal, UserMinus } from 'lucide-react'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { Loader2, MoreHorizontal, UserMinus } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TeamDto } from '@crm/shared'
 import {
@@ -21,7 +21,7 @@ import {
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { cn } from '@/lib/utils'
 import { AVATAR_TINT } from '../../../users/components/UsersTouchRow'
-import { canRemoveMember, isProfileClosed } from '../roster'
+import { canRemoveMember, isProfileClosed, visibleMembers } from '../roster'
 import { MemberFacts } from './MemberFacts'
 
 /** Three lines on one height: the skeleton of the section has the same rows. */
@@ -36,6 +36,7 @@ export function MembersCard({
   viewerId,
   canManage,
   onRemove,
+  removing = [],
   action,
 }: {
   members: TeamDto['members']
@@ -43,20 +44,37 @@ export function MembersCard({
   viewerId: string | undefined
   canManage: boolean | undefined
   onRemove: (userId: string) => void
+  /** Whose removal is on its way. */
+  removing?: readonly string[]
   /** «Додати учасника», for those who may. */
   action?: ReactNode
 }) {
   const { t, i18n } = useLingui()
-  // SENIOR and JUNIOR do not see who the juniors are (RBAC rule #1).
-  const visible =
-    viewerRole === 'JUNIOR' || viewerRole === 'SENIOR'
-      ? members.filter((m) => m.role !== 'JUNIOR')
-      : members
+  const visible = visibleMembers(members, viewerRole)
+  const leaving = visible.find(({ userId }) => removing.includes(userId))
+  const saysLeaving = (member: { userId: string; displayName: string }) =>
+    member.userId === viewerId ? t`Виходимо з команди` : t`Виключаємо: ${member.displayName}`
 
-  // Their rows lead nowhere, so they do not answer a pointer.
+  // The row goes with the button or the menu that has the focus: the team takes it.
+  const status = useRef<HTMLParagraphElement>(null)
+  const count = useRef(visible.length)
+  useEffect(() => {
+    const fewer = visible.length < count.current
+    count.current = visible.length
+    if (!fewer) return
+    // A closing menu lets the focus go in a task of its own.
+    const timer = setTimeout(() => {
+      if (document.activeElement !== document.body) return
+      status.current?.closest<HTMLElement>('[data-focus-holder]')?.focus({ preventScroll: true })
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [visible.length])
 
   return (
     <RecordSection title={<Trans>Учасники</Trans>} action={action} testId="team-members">
+      <p ref={status} role="status" data-testid="team-members-status" className="sr-only">
+        {leaving ? saysLeaving(leaving) : null}
+      </p>
       {visible.length === 0 ? (
         <SectionEmpty>
           <Trans>Немає учасників</Trans>
@@ -65,6 +83,11 @@ export function MembersCard({
         <RecordList>
           {visible.map((member) => {
             const closed = isProfileClosed(member, { role: viewerRole, id: viewerId })
+            const pending = removing.includes(member.userId)
+            // It keeps its place and the focus, and opens nothing until the answer.
+            const hold = (e: { preventDefault: () => void }) => {
+              if (pending) e.preventDefault()
+            }
             const who = (
               <ProfileNameLink
                 userId={member.userId}
@@ -130,9 +153,24 @@ export function MembersCard({
                             variant="ghost"
                             size="icon"
                             className="size-11 lg:pointer-fine:size-9"
-                            aria-label={t`Інші дії: ${member.displayName}`}
+                            aria-label={
+                              pending ? saysLeaving(member) : t`Інші дії: ${member.displayName}`
+                            }
+                            aria-disabled={pending || undefined}
+                            aria-busy={pending || undefined}
+                            onPointerDown={hold}
+                            onKeyDown={(e: KeyboardEvent) => {
+                              if (['Enter', ' ', 'ArrowDown'].includes(e.key)) hold(e)
+                            }}
                           >
-                            <MoreHorizontal aria-hidden className="size-5" />
+                            {pending ? (
+                              <Loader2
+                                aria-hidden
+                                className="size-5 animate-spin motion-reduce:animate-none"
+                              />
+                            ) : (
+                              <MoreHorizontal aria-hidden className="size-5" />
+                            )}
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">

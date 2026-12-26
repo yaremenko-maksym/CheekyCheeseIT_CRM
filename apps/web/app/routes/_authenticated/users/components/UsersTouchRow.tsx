@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { EmailText } from '@/components/user-profile/RecordSection'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
@@ -409,7 +410,7 @@ export function UsersTouchRow({
             {actions.isSelf ? you : null}
           </div>
           <div className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {archived ? t`Архівовано ${archived}` : user.email}
+            {archived ? t`Архівовано ${archived}` : <EmailText>{user.email}</EmailText>}
           </div>
           {hidden ? (
             <div
@@ -536,7 +537,7 @@ export function UsersTouchRow({
         ) : null}
         <span className="block text-sm text-muted-foreground">{roleLabel}</span>
         <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {archived ? t`Архівовано ${archived}` : user.email}
+          {archived ? t`Архівовано ${archived}` : <EmailText>{user.email}</EmailText>}
         </span>
       </span>
       {actions.isSelf ? you : null}

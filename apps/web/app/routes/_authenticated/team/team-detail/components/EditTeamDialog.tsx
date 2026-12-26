@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/axios'
 import { translateZodCode } from '@/lib/axios-utils'
+import { fetchTeam } from '../api'
 
 const NAME_MAX = 255
 
@@ -45,10 +46,18 @@ export function EditTeamDialog({
   const share = typed === '' ? null : Number(typed)
   const shareIsValid = typed === '' || (/^\d{1,3}$/.test(typed) && Number(typed) <= 100)
   const shareChanged = share !== stored.share
+  const nameChanged = name !== stored.name
   const notesChanged = notes !== stored.notes
-  const dirty = name !== stored.name || notesChanged || shareChanged
+  const dirty = nameChanged || notesChanged || shareChanged
 
   const write = (body: UpdateTeamDto) => api.patch(`/teams/${team.id}`, body)
+  // A change needs a name with it. An untouched one goes as it is now, not as it was when the form
+  // opened: another person may have renamed the team since.
+  const nameNow = () =>
+    fetchTeam(team.id).then(
+      (now) => now.name,
+      () => team.name,
+    )
 
   return (
     <SectionEditPanel
@@ -65,16 +74,16 @@ export function EditTeamDialog({
         dirty
           ? {
               target: `team ${team.id}`,
-              send: () =>
+              send: async () =>
                 write({
-                  name: name.trim(),
+                  name: nameChanged ? name.trim() : await nameNow(),
                   // Only when changed: another person may have written them since the form opened.
                   ...(notesChanged && { notes }),
                   ...(shareChanged && { seniorSharePercentOverride: share }),
                 }),
-              undo: () =>
+              undo: async () =>
                 write({
-                  name: stored.name,
+                  name: nameChanged ? stored.name : await nameNow(),
                   ...(notesChanged && { notes: stored.notes }),
                   ...(shareChanged && { seniorSharePercentOverride: stored.share }),
                 }),

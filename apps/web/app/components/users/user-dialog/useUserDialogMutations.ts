@@ -15,6 +15,7 @@ import { isStillSignedInAs } from '@/context/auth'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import {
+  assertOnline,
   getApiErrorCode,
   getApiErrorMessage,
   hasNoAnswer,
@@ -167,6 +168,8 @@ export function useUserDialogMutations({
   // The cookie may belong to someone else since the first request (another tab): ask before a write
   // that follows one.
   const assertSameViewer = async (afterUnknown = false) => {
+    // After a lost answer the question itself fails, and the outcome stays unknown.
+    if (!afterUnknown) assertOnline()
     const same = await isStillSignedInAs(queryClient, viewerId).catch(() => {
       throw new NotSentError(afterUnknown)
     })
@@ -176,6 +179,7 @@ export function useUserDialogMutations({
   /** The first send of a form is the press itself; every later one asks who is signed in now. */
   const assertRepeated = async (afterUnknown: boolean) => {
     if (sentBefore.current) await assertSameViewer(afterUnknown)
+    else assertOnline()
     sentBefore.current = true
   }
   const begin = (write: Pick<Write, 'kind' | 'userId' | 'name' | 'email'>) =>
@@ -326,7 +330,7 @@ export function useUserDialogMutations({
       }
       if (!ready) return
       await assertSameViewer().catch((error: unknown) => {
-        throw error instanceof NotSentError ? new ContractNotReadyError(error) : error
+        throw error instanceof OtherViewerError ? error : new ContractNotReadyError(error)
       })
       try {
         await sendRequest(contractTarget, () => api.post(`${path}/ready`))

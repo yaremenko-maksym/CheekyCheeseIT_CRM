@@ -131,7 +131,8 @@ describe('UsersTouchList: phone row', () => {
   it('is one link to the profile, named by what stands on it', () => {
     setup()
     const link = screen.getByRole('link', {
-      name: `Олена Коваль ${roleLabel('SENIOR')} olena@example.com`,
+      // The space is the test library's reading of `<wbr>`; a browser reads one word.
+      name: `Олена Коваль ${roleLabel('SENIOR')} olena @example.com`,
     })
     expect(link).toHaveAttribute('href', '/profile/u-1')
     expect(link).toHaveAttribute('aria-haspopup', 'dialog')
@@ -142,7 +143,7 @@ describe('UsersTouchList: phone row', () => {
   it('marks the own row with «Ви» and says so in the name', () => {
     setup({ all: [makeUser({ id: ME, role: 'ADMIN' })] })
     const link = screen.getByRole('link', {
-      name: `Олена Коваль ${roleLabel('ADMIN')} olena@example.com Ви`,
+      name: `Олена Коваль ${roleLabel('ADMIN')} olena @example.com Ви`,
     })
     expect(within(link).getByText('Ви')).toBeInTheDocument()
   })
@@ -255,7 +256,7 @@ describe('UsersTouchList: phone row', () => {
   it('names the hidden field a search matched', () => {
     setup({ all: [makeUser({ telegram: '@olenka_dev' })], search: { q: 'olenka' } })
     const link = screen.getByRole('link', {
-      name: `Олена Коваль Telegram: @ olenka _dev ${roleLabel('SENIOR')} olena@example.com`,
+      name: `Олена Коваль Telegram: @ olenka _dev ${roleLabel('SENIOR')} olena @example.com`,
     })
     expect(within(link).getByText('olenka').tagName).toBe('MARK')
   })
@@ -383,9 +384,15 @@ describe('UsersTouchList: filters', () => {
       target: { value: '' },
     })
     expect(onSearchChange).toHaveBeenLastCalledWith({ q: undefined }, { replace: true })
-    onSearchChange.mockClear()
+    expect(screen.queryByRole('button', { name: 'Очистити пошук' })).toBeNull()
+  })
+
+  it('«Очистити пошук» empties the field at once and leaves the focus in it', async () => {
+    const { onSearchChange } = setup({ search: { q: 'ol' } })
     await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
-    expect(onSearchChange).toHaveBeenCalledWith({ q: undefined }, { replace: true })
+    expect(onSearchChange.mock.calls).toEqual([[{ q: undefined }, { replace: true }]])
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
   })
 
   it('picks a role from the phone sheet', async () => {
@@ -743,7 +750,7 @@ describe('UsersTouchList: exact contracts', () => {
     setup({ all: [makeUser({ techStack: ['Rust', 'Go'] })], search: { q: 'rust' } })
     expect(
       screen.getByRole('link', {
-        name: `Олена Коваль Технології: Rust , Go ${roleLabel('SENIOR')} olena@example.com`,
+        name: `Олена Коваль Технології: Rust , Go ${roleLabel('SENIOR')} olena @example.com`,
       }),
     ).toBeInTheDocument()
   })

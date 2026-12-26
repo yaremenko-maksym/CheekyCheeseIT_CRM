@@ -97,6 +97,24 @@ describe('undo-toast store', () => {
     }
   })
 
+  it('a double press on «Скасувати» is one request; after its failure it can be pressed again', async () => {
+    const store = await import('@/lib/undo-toast')
+    const { result } = renderHook(() => store.useVisibleFeedback())
+    let fail!: (why: Error) => void
+    const undo = vi.fn(() => new Promise<void>((_done, refuse) => (fail = refuse)))
+    const onError = vi.fn()
+    act(() => store.undoToast({ message: msg`Архівовано: Тест`, undo, onError }))
+    const press = () => result.current[0]!.action!.run()
+    press()
+    press()
+    expect(undo).toHaveBeenCalledOnce()
+    await act(async () => fail(new Error('network down')))
+    expect(onError).toHaveBeenCalledOnce()
+    press()
+    expect(undo).toHaveBeenCalledTimes(2)
+    act(() => store.clearSnackbars())
+  })
+
   it('takes another action label, and «Скасувати» stays the default', async () => {
     const store = await import('@/lib/undo-toast')
     const { result } = renderHook(() => store.useVisibleFeedback())

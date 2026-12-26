@@ -27,8 +27,10 @@ import {
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROLES, type Role } from '@/components/users/constants'
+import { EmailText } from '@/components/user-profile/RecordSection'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { useOnline } from '@/hooks/use-online'
+import { useSearchText } from '@/hooks/use-search-text'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut, useShortcut } from '@/lib/shortcuts'
@@ -239,6 +241,8 @@ function DeskRow({
   const telegramHref = user.telegram ? safeTelegramHref(user.telegram) : undefined
   const editId = `user-row-edit-${user.id}`
   const menuId = `user-row-menu-${user.id}`
+  /** The menu closes for the form: its first field has the focus, the button must not take it back. */
+  const opensForm = useRef(false)
 
   return (
     <tr
@@ -314,7 +318,7 @@ function DeskRow({
                 LINK,
               )}
             >
-              {user.email}
+              <EmailText>{user.email}</EmailText>
             </a>
           ) : null}
         </div>
@@ -331,7 +335,7 @@ function DeskRow({
             href={mailto}
             className={cn('text-muted-foreground [overflow-wrap:anywhere]', LINK)}
           >
-            {user.email}
+            <EmailText>{user.email}</EmailText>
           </a>
         </td>
       )}
@@ -425,6 +429,10 @@ function DeskRow({
                   aria-label={t`Дії з користувачем`}
                   data-self={archiveRefused ? 'true' : undefined}
                   className="w-60 py-1 pointer-coarse:w-[280px] data-[self=true]:w-80"
+                  onCloseAutoFocus={(e) => {
+                    if (opensForm.current) e.preventDefault()
+                    opensForm.current = false
+                  }}
                 >
                   <DropdownMenuItem
                     asChild
@@ -436,7 +444,10 @@ function DeskRow({
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onSelect={() => onEdit(user, menuId)}
+                    onSelect={() => {
+                      opensForm.current = true
+                      onEdit(user, menuId)
+                    }}
                     className="min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base"
                   >
                     <Pencil aria-hidden className="h-4 w-4" />
@@ -508,6 +519,9 @@ export function UsersDeskTable({
   // Its key is drawn on the page's «Додати користувача» button (spec §2.4).
   useShortcut({ key: 'c', label: CREATE_LABEL, group: 'general', run: onCreate })
   const status: UsersStatus = search.status ?? 'active'
+  const { text, type } = useSearchText(search.q ?? '', (q) =>
+    onSearchChange({ q: q || undefined }, { replace: true }),
+  )
   // `searchMatchReason` and the highlight trim the query themselves.
   const query = search.q ?? ''
   const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
@@ -621,21 +635,19 @@ export function UsersDeskTable({
               data-testid="users-desk-search"
               enterKeyHint="search"
               maxLength={SEARCH_MAX_LENGTH}
-              value={search.q ?? ''}
-              onChange={(e) =>
-                onSearchChange({ q: e.target.value || undefined }, { replace: true })
-              }
+              value={text}
+              onChange={(e) => type(e.target.value)}
               placeholder={shortPlaceholder ? t`Ім’я, email` : t`Ім’я, email, Telegram`}
               aria-label={t`Пошук користувачів`}
               className="h-8 w-full rounded-lg border border-input-border bg-surface pl-8 pr-8 text-[13px] placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none pointer-coarse:h-11 pointer-coarse:pr-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            {search.q ? (
+            {text ? (
               <button
                 type="button"
                 aria-label={t`Очистити пошук`}
                 onClick={() => {
                   searchBox.current!.focus()
-                  onSearchChange({ q: undefined }, { replace: true })
+                  type('')
                 }}
                 className={cn(
                   ICON_BUTTON,

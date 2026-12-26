@@ -4,7 +4,7 @@
  * React Query is real; only the HTTP client, the router and the editor are replaced.
  */
 import { feedback } from '@/test/feedback'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
@@ -155,6 +155,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   pace.ms = 0
+  onlineManager.setOnline(true)
   vi.restoreAllMocks()
 })
 const realNow = Date.now
@@ -199,6 +200,7 @@ async function fillJunior() {
   type('user-dialog-email', 'daryna@example.com')
   press('wizard-next-btn')
   expect(stepShown()).toBe('2')
+  if (pace.ms) afterDoublePress()
   press('wizard-next-btn')
   expect(stepShown()).toBe('3')
   type('user-dialog-legal-full-name', 'Ярошенко Дарина Іванівна')
@@ -285,12 +287,56 @@ describe('create steps', () => {
     expect(http.post).not.toHaveBeenCalled()
   })
 
+  it('a double press on «Далі» goes one step on', () => {
+    pace.ms = 500
+    open()
+    type('user-dialog-name', 'Дарина Ярошенко')
+    type('user-dialog-email', 'daryna@example.com')
+    press('wizard-next-btn')
+    press('wizard-next-btn')
+    expect(stepShown()).toBe('2')
+    expect(screen.queryByRole('alert')).toBeNull()
+    afterDoublePress()
+    press('wizard-next-btn')
+    expect(stepShown()).toBe('3')
+  })
+
+  it('a senior without an HR and technical roles: the focus goes to the HR, the first of the two', async () => {
+    const user = userEvent.setup()
+    // The only HR would be picked already.
+    const answer = http.get.getMockImplementation()!
+    http.get.mockImplementation(async (url: string) =>
+      url.startsWith('/users')
+        ? {
+            data: ['Ірина', 'Оксана'].map((displayName, at) => ({
+              id: `hr-${at}`,
+              role: 'HR',
+              archivedAt: null,
+              displayName,
+              email: `hr${at}@example.com`,
+            })),
+          }
+        : answer(url),
+    )
+    open()
+    type('user-dialog-name', 'Дарина Ярошенко')
+    type('user-dialog-email', 'daryna@example.com')
+    press('wizard-next-btn')
+    await user.click(screen.getByTestId('user-dialog-role-trigger'))
+    await user.click(await screen.findByRole('option', { name: 'Сеньйор' }))
+    const add = await screen.findByTestId('user-dialog-hr-add-trigger')
+    press('wizard-next-btn')
+    await waitFor(() => expect(add).toHaveFocus())
+    expect(add).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('a double press on «Далі» does not create the user from a step that is filled already', async () => {
     open()
     await fillJunior()
     press('wizard-back-btn')
     expect(stepShown()).toBe('2')
     pace.ms = 500
+    afterDoublePress()
     press('wizard-next-btn')
     expect(stepShown()).toBe('3')
     press('user-dialog-submit')
@@ -572,6 +618,24 @@ describe('a create that failed', () => {
       ),
     )
     expect(http.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('without a connection it says that nothing was sent, also for the next press', async () => {
+    http.post.mockRejectedValue(NO_ANSWER)
+    open()
+    await fillJunior()
+    act(() => onlineManager.setOnline(false))
+    for (let time = 0; time < 2; time++) {
+      press('user-dialog-submit')
+      await waitFor(() =>
+        expect(screen.getByTestId('user-create-failed')).toHaveTextContent(
+          'Немає з’єднання, нічого не надіслано.',
+        ),
+      )
+      await settle()
+    }
+    expect(screen.queryByTestId('user-create-unknown')).toBeNull()
+    expect(http.post).not.toHaveBeenCalled()
   })
 
   it('a refusal without a reason: a general one', async () => {
@@ -998,6 +1062,17 @@ describe('edit', () => {
     await act(async () => answer({ data: { user: OLEH_FULL, permissions: {}, data: {} } }))
     expect(await ready()).toHaveValue(IBAN)
     expect(screen.queryByTestId('user-edit-loading')).toBeNull()
+  })
+
+  it('without a connection a save says that nothing was sent', async () => {
+    http.patch.mockRejectedValue(NO_ANSWER)
+    openEdit()
+    await ready()
+    type('user-dialog-name', 'Олег Ткаченко')
+    act(() => onlineManager.setOnline(false))
+    press('user-dialog-submit')
+    expect(await screen.findByText(/Немає з’єднання, нічого не надіслано/)).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
   })
 
   it('a profile that did not load can be asked for again', async () => {

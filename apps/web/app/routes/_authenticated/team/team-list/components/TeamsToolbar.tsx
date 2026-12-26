@@ -6,6 +6,7 @@ import { Archive, ArrowUpDown, Search, WifiOff, X } from 'lucide-react'
 import { StaleNotice } from '@/components/user-profile/ProfileStates'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useOnline } from '@/hooks/use-online'
+import { useSearchText } from '@/hooks/use-search-text'
 import { useSearchShortcut } from '@/lib/shortcuts'
 import { cn } from '@/lib/utils'
 import { OptionPicker } from '../../../users/components/OptionPicker'
@@ -121,6 +122,9 @@ export function TeamsToolbar({
   const online = useOnline()
   const device = useDeviceClass()
   useSearchShortcut(searchBox)
+  const { text, type } = useSearchText(search.q ?? '', (q) =>
+    onSearchChange({ q: q || undefined }, { replace: true }),
+  )
   const sort = SORTS.find(({ value }) => value === (search.sort ?? 'name'))!
   const filtering = (search.q ?? '').trim() !== ''
 
@@ -155,10 +159,8 @@ export function TeamsToolbar({
             type="search"
             enterKeyHint="search"
             maxLength={TEAMS_QUERY_MAX}
-            value={search.q ?? ''}
-            onChange={(event) =>
-              onSearchChange({ q: event.target.value || undefined }, { replace: true })
-            }
+            value={text}
+            onChange={(event) => type(event.target.value)}
             placeholder={t`Пошук за назвою`}
             aria-label={t`Пошук команд`}
             className={cn(
@@ -168,14 +170,14 @@ export function TeamsToolbar({
               FOCUS_RING,
             )}
           />
-          {search.q ? (
+          {text ? (
             <button
               type="button"
               aria-label={t`Очистити пошук`}
               onClick={() => {
                 // The button goes away with the text: the focus stays in the field.
                 searchBox.current?.focus()
-                onSearchChange({ q: undefined }, { replace: true })
+                type('')
               }}
               className={cn(
                 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
