@@ -1136,6 +1136,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       })
       const out = await h.svc.declareUsdtProjectIncome(base, ADMIN)
       expect(out).toEqual({ id: 'winner-id' })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
       const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
       expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
     })
@@ -1163,6 +1164,32 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
       const boom = new Error('boom')
       const h = mk({ projectRow: usdtProject, transactionError: boom })
       await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toBe(boom)
+    })
+  })
+
+  describe('deadlock with a person archive', () => {
+    const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' })
+
+    it('killed while it books the obligations → runs again, one result, nothing kept from the first', async () => {
+      const h = mk({ projectRow: usdtProject })
+      consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+      bookObligationsMock.mockRejectedValueOnce(deadlock)
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({
+        id: 'new-tx-id',
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(2)
+      expect(bookObligationsMock).toHaveBeenCalledTimes(2)
+      expect(h.order).toEqual(['commit'])
+      expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(null)
+    })
+
+    it('killed on every attempt → 409, never the raw database error', async () => {
+      const h = mk({ projectRow: usdtProject, transactionError: deadlock })
+      await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(3)
     })
   })
 })

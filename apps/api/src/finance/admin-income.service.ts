@@ -6,7 +6,11 @@ import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
-import { isUniqueViolation, uniqueViolationConstraint } from '../database/pg-errors'
+import {
+  isUniqueViolation,
+  uniqueViolationConstraint,
+  withDeadlockRetry,
+} from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
@@ -643,7 +647,7 @@ export class AdminIncomeService {
     let txId: string
     let reclaimed: ReclaimRecord | null = null
     try {
-      txId = await this.db.db.transaction(async (dbtx) => {
+      const book = async (dbtx: DrizzleTx) => {
         if (namedReceiverId)
           await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
@@ -739,7 +743,9 @@ export class AdminIncomeService {
         })
 
         return tx!.id
-      })
+      }
+      // A person archive locks the creditor's `users` row first and the project after it.
+      txId = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // PR #367 (MED-1 race): two concurrent submits with the SAME key both miss
       // the early-SELECT (it runs outside any lock); A commits, B's insert hits
