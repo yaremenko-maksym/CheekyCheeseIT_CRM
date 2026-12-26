@@ -54,6 +54,8 @@ const pressBeside = (at: number) => {
 
 beforeEach(async () => {
   close.mockClear()
+  // The box of the case before has just closed under an Enter.
+  fireEvent.keyDown(document.body, { key: 'Shift' })
   await loadCatalog('uk')
 })
 

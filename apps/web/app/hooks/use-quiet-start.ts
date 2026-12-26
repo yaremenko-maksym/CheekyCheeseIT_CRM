@@ -3,6 +3,12 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent 
 /** The CSS half of the rule is `.quiet-start` in `globals.css`: keep the two times equal. */
 export const QUIET_MS = 500
 
+/** Enter and Space press a control; in a text they are typing. */
+const isPressKey = ({ key, target }: { key: string; target: EventTarget | null }) =>
+  key === 'Enter'
+    ? !(target instanceof HTMLTextAreaElement)
+    : key === ' ' && target instanceof HTMLButtonElement
+
 type OutsideEvent = CustomEvent<{ originalEvent: Event }>
 
 /**
@@ -78,11 +84,7 @@ export function useQuietStart(isQuiet: boolean): {
     className: isQuiet ? 'quiet-start' : undefined,
     onKeyDownCapture: isQuiet
       ? (event) => {
-          const isPress =
-            event.key === 'Enter'
-              ? !(event.target instanceof HTMLTextAreaElement)
-              : event.key === ' ' && event.target instanceof HTMLButtonElement
-          if (!isPress || !(event.repeat || isEarly(event.timeStamp))) return
+          if (!isPressKey(event) || !(event.repeat || isEarly(event.timeStamp))) return
           event.preventDefault()
           event.stopPropagation()
         }
@@ -99,3 +101,75 @@ export function QuietStart({ onAppear }: { onAppear: () => void }) {
   useLayoutEffect(() => start(), [])
   return null
 }
+
+/** So far from its first one, px, a second press is still a press on the same place. */
+const SAME_PLACE = 40
+
+/** The dialog or the sheet a press is in; a popover or a menu, also one of a dialog, is neither. */
+const boxOf = (target: EventTarget | null) =>
+  target instanceof Element && !target.closest('[data-radix-popper-content-wrapper]')
+    ? target.closest<HTMLElement>('[role=dialog], [role=alertdialog]')
+    : null
+
+/**
+ * The other end of the same rule, for every dialog and sheet: the press that closed one is over with
+ * it, so its second tap, or the key that is still held, must not press what stood behind. Counted
+ * from the close, which may come later than the press; a press on another place counts at once.
+ */
+function watchClosedBoxes() {
+  let last: { box: HTMLElement; key?: string; x: number; y: number } | undefined
+  let closedAt: number | undefined
+  let isSecond = false
+  const observer = new MutationObserver(() => {
+    if (last!.box.isConnected && last!.box.dataset['state'] !== 'closed') return
+    observer.disconnect()
+    closedAt = performance.now()
+  })
+  const remember = (box: HTMLElement | null, press: { key?: string; x: number; y: number }) => {
+    observer.disconnect()
+    closedAt = undefined
+    last = box ? { ...press, box } : undefined
+    if (last)
+      observer.observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['data-state'],
+      })
+  }
+  const isJustClosed = (at: number) => closedAt !== undefined && at - closedAt < QUIET_MS
+  const stop = (event: Event) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      const { clientX: x, clientY: y } = event
+      // A screen reader presses without a place: 0, 0.
+      isSecond =
+        (x !== 0 || y !== 0) &&
+        last !== undefined &&
+        last.key === undefined &&
+        Math.hypot(x - last.x, y - last.y) <= SAME_PLACE &&
+        isJustClosed(event.timeStamp)
+      if (isSecond) stop(event)
+      else remember(boxOf(event.target), { x, y })
+    },
+    true,
+  )
+  // All that the browser makes of one press; a key clicks with `detail` 0.
+  for (const type of ['mousedown', 'pointerup', 'mouseup', 'click'] as const)
+    document.addEventListener(type, (event) => isSecond && (type !== 'click' || event.detail !== 0) && stop(event), true)
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const isSame = last?.key === event.key && closedAt !== undefined && isPressKey(event)
+      if (isSame && (event.repeat || isJustClosed(event.timeStamp))) stop(event)
+      else if (!event.repeat)
+        remember(isPressKey(event) ? boxOf(event.target) : null, { key: event.key, x: 0, y: 0 })
+    },
+    true,
+  )
+}
+watchClosedBoxes()

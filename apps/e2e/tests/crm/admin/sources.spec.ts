@@ -4,7 +4,7 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, mockAuthAs, test, USERS } from '../../fixtures'
-import { centre, expectQuietStart, HANDS } from '../../../fixtures/double-press'
+import { centre, expectQuietStart, HANDS, press, takesPress } from '../../../fixtures/double-press'
 import { jsonValid } from '../../fixtures/route-helpers'
 import {
   expectNoAdminOverflow,
@@ -335,4 +335,111 @@ for (const width of [375, 768, 1440])
     await expect(page.getByTestId('back-button')).toHaveCount(width < 640 ? 0 : 1)
     await page.getByRole('link', { name: 'До списку джерел' }).click()
     await expect(page).toHaveURL(/\/admin\/sources$/)
+  })
+
+/** Every source is on, and the page is longer than the screen: a switch can stand under any button. */
+const MANY = Array.from({ length: 9 }, (_, n) => ({
+  ...SOURCE,
+  id: ID.replace(/^1/, String(n + 1)),
+}))
+
+for (const { viewport, hasTouch } of HANDS)
+  test.describe(`${viewport.width}: a second press after the question about a reset`, () => {
+    test.use({ viewport, hasTouch })
+
+    /** The question of the first source, open and quiet no more; a switch behind its button. */
+    async function ask(page: Page, button: string) {
+      const writes: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET') writes.push(r.method())
+      })
+      await page.route(HEALTH_URL, (route) =>
+        jsonValid(route, jobSourceOperationalListSchema, { items: MANY, sourcingNotice: null }),
+      )
+      for (const write of ['admin/sources/*/reset-failures', 'sources/*'])
+        await page.route(`${API_GLOB}/job-sourcing/${write}`, (r) => r.fulfill({ status: 204 }))
+      // The question stands in its place at once.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('/admin/sources')
+      const opener = page.getByTestId('job-source-reset-trigger').first()
+      const switches = page.getByTestId('job-source-enable-switch')
+      const question = page.getByRole('dialog', { name: /^Скинути помилки джерела/ })
+      const answer = question.getByRole('button', { name: button, exact: true })
+      await opener.press('Enter')
+      const { x, y } = await centre(await takesPress(answer))
+      await page.keyboard.press('Escape')
+      await expect(question).toHaveCount(0)
+      // On a phone the button is as wide as the page, so a switch can stand right behind it.
+      let at = { x, y }
+      if (viewport.width < 640) {
+        const tops = await Promise.all(MANY.map((_, n) => centre(switches.nth(n))))
+        const n = tops.findIndex((place) => place.y >= y)
+        await page.mouse.move(x, 200)
+        await page.mouse.wheel(0, tops[n]!.y - y)
+        await expect
+          .poll(async () => Math.abs((await centre(switches.nth(n))).y - y))
+          .toBeLessThan(8)
+        at = await centre(switches.nth(n))
+      }
+      await opener.evaluate((el) => (el as HTMLElement).click())
+      await question.getByRole('textbox').fill('Перевірка')
+      await takesPress(answer)
+      writes.length = 0
+      const closed = () =>
+        page.waitForFunction(() => !document.querySelector('[role=dialog][data-state=open]'))
+      return { at, writes, switches, closed, question }
+    }
+
+    for (const gap of [100, 250, 450])
+      test(`after ${gap} ms it presses nothing behind the answer`, async ({ asAdmin: page }) => {
+        const { at, writes, closed, question } = await ask(page, 'Скинути')
+        await press(page, hasTouch, at)
+        await closed()
+        await page.waitForTimeout(gap)
+        await press(page, hasTouch, at)
+        await page.waitForTimeout(400)
+        expect(writes).toEqual(['POST'])
+        await expect(question).toHaveCount(0)
+        await expect(page).toHaveURL(/\/admin\/sources$/)
+      })
+
+    test('nor behind the cancel', async ({ asAdmin: page }) => {
+      const { at, writes, closed, question } = await ask(page, 'Скасувати')
+      await press(page, hasTouch, at)
+      await closed()
+      await page.waitForTimeout(100)
+      await press(page, hasTouch, at)
+      await page.waitForTimeout(400)
+      expect(writes).toEqual([])
+      await expect(question).toHaveCount(0)
+      await expect(page).toHaveURL(/\/admin\/sources$/)
+    })
+
+    test('on another place it counts at once', async ({ asAdmin: page }) => {
+      const { at, writes, closed, switches } = await ask(page, 'Скинути')
+      await press(page, hasTouch, at)
+      await closed()
+      await page.waitForTimeout(100)
+      const places = await Promise.all(MANY.map((_, n) => centre(switches.nth(n))))
+      const far = places.find(
+        (p) => Math.hypot(p.x - at.x, p.y - at.y) > 60 && p.y > 60 && p.y < viewport.height - 70,
+      )!
+      await press(page, hasTouch, far)
+      await expect.poll(() => writes).toEqual(['POST', 'PATCH'])
+    })
+
+    if (viewport.width < 640)
+      for (const [how, wait] of [
+        ['on the same place it counts after the half second', 600],
+        ['after Escape it counts at once', 100],
+      ] as const)
+        test(how, async ({ asAdmin: page }) => {
+          const { at, writes, closed } = await ask(page, 'Скинути')
+          if (wait === 600) await press(page, hasTouch, at)
+          else await page.keyboard.press('Escape')
+          await closed()
+          await page.waitForTimeout(wait)
+          await press(page, hasTouch, at)
+          await expect.poll(() => writes).toEqual(wait === 600 ? ['POST', 'PATCH'] : ['PATCH'])
+        })
   })

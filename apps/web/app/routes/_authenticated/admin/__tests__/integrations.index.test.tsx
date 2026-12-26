@@ -58,6 +58,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 
 import { toast } from 'sonner'
 import { CreateDialog, SecretDialog } from '../components/integrations/ConnectionDialogs'
+import { QUIET_MS } from '@/hooks/use-quiet-start'
 import { Route } from '../integrations.index'
 
 // Real people answer later; a case about the first half second turns the rule on.
@@ -1336,6 +1337,8 @@ describe('the keyboard', () => {
 
   /** Opens the menu of the first card and takes an action, both from the keyboard. */
   async function take(user: User, action: string, role: 'menuitem' | 'button') {
+    // The box of the case before has just closed under an Enter.
+    await user.keyboard('{Shift}')
     act(() => trigger().focus())
     await user.keyboard('{Enter}')
     const item = await screen.findByRole(role, { name: action })
@@ -1365,6 +1368,8 @@ describe('the keyboard', () => {
         // White on the red fill is below AA (foundation.md «Ink vs fill»).
         for (const answer of within(question).getAllByRole('button'))
           expect(answer).not.toHaveClass('bg-destructive')
+        // On a phone an Enter has just closed the sheet of actions; at once it would be its second press.
+        await new Promise((later) => setTimeout(later, QUIET_MS))
         await user.keyboard('{Enter}')
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
         await waitFor(() => expect(trigger()).toHaveFocus())
