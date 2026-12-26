@@ -1492,6 +1492,7 @@ msgstr "Member / Project"
 msgid "Новий користувач"
 msgstr "New user"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Доходи в роботі"
 msgstr "Income in progress"
@@ -1674,6 +1675,10 @@ msgstr "The end cannot be before the start"
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові."
 msgstr "Used in the MSA contract instead of the first and last name. Format as in the passport: last name, first name, patronymic."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Завантажуємо платників…"
+msgstr "Loading payers…"
 
 #: apps/web/app/routes/_authenticated/stats/components/StatsStates.tsx
 msgid "Графік і підсумки з’являться після першого оплаченого доходу."
@@ -9314,6 +9319,7 @@ msgstr "Updates are available."
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Вкажіть, чому дата така давня"
 msgstr "Say why the date is so old"
 
@@ -11573,6 +11579,7 @@ msgid "Пароль скопійовано"
 msgstr "Password copied"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Оплату підтверджено"
 msgstr "The payment has been confirmed"
@@ -11926,7 +11933,6 @@ msgstr "the last page is almost empty"
 msgid "проти {comparedMonth}"
 msgstr "vs. {comparedMonth}"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Очікують валідації або виплати"
 msgstr "Awaiting validation or payout"

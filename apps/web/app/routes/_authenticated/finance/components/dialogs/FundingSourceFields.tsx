@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
@@ -140,6 +141,14 @@ export function FundingSourceFields({
               {account === u.id && <div className="h-2 w-2 rounded-full bg-primary shrink-0" />}
             </button>
           ))}
+          {payersQuery.isLoading && (
+            <div role="status">
+              <span className="sr-only">
+                <Trans>Завантажуємо платників…</Trans>
+              </span>
+              <Skeleton className="h-13 w-full rounded-lg" />
+            </div>
+          )}
         </div>
 
         {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an

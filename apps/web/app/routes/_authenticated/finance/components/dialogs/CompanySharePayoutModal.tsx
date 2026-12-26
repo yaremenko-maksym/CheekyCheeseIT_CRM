@@ -10,6 +10,7 @@ import type { TransactionDto } from '@crm/shared'
 import { formatDate, kyivToday, transactionBusinessDay } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { translateApiError } from '@/lib/axios-utils'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -724,7 +725,7 @@ export function CompanySharePayoutModal({
               </div>
             </CrmDialogBody>
 
-            <CrmDialogFooter>
+            <CrmDialogFooter onMouseDown={keepFieldFocus}>
               <Button
                 variant="outline"
                 onClick={handleClose}

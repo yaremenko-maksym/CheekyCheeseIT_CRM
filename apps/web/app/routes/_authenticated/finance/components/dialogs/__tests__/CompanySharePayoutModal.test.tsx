@@ -951,6 +951,8 @@ describe('CompanySharePayoutModal — a malformed hash on step 2', () => {
   it('shows the error under the field and sends nothing', async () => {
     const field = await openPayment()
     fireEvent.change(field, { target: { value: '0xabc123' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('company-share-submit-payment'))).toBe(false)
     fireEvent.click(screen.getByTestId('company-share-submit-payment'))
     expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
     expect(payPayoutRequestMock).not.toHaveBeenCalled()

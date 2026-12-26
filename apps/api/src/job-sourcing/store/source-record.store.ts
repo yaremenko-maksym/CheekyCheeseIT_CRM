@@ -212,6 +212,9 @@ async function writeObservation(
     )
     targetVersion = Number(moved[0]?.['observation_seq'])
   }
+  // A link is not content: the newest observation moves it without a revision (a source may issue a
+  // new one on each search, and the first one seen can go dead). An older observation never does.
+  const link = notOlder ? sql`source_url = ${p.sourceUrl}, ` : sql``
   await tx.execute(
     advanced
       ? sql`UPDATE job_source_records
@@ -219,7 +222,8 @@ async function writeObservation(
                    application_url = ${p.applicationUrl},
                    last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
              WHERE id = ${record.id}::uuid`
-      : sql`UPDATE job_source_records SET last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+      : sql`UPDATE job_source_records
+               SET ${link}last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
              WHERE id = ${record.id}::uuid`,
   )
 
