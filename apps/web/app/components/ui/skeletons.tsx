@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils'
 import { DATE_LINE, ROW_ROOT_CLASS, RowGrid } from './list-row'
 import { Skeleton } from './skeleton'
 
@@ -21,9 +22,12 @@ function Bar({ width }: { width: string }) {
 export function RowSkeleton({
   lead = false,
   besideAction = false,
+  factsClass,
 }: {
   lead?: boolean
   besideAction?: boolean
+  /** With `besideAction`: the class of the second track of line 2, as the loaded row has it. */
+  factsClass?: string | undefined
 }) {
   return (
     <div
@@ -45,7 +49,7 @@ export function RowSkeleton({
               <span className="flex h-5 items-center">
                 <Bar width="w-14" />
               </span>
-              <span className={`flex h-5 items-center ${DATE_LINE}`}>
+              <span className={cn(`flex h-5 items-center ${DATE_LINE}`, factsClass)}>
                 <Bar width="w-14" />
               </span>
             </>

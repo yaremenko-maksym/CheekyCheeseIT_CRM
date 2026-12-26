@@ -73,7 +73,7 @@ export function KpiGroup({
           data-counts={counts || undefined}
           // The one box a pair may have inside a `dl`. With a third line the label takes the slack:
           // beside wrapped labels a one-line label still leaves the figures of the row on one line.
-          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] data-counts:grid-cols-[minmax(0,1fr)_minmax(24px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] lg:max-xl:px-3"
+          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] max-sm:data-counts:grid-cols-[minmax(0,1fr)_minmax(24px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] lg:max-xl:px-3"
         >
           <dt className="text-[15px] leading-[22px] text-foreground sm:text-[13px] sm:leading-5 sm:text-muted-foreground">
             {item.label}

@@ -46,6 +46,7 @@ import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pend
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { brokenWords } from '../fixtures/broken-words'
+import { figuresUnderLabels } from '../fixtures/figure-under-label'
 import { settled } from '../fixtures/settled'
 
 // CRM root, anchored on the WHOLE url — matches `/` (and `/?x`) but NOT `/team` etc.
@@ -584,6 +585,10 @@ const pillGap = (row: Locator) =>
     )
   })
 
+/** Another system draws the same font a little wider: the letters stand further apart here. */
+const widerFont = (page: Page, by = 0.2) =>
+  page.addStyleTag({ content: `:root { letter-spacing: ${by}px }` }).then(() => undefined)
+
 test.describe('Home of ADMIN: the money rows', () => {
   const id = (n: number) => `b4000000-0000-4000-8000-00000000000${n}`
   const moneyRow = (n: number, type: string, status: string, over: object = {}) => ({
@@ -751,6 +756,65 @@ test.describe('Home of ADMIN: the money rows', () => {
     }
 
   for (const locale of ['uk', 'en'] as const)
+    for (const width of [320, 360, 640]) {
+      test(`${width}px, ${locale}: the status lies on no date, also in a wider font`, async ({
+        page,
+      }) => {
+        await mockAuthAs(page, { ...USERS.admin, locale })
+        await mockSummary(page, ROWS)
+        await page.setViewportSize({ width, height: 1000 })
+        await page.goto('/')
+        const rows = page.getByTestId('admin-active-tx-table').getByRole('listitem')
+        await expect(rows).toHaveCount(ROWS.length)
+        await page.evaluate(() => document.fonts.ready)
+        const covered = () =>
+          rows.evaluateAll((all) =>
+            all.map((li) => {
+              const words = document.createRange()
+              words.selectNodeContents(
+                li.querySelector('[data-slot="money-row-type"] + * .tabular-nums')!,
+              )
+              const date = words.getBoundingClientRect()
+              const status = li
+                .querySelector('[class*="rounded-md border"]')!
+                .getBoundingClientRect()
+              return (
+                date.right > status.left && date.top < status.bottom && status.top < date.bottom
+              )
+            }),
+          )
+        expect(await covered()).toEqual(ROWS.map(() => false))
+        await widerFont(page, 0.3)
+        expect(await covered()).toEqual(ROWS.map(() => false))
+      })
+    }
+
+  for (const width of [640, 678, 768, 1024])
+    test(`${width}px: a grey row is as high as a loaded one`, async ({ asAdmin: page }) => {
+      let open = () => {}
+      const held = new Promise<void>((resolve) => (open = resolve))
+      // The last row has no link: a finger gets 4 px more for one.
+      const row = moneyRow(2, 'SENIOR_INCOME', 'PENDING', { senderId: null, senderName: null })
+      await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), async (r) => {
+        await held
+        await jsonValid(r, adminSummarySchema, { kpis: KPIS, activeTransactions: [ROWS[0], row] })
+      })
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto('/')
+      const grey = page.locator('[data-slot="skeleton-row"]').nth(1).locator('..')
+      await expect(grey).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const before = (await grey.boundingBox())!.height
+      open()
+      const rows = page.getByTestId('admin-active-tx-table').getByRole('listitem')
+      await expect(rows).toHaveCount(2)
+      expect({ before, after: (await rows.nth(1).boundingBox())!.height }).toEqual({
+        before: 85,
+        after: 85,
+      })
+    })
+
+  for (const locale of ['uk', 'en'] as const)
     for (const width of [320, 360, 375]) {
       test(`${width}px, ${locale}: a name breaks only between its words, the pill is clear of the amount`, async ({
         page,
@@ -881,15 +945,15 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
       ['senior', USERS.senior],
       ['drop', USERS.drop],
     ] as const)
-      for (const width of [320, 375, 640, 655, 678]) {
-        test(`${role}, ${width}px, ${locale}, a large amount: every row is as high as its placeholder`, async ({
+      for (const width of [320, 375, 639, 640, 655, 677, 678]) {
+        // Beside six digits a name of two words takes two lines at 375 px with a classic scrollbar.
+        const amount = width === 375 ? '5000.00' : '500000.00'
+        test(`${role}, ${width}px, ${locale}, amount ${amount}: every row is as high as its placeholder`, async ({
           page,
         }) => {
           await mockAuthAs(page, { ...user, locale })
-          // Beside six digits a name of two words takes two lines at 375 px with a classic scrollbar.
-          const amount = width === 375 ? '5000.00' : '500000.00'
           const { before, after } = await load(page, role, width, amount)
-          const beside = width === 678
+          const beside = width === 678 || width === 639
           // The date and, at 320, the amount too have lines of their own, 20 px each.
           const height = beside ? 65 : width === 320 ? 105 : 85
           expect(before.heights).toEqual([height, height])
@@ -901,6 +965,8 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
               { sameLine: beside, clear: true },
             ],
           })
+          await widerFont(page)
+          expect(await measure(page.getByTestId(`${role}-in-progress-list`))).toEqual(after)
         })
       }
 })
@@ -917,6 +983,26 @@ test.describe('Home: the other blocks', () => {
       await labels.evaluateAll((all) => all.map((label) => label.getBoundingClientRect().height)),
     ).toEqual([22, 22, 22, 22])
   })
+
+  for (const width of [768, 1440])
+    test(`ADMIN, ${width}px: the figure of a count stands under its label, the grey one too`, async ({
+      asAdmin: page,
+    }) => {
+      let open = () => {}
+      const held = new Promise<void>((resolve) => (open = resolve))
+      await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), async (r) => {
+        await held
+        await r.fallback()
+      })
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto('/')
+      const under = [true, true, true, true]
+      await expect(page.getByTestId('admin-kpi-loading')).toBeVisible()
+      expect(await figuresUnderLabels(page.getByTestId('admin-kpi-loading'))).toEqual(under)
+      open()
+      await expect(page.getByTestId('admin-kpi-grid')).toBeVisible()
+      expect(await figuresUnderLabels(page.getByTestId('admin-kpi-grid'))).toEqual(under)
+    })
 
   test('ADMIN, 1440px: the error card is centred', async ({ asAdmin: page }) => {
     await page.route(new RegExp(`${API_RE}/admin/summary(\\?.*)?$`), serverFails)

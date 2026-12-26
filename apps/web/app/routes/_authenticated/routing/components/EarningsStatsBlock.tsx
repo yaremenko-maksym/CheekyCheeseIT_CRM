@@ -45,6 +45,10 @@ export function EarningsSkeleton() {
   )
 }
 
+const OVERLINE_ROW =
+  // Stryker disable next-line StringLiteral: layout and colour only; the browser spec drop-routing-hub measures it.
+  `flex justify-between gap-3 ${OVERLINE}`
+
 /** «Мій заробіток» of a SENIOR: the total, the months, which companies paid this month, the shares. */
 export function EarningsStatsBlock({
   stats,
@@ -114,7 +118,7 @@ export function EarningsStatsBlock({
         </div>
 
         <div className="border-t border-border p-4">
-          <div className={`flex justify-between gap-3 ${OVERLINE}`}>
+          <div className={OVERLINE_ROW}>
             <h3>
               <Trans>Мої проєкти</Trans>
             </h3>

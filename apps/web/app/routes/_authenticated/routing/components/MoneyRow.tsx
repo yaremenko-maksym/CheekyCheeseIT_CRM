@@ -47,15 +47,25 @@ export interface MoneyRowAction {
   run: () => void
 }
 
-/** The row and the column of its action, the same on every row, so the amounts end on one edge. */
+/**
+ * The row and the column of its action, the same on every row, so the amounts end on one edge. Up to
+ * 678 px the column is narrower and its label may take two lines: a name needs the room beside its amount.
+ */
 const ROW_CLASS =
   // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
-  '@container grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_13.5rem]'
+  '@container grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_11rem] min-[42.375rem]:grid-cols-[minmax(0,1fr)_13.5rem]'
 
-export function MoneyRowSkeleton() {
+/**
+ * Beside the action column the facts of a row with a project take two lines up to a 760 px list, so the
+ * second bar stands under the first one there.
+ */
+const PROJECT_BAR = 'sm:@min-[540px]:@max-[760px]:basis-full'
+
+/** `short`: a list without projects. */
+export function MoneyRowSkeleton({ short = false }: { short?: boolean }) {
   return (
     <div className={ROW_CLASS}>
-      <RowSkeleton lead besideAction />
+      <RowSkeleton lead besideAction factsClass={short ? undefined : PROJECT_BAR} />
     </div>
   )
 }
@@ -104,8 +114,8 @@ export function MoneyRow({
   // Short types and a date alone fit side by side on a tablet; a project needs more room.
   const [typeTrack, factsTrack] =
     project === undefined
-      ? ['@min-[552px]:basis-28', 'basis-15']
-      : ['@min-[552px]:basis-32', 'basis-28']
+      ? ['@min-[552px]:basis-28', 'basis-15 @min-[552px]:flex']
+      : ['@min-[540px]:basis-32', 'basis-28 @min-[540px]:flex']
   return (
     <li
       aria-label={[name, type, project && tx.projectName, amount, status]
@@ -145,7 +155,7 @@ export function MoneyRow({
             <span
               className={cn(
                 // Stryker disable next-line StringLiteral: layout only; the browser spec drop-routing-hub measures it.
-                'contents min-w-0 grow-[9999] flex-wrap gap-x-2 @min-[552px]:flex',
+                'contents min-w-0 grow-[9999] flex-wrap gap-x-2',
                 factsTrack,
               )}
             >
@@ -178,7 +188,7 @@ export function MoneyRow({
         {action && !phone && (
           <Button
             variant="secondary"
-            className="h-11 min-w-0 flex-1 px-2 text-[13px] last:mr-3 lg:pointer-fine:h-9"
+            className="h-11 min-w-0 flex-1 px-2 text-[13px] leading-4 whitespace-normal last:mr-3 lg:pointer-fine:h-9"
             onClick={action.run}
             data-testid={action.testId}
           >

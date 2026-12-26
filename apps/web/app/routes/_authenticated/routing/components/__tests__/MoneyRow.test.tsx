@@ -86,10 +86,10 @@ describe('MoneyRow', () => {
 
     const type = (date: string) => track(date)!.previousElementSibling
     for (const date of ['with', 'none']) {
-      expect(track(date)).toHaveClass('basis-28')
-      expect(type(date)).toHaveClass('@min-[552px]:basis-32')
+      expect(track(date)).toHaveClass('basis-28', '@min-[540px]:flex')
+      expect(type(date)).toHaveClass('@min-[540px]:basis-32')
     }
-    expect(track('never')).toHaveClass('basis-15')
+    expect(track('never')).toHaveClass('basis-15', '@min-[552px]:flex')
     expect(type('never')).toHaveClass('@min-[552px]:basis-28')
   })
 
@@ -109,13 +109,20 @@ describe('MoneyRow', () => {
 
   it('narrow list: the date has its own line, and the skeleton has that line too', () => {
     row()
-    const own = ['@max-[540px]:order-last', '@max-[540px]:basis-full']
-    expect(screen.getByText('01.06.26')).toHaveClass(...own)
+    const own = '@max-[540px]:order-2'
+    expect(screen.getByText('01.06.26')).toHaveClass(own, 'tabular-nums')
 
     const { container } = render(<MoneyRowSkeleton />)
     const lines = container.querySelector('.flex-wrap')!.children
     expect(lines).toHaveLength(2)
-    expect(lines[1]).toHaveClass(...own)
+    expect(lines[1]).toHaveClass(own)
+  })
+
+  it('the grey row has two lines of facts where a loaded one with a project does', () => {
+    const second = (root: Element) => root.querySelector('.flex-wrap')!.children[1]
+    const bar = 'sm:@min-[540px]:@max-[760px]:basis-full'
+    expect(second(render(<MoneyRowSkeleton />).container)).toHaveClass(bar)
+    expect(second(render(<MoneyRowSkeleton short />).container)).not.toHaveClass(bar)
   })
 
   it('only the long old status may break into lines', () => {
@@ -123,7 +130,7 @@ describe('MoneyRow', () => {
     expect(screen.getByTestId('status')).toHaveClass('whitespace-normal')
     expect(screen.getByTestId('status').parentElement).not.toHaveClass('h-5')
     expect(screen.getByTestId('status').parentElement).toHaveClass('min-h-5')
-    expect(screen.getByTestId('status').parentElement).not.toHaveClass('@max-[540px]:self-end')
+    expect(screen.getByTestId('status').parentElement).toHaveClass('@max-[540px]:shrink')
   })
 
   it('the status shares the cell of line 2, so a wide amount takes no room from it', () => {
@@ -144,9 +151,11 @@ describe('MoneyRow', () => {
     expect(cell.lastElementChild).toHaveClass('shrink-0', 'justify-self-end')
   })
 
-  it('narrow list: the status stands beside the date, the long old one under it', () => {
+  it('narrow list: the status stands beside the date at the end of the row, and keeps its width', () => {
     row()
-    expect(screen.getByTestId('status').parentElement).toHaveClass('@max-[540px]:self-end')
+    const status = screen.getByTestId('status').parentElement
+    expect(status).toHaveClass('@max-[540px]:order-2', '@max-[540px]:ml-auto')
+    expect(status).not.toHaveClass('@max-[540px]:shrink')
   })
 
   it('every other status keeps the height of its line', () => {

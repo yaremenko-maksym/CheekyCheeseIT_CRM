@@ -59,15 +59,16 @@ const WIDE_LEAD = {
   },
   besideAction: {
     areas:
+      // Stryker disable next-line StringLiteral: layout only; the browser spec drop-routing-hub measures it.
       "@min-[640px]:[grid-template-areas:'lead_title_amount'_'lead_line2_line2'] @min-[640px]:grid-cols-[36px_minmax(0,1fr)_max-content]",
     tile: 'hidden @min-[640px]:flex',
   },
 }
 /**
- * Under a 540 px list the type and the date do not fit beside the status: the date takes a line of its own
- * at the end of line 2, and the status stands beside it.
+ * Under a 540 px list the type and the date do not fit beside the status: the date starts a line of its own
+ * at the end of line 2, and the status stands beside it, or under it where both do not fit.
  */
-export const DATE_LINE = '@max-[540px]:order-last @max-[540px]:basis-full'
+export const DATE_LINE = '@max-[540px]:order-2'
 
 /** Line-1 text: 15 / 20 under 552 px (title and amount the same size), 16 from 552 px. */
 const LINE1_TEXT = 'min-h-5 text-[15px] leading-5 @min-[552px]:text-base'
@@ -115,9 +116,7 @@ export function RowGrid({
           'min-h-5 flex-wrap gap-x-3 [overflow-wrap:anywhere] @min-[552px]:gap-x-2',
           LINE2_TEXT,
           // Facts of two lines: the type stands beside the first one, not between them.
-          besideAction
-            ? 'min-w-0 flex-1 items-start @max-[540px]:[grid-area:1/1]'
-            : '[grid-area:line2]',
+          besideAction ? 'min-w-0 flex-1 items-start @max-[540px]:contents' : '[grid-area:line2]',
         )}
       >
         {line2}
@@ -130,8 +129,8 @@ export function RowGrid({
           // A fixed 20 px box: a chip, clip or time never grows line 2, so the row stays at the skeleton's 64 px.
           trailingWraps ? 'min-h-5' : 'h-5',
           'gap-2 justify-self-end whitespace-nowrap tabular-nums',
-          besideAction ? 'shrink-0' : '[grid-area:trail]',
-          besideAction && !trailingWraps && '@max-[540px]:self-end @max-[540px]:[grid-area:1/1]',
+          besideAction ? 'shrink-0 @max-[540px]:order-2 @max-[540px]:ml-auto' : '[grid-area:trail]',
+          besideAction && trailingWraps && '@max-[540px]:shrink',
           LINE2_TEXT,
         )}
       >
@@ -170,7 +169,8 @@ export function RowGrid({
         </span>
       )}
       {besideAction ? (
-        <span className="flex items-start gap-x-2 [grid-area:line2] @max-[540px]:grid">
+        // In a narrow list one wrapping line of all parts; the empty `after` starts the line of the date.
+        <span className="flex items-start gap-x-2 [grid-area:line2] @max-[540px]:flex-wrap @max-[540px]:gap-x-3 @max-[540px]:text-[13px] @max-[540px]:leading-5 @max-[540px]:text-muted-foreground @max-[540px]:after:order-1 @max-[540px]:after:basis-full">
           {second}
           {status}
         </span>

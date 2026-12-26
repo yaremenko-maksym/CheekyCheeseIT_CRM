@@ -19,6 +19,7 @@ import { test, expect, USERS, API_GLOB, API_RE, mockAuthAs } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 import type { Locator, Page, Route } from '@playwright/test'
 import { brokenWords } from '../fixtures/broken-words'
+import { figuresUnderLabels } from '../fixtures/figure-under-label'
 import { recordNetwork, expectNoDuplicates } from '../fixtures/network-log'
 import { jsonValid } from './fixtures/route-helpers'
 import { partnerAccountsListSchema } from '../../../packages/shared/src/schemas/finance/partner-accounts'
@@ -233,6 +234,27 @@ test.describe('Partner accounts — ADMIN /stats', () => {
     await expect(sheet).not.toContainText('Atlas Shop')
   })
 
+  for (const width of [320, 340, 359, 375])
+    test(`${width}px: a name breaks only between its words, beside any balance`, async ({
+      asAdmin,
+    }) => {
+      await asAdmin.setViewportSize({ width, height: 900 })
+      await mockAdminStats(asAdmin)
+      await mockPartnerList(asAdmin, [
+        account(),
+        account({ userId: OLHA, displayName: 'Oleksandra Kostenko', balance: 1234567.89 }),
+      ])
+      await asAdmin.goto('/stats')
+      const section = asAdmin.getByTestId('stats-partner-accounts')
+      for (const id of [KOSTYA, OLHA]) {
+        const card = section.getByTestId(`partner-account-row-${id}`)
+        await expect(card).toBeVisible()
+        await asAdmin.evaluate(() => document.fonts.ready)
+        expect(await brokenWords(card.getByRole('heading'))).toEqual([])
+        expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      }
+    })
+
   test('a stale balance is marked approximate', async ({ asAdmin }) => {
     await mockAdminStats(asAdmin)
     await mockPartnerList(asAdmin, [account({ stale: true })])
@@ -416,6 +438,16 @@ test.describe('Statistics — ADMIN /stats screen', () => {
         })
         expect(await brokenWords(view.getByTestId('compliance-list'))).toEqual([])
       })
+
+  for (const width of [768, 1440])
+    test(`${width}px: every figure stands under its label, the counts too`, async ({ asAdmin }) => {
+      const view = await openStats(asAdmin, width)
+      for (const id of ['compliance-kpis', 'stats-kpis-all-time']) {
+        await expect(view.getByTestId(id)).toBeVisible()
+        // `Set`: at least one tile, and every one of them
+        expect(new Set(await figuresUnderLabels(view.getByTestId(id))), id).toEqual(new Set([true]))
+      }
+    })
 
   // The value of one bar may not be missing: it was always the highest one.
   for (const width of [375, 768, 1024, 1440])

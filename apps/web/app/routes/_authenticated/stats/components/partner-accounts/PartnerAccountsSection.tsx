@@ -321,11 +321,12 @@ function AccountCards({
             className="space-y-2 rounded-lg border border-border p-3"
             data-testid={`partner-account-row-${a.userId}`}
           >
-            <div className="flex items-start justify-between gap-3">
+            {/* The longest word of the name keeps its room; the balance goes under the name for it. */}
+            <div className="flex flex-wrap items-start justify-between gap-x-3">
               <h4
                 className={cn(
-                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, break a long name, medium weight); happy-dom computes no layout or font.
-                  'min-w-0 break-words font-medium',
+                  // Stryker disable next-line StringLiteral: pure layout and weight (at least the longest word wide, break a longer one, medium weight); happy-dom computes no layout or font.
+                  'min-w-0 grow basis-[min-content] break-words font-medium',
                   a.archived ? 'text-muted-foreground' : 'text-foreground',
                 )}
               >

@@ -95,7 +95,7 @@ export function InProgressPanel({
         >
           <div className={HOME_BOX}>
             {loading ? (
-              [0, 1, 2].map((i) => <MoneyRowSkeleton key={i} />)
+              [0, 1, 2].map((i) => <MoneyRowSkeleton key={i} short />)
             ) : failed ? (
               <div
                 role="alert"
