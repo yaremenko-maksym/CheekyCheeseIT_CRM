@@ -56,10 +56,10 @@ const ROW_CLASS =
   '@container grid grid-cols-[minmax(0,1fr)_3rem] items-center border-border not-first:border-t sm:grid-cols-[minmax(0,1fr)_11rem] min-[42.375rem]:grid-cols-[minmax(0,1fr)_13.5rem]'
 
 /**
- * Beside the action column the facts of a row with a project take two lines up to a 760 px list, so the
+ * Beside the action column the facts of a row with a project take two lines up to a 720 px list, so the
  * second bar stands under the first one there.
  */
-const PROJECT_BAR = 'sm:@min-[540px]:@max-[760px]:basis-full'
+const PROJECT_BAR = 'sm:@min-[540px]:@max-[720px]:basis-full'
 
 /** `short`: a list without projects. */
 export function MoneyRowSkeleton({ short = false }: { short?: boolean }) {

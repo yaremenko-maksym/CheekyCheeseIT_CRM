@@ -807,7 +807,7 @@ test.describe('Home of ADMIN: the money rows', () => {
       })
     }
 
-  for (const width of [640, 678, 768, 1024])
+  for (const width of [640, 678, 768, 1024, 1034, 1056])
     test(`${width}px: a grey row is as high as a loaded one`, async ({ page }) => {
       await mockAuthAs(page, { ...USERS.admin, locale: 'en' })
       let open = () => {}
@@ -827,10 +827,9 @@ test.describe('Home of ADMIN: the money rows', () => {
       open()
       const rows = page.getByTestId('admin-active-tx-table').getByRole('listitem')
       await expect(rows).toHaveCount(2)
-      expect({ before, after: (await rows.nth(1).boundingBox())!.height }).toEqual({
-        before: 85,
-        after: 85,
-      })
+      expect(before).toBe((await rows.nth(1).boundingBox())!.height)
+      // From 1024 px the width of a scrollbar decides whether the facts take one line or two.
+      if (width < 1024) expect(before).toBe(85)
     })
 
   for (const locale of ['uk', 'en'] as const)

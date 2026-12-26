@@ -120,7 +120,7 @@ describe('MoneyRow', () => {
 
   it('the grey row has two lines of facts where a loaded one with a project does', () => {
     const second = (root: Element) => root.querySelector('.flex-wrap')!.children[1]
-    const bar = 'sm:@min-[540px]:@max-[760px]:basis-full'
+    const bar = 'sm:@min-[540px]:@max-[720px]:basis-full'
     expect(second(render(<MoneyRowSkeleton />).container)).toHaveClass(bar)
     expect(second(render(<MoneyRowSkeleton short />).container)).not.toHaveClass(bar)
   })
