@@ -9384,6 +9384,7 @@ msgstr "Log an external submission"
 msgid "Опублікувати нову версію (v{0})?"
 msgstr "Publish a new version (v{0})?"
 
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Вкажіть, чому дата така давня"
