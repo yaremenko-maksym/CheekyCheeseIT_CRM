@@ -2,12 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AFTER_RELEASE_MS, pressStart } from '../press-start'
 
-function send(type: string, at: number, repeat = false) {
+function send(type: string, at: number, repeat = false, key = 'Enter') {
   const button = screen.getByRole('button')
   // A handler that stops the event must not hide the press.
   button.addEventListener(type, (event) => event.stopPropagation(), { once: true })
   const event = type.startsWith('key')
-    ? new KeyboardEvent(type, { bubbles: true, repeat })
+    ? new KeyboardEvent(type, { bubbles: true, repeat, key })
     : new Event(type, { bubbles: true })
   Object.defineProperty(event, 'timeStamp', { value: at })
   fireEvent(button, event)
@@ -64,6 +64,15 @@ describe('pressStart', () => {
     send('keydown', time)
     fireEvent(target, new Event(type))
     expect(pressStart({ timeStamp: time + 1 })).toBeNull()
+  })
+
+  it('Space presses, a key that presses nothing begins no press', () => {
+    send('keydown', time, false, ' ')
+    expect(startAt(time + 1)).toBe(time)
+    send('keyup', time + 2, false, ' ')
+    for (const key of ['Control', 'Alt', 'Shift', 'Tab', 'a'])
+      send('keydown', time + 600, false, key)
+    expect(startAt(time + 9000)).toBeUndefined()
   })
 
   it('a held key came down once; another key is a new press', () => {

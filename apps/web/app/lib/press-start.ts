@@ -28,9 +28,11 @@ const begin = (event: Event) => {
 const follow = (event: Event) => {
   if (pressStart(event) === null) begin(event)
 }
+// Only these two press anything: a screen reader sends its click while Control and Option are held.
+const PRESS_KEYS = ['Enter', ' ']
 // A held key repeats, but it came down once.
 const beginKey = (event: KeyboardEvent) => {
-  if (!event.repeat) begin(event)
+  if (!event.repeat && PRESS_KEYS.includes(event.key)) begin(event)
 }
 const release = (event: Event) => {
   if (last) last = { ...last, up: event.timeStamp }

@@ -127,10 +127,18 @@ describe('usePressGuard', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('a click while a key that presses nothing is held counts after the half second', () => {
+    render(<Question />)
+    // The keys of a screen reader stay down from before the question.
+    at(900, 'keyDown', { key: 'Control' })
+    expect(at(1501, 'click')).toBe(true)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it('a key that is up again does not count as the beginning of a press', () => {
     render(<Question />)
-    at(1100, 'keyDown', { key: 'Tab' })
-    at(1110, 'keyUp', { key: 'Tab' })
+    at(1100, 'keyDown', { key: 'Enter' })
+    at(1110, 'keyUp', { key: 'Enter' })
     at(1110 + LATER, 'click')
     expect(onPress).toHaveBeenCalledTimes(1)
   })

@@ -36,7 +36,7 @@ function controlClass(desk: boolean, active = false): string {
     'flex w-auto shrink-0 items-center gap-1 whitespace-nowrap border font-medium shadow-none',
     desk
       ? 'h-8 rounded-lg border-input-border bg-transparent px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
-      : 'h-11 rounded-full border-border bg-surface px-3.5 text-[15px]',
+      : 'h-11 rounded-full border-input-border bg-surface px-3.5 text-[15px]',
     active && 'border-primary/30 bg-yellow-subtle text-foreground',
     FOCUS_RING,
   )
