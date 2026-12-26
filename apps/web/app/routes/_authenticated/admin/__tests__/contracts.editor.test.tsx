@@ -1047,6 +1047,18 @@ describe('the variables', () => {
     )
   })
 
+  it('a new one with a key that is already there is refused', async () => {
+    await show(1024)
+    await text()
+    fireEvent.click(screen.getByTestId('add-custom-variable-button'))
+    const dialog = await screen.findByRole('dialog', { name: 'Нова змінна' })
+    fireEvent.change(screen.getByTestId('cv-key-input'), { target: { value: 'city' } })
+    fireEvent.change(screen.getByTestId('cv-label-input'), { target: { value: 'Місто' } })
+    fireEvent.click(screen.getByTestId('cv-add-button'))
+    expect(within(dialog).getByText('Змінна з таким ключем уже існує')).toBeInTheDocument()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
   it('a new one that is being typed survives a width change, and can be added after it', async () => {
     await show(1024)
     await text()

@@ -271,7 +271,7 @@ export function DocumentsPage({
   const restore = useRestoreDocument()
   const erase = useHardDeleteDocument()
   // Deleted, but the list still shows the row: a second press on it is the same delete.
-  const gone = useRef('')
+  const gone = useRef<string | null>(null)
   const remove = useDeleteDocument(
     // Only an ADMIN may restore, so only an ADMIN gets the undo.
     isAdmin
@@ -280,7 +280,7 @@ export function DocumentsPage({
           undoToast({
             message: DELETED,
             undo: async () => {
-              gone.current = ''
+              gone.current = null
               // All tabs share the session: by now it may be another account, or none.
               const now = client.getQueryData<SessionUser | null>(['auth', 'me'])
               if (now !== undefined && now?.id !== viewer.id) return
@@ -292,7 +292,7 @@ export function DocumentsPage({
   )
   const leaving = useRef(false)
   useEffect(() => {
-    gone.current = ''
+    gone.current = null
     if (!leaving.current) return
     leaving.current = false
     rescueFocus()

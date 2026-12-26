@@ -784,19 +784,26 @@ test('a phone shows the name of a section and one way back, both in the bar', as
   }
 })
 
-test('the strip of sections shows every link whole from 640 px', async ({ asAdmin: page }) => {
-  await page.goto('/admin/contracts')
-  const strip = page.getByTestId('admin-tabs-nav')
-  for (const width of [640, 700, 767, 768, 800, 1023, 1024, 1280]) {
-    await page.setViewportSize({ width, height: 800 })
-    await expect(strip.getByRole('link')).toHaveCount(6)
-    await expect
-      .poll(() => strip.evaluate((el) => el.scrollWidth - el.clientWidth), `cut at ${width}`)
-      .toBeLessThanOrEqual(0)
-    for (const link of await strip.getByRole('link').all())
-      expect((await boxOf(link)).height).toBe(width < 1024 ? 48 : 40)
-  }
-})
+for (const locale of ['uk', 'en'] as const)
+  test(`${locale}: the strip of sections shows every link whole from 640 px`, async ({ page }) => {
+    await mockAuthAs(page, { ...USERS.admin, locale })
+    await page.goto('/admin/contracts')
+    const strip = page.getByTestId('admin-tabs-nav')
+    // What is left after the last link: other systems draw the same names wider.
+    const spare = () =>
+      strip.evaluate((el) => {
+        const edge = el.getBoundingClientRect().left + el.clientWidth
+        const last = el.querySelector('a:last-child')!.getBoundingClientRect().right
+        return edge - parseFloat(getComputedStyle(el).paddingRight) - last
+      })
+    for (const width of [640, 700, 767, 768, 800, 1023, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(strip.getByRole('link')).toHaveCount(6)
+      await expect.poll(spare, `room left at ${width}`).toBeGreaterThanOrEqual(12)
+      for (const link of await strip.getByRole('link').all())
+        expect((await boxOf(link)).height).toBe(width < 1024 ? 48 : 40)
+    }
+  })
 
 test('the editor writes in the monospaced face and the colours of the CRM', async ({
   asAdmin: page,

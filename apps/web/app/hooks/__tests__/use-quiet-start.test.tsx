@@ -132,8 +132,9 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(press(button, 'mousedown', now)).toBe(true)
   })
 
-  it('ends with the page that asked', () => {
+  it('ends with the page that asked, however often it asked', () => {
     const { button } = open()
+    api.open()
     cleanup()
     document.body.append(button)
     expect(press(button, 'mousedown', now)).toBe(true)

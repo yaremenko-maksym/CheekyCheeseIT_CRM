@@ -49,6 +49,16 @@ it.each(['<br>', '<br/>', '<br />'])('%s breaks the line', (tag) => {
 })
 
 it.each([
+  ['written as text', 'One \\<br> two', 'One <br> two'],
+  ['written as code', 'One `<br>` two', 'One <br> two'],
+  ['at the end of other HTML', '<div>\n<br>', '<div> <br>'],
+])('a tag %s breaks no line', (_what, body, shown) => {
+  render(<MarkdownText body={body} testId="text" />)
+  expect(screen.getByTestId('text')).toHaveTextContent(shown)
+  expect(screen.getByTestId('text').innerHTML).not.toContain('<br>')
+})
+
+it.each([
   '<br class="a">',
   '<br//>',
   '</br>',

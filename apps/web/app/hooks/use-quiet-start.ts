@@ -27,6 +27,7 @@ export function useQuietStart(isQuiet: boolean): {
    * one. Over with the first later press.
    */
   const watchPresses = () => {
+    watch.current?.abort()
     const over = new AbortController()
     watch.current = over
     const options = { capture: true, signal: over.signal }

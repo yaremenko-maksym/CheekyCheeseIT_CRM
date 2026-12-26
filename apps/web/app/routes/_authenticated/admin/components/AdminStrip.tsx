@@ -28,7 +28,7 @@ export function AdminStrip() {
       ref={nav}
       aria-label={t`Розділи адміністратора`}
       data-testid="admin-tabs-nav"
-      className="flex shrink-0 gap-3 overflow-x-auto border-b border-border px-4 lg:gap-5 lg:px-6"
+      className="flex shrink-0 gap-2 overflow-x-auto border-b border-border px-4 lg:gap-4 lg:px-6"
     >
       {ADMIN_SECTIONS.map(({ value, label, name }) => (
         <Link
