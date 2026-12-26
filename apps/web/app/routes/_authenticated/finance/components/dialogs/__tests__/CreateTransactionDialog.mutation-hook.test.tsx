@@ -74,6 +74,7 @@ function baseArgs(over: Partial<Args> = {}): Args {
     createKeys: createKeys(),
     notes: '',
     txDate: '',
+    backdateReason: '',
     isUsdtLocked: false,
     currency: 'EUR',
     isAdmin: true,
@@ -140,6 +141,20 @@ describe('payload per transaction type (empty notes/date -> null)', () => {
       txDate: null,
     })
     expect(createAdminIncome).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ type: 'ADMIN_INCOME', isSelectedProjectUsdt: true }, declareUsdtProjectIncome],
+    [{ type: 'ADMIN_INCOME' }, createAdminIncome],
+    [{ type: 'EXPENSE' }, createExpense],
+    [{ type: 'SALARY' }, createSalary],
+    [{ type: 'MANAGER_PAYOUT' }, createManagerPayout],
+  ] as const)('%o sends the reason of an old day with the day', async (over, create) => {
+    await submit({ ...over, txDate: '2025-01-02', backdateReason: 'late invoice' })
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      txDate: '2025-01-02',
+      backdateReason: 'late invoice',
+    })
   })
 
   // G5: a MANAGER has no receiver picker; the API pins the receiver to him and

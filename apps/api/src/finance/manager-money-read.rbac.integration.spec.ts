@@ -384,6 +384,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
   it('AC 6: an income moved across the cutoff re-snapshots its unsettled IOU in the same edit', async () => {
     const res = await app.call(app.admin, 'PATCH', `/api/transactions/${C_INC}/admin-edit`, {
       txDate: '2026-12-02',
+      backdateReason: 'late statement',
     })
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     const rows = await q(
@@ -408,6 +409,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     ] as const) {
       const res = await app.call(app.admin, 'PATCH', `/api/transactions/${inc}/admin-edit`, {
         txDate: '2026-12-02',
+        backdateReason: 'late statement',
       })
       expect(res.status, JSON.stringify(res.body)).toBe(200)
       const row = await q(`SELECT period_month, manager_id FROM transactions WHERE id = $1`, [iou])
@@ -419,6 +421,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
   it('AC 6: a settled IOU refuses the edit (400) and nothing is written', async () => {
     const res = await app.call(app.admin, 'PATCH', `/api/transactions/${S_INC}/admin-edit`, {
       txDate: '2026-12-02',
+      backdateReason: 'late statement',
     })
     expect(res.status, JSON.stringify(res.body)).toBe(400)
     expect(JSON.stringify(res.body)).toContain('FINANCE_EDIT_INCOME_CASH_SETTLED')
@@ -471,6 +474,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     const res = await app.call(app.admin, 'PATCH', `/api/transactions/${P_INC}/admin-edit`, {
       amount: 300,
       txDate: '2026-12-02',
+      backdateReason: 'late statement',
       cascadeVersion: version,
     })
     expect(res.status, JSON.stringify(res.body)).toBe(400)
