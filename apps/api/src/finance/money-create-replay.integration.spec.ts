@@ -10,6 +10,7 @@ import {
   type ManagerDenyApp,
   type Session,
 } from '../test/__test-helpers__/manager-deny-app'
+import { waitUntilAllBlockedBy } from './__test-helpers__/real-locks'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 
 /**
@@ -598,23 +599,11 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
         app.call(req.who, req.method, req.url, req.body),
         app.call(req.who, req.method, req.url, req.body),
       ]
-      // Sessions blocked by the holder, directly or behind another blocked session (the second
-      // request may wait on the first one's row or key rather than on the table lock).
-      let waiting = 0
-      for (let i = 0; i < 200 && waiting < 2; i++) {
-        await new Promise((r) => setTimeout(r, 25))
-        const { rows } = await holder.query<{ n: number }>(
-          `WITH RECURSIVE blocked(pid) AS (
-             SELECT pid FROM pg_stat_activity WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))
-             UNION
-             SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY (pg_blocking_pids(a.pid))
-           )
-           SELECT count(*)::int AS n FROM blocked`,
-        )
-        waiting = rows[0]!.n
-      }
+      // Both in flight together: the second request may wait on the first one's row or key rather
+      // than on the table lock.
+      await waitUntilAllBlockedBy(app.pool, holder, calls)
       await holder.query('COMMIT')
-      return { results: await Promise.all(calls), waiting }
+      return await Promise.all(calls)
     } catch (err) {
       await holder.query('ROLLBACK').catch(() => undefined)
       // No request outlives its test: both finish before the error leaves.
@@ -653,9 +642,7 @@ describe.skipIf(!hasDatabaseUrl())('G2 — a repeated money create writes one se
       expect(single.length).toBeGreaterThan(0)
       const req = await CASES[key]!()
       const before = await allIds()
-      const { results, waiting } = await sendTwiceAtOnce(req)
-      // Both requests were in flight together: each was waiting on a lock before either finished.
-      expect(waiting).toBeGreaterThanOrEqual(2)
+      const results = await sendTwiceAtOnce(req)
       expect(
         results.map((r) => r.status).sort((x, y) => x - y),
         JSON.stringify(results.map((r) => r.body)),
