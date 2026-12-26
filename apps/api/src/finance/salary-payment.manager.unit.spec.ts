@@ -129,7 +129,10 @@ function make(
     select: (cols: unknown) =>
       cols && typeof cols === 'object' && 'allowed' in cols
         ? partyChain(cols)
-        : (selected.push(cols), chain()),
+        : cols && typeof cols === 'object' && 'receiptExternalUrl' in cols && !('status' in cols)
+          ? // `lockStoredReceipt`: the receipt the flip finds on the row.
+            { from: () => ({ where: () => ({ for: async () => [tx] }) }) }
+          : (selected.push(cols), chain()),
     transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
       inTx = true
       try {
@@ -179,6 +182,18 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     const claim = claimParams(h.updateWheres[0])
     expect(claim.params).toContain(MANAGER.id)
     expect(claim.sql).toContain('"manager_id" = ')
+  })
+
+  // Only an ADMIN may pay a planned salary ahead of its day (D-2).
+  it('refuses to pay a planned salary ahead, even on its own day', async () => {
+    const h = make(
+      { txDate: new Date('2026-12-31T00:00:00.000Z') },
+      { id: MANAGER.id, role: 'MANAGER', displayName: 'M' },
+    )
+    await expect(
+      h.svc.paySalary('salary-1', { ...personal, txDate: '2026-12-31' }, MANAGER),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    expect(h.sets).toHaveLength(0)
   })
 
   // He reads `notes: null` on a salary, so neither a refusal nor its limit may speak of the note.
@@ -560,7 +575,12 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
       expect(h.audit).toHaveLength(1)
       expect(h.auditInTx).toEqual([true])
       expect(h.audit[0]).toMatchObject({ action: 'PAY', targetId: 'salary-1', actorId: MANAGER.id })
-      expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: null })
+      expect(h.audit[0]?.metadata).toMatchObject({
+        oldDocId: null,
+        oldExtUrl: null,
+        newDocId: null,
+        newExtUrl: null,
+      })
     },
   )
 
@@ -651,6 +671,10 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     await h.svc.paySalary('salary-1', personal, ADMIN)
     expect(h.selected).toHaveLength(0)
     expect(claimParams(h.updateWheres[0]).sql).not.toContain('"receipt_external_url"')
+    expect(h.audit[0]?.metadata).toMatchObject({
+      oldDocId: null,
+      oldExtUrl: adminLink.receiptExternalUrl,
+    })
   })
 
   it('an ADMIN claim lost while still PENDING keeps FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', async () => {
@@ -663,10 +687,17 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     })
   })
 
-  it('the PAY entry records the receipt it wrote (SO-4)', async () => {
-    const h = make({}, M)
+  it('the PAY entry records the receipt it replaced and the one it wrote (SO-4)', async () => {
+    const h = make(hisFile, M, undefined, {
+      facts: facts({ ...hisFile, receiptUploadedBy: MANAGER.id }),
+    })
     await h.svc.paySalary('salary-1', personal, MANAGER)
-    expect(h.audit[0]?.metadata).toMatchObject({ newDocId: null, newExtUrl: 'https://x.io/r' })
+    expect(h.audit[0]?.metadata).toMatchObject({
+      oldDocId: hisFile.receiptDocumentId,
+      oldExtUrl: null,
+      newDocId: null,
+      newExtUrl: 'https://x.io/r',
+    })
   })
 })
 

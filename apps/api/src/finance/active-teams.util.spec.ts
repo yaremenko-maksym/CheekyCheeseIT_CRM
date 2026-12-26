@@ -21,8 +21,8 @@ describe('findActiveTeamsForUser', () => {
       { id: 't2', seniorSharePercentOverride: 55 },
     ])
     expect(findMany).toHaveBeenCalledTimes(1)
-    expect(findMany.mock.calls[0][0]).toMatchObject({ with: { team: true } })
-    expect(findMany.mock.calls[0][0].where).toBeDefined()
+    expect(findMany.mock.calls[0]![0]).toMatchObject({ with: { team: true } })
+    expect(findMany.mock.calls[0]![0].where).toBeDefined()
   })
 
   it('filters out archived teams', async () => {

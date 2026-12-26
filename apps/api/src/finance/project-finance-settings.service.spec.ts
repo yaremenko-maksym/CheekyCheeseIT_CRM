@@ -17,6 +17,7 @@ function user(role: SessionUser['role']): SessionUser {
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -337,5 +338,33 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
     const svc = new ProjectFinanceSettingsService(db as never)
     await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 40 }, user('ADMIN'))
     expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 40 } }])
+  })
+})
+
+describe('upsertProjectFinanceSettings: the updatedAt the form was opened with', () => {
+  const AT = '2026-12-25T10:00:00.123Z'
+  const stored = { updatedAt: new Date(AT) }
+
+  it.each<[string, { updatedAt: Date } | undefined, string | null | undefined, boolean]>([
+    ['the stored one', stored, AT, true],
+    ['left out', stored, undefined, true],
+    ['null and no settings yet', undefined, null, true],
+    ['another one', stored, '2026-12-25T10:00:00.122Z', false],
+    ['null, but settings exist', stored, null, false],
+    ['a date, but no settings', undefined, AT, false],
+  ])('%s', async (_name, existing, expectedUpdatedAt, saved) => {
+    const { db, steps } = makeDb({ project: { status: 'ACTIVE' }, existing })
+    const call = new ProjectFinanceSettingsService(db as never).upsertProjectFinanceSettings(
+      'p1',
+      { juniorSalaryOverride: 500, expectedUpdatedAt },
+      user('ADMIN'),
+    )
+    const answer = await call.then(
+      () => 'saved',
+      (error: { status: number; response: { code: string } }) =>
+        `${error.status} ${error.response.code}`,
+    )
+    expect(answer).toBe(saved ? 'saved' : '409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+    expect(steps.length > LOCKS_ONLY.length).toBe(saved)
   })
 })

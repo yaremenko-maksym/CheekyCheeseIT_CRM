@@ -344,16 +344,6 @@ export class RecordingMediaPurgeService {
 
     // Moved before the work, so a run that throws half-way does not pin the next one to this batch.
     this.retryCursor = pending[RECORDING_MEDIA_PURGE_RETRY_LIMIT - 1]?.id ?? null
-    if (this.retryCursor !== null) {
-      const left = await this.db.db.$count(recordingMediaArtifacts, purgingAfter(this.retryCursor))
-      if (left > 0) {
-        this.logger.log(
-          `Meeting Recorder media purge retry: limit of ${RECORDING_MEDIA_PURGE_RETRY_LIMIT} reached, ${left} left, the next run goes on after artifact ${this.retryCursor}`,
-        )
-      } else {
-        this.retryCursor = null
-      }
-    }
 
     let completed = 0
     for (const artifact of pending) {
@@ -378,6 +368,22 @@ export class RecordingMediaPurgeService {
         )
       }
     }
+
+    if (completed > 0) {
+      this.logger.log(`Meeting Recorder media purge retry: completed ${completed} artifact(s)`)
+    }
+
+    // After the work and its log line: a count that fails must not cost this batch either.
+    if (this.retryCursor !== null) {
+      const left = await this.db.db.$count(recordingMediaArtifacts, purgingAfter(this.retryCursor))
+      if (left > 0) {
+        this.logger.log(
+          `Meeting Recorder media purge retry: limit of ${RECORDING_MEDIA_PURGE_RETRY_LIMIT} reached, ${left} left, the next run goes on after artifact ${this.retryCursor}`,
+        )
+      } else {
+        this.retryCursor = null
+      }
+    }
     return completed
   }
 
@@ -386,10 +392,7 @@ export class RecordingMediaPurgeService {
   @Cron('*/5 * * * *', { waitForCompletion: true })
   async retryPendingPurgesOnSchedule(): Promise<void> {
     try {
-      const completed = await this.retryPendingPurges()
-      if (completed > 0) {
-        this.logger.log(`Meeting Recorder media purge retry: completed ${completed} artifact(s)`)
-      }
+      await this.retryPendingPurges()
     } catch (error) {
       this.logger.error(
         'Meeting Recorder media purge retry scan failed; will retry',

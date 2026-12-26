@@ -19,13 +19,7 @@ vi.mock('@/context/auth', () => ({
 }))
 
 const KOSTYA = { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }
-const defaultUsers = () => Promise.resolve({ data: [ADMIN, KOSTYA] })
-// Per-test override of the `/users` answer (error, pending, a list without the viewer).
-let usersResponse: () => Promise<unknown> = defaultUsers
-const getMock = vi.fn().mockImplementation((url: string) => {
-  if (url.startsWith('/users')) return usersResponse()
-  return Promise.resolve({ data: [] })
-})
+const getMock = vi.fn().mockResolvedValue({ data: [] })
 vi.mock('@/lib/axios', () => ({
   api: {
     get: (...args: unknown[]) => getMock(...(args as [string])),
@@ -35,10 +29,10 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 const paySalaryMock = vi.fn().mockResolvedValue({})
-const getCashPartiesMock = vi.fn().mockResolvedValue([
-  { id: 'maksym-id', displayName: 'Максим' },
-  { id: 'kostya-id', displayName: 'Костя' },
-])
+const defaultParties = () => Promise.resolve([ADMIN, KOSTYA])
+// Per-test override of the cash-parties answer (error, pending, a list without the viewer).
+let partiesResponse: () => Promise<unknown> = defaultParties
+const getCashPartiesMock = vi.fn(() => partiesResponse())
 vi.mock('../../../api', () => ({
   financeApi: {
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
@@ -89,7 +83,8 @@ function renderDialog(tx: TransactionDto = TX) {
 beforeEach(async () => {
   await loadCatalog('uk')
   currentUser = MANAGER
-  usersResponse = defaultUsers
+  partiesResponse = defaultParties
+  getCashPartiesMock.mockClear()
   paySalaryMock.mockClear()
   getMock.mockClear()
 })
@@ -334,6 +329,123 @@ describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
   })
 })
 
+describe('PaySalaryDialog: a day older than the backdating window', () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.parse(kyivToday()) - days * 86_400_000).toISOString().slice(0, 10)
+  const reasonField = () => screen.queryByLabelText('Причина давньої дати')
+
+  async function openOldRow() {
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
+    })
+  }
+  const pickDay = (day: string) =>
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: day } })
+
+  it('asks an ADMIN for the reason, pays only with one and sends it', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    const field = reasonField()!
+    expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
+    expect(field).not.toHaveAttribute('aria-invalid')
+    expect(field).not.toHaveFocus()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(field).toBeInvalid()
+    expect(field).toHaveFocus()
+    expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
+    expect(paySalaryMock).not.toHaveBeenCalled()
+
+    fireEvent.change(reasonField()!, { target: { value: ' paid in cash ' } })
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]![1]).toMatchObject({
+      txDate: daysAgo(40),
+      backdateReason: 'paid in cash',
+    })
+  })
+
+  it('takes spaces alone as no reason', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: '   ' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('asks from the first day outside the window, with no error before a submit without a reason', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    await screen.findByTestId('receipt-input-url-field')
+    pickDay(daysAgo(31))
+    expect(reasonField()).not.toBeInTheDocument()
+    // Refused for the missing receipt only.
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error-receipt')).toBeInTheDocument()
+    pickDay(daysAgo(32))
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+
+  it('does not blame a typed reason when something else is missing', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    await screen.findByTestId('receipt-input-url-field')
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error-receipt')).toBeInTheDocument()
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+
+  it('cancel clears a typed reason', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(40))
+    expect(reasonField()).toHaveValue('')
+  })
+
+  it('drops the reason when the ADMIN goes back to a recent day', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    pickDay(daysAgo(3))
+    expect(reasonField()).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]![1]).not.toHaveProperty('backdateReason')
+  })
+
+  it('forgets the missing reason when the day changes', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    pickDay(daysAgo(3))
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
+    await openOldRow()
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toBeInTheDocument()
+  })
+})
+
 describe('PaySalaryDialog — any other role gets no default payer', () => {
   it('an ACCOUNTANT viewer: nothing preselected, submit asks for a payer and sends nothing', async () => {
     currentUser = { id: 'acc-id', displayName: 'Бухгалтер', role: 'ACCOUNTANT' }
@@ -354,16 +466,16 @@ describe('PaySalaryDialog — any other role gets no default payer', () => {
 })
 
 // S1 fix round 2: the ADMIN default is only the card he can see. A failed, pending or foreign
-// `/users` list leaves no payer picked, so nothing is sent for a payer the UI never showed.
+// list leaves no payer picked, so nothing is sent for a payer the UI never showed.
 describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () => {
   beforeEach(() => {
     currentUser = ADMIN
   })
 
-  it('a closed dialog (no row) asks /users for nothing', async () => {
+  it('a closed dialog (no row) asks for no payer list', async () => {
     render(dialog(null), { wrapper: I18nTestProvider })
     await new Promise((r) => setTimeout(r, 0))
-    expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
+    expect(getCashPartiesMock).not.toHaveBeenCalled()
   })
 
   async function submitWithReceipt() {
@@ -391,8 +503,8 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     )
   })
 
-  it('a failed /users list: load error, no card, submit sends nothing; a retry restores the default', async () => {
-    usersResponse = () => Promise.reject(new Error('network'))
+  it('a failed payer list: load error, no card, submit sends nothing; a retry restores the default', async () => {
+    partiesResponse = () => Promise.reject(new Error('network'))
     renderDialog()
     expect(await screen.findByTestId('pay-salary-payers-error')).toHaveTextContent(
       'Не вдалося завантажити список платників.',
@@ -401,7 +513,7 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     await submitWithReceipt()
     await expectBlocked()
 
-    usersResponse = defaultUsers
+    partiesResponse = defaultParties
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
       'border-primary',
@@ -409,21 +521,21 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     expect(screen.queryByTestId('pay-salary-payers-error')).not.toBeInTheDocument()
   })
 
-  it('a /users list still loading: submit sends nothing', async () => {
-    usersResponse = () => new Promise(() => {})
+  it('a payer list still loading: submit sends nothing', async () => {
+    partiesResponse = () => new Promise(() => {})
     renderDialog()
     await submitWithReceipt()
     await expectBlocked()
   })
 
   it('a payer-required error from a pending list goes once the list loads and his card is picked', async () => {
-    let resolveUsers: (v: unknown) => void = () => {}
-    usersResponse = () => new Promise((r) => (resolveUsers = r))
+    let resolveParties: (v: unknown) => void = () => {}
+    partiesResponse = () => new Promise((r) => (resolveParties = r))
     renderDialog()
     await submitWithReceipt()
     await expectBlocked()
 
-    resolveUsers({ data: [ADMIN, KOSTYA] })
+    resolveParties([ADMIN, KOSTYA])
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toHaveClass(
       'border-primary',
     )
@@ -447,8 +559,8 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     expect(screen.queryByTestId('pay-salary-account-error')).not.toBeInTheDocument()
 
     // A background refetch (e.g. on reconnect) returns a list without his ADMIN card.
-    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
-    await qc.invalidateQueries({ queryKey: ['users-all'] })
+    partiesResponse = () => Promise.resolve([KOSTYA])
+    await qc.invalidateQueries({ queryKey: ['finance-cash-parties'] })
     await waitFor(() =>
       expect(screen.queryByTestId('pay-salary-account-admin-maksym-id')).not.toBeInTheDocument(),
     )
@@ -456,8 +568,8 @@ describe('PaySalaryDialog — ADMIN default follows the payer list he sees', () 
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
-  it('a /users list without him: nothing preselected, submit sends nothing', async () => {
-    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
+  it('a payer list without him: nothing preselected, submit sends nothing', async () => {
+    partiesResponse = () => Promise.resolve([KOSTYA])
     renderDialog()
     expect(await screen.findByTestId('pay-salary-account-admin-kostya-id')).not.toHaveClass(
       'border-primary',

@@ -13,7 +13,7 @@ import {
 import { Link } from '@tanstack/react-router'
 import { m } from 'motion/react'
 import { useLingui } from '@lingui/react/macro'
-import type { TransactionDto } from '@crm/shared'
+import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
@@ -392,7 +392,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             </Link>
           )}
           {tx.salaryMonth && (
-            <p className="text-xs text-muted-foreground mt-0.5">{tx.salaryMonth}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {formatMonthLabel(tx.salaryMonth, locale)}
+            </p>
           )}
         </td>
 

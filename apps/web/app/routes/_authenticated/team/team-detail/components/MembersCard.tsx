@@ -184,7 +184,7 @@ export function MembersCard({
                           variant="ghost"
                           size="icon"
                           className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                          title={t`Виключити`}
+                          title={t`Прибрати`}
                           onClick={() => onRemove(member.userId)}
                         >
                           <UserMinus className="h-3.5 w-3.5" />

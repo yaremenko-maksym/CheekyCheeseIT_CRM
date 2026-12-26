@@ -4,6 +4,7 @@ import { SourceBlockedError, SourceRateLimitedError } from '../../http/source-er
 import { expectNoneOf, expectOnlyPublicRequests } from '../../../test/ats-b-assertions'
 import { readFixtureText } from '../../../test/fixture-provenance'
 import { SMARTRECRUITERS_PAGED_BOUNDS } from '../../../test/source-fixtures'
+import { assertCacheSlot, responseCacheKey } from '../api-json.credential-cache-key'
 import {
   HN_OWNER_DECISION,
   type OwnerDecision,
@@ -18,6 +19,7 @@ import type {
 import { boardVerdictOf } from './ats-config'
 import {
   createSmartRecruitersProvider,
+  SMARTRECRUITERS_ADAPTER_VERSION,
   smartrecruitersAllowedHosts,
   SMARTRECRUITERS_BOUNDS,
   type SmartRecruitersBounds,
@@ -1296,12 +1298,20 @@ describe('what a sample says, and what a discarded page counts', () => {
     expect(batch.observations).toHaveLength(2)
   })
 
-  it('the detail cache is keyed by company and posting id, under its own name', async () => {
+  it('the detail cache uses the common key of the request, under a checked slot (573)', async () => {
     const cache = new Map<string, CachedResponse>()
     await run(world({ answer: simple(['111']), cache }))
     expect([...cache.keys()]).toEqual([
-      JSON.stringify(['smartrecruiters-detail', 'smartrecruiters:acme', '111']),
+      responseCacheKey(
+        'detail',
+        { type: 'SMARTRECRUITERS_ATS', adapterVersion: SMARTRECRUITERS_ADAPTER_VERSION },
+        {
+          url: 'https://api.smartrecruiters.com/v1/companies/acme/postings/111',
+          headers: { accept: 'application/json' },
+        },
+      ),
     ])
+    expect(() => assertCacheSlot('detail')).not.toThrow()
   })
 })
 
@@ -1474,7 +1484,9 @@ describe('the decision gate: without the owner decision robots.txt stands and no
 
   it('only THE recorded decision object arms it: absent, another source, informational, or a structurally equal forgery do not', async () => {
     const armed = (ownerDecision: OwnerDecision | undefined) =>
-      createSmartRecruitersProvider(PAGED_BOUNDS, { ownerDecision })
+      createSmartRecruitersProvider(PAGED_BOUNDS, {
+        ownerDecision: ownerDecision as OwnerDecision,
+      })
     await expectRefused(armed(undefined))
     await expectRefused(armed({ ...SMARTRECRUITERS_OWNER_DECISION, decision: 'INFORMATIONAL' }))
     await expectRefused(armed(HN_OWNER_DECISION))

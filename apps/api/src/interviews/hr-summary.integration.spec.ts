@@ -9,7 +9,7 @@ import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser, HrSummaryDto as HrSummaryDtoT } from '@crm/shared'
-import { hrSummarySchema } from '@crm/shared'
+import { businessMonthWindow, hrSummarySchema, kyivToday } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -55,6 +55,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR in a team WITH senior1 → can see senior1's board.
 const HR: SessionUser = {
@@ -65,6 +66,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR in NO team → empty team-scope → both interview KPI = 0.
 const HR_NO_TEAM: SessionUser = {
@@ -75,6 +77,7 @@ const HR_NO_TEAM: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_IN_TEAM: SessionUser = {
   id: 'b0000000-0000-4000-aa00-000000000003',
@@ -84,6 +87,7 @@ const SENIOR_IN_TEAM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // Senior NOT in HR's team → his interviews must NOT count for HR (but DO for ADMIN).
 const SENIOR_OUT_TEAM: SessionUser = {
@@ -94,6 +98,7 @@ const SENIOR_OUT_TEAM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: 'b0000000-0000-4000-aa00-000000000005',
@@ -103,6 +108,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: 'b0000000-0000-4000-aa00-000000000007',
@@ -112,6 +118,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_ID = 'b0000000-0000-4000-bb00-000000000001'
@@ -248,9 +255,11 @@ describe.skipIf(!hasDatabaseUrl())(
     let adminBaseline: HrSummaryDtoT | null = null
     let hrBaseline: HrSummaryDtoT | null = null
 
-    const now = new Date()
-    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
-    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))
+    const month = businessMonthWindow(kyivToday().slice(0, 7))
+    const thisMonth = new Date(`${month.month}-15T00:00:00.000Z`)
+    // Around Kyiv midnight of the 1st: both are still the last evening of the old month in UTC.
+    const firstKyivHour = new Date(month.instantStart.getTime() + 30 * 60_000)
+    const lastKyivMoment = new Date(month.instantStart.getTime() - 1)
 
     beforeAll(async () => {
       try {
@@ -363,7 +372,7 @@ describe.skipIf(!hasDatabaseUrl())(
           stage: 'HIRED',
           position: 0,
           createdAt: thisMonth,
-          updatedAt: thisMonth,
+          updatedAt: firstKyivHour,
         },
         {
           id: IV_IN_HIRED_OLD,
@@ -371,8 +380,8 @@ describe.skipIf(!hasDatabaseUrl())(
           companyName: 'In Hired Old',
           stage: 'HIRED',
           position: 1,
-          createdAt: lastMonth,
-          updatedAt: lastMonth,
+          createdAt: lastKyivMoment,
+          updatedAt: lastKyivMoment,
         },
         {
           id: IV_IN_REJECTED,

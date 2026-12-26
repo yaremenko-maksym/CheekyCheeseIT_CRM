@@ -132,135 +132,17 @@ export type MoveInterviewDto = z.infer<typeof moveInterviewSchema>
 //                     scoped to the boards the HR can access (own teams' seniors
 //                     via getAccessibleSeniorIds; ADMIN sees all).
 //   hiredThisMonth  — number of interviews that reached the HIRED stage during
-//                     the current calendar month (UTC boundary, by updatedAt),
+//                     the current calendar month (Kyiv boundary, by updatedAt),
 //                     within the same team-scope.
 //   activeProjects  — number of non-archived projects whose seniorId belongs to
 //                     the HR's accessible seniors (HR-scoped; ADMIN sees all).
 //                     Uses the same team-scope logic as openInterviews.
-// Existing wire contract. Keep this byte-compatible for already-loaded
-// frontend bundles: mySalaryState used this enum before multipart salary.
-export const salaryStatusSchema = z.enum(['PENDING', 'PAID', 'LOCKED'])
-
-// Multipart-only aggregate status. This is exposed through a NEW additive
-// field below so old clients never have to parse a value they do not know.
-export const multipartSalaryStatusSchema = z.enum(['PENDING', 'PARTIALLY_PAID', 'PAID', 'LOCKED'])
-
-export const salaryCurrencyTotalSchema = z.object({
-  currency: currencySchema,
-  amount: z.number(),
-  paidAmount: z.number(),
-  pendingAmount: z.number(),
-  lockedAmount: z.number(),
-})
-
-// DEPRECATED — kept BYTE-IDENTICAL to the pre-E-6 shape (nullable, no `state`
-// key) for backward compatibility with an already-loaded OLD frontend bundle.
-//
-// task-salary-month-gap-and-status security-review MED-3: the client does a
-// STRICT `seniorSummarySchema.parse()` (use-senior-summary.ts) — a shape
-// mismatch on ANY field throws and fails the WHOLE query, not just this one.
-// An open browser tab running yesterday's JS still parses TODAY's API
-// response the moment it refetches; changing this field's TYPE (not just
-// adding to it) would crash that tab's entire SENIOR dashboard the instant
-// the backend deploys, for every SENIOR without `monthlySalary` set (i.e.
-// nearly all of them — see `mySalaryStateSchema` below for why). Reusing the
-// SAME field name for the new shape was tried first and rejected for exactly
-// this reason. Instead: this field stays computed EXACTLY as before (null
-// unless a valid row exists), and the disambiguation this task set out to
-// fix lives on the NEW, ADDITIVE `mySalaryState` field — an old client that
-// doesn't know about `mySalaryState` simply ignores it (Zod objects here are
-// not `.strict()`; unknown keys are dropped, not rejected).
-//
-// Not removed outright either: removing a REQUIRED key an old client's
-// schema still expects fails it exactly the same way as reshaping it. Safe
-// to delete once no stale client is a plausible concern (a later, separate
-// cleanup task — this file is not the place to decide that clock).
-export const mySalaryStatusSchema = z
-  .object({
-    amount: z.number(),
-    currency: currencySchema,
-    status: salaryStatusSchema,
-  })
-  .nullable()
-
-// task-salary-month-gap-and-status (E-6) — the actual fix, additive (see the
-// deprecation note on `mySalaryStatusSchema` above for why it is a NEW field
-// rather than a reshape of the old one). A bare `.nullable()` collapsed
-// several different truths into the same wire value — "this role never gets
-// a salary" (no `monthlySalary` configured), "this role IS configured but
-// the monthly cron does not process it at all" (SENIOR/DROP — see
-// `SALARY_ELIGIBLE_ROLES`: they CAN receive a manually-created salary, but
-// `createMonthlySalaries` never auto-accrues one for them), and "a salary IS
-// configured for a cron-processed role but this month's row has not been
-// created yet" (cron gap, see E-5) — all three read back as `null` before
-// this task. A person investigating "why is this null" on a live incident
-// could not tell them apart from the API response alone (see
-// project_salary_cron_prod_config_gap memory — the exact same ambiguity, one
-// level up, cost a live investigation). Replaced with an explicit
-// discriminated union so every state is distinguishable BY SHAPE:
-//   - NOT_CONFIGURED     — `users.monthlySalary` is not set for this person.
-//   - NOT_CRON_ELIGIBLE  — `monthlySalary` IS set, but this person's ROLE is
-//                          not one `createMonthlySalaries` processes at all
-//                          (only HR/ACCOUNTANT/JUNIOR are cron-eligible —
-//                          SENIOR/DROP can only ever get a MANUALLY created
-//                          salary). Distinct from AWAITING_CREATION: there is
-//                          no cron run, past or future, that will ever fill
-//                          this in on its own.
-//   - AWAITING_CREATION  — `monthlySalary` IS set AND the role IS cron-
-//                          eligible, but no SALARY row exists yet for the
-//                          requested month (cron has not run yet this month,
-//                          or the month was missed — see E-5's gap report for
-//                          making that visible company-wide).
-//   - EXISTS             — the row exists; same fields as the deprecated
-//                          field above (`currency`, task-senior-dashboard-
-//                          enhance: the salary row carries its own
-//                          transaction currency (USDT / USD / EUR / UAH) so
-//                          the client formats the amount in its OWN currency,
-//                          no hard-coded `$`).
-// Stryker disable next-line ArrayDeclaration: this array literal is evaluated ONCE at module-import time (schema construction), before any test's per-test coverage window opens, so Stryker's vitest-runner falls back to a single whole-suite run for this "static" mutant and reports 0 tests completed. Verified independently outside Stryker's sandbox (plain node, this repo's exact zod@4.3.6): `z.discriminatedUnion('state', [])` throws synchronously inside `new ZodDiscriminatedUnion` the instant the module is imported — every test file importing anything from interviews.ts would fail to even load (reproduced: `TypeError: Cannot read properties of undefined (reading '_zod')` inside zod's own core.js, before a single test in this file runs). Not an equivalent mutant (it deletes all 4 states, a severe regression); real behavioural tests exist for all 4 variants in interviews.spec.ts — they just cannot register as "covering" a construction-time literal, the same tool blind spot documented for the sibling `z.union([])` case in finance.ts.
-export const mySalaryStateSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('NOT_CONFIGURED') }),
-  z.object({ state: z.literal('NOT_CRON_ELIGIBLE') }),
-  z.object({ state: z.literal('AWAITING_CREATION') }),
-  z.object({
-    state: z.literal('EXISTS'),
-    amount: z.number(),
-    currency: currencySchema,
-    status: salaryStatusSchema,
-  }),
-])
-
-// Multipart salary details live on an additive field rather than reshaping
-// mySalaryState. A browser tab running the pre-multipart bundle parses
-// mySalaryState strictly; changing its EXISTS shape/status enum would make the
-// entire senior-summary query fail on the first refetch after deployment.
-export const mySalaryAggregateStateSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('NOT_CONFIGURED') }),
-  z.object({ state: z.literal('NOT_CRON_ELIGIBLE') }),
-  z.object({ state: z.literal('AWAITING_CREATION') }),
-  z.object({
-    state: z.literal('EXISTS'),
-    // Convenience aggregate only when every part uses the same currency.
-    amount: z.number().nullable(),
-    currency: currencySchema.nullable(),
-    status: multipartSalaryStatusSchema,
-    transactionCount: z.number().int().positive(),
-    totals: z.array(salaryCurrencyTotalSchema).min(1),
-  }),
-])
-
 export const hrSummarySchema = z.object({
   openInterviews: z.number().int().nonnegative(),
   hiredThisMonth: z.number().int().nonnegative(),
   activeProjects: z.number().int().nonnegative(),
 })
 
-export type SalaryStatus = z.infer<typeof salaryStatusSchema>
-export type MultipartSalaryStatus = z.infer<typeof multipartSalaryStatusSchema>
-export type SalaryCurrencyTotal = z.infer<typeof salaryCurrencyTotalSchema>
-export type MySalaryStatusDto = z.infer<typeof mySalaryStatusSchema>
-export type MySalaryStateDto = z.infer<typeof mySalaryStateSchema>
-export type MySalaryAggregateStateDto = z.infer<typeof mySalaryAggregateStateSchema>
 export type HrSummaryDto = z.infer<typeof hrSummarySchema>
 
 // ---------------------------------------------------------------------------

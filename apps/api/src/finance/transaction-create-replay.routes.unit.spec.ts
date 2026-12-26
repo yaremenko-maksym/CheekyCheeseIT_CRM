@@ -67,7 +67,9 @@ function make(lookups: unknown[], writeError?: Error, runTransaction = false) {
       },
       consumedTxHashes: { findFirst: consumedHash },
     },
-    transaction: runTransaction ? async (cb: (tx: unknown) => unknown) => cb(db) : write,
+    transaction: runTransaction
+      ? async (cb: (tx: unknown) => unknown): Promise<unknown> => cb(db)
+      : write,
     insert: () => ({ values: () => ({ returning: write }) }),
   }
   const service = { db } as never

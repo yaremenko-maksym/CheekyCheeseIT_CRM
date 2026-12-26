@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
-import type { ArchiveImpact, SessionUser } from '@crm/shared'
+import type { ArchiveImpact, SessionUser, TeamHrOptionDto, TeamRejoinOptionDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { isDeadlock } from '../database/pg-errors'
@@ -20,6 +20,7 @@ import { addTeamMembers, lockJoinedTeam, lockJoiningUsers } from './team-members
 import {
   assertUserRole as assertUserRoleRead,
   fetchAllProjects as fetchAllProjectsRead,
+  findRejoinOptions as findRejoinOptionsRead,
   isActiveMemberOfTeam as isActiveMemberOfTeamRead,
   wasFormerMemberOfTeam as wasFormerMemberOfTeamRead,
 } from './team-membership-read.util'
@@ -138,6 +139,20 @@ export class TeamsService {
     })
 
     return team
+  }
+
+  /** Active HR users, id and name only: a SENIOR has no access to the user list. */
+  async findHrOptions(): Promise<TeamHrOptionDto[]> {
+    return this.db.db
+      .select({ id: users.id, displayName: users.displayName })
+      .from(users)
+      .where(and(eq(users.role, 'HR'), isNull(users.archivedAt)))
+      .orderBy(asc(users.displayName), asc(users.id))
+  }
+
+  /** Delegate: see `team-membership-read.util`. */
+  async findRejoinOptions(seniorId: string): Promise<TeamRejoinOptionDto[]> {
+    return findRejoinOptionsRead(this.db.db, seniorId)
   }
 
   async findAll(currentUser: SessionUser, filter: { archived?: boolean | 'all' } = {}) {

@@ -187,7 +187,7 @@ describe.skipIf(!hasDatabaseUrl())('transport wiring against Postgres (T6)', () 
         sourceId,
         cycleId: randomUUID(),
         attemptId: 'late',
-        accountKey: null,
+        accountKey: `#source:${sourceId}`,
         sourceType: 'REMOTIVE_API',
         checkpoint: null,
       }
@@ -226,7 +226,7 @@ describe.skipIf(!hasDatabaseUrl())('transport wiring against Postgres (T6)', () 
       const pending = control.ctx.fetchText({ url: URL_ }).catch(() => undefined)
       control.close('DEADLINE')
       await pending
-      await control.drain()
+      await control.drain(5_000)
       // the host refuses after the worker has read the run's state
       refuse(new SourceRateLimitedError(HOST, '7200'))
       await vi.waitFor(() => expect(logs).toHaveLength(1))

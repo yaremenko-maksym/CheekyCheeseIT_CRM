@@ -70,6 +70,7 @@ const ADMIN_1: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_1: SessionUser = {
   id: 'ad200000-0000-4000-aa00-000000000002',
@@ -79,6 +80,7 @@ const SENIOR_1: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR_STRANGER: SessionUser = {
   id: 'ad200000-0000-4000-aa00-000000000003',
@@ -88,6 +90,7 @@ const JUNIOR_STRANGER: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ALL_USER_IDS = [ADMIN_1, SENIOR_1, JUNIOR_STRANGER].map((u) => u.id)

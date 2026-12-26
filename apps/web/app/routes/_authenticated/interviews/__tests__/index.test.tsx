@@ -538,11 +538,11 @@ describe('/interviews — loading and first paint', () => {
     vi.mocked(api.get).mockRejectedValue(new Error('down'))
     renderPage()
     await screen.findByRole('alert')
-    expect(screen.getByRole('radio', { name: 'Надіслано' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Подано' })).toBeInTheDocument()
 
     serve([card('i-1', { stage: 'SUBMITTED' })])
     await userEvent.setup().click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
-    expect(await screen.findByRole('radio', { name: 'Надіслано 1' })).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: 'Подано 1' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Архів 0' })).toBeInTheDocument()
   })
 
@@ -793,6 +793,76 @@ describe('/interviews — a drag and its drop slot', () => {
     await drop('i-2', 'REJECTED')
     await waitFor(() => expect(seen.detail).toMatchObject({ gone: true }))
     expect(screen.getByTestId('interview-detail-sheet-stub')).toHaveAttribute('data-id', 'i-1')
+  })
+
+  describe('focus after the opened card is deleted', () => {
+    async function deleteOpened(user: ReturnType<typeof userEvent.setup>) {
+      serve([card('i-1'), card('i-2')])
+      const { qc, unmount } = renderPage()
+      await user.click(await screen.findByTestId('open-i-1'))
+      act(() => (seen.detail as { onClose: () => void }).onClose())
+      expect(screen.getByTestId('open-i-1')).toHaveFocus()
+      const refetch = async () => {
+        serve([card('i-2')])
+        await act(() => qc.invalidateQueries())
+        await waitFor(() => expect(screen.queryByTestId('open-i-1')).not.toBeInTheDocument())
+      }
+      return Object.assign(refetch, { qc, unmount })
+    }
+    const afterTheTimer = () => act(() => new Promise((done) => setTimeout(done, 20)))
+
+    it('goes to the page heading, not to the body', async () => {
+      const refetch = await deleteOpened(userEvent.setup())
+      const heading = screen.getByRole('heading', { level: 1 })
+      const focus = vi.spyOn(heading, 'focus')
+      await refetch()
+      await waitFor(() => expect(heading).toHaveFocus())
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+      // A target for the script only, not a stop of the Tab key.
+      expect(heading).toHaveAttribute('tabindex', '-1')
+    })
+
+    it('stays off the heading when no card was opened', async () => {
+      serve([card('i-1')])
+      renderPage()
+      await screen.findByTestId('open-i-1')
+      await afterTheTimer()
+      expect(document.body).toHaveFocus()
+    })
+
+    it('stays off the heading while the opened card is still on the board', async () => {
+      const { qc } = await deleteOpened(userEvent.setup())
+      act(() => screen.getByTestId('open-i-1').blur())
+      serve([card('i-1'), card('i-3')])
+      await act(() => qc.invalidateQueries())
+      await screen.findByTestId('open-i-3')
+      await afterTheTimer()
+      expect(document.body).toHaveFocus()
+    })
+
+    it('does nothing when the user leaves the page before the focus moves', async () => {
+      const refetch = await deleteOpened(userEvent.setup())
+      const held: (() => void)[] = []
+      const real = globalThis.setTimeout
+      const timer = vi
+        .spyOn(globalThis, 'setTimeout')
+        .mockImplementation(((run: () => void, delay?: number) =>
+          delay === undefined ? held.push(run) : real(run, delay)) as typeof setTimeout)
+      await refetch()
+      timer.mockRestore()
+      refetch.unmount()
+      expect(held).toHaveLength(1)
+      expect(document.body).toHaveFocus()
+      expect(held[0]).not.toThrow()
+    })
+
+    it('stays where the user has already moved it', async () => {
+      const refetch = await deleteOpened(userEvent.setup())
+      act(() => screen.getByTestId('open-i-2').focus())
+      await refetch()
+      await afterTheTimer()
+      expect(screen.getByTestId('open-i-2')).toHaveFocus()
+    })
   })
 })
 

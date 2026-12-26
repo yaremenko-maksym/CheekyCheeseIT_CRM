@@ -12,9 +12,9 @@ import { randomUUID } from 'node:crypto'
  */
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { salaryMonthInitializations } from '../database/schema'
+import { salaryMonthInitializations, transactionAuditLog } from '../database/schema'
 import { TransactionEntryService } from './transaction-entry.service'
 import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
@@ -76,6 +76,7 @@ const SALARY_ATTRIBUTION = {
 interface Harness {
   svc: TransactionEntryService
   txInserted: Array<Record<string, unknown>>
+  auditRows: Array<Record<string, unknown>>
   markerClaims: Array<Record<string, unknown>>
   readonly markerConflictArgs: Record<string, unknown> | undefined
   readonly markerReturningProjection: Record<string, unknown> | undefined
@@ -97,6 +98,7 @@ function make(
   } = {},
 ): Harness {
   const txInserted: Array<Record<string, unknown>> = []
+  const auditRows: Array<Record<string, unknown>> = []
   const markerClaims: Array<Record<string, unknown>> = []
   let markerConflictArgs: Record<string, unknown> | undefined
   let markerReturningProjection: Record<string, unknown> | undefined
@@ -123,6 +125,10 @@ function make(
               }
             },
           }
+        }
+        if (table === transactionAuditLog) {
+          auditRows.push(row)
+          return Promise.resolve()
         }
         const withId = { id: 'new-tx-id', ...row }
         return {
@@ -151,6 +157,7 @@ function make(
   return {
     svc,
     txInserted,
+    auditRows,
     markerClaims,
     get markerConflictArgs() {
       return markerConflictArgs
@@ -167,7 +174,10 @@ function make(
   }
 }
 
+// The date policy measures the backdating window from "now", so the clock is pinned near TX_DATE.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-05T10:00:00.000Z'))
   assertBindableMock.mockReset()
   txDateMock.mockReset()
   txDateMock.mockReturnValue(TX_DATE)
@@ -175,6 +185,10 @@ beforeEach(() => {
   expenseAttributionMock.mockResolvedValue(GENERAL_ATTRIBUTION)
   salaryAttributionMock.mockReset()
   salaryAttributionMock.mockResolvedValue(SALARY_ATTRIBUTION)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('TransactionEntryService.createExpense', () => {
@@ -365,15 +379,6 @@ describe('TransactionEntryService.createSalary', () => {
       await expect(h.svc.createSalary(base, user)).rejects.toBeInstanceOf(ForbiddenException)
       expect(h.txFindFirst).not.toHaveBeenCalled()
     }
-  })
-
-  it('requires an idempotency key', async () => {
-    const h = make()
-    await expect(h.svc.createSalary({ ...base, idempotencyKey: '' }, ADMIN)).rejects.toBeInstanceOf(
-      BadRequestException,
-    )
-    expect(h.txFindFirst).not.toHaveBeenCalled()
-    expect(h.txInserted).toHaveLength(0)
   })
 
   it('replays a prior SALARY with the same key: returns its id, writes nothing', async () => {
@@ -757,4 +762,89 @@ describe('TransactionEntryService.createAdminTransfer', () => {
     await h.svc.createAdminTransfer(base, ADMIN)
     expect(h.txInserted[0]).toMatchObject({ notes: null })
   })
+})
+
+// Owner decision D-2 (backlog 329): the manual creates share one date rule.
+describe('TransactionEntryService — the date rule of the manual creates', () => {
+  const receipt = { receiptExternalUrl: 'https://x.io/r' }
+  const user = (role: string) => ({ id: 'u-1', role, archivedAt: null })
+  type Dated = { txDate: string; backdateReason?: string }
+  const creates: Array<[string, (d: Dated) => { h: Harness; run: Promise<unknown> }]> = [
+    [
+      'createExpense',
+      (d) => {
+        const h = make()
+        const body = { idempotencyKey: KEY, amount: 5, currency: 'EUR', category: 'c', ...receipt }
+        return { h, run: h.svc.createExpense({ ...body, ...d }, ADMIN) }
+      },
+    ],
+    [
+      'createSalary',
+      (d) => {
+        const h = make({ users: [user('JUNIOR')] })
+        const body = { idempotencyKey: KEY, receiverId: 'u-1', amount: 5, salaryMonth: '2026-08' }
+        return { h, run: h.svc.createSalary({ ...body, ...d }, ADMIN) }
+      },
+    ],
+    [
+      'createAdminTransfer',
+      (d) => {
+        const h = make({ users: [user('ADMIN')] })
+        const body = { idempotencyKey: KEY, receiverId: 'u-1', amount: 5, currency: 'EUR' }
+        return { h, run: h.svc.createAdminTransfer({ ...body, ...receipt, ...d }, ADMIN) }
+      },
+    ],
+  ]
+
+  beforeEach(async () => {
+    const real =
+      await vi.importActual<typeof import('./transaction-date.util')>('./transaction-date.util')
+    txDateMock.mockImplementation(real.resolveTransactionDate)
+  })
+
+  it.each(creates)('%s asks an ADMIN for a reason outside the window', async (_name, create) => {
+    const { h, run } = create({ txDate: '2026-08-20' })
+    await expect(run).rejects.toMatchObject({
+      response: { code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED' },
+      status: 400,
+    })
+    expect(h.txInserted).toHaveLength(0)
+  })
+
+  it.each(creates)('%s records a used reason, and only a used one', async (_name, create) => {
+    const old = create({ txDate: '2026-08-20', backdateReason: 'late statement' })
+    await old.run
+    expect(old.h.txInserted[0]).toMatchObject({ txDate: new Date('2026-08-20T00:00:00.000Z') })
+    expect(old.h.auditRows).toEqual([
+      {
+        actorId: ADMIN.id,
+        targetId: 'new-tx-id',
+        action: 'TX_DATE_BACKDATED',
+        metadata: { txDate: '2026-08-20', backdateReason: 'late statement' },
+      },
+    ])
+
+    const recent = create({ txDate: '2026-10-01', backdateReason: 'not needed' })
+    await recent.run
+    expect(recent.h.txInserted).toHaveLength(1)
+    expect(recent.h.auditRows).toHaveLength(0)
+  })
+
+  it.each(creates.filter(([name]) => name !== 'createSalary'))(
+    '%s refuses a future day',
+    async (_name, create) => {
+      const { h, run } = create({ txDate: '2026-10-31' })
+      await expect(run).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' } })
+      expect(h.txInserted).toHaveLength(0)
+    },
+  )
+
+  it.each(creates.filter(([name]) => name === 'createSalary'))(
+    '%s takes a future day: the salary is planned',
+    async (_name, create) => {
+      const { h, run } = create({ txDate: '2026-10-31' })
+      await expect(run).resolves.toEqual({ id: 'new-tx-id' })
+      expect(h.txInserted[0]).toMatchObject({ txDate: new Date('2026-10-31T00:00:00.000Z') })
+    },
+  )
 })

@@ -63,6 +63,8 @@ export interface CascadeSourceSnapshot {
    * paid" — a second carrier the edit does not move.
    */
   settledAmount: number | null
+  /** The currency of `settledAmount`: a floor only for an amount in this currency. */
+  settledCurrency: CurrencyEnum | null
   /**
    * Does a `pending_obligations` row exist with
    * `source_transaction_id = <this row> AND status = 'PAID'`? (task 3, AC13.)
@@ -75,6 +77,8 @@ export interface CascadeSourceSnapshot {
    * `closing_transaction_id` and the row's own id are the same value.
    */
   hasClosedObligation: boolean
+  /** The currency of this row's own open obligation: it must stay the row's. Absent when none is open. */
+  openObligationCurrency?: CurrencyEnum | null
 }
 
 export interface CascadeObligationSnapshot {
@@ -202,8 +206,7 @@ export interface CascadeDerivativeSnapshot {
   receiptExternalUrl: string | null
   /**
    * `transactions.tx_date` as an ISO string — the day the payment being
-   * retracted was recorded as of (`SettleFunding.txDate`), or `null` when the
-   * settle never supplied one.
+   * retracted was recorded as of (`SettleFunding.txDate`).
    *
    * SR-M-1 (security-review, task 3b): same family as the receipt links above,
    * and journalled for the same reason. The revert does NOT clear it — a date
@@ -212,7 +215,7 @@ export interface CascadeDerivativeSnapshot {
    * two payments. Without this on the snapshot, the day of the first payment
    * would be gone the moment the remainder is topped up.
    */
-  txDate: string | null
+  txDate: string
   /** Does this row's invoice already carry a `COUNTERPARTY` signature? (`invoice_signatures`, `signer_role='COUNTERPARTY'`.) */
   hasSignedInvoice: boolean
   /** The `pending_obligations` row this derivative booked, if any (always present for a real L1/L2 derivative — nullable defensively). */

@@ -64,6 +64,23 @@ export const teamWriteResponseSchema = teamSchema.omit({ members: true }).extend
 })
 export type TeamWriteResponseDto = z.infer<typeof teamWriteResponseSchema>
 
+/**
+ * One HR a SENIOR may choose for a new team of their own (`GET /teams/hr-options`): id and name only.
+ * Strict, so a mock or a test that carries one more field fails.
+ */
+export const teamHrOptionSchema = z.strictObject({
+  id: z.string().uuid(),
+  displayName: z.string(),
+})
+export type TeamHrOptionDto = z.infer<typeof teamHrOptionSchema>
+
+/** One drop team a SENIOR may join again (`GET /teams/rejoin-options`): id and name only. Strict too. */
+export const teamRejoinOptionSchema = z.strictObject({
+  id: z.string().uuid(),
+  name: z.string(),
+})
+export type TeamRejoinOptionDto = z.infer<typeof teamRejoinOptionSchema>
+
 // Action types for team audit log (mirror of user_audit_log).
 export const teamAuditActionSchema = z.enum([
   'team_created',

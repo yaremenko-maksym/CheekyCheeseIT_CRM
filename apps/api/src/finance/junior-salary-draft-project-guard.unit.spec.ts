@@ -43,11 +43,19 @@ vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
 function makeCronService(members: unknown[]) {
   const insertedValues: Record<string, unknown>[] = []
   let txId = 0
+  let claimed: unknown
   const dbtx = {
-    query: { transactions: { findFirst: vi.fn().mockResolvedValue(undefined) } },
+    query: {
+      transactions: { findFirst: vi.fn().mockResolvedValue(undefined) },
+      projectMembers: {
+        findMany: async () =>
+          members.filter((m) => (m as { user: { id: string } | null }).user?.id === claimed),
+      },
+    },
     insert: vi.fn((table: unknown) => ({
       values: vi.fn((values: Record<string, unknown>) => {
         if (table === salaryMonthInitializations) {
+          claimed = values.receiverId
           return {
             onConflictDoNothing: () => ({ returning: async () => [{ id: 'marker-1' }] }),
           }

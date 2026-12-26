@@ -30,7 +30,7 @@ export const RECORDING_MEDIA_ROLE_LABEL_MESSAGES = {
 export const STAGE_LABEL_MESSAGES: Record<InterviewStage, MessageDescriptor> = {
   // Reads as a state, not an action: nobody has screened anybody yet, HR has only sent the senior
   // in. Kept to one word so it fits the fixed w-44 Kanban column (same constraint as OFFER_RECEIVED).
-  SUBMITTED: msg`Надіслано`, // en: Submitted
+  SUBMITTED: msg`Подано`, // en: Submitted
   HR_SCREEN: msg`HR-скринінг`, // en: HR screen
   ENGLISH_CHECK: msg`Англійська`, // en: English
   TECH_INTERVIEW: msg`Технічна`, // en: Technical

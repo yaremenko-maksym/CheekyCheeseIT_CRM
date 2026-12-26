@@ -59,7 +59,7 @@ export const APPLICATIONS_ERROR_MESSAGES: Record<ApplicationsErrorCode, MessageD
   },
   APPLICATION_TURNSTILE_FAILED: /* i18n */ {
     id: 'api-error.APPLICATION_TURNSTILE_FAILED',
-    message: 'Перевірку Turnstile не пройдено',
+    message: 'Не вдалося підтвердити, що ви не робот. Оновіть сторінку й спробуйте ще раз',
   },
   CONTACT_FORM_UNAVAILABLE: /* i18n */ {
     id: 'api-error.CONTACT_FORM_UNAVAILABLE',
@@ -77,7 +77,8 @@ export const APPLICATIONS_ERROR_FALLBACK_EN: Record<ApplicationsErrorCode, strin
   APPLICATION_RESUME_PDF_ONLY: 'The resume must be a PDF',
   APPLICATION_RESUME_REQUIRED: 'Attach a resume file',
   APPLICATION_RESUME_TOO_LARGE: 'The resume file is too large: {maxMb} MB maximum',
-  APPLICATION_TURNSTILE_FAILED: 'Turnstile check failed',
+  APPLICATION_TURNSTILE_FAILED:
+    'We could not confirm you are not a robot. Refresh the page and try again',
   CONTACT_FORM_UNAVAILABLE: 'The form is temporarily unavailable. Email us at {email}',
   CONTACT_SEND_FAILED: 'Your request was not sent. Email us at {email}',
 }

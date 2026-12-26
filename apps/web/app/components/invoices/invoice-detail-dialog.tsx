@@ -47,6 +47,7 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import {
   formatDate,
+  formatMonthLabel,
   formatRelativeTime,
   type InvoiceDto,
   type InvoiceSignatureDto,
@@ -256,6 +257,7 @@ function InvoiceDetailContent({
   onClose: () => void
 }) {
   const { t } = useLingui()
+  const locale = useLocale()
   const typeLabel = useInvoiceTypeLabel(invoice.type)
   const hasCounterpartySig = invoice.signatures.some((s) => s.signerRole === 'COUNTERPARTY')
   const isCounterparty = viewer.id === invoice.counterpartyId
@@ -300,9 +302,7 @@ function InvoiceDetailContent({
               {invoice.salaryMonth ? (
                 <>
                   <span aria-hidden>·</span>
-                  <span>
-                    <Trans>Місяць {invoice.salaryMonth}</Trans>
-                  </span>
+                  <span>{formatMonthLabel(invoice.salaryMonth, locale)}</span>
                 </>
               ) : null}
             </DialogDescription>
@@ -382,8 +382,8 @@ function InvoiceDetailContent({
                   </p>
                   <p className="text-muted-foreground">
                     <Trans>
-                      Це посилання відкривається без авторизації — використовується для перевірки
-                      PDF сторонніми особами за QR-кодом на роздруківці.
+                      Це посилання відкривається без входу в CRM. За QR-кодом на роздруківці
+                      будь-хто може перевірити PDF.
                     </Trans>
                   </p>
                   <Link
@@ -748,7 +748,7 @@ function SignButton({
               data-testid="invoice-sign-agree-checkbox"
             />
             <span>
-              <Trans>Я ознайомлений і згоден зі змістом рахунку</Trans>
+              <Trans>Зміст рахунку прочитано, погоджуюся з ним</Trans>
             </span>
           </label>
           <AlertDialogFooter>

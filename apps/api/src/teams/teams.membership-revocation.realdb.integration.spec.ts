@@ -56,6 +56,7 @@ const adminActor: SessionUser = {
   email: 'tmrv-admin@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const revokedHrActor: SessionUser = {
@@ -65,6 +66,7 @@ const revokedHrActor: SessionUser = {
   email: 'tmrv-hr-revoked@test.spec',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const activeHrActor: SessionUser = {
@@ -74,6 +76,7 @@ const activeHrActor: SessionUser = {
   email: 'tmrv-hr-active@test.spec',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const revokedJuniorActor: SessionUser = {
@@ -83,6 +86,7 @@ const revokedJuniorActor: SessionUser = {
   email: 'tmrv-junior-revoked@test.spec',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 let pool: Pool | null = null

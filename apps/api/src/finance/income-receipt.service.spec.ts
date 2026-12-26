@@ -74,6 +74,7 @@ interface Harness {
   insertTables: unknown[]
   insertValues: unknown[]
   returningCols: unknown[]
+  selectedCols: unknown[]
   deleteS3Keys: ReturnType<typeof vi.fn>
   findOne: ReturnType<typeof vi.fn>
   debug: ReturnType<typeof vi.fn>
@@ -91,7 +92,9 @@ interface HarnessOpts {
   receiver?: unknown
   /** Map docId -> documents row for `documents.findFirst`. Keyed by the compiled WHERE param. */
   docs?: Record<string, unknown>
-  updatedRows?: Array<{ id: string; status?: string }>
+  updatedRows?: Array<{ id: string }>
+  /** What the row is when the UPDATE matched nothing; default: it is gone. */
+  freshRows?: Array<{ status: string; deletedAt: Date | null }>
   transition?: {
     txHashPatch: { txHash?: string | null }
     claimHash: string | null
@@ -111,6 +114,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   const insertTables: unknown[] = []
   const insertValues: unknown[] = []
   const returningCols: unknown[] = []
+  const selectedCols: unknown[] = []
 
   const txFindFirst = vi.fn().mockImplementation(async () => {
     events.push('read:tx')
@@ -127,18 +131,23 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   })
 
   const dbtx = {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          for: async () => {
-            events.push('tx:receipt-lock')
-            return opts.receiptDeleted ? [] : [{ id: 'doc' }]
-          },
+    select: (cols: unknown) => {
+      selectedCols.push(cols)
+      return {
+        from: () => ({
+          // Awaited directly: the row a write that matched nothing reads back.
+          where: () =>
+            Object.assign(Promise.resolve(opts.freshRows ?? []), {
+              for: async () => {
+                events.push('tx:receipt-lock')
+                return opts.receiptDeleted ? [] : [{ id: 'doc' }]
+              },
+            }),
+          // No journal entry names the old document (`isEarlierReceipt`).
+          innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
         }),
-        // No journal entry names the old document (`isEarlierReceipt`).
-        innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
-      }),
-    }),
+      }
+    },
     update: (table: unknown) => {
       updateTables.push(table)
       return {
@@ -258,6 +267,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
     insertTables,
     insertValues,
     returningCols,
+    selectedCols,
     deleteS3Keys,
     findOne,
     debug,
@@ -680,7 +690,7 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       )
     })
 
-    it('UPDATE targets transactions, is guarded by deleted_at IS NULL and returns only id', async () => {
+    it('UPDATE targets transactions, repeats REJECTED and the receipt it read, and returns only id', async () => {
       const h = makeHarness({
         tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),
         docs: { 'doc-old': receiptDoc('doc-old', owner.id) },
@@ -688,11 +698,11 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       await call(h, { receiptExternalUrl: 'https://x.example/r' })
       expect(h.updateTables).toEqual([transactions])
       expect(h.updateWheres).toHaveLength(1)
-      expect(h.updateWheres[0]!.params).toEqual(['tx-1'])
+      expect(h.updateWheres[0]!.params).toEqual(['tx-1', 'REJECTED', 'doc-old'])
       expect(h.updateWheres[0]!.sql).toBe(
-        '("transactions"."id" = $1 and "transactions"."deleted_at" is null)',
+        '("transactions"."id" = $1 and "transactions"."deleted_at" is null and "transactions"."status" = $2 and ("transactions"."receipt_document_id" = $3 and "transactions"."receipt_external_url" is null))',
       )
-      expect(h.returningCols).toEqual([{ id: transactions.id, status: transactions.status }])
+      expect(h.returningCols).toEqual([{ id: transactions.id }])
     })
 
     it('DELETE targets documents row of the OLD doc id only', async () => {
@@ -786,22 +796,38 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       expect(h.deleteS3Keys).not.toHaveBeenCalled()
     })
 
-    it('row deleted in flight (0 rows updated): 400 restore-first, old receipt NOT deleted, no S3, no read-back', async () => {
-      const h = makeHarness({
-        tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),
-        docs: { 'doc-old': receiptDoc('doc-old', owner.id) },
-        updatedRows: [],
-      })
-      const err = await rejection(call(h, { receiptExternalUrl: 'https://x.example/r' }))
-      expect(apiCode(err)).toEqual({
-        code: 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
-        status: 400,
-      })
-      expect(h.deleteWheres).toEqual([])
-      expect(h.deleteS3Keys).not.toHaveBeenCalled()
-      expect(h.findOne).not.toHaveBeenCalled()
-      expect(h.events).not.toContain('tx:commit')
-    })
+    it.each([
+      ['row gone', [], 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST'],
+      [
+        'row deleted',
+        [{ status: 'REJECTED', deletedAt: FROZEN_NOW }],
+        'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
+      ],
+      [
+        'row decided',
+        [{ status: 'VALIDATED', deletedAt: null }],
+        'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+      ],
+    ])(
+      '%s in flight (0 rows updated): 400, nothing deleted or read back',
+      async (_, fresh, code) => {
+        const h = makeHarness({
+          tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),
+          docs: { 'doc-old': receiptDoc('doc-old', owner.id) },
+          updatedRows: [],
+          freshRows: fresh,
+        })
+        const err = await rejection(call(h, { receiptExternalUrl: 'https://x.example/r' }))
+        expect(apiCode(err)).toEqual({ code, status: 400 })
+        expect(h.selectedCols).toEqual([
+          { status: transactions.status, deletedAt: transactions.deletedAt },
+        ])
+        expect(h.deleteWheres).toEqual([])
+        expect(h.deleteS3Keys).not.toHaveBeenCalled()
+        expect(h.findOne).not.toHaveBeenCalled()
+        expect(h.events).not.toContain('tx:commit')
+      },
+    )
   })
 })
 
@@ -1241,7 +1267,6 @@ describe('attachOrReplaceReceipt', () => {
     it('a SALARY row claims as SALARY (#1697)', async () => {
       const h = makeHarness({
         tx: row({ type: 'SALARY', status: 'PAID' }),
-        updatedRows: [{ id: 'tx-1', status: 'PAID' }],
         transition: { txHashPatch: { txHash: HASH }, claimHash: HASH, staleClaim: false },
       })
       await attach(h, { receiptExternalUrl: 'https://a' }, user('user-admin', 'ADMIN'))
@@ -1255,10 +1280,13 @@ describe('attachOrReplaceReceipt', () => {
     it('a SALARY paid in flight → 400 row-state-changed, nothing after the UPDATE', async () => {
       const h = makeHarness({
         tx: row({ type: 'SALARY', status: 'PENDING' }),
-        updatedRows: [{ id: 'tx-1', status: 'PAID' }],
+        updatedRows: [],
+        freshRows: [{ status: 'PAID', deletedAt: null }],
       })
       const err = await rejection(attach(h, { receiptExternalUrl: 'https://a' }))
       expect(apiCode(err).code).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+      expect(h.updateWheres[0]!.sql).toContain('"transactions"."status" = ')
+      expect(h.updateWheres[0]!.params).toContain('PENDING')
       expect(h.events).not.toContain('tx:commit')
       expect(h.insertValues).toEqual([])
     })
@@ -1266,9 +1294,9 @@ describe('attachOrReplaceReceipt', () => {
     it('any other row keeps its answer when its status moved in flight', async () => {
       const h = makeHarness({
         tx: row({ type: 'SENIOR_INCOME', status: 'PENDING' }),
-        updatedRows: [{ id: 'tx-1', status: 'VALIDATED' }],
       })
       await attach(h, { receiptExternalUrl: 'https://a' })
+      expect(h.updateWheres[0]!.sql).not.toContain('"transactions"."status"')
       expect(h.events).toContain('tx:commit')
     })
 
@@ -1427,9 +1455,19 @@ describe('attachOrReplaceReceipt', () => {
 
     it('an UNRELATED unique violation is rethrown untouched (not blamed on the hash)', async () => {
       const h = makeHarness({ tx: row(), transition })
-      const other = violation('uq_transactions_receipt_document_id')
+      const other = violation('uq_something_else')
       consumeTxHashMock.mockRejectedValueOnce(other)
       expect(await rejection(attach(h, { receiptExternalUrl: 'https://a' }))).toBe(other)
+    })
+
+    it('a receipt bound to another transaction -> 409 RECEIPT_DOCUMENT_ALREADY_BOUND', async () => {
+      const h = makeHarness({ tx: row(), transition })
+      consumeTxHashMock.mockRejectedValueOnce(violation('uq_transactions_receipt_document_id'))
+      const err = await rejection(attach(h, { receiptExternalUrl: 'https://a' }))
+      expect(apiCode(err)).toEqual({
+        code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND',
+        status: 409,
+      })
     })
 
     it('a non-DB error is rethrown untouched', async () => {

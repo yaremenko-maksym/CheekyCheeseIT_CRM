@@ -210,7 +210,7 @@ describe.skipIf(!hasDatabaseUrl())('two writes that race with a team add (real D
       seniorId: SENIOR_ID,
       status: 'ACTIVE',
       startDate: new Date('2026-01-01'),
-      rate: '1000',
+      rate: 1000,
     })
   })
 

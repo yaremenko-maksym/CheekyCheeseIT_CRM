@@ -214,7 +214,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer SQL <-> TS parity (real DB, PR 
       const tsClass = classifyRow({
         type: r.type as TransactionType,
         expenseScope: r.expense_scope as ExpenseScope | null,
-        receiverRole: receiverId === null ? null : ROLE_OF[receiverId],
+        receiverRole: receiverId === null ? null : ROLE_OF[receiverId]!,
         managerId: r.manager_id as string | null,
         closesObligation: CLOSING_IDS.has(r.id as string),
       })

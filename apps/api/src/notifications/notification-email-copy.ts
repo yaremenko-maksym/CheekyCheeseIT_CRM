@@ -290,6 +290,11 @@ const BODIES: {
       }),
     ],
   }),
+
+  SALARY_ACCRUAL_FAILED: (_d, i18n) => ({
+    subject: renderMessage(i18n, M.salaryAccrualFailedSubject),
+    lines: [renderMessage(i18n, M.salaryAccrualFailedLine)],
+  }),
 }
 
 type ApprovalSubjectKind = 'PROJECT' | 'PROJECT_SHARE' | 'BASE_SHARE'
