@@ -202,7 +202,11 @@ export function PaySalaryDialog({
     onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (row !== 'open') return
+      // The open form answers by closing; a late success has no form left to say it.
+      if (row !== 'open') {
+        toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
+        return
+      }
       onClose()
       resetState()
     },

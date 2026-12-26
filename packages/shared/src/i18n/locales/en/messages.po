@@ -11471,6 +11471,7 @@ msgid "Пароль скопійовано"
 msgstr "Password copied"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Оплату підтверджено"
 msgstr "The payment has been confirmed"
