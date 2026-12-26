@@ -947,6 +947,8 @@ test.describe('Legend — presses that come at once', () => {
       const form = page.getByRole('dialog', { name: 'Персона' })
       await form.getByLabel('Адреса').fill('Львів, вул. Прикладна 7')
       const save = form.getByTestId('project-form-submit')
+      // A trial press waits for the sheet to stand still.
+      await save.click({ trial: true })
       const pressed = (await save.boundingBox())!
       const at = { x: pressed.x + pressed.width / 2, y: pressed.y + pressed.height / 2 }
       await save.click()

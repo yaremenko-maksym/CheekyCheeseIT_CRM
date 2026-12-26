@@ -28,7 +28,10 @@ export function pressEarly(page: Page, testId: string, gone?: string): Promise<n
         const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
         const look = () => {
           const answer = find(testId)
-          if (!answer || (gone !== undefined && find(gone))) return requestAnimationFrame(look)
+          if (!answer || (gone !== undefined && find(gone))) {
+            requestAnimationFrame(look)
+            return
+          }
           let pressed = 0
           for (const moment of moments)
             setTimeout(() => {

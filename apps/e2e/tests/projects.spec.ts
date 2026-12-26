@@ -1,6 +1,7 @@
 import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect, PROJECTS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { onEveryWidth } from './fixtures/screen-check'
+import { MOCK_TRANSACTION } from './fixtures/mock-routes-finance'
 import { jsonValid } from './fixtures/route-helpers'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
@@ -1030,6 +1031,9 @@ test.describe('Project detail v2', () => {
 
   test('the transactions are a table only where every column fits', async ({ asAdmin: page }) => {
     await serve(page, (r) => giveDetail(r))
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+      jsonValid(r, transactionSchema.array(), [{ ...MOCK_TRANSACTION, projectId: DETAIL_ID }]),
+    )
     await open(page)
     await page.getByTestId('tab-finance').click()
     const block = page.getByTestId('project-transactions')
@@ -1349,6 +1353,8 @@ test.describe('Project detail v2', () => {
       await open(page)
       const save = await editRate(page, '2700')
       const writes = writesOf(page)
+      // A trial press waits for the sheet to stand still.
+      await save.click({ trial: true })
       const box = (await save.boundingBox())!
       for (const delay of [0, 100, 250])
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay })
