@@ -1175,8 +1175,8 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
   }
 
   function makeResendDb(opts: {
-    target?: { id: string; displayName: string; locale?: string | null }
-    row?: EmailRow
+    target?: { id: string; displayName: string; locale?: string | null } | undefined
+    row?: EmailRow | undefined
   }) {
     const selectWhere = vi.fn().mockResolvedValue(opts.target ? [opts.target] : [])
     const selectChain = {
@@ -1343,8 +1343,8 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
   }
 
   function makeChangeDb(opts: {
-    target?: { id: string; email: string; displayName: string; locale?: string | null }
-    existingRow?: ExistingRow
+    target?: { id: string; email: string; displayName: string; locale?: string | null } | undefined
+    existingRow?: ExistingRow | undefined
     assertConflict?: boolean
   }) {
     const selectWhere = vi.fn().mockResolvedValue(opts.target ? [opts.target] : [])
@@ -1630,8 +1630,8 @@ describe('UsersService.acceptPersonalEmailInvite (spec §2, unit doubles for the
    * and this UPDATE.
    */
   function makeAcceptDb(opts: {
-    invite?: InviteRow
-    row?: EmailRow
+    invite?: InviteRow | undefined
+    row?: EmailRow | undefined
     owner?: { archivedAt: Date | null } | null
     googleIdConflict?: boolean
     /** Same shape as googleIdConflict but an UNRECOGNISED constraint name —
@@ -2174,7 +2174,7 @@ describe('UsersService.createUser — HR', () => {
 
 describe('UsersService.createUser — profile fields', () => {
   it('stores techStack when provided for any role', async () => {
-    const junior = makeJunior({ techStack: 'JavaScript FE' })
+    const junior = makeJunior({ techStack: ['JavaScript FE'] })
     const db = makeDb({ existingUser: undefined, createdUser: junior })
     const service = makeUsersService(db)
 
@@ -2185,10 +2185,10 @@ describe('UsersService.createUser — profile fields', () => {
       displayName: junior.displayName,
       role: 'JUNIOR',
       monthlySalary: 1000,
-      techStack: 'JavaScript FE',
+      techStack: ['JavaScript FE'],
     })
 
-    expect(result.techStack).toBe('JavaScript FE')
+    expect(result.techStack).toEqual(['JavaScript FE'])
   })
 
   it('stores custom seniorSharePercent for SENIOR', async () => {
@@ -2738,20 +2738,20 @@ describe('UsersService.adminUpdateUser', () => {
 
   it('updates techStack', async () => {
     const existing = makeUser()
-    const updated = makeUser({ techStack: 'Kotlin' })
+    const updated = makeUser({ techStack: ['Kotlin'] })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
     const result = await service.adminUpdateUser(
       'user-1',
-      { techStack: 'Kotlin' },
+      { techStack: ['Kotlin'] },
       null,
       ADMIN_ACTOR,
     )
-    expect(result.techStack).toBe('Kotlin')
+    expect(result.techStack).toEqual(['Kotlin'])
   })
 
   it('clears techStack when set to null', async () => {
-    const existing = makeUser({ techStack: 'Kotlin' })
+    const existing = makeUser({ techStack: ['Kotlin'] })
     const updated = makeUser({ techStack: null })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)

@@ -34,7 +34,7 @@ const withProfile = (p: unknown) =>
   build(UNSCHEDULED, (d) => ({
     ...d,
     fetchProfile: p as FetchProfile,
-    entries: d.entries.map((e) => ({ ...e, fetchProfile: undefined })),
+    entries: d.entries.map((e) => ({ ...e, fetchProfile: undefined as never })),
   }))
 const thrown = (fn: () => unknown) => {
   try {

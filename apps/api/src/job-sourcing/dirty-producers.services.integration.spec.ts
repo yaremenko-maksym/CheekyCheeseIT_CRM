@@ -56,6 +56,7 @@ const admin: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 let pool: Pool
@@ -228,15 +229,15 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
     expect(await named()).toEqual([])
 
     const created = await jobs.createExclusion(dto, admin)
-    exclusionIds.push(created.id)
-    expect(await dirty(created.id)).toEqual([['EXCLUSION', 'exclusion.create']])
+    exclusionIds.push(created.id!)
+    expect(await dirty(created.id!)).toEqual([['EXCLUSION', 'exclusion.create']])
 
-    await rolledBack(() => jobs.deleteExclusion(created.id, admin))
+    await rolledBack(() => jobs.deleteExclusion(created.id!, admin))
     expect(await named()).toEqual([created.id])
-    expect(await dirty(created.id)).toEqual([['EXCLUSION', 'exclusion.create']])
-    await jobs.deleteExclusion(created.id, admin)
+    expect(await dirty(created.id!)).toEqual([['EXCLUSION', 'exclusion.create']])
+    await jobs.deleteExclusion(created.id!, admin)
     expect(await named()).toEqual([])
-    expect(await dirty(created.id)).toEqual([
+    expect(await dirty(created.id!)).toEqual([
       ['EXCLUSION', 'exclusion.create'],
       ['EXCLUSION', 'exclusion.delete'],
     ])

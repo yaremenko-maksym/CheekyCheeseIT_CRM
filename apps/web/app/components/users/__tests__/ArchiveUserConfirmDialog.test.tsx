@@ -824,7 +824,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     renderPage()
     fireEvent.click(screen.getByText('open'))
     expect(await screen.findByTestId('archive-plain-confirm')).toHaveTextContent(
-      'Oleksiy Kovalenko: профіль піде в архів. Вхід у CRM для цього акаунта буде закрито.',
+      'Oleksiy Kovalenko: профіль піде в архів. Вхід у CRM для цього облікового запису буде закрито.',
     )
     expect(screen.getByTestId('archive-plain-confirm')).toHaveTextContent(
       'Профіль можна відновити з архіву.',

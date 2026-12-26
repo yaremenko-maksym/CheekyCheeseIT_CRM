@@ -75,8 +75,10 @@ export function confirmPayoutDbtx(
   const defaultReturning = (table: unknown, keys: string): unknown[] => {
     const name = getTableName(table as Table)
     if (name === 'payout_requests') return [CLAIMED_REQUEST]
-    // `validateTransaction` asks for the link of the row it locked.
-    if (keys === 'receiptExternalUrl') return [{ receiptExternalUrl: null }]
+    // `validateTransaction` journals the row it locked, and a validate reads its link too.
+    if (keys.startsWith('type,amount,currency')) {
+      return [Object.fromEntries(keys.split(',').map((key) => [key, payout[key] ?? null]))]
+    }
     if (name === 'transactions') return keys === 'id' ? [{ id: payout['id'] }] : []
     throw new Error(`unscripted update returning on ${name}`)
   }
@@ -107,9 +109,10 @@ export function confirmPayoutDbtx(
         // double in `payout-settle.unit.spec.ts`). With `.limit(1)`: the stamped PAYOUT row.
         where: () =>
           Object.assign(Promise.resolve([]), {
-            limit: async () => [
-              Object.fromEntries(Object.keys(fields).map((key) => [key, payout[key]])),
-            ],
+            limit: async () =>
+              payoutBefore === null
+                ? []
+                : [Object.fromEntries(Object.keys(fields).map((key) => [key, payout[key]]))],
           }),
       }),
     }),
@@ -122,8 +125,8 @@ export function makeHarness(opts: {
   user?: unknown
   /** Rows returned by successive `update().returning()` calls; then the `confirmPayoutDbtx` defaults. */
   updateReturns?: unknown[][]
-  /** What another session committed on the row after the pre-read; default nothing. */
-  committedMeanwhile?: object
+  /** What another session committed on the row after the pre-read; null: it is gone. Default nothing. */
+  committedMeanwhile?: object | null
   /** Batch rows of an archived project the scope read finds (MANAGER only); default none. */
   archivedBatchRows?: unknown[]
 }): Harness {
@@ -138,7 +141,9 @@ export function makeHarness(opts: {
     async (cb: (tx: ReturnType<typeof confirmPayoutDbtx>) => Promise<unknown>) =>
       cb(
         confirmPayoutDbtx(
-          { ...(opts.txRows?.[0] as object), ...opts.committedMeanwhile },
+          opts.committedMeanwhile === null
+            ? null
+            : { ...(opts.txRows?.[0] as object), ...opts.committedMeanwhile },
           updates,
           inserts,
           () => updateQueue.shift(),

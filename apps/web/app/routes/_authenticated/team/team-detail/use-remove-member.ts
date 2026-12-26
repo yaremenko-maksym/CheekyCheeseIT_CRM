@@ -12,7 +12,7 @@ import { feedbackSession } from '@/lib/undo-toast'
 import { mayStillRun } from '@/lib/user-writes'
 
 const REMOVE_UNKNOWN = {
-  title: msg`Невідомо, чи учасника виключено`,
+  title: msg`Невідомо, чи учасника прибрано`,
   description: msg`Запит ще може виконуватися. Зачекайте хвилину і перевірте список учасників.`,
 }
 const LEAVE_UNKNOWN = {
@@ -21,7 +21,7 @@ const LEAVE_UNKNOWN = {
 }
 
 /**
- * «Виключити з команди». ADMIN gets «Скасувати»: adding the same person again brings the
+ * «Прибрати з команди». ADMIN gets «Скасувати»: adding the same person again brings the
  * membership back. An HR who removed themselves has no access to the team any more, so theirs has
  * no way back and is asked about first. `onLeft` then takes them out of the team, if they are
  * still in it: whoever went on to another page stays there.
@@ -66,7 +66,7 @@ export function useRemoveMember(
           ? undefined
           : () => api.post(`/teams/${teamId}/members`, { userId }).finally(() => over(userId)),
         undone: msg`Учасника повернуто`,
-        saved: self ? msg`Ви вийшли з команди` : msg`Учасника виключено`,
+        saved: self ? msg`Ви вийшли з команди` : msg`Учасника прибрано`,
         refresh: [['team', teamId], ['teams']],
       }),
     onMutate: feedbackSession,
@@ -80,7 +80,7 @@ export function useRemoveMember(
         toast.error(
           getApiErrorMessage(
             error,
-            t`Не вдалося виключити учасника. Спробуйте ще раз трохи пізніше.`,
+            t`Не вдалося прибрати учасника. Спробуйте ще раз трохи пізніше.`,
           ),
         )
     },

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FetchedText } from '../providers/reporting-provider'
 import { MAX_ROBOTS_BYTES } from './robots-parser'
 import { ROBOTS_CACHE_MS, RobotsPolicy } from './robots-policy'
 
-const CAPTURES = new URL('../providers/sources/__raw-captures__/3.2/', import.meta.url)
+const CAPTURES = new URL('../providers/sources/__raw-captures__/3.2/', pathToFileURL(__filename))
 const capture = (name: string) => readFileSync(new URL(name, CAPTURES), 'utf8')
 
 const ok = (bodyText: string): FetchedText => ({ status: 200, bodyText, headers: {}, etag: null })

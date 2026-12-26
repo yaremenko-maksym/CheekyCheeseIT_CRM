@@ -238,7 +238,9 @@ export function HrCreateSeniorDialog({
         side="center"
         title={<Trans>Створити сеньйора</Trans>}
         description={
-          <Trans>Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.</Trans>
+          <Trans>
+            Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR.
+          </Trans>
         }
         footer={
           // Two equal halves, the primary on the right; on the phone under each other, it on top.

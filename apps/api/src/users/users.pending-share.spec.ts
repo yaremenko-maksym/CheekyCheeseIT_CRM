@@ -38,6 +38,7 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const impersonatedSenior: SessionUser = { ...seniorUser, impersonatorId: 'admin-1' }
 // task-648-fix-round-1 (AC9 mutation-gate gap-fill): only used by the
@@ -51,6 +52,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface UserRow {

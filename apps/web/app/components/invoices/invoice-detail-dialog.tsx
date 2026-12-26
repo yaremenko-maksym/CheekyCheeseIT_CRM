@@ -382,8 +382,8 @@ function InvoiceDetailContent({
                   </p>
                   <p className="text-muted-foreground">
                     <Trans>
-                      Це посилання відкривається без авторизації — використовується для перевірки
-                      PDF сторонніми особами за QR-кодом на роздруківці.
+                      Це посилання відкривається без входу в CRM. За QR-кодом на роздруківці
+                      будь-хто може перевірити PDF.
                     </Trans>
                   </p>
                   <Link
@@ -748,7 +748,7 @@ function SignButton({
               data-testid="invoice-sign-agree-checkbox"
             />
             <span>
-              <Trans>Я ознайомлений і згоден зі змістом рахунку</Trans>
+              <Trans>Зміст рахунку прочитано, погоджуюся з ним</Trans>
             </span>
           </label>
           <AlertDialogFooter>

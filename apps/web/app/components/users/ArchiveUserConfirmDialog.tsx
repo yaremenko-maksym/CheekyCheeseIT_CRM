@@ -381,7 +381,7 @@ function ArchiveDialog({
           <p>
             <Trans>
               <strong data-testid="archive-confirm-user-name">{name}</strong>: профіль піде в архів.
-              Вхід у CRM для цього акаунта буде закрито.
+              Вхід у CRM для цього облікового запису буде закрито.
             </Trans>
           </p>
           <p className="text-muted-foreground">

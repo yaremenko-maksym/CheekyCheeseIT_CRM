@@ -55,7 +55,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               many="# проєктів"
               other="# проєкту"
             />
-            {namesSuffix}). Вхід у CRM для цього акаунта буде закрито.
+            {namesSuffix}). Вхід у CRM для цього облікового запису буде закрито.
           </Trans>{' '}
           <Trans>Відновлення можливе: профіль повернеться, але проєкти відновлювати окремо.</Trans>
         </>
@@ -83,7 +83,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
             many="# проєктів"
             other="# проєкту"
           />
-          {namesSuffix}). Вхід у CRM для цього акаунта буде закрито.
+          {namesSuffix}). Вхід у CRM для цього облікового запису буде закрито.
         </Trans>{' '}
         {totalAffected > 0 && (
           <>
@@ -133,7 +133,8 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               other="# команди"
             />
           </strong>{' '}
-          (роль HR). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито.
+          (роль HR). Самі команди залишаться активними. Вхід у CRM для цього облікового запису буде
+          закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>
@@ -154,8 +155,8 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               other="# команди"
             />
           </strong>{' '}
-          (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде
-          закрито.
+          (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього облікового
+          запису буде закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>
@@ -176,7 +177,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
               other="# активного проєкту"
             />
           </strong>
-          . Самі проєкти залишаться активними. Вхід у CRM для цього акаунта буде закрито.
+          . Самі проєкти залишаться активними. Вхід у CRM для цього облікового запису буде закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>
@@ -188,7 +189,7 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
     <>
       <Trans>
         В архів піде профіль <Name>{entityName}</Name>. Нічого пов’язаного архівувати не треба. Вхід
-        у CRM для цього акаунта буде закрито.
+        у CRM для цього облікового запису буде закрито.
       </Trans>{' '}
       <Trans>Профіль можна відновити з архіву.</Trans>
     </>

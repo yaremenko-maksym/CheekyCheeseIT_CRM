@@ -26,12 +26,12 @@ describe('the en catalog', () => {
       'Статус контракту змінився. Ваші незбережені зміни скасовано',
       'The contract’s status changed. Your unsaved changes were discarded',
     ],
-    ['Не вдалося зберегти контракт', 'Couldn’t save the contract'],
+    ['Не вдалося зберегти контракт', 'Could not save the contract'],
     [
       'Не вдалося позначити контракт готовим до підписання',
-      'Couldn’t mark the contract ready to sign',
+      'Could not mark the contract ready to sign',
     ],
-    ['Не вдалося завантажити команди', 'Couldn’t load the teams'],
+    ['Не вдалося завантажити команди', 'Could not load the teams'],
     ['Спробуйте ще раз трохи пізніше.', 'Try again a little later.'],
   ])('%s', (uk, en) => {
     expect(po).toContain(`msgid "${uk}"\nmsgstr "${en}"\n`)

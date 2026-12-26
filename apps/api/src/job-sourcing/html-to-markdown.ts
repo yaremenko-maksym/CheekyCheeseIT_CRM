@@ -1,7 +1,7 @@
 /**
  * HTML → Markdown conversion for third-party job descriptions —
- * task-job-sourcing-slice1 §2 ("описание рендерить как markdown БЕЗ сырого
- * HTML — иначе получаем внедрение скриптов на нашей странице").
+ * task-job-sourcing-slice1 §2 ("render the description as markdown WITHOUT raw
+ * HTML, or scripts get injected into our page").
  *
  * THE THREAT
  * ----------

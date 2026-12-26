@@ -117,15 +117,7 @@ const KEYWORDS = new Set([
 ])
 
 type TokenClass =
-  | 'tk-ws'
-  | 'tk-str'
-  | 'tk-com'
-  | 'tk-num'
-  | 'tk-key'
-  | 'tk-fn'
-  | 'tk-type'
-  | 'tk-var'
-  | 'tk-punc'
+  'tk-ws' | 'tk-str' | 'tk-com' | 'tk-num' | 'tk-key' | 'tk-fn' | 'tk-type' | 'tk-var' | 'tk-punc'
 
 interface Token {
   t: string
@@ -244,7 +236,8 @@ export function Terminal({
 }) {
   const reducedMotion = useReducedMotion()
   const [snapIdx, setSnapIdx] = useState(0)
-  const curRef = useRef<FlatCode>(buildFlat(SNIPPETS[0]!.code))
+  const [initialFlat] = useState(() => buildFlat(SNIPPETS[0]!.code))
+  const curRef = useRef<FlatCode>(initialFlat)
   // Lazy initializers below run during THIS render only (React guarantees a
   // `useState` lazy initializer runs exactly once for a given mount) — a
   // plain read of the module flag, no mutation during render (mutating it

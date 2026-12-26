@@ -437,10 +437,10 @@ describe('«Додати учасника»', () => {
   })
 })
 
-describe('«Виключити з команди»', () => {
+describe('«Прибрати з команди»', () => {
   it('ADMIN: at once, and «Скасувати» adds the same person again', async () => {
     await openMember('taras')
-    await waitFor(() => expect(said()).toEqual(['Учасника виключено']))
+    await waitFor(() => expect(said()).toEqual(['Учасника прибрано']))
     expect(writes()).toEqual([{ method: 'DELETE', url: '/teams/alpha/members/taras' }])
     await waitFor(() => expect(screen.queryByTestId('team-member-taras')).toBeNull())
     // The row is gone with the button that was pressed: the team keeps the focus.
@@ -561,7 +561,7 @@ describe('«Виключити з команди»', () => {
     }
     const { user } = await openMember('taras')
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Невідомо, чи учасника виключено', {
+      expect(toast.error).toHaveBeenCalledWith('Невідомо, чи учасника прибрано', {
         description: 'Запит ще може виконуватися. Зачекайте хвилину і перевірте список учасників.',
       }),
     )
@@ -579,7 +579,7 @@ describe('«Виключити з команди»', () => {
     await openMember('taras')
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        'Не вдалося виключити учасника. Спробуйте ще раз трохи пізніше.',
+        'Не вдалося прибрати учасника. Спробуйте ще раз трохи пізніше.',
       ),
     )
     expect(said()).toEqual([])
@@ -608,9 +608,9 @@ describe('«Виключити з команди»', () => {
       new Promise((_done, fail) => (refuse = fail))
     const { user } = await openMember('taras')
     const row = screen.getByTestId('team-member-taras')
-    const button = await within(row).findByRole('button', { name: /^Виключаємо: / })
+    const button = await within(row).findByRole('button', { name: /^Прибираємо: / })
     expect(button).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('team-members-status')).toHaveTextContent(/^Виключаємо: /)
+    expect(screen.getByTestId('team-members-status')).toHaveTextContent(/^Прибираємо: /)
     await waitFor(() => expect(button).toHaveFocus())
     await user.click(button)
     await user.keyboard('{Enter}{ArrowDown} ')
@@ -641,9 +641,9 @@ describe('«Виключити з команди»', () => {
       return {}
     }
     await openMember('taras')
-    await waitFor(() => expect(said()).toEqual(['Учасника виключено']))
+    await waitFor(() => expect(said()).toEqual(['Учасника прибрано']))
     const row = screen.getByTestId('team-member-taras')
-    expect(within(row).getByRole('button', { name: /^Виключаємо: / })).toBeVisible()
+    expect(within(row).getByRole('button', { name: /^Прибираємо: / })).toBeVisible()
     await undo()
     expect(await within(row).findByRole('button', { name: /^Інші дії: / })).toBeVisible()
     expect(screen.getByTestId('team-members-status')).toBeEmptyDOMElement()
@@ -651,7 +651,7 @@ describe('«Виключити з команди»', () => {
 
   it('a member who was brought back can be removed again', async () => {
     const { user } = await openMember('taras')
-    await waitFor(() => expect(said()).toEqual(['Учасника виключено']))
+    await waitFor(() => expect(said()).toEqual(['Учасника прибрано']))
     await waitFor(() => expect(screen.queryByTestId('team-member-taras')).toBeNull())
     server.answers['POST /teams/alpha/members'] = () => {
       server.teams = [ALPHA]

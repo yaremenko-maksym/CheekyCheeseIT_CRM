@@ -174,7 +174,7 @@ describe('HrCreateSeniorDialog rendering', () => {
     expect(screen.getByText('Створити сеньйора')).toBeTruthy()
     // The hint is the description of the dialog, not a second text beside a hidden one.
     expect(screen.getByRole('dialog', { name: 'Створити сеньйора' })).toHaveAccessibleDescription(
-      'Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.',
+      'Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR.',
     )
     const email = screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement
     expect(email.type).toBe('email')

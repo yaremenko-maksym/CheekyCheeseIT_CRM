@@ -106,7 +106,9 @@ describe('createRedactingReqSerializer', () => {
 
   it('defaults remotePort to 0 when the socket is gone (closed connection)', () => {
     const serialize = createRedactingReqSerializer()
-    const result = serialize(makeRequest({ socket: undefined } as Partial<FastifyRequest>))
+    const result = serialize(
+      makeRequest({ socket: undefined } as unknown as Partial<FastifyRequest>),
+    )
     expect(result.remotePort).toBe(0)
   })
 })

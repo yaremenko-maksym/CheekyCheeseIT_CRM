@@ -365,7 +365,7 @@ describe('MembersCard removal matrix (canRemove)', () => {
     const user = userEvent.setup()
     await user.click(within(row('d2')).getByRole('button'))
     const items = await screen.findAllByRole('menuitem')
-    expect(items.map((item) => item.textContent)).toEqual(['Виключити з команди'])
+    expect(items.map((item) => item.textContent)).toEqual(['Прибрати з команди'])
     await user.click(items[0]!)
     expect(onRemove).toHaveBeenCalledExactlyOnceWith('d2')
   })

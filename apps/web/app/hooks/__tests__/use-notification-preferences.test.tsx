@@ -377,7 +377,7 @@ describe('useUpdateNotificationPreference', () => {
       result.current.mutate({ type: 'TRANSACTION_ADDED', emailEnabled: false })
     })
     await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(toast.error).toHaveBeenCalledWith('Couldn’t save the setting. Try again')
+    expect(toast.error).toHaveBeenCalledWith('Could not save the setting. Try again')
 
     mockPut.mockResolvedValueOnce({ data: {} })
     act(() => {

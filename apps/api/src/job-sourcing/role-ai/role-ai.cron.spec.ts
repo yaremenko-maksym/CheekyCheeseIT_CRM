@@ -21,7 +21,7 @@ function setup(enabled?: boolean | string) {
   const jev = { classify: vi.fn() }
   const svc = new JobRoleAiCronService(database as never, config as never, jev as never)
   const error = vi
-    .spyOn((svc as unknown as { logger: { error: () => void } }).logger, 'error')
+    .spyOn((svc as unknown as { logger: { error: (entry: unknown) => void } }).logger, 'error')
     .mockImplementation(() => undefined)
   const warn = vi
     .spyOn((svc as unknown as { logger: { warn: () => void } }).logger, 'warn')

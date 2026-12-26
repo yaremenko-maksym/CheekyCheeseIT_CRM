@@ -53,7 +53,7 @@ export function MembersCard({
   const visible = visibleMembers(members, viewerRole)
   const leaving = visible.find(({ userId }) => removing.includes(userId))
   const saysLeaving = (member: { userId: string; displayName: string }) =>
-    member.userId === viewerId ? t`Виходимо з команди` : t`Виключаємо: ${member.displayName}`
+    member.userId === viewerId ? t`Виходимо з команди` : t`Прибираємо: ${member.displayName}`
 
   // The row goes with the button or the menu that has the focus: the team takes it.
   const status = useRef<HTMLParagraphElement>(null)
@@ -183,7 +183,7 @@ export function MembersCard({
                             {member.userId === viewerId ? (
                               <Trans>Вийти з команди</Trans>
                             ) : (
-                              <Trans>Виключити з команди</Trans>
+                              <Trans>Прибрати з команди</Trans>
                             )}
                           </DropdownMenuItem>
                         </DropdownMenuContent>

@@ -6,9 +6,9 @@ import {
   Logger,
   forwardRef,
 } from '@nestjs/common'
-import { and, eq, isNull, type SQL } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
-import type { SessionUser } from '@crm/shared'
+import type { SessionUser, TransactionStatus } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -24,10 +24,15 @@ import {
   isManagerReceiptBindable,
   loadManagerRowFacts,
   managerOutOfScopeError,
-  managerReceiptWriteGuard,
+  receiptWriteGuard,
+  receiptUnchanged,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  rethrowReceiptAlreadyBound,
+} from './receipt.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 
 /**
@@ -72,15 +77,17 @@ export class IncomeReceiptService {
    */
   private async replaceReceiptAtomic(
     txId: string,
-    oldDocId: string | null,
+    // The receipt the caller read; the UPDATE refuses a row that has another one by now.
+    prev: { receiptDocumentId: string | null; receiptExternalUrl: string | null },
     nextDocId: string | null,
     set: Partial<typeof transactions.$inferInsert>,
-    runInTx?: (dbtx: DrizzleTx) => Promise<void>,
-    // SO-3: a MANAGER's scope predicate, re-asserted by the UPDATE itself (no write on 0 rows).
-    managerScope?: SQL,
     // Refuse when the row no longer has the status the caller decided on.
-    expectedStatus?: string,
+    expectedStatus?: TransactionStatus,
+    runInTx?: (dbtx: DrizzleTx) => Promise<void>,
+    // Whose receipt rules the UPDATE re-asserts itself (`receiptWriteGuard`; no write on 0 rows).
+    writer?: SessionUser,
   ): Promise<void> {
+    const oldDocId = prev.receiptDocumentId
     // Fetch the old document's S3 keys BEFORE the transaction (post-commit
     // cleanup needs them without another DB read).
     let oldS3Key: string | null = null
@@ -95,26 +102,44 @@ export class IncomeReceiptService {
       }
     }
 
-    await this.db.db.transaction(async (dbtx) => {
+    const replaced = this.db.db.transaction(async (dbtx) => {
       // security-review PR #456 (MED-1, delete↔write TOCTOU): the caller
       // already ran `assertTransactionWritable` against a row read BEFORE
       // this transaction opened — a concurrent `adminDeleteTransaction` could
       // commit in between. Re-assert `deleted_at IS NULL` INSIDE the same
       // UPDATE that performs the write, and check the affected row count, so
       // the DB (not a stale in-memory read) is the source of truth for the
-      // race. Zero rows updated ⇒ deleted in flight — abort before the old
+      // race. Zero rows updated ⇒ deleted or changed in flight — abort before the old
       // receipt document is deleted below.
       const [updated] = await dbtx
         .update(transactions)
         .set(set)
-        .where(and(eq(transactions.id, txId), isNull(transactions.deletedAt), managerScope))
-        .returning({ id: transactions.id, status: transactions.status })
+        .where(
+          and(
+            eq(transactions.id, txId),
+            isNull(transactions.deletedAt),
+            expectedStatus && eq(transactions.status, expectedStatus),
+            receiptUnchanged(prev),
+            writer && receiptWriteGuard(writer, prev),
+          ),
+        )
+        .returning({ id: transactions.id })
       if (!updated) {
-        if (managerScope) throw managerOutOfScopeError()
-        throw apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
-      }
-      if (expectedStatus && updated.status !== expectedStatus) {
-        throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+        if (writer?.role === 'MANAGER') {
+          // Scope first: only a MANAGER who still has the row hears of its new status.
+          const facts = await loadManagerRowFacts(dbtx, writer.id, txId)
+          if (!facts || facts.deletedAt || !expectedStatus || facts.status === expectedStatus) {
+            throw managerOutOfScopeError()
+          }
+          throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+        }
+        const [row] = await dbtx
+          .select({ status: transactions.status, deletedAt: transactions.deletedAt })
+          .from(transactions)
+          .where(eq(transactions.id, txId))
+        throw row && !row.deletedAt
+          ? apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+          : apiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', HttpStatus.BAD_REQUEST)
       }
       if (nextDocId !== oldDocId) await assertReceiptDocumentLive(dbtx, nextDocId)
       if (oldDocId && oldDocId !== nextDocId) {
@@ -124,6 +149,7 @@ export class IncomeReceiptService {
       }
       if (runInTx) await runInTx(dbtx)
     })
+    await replaced.catch(rethrowReceiptAlreadyBound)
 
     if (oldS3Key) {
       await this.documentsService.deleteS3Keys(oldS3Key, oldThumbKey)
@@ -207,18 +233,24 @@ export class IncomeReceiptService {
     // the old receipt document is hard-deleted (S3 + DB row) atomically with the
     // tx update. The ordering-sensitive logic lives in replaceReceiptAtomic (DRY;
     // reused by updateDropIncome + attachOrReplaceReceipt).
-    await this.replaceReceiptAtomic(id, tx.receiptDocumentId, nextDocId, {
-      amount: data.amount !== undefined ? String(data.amount) : tx.amount,
-      currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
-      receiptDocumentId: nextDocId,
-      receiptExternalUrl: nextExtUrl,
-      notes: data.notes !== undefined ? data.notes : tx.notes,
-      status: 'PENDING',
-      rejectionReason: null,
-      validatedBy: null,
-      validatedAt: null,
-      updatedAt: new Date(),
-    })
+    await this.replaceReceiptAtomic(
+      id,
+      tx,
+      nextDocId,
+      {
+        amount: data.amount !== undefined ? String(data.amount) : tx.amount,
+        currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
+        receiptDocumentId: nextDocId,
+        receiptExternalUrl: nextExtUrl,
+        notes: data.notes !== undefined ? data.notes : tx.notes,
+        status: 'PENDING',
+        rejectionReason: null,
+        validatedBy: null,
+        validatedAt: null,
+        updatedAt: new Date(),
+      },
+      'REJECTED',
+    )
   }
 
   // ── Update REJECTED DROP_INCOME (BIZ-17) ─────────────────────────────────
@@ -228,11 +260,8 @@ export class IncomeReceiptService {
   // resetting the status back to PENDING for re-validation. Ownership is
   // enforced via `tx.receiverId === currentUser.id`.
   //
-  // Unlike senior-income resubmission, we do NOT perform the receipt-replace-
-  // with-delete step here because DROP income receipts are less common and the
-  // same XOR semantics apply through the standard path. The pattern mirrors
-  // updateSeniorIncome but intentionally omits the document hard-delete
-  // optimisation (safe to add later if needed).
+  // Like the senior path it goes through replaceReceiptAtomic: a replaced
+  // receipt document is deleted, unless it proves an earlier payment.
 
   async updateDropIncome(
     id: string,
@@ -292,18 +321,24 @@ export class IncomeReceiptService {
     // task-receipts-backend: adopt the shared 1:1 replace-with-delete helper so a
     // DROP resubmit that swaps its receipt hard-deletes the old file too (matches
     // updateSeniorIncome's invariant — previously the old DROP receipt leaked).
-    await this.replaceReceiptAtomic(id, tx.receiptDocumentId, nextDocId, {
-      amount: data.amount !== undefined ? String(data.amount) : tx.amount,
-      currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
-      receiptDocumentId: nextDocId,
-      receiptExternalUrl: nextExtUrl,
-      notes: data.notes !== undefined ? data.notes : tx.notes,
-      status: 'PENDING',
-      rejectionReason: null,
-      validatedBy: null,
-      validatedAt: null,
-      updatedAt: new Date(),
-    })
+    await this.replaceReceiptAtomic(
+      id,
+      tx,
+      nextDocId,
+      {
+        amount: data.amount !== undefined ? String(data.amount) : tx.amount,
+        currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
+        receiptDocumentId: nextDocId,
+        receiptExternalUrl: nextExtUrl,
+        notes: data.notes !== undefined ? data.notes : tx.notes,
+        status: 'PENDING',
+        rejectionReason: null,
+        validatedBy: null,
+        validatedAt: null,
+        updatedAt: new Date(),
+      },
+      'REJECTED',
+    )
   }
 
   // ── Generic attach / replace receipt (task-receipts-backend §6) ─────────────
@@ -423,7 +458,7 @@ export class IncomeReceiptService {
     try {
       await this.replaceReceiptAtomic(
         id,
-        prev.receiptDocumentId,
+        prev,
         nextDocId,
         {
           receiptDocumentId: nextDocId,
@@ -432,6 +467,8 @@ export class IncomeReceiptService {
           ...transition.txHashPatch,
           updatedAt: new Date(),
         },
+        // Issue #1697: a salary paid since the read claimed its link's hash; `transition` did not see it.
+        tx.type === 'SALARY' ? tx.status : undefined,
         async (dbtx) => {
           // MED-E: the new evidence must be claimed too — otherwise the row would
           // credit the pool while its (new) transfer stayed spendable elsewhere.
@@ -474,9 +511,7 @@ export class IncomeReceiptService {
             },
           })
         },
-        managerReceiptWriteGuard(currentUser, prev),
-        // Issue #1697: a salary paid since the read claimed its link's hash; `transition` did not see it.
-        tx.type === 'SALARY' ? tx.status : undefined,
+        currentUser,
       )
     } catch (err) {
       // MED-L (round 5): the pre-check is a fast-fail read; under a race the

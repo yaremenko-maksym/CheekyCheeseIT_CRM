@@ -23,8 +23,10 @@ const base: RawObservationFields = {
   dates: [{ raw: '03/10/2026', contract: 'REED_DMY', semantics: 'PUBLISHED' }],
   adapterVersion: 'reed@1',
 }
-const ok = (over: Partial<RawObservationFields> = {}) => {
-  const r = buildSourceObservation({ ...base, ...over }, { now: NOW })
+const ok = (
+  over: { [K in keyof RawObservationFields]?: RawObservationFields[K] | undefined } = {},
+) => {
+  const r = buildSourceObservation({ ...base, ...over } as RawObservationFields, { now: NOW })
   if (!r.ok) throw new Error(`expected an observation, got quarantine ${r.reason}`)
   return r.observation
 }
@@ -35,7 +37,9 @@ describe('buildSourceObservation: version literal and clock', () => {
   })
 
   it('uses the injected clock: the same date is OK for a later now and FUTURE for an earlier one', () => {
-    const dates = [{ raw: '2026-12-01T00:00:00Z', contract: 'ISO_ZONED', semantics: 'PUBLISHED' }]
+    const dates: NonNullable<RawObservationFields['dates']> = [
+      { raw: '2026-12-01T00:00:00Z', contract: 'ISO_ZONED', semantics: 'PUBLISHED' },
+    ]
     const later = buildSourceObservation(
       { ...base, dates },
       { now: new Date('2027-01-01T00:00:00Z') },

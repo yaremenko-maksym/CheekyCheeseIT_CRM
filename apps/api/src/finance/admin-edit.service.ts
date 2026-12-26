@@ -7,7 +7,7 @@ import {
   forwardRef,
 } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import type { CascadePlan, SessionUser } from '@crm/shared'
+import type { CascadePlan, CurrencyEnum, SessionUser } from '@crm/shared'
 import {
   PAID_ROW_LOCKED_FIELD_ERROR_CODES,
   amountsDiffer,
@@ -15,6 +15,7 @@ import {
   floorAmountAtAccumulator,
   isCascadeAmountEdit,
   resolveEditCascade,
+  settledCurrencyMismatch,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -33,14 +34,19 @@ import {
 import {
   EDITED_ROW_COLUMNS,
   closeDirectlyEditedShare,
-  closingAmountSnapshotPredicates,
-  syncOpenObligationAmount,
+  amountSnapshotPredicates,
+  syncOpenObligation,
 } from './close-paid-out-share.util'
 import { EditCascadeService } from './edit-cascade.service'
 import { isRegistryConflict } from './finance-predicates.util'
+import { receiptUnchanged } from './manager-cash-write.policy'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  rethrowReceiptAlreadyBound,
+} from './receipt.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -158,10 +164,17 @@ export class AdminEditService {
     // downstream keys on `amountToWrite !== undefined`, which is that one
     // answer. The repair direction is the safe one — raising `amount` to what
     // was actually paid makes term 7 debit MORE, never less.
+    const rowCurrency = (data.currency ?? tx.currency) as CurrencyEnum
+    // As in the cascade: a paid amount in another currency is no floor for this one.
+    const paidInOtherCurrency = settledCurrencyMismatch(
+      Number(tx.settledAmount),
+      tx.settledCurrency,
+      rowCurrency,
+    )
     const requestedFloored =
       data.amount === undefined
         ? undefined
-        : floorAmountAtAccumulator(tx.settledAmount, data.amount)
+        : floorAmountAtAccumulator(paidInOtherCurrency ? null : tx.settledAmount, data.amount)
     const amountChanged =
       requestedFloored !== undefined && amountsDiffer(requestedFloored, Number(tx.amount))
     const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
@@ -253,6 +266,13 @@ export class AdminEditService {
       // purpose: it is what the two callers' tests match on, and the shortest
       // honest statement of the reason.
       throw apiError('FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW', HttpStatus.BAD_REQUEST)
+    }
+    // A PAID row with an accumulator is refused by AC13 below, with the more exact answer.
+    if (paidInOtherCurrency && !isCascadeEdit && (amountChanged || currencyChanged)) {
+      throw apiError('FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE', HttpStatus.BAD_REQUEST, {
+        settledCurrency: tx.settledCurrency ?? 'UNKNOWN',
+        currency: rowCurrency,
+      })
     }
     // SR-M-6 (security-review round 3) — the SAME law AC5/AC7 state for the
     // cascade, stated once and applied on BOTH write paths:
@@ -406,8 +426,11 @@ export class AdminEditService {
 
         // BEFORE the `transactions` UPDATE below: the lock order `settleByAdmin` takes.
         const openObligation =
-          amountToWrite !== undefined
-            ? await syncOpenObligationAmount(dbtx, id, amountToWrite)
+          amountChanged || currencyChanged
+            ? await syncOpenObligation(dbtx, id, this.logger, {
+                amount: amountToWrite,
+                rowCurrency,
+              })
             : undefined
 
         // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
@@ -497,9 +520,8 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            ...(data.currency !== undefined && {
-              currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-            }),
+            // Only a change: the form resends the currency with every edit.
+            ...(currencyChanged && { currency: rowCurrency }),
             ...(data.notes !== undefined && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
@@ -559,9 +581,11 @@ export class AdminEditService {
               // edit. Same statement, same column, same reason as
               // `settleByAdmin`'s flip (pending-settlement.service.ts).
               sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${tx.settledAmount}::numeric`,
+              // The journal below names the receipt this edit takes away.
+              receiptDocChanged || receiptUrlChanged ? receiptUnchanged(tx) : undefined,
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
-              ...closingAmountSnapshotPredicates(tx, amountToWrite),
+              ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
             ),
           )
           .returning(EDITED_ROW_COLUMNS)
@@ -680,6 +704,7 @@ export class AdminEditService {
         // Owner decision 2026-12-25: an edit that leaves nothing to pay closes the share. The empty
         // cascade result makes the post-commit repair re-issue this row's own invoice.
         if (
+          amountChanged &&
           openObligation &&
           (await closeDirectlyEditedShare(dbtx, {
             before: tx,
@@ -761,7 +786,7 @@ export class AdminEditService {
       if (isRegistryConflict(err)) {
         throw await this.onChainClaim.consumedRefusal(transition.claimHash, currentUser)
       }
-      throw err
+      return rethrowReceiptAlreadyBound(err)
     }
 
     this.onChainClaim.logReclaimAfterRelease(reclaimed)

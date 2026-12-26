@@ -2,8 +2,8 @@ import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Sparkles, Users } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TeamDto, TeamHrOptionDto, TeamMode } from '@crm/shared'
+import { useEffect, useRef, useState } from 'react'
+import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -66,21 +66,17 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     enabled: open,
   })
 
-  const { data: dropTeams } = useQuery({
-    queryKey: ['teams', { type: 'DROP', vacant: true }],
-    queryFn: () => api.get<TeamDto[]>('/teams').then((r) => r.data),
+  // `GET /teams` holds only the teams the SENIOR is on now; this read returns the drop teams the
+  // rejoin accepts from them, id and name only.
+  const dropTeamsQuery = useQuery({
+    queryKey: ['teams', 'rejoin-options'],
+    queryFn: () => api.get<TeamRejoinOptionDto[]>('/teams/rejoin-options').then((r) => r.data),
     enabled: open,
-    staleTime: 30_000,
+    // 'always': offline it fails with a text. The default would wait without one.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
-  const vacantDropTeams = useMemo(() => {
-    if (!dropTeams) return []
-    return dropTeams.filter(
-      (t) =>
-        t.type === 'DROP' &&
-        !t.archivedAt &&
-        !t.members.some((m) => m.role === 'SENIOR' && !m.leftAt),
-    )
-  }, [dropTeams])
+  const vacantDropTeams = dropTeamsQuery.data ?? []
 
   const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
 
@@ -117,6 +113,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
           toast.error(
             getApiErrorMessage(err, t`Не вдалося приєднатися до команди. Спробуйте ще раз`),
           )
+          // The team may have been taken or archived since the list was read, and the save has asked
+          // for the list again. After a lost answer the choice stays: it may have been carried out.
+          form.setFieldValue('dropTeamId', '')
         }
       },
     }),
@@ -237,8 +236,12 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Trans>Приєднатися до команди дропа</Trans>
                       </div>
                       <p className="text-muted-foreground mt-0.5">
-                        {vacantDropTeams.length === 0 ? (
-                          <Trans>Немає команд дропа без активного сеньйора.</Trans>
+                        {dropTeamsQuery.isPending ? (
+                          <Trans>Завантаження</Trans>
+                        ) : dropTeamsQuery.isError ? (
+                          <Trans>Не вдалося завантажити команди.</Trans>
+                        ) : vacantDropTeams.length === 0 ? (
+                          <Trans>Немає вільної команди дропа, у якій ви були сеньйором.</Trans>
                         ) : (
                           <Plural
                             value={vacantDropTeams.length}
@@ -251,6 +254,24 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       </p>
                     </div>
                   </label>
+                  {/* Beside the choice, not in its label: a press here chooses nothing. */}
+                  {dropTeamsQuery.isError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <p>
+                        <Trans>Спробуйте ще раз. Створити свою команду можна й зараз.</Trans>
+                      </p>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-11 lg:pointer-fine:h-9"
+                        aria-busy={dropTeamsQuery.isFetching || undefined}
+                        onClick={() => void dropTeamsQuery.refetch()}
+                        data-testid="rejoin-drop-teams-retry"
+                      >
+                        <Trans>Повторити</Trans>
+                      </Button>
+                    </div>
+                  ) : null}
                 </RadioGroup>
               </Field>
             )}
@@ -275,21 +296,11 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                             <SelectValue placeholder={t`Оберіть команду`} />
                           </SelectTrigger>
                           <SelectContent>
-                            {vacantDropTeams.map((dropTeam) => {
-                              const drop = dropTeam.members.find(
-                                (m) => m.role === 'DROP' && !m.leftAt,
-                              )
-                              return (
-                                <SelectItem key={dropTeam.id} value={dropTeam.id}>
-                                  <div className="flex flex-col items-start">
-                                    <span className="font-medium">{dropTeam.name}</span>
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {drop?.displayName ?? t`Дропа не призначено`}
-                                    </span>
-                                  </div>
-                                </SelectItem>
-                              )
-                            })}
+                            {vacantDropTeams.map((dropTeam) => (
+                              <SelectItem key={dropTeam.id} value={dropTeam.id}>
+                                {dropTeam.name}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       )}

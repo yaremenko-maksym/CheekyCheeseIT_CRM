@@ -28,10 +28,7 @@ import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { splitSqlStatements } from './manual-sql-statements'
 import { resolveTransactionDate } from '../finance/transaction-date.util'
 
-const INTENT_SQL = join(
-  import.meta.dirname,
-  '../../drizzle/manual/2026-10-10_salary_creation_intent.sql',
-)
+const INTENT_SQL = join(__dirname, '../../drizzle/manual/2026-10-10_salary_creation_intent.sql')
 
 const TRIGGER = 'trg_transactions_salary_creation_intent_immutable'
 

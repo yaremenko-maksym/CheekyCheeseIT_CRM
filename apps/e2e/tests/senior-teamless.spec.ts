@@ -12,7 +12,7 @@
  * carries no team containing them as an active member.
  */
 
-import { test as base, expect, mockAuthAs, USERS, API_RE } from './fixtures'
+import { test as base, expect, mockAuthAs, USERS, DROP_TEAM_VACANT, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
@@ -67,6 +67,26 @@ test.describe('Senior teamless surfaces — AC5/AC7', () => {
     await expect(dialog.getByTestId('rejoin-team-mode-join-drop')).toBeVisible()
     // Backlog 554: the HR list reaches a SENIOR, and the only HR is preselected.
     await expect(dialog.getByText(USERS.hr.displayName)).toBeVisible()
+  })
+
+  test('A senior who left a free drop team can join it again', async ({
+    asTeamlessSenior: page,
+  }) => {
+    const sent = page.waitForRequest(/\/users\/me\/rejoin-team$/)
+    await page.goto('/profile')
+    await page.getByTestId('profile-rejoin-button').click()
+
+    const dialog = page.getByTestId('rejoin-team-dialog')
+    await dialog.getByTestId('rejoin-team-mode-join-drop').click()
+    await dialog.getByTestId('rejoin-drop-team-trigger').click()
+    await page.getByRole('option', { name: DROP_TEAM_VACANT.name }).click()
+    await dialog.getByTestId('rejoin-team-submit').click()
+
+    expect((await sent).postDataJSON()).toEqual({
+      teamMode: 'JOIN_DROP_TEAM',
+      dropTeamId: DROP_TEAM_VACANT.id,
+    })
+    await expect(dialog).toBeHidden()
   })
 
   test('/projects shows full-page empty state with rejoin CTA', async ({

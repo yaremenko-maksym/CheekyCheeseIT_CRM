@@ -138,6 +138,8 @@ export interface DepositVerification {
   // is in general use, so an old transfer of the same amount must not settle a
   // newer payout. Absent otherwise.
   predatesNotBefore?: true
+  // When the block that carried the crediting transfer was mined. Read only with `notBefore`.
+  minedAt?: Date
   // Why the transfer could not be read as mined and successful. Read it FIRST:
   // when it is set, `toMatches`, `confirmed` and the amounts describe nothing.
   //   NOT_FOUND   — the network does not know the hash.
@@ -527,6 +529,7 @@ export class EtherscanService {
       failure: 'PENDING',
     }
     let predatesNotBefore = false
+    let minedAt: Date | undefined
     if (notBefore && toMatches) {
       if (!inBlock) return notYetInBlock
       const blockResult = await call(`action=eth_getBlockByNumber&tag=${txBlockHex}&boolean=false`)
@@ -536,7 +539,8 @@ export class EtherscanService {
         return this.verifierUnavailable(blockResult)
       }
       // Equal passes: a transfer in the same second as the request is not older.
-      predatesNotBefore = parseInt(timestamp, 16) * 1000 < notBefore.getTime()
+      minedAt = new Date(parseInt(timestamp, 16) * 1000)
+      predatesNotBefore = minedAt.getTime() < notBefore.getTime()
     }
 
     if (predatesNotBefore) {
@@ -564,6 +568,7 @@ export class EtherscanService {
       amountUsdt: amountValid ? amountUsdt : null,
       amountUsdtMinor: amountValid ? amountMinor.toString() : null,
       onChainSuccess,
+      ...(minedAt && { minedAt }),
       // Until the block number is known the confirmation count means nothing.
       ...(!inBlock && { failure: 'PENDING' as const }),
     }

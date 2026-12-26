@@ -796,7 +796,7 @@ test.describe('Team page', () => {
       await expect(gone.getByRole('button')).toHaveAttribute('aria-disabled', 'true')
       await expect(gone).toHaveCount(0)
       await expect(frame(page)).toBeFocused()
-      await expect(page.getByText(assertInCatalog(uk, 'Учасника виключено')).last()).toBeVisible()
+      await expect(page.getByText(assertInCatalog(uk, 'Учасника прибрано')).last()).toBeVisible()
 
       await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).dblclick()
       await expect(gone).toBeVisible()

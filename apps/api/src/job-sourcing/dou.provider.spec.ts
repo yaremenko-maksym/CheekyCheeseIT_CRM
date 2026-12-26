@@ -263,6 +263,19 @@ describe('fetchFeed size cap (MED-1)', () => {
     fetchMock.mockRestore()
   })
 
+  it('does not follow a redirect: the answer is an error', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(null, { status: 302, headers: { location: 'https://example.test/' } }),
+      )
+
+    await expect(new DouRssProvider().collect({})).rejects.toThrow('DOU feed responded 302')
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' })
+    fetchMock.mockRestore()
+  })
+
   it('throws on a non-200 response', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')

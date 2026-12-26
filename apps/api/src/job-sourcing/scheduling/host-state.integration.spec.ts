@@ -149,7 +149,13 @@ async function hostRow(hostKey: string) {
 }
 
 const ban = (hostKey: string, sourceId: string, retryAfter?: string, floorHours = 0) =>
-  recordHostBan(app, { hostKey, reason: 'HTTP_429', sourceId, retryAfter, floorHours })
+  recordHostBan(app, {
+    hostKey,
+    reason: 'HTTP_429',
+    sourceId,
+    ...(retryAfter !== undefined && { retryAfter }),
+    floorHours,
+  })
 
 const due = async (trigger: 'SCHEDULED' | 'MANUAL', ids: string[]) =>
   (await findDueSources(app, trigger, { onlyIds: ids })).map((r) => r.id).sort()
