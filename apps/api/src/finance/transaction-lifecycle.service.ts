@@ -2,8 +2,10 @@ import { Injectable, Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, notificationTextPreview } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
+import { activeAdminIds } from '../common/active-admins'
 import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
+import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import { NotificationsService } from '../notifications/notifications.service'
@@ -74,6 +76,36 @@ export class TransactionLifecycleService {
         `notifyTransactionAdded: failed for transaction=${txId}: ${(notifyErr as Error).message}`,
         (notifyErr as Error).stack,
       )
+    }
+  }
+
+  /**
+   * Tells every active ADMIN that the monthly cron left people without a salary: once per month and
+   * ADMIN, with the number and no names. Best-effort like the rest: the cron has logged the ids.
+   */
+  async notifySalaryAccrualFailed(month: string, count: number): Promise<void> {
+    const logFailure = (notifyErr: unknown) =>
+      this.logger.error(
+        `notifySalaryAccrualFailed: failed for month=${month}${dbErrorLogSuffix(notifyErr)}`,
+        safeErrorStack(notifyErr),
+      )
+    try {
+      for (const userId of await activeAdminIds(this.db.db)) {
+        try {
+          await this.notifications.create({
+            userId,
+            type: 'SALARY_ACCRUAL_FAILED',
+            title: NOTIFICATION_TITLES.SALARY_ACCRUAL_FAILED,
+            data: { month, count },
+            dedupeKey: `SALARY_ACCRUAL_FAILED:${month}`,
+            link: '/finance',
+          })
+        } catch (notifyErr) {
+          logFailure(notifyErr) // The next ADMIN is still told.
+        }
+      }
+    } catch (notifyErr) {
+      logFailure(notifyErr)
     }
   }
 

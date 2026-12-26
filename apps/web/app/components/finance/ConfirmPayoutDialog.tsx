@@ -11,8 +11,8 @@
  * Errors go through `getApiErrorMessage` (QA-LOW-1, #1689), like the sibling finance dialogs: the
  * API's `code` is translated from the catalog, its English `message` is only a fallback.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Banknote, Gem } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -24,6 +24,7 @@ import {
   latestSettleBusinessDay,
   transactionBusinessDay,
 } from '@crm/shared'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { Button } from '@/components/ui/button'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
@@ -57,6 +58,7 @@ import {
   useCashParties,
   useManagerPartyOptions,
 } from '@/routes/_authenticated/finance/hooks/useCashParties'
+import { lateNote } from '@/routes/_authenticated/finance/utils/late-answer'
 
 type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
@@ -95,9 +97,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [sourceDateKey])
 
-  // Two clicks in one tick never see the disabled button.
-  const submittingRef = useRef(false)
-  const mutation = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: async (): Promise<void> => {
       // `tx` is guaranteed non-null here: `if (!tx) return null` above the
       // Dialog renders nothing when tx is null, so mutationFn is never called.
@@ -114,21 +114,21 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         txDate: payoutDate,
       })
     },
-    onSuccess: () => {
-      toast.success(t`Оплату підтверджено`)
+    onSuccess: (_data, row) => {
+      toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       // The confirmation also settles the payout request and books what it leaves owed.
       void qc.invalidateQueries({ queryKey: ['payout-requests'] })
       void qc.invalidateQueries({ queryKey: ['payout-request'] })
       void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
-      handleClose()
+      if (row === 'open') handleClose()
     },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`))
-    },
-    onSettled: () => {
-      submittingRef.current = false
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`), ...lateNote(row, tx))
+      // A refusal often means the row has changed since it was loaded (560): show what it is now.
+      void qc.invalidateQueries({ queryKey: ['transactions'] })
+      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
     },
   })
 
@@ -143,8 +143,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const hashField = useCheckedError(txHash, txHashError)
 
   function handleSubmit() {
-    if (submittingRef.current || (method !== 'CASH' && hashField.check())) return
-    submittingRef.current = true
+    if (method !== 'CASH' && hashField.check()) return
     mutation.mutate()
   }
 

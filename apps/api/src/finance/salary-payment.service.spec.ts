@@ -13,7 +13,7 @@ import { ForbiddenException, Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { salaryMonthInitializations, transactions } from '../database/schema'
+import { notifications, salaryMonthInitializations, transactions } from '../database/schema'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const assertBindableMock = vi.hoisted(() => vi.fn())
@@ -100,7 +100,10 @@ interface Harness {
   lifecycle: {
     safeAutoCreateInvoice: ReturnType<typeof vi.fn>
     afterTransactionCreated: ReturnType<typeof vi.fn>
+    notifyTransactionAdded: ReturnType<typeof vi.fn>
   }
+  /** The condition of the search for salaries whose receiver was not notified. */
+  sweepWheres: unknown[]
   dbtx: unknown
   /** What the month claim passes to onConflictDoNothing and to returning. */
   claimArgs: Array<{ conflict: unknown; returning: unknown }>
@@ -140,6 +143,8 @@ function make(
     junior?: Array<Record<string, unknown>>
     /** receivers whose automatic salary an ADMIN moved to another month */
     moved?: string[]
+    /** cron salaries of the month whose receiver has no notification */
+    unnotified?: Array<{ id: string }>
   } = {},
 ): Harness {
   const setCalls: Array<Record<string, unknown>> = []
@@ -148,6 +153,7 @@ function make(
   const inserts: Array<{ table: unknown; row: Record<string, unknown> }> = []
   const deletes: Array<{ table: unknown; where: unknown }> = []
   const freshSelectWheres: unknown[] = []
+  const sweepWheres: unknown[] = []
   const selectArgs: unknown[] = []
   const returningArgs: unknown[] = []
   const claimArgs: Harness['claimArgs'] = []
@@ -248,10 +254,16 @@ function make(
     select: (arg: unknown) => {
       selectArgs.push(arg)
       return {
-        from: () => ({
-          where: async (w: unknown) => {
+        from: (table: unknown) => ({
+          where: (w: unknown) => {
+            // The subquery of the sweep: its condition is rendered inside the outer one.
+            if (table === notifications) return w
+            if (Object.keys(arg as object).join() === 'id') {
+              sweepWheres.push(w)
+              return Promise.resolve(opts.unnotified ?? [])
+            }
             freshSelectWheres.push(w)
-            return postClaimRows()
+            return Promise.resolve(postClaimRows())
           },
         }),
       }
@@ -283,6 +295,7 @@ function make(
   const lifecycle = {
     safeAutoCreateInvoice: vi.fn(async () => undefined),
     afterTransactionCreated: vi.fn(async () => undefined),
+    notifyTransactionAdded: vi.fn(async () => undefined),
   }
   const onChainClaim = {
     consumedRefusal: vi.fn(async () => REFUSAL),
@@ -307,6 +320,7 @@ function make(
     usersFindFirst,
     transaction,
     freshSelectWheres,
+    sweepWheres,
     selectArgs,
     returningArgs,
     salary,
@@ -1499,6 +1513,76 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
     expect(paramsOf(h.deletes[0]!.where)).toEqual(['claim-hr'])
     expect(h.salary.movedSalaryReceiverIds).toHaveBeenCalledWith(h.dbtx, '2026-10', CRON_DAY)
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('books what the receiver has when the transaction runs, not what the list said', async () => {
+    const h = make({ admin: { id: 'a' }, hr, junior: jr, insertedSalaryIds: ['s-hr', 's-jr'] })
+    const list = {
+      hr: [{ ...hr[0]!, monthlySalary: '1' }],
+      jr: [{ ...jr[0]!, monthlySalary: '1' }],
+    }
+    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(list.hr)
+    h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
+      receivers: list.jr,
+      withoutSalary: [],
+    })
+    await h.svc.createMonthlySalaries('2026-10')
+
+    const { monthlySalary: hrNow } = hr[0]!
+    const { monthlySalary: jrNow } = jr[0]!
+    expect(salaryRows(h).map(({ row }) => row['amount'])).toEqual([hrNow, jrNow])
+    expect(
+      h.lifecycle.afterTransactionCreated.mock.calls.map(
+        ([, tx]) => (tx as { amount: string }).amount,
+      ),
+    ).toEqual([hrNow, jrNow])
+    expect(h.salary.resolveHrAccountantSalaryReceivers).toHaveBeenLastCalledWith('2026-10', {
+      dbtx: h.dbtx,
+      receiverId: 'hr-1',
+    })
+    expect(h.salary.resolveJuniorSalaryPopulation).toHaveBeenLastCalledWith('2026-10', {
+      dbtx: h.dbtx,
+      receiverId: 'jr-1',
+    })
+  })
+
+  it('creates nothing and gives the month back for a person who left since the list was read', async () => {
+    const h = make({ admin: { id: 'a' }, claims: [[{ id: 'claim-hr' }], [{ id: 'claim-jr' }]] })
+    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(hr)
+    h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
+      receivers: jr,
+      withoutSalary: [],
+    })
+    await h.svc.createMonthlySalaries('2026-10')
+
+    expect(salaryRows(h)).toEqual([])
+    expect(h.deletes.map(({ where }) => paramsOf(where))).toEqual([['claim-hr'], ['claim-jr']])
+    expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it('a cron tick notifies the receivers an earlier tick failed to notify', async () => {
+    const h = make({ admin: { id: 'a' }, unnotified: [{ id: 'tx-1' }, { id: 'tx-2' }] })
+    await h.svc.createMonthlySalaries('2026-10', undefined, CRON_DAY)
+
+    expect(h.lifecycle.notifyTransactionAdded.mock.calls).toEqual([
+      ['tx-1', null],
+      ['tx-2', null],
+    ])
+    expect(paramsOf(h.sweepWheres[0])).toEqual([
+      'SALARY',
+      '2026-10',
+      'CRON',
+      'PENDING',
+      'TRANSACTION_ADDED',
+    ])
+  })
+
+  it('an ADMIN backfill does not search for missed notifications', async () => {
+    const h = make({ admin: { id: 'a' }, unnotified: [{ id: 'tx-1' }] })
+    await h.svc.createMonthlySalaries('2026-10', ADMIN)
+    expect(h.sweepWheres).toEqual([])
+    expect(h.lifecycle.notifyTransactionAdded).not.toHaveBeenCalled()
   })
 
   it('without the cron day (ADMIN backfill) a moved salary does not block the month', async () => {
