@@ -13,6 +13,32 @@ export async function pressOnceRead(answer: Locator): Promise<void> {
   await answer.click()
 }
 
+/**
+ * The middle of a button once the panel it stands in has come to rest. A trial press is not enough:
+ * a slow machine shows two equal frames of a panel that is still on its way in.
+ */
+export async function pointAtRest(button: Locator): Promise<{ x: number; y: number }> {
+  return button.evaluate(async (el) => {
+    const moving = () =>
+      document
+        .getAnimations()
+        .filter(({ effect }) => (effect as KeyframeEffect | null)?.target?.contains(el))
+    const place = () => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    }
+    let last = place()
+    for (let still = 0; still < 5;) {
+      await Promise.allSettled(moving().map((animation) => animation.finished))
+      await new Promise(requestAnimationFrame)
+      const now = place()
+      still = now.x === last.x && now.y === last.y && moving().length === 0 ? still + 1 : 0
+      last = now
+    }
+    return last
+  })
+}
+
 /** The moments after an answer appeared at which a second press may still come. */
 const EARLY = [0, 100, 250, 400]
 /** A timer of a busy page may fire late: a press after this one would be a normal press. */

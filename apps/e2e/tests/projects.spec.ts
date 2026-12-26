@@ -15,7 +15,7 @@ import {
   projectDetailSchema,
   projectSchema,
 } from '../../../packages/shared/src/schemas/projects'
-import { pressEarly, pressOnceRead } from './fixtures/press'
+import { pointAtRest, pressEarly, pressOnceRead } from './fixtures/press'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -1235,10 +1235,9 @@ test.describe('Project detail v2', () => {
         const buttons = page.getByTestId('add-member-dialog').getByRole('button')
         await expect(buttons).toHaveCount(4)
         // The second row: whatever way the list moves, another row comes under the finger.
-        await buttons.nth(1).tap({ trial: true })
+        const { x, y } = await pointAtRest(buttons.nth(1))
         await page.waitForTimeout(600)
-        const box = (await buttons.nth(1).boundingBox())!
-        const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+        const tap = () => page.touchscreen.tap(x, y)
         await tap()
         await expect(buttons).toHaveCount(3)
         await tap()
@@ -1646,11 +1645,8 @@ test.describe('Project detail v2', () => {
       await open(page)
       const save = await editRate(page, '2700')
       const writes = writesOf(page)
-      // A trial press waits for the sheet to stand still.
-      await save.click({ trial: true })
-      const box = (await save.boundingBox())!
-      for (const delay of [0, 100, 250])
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay })
+      const { x, y } = await pointAtRest(save)
+      for (const delay of [0, 100, 250]) await page.mouse.click(x, y, { delay })
       const question = page.getByTestId('project-money-confirm')
       await expect(question).toBeVisible()
       expect(writes).toEqual([])

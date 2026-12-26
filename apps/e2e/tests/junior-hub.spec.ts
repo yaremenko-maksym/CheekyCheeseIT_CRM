@@ -30,7 +30,7 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance'
 import { projectSchema } from '../../../packages/shared/src/schemas/projects'
-import { pressEarly, pressOnceRead } from './fixtures/press'
+import { pointAtRest, pressEarly, pressOnceRead } from './fixtures/press'
 
 // Origin-agnostic API path prefix — matches both direct (:3001) and proxied (:3000/:3020) origins.
 // RegExp patterns built from this prefix match on path only, so they work regardless of dev port.
@@ -952,13 +952,10 @@ test.describe('Legend — presses that come at once', () => {
           const form = page.getByRole('dialog', { name })
           await form.getByLabel(field).fill('Тестове значення')
           const save = form.getByTestId('project-form-submit')
-          // A trial press waits for the sheet to stand still.
-          await save.click({ trial: true })
-          const box = (await save.boundingBox())!
-          const at = [box.x + box.width / 2, box.y + box.height / 2] as const
-          await page.mouse.click(...at)
+          const { x, y } = await pointAtRest(save)
+          await page.mouse.click(x, y)
           await page.waitForTimeout(delay)
-          await page.mouse.click(...at)
+          await page.mouse.click(x, y)
           await expect(form).toHaveCount(0)
           await expect(page.getByTestId('project-form-discard')).toHaveCount(0)
           expect(puts).toHaveLength(1)
@@ -982,10 +979,7 @@ test.describe('Legend — presses that come at once', () => {
       const form = page.getByRole('dialog', { name: 'Персона' })
       await form.getByLabel('Адреса').fill('Львів, вул. Прикладна 7')
       const save = form.getByTestId('project-form-submit')
-      // A trial press waits for the sheet to stand still.
-      await save.click({ trial: true })
-      const pressed = (await save.boundingBox())!
-      const at = { x: pressed.x + pressed.width / 2, y: pressed.y + pressed.height / 2 }
+      const at = await pointAtRest(save)
       const early = pressEarly(page, '[data-testid="floating-stack"] button')
       await save.click()
       await early
