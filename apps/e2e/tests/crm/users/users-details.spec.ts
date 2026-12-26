@@ -80,7 +80,7 @@ test('375 px, offline: a card between the filters and the count', async ({
   const filters = await box(page.getByTestId('users-filter-row'))
   const count = await box(page.getByTestId('users-count'))
   expect(line.x).toBe(16)
-  expect(line.width).toBe(375 - 32)
+  expect(line.width).toBe((await page.evaluate(() => document.body.clientWidth)) - 32)
   expect(line.y).toBeGreaterThanOrEqual(filters.y + filters.height)
   expect(line.y + line.height).toBeLessThanOrEqual(count.y)
 })

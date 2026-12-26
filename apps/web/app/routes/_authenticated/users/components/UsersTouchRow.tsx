@@ -489,7 +489,11 @@ export function UsersTouchRow({
         </div>
         <div
           data-testid="user-actions-slot"
-          className="col-start-4 row-start-1 flex h-11 w-11 items-center justify-center md:col-start-5"
+          className={cn(
+            'col-start-4 row-start-1 flex h-11 w-11 items-center justify-center md:col-start-5',
+            // The place of the button: a second press there does not open the profile.
+            restored && 'relative z-10',
+          )}
         >
           {actions.restore ? restoreButton : hasActions ? menu : null}
         </div>

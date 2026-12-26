@@ -245,6 +245,34 @@ for (const [width, by] of [
 
 for (const width of [320, 375]) {
   for (const gap of [100, 250, 450]) {
+    test(`${width} px: two taps ${gap} ms apart take off one technology`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 })
+      await mockAuthAs(page, USERS.junior)
+      const writes = writesOf(page)
+      await page.goto('/profile')
+      await page.getByTestId('profile-edit-work').tap()
+      // Technologies of equal width: the crosses stand in the same place.
+      const tech = page.getByTestId('tech-chip-remove')
+      const input = page.getByPlaceholder(assertInCatalog(uk, 'Почніть вводити: React, Node.js'))
+      await expect(input).toBeVisible()
+      while (await tech.count()) {
+        await tech.first().tap()
+        await page.waitForTimeout(600)
+      }
+      for (const tag of ['zza', 'zzb', 'zzc']) {
+        await input.fill(tag)
+        await input.press('Enter')
+      }
+      await expect(tech).toHaveCount(3)
+      await page.waitForTimeout(600)
+      await doubleTap(page, tech.first(), gap)
+      await page.waitForTimeout(600)
+      await page.getByTestId('section-edit-save').tap()
+      await expect
+        .poll(() => writes)
+        .toEqual([{ method: 'PATCH', body: { techStack: ['zzb', 'zzc'] } }])
+    })
+
     test(`${width} px: two taps ${gap} ms apart add one role, take off one chip`, async ({
       page,
     }) => {
@@ -277,34 +305,10 @@ for (const width of [320, 375]) {
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('roles-section-popover')).toHaveCount(0)
 
-      // Technologies of equal width: the crosses stand in the same place.
-      const tech = page.getByTestId('tech-chip-remove')
-      while (await tech.count()) {
-        await tech.first().tap()
-        await page.waitForTimeout(600)
-      }
-      const input = page.getByPlaceholder(assertInCatalog(uk, 'Почніть вводити: React, Node.js'))
-      for (const tag of ['zza', 'zzb', 'zzc']) {
-        await input.fill(tag)
-        await input.press('Enter')
-      }
-      await expect(tech).toHaveCount(3)
-      await page.waitForTimeout(600)
-      await doubleTap(page, tech.first(), gap)
-      await page.waitForTimeout(600)
-
       await page.getByTestId('section-edit-save').tap()
       await expect
         .poll(() => writes)
-        .toEqual([
-          {
-            method: 'PATCH',
-            body: {
-              technicalRoles: ['FRONTEND_ENGINEER'],
-              techStack: ['zzb', 'zzc'],
-            },
-          },
-        ])
+        .toEqual([{ method: 'PATCH', body: { technicalRoles: ['FRONTEND_ENGINEER'] } }])
     })
 
     test(`${width} px: two taps ${gap} ms apart save the availability once`, async ({ page }) => {

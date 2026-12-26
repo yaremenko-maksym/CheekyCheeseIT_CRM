@@ -266,7 +266,12 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
       .mockResolvedValueOnce({ data: [TEAM] })
       .mockResolvedValue({ data: [] })
     answer(list)
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('taken'))
+    vi.mocked(api.post).mockRejectedValueOnce(
+      Object.assign(new Error('taken'), {
+        isAxiosError: true,
+        response: { status: 409, data: {} },
+      }),
+    )
     renderDialog()
     const join = screen.getByTestId('rejoin-team-mode-join-drop')
     await waitFor(() => expect(join).toBeEnabled())

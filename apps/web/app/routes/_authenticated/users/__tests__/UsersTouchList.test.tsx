@@ -100,7 +100,7 @@ function setup(
     <UsersTouchList
       device="mobile"
       meId={ME}
-      restored={new Set()}
+      restored={props.restored ?? new Set()}
       search={props.search ?? {}}
       users={all}
       filtered={all}
@@ -324,6 +324,16 @@ describe('UsersTouchList: tablet row', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true')
     expect(item).toHaveTextContent('Не можна архівувати себе')
     expect(onArchive).not.toHaveBeenCalled()
+  })
+
+  it('a restored row keeps the place of its button over the link of the row', () => {
+    const person = makeUser({ archivedAt: '2026-05-01T00:00:00.000Z' as unknown as Date })
+    setup({ device: 'tablet', all: [person], restored: new Set([person.id]) })
+    expect(screen.getByTestId('user-actions-slot')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('user-actions-slot')).toHaveClass('relative', 'z-10')
+    cleanup()
+    setup({ device: 'tablet', all: [person] })
+    expect(screen.getByTestId('user-actions-slot')).not.toHaveClass('z-10')
   })
 
   it('keeps the slot empty on another administrator', () => {
