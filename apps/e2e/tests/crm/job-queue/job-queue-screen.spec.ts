@@ -225,8 +225,9 @@ test('a filter is a draft until it is applied, then it is in the URL', async ({ 
   expect(lists()).toBe(before)
   await expect(button).toHaveText('Фільтри')
 
+  // the choice waits where it was left
   await button.click()
-  await page.getByRole('checkbox', { name: 'DOU' }).click()
+  await expect(page.getByRole('checkbox', { name: 'DOU' })).toBeChecked()
   await page.getByTestId('job-queue-filters-apply').click()
   await expect(button).toHaveText('Фільтри: 1')
   await expect(page).toHaveURL(/source=/)
