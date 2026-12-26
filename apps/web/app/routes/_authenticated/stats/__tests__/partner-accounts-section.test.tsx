@@ -597,7 +597,7 @@ describe('PartnerAccountsSection — drill-down sheet (§4)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Account: Kostya' })
     expect(sheetProps.at(-1)?.detents).toEqual(['half', 'full'])
     expect(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)).toHaveClass(
-      'border-border',
+      'border-input-border',
       'min-h-11',
       'w-full',
       'sm:w-auto',
