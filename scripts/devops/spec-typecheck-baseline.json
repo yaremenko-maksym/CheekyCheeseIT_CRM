@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-25",
+  "generated": "2026-12-26",
   "total": 148,
   "files": {
     "apps/api/src/extraction-worker/server.spec.ts": 2,

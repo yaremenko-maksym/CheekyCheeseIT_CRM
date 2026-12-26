@@ -56,6 +56,8 @@ const T_SENIOR_DERIV = new Date('2026-08-02T00:00:00.000Z')
 const T_DROP_DERIV = new Date('2026-08-03T00:00:00.000Z')
 const T_SENIOR_OBL = new Date('2026-08-02T00:00:00.000Z')
 const T_DROP_OBL = new Date('2026-08-03T00:00:00.000Z')
+// Not equal to any updatedAt above, so a mapper that reads the wrong column is seen.
+const T_TX_DATE = new Date('2026-07-15T00:00:00.000Z')
 
 /** A throwing stub for a query path a given test asserts is NEVER reached. */
 function unreachable(label: string) {
@@ -295,6 +297,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
         amount: '260.000000',
         currency: 'USDT',
         updatedAt: T_SENIOR_DERIV,
+        txDate: T_TX_DATE,
         seniorSharePercent: 26,
         dropSharePercent: null,
         settledAmount: null,
@@ -310,6 +313,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
         amount: '50.000000',
         currency: 'UAH',
         updatedAt: T_DROP_DERIV,
+        txDate: T_TX_DATE,
         seniorSharePercent: null,
         dropSharePercent: 5,
         settledAmount: '50.000000',
@@ -358,7 +362,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
       exchangeRate: null,
       receiptDocumentId: null,
       receiptExternalUrl: null,
-      txDate: null,
+      txDate: T_TX_DATE.toISOString(),
     }
     const expectedSnapshot: CascadeSnapshot = {
       source: {
@@ -449,7 +453,7 @@ describe('getEditCascadePreview — full row→snapshot mapping (loadCascadeSnap
 })
 
 describe('loadCascadeSnapshot (private) — settledAmount null-vs-zero mapping', () => {
-  it('maps a NULL settled_amount to null, not 0 (transactions.service.ts:3250)', async () => {
+  it('maps a NULL settled_amount to null, not 0, and the row date to its own ISO string (transactions.service.ts:3250)', async () => {
     // `resolveDerivative` itself folds a snapshot settledAmount of `null` and
     // of `0` to the IDENTICAL final plan value via `derivative.settledAmount
     // ?? 0` — so a mutant that turns loadCascadeSnapshot's own
@@ -470,6 +474,7 @@ describe('loadCascadeSnapshot (private) — settledAmount null-vs-zero mapping',
           amount: '260.000000',
           currency: 'USDT',
           updatedAt: T_SENIOR_DERIV,
+          txDate: T_TX_DATE,
           seniorSharePercent: null,
           dropSharePercent: null,
           settledAmount: null,
@@ -500,6 +505,7 @@ describe('loadCascadeSnapshot (private) — settledAmount null-vs-zero mapping',
     )
 
     expect(snapshot!.derivatives[0]!.settledAmount).toBeNull()
+    expect(snapshot!.derivatives[0]!.txDate).toBe(T_TX_DATE.toISOString())
   })
 })
 

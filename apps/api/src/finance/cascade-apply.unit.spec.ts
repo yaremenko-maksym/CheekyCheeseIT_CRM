@@ -115,7 +115,7 @@ function pendingDerivativeRow(overrides: Record<string, unknown> = {}) {
     exchangeRate: null,
     receiptDocumentId: null,
     receiptExternalUrl: null,
-    txDate: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     deletedAt: null,
     sourceIncomeTransactionId: SOURCE_ID,
     ...overrides,
@@ -416,7 +416,7 @@ function snapshotFrom(cfg: {
         exchangeRate: d.exchangeRate as string | null,
         receiptDocumentId: d.receiptDocumentId as string | null,
         receiptExternalUrl: d.receiptExternalUrl as string | null,
-        txDate: d.txDate === null ? null : (d.txDate as Date).toISOString(),
+        txDate: (d.txDate as Date).toISOString(),
         hasSignedInvoice: false,
         obligation: o
           ? {

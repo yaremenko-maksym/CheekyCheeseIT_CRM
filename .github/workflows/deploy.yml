@@ -743,6 +743,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql \
             apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql \
             apps/api/drizzle/manual/2026-12-23_manager_payout_idempotency.sql \
+            apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -1550,6 +1551,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-22_senior_resumes_pdf_render_claimed_at.sql
             apps/api/drizzle/manual/2026-12-22_senior_resumes_verified_text_latin.sql
             apps/api/drizzle/manual/2026-12-23_manager_payout_idempotency.sql
+            apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql
             apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql
             apps/api/drizzle/manual/2026-10-04_multiple_salary_transactions_activate.sql
           )

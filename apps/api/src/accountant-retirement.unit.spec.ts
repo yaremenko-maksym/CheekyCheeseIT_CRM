@@ -166,7 +166,7 @@ describe('Master addendum — TransactionsService.findAll is an allowlist', () =
     rejectionReason: null,
     notes: null,
     salaryMonth: null,
-    txDate: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     fundingSource: null,
     createdBy: VIEWER_ID,
     createdAt: new Date('2026-08-01T00:00:00.000Z'),
