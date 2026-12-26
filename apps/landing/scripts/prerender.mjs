@@ -35,7 +35,6 @@ import {
   vacancyHreflangExcludes,
   buildRoutes,
   buildRobotsTxt,
-  localizedUrl,
   computeAlternateHrefs,
   buildSitemapXml,
 } from './prerender-sitemap.mjs'
