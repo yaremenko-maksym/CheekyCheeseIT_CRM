@@ -1347,14 +1347,44 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     scopeKind: 'SEARCH',
     hostKey: () => 'search.api.careerjet.net',
     quota: CAREERJET_ACCOUNT,
-    // One request a page, declared at the `maxPages` ceiling (default 1), as JobTech's is.
+    // One request a page, declared at the `maxPages` ceiling, which the seeds below walk.
     requestsPerRun: CAREERJET_MAX_PAGES_CEILING,
-    payloadFixtures: ['query-example.json'],
+    payloadFixtures: ['query-smoke.json'],
     fetchProfile: DAILY,
+    // The one capture got 20 postings for a smaller `pageSize`, so one page a day is likely too few:
+    // the seeds walk all 10 pages, asking the 20 that was observed. `configVersion: 2` is what carries
+    // that to rows already seeded (delta, revise).
     entries: [
-      fresh('careerjet.api.developer-gb', { keywords: 'developer', localeCode: 'en_GB' }),
-      fresh('careerjet.api.developer-de', { keywords: 'developer', localeCode: 'de_DE' }),
-      fresh('careerjet.api.developer-pl', { keywords: 'developer', localeCode: 'pl_PL' }),
+      fresh(
+        'careerjet.api.developer-gb',
+        {
+          keywords: 'developer',
+          localeCode: 'en_GB',
+          pageSize: 20,
+          maxPages: CAREERJET_MAX_PAGES_CEILING,
+        },
+        { configVersion: 2 },
+      ),
+      fresh(
+        'careerjet.api.developer-de',
+        {
+          keywords: 'developer',
+          localeCode: 'de_DE',
+          pageSize: 20,
+          maxPages: CAREERJET_MAX_PAGES_CEILING,
+        },
+        { configVersion: 2 },
+      ),
+      fresh(
+        'careerjet.api.developer-pl',
+        {
+          keywords: 'developer',
+          localeCode: 'pl_PL',
+          pageSize: 20,
+          maxPages: CAREERJET_MAX_PAGES_CEILING,
+        },
+        { configVersion: 2 },
+      ),
     ],
   },
 ]

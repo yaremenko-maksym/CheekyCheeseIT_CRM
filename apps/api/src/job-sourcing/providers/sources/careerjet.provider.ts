@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { DEFAULT_USER_AGENT } from '../../http/bounded-fetch'
+import { encodeIdentityTuple } from '../../normalize/identity-key'
 import { ORIGINAL_LIMITS } from '../../normalize/observation'
 import {
   QUOTA_PROVIDER_COMPANION_ENV_KEY,
@@ -28,13 +30,13 @@ import {
  * Careerjet (`GET https://search.api.careerjet.net/v4/query`), the aggregator's publisher search
  * API as documented on careerjet.com/partners/api (read 2026-11-29).
  *
- * STATUS: KEY-GATED and NOT VERIFIED against a real response. No key is provisioned, so the only
- * fixture is a hand-written unit example (`__fixtures__/careerjet`), which the manifest reads as
- * NO_CAPTURE: the source stays BLOCKED until the owner's controlled smoke replaces it with a capture.
+ * STATUS: KEY-GATED. It runs only with the publisher key and the server egress IP. The fixture is one
+ * authenticated capture from the production server (2026-12-26, `__fixtures__/careerjet`); what
+ * follows as "observed" comes from that one response. Only `locale_code=en_GB` was observed, not
+ * `de_DE` or `pl_PL`.
  *
  * - AUTH is HTTP Basic with the publisher key as the USERNAME and an empty password, as Reed does:
- *   `base64("<key>:")`. The key is CAREERJET_AFFID (the secret the repository already names); that
- *   this v4 key is the same value as the legacy `affid` is an assumption the smoke settles.
+ *   `base64("<key>:")`. The key is CAREERJET_AFFID.
  * - `user_ip` and `user_agent` are REQUIRED: "the IP address / user agent string of the user whose
  *   action(s) triggered the API call". A scheduled run is triggered by this server, so both are the
  *   server's own: the user agent is the transport's `DEFAULT_USER_AGENT`, never a browser string
@@ -43,13 +45,17 @@ import {
  * - `Referer` is REQUIRED ("the page from which the API call was triggered"): the fixed
  *   `OWN_REFERER`, the CRM's own origin (NO_EVASION); the JSON header allowlist admits referer
  *   with exactly that value. The transport drops it on a cross-host hop.
- * - PAGING is `page` (1 to 10) with `page_size` (1 to 100). The walk ends on a short page, at the
- *   reported `pages`, or at `maxPages` (ceiling `CAREERJET_MAX_PAGES_CEILING`).
- * - IDENTITY: a job carries no id, only a tracking `url`, so identity falls back to the URL. That the
- *   URL is stable from one search to the next is UNVERIFIED.
+ * - PAGING is `page` (1 to 10) with `page_size` (1 to 100). Observed: 20 jobs for `page_size=5`, so
+ *   a page shorter than the requested size does not end the walk. It ends on an empty page or at the
+ *   reported `pages`. `maxPages` (ceiling: the documented page 10) bounds one run; a run stopped by
+ *   it is PAGE_CAP, PARTIAL. No cursor is kept: `sort=date` lists shift, so every run starts at page 1.
+ * - IDENTITY: a job carries no id, and its `url` is `jobviewtrack.com/v2/<opaque token>`, probably
+ *   issued per search (one capture cannot show it). The id is `careerjetNativeId`.
  * - A `type: "LOCATIONS"` answer (an ambiguous location) is not a job list: it is PARSE_DRIFT, so a
  *   seeded config that triggers it is visible, never an empty success.
- * - `date` is RFC 2822-like (`Wed,15 Nov 2025 19:13:43 GMT`, no space after the comma).
+ * - `date` is observed as `Fri, 25 Dec 2026 07:46:45 GMT`; the documentation writes it without the
+ *   space after the comma. Both are RFC 2822 to the normalizer.
+ * - `description` is observed as a short fragment around the matched keyword, with `<b>` tags.
  * - NON_IT titles (the funnel's verdict) are skipped before validation: a search on a
  *   broad keyword also finds sales roles.
  */
@@ -58,16 +64,16 @@ export const CAREERJET_SOURCE_STATUS = {
   blocked: false,
   permission: 'KEY_REQUIRED',
   reason:
-    'runs only with the Careerjet publisher key and the server egress IP (CAREERJET_AFFID, CAREERJET_USER_IP); the payload is NOT verified: the fixture is a unit example written from the documentation, no capture exists yet',
+    'runs only with the Careerjet publisher key and the server egress IP (CAREERJET_AFFID, CAREERJET_USER_IP); the payload was observed in one authenticated capture from the production server on 2026-12-26 (locale en_GB only; de_DE and pl_PL were not observed)',
 } as const
 
-export const CAREERJET_ADAPTER_VERSION = 'careerjet-1'
+export const CAREERJET_ADAPTER_VERSION = 'careerjet-2'
 export const CAREERJET_NAMESPACE = 'careerjet'
 const ENDPOINT = 'https://search.api.careerjet.net/v4/query'
 /** The documented range of `page_size`. */
 export const CAREERJET_MAX_PAGE_SIZE = 100
-/** Below the documented `page` maximum of 10. */
-export const CAREERJET_MAX_PAGES_CEILING = 5
+/** The documented `page` maximum, which one run may walk whole. */
+export const CAREERJET_MAX_PAGES_CEILING = 10
 export const CAREERJET_TEXT_MAX_CHARS = 100
 const LOCALE_CODE = /^[a-z]{2}_[A-Z]{2}$/
 
@@ -105,6 +111,26 @@ const envelopeSchema = z.object({
 })
 type Envelope = z.infer<typeof envelopeSchema>
 
+/**
+ * The posting's id (the payload has none, and the url token is probably new on each search). One
+ * employer posting one title in the same places is one vacancy, so the date stays out: one capture
+ * cannot show that it never moves. No company, no id: the store gate quarantines such a posting
+ * (MISSING_COMPANY). The description is a keyword fragment: never part of it.
+ */
+function careerjetNativeId(item: Item): string | null {
+  const [title, company, locations] = [item.title, item.company, item.locations].map((value) =>
+    String(value ?? '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim(),
+  )
+  if (company === '') return null
+  return createHash('sha256')
+    .update(encodeIdentityTuple([title, company, locations]))
+    .digest('hex')
+}
+
 /** `Authorization: Basic <base64("<key>:")>` - the key is the username, the password is empty. */
 export function careerjetBasicAuth(apiKey: string): string {
   return `Basic ${Buffer.from(`${apiKey}:`).toString('base64')}`
@@ -123,6 +149,7 @@ function makeSpec(
     envelopeSchema,
     itemSchema,
     meter,
+    restartsEveryRun: true,
     pageRequest: (c, at) => {
       const url = new URL(ENDPOINT)
       url.searchParams.set('keywords', c.keywords)
@@ -151,23 +178,25 @@ function makeSpec(
       element !== null &&
       'title' in element &&
       isNonItTitle(element.title),
-    nextCursor: (envelope, at) => {
-      if (envelope.jobs.length < config.pageSize) return null
-      const pages = envelope.pages
-      if (pages != null && at.page >= pages) return null
-      return `page:${at.page + 1}`
-    },
-    // No id in the payload: identity is the posting URL.
-    nativeIdOf: () => null,
+    // Past page 10 this still names a next page when the source has one: `maxPages` then stops the
+    // run as PAGE_CAP, and that page is never asked.
+    nextCursor: (envelope, at) =>
+      envelope.jobs.length === 0 || (envelope.pages != null && at.page >= envelope.pages)
+        ? null
+        : `after:${at.page}`,
+    // No id in the payload: one is derived from the posting.
+    nativeIdOf: careerjetNativeId,
     mapItem: (item, c) => ({
       namespace: c.namespace,
-      nativeId: null,
+      nativeId: careerjetNativeId(item),
       url: item.url,
       title: item.title,
       companyName: item.company,
       location: item.locations,
       description: item.description,
-      applicationUrl: item.url,
+      // `applicationUrl` is hashed and the url token is probably new on each search: the link is
+      // stored as the posting url only, which is not hashed.
+      applicationUrl: null,
       dates: [{ raw: item.date, contract: 'RFC_2822', semantics: 'PUBLISHED' }],
     }),
     scopeOf: (c) => ({
@@ -209,7 +238,8 @@ export function createCareerjetProvider(
     return collectJsonPages(
       {
         ...makeSpec(apiKey, userIp, config, meter),
-        limits: { maxPages: config.maxPages, maxItemsPerPage: config.pageSize },
+        // Not `pageSize`: the one capture got 20 jobs for `page_size=5`.
+        limits: { maxPages: config.maxPages, maxItemsPerPage: CAREERJET_MAX_PAGE_SIZE },
       },
       config,
       // The key AND the `key:` form it travels in (base64 of the two differ), and the egress IP.

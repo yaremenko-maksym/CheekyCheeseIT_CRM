@@ -203,6 +203,13 @@ export class TransactionTrashService {
 
     let reclaimed: ReclaimRecord | null = null
     await this.db.db.transaction(async (dbtx) => {
+      // The row can have been restored and deleted again since the read above: the journal names the
+      // deletion that this restore undoes. Same lock as the UPDATE below takes.
+      const [locked] = await dbtx
+        .select({ deletionReason: transactions.deletionReason })
+        .from(transactions)
+        .where(eq(transactions.id, id))
+        .for('no key update')
       // security-review PR #456 (MED-1, restore↔restore TOCTOU): symmetric to
       // adminDeleteTransaction — re-assert `deleted_at IS NOT NULL` in the
       // UPDATE and check the affected row count so a concurrent restore
@@ -271,7 +278,7 @@ export class TransactionTrashService {
         action: 'RESTORE',
         metadata: {
           reason: trimmedReason,
-          previousDeletionReason: tx.deletionReason,
+          previousDeletionReason: locked!.deletionReason,
         },
       })
     })
