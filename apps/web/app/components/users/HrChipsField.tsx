@@ -164,6 +164,7 @@ export function HrChipsField({
             <PopoverContent className="w-72 p-0" align="start">
               {/* The item value is the uuid: match the keywords only, or hex letters find the wrong person. */}
               <Command
+                // Stryker disable next-line ArrayDeclaration: every item below passes its keywords, so the default never runs.
                 filter={(_id, search, keywords = []) => defaultFilter(keywords.join(' '), search)}
               >
                 <CommandInput

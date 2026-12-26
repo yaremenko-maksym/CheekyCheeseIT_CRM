@@ -30,6 +30,7 @@ import { HrChipsField } from './HrChipsField'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
 
+// Stryker disable next-line StringLiteral: a private name, used by the mutation and by its check alike.
 const REJOIN_KEY = ['rejoin-team']
 
 /**
@@ -69,6 +70,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     )
   }, [dropTeams])
 
+  // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
   const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
   // The only HR is always the choice; a chosen HR who has left the list is not one any more.
   const selectedHrIds = hrUsers

@@ -111,6 +111,7 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
     hrList = () => Promise.reject(new Error('offline'))
     renderDialog()
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити список HR.')
+    expect(screen.getByRole('dialog')).toHaveTextContent('HR. Спробувати ще раз')
     expect(screen.queryByText(NO_HR)).not.toBeInTheDocument()
 
     hrList = () => Promise.resolve({ data: [A] })
@@ -144,6 +145,19 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
         hrIds: [C.id],
       }),
     )
+  })
+
+  it('another write in progress does not block Save', async () => {
+    hrList = () => Promise.resolve({ data: [A] })
+    const qc = renderDialog()
+    await screen.findByText('Olena HR')
+    vi.mocked(api.post).mockClear()
+    void qc
+      .getMutationCache()
+      .build(qc, { mutationKey: ['other'], mutationFn: () => new Promise(() => {}) })
+      .execute(undefined)
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
   })
 
   it('a double click on Save sends one request', async () => {

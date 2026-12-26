@@ -44,6 +44,11 @@ describe('outline contrast', () => {
     }
   })
 
+  it('the secondary Button keeps its filled look', () => {
+    render(<Button variant="secondary">button</Button>)
+    expect(screen.getByRole('button')).toHaveClass('bg-secondary', 'text-secondary-foreground')
+  })
+
   it.each(['background', 'card', 'popover', 'surface', 'secondary', 'input'])(
     'the input outline reaches 3:1 on --%s',
     (surface) => {

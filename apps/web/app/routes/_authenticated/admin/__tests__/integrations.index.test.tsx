@@ -264,6 +264,7 @@ describe('rename dialog', () => {
     await closed()
     expect(recorderApi.updateConnection.mock.calls).toEqual([['c-1', { name: 'Omega' }]])
     expect(toast.success).toHaveBeenCalledWith('Підключення перейменовано')
+    expectOnlyConnectionsRefreshed()
   })
 
   it('an abandoned edit does not leak into the next connection or the same one', async () => {

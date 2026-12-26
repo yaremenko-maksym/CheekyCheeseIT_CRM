@@ -124,6 +124,7 @@ describe('HrChipsField', () => {
     expect(found('Дарина')).toEqual(['user-dialog-hr-option-cafe-01'])
     expect(found('hr-b@example')).toEqual(['user-dialog-hr-option-hr-b'])
     expect(found('cafe')).toEqual([])
+    expect(found('Богдан HR hr-b@')).toEqual(['user-dialog-hr-option-hr-b'])
   })
 
   it('the search text names the email only when the list has emails', async () => {
