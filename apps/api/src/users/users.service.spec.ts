@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   HttpException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
@@ -1920,6 +1921,7 @@ describe('UsersService.acceptPersonalEmailInvite (spec §2, unit doubles for the
   // LOW-2 (security-review PR #623 round 4): the invited row's OWNING user
   // was archived (fired) after the invite was issued.
   it('owning user is archived → ForbiddenException with the archived-specific message, no writes', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     const { db, transactionMock, selectMock } = makeAcceptDb({
       invite: { id: 'inv-1', userEmailId: 'row-1', usedAt: null, expiresAt: FUTURE },
       row: { id: 'row-1', email: 'real@example.com', userId: 'owner-1' },
@@ -1929,6 +1931,8 @@ describe('UsersService.acceptPersonalEmailInvite (spec §2, unit doubles for the
     const promise = service.acceptPersonalEmailInvite('tok', 'real@example.com', 'sub-1')
     await expect(promise).rejects.toBeInstanceOf(ForbiddenException)
     await expect(promise).rejects.toThrow('Обліковий запис звільнено — запрошення недійсне')
+    expect(warn.mock.calls).toEqual([['Invite refused: the account is archived, user id=owner-1']])
+    warn.mockRestore()
     expect(transactionMock).not.toHaveBeenCalled()
     // Kills the `findById({})` ObjectLiteral mutant — a query with no real
     // WHERE clause would match ANY user, not specifically the row's owner.

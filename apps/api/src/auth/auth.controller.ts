@@ -294,6 +294,7 @@ export class AuthController {
     const emailRow = await this.usersService.findLoginableEmailRow(googleUser.email)
     const user = emailRow ? await this.usersService.findById(emailRow.userId) : undefined
     if (!emailRow || !user) {
+      this.logger.warn('Sign-in refused: no account has this address')
       await reply.redirect(`${this.frontendUrl}/login?error=unauthorized`, 302)
       return
     }
@@ -302,8 +303,10 @@ export class AuthController {
     // handed a full 7-day session here — only the NEXT request's
     // JwtAuthGuard (DB re-hydration, up to CACHE_TTL_MS stale) rejected them.
     // Reject at issuance so a fired user never gets a session at all.
+    // The address carries one code for every person without access; the log names the reason.
     if (user.archivedAt) {
-      await reply.redirect(`${this.frontendUrl}/login?error=account_disabled`, 302)
+      this.logger.warn(`Sign-in refused: the account is archived, user id=${user.id}`)
+      await reply.redirect(`${this.frontendUrl}/login?error=unauthorized`, 302)
       return
     }
 

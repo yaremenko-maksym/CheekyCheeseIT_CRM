@@ -75,9 +75,9 @@ export function mapInviteAcceptError(err: unknown): string {
   if (err instanceof ForbiddenException) {
     // LOW-2: target account was archived (fired) after the invite was
     // issued — reuse the SAME code the ordinary login path already emits
-    // for a fired user, rather than the generic mismatch message.
+    // for a person without access, rather than the generic mismatch message.
     return exceptionMessage(err) === INVITE_TARGET_ARCHIVED_MESSAGE
-      ? 'account_disabled'
+      ? 'unauthorized'
       : 'invite_email_mismatch'
   }
   if (err instanceof ConflictException) {
