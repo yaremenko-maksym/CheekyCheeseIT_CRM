@@ -24,6 +24,7 @@ import {
   parseRemoteLocation,
   truncateForMetaDescription,
 } from '@/lib/seo'
+import { uk } from '@/i18n/dictionaries/uk'
 import { LOCALES } from '@/i18n/locale'
 
 describe('canonicalUrl', () => {
@@ -500,6 +501,7 @@ describe('buildBreadcrumbListJsonLd', () => {
       { title: 'Senior ML Engineer' },
       {
         locale: 'en',
+        homeLabel: 'Home',
         careersLabel: 'Careers',
         pageUrl: `${SITE_ORIGIN}/careers/senior-ml-engineer/`,
       },
@@ -522,10 +524,10 @@ describe('buildBreadcrumbListJsonLd', () => {
     const pageUrl = `${SITE_ORIGIN}/uk/careers/senior-ml-engineer/`
     const jsonLd = buildBreadcrumbListJsonLd(
       { title: 'Senior ML Engineer' },
-      { locale: 'uk', careersLabel: 'Вакансії', pageUrl },
+      { locale: 'uk', homeLabel: uk.nav.home, careersLabel: uk.nav.careers, pageUrl },
     )
     expect(jsonLd.itemListElement.map(({ name, item }) => [name, item])).toEqual([
-      ['Home', `${SITE_ORIGIN}/uk/`],
+      ['Головна', `${SITE_ORIGIN}/uk/`],
       ['Вакансії', `${SITE_ORIGIN}/uk/careers/`],
       ['Senior ML Engineer', pageUrl],
     ])
