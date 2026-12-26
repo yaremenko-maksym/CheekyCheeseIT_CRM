@@ -153,13 +153,13 @@ export class UserArchiveService {
             await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
           }
           const ownedProjects = await liveProjects()
+          // The projects of the senior changed while this waited.
+          const locked = new Set(lockedIds)
           if (
-            ownedProjects.length !== lockedIds.length ||
-            ownedProjects.some((p) => !lockedIds.includes(p.id))
+            ownedProjects.length !== locked.size ||
+            ownedProjects.some((p) => !locked.has(p.id))
           ) {
-            throw new RestartTransaction(
-              'the projects of the senior changed while the archive waited',
-            )
+            throw new RestartTransaction()
           }
           if (teamId) {
             await tx
