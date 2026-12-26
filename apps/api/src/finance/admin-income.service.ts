@@ -373,7 +373,7 @@ export class AdminIncomeService {
     let tx: typeof transactions.$inferSelect
     let reclaimed: ReclaimRecord | null = null
     try {
-      tx = await this.db.db.transaction(async (dbtx) => {
+      const book = async (dbtx: DrizzleTx) => {
         if (namedReceiverId)
           await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
@@ -442,7 +442,10 @@ export class AdminIncomeService {
         }
 
         return inserted!
-      })
+      }
+      // An archive of a manager locks their `users` row, then `FOR UPDATE` their projects whose
+      // pending share proposal it cancels; this transaction can lock the two in either order.
+      tx = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
@@ -744,7 +747,9 @@ export class AdminIncomeService {
 
         return tx!.id
       }
-      // A person archive locks the creditor's `users` row first and the project after it.
+      // An archive of the creditor locks their `users` row, then the project: `FOR UPDATE` where it
+      // cancels a pending share proposal (every live project of a drop). Its plain UPDATE conflicts
+      // only with the `FOR SHARE` a named receiver takes here, not with a foreign key.
       txId = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // PR #367 (MED-1 race): two concurrent submits with the SAME key both miss

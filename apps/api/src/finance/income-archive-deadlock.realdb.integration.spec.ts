@@ -1,12 +1,14 @@
 /**
  * An income declared for a project against a person archive, on real Postgres. The archive locks the
- * person's `users` row first and their projects after it.
+ * person's `users` row first, then projects of theirs `FOR UPDATE`: those whose pending share proposal
+ * it cancels, and for a drop every live one. Its plain `UPDATE projects` does not conflict with the
+ * `KEY SHARE` of a foreign key, only with the `FOR SHARE` an income with a named receiver takes.
  *
- *  - `declareUsdtProjectIncome` holds the project (foreign key of its insert) when it books the
- *    obligation, whose foreign key needs the creditor's `users` row: the orders cross.
+ *  - `declareUsdtProjectIncome` holds the project when it books the obligation, whose foreign key
+ *    needs the creditor's `users` row: the orders cross.
  *  - `createSeniorIncome` / `createDropIncome` take both rows through the foreign keys of one insert.
  *    Postgres checks those in trigger-name order, and the names hold OIDs: each database has its own
- *    order, so the orders can cross here too.
+ *    order, so the orders can cross here too. The run annotates which order it met.
  *
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())`; a set-but-unusable DATABASE_URL fails
  * `beforeAll` loudly.
@@ -15,10 +17,11 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
+import { isDeadlock } from '../database/pg-errors'
 import {
   consumedTxHashes,
   pendingObligations,
@@ -172,12 +175,14 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
     30_000,
   )
 
-  it.each([
+  it.for([
     ['createSeniorIncome', 'SENIOR_INCOME', SENIOR],
     ['createDropIncome', 'DROP_INCOME', DROP],
   ] as const)(
     '%s against an archive of the caller → it is booked once, whichever row it locks first',
-    async (method, type, caller) => {
+    { timeout: 30_000 },
+    async ([method, type, caller], { annotate }) => {
+      const transactionSpy = vi.spyOn(dbSvc.db, 'transaction')
       const archive = await pool.connect()
       try {
         await archive.query('BEGIN')
@@ -196,12 +201,21 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
             caller,
           ),
         )
+        // In either order the income waits for the archive: this throws if it never does.
         await waitUntilBlockedBy(pool, archive)
         await archive.query('SELECT 1 FROM projects WHERE id = $1 FOR UPDATE', [P_FOP])
         await archive.query('ROLLBACK')
         expect(await running).toBeNull()
+        const crossed = isDeadlock(await outcomeOf(transactionSpy.mock.results[0]!.value))
+        await annotate(
+          crossed
+            ? 'project checked first: the first attempt died of a deadlock and was retried'
+            : 'users checked first: the income only waited, no deadlock on this database',
+        )
+        expect(transactionSpy).toHaveBeenCalledTimes(crossed ? 2 : 1)
       } finally {
         archive.release(true)
+        transactionSpy.mockRestore()
       }
       const booked = await dbSvc.db
         .select({ receiverId: transactions.receiverId })
@@ -209,6 +223,5 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
         .where(and(eq(transactions.projectId, P_FOP), eq(transactions.type, type)))
       expect(booked).toEqual([{ receiverId: caller.id }])
     },
-    30_000,
   )
 })

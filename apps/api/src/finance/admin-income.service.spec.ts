@@ -223,6 +223,7 @@ function make(
 }
 
 const uniqueViolation = Object.assign(new Error('dup'), { code: '23505' })
+const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' })
 
 beforeEach(() => {
   consumeTxHashMock.mockReset()
@@ -687,6 +688,7 @@ describe('AdminIncomeService.createAdminIncome', () => {
         status: 400,
         response: { code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' },
       })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
       expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     })
 
@@ -705,6 +707,40 @@ describe('AdminIncomeService.createAdminIncome', () => {
           ADMIN,
         ),
       ).rejects.toBe(boom)
+    })
+  })
+
+  describe('deadlock with a manager archive', () => {
+    const data = {
+      idempotencyKey: randomUUID(),
+      projectId: PROJECT_ID,
+      amount: 100,
+      currency: 'USDT',
+      receiptExternalUrl: EXPLORER_URL,
+    }
+
+    it('killed after the claim → runs again, one result, nothing kept from the first', async () => {
+      const h = make()
+      consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })
+      h.transaction.mockImplementationOnce(async (cb) => {
+        await cb(h.dbtx)
+        throw deadlock
+      })
+      await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'new-tx-id' })
+      expect(h.transaction).toHaveBeenCalledTimes(2)
+      expect(h.order).toEqual(['commit'])
+      expect(h.logReclaim).toHaveBeenCalledExactlyOnceWith(null)
+      expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledTimes(1)
+    })
+
+    it('killed on every attempt → 409, never the raw database error', async () => {
+      const h = make({ transactionError: deadlock })
+      await expect(h.svc.createAdminIncome(data, ADMIN)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.transaction).toHaveBeenCalledTimes(3)
+      expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     })
   })
 })
@@ -1168,8 +1204,6 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
   })
 
   describe('deadlock with a person archive', () => {
-    const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' })
-
     it('killed while it books the obligations → runs again, one result, nothing kept from the first', async () => {
       const h = mk({ projectRow: usdtProject })
       consumeTxHashMock.mockResolvedValueOnce({ claimed: true, reclaimedAfterRelease: true })

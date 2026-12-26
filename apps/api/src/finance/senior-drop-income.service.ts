@@ -243,8 +243,8 @@ export class SeniorDropIncomeService {
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return rows
       }
-      // An archive of the caller locks their `users` row, then the project; these foreign keys can
-      // lock the two in either order.
+      // An archive of the caller locks their `users` row, then `FOR UPDATE` the projects whose pending
+      // share proposal it cancels; these foreign keys can lock the two in either order.
       ;[tx] = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // backlog 73/A-3 race: two concurrent submits with the SAME key both
@@ -441,8 +441,8 @@ export class SeniorDropIncomeService {
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return rows
       }
-      // An archive of the caller locks their `users` row, then the project; these foreign keys can
-      // lock the two in either order.
+      // An archive of the caller locks their `users` row, then every live project of theirs
+      // `FOR UPDATE` as it cancels share proposals; these foreign keys can lock the two in either order.
       ;[tx] = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // backlog 73/A-3 race: same shape as createSeniorIncome's own catch —
