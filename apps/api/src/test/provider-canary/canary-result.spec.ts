@@ -121,12 +121,6 @@ describe('stepLines', () => {
     ])
   })
 
-  it('a step without a class prints no class', () => {
-    expect(stepLines('p', failed('empty', [{ step: 'catalog', status: 500 }]))).toEqual([
-      'provider=p step=catalog status=500',
-    ])
-  })
-
   it('a class outside the vocabulary is refused, and the error does not repeat it', () => {
     const bad = failed('empty', [{ step: 'a', status: 1, failure: 'secret-value' as never }])
     expect(() => stepLines('p', bad)).toThrow(
@@ -139,16 +133,26 @@ describe('stepLines', () => {
     expect(stepLines('p', ok(1, { steps }))).toEqual([
       'provider=p step=a/b:free status=429 class=rate_limited',
     ])
-    expect(stepLines('p', ok(3, { steps, outsideSchema: true }))).toEqual([
+    expect(stepLines('p', ok(3, { steps, outsideSchema: 3 }))).toEqual([
       'provider=p step=a/b:free status=429 class=rate_limited',
       'provider=p note=no_model_matched_schema answered=3',
     ])
   })
 
   it('the note count is capped like the result line', () => {
-    expect(stepLines('p', ok(1_000_000, { outsideSchema: true }))).toEqual([
+    expect(stepLines('p', ok(1_000_000, { outsideSchema: 1_000_000 }))).toEqual([
       'provider=p note=no_model_matched_schema answered=999999',
     ])
+  })
+
+  it('a provider id outside the vocabulary is refused, on the step line and on the note line', () => {
+    const steps = [{ step: 'a', status: 1, failure: 'empty' as const }]
+    expect(() => stepLines('Bad Id', failed('empty', steps))).toThrow(
+      new RangeError('step line outside the canary vocabulary'),
+    )
+    expect(() => stepLines('Bad Id', ok(1, { outsideSchema: 1 }))).toThrow(
+      new RangeError('note line outside the canary vocabulary'),
+    )
   })
 
   it('an ok without steps and a not-checked provider print nothing', () => {

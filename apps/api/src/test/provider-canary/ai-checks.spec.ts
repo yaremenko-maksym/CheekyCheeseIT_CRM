@@ -206,7 +206,7 @@ describe('openRouterCheck', () => {
     expect(result).toEqual({
       outcome: 'ok',
       count: 1,
-      outsideSchema: true,
+      outsideSchema: 1,
       steps: [{ step: 'vendor/model:free', status: 200, failure: 'schema_mismatch' }],
     })
     expect(stepLines('openrouter', result)).toEqual([
@@ -438,7 +438,7 @@ describe('openRouterCheck', () => {
         expect(result).toEqual({
           outcome: 'ok',
           count: 1,
-          outsideSchema: true,
+          outsideSchema: 1,
           steps: [
             { step: free('a'), status: 429, failure: 'rate_limited' },
             { step: free('b'), status: 200, failure: 'schema_mismatch' },
@@ -457,7 +457,7 @@ describe('openRouterCheck', () => {
 
       it('every model outside the schema is ok, and the note counts them', async () => {
         const { result } = await attempt(() => outside)
-        expect(result).toMatchObject({ outcome: 'ok', count: 4, outsideSchema: true })
+        expect(result).toMatchObject({ outcome: 'ok', count: 4, outsideSchema: 4 })
         expect(stepLines('openrouter', result).at(-1)).toBe(
           'provider=openrouter note=no_model_matched_schema answered=4',
         )
@@ -476,6 +476,66 @@ describe('openRouterCheck', () => {
         const { result } = await attempt(answer)
         expect(result).toMatchObject({ outcome: 'failed', failure: 'rejected' })
         expect(stepLines('openrouter', result).join('\n')).not.toContain('note=')
+      })
+
+      // The last column: chat calls a model takes (an unusable text is asked again once).
+      it.each<[string, Reply, string, number]>([
+        ['empty content', reply(200, chat('')), 'schema_mismatch', 2],
+        ['blank content', reply(200, chat('   ')), 'schema_mismatch', 2],
+        [
+          'a reply cut off at the length limit',
+          reply(200, {
+            choices: [{ message: { content: '{"records":' }, finish_reason: 'length' }],
+          }),
+          'schema_mismatch',
+          2,
+        ],
+        ['an envelope without choices', reply(200, {}), 'provider_error', 1],
+      ])(
+        '%s with 200 on every model is red, with no note: it is not an answer',
+        async (_, answer, failure, calls) => {
+          const { asked, result } = await attempt(() => answer)
+          expect(result).toMatchObject({ outcome: 'failed', failure })
+          expect(asked).toHaveLength(4 * calls)
+          expect(stepLines('openrouter', result)).toHaveLength(4)
+          expect(stepLines('openrouter', result).join('\n')).not.toContain('note=')
+        },
+      )
+
+      it('one empty 200 does not count next to a real completion outside the schema', async () => {
+        const { result } = await attempt((m) => (m === free('b') ? outside : reply(200, chat(''))))
+        expect(result).toMatchObject({ outcome: 'ok', count: 1, outsideSchema: 1 })
+      })
+
+      // The first model answers at once, seven slow ones follow, and the deadline stops the loop.
+      const withSlowModels = async (first: Reply) => {
+        vi.useFakeTimers()
+        try {
+          const fetchImpl: FetchLike = async (url, init) => {
+            if (url.includes('/models')) return reply(200, listOf('abcdefghij'.split('')))
+            const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
+            if (model === free('a')) return first
+            await new Promise((resolve) => setTimeout(resolve, 50_000))
+            return reply(503, {})
+          }
+          const running = openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
+          await vi.advanceTimersByTimeAsync(500_000)
+          return await running
+        } finally {
+          vi.useRealTimers()
+        }
+      }
+
+      it('the deadline after an answer outside the schema is ok with the note, not timeout', async () => {
+        const result = await withSlowModels(outside)
+        expect(result).toMatchObject({ outcome: 'ok', count: 1, outsideSchema: 1 })
+        expect(stepLines('openrouter', result)).toHaveLength(9)
+      })
+
+      it('the deadline with no answer before it stays timeout', async () => {
+        const result = await withSlowModels(reply(503, {}))
+        expect(result).toMatchObject({ outcome: 'failed', failure: 'timeout' })
+        expect(stepLines('openrouter', result)).toHaveLength(8)
       })
 
       it('a gone model (404) on every model stays red: only a completion outside the schema counts', async () => {

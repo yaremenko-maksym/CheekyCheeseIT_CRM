@@ -49,12 +49,15 @@ describe('main', () => {
 
   it('check logs the step lines after the result line, and the result file keeps only the result line', async () => {
     // `rejected` is not retried, so the retry wait does not slow this spec.
-    const withSteps = fixed('delta', failed('rejected', [{ step: 'catalog', status: 401 }]))
+    const withSteps = fixed(
+      'delta',
+      failed('rejected', [{ step: 'catalog', status: 401, failure: 'rejected' }]),
+    )
     const h = harness([withSteps], { KEY: SECRET })
     await main(['check', '/r', 'delta'], h.io)
     expect(h.out).toEqual([
       'provider=delta outcome=failed class=rejected',
-      'provider=delta step=catalog status=401',
+      'provider=delta step=catalog status=401 class=rejected',
     ])
     expect(h.files.get(join('/r', 'delta.result'))).toBe(
       'provider=delta outcome=failed class=rejected\n',
@@ -69,7 +72,7 @@ describe('main', () => {
       'epsilon',
       ok(2, {
         steps: [{ step: 'vendor/a:free', status: 429, failure: 'rate_limited' }],
-        outsideSchema: true,
+        outsideSchema: 2,
       }),
     )
     const h = harness([passed], { KEY: SECRET })

@@ -141,6 +141,9 @@ const DEADLINE_MARGIN_MS = 5_000
 /** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
 const REFUSED_KEY_STATUS: ReadonlySet<number> = new Set([401, 402, 403])
 
+/** The start of the correction the production client sends when a JSON reply fit no schema. */
+const SCHEMA_RETRY_HINT = 'The JSON did not match the required schema'
+
 /** The id part before `/`. A leading `~` marks a "latest" alias of the same vendor: `~z-ai/x` is `z-ai`. */
 const vendorOf = (id: string): string => id.replace(/^~/, '').split('/')[0] ?? id
 
@@ -176,14 +179,17 @@ function allowDataCollection(body: string): string {
 /**
  * OpenRouter, through the API's production extraction client and the production extraction prompt
  * and reply schema, on free models only. One catalog read, then up to two chat calls a model (the
- * client asks again once when the reply does not fit the schema), for one model of every vendor in the
- * catalogue until one answers. Each chat call allows data collection (`allowDataCollection`), which
- * production does not. Production does not use these models, so any failure of one (gone, 4xx, 5xx,
- * rate limited, a reply outside the schema, a network error) gives way to the next. Only a refused key (401, 402, 403) is `rejected` at once, on
- * the catalog read or a chat call: no other model is asked. When every model fails the check is red with
- * the last class and one step line per model. When no model fits the schema but one answered HTTP 200 with a completion outside it, the check is ok (the provider works) and says so in the log. The whole attempt is bound by OPENROUTER_TIMEOUT_MS: before
- * each model the loop stops, as `timeout` with the step lines so far, once the two calls it may need no
- * longer fit into what is left.
+ * client asks again once when the reply does not fit the schema), for one model of every vendor in
+ * the catalogue until one answers. Each chat call allows data collection (`allowDataCollection`),
+ * which production does not. Production does not use these models, so any failure of one (gone, 4xx,
+ * 5xx, rate limited, a reply outside the schema, a network error) gives way to the next. Only a
+ * refused key (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other
+ * model is asked.
+ * When no model gives a valid reply but at least one answered with a real completion outside the
+ * schema (a real completion, see below), the provider works: the check is ok, with a note in the
+ * log. Otherwise it is red with the last class and one step line per model. The whole attempt is
+ * bound by OPENROUTER_TIMEOUT_MS: before each model the loop stops, once the two calls it may need
+ * no longer fit into what is left, and the answers so far decide as above (`timeout` when none).
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
@@ -226,13 +232,16 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
       })
       let last = failed('empty', steps)
-      // Models that answered HTTP 200 with a completion outside the schema: the provider works.
+      // Models that answered with a real completion outside the schema: the provider works.
       let outsideSchema = 0
       for (const modelId of pickFreeModels(catalog.models)) {
         const left = OPENROUTER_TIMEOUT_MS - (Date.now() - startedAt)
-        if (left < MODEL_CALLS_MS + DEADLINE_MARGIN_MS) return failed('timeout', steps)
+        if (left < MODEL_CALLS_MS + DEADLINE_MARGIN_MS) {
+          last = failed('timeout', steps)
+          break
+        }
         // The client reports a refused key, a 5xx and a missing model as one code: tell them apart here.
-        const seen = { status: 0, modelGone: false }
+        const seen = { status: 0, modelGone: false, schemaHint: false }
         const client = new InferenceClient(config, {
           resolveOpenRouterModelId: () => modelId,
           onOpenRouterModelUnavailable: async () => {
@@ -242,6 +251,7 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
           fetchImpl: async (url, init) => {
             // The client may ask a model twice: a call with no answer must not keep the first one's status.
             seen.status = 0
+            if (init?.body?.includes(SCHEMA_RETRY_HINT) === true) seen.schemaHint = true
             const response = await send(
               url,
               init?.body === undefined ? init : { ...init, body: allowDataCollection(init.body) },
@@ -261,9 +271,11 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         steps.push({ step: modelId, status: seen.status, failure })
         last = failed(failure, steps)
         if (refused) return last
-        if (res.code === 'INVALID_OUTPUT' && seen.status === 200) outsideSchema += 1
+        // The retry carries the hint only when the first reply was a JSON object outside the schema;
+        // an empty, blank or cut-off 200 is INVALID_OUTPUT too, but its retry has another text.
+        if (res.code === 'INVALID_OUTPUT' && seen.schemaHint) outsideSchema += 1
       }
-      return outsideSchema > 0 ? ok(outsideSchema, { steps, outsideSchema: true }) : last
+      return outsideSchema > 0 ? ok(outsideSchema, { steps, outsideSchema }) : last
     },
   }
 }

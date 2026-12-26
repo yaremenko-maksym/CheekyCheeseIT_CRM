@@ -21,11 +21,11 @@ export const FAILURE_CLASSES = [
 ] as const
 export type FailureClass = (typeof FAILURE_CLASSES)[number]
 
-/** One step of a check (`catalog` or a model id), the last HTTP status it saw (0 = no answer) and why it failed. */
+/** One failed step (`catalog` or a model id): its last HTTP status (0 = no answer) and its class. */
 export interface StepStatus {
   readonly step: string
   readonly status: number
-  readonly failure?: FailureClass
+  readonly failure: FailureClass
 }
 
 export type CheckResult =
@@ -34,16 +34,22 @@ export type CheckResult =
       readonly count: number
       /** Log-only (`stepLines`): the steps that failed before this pass. */
       readonly steps?: readonly StepStatus[]
-      /** Log-only: no model matched the schema, `count` of them answered with a completion outside it. */
-      readonly outsideSchema?: true
+      /** Log-only: no model matched the schema, this many answered with a completion outside it. */
+      readonly outsideSchema?: number
     }
   | {
       readonly outcome: 'failed'
       readonly failure: FailureClass
       /** Log-only detail (`stepLines`); never part of the result line or the result file. */
       readonly steps?: readonly StepStatus[]
+      readonly outsideSchema?: undefined
     }
-  | { readonly outcome: 'not_checked' }
+  // The two optional fields keep `stepLines` free of a guard for this variant.
+  | {
+      readonly outcome: 'not_checked'
+      readonly steps?: undefined
+      readonly outsideSchema?: undefined
+    }
 
 export const NOT_CHECKED: CheckResult = Object.freeze({ outcome: 'not_checked' })
 
@@ -53,11 +59,11 @@ export function failed(failure: FailureClass, steps: readonly StepStatus[] = [])
 
 /**
  * An answer with nothing in it is not a pass. A job source counts its records; a model check counts
- * the one schema-valid answer, whatever it extracted.
+ * the one schema-valid answer, whatever it extracted, or the models that answered outside it.
  */
 export function ok(
   count: number,
-  extra: { steps?: readonly StepStatus[]; outsideSchema?: true } = {},
+  extra: { steps?: readonly StepStatus[]; outsideSchema?: number } = {},
 ): CheckResult {
   return Number.isSafeInteger(count) && count >= 1
     ? { outcome: 'ok', count, ...extra }
@@ -95,7 +101,7 @@ export function formatResult(provider: string, result: CheckResult): string {
 const STEP_LABEL = /^(?:[A-Za-z0-9._/-]|:(?!:|\/\/))+$/
 const MAX_STEP_LABEL = 80
 const STEP_LINE = new RegExp(
-  `^provider=[a-z0-9-]{1,40} step=\\S{1,80} status=\\d{1,3}(?: class=(?:${FAILURE_CLASSES.join('|')}))?$`,
+  `^provider=[a-z0-9-]{1,40} step=\\S{1,80} status=\\d{1,3} class=(?:${FAILURE_CLASSES.join('|')})$`,
 )
 const NOTE_LINE = /^provider=[a-z0-9-]{1,40} note=no_model_matched_schema answered=\d{1,6}$/
 
@@ -105,16 +111,16 @@ const NOTE_LINE = /^provider=[a-z0-9-]{1,40} note=no_model_matched_schema answer
  * A pass adds the note line when no model matched the schema. A check without steps has none.
  */
 export function stepLines(provider: string, result: CheckResult): string[] {
-  if (result.outcome === 'not_checked') return []
   const lines = (result.steps ?? []).map(({ step, status, failure }) => {
     const label = step.length <= MAX_STEP_LABEL && STEP_LABEL.test(step) ? step : 'invalid'
     const code = Number.isInteger(status) && status >= 0 && status <= 999 ? status : 0
-    const line = `provider=${provider} step=${label} status=${code}${failure === undefined ? '' : ` class=${failure}`}`
+    const line = `provider=${provider} step=${label} status=${code} class=${failure}`
     if (!STEP_LINE.test(line)) throw new RangeError('step line outside the canary vocabulary')
     return line
   })
-  if (result.outcome === 'ok' && result.outsideSchema === true) {
-    const note = `provider=${provider} note=no_model_matched_schema answered=${Math.min(result.count, MAX_COUNT)}`
+  if (result.outsideSchema !== undefined) {
+    const answered = Math.min(result.outsideSchema, MAX_COUNT)
+    const note = `provider=${provider} note=no_model_matched_schema answered=${answered}`
     if (!NOTE_LINE.test(note)) throw new RangeError('note line outside the canary vocabulary')
     lines.push(note)
   }

@@ -71,13 +71,13 @@ describe('runCheck: one retry, on a transient class only', () => {
 
   it('the steps of both failed attempts are kept, the first ones first', async () => {
     const c = inTurn(
-      failed('provider_error', [{ step: 'catalog', status: 500 }]),
-      failed('provider_error', [{ step: 'vendor/a:free', status: 404 }]),
+      failed('provider_error', [{ step: 'catalog', status: 500, failure: 'provider_error' }]),
+      failed('provider_error', [{ step: 'vendor/a:free', status: 404, failure: 'provider_error' }]),
     )
     expect(await runCheck(c, { KEY: 'x' }, async () => undefined)).toEqual(
       failed('provider_error', [
-        { step: 'catalog', status: 500 },
-        { step: 'vendor/a:free', status: 404 },
+        { step: 'catalog', status: 500, failure: 'provider_error' },
+        { step: 'vendor/a:free', status: 404, failure: 'provider_error' },
       ]),
     )
   })
