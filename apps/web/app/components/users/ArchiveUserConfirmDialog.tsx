@@ -100,10 +100,10 @@ function ArchiveDialog({
   const queryClient = useQueryClient()
   const phone = useDeviceClass() === 'mobile'
   const nameId = useId()
+  const [typed, setTyped] = useState('')
   const guard = useQuestionGuard(open)
   // Whoever typed the name has read the question.
   const early = typed === '' ? guard : undefined
-  const [typed, setTyped] = useState('')
   // The name is being typed: on a phone the impact folds into one line above the keyboard.
   const [typing, setTyping] = useState(false)
   const folded = phone && typing

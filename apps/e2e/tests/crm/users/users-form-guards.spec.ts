@@ -146,6 +146,7 @@ test.describe('User form: leaving the page', () => {
     page.on('request', (r) => {
       if (r.method() === 'PATCH') saves += 1
     })
+    await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
     // The second tap of a double one lands on «Зберегти», in the same task: it saves nothing.
     await page.evaluate(() => {
       for (const id of ['user-dialog-leave-safe', 'user-dialog-submit'])

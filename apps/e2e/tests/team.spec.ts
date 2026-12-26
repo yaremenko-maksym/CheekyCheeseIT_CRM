@@ -863,6 +863,7 @@ test.describe('Team page', () => {
           await page.goto(`/team/${TEAM.id}`)
           await page.getByTestId('team-edit-button').click()
           await page.getByLabel(assertInCatalog(uk, 'Частка сеньйора в команді, %')).fill('55')
+          await settled(page)
           const save = (await page.getByTestId('team-edit-dialog-submit').boundingBox())!
           const at = [save.x + save.width / 2, save.y + save.height / 2] as const
           await page.mouse.click(...at)

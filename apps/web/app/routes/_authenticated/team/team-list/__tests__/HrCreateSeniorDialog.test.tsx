@@ -517,8 +517,8 @@ describe('HrCreateSeniorDialog submit', () => {
     await fillRequired(user)
     mockedPost.mockReturnValue(new Promise(() => {}))
     await user.click(screen.getByRole('button', { name: 'Скасувати' }))
-    pace.ms = 60_000
     fireEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    pace.ms = 60_000
     const press = screen.getByRole('button', { name: 'Створити', hidden: true })
     fireEvent.click(press)
     await act(async () => {})

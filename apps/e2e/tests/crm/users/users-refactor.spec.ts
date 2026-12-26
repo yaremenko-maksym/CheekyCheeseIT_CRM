@@ -14,6 +14,7 @@ import {
   toStep,
   withSecondHr,
 } from '../../fixtures/user-form'
+import { answerable } from '../../fixtures/question'
 
 /**
  * E2E for /users PR 2 refactor:
@@ -382,6 +383,7 @@ test.describe('Users page refactor (PR 2)', () => {
         const before = await boxes()
         await shot('archive-confirm')
 
+        await answerable(page)
         await submit.click()
         await expect(submit).toHaveAttribute('aria-busy', 'true')
         await expect(submit).toHaveText(assertInCatalog(uk, 'Архівувати'))

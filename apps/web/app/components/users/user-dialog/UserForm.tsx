@@ -549,8 +549,8 @@ export function UserForm({
   // The page a MANAGER creates from has no banners and drops a closed form with its outcome (H-5).
   const closeHeld = managerViewer && busy
   const requestClose = () => {
-    // The rest of a double press is no way out, and one question stands over the form at a time.
-    if (confirm || presses.tooSoon()) return
+    // One question stands over the form at a time.
+    if (confirm) return
     // Closing cancels nothing and loses nothing: the outcome comes to the list.
     if (dirty && !busy) setConfirm({ kind: 'leave' })
     else onClose()

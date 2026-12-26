@@ -3,6 +3,7 @@ import { test, expect, ALL_USERS, USERS, mockAuthAs } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { pickRoles } from './fixtures/senior-roles'
 import { fillPerson, openCreateForm, pickRole, toStep, withSecondHr } from './fixtures/user-form'
+import { answerable } from './fixtures/question'
 
 // ---------------------------------------------------------------------------
 // Helper: fill and submit the Create SENIOR form, capturing the POST body
@@ -451,6 +452,8 @@ test.describe('Users management page', () => {
       await page.goto('/users')
       await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
+      await expect(page.getByTestId('archive-confirm-dialog')).toBeVisible()
+      await answerable(page)
       await page
         .getByTestId('archive-confirm-dialog')
         .getByRole('button', { name: 'Скасувати' })
