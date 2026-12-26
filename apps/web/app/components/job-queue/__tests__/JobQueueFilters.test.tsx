@@ -226,6 +226,7 @@ describe('JobQueueFilters', () => {
     render(
       <JobQueueFilters
         value={{ eligibility: ['TRIAGE'], availability: ['OPEN', 'UNKNOWN'] }}
+        onOpen={vi.fn()}
         onApply={onApply}
       />,
       { wrapper: I18nTestProvider },
@@ -677,6 +678,7 @@ describe('JobQueueFilters salary (sources-17)', () => {
     render(
       <JobQueueFilters
         value={{ salary: ['STATED'], salaryCurrency: 'EUR', salaryMinMonthly: 4000 }}
+        onOpen={vi.fn()}
         onApply={onApply}
       />,
       { wrapper: I18nTestProvider },
