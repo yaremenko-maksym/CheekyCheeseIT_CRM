@@ -34,7 +34,7 @@ const MINOR: Components['h6'] = ({ children }) => (
 
 const COMPONENTS: Components = {
   p: ({ children }) => <p>{withTokens(children)}</p>,
-  li: ({ children }) => <li>{withTokens(children)}</li>,
+  li: ({ children, value }) => <li value={value}>{withTokens(children)}</li>,
   strong: ({ children }) => <strong>{withTokens(children)}</strong>,
   em: ({ children }) => <em>{withTokens(children)}</em>,
   td: ({ children }) => <td>{withTokens(children)}</td>,
@@ -68,7 +68,49 @@ interface TextNode {
   type: string
   value?: string
   children?: TextNode[]
-  position?: { start: { line: number } }
+  position?: { start: { line: number; offset: number } }
+  ordered?: boolean
+  align?: unknown[]
+  data?: { hProperties: { value: number } }
+}
+
+/**
+ * The parts of Markdown that take words off the page or move them: a link hides its address, a
+ * definition and the word after a code fence are not drawn, a footnote goes to the end. Switched off
+ * in the parser, they stay the characters the author wrote, as the PDF prints them.
+ */
+const TAKES_WORDS = [
+  'definition',
+  'labelStartLink',
+  'labelStartImage',
+  'labelEnd',
+  'characterReference',
+  'codeFenced',
+  'setextUnderline',
+  'gfmFootnoteDefinition',
+  'gfmFootnoteCall',
+  'gfmPotentialFootnoteCall',
+  'tasklistCheck',
+  'strikethrough',
+]
+
+function keepWords(this: { data: () => object }) {
+  const data = this.data() as { micromarkExtensions: object[] }
+  data.micromarkExtensions.push({ disable: { null: TAKES_WORDS } })
+}
+
+/** A cell beyond the head of its table is drawn too, and a step keeps the number it was given. */
+function keepCellsAndNumbers(text: string) {
+  const visit = (node: TextNode): void => {
+    if (node.type === 'table')
+      while (node.align!.length < Math.max(...node.children!.map((row) => row.children!.length)))
+        node.align!.push(null)
+    if (node.type === 'list' && node.ordered)
+      for (const step of node.children!)
+        step.data = { hProperties: { value: parseInt(text.slice(step.position!.start.offset)) } }
+    node.children?.forEach(visit)
+  }
+  return visit
 }
 
 /**
@@ -118,7 +160,12 @@ export function MarkdownText({
   return (
     <article aria-label={label} data-testid={testId} className={TYPOGRAPHY}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, () => drawLineBreaks(text.split('\n'), PRINTS_BREAK[kind])]}
+        remarkPlugins={[
+          remarkGfm,
+          keepWords,
+          () => keepCellsAndNumbers(text),
+          () => drawLineBreaks(text.split('\n'), PRINTS_BREAK[kind]),
+        ]}
         components={COMPONENTS}
       >
         {text}

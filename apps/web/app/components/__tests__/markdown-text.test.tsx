@@ -139,3 +139,102 @@ it.each([
   expect(text).toHaveTextContent('<script>x</script>')
   expect(text.innerHTML).not.toMatch(/<(b|img|script|br)\b/)
 })
+
+const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, br, div'
+const wordsOf = (text: string): string[] =>
+  text.replace(/<br\s*\/?>/gi, ' ').match(/[\p{L}\p{N}]+/gu) ?? []
+
+/** The words as they stand on the page; the number of a step is one of them. */
+function wordsOnPage(body: string, kind: 'contract' | 'terms') {
+  const { container, unmount } = render(<MarkdownText body={body} kind={kind} testId="text" />)
+  // eslint-disable-next-line testing-library/no-container -- every block of the text, whatever its role
+  for (const block of container.querySelectorAll(BLOCKS)) {
+    const number = block.matches('ol > li') ? block.getAttribute('value') : ''
+    block.prepend(` ${number} `)
+    block.after(' ')
+  }
+  const words = wordsOf(container.textContent!)
+  unmount()
+  return words
+}
+
+const LONG_ROW = '| A | B |\n| --- | --- |\n| c | d | e | f |\n| g |\n\nafter'
+const FORMS = [
+  ['a row longer than the head', LONG_ROW],
+  ['a definition of a link', 'before\n\n[name]: https://example.com/a "A title"\n\nafter'],
+  ['a definition after its use', 'see [name] and [text][name]\n\n[name]: /address (A title)'],
+  ['a definition of a word', '[Party]: the-company\nThe [Party] pays'],
+  ['a footnote', 'one[^1] two\n\n[^1]: the note\n\n    and more of it\n\nthree'],
+  ['a footnote nobody uses', 'one\n\n[^x]: the note\n\ntwo'],
+  ['a link with a title', 'see [the text](https://example.com/a?b=c "A title") here'],
+  ['an image', 'see ![other words](https://example.com/a.png "A title") here'],
+  ['an image by its name', '![other words][pic]\n\n[pic]: /a.png'],
+  ['an address', 'see <https://example.com/a> and www.example.com and <one@example.com>'],
+  ['a character reference', 'one&nbsp;two &copy; three &#167; four &#x41; five &amp; six'],
+  ['a fence with an info word', 'one\n\n```js title\ntwo\n```\n\nthree'],
+  ['a fence of tildes', 'one\n\n~~~ info words\ntwo\n~~~\n\nthree'],
+  ['a fence that never ends', '```info\none\n\n# two'],
+  ['a list of tasks', '- [ ] one\n- [x] two\n- [X] three'],
+  ['a text struck out', 'one ~~two~~ ~three~ four'],
+  ['a heading underlined', 'One\n===\n\nTwo\n---\n\nthree'],
+  ['numbers out of order', '1. one\n1. two\n5. three\n\ntext\n\n3. four\n7. five'],
+  ['a number inside a point', '- one\n  4. two\n  9. three\n- 6. four'],
+  ['numbers in lines of an old Mac', 'one\r\r4. two\r9. three'],
+  ['a number with a bracket', '2) one\n4) two'],
+  ['a quote', '> one\n> [a]: /b\n>\n> 3. two\n> 8. three'],
+  ['HTML', '<details><summary>one</summary>two</details> <!-- three -->\n\n<?four?>\n\n<!FIVE>'],
+  ['code', 'one `two` ``three``\n\n    four five'],
+  ['escapes', 'one \\[two\\]\\(three\\) \\_\\_\\_ four\\\nfive  \nsix'],
+  ['a heading with marks at its end', '# one two ##\n\n###### three'],
+  ['a table with marks in it', '| **A** | B |\n| :-- | --: |\n| [c](d "e") | f \\| g | h&amp; |'],
+] as const
+
+describe.each(['contract', 'terms'] as const)('%s: every word is on the page', (kind) => {
+  it.each(FORMS)('in its place, of %s', (_form, body) => {
+    expect(wordsOnPage(body, kind)).toEqual(wordsOf(body))
+  })
+})
+
+it('a cell beyond the head is a cell', () => {
+  render(<MarkdownText body={LONG_ROW} kind="contract" testId="text" />)
+  const cells = screen.getAllByRole('cell').map((cell) => cell.textContent)
+  expect(cells).toEqual(['c', 'd', 'e', 'f', 'g', '', '', ''])
+})
+
+it('what Markdown would take away stays the characters the author wrote', () => {
+  const body = 'a [b](c "d") ![e](f) &copy; ~~g~~ [^1]\n\n- [x] h\n\n[^1]: i'
+  render(<MarkdownText body={body} kind="terms" testId="text" />)
+  expect(screen.getByTestId('text')).toHaveTextContent(
+    'a [b](c "d") ![e](f) &copy; ~~g~~ [^1] [x] h [^1]: i',
+  )
+})
+
+/** The texts of the repository: what a new company starts with, and the drafts. */
+const SEEDS = Object.entries(
+  import.meta.glob<Record<string, { bodyMarkdown: string }>>(
+    [
+      '../../../../api/src/database/seed-templates/contract-*.ts',
+      '!../../../../api/src/database/seed-templates/*.spec.ts',
+    ],
+    { eager: true },
+  ),
+).flatMap(([file, texts]) =>
+  Object.values(texts).map(({ bodyMarkdown }) => [file, 'contract', bodyMarkdown] as const),
+)
+const DRAFTS = Object.entries(
+  import.meta.glob<string>(
+    '../../../../../docs/legal/contract-drafts/{contract-*,user-agreement-tos}.md',
+    { eager: true, query: '?raw', import: 'default' },
+  ),
+).map(([file, body]) => [file, file.includes('tos') ? 'terms' : 'contract', body] as const)
+
+it('the texts of the repository are read', () => {
+  expect(SEEDS).toHaveLength(3)
+  expect(DRAFTS).toHaveLength(5)
+})
+
+it.each([...SEEDS, ...DRAFTS])('every word of %s is on the page', (_file, kind, body) => {
+  const words = wordsOf(body)
+  expect(words.length).toBeGreaterThan(300)
+  expect(wordsOnPage(body, kind)).toEqual(words)
+})
