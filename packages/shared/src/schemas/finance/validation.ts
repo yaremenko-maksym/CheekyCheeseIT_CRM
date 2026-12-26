@@ -262,9 +262,10 @@ export const BLOCKCHAIN_EXPLORER_HOSTS: ReadonlySet<string> = new Set([
  * from the authority before the allowlist check.
  */
 export function isExplorerUrl(url: string): boolean {
-  // Require https + capture the authority (up to the first / ? or #) and rest.
-  // Stryker disable next-line Regex: equivalent mutant - making the ([/?#].*) group mandatory only turns a bare host into a regex miss, which already returns false via the rest.length > 0 check (400k-input differential fuzz, 0 diffs)
-  const match = /^https:\/\/([^/?#]+)([/?#].*)?$/i.exec(url)
+  // Require https + capture the authority (up to the first / ? # or \, which a browser reads as /)
+  // and rest.
+  // Stryker disable next-line Regex: equivalent mutant - making the ([/?#\\].*) group mandatory only turns a bare host into a regex miss, which already returns false via the rest.length > 0 check (400k-input differential fuzz, 0 diffs)
+  const match = /^https:\/\/([^/?#\\]+)([/?#\\].*)?$/i.exec(url)
   if (!match) return false
   let authority = match[1]!.toLowerCase()
   // Strip userinfo (`user:pass@host`) — keep only the segment after the last `@`.
@@ -282,7 +283,7 @@ export function isExplorerUrl(url: string): boolean {
   // hash-routed explorers keep the tx id in the fragment, e.g.
   // tronscan.org/#/transaction/<hash>.
   // Stryker disable next-line Regex: equivalent mutant - dropping the ^ anchor removes the first '/' anywhere; a remainder not starting with '/' keeps its first char, so rest.length > 0 is unchanged (verified by differential fuzz, 0 diffs)
-  const rest = (match[2] ?? '').replace(/^\//, '')
+  const rest = (match[2] ?? '').replace(/^[/\\]/, '')
   return rest.length > 0
 }
 

@@ -87,6 +87,25 @@ describe('isExplorerUrl — authority parsing', () => {
 
   it('rejects a userinfo that names an allowlisted host but really points elsewhere', () => {
     expect(isExplorerUrl('https://etherscan.io@evil.example/tx/1')).toBe(false)
+  })
+
+  // A browser reads a backslash in an https address as a slash: the host ends there.
+  it.each([
+    ['https://other.example\\@etherscan.io/tx/1', false],
+    ['https://other.example\\etherscan.io/tx/1', false],
+    ['https://other.example\\.etherscan.io/tx/1', false],
+    ['https://etherscan.io\\@other.example/tx/1', true],
+    ['https://etherscan.io\\tx\\1', true],
+  ])('%s: the host is the one a browser opens (%s)', (url, accepted) => {
+    expect(isExplorerUrl(url)).toBe(accepted)
+    expect(new URL(url).hostname === 'etherscan.io').toBe(accepted)
+  })
+
+  it('a backslash alone after the host is a bare host', () => {
+    expect(isExplorerUrl('https://etherscan.io\\')).toBe(false)
+  })
+
+  it('compares the whole host after the user part', () => {
     expect(isExplorerUrl('https://evil.example:80@evil.example/tx/1')).toBe(false)
   })
 })
