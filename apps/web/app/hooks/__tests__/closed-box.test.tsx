@@ -294,6 +294,19 @@ describe('a finger that is down while the box closes', () => {
     expect(press(button('behind'), { x: 300, y: 500 }, ['click'])).toEqual(['click'])
   })
 
+  it('has ended also when the page hides its end', async () => {
+    const { close } = open()
+    button('answer').addEventListener('pointerup', (event) => event.stopPropagation())
+    press(button('answer'), HERE, ['pointerdown', 'mousedown'])
+    const up = new PointerEvent('pointerup', { bubbles: true, cancelable: true })
+    Object.defineProperty(up, 'timeStamp', { value: now })
+    fireEvent(button('answer'), up)
+    press(button('answer'), HERE, ['mouseup', 'click'])
+    await close()
+    now += 200
+    expect(press(button('behind'), { x: 300, y: 500 }, ['click'])).toEqual(['click'])
+  })
+
   it('and scrolls the page is no press any more', async () => {
     const { close } = open()
     press(button('answer'), HERE, ['pointerdown'])
