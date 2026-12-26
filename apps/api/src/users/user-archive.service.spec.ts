@@ -12,7 +12,7 @@ import { UserArchiveService } from './user-archive.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { lockUserRowFirst } from '../common/lock-order'
 import { apiError } from '../common/api-error'
-import { assertArchiveCascadeInScope } from './manager-user-writes'
+import { assertArchiveCascadeInScope, type WriteActor } from './manager-user-writes'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
@@ -570,6 +570,74 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
     const { svc, updates } = makeService(JUNIOR_ROWS)
     await expect(svc.archive('u1', 'm1', MANAGER_ACTOR)).rejects.toBe(OUT)
     expect(updates.map((u) => u.table)).toEqual([users])
+  })
+
+  // The non-DROP teams of their active memberships; the drop team is locked by `archiveDropTeam`.
+  const REGULAR_TEAMS_LOCK = (id: string): Read => ({
+    fields: ['id'],
+    where:
+      '("teams"."type" <> $1 and "teams"."id" in (select "team_members"."team_id" from "team_members" where "team_members"."user_id" = $2 and "team_members"."left_at" is null))',
+    params: ['DROP', id],
+    order: [BY_ID],
+  })
+  const LOCKED = [{ id: 't-reg' }]
+  const DROP_ROWS = [[{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]]
+  const LEAVERS = [
+    {
+      name: 'HR',
+      row: [user('HR')],
+      rest: [[{ id: 'm1', teamId: 't-reg' }], [user('HR')]],
+      fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
+    },
+    {
+      name: 'DROP',
+      row: [user('DROP')],
+      rest: DROP_ROWS,
+      fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
+    },
+    {
+      name: 'DROP through archiveDrop',
+      row: [user('DROP')],
+      rest: DROP_ROWS,
+      fire: (svc: UserArchiveService, as: WriteActor) => svc.archiveDrop('u1', as as SessionUser),
+    },
+  ]
+
+  it.each(LEAVERS)(
+    '$name by a MANAGER: his regular teams FOR SHARE by ascending id, then the check, then the writes',
+    async ({ row, rest, fire }) => {
+      const { svc, tx, reads, forCalls, updates } = makeService([row, LOCKED, ...rest], {
+        returns: [[{ teamId: 't-reg' }]],
+      })
+      await fire(svc, MANAGER_ACTOR)
+      expect(reads[1]).toEqual(REGULAR_TEAMS_LOCK('u1'))
+      expect(forCalls).toEqual(['update', 'share'])
+      expect(gate.mock.calls).toEqual([[{ db: tx }, 'm1', 'u1']])
+      const checked = gate.mock.invocationCallOrder[0]!
+      expect(checked).toBeGreaterThan(tx.select.mock.invocationCallOrder[1]!)
+      expect(checked).toBeLessThan(tx.update.mock.invocationCallOrder[0]!)
+      expect(updates.map((u) => u.table)).toContain(teamMembers)
+    },
+  )
+
+  it.each(LEAVERS)(
+    '$name by a MANAGER, out of scope on the locked teams: nothing is written',
+    async ({ row, rest, fire }) => {
+      gate.mockRejectedValueOnce(OUT)
+      const { svc, updates, teamAudit } = makeService([row, LOCKED, ...rest])
+      await expect(fire(svc, MANAGER_ACTOR)).rejects.toBe(OUT)
+      expect(updates).toEqual([])
+      expect(teamAudit.record).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(LEAVERS)('$name by an ADMIN: no team lock, no check', async ({ row, rest, fire }) => {
+    const { svc, forCalls } = makeService([row, ...rest], {
+      returns: [[{ teamId: 't-reg' }]],
+    })
+    await fire(svc, ADMIN_ACTOR)
+    expect(forCalls).toEqual(['update'])
+    expect(gate).not.toHaveBeenCalled()
   })
 
   it('an ADMIN is not checked and takes the weaker locks', async () => {
