@@ -1248,6 +1248,10 @@ msgstr "Preview unavailable — an error on our side, try again later"
 msgid "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 msgstr "{remainingCount, plural, one {transaction left in the queue} other {transactions left in the queue}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/BackdateReasonField.tsx
+msgid "Причина давньої дати"
+msgstr "Reason for the old date"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати мову"
 msgstr "Add a language"
@@ -9255,6 +9259,11 @@ msgstr "Publish a new version (v{0})?"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "З’явилися оновлення."
 msgstr "Updates are available."
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть, чому дата така давня"
+msgstr "Say why the date is so old"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"

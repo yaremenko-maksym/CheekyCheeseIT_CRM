@@ -450,7 +450,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Insert an ADMIN_INCOME carrying the key directly (bypassing the service, so
       // no obligations exist for it). A service call with the SAME key must hit the
-      // early-SELECT, return the existing row, and NOT book any obligations.
+      // early-SELECT, answer 409 and NOT book any obligations.
       const [preexisting] = await dbSvc.db
         .insert(transactions)
         .values(

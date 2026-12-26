@@ -434,6 +434,26 @@ describe('TransactionEntryService.createSalary — MANAGER (PR 7b)', () => {
     expect(h.rows()).toHaveLength(0)
   })
 
+  // The row is a reminder: an ADMIN may date it ahead (D-2), a MANAGER may not.
+  it('takes a future date from an ADMIN and refuses it from a MANAGER', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
+    try {
+      salaryAttributionMock.mockResolvedValue({ managerId: null })
+      const ahead = { ...salary, txDate: '2026-12-31' }
+      const admin = make()
+      await admin.svc.createSalary(ahead, ADMIN)
+      expect(admin.rows()[0]).toMatchObject({ txDate: new Date('2026-12-31T00:00:00.000Z') })
+      const manager = make()
+      await expect(manager.svc.createSalary(ahead, MANAGER)).rejects.toMatchObject({
+        response: { code: 'FINANCE_TX_DATE_IN_FUTURE' },
+        status: 400,
+      })
+      expect(manager.rows()).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('asks nothing of the kind for an ADMIN', async () => {
     const h = make({ receiverOk: [false, false] })
     salaryAttributionMock.mockResolvedValue({ managerId: null })
