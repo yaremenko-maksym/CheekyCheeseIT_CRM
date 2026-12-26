@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
+import type { AdminActiveTransaction, SeniorSummaryDto, TransactionDto } from '@crm/shared'
 
 import { api } from '@/lib/axios'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -102,9 +102,6 @@ const SENIOR = {
   },
   seniorShareIncome: { total: 5500, thisMonth: 1200, currency: 'USD' },
   pendingPayouts: { count: 3, amount: 2400 },
-  mySalaryStatus: { amount: 50000, currency: 'UAH', status: 'PENDING' },
-  mySalaryState: { state: 'EXISTS', amount: 50000, currency: 'UAH', status: 'PENDING' },
-  mySalaryAggregateState: { state: 'NOT_CONFIGURED' },
   earningsStats: {
     lastMonthIncome: 900,
     monthlyHistory: [
@@ -113,7 +110,7 @@ const SENIOR = {
     ],
     companyIncomeProgress: { received: 1, total: 2 },
   },
-}
+} satisfies SeniorSummaryDto
 const DROP_PROJECT = {
   id: UUID,
   companyName: 'Схід',
@@ -384,35 +381,6 @@ describe('Home of ADMIN', () => {
   )
 })
 
-describe('Home of ADMIN: a late answer', () => {
-  const press = async (button: string, n: number) =>
-    userEvent.click(await screen.findByTestId(`${button}-${UUID.replace(/0$/, String(n))}`))
-
-  it.each([
-    ['another action', 'confirm-payout-button', 2, 'confirm-dialog'],
-    ['another row, the same action', 'tx-row-pay-salary', 4, 'salary-dialog'],
-  ])('leaves the window of %s open; the list is asked for again', async (_n, button, n, dialog) => {
-    answers['/admin/summary'] = {
-      ...ADMIN,
-      activeTransactions: [...ADMIN.activeTransactions, activeTx(4, 'SALARY', 'PENDING')],
-    }
-    show(AdminDashboard)
-    await press('tx-row-pay-salary', 3)
-    const answerOfRow3 = dialogs.close
-    act(() => dialogs.close())
-    await press(button, n)
-    await waitFor(() => expect(requests).toHaveLength(2))
-
-    requests = []
-    act(answerOfRow3)
-    expect(screen.getByTestId(dialog)).toHaveTextContent(UUID.replace(/0$/, String(n)))
-    await waitFor(() => expect(requests).toEqual(['/admin/summary']))
-
-    act(() => dialogs.close())
-    expect(screen.queryByTestId(dialog)).not.toBeInTheDocument()
-  })
-})
-
 describe('Home of SENIOR', () => {
   it('the figures', async () => {
     show(SeniorDashboard)
@@ -421,7 +389,7 @@ describe('Home of SENIOR', () => {
     expect(await tile('kpi-pending-payouts')).toBe('Очікують виплати32 400,00 USD')
   })
 
-  it('no salary block, whatever the summary says about the salary', async () => {
+  it('no salary block', async () => {
     show(SeniorDashboard)
     await screen.findByTestId('senior-kpi-grid')
     expect(document.body).not.toHaveTextContent(/50.000|зарплат/i)

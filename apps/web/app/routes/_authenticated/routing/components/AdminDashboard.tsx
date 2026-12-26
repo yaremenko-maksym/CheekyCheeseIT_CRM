@@ -13,12 +13,7 @@ import { KpiGroup } from '@/routes/_authenticated/stats/components/KpiGroup'
 import { HomeSection } from './HomeSection'
 import { hasFailed, HomeError, HomePage, HomeStale, useFirstLoad } from './HomeStates'
 
-const PAY_DIALOGS = {
-  settle: SettleSeniorPayoutDialog,
-  confirm: ConfirmPayoutDialog,
-  salary: PaySalaryDialog,
-}
-type PayAction = keyof typeof PAY_DIALOGS
+type PayAction = 'settle' | 'confirm' | 'salary'
 
 /** Home of an ADMIN: four counts and the active transactions, each paid in the finance dialog of its kind. */
 export function AdminDashboard() {
@@ -32,12 +27,11 @@ export function AdminDashboard() {
 
   const retry = () => void refetch()
   const close = () => {
-    // A late answer closes the window it belongs to, never another one opened meanwhile.
-    setPaying((open) => (open === paying ? null : open))
+    setPaying(null)
     // The dialogs refresh the finance lists; this one is of Home only.
     void qc.invalidateQueries({ queryKey: ADMIN_SUMMARY_QUERY_KEY })
   }
-  const PayDialog = paying && PAY_DIALOGS[paying.action]
+  const rowOf = (action: PayAction) => (paying?.action === action ? paying.tx : null)
 
   return (
     <HomePage testId="admin-dashboard-hub" waiting={waiting} loaded={summary !== undefined}>
@@ -93,8 +87,11 @@ export function AdminDashboard() {
         )
       )}
 
-      {/* A window of its own for each transaction: a late answer cannot clear the form of the next. */}
-      {PayDialog && <PayDialog key={paying.tx.id} tx={paying.tx} onClose={close} />}
+      {/* Always here, without a `key`: each remembers the rows it is still sending (`useRowMutation`),
+          so none is sent twice and a late answer closes no window of another row. */}
+      <SettleSeniorPayoutDialog tx={rowOf('settle')} onClose={close} />
+      <ConfirmPayoutDialog tx={rowOf('confirm')} onClose={close} />
+      <PaySalaryDialog tx={rowOf('salary')} onClose={close} />
     </HomePage>
   )
 }

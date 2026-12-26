@@ -57,6 +57,15 @@ describe('pressStart', () => {
     send('pointerup', time + 802)
   })
 
+  it.each([
+    ['the window loses the focus', window, 'blur'],
+    ['the page is hidden', document, 'visibilitychange'],
+  ] as const)('forgets a press when %s: its end may never be heard', (_when, target, type) => {
+    send('keydown', time)
+    fireEvent(target, new Event(type))
+    expect(pressStart({ timeStamp: time + 1 })).toBeNull()
+  })
+
   it('a held key came down once; another key is a new press', () => {
     send('keydown', time)
     send('keydown', time + 600, true)

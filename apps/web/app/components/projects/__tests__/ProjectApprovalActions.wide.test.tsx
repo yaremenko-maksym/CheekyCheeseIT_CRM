@@ -186,3 +186,30 @@ describe('offline', () => {
     expect(requests).toEqual(['post /projects/p1/reject {"reason":"дорого"}'])
   })
 })
+
+/** The answer is here, the next render is not: the button still looks and works as before the answer. */
+describe('a press between the answer and the render that shows it', () => {
+  it.each([
+    ['a sent rejection', submit, 200, 'success'],
+    ['a refused rejection', submit, 404, 'error'],
+    ['a confirmation', approve, 200, 'success'],
+    ['a refused confirmation', approve, 404, 'error'],
+  ] as const)(
+    '%s: sends nothing; the button works again after it',
+    async (_name, button, status, message) => {
+      show()
+      await (button === submit ? sendReject() : userEvent.click(approve()))
+      expect(requests).toHaveLength(1)
+      const early = vi.fn(() => button().click())
+      toast[message].mockImplementationOnce(() => queueMicrotask(early))
+      answer(status, status === 200 ? { status: 'ACTIVE' } : {})
+      await waitFor(() => expect(early).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(approve()).not.toHaveAttribute('aria-disabled'))
+      expect(requests).toHaveLength(1)
+
+      if (button === submit && status === 200) await sendReject()
+      else await userEvent.click(button())
+      expect(requests).toHaveLength(2)
+    },
+  )
+})

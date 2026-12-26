@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -161,12 +161,14 @@ export function ProjectApprovalActions({
   }
 
   const busy = approve.isPending || reject.isPending
-  // One decision at a time, held from the press: a second one before the next render still reads the
-  // old `busy`.
+  // One decision at a time, held from the press to the render that shows its answer: a press before
+  // either render still meets the old button.
   const decidingRef = useRef(false)
-  const release = () => {
+  const [answers, setAnswers] = useState(0)
+  useEffect(() => {
     decidingRef.current = false
-  }
+  }, [answers])
+  const release = () => setAnswers((n) => n + 1)
 
   function handleApprove(e: React.MouseEvent) {
     stop(e)

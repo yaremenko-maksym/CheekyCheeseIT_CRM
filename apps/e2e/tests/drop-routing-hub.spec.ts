@@ -1122,6 +1122,78 @@ for (const [role, user] of [
     })
   }
 
+for (const [role, user, width] of [
+  ['SENIOR', USERS.senior, 375],
+  ['DROP', USERS.drop, 1440],
+] as const)
+  for (const after of ['alone', 'after a decided card'] as const) {
+    const touch = width < 640
+    test.describe(`Home: the rejection sent twice, ${role}, ${width}px, ${after}`, () => {
+      test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch })
+
+      /** The form of a project, ready to send; the decisions that must stand once it is sent. */
+      async function openForm(page: Page) {
+        const sent = await openDecisions(page, user)
+        const nth = after === 'alone' ? 1 : 2
+        if (nth === 2) {
+          await button(page, 'approve', 1).click()
+          await expect(decisionCard(page, 1)).toContainText('Підтверджено')
+        }
+        const reason = page.getByTestId(REASON)
+        await expect(async () => {
+          if (!(await reason.isVisible()))
+            await button(page, 'reject', nth).click({ timeout: 1000 })
+          await expect(reason).toBeVisible({ timeout: 500 })
+        }).toPass()
+        await reason.fill('Invented reason')
+        // The decided card leaves under the open form.
+        await expect(decisionCard(page, 1)).toHaveCount(2 - nth)
+        await page.evaluate(() => new Promise((done) => setTimeout(done, 600)))
+        return { sent, expected: nth === 1 ? ['reject 1'] : ['approve 1', 'reject 2'], nth }
+      }
+
+      for (const gap of [10, 40, 75])
+        test(`${gap} ms apart: one request`, async ({ page }) => {
+          const { sent, expected, nth } = await openForm(page)
+          const { x, y } = await centre(page.getByTestId(SUBMIT))
+          const press = () => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+          const first = press()
+          await new Promise((done) => setTimeout(done, gap))
+          await Promise.all([first, press()])
+          await expect(decisionCard(page, nth)).toContainText('Відхилено')
+          await expect(page.getByRole('dialog')).toHaveCount(0)
+          expect(sent).toEqual(expected)
+        })
+
+      test('twice in one tick, then in every task until the form is gone: one request', async ({
+        page,
+      }) => {
+        const { sent, expected, nth } = await openForm(page)
+        const presses = await page.getByTestId(SUBMIT).evaluate(
+          (send: HTMLElement) =>
+            new Promise<number>((done) => {
+              const { port1, port2 } = new MessageChannel()
+              const end = performance.now() + 2000
+              let count = 1
+              send.click()
+              port1.onmessage = () => {
+                send.click()
+                count += 1
+                if (send.isConnected && performance.now() < end) port2.postMessage(null)
+                else done(count)
+              }
+              send.click()
+              count += 1
+              port2.postMessage(null)
+            }),
+        )
+        expect(presses).toBeGreaterThan(5)
+        await expect(decisionCard(page, nth)).toContainText('Відхилено')
+        expect(sent).toEqual(expected)
+      })
+    })
+  }
+
 test('Home: a card that leaves after a lost answer hands its focus to the page', async ({
   page,
 }) => {
