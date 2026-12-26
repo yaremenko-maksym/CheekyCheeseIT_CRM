@@ -10,6 +10,7 @@ import {
 } from '@crm/shared'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 import { payoutName } from '../utils/late-answer'
@@ -258,15 +259,17 @@ export function usePayoutPaymentForm(
     payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payHash.check()) payMutation.mutate()
+    if (payHash.check()) focusFirstInvalidInDialog()
+    else payMutation.mutate()
   }
 
   function submitManual() {
     // A cash confirmation sends no hash.
     const hashRefused = manualMethod !== 'CASH' && manualHash.check()
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    setBackdateReasonError(lacksReason ? t`Вкажіть, чому дата така давня` : null)
-    if (!hashRefused && !lacksReason) manualMutation.mutate()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (hashRefused || lacksReason) focusFirstInvalidInDialog()
+    else manualMutation.mutate()
   }
 
   return {
@@ -290,7 +293,10 @@ export function usePayoutPaymentForm(
     manualTxHashError: manualHash.error,
     checkManualTxHash: manualHash.check,
     payoutDate,
-    setPayoutDate,
+    setPayoutDate: (day: string) => {
+      setPayoutDate(day)
+      setBackdateReasonError(null)
+    },
     payoutMinDate,
     needsBackdateReason,
     backdateReason,

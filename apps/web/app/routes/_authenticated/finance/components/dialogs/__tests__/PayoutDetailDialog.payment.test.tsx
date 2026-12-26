@@ -153,6 +153,7 @@ describe('the hash of the payment', () => {
     submit()
 
     expectFieldError(field)
+    await waitFor(() => expect(field).toHaveFocus())
     expect(writes).toEqual([])
   })
 
@@ -235,6 +236,7 @@ describe('the optional hash of a manual confirmation', () => {
     submitManual()
 
     expectFieldError(field)
+    await waitFor(() => expect(field).toHaveFocus())
     expect(writes).toEqual([])
   })
 
@@ -299,12 +301,24 @@ describe('the optional hash of a manual confirmation', () => {
     type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
     submitManual()
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('payout-payment-backdate-reason')).toHaveFocus())
     expect(writes).toHaveLength(0)
     type(screen.getByTestId('payout-payment-backdate-reason'), ' paid in June ')
     expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
     submitManual()
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]?.body).toMatchObject({ txDate: '2026-06-21', backdateReason: 'paid in June' })
+  })
+
+  it('another old day drops the error of the missing reason', async () => {
+    renderDialog()
+    await manualField()
+    type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
+    submitManual()
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    type(screen.getByTestId('payout-detail-txdate'), '2026-06-22')
+    expect(screen.getByTestId('payout-payment-backdate-reason')).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
   })
 })
 
