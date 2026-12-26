@@ -661,6 +661,13 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     expect(h.afterCreated).not.toHaveBeenCalled()
   })
 
+  it('no row under the lock → not the archived refusal, the insert decides', async () => {
+    const h = build({ project: k.project, user: k.user })
+    h.lockCaller.mockResolvedValue([])
+    await call(h, k, payload())
+    expect(h.insert).toHaveBeenCalledTimes(1)
+  })
+
   // ── Deadlock with an archive of the caller (40P01) ─────────────────────
   it('killed by a deadlock → runs again, one result', async () => {
     const h = build({ project: k.project, user: k.user })
