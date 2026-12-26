@@ -165,7 +165,7 @@ export function TeamsToolbar({
             aria-label={t`Пошук команд`}
             className={cn(
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'w-full rounded-xl border border-border bg-card pl-9 pr-11 text-base placeholder:text-muted-foreground lg:pointer-fine:text-sm [&::-webkit-search-cancel-button]:appearance-none',
+              'w-full rounded-xl border border-input-border bg-card pl-9 pr-11 text-base placeholder:text-muted-foreground lg:pointer-fine:text-sm [&::-webkit-search-cancel-button]:appearance-none',
               CONTROL_HEIGHT,
               FOCUS_RING,
             )}
@@ -214,7 +214,7 @@ export function TeamsToolbar({
             'data-testid': 'teams-sort',
             className: cn(
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'flex w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card lg:pointer-fine:w-9',
+              'flex w-11 shrink-0 items-center justify-center rounded-xl border border-input-border bg-card lg:pointer-fine:w-9',
               'hover:bg-accent',
               CONTROL_HEIGHT,
               FOCUS_RING,

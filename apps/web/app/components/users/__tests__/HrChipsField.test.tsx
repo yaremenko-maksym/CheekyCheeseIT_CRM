@@ -99,9 +99,51 @@ describe('HrChipsField', () => {
     const [plain, full] = await screen.findAllByRole('option')
     expect(plain).toHaveTextContent(/Дарина HR$/)
     expect(full).toHaveTextContent('hr-b@example.com')
-    expect(plain).toHaveAttribute('data-value', 'Дарина HR hr-d')
     fireEvent.click(plain!)
     expect(onChange).toHaveBeenCalledWith(['hr-d'])
+  })
+
+  it('the search matches the name and the email, never the id', async () => {
+    await loadCatalog('uk')
+    render(
+      <HrChipsField
+        hrUsers={[{ id: 'cafe-01', displayName: 'Дарина HR' }, HR_B]}
+        selectedIds={[]}
+        onChange={vi.fn()}
+        required={false}
+        onlyHr={false}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
+    const input = screen.getByPlaceholderText('Пошук за ім’ям або email')
+    const found = (text: string) => {
+      fireEvent.change(input, { target: { value: text } })
+      return screen.queryAllByRole('option').map((o) => o.dataset['testid'])
+    }
+    expect(found('Дарина')).toEqual(['user-dialog-hr-option-cafe-01'])
+    expect(found('hr-b@example')).toEqual(['user-dialog-hr-option-hr-b'])
+    expect(found('cafe')).toEqual([])
+    expect(found('Богдан HR hr-b@')).toEqual(['user-dialog-hr-option-hr-b'])
+  })
+
+  it('the search text names the email only when the list has emails', async () => {
+    await loadCatalog('uk')
+    render(
+      <HrChipsField
+        hrUsers={[
+          { id: 'hr-d', displayName: 'Дарина HR' },
+          { id: 'hr-e', displayName: 'Єва HR' },
+        ]}
+        selectedIds={[]}
+        onChange={vi.fn()}
+        required={false}
+        onlyHr={false}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
+    expect(screen.getByPlaceholderText('Пошук за ім’ям')).toBeInTheDocument()
   })
 
   it('CR-H-2: the remove-chip button carries the "Прибрати {name}" aria-label', async () => {

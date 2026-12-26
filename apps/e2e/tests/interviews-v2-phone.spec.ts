@@ -71,6 +71,8 @@ test.describe('Interviews v2 — phone', () => {
     const picker = page.getByRole('dialog', { name: L('Перемістити на стадію') })
     await picker.getByRole('button', { name: L('Англійська'), exact: true }).click()
 
+    // its row left this list, so the focus goes to the page heading, not to the page body
+    await expect(page.getByRole('heading', { level: 1, name: L('Співбесіди') })).toBeFocused()
     await expect(page.getByText('Acme Corp', { exact: true })).toHaveCount(0)
     await expect(chip(page, 'Англійська')).toHaveAccessibleName(`${L('Англійська')} 1`)
     // polled: the list changes before the request reaches the mock

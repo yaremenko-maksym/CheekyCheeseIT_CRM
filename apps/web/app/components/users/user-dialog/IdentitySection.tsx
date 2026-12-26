@@ -309,7 +309,7 @@ export function RoleField({
           <Field label={t`Роль`} name="role" required hint={roleHint}>
             {(control) =>
               hrOnly ? (
-                <div className="flex items-center gap-2 rounded-md border border-input bg-muted/40 px-3 py-2">
+                <div className="flex items-center gap-2 rounded-md border border-input-border bg-muted/40 px-3 py-2">
                   <Badge variant="senior" className="text-[11px]">
                     {i18n._(ROLE_LABEL_MESSAGES.SENIOR)}
                   </Badge>

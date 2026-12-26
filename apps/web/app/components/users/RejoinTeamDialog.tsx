@@ -60,11 +60,15 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   const target = `rejoin-team ${me?.id}`
 
   // `GET /users` is closed to a SENIOR; this read returns the active HR users, id and name only.
-  const { data: hrUsers = [] } = useQuery({
+  const hrQuery = useQuery({
     queryKey: ['teams', 'hr-options'],
     queryFn: () => api.get<TeamHrOptionDto[]>('/teams/hr-options').then((r) => r.data),
     enabled: open,
+    // 'always': offline it fails with a text. The default would wait without one.
+    networkMode: 'always',
+    refetchOnReconnect: true,
   })
+  const hrUsers = hrQuery.data ?? []
 
   // `GET /teams` holds only the teams the SENIOR is on now; this read returns the drop teams the
   // rejoin accepts from them, id and name only.
@@ -72,19 +76,20 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     queryKey: ['teams', 'rejoin-options'],
     queryFn: () => api.get<TeamRejoinOptionDto[]>('/teams/rejoin-options').then((r) => r.data),
     enabled: open,
-    // 'always': offline it fails with a text. The default would wait without one.
+    // A team may have been restored a moment ago: every opening asks again.
+    staleTime: 0,
+    // As above.
     networkMode: 'always',
     refetchOnReconnect: true,
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
 
-  const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
-
-  useEffect(() => {
-    if (!open) return
-    const initialHr = hrUsers.length === 1 && hrUsers[0] ? [hrUsers[0].id] : []
-    setSelectedHrIds(initialHr)
-  }, [open, hrUsers.length])
+  // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
+  const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
+  // The only HR is always the choice; a chosen HR who has left the list is not one any more.
+  const selectedHrIds = hrUsers
+    .map((u) => u.id)
+    .filter((id) => hrUsers.length === 1 || chosenHrIds.includes(id))
 
   const mutation = useOneAtATime(
     useMutation({
@@ -117,7 +122,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
             ),
           )
           // The team may have been taken or archived since the list was read, and the save has asked
-          // for the list again. After a lost answer the choice stays: it may have been carried out.
+          // for both lists again. After a lost answer the choice stays: it may have been carried out.
           form.setFieldValue('dropTeamId', '')
         }
       },
@@ -130,6 +135,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
       dropTeamId: '' as string,
     },
     onSubmit: async ({ value }) => {
+      // The button can still be pressed while the dialog closes.
+      if (!open) return
       const isJoin = value.teamMode === 'JOIN_DROP_TEAM'
 
       if (isJoin && !value.dropTeamId) {
@@ -224,8 +231,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       field.state.value === 'JOIN_DROP_TEAM'
                         ? 'border-primary/50 bg-primary/5'
                         : 'border-input hover:bg-muted/40',
-                      vacantDropTeams.length === 0 && 'opacity-60',
+                      dropTeamsQuery.isSuccess && vacantDropTeams.length === 0 && 'opacity-60',
                     )}
+                    data-testid="rejoin-join-drop-choice"
                   >
                     <RadioGroupItem
                       value="JOIN_DROP_TEAM"
@@ -238,11 +246,13 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Users className="h-3 w-3" />
                         <Trans>Приєднатися до команди дропа</Trans>
                       </div>
-                      <p className="text-muted-foreground mt-0.5">
+                      <p id="rejoin-drop-teams-status" className="text-muted-foreground mt-0.5">
                         {dropTeamsQuery.isPending ? (
                           <Trans>Завантаження</Trans>
                         ) : dropTeamsQuery.isError ? (
-                          <Trans>Не вдалося завантажити команди.</Trans>
+                          <span role="alert">
+                            <Trans>Не вдалося завантажити команди.</Trans>
+                          </span>
                         ) : vacantDropTeams.length === 0 ? (
                           <Trans>Немає вільної команди дропа, у якій ви були сеньйором.</Trans>
                         ) : (
@@ -268,7 +278,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         variant="secondary"
                         className="h-11 lg:pointer-fine:h-9"
                         aria-busy={dropTeamsQuery.isFetching || undefined}
-                        onClick={() => void dropTeamsQuery.refetch()}
+                        aria-describedby="rejoin-drop-teams-status"
+                        // With a held list a plain refetch cancels the running read and sends another.
+                        onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
                         data-testid="rejoin-drop-teams-retry"
                       >
                         <Trans>Повторити</Trans>
@@ -321,7 +333,30 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     // COPY-M-10: this dialog is SENIOR-facing — only ADMIN
                     // can create users, so the empty state must not tell
                     // the SENIOR reader to add one themselves.
-                    emptyStateText={<Trans>HR ще немає. Зверніться до адміністратора</Trans>}
+                    emptyStateText={
+                      hrQuery.isPending ? (
+                        <Trans>Завантаження</Trans>
+                      ) : hrQuery.isError ? (
+                        <>
+                          <span role="alert">
+                            <Trans>Не вдалося завантажити список HR.</Trans>
+                          </span>{' '}
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="h-11 not-italic lg:pointer-fine:h-9"
+                            aria-busy={hrQuery.isFetching || undefined}
+                            // As above: an empty list can be held too.
+                            onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
+                            data-testid="rejoin-hr-retry"
+                          >
+                            <Trans>Повторити</Trans>
+                          </Button>
+                        </>
+                      ) : (
+                        <Trans>HR ще немає. Зверніться до адміністратора</Trans>
+                      )
+                    }
                   />
                 </>
               )

@@ -275,7 +275,8 @@ export function JobQueueCard({
 }: {
   scope: QueueScopeSignature
   opportunityId: string
-  onClose: () => void
+  /** `replace`: the vacancy is gone, so browser Back must not return to its link (QA1923-M-1). */
+  onClose: (options?: { replace: boolean }) => void
   /** Takes focus on close when the opener is gone or about to go (an access loss). */
   focusFallback?: RefObject<HTMLElement | null>
 }) {
@@ -293,7 +294,7 @@ export function JobQueueCard({
     if (closedOnLoss.current) return
     closedOnLoss.current = true
     toast.error(t`Цю вакансію не знайдено`)
-    onClose()
+    onClose({ replace: true })
   }, [onClose, t])
 
   useEffect(() => {
@@ -306,7 +307,7 @@ export function JobQueueCard({
     <DialogPrimitive.Root
       open
       // no Dialog.Trigger, so Radix only ever reports a close
-      onOpenChange={onClose}
+      onOpenChange={() => onClose()}
     >
       <DialogPortal>
         <DialogOverlay />

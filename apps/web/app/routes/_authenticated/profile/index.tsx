@@ -19,7 +19,9 @@ const searchSchema = z.object({
       // task-notification-settings-ui (position 7b) — /profile?tab=notifications.
       'notifications',
     ])
-    .default('overview'),
+    .default('overview')
+    // an unknown tab opens the overview, not the error page
+    .catch('overview'),
 })
 
 export const Route = createFileRoute('/_authenticated/profile/')({

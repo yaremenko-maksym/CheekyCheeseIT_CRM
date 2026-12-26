@@ -512,7 +512,7 @@ export function HrCreateSeniorDialog({
               {/* HR — auto (current user) */}
               <Field label={t`HR`}>
                 {() => (
-                  <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">
+                  <div className="flex items-center gap-2 rounded-md border border-input-border bg-muted/30 px-3 py-2 text-sm">
                     <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
                     <span>
                       <Trans>Ви</Trans>

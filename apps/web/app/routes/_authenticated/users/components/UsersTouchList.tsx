@@ -398,7 +398,7 @@ export function UsersTouchList({
       status={status}
       onChange={(next) => onSearchChange({ status: next })}
       groupClassName="flex shrink-0 items-center gap-2"
-      radioClassName="h-11 shrink-0 rounded-full border border-border bg-card px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent aria-checked:border-transparent aria-checked:bg-foreground aria-checked:text-background max-[359px]:px-3"
+      radioClassName="h-11 shrink-0 rounded-full border border-input-border bg-card px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent aria-checked:border-transparent aria-checked:bg-foreground aria-checked:text-background max-[359px]:px-3"
     />
   )
   const roleChip = (
@@ -423,7 +423,7 @@ export function UsersTouchList({
         triggerProps={{
           className: cn(
             CHIP_LAYOUT,
-            'h-11 border border-dashed border-border active:bg-accent',
+            'h-11 border border-dashed border-input-border active:bg-accent',
             'group-data-[active=true]:border-transparent group-data-[active=true]:pr-0',
             FOCUS_RING,
           ),
@@ -575,7 +575,7 @@ export function UsersTouchList({
               onChange={(e) => type(e.target.value)}
               placeholder={t`Ім’я, email, Telegram`}
               aria-label={t`Пошук користувачів`}
-              className="h-11 w-full rounded-full border border-border bg-card pl-9 pr-11 text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-11 w-full rounded-full border border-input-border bg-card pl-9 pr-11 text-base placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {text ? (
               <button

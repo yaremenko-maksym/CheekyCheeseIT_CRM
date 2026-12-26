@@ -664,6 +664,18 @@ test.describe('Team page', () => {
       })
     }
 
+    test('320 px: a row shows the name and the counters, nothing sticks out', async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 720 })
+      await page.goto('/team')
+      const card = page.getByTestId(`team-card-${TEAMS[0]!.id}`)
+      const name = card.getByText(TEAMS[0]!.name, { exact: true }).first()
+      await expect(name).toBeVisible()
+      expect((await name.boundingBox())!.width).toBeGreaterThan(60)
+      expect(await stickingOut(card)).toEqual([])
+    })
+
     test('list cards have no inline mutation controls (ut-39a)', async ({ asAdmin: page }) => {
       await page.goto('/team')
 

@@ -2409,6 +2409,10 @@ msgstr "HR"
 msgid "Фільтр за роллю"
 msgstr "Фільтр за роллю"
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Не вдалося завантажити список HR."
+msgstr "Не вдалося завантажити список HR."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Заповнено не все"
 msgstr "Заповнено не все"
@@ -5645,6 +5649,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/ContractStep.tsx
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
@@ -8944,6 +8949,10 @@ msgstr "Не вдалося завантажити проєкти"
 msgid "Ліміт акаунта на місяць"
 msgstr "Ліміт акаунта на місяць"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» відпущено поза стадіями, її не переміщено."
+msgstr "Картку «{name}» відпущено поза стадіями, її не переміщено."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Дії: {title}"
@@ -9519,6 +9528,10 @@ msgstr "Вичерпано, збір зупинено."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Розділи, що не вмістилися на панелі."
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» відпущено на стадії «{stage}»."
+msgstr "Картку «{name}» відпущено на стадії «{stage}»."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 msgid "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
 msgstr "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
@@ -9623,6 +9636,10 @@ msgstr "Не вдалося підтвердити"
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "Клавіші без ⌘ або Ctrl. Ніколи не спрацьовують у текстовому полі. Налаштування зберігається на цьому пристрої."
 msgstr "Клавіші без ⌘ або Ctrl. Ніколи не спрацьовують у текстовому полі. Налаштування зберігається на цьому пристрої."
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картка «{name}» поза стадіями."
+msgstr "Картка «{name}» поза стадіями."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Повернеться в очікування розрахунку"
@@ -11191,6 +11208,10 @@ msgstr "Стандартно"
 #: apps/web/app/hooks/use-documents.ts
 msgid "Документ відновлено"
 msgstr "Документ відновлено"
+
+#: apps/web/app/components/users/HrChipsField.tsx
+msgid "Пошук за ім’ям"
+msgstr "Пошук за ім’ям"
 
 #. placeholder {0}: extra.profitMargin.toFixed(1)
 #: apps/web/app/routes/_authenticated/stats.tsx
@@ -12915,6 +12936,10 @@ msgstr "Договір"
 msgid "Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%"
 msgstr "Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Переміщення скасовано, картка «{name}» лишилася на місці."
+msgstr "Переміщення скасовано, картка «{name}» лишилася на місці."
+
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Чому збіг"
 msgstr "Чому збіг"
@@ -13607,6 +13632,7 @@ msgstr "Змінити аватар"
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Завантаження"
 msgstr "Завантаження"
@@ -14610,6 +14636,10 @@ msgstr "Буде прив’язано до"
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Перегляд зарплати"
 msgstr "Перегляд зарплати"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» взято зі стадії «{stage}»."
+msgstr "Картку «{name}» взято зі стадії «{stage}»."
 
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шапку резюме оновлено"
@@ -16654,6 +16684,10 @@ msgstr "Запис вкладки"
 msgid "Податок на дивіденди"
 msgstr "Податок на дивіденди"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Щоб перемістити картку, натисніть пробіл, стрілками вліво і вправо виберіть стадію та натисніть пробіл ще раз. Escape скасовує переміщення."
+msgstr "Щоб перемістити картку, натисніть пробіл, стрілками вліво і вправо виберіть стадію та натисніть пробіл ще раз. Escape скасовує переміщення."
+
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
 msgid "{n, plural, one {# учасник} few {# учасники} many {# учасників} other {# учасника}}"
 msgstr "{n, plural, one {# учасник} few {# учасники} many {# учасників} other {# учасника}}"
@@ -16814,6 +16848,10 @@ msgstr "Не пройшло перевірку"
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Нові ({newCount})"
 msgstr "Нові ({newCount})"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картка «{name}» над стадією «{stage}»."
+msgstr "Картка «{name}» над стадією «{stage}»."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx

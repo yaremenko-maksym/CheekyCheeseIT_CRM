@@ -26,6 +26,7 @@ import {
   ALPHA,
   httpError,
   noAnswer,
+  person,
   reads,
   renderTeams,
   resetServer,
@@ -352,6 +353,54 @@ describe('«Додати учасника»', () => {
     ])
   })
 
+  it('a picked person whom somebody else added is neither counted nor sent again', async () => {
+    let refuse = true
+    server.answers['POST /teams/alpha/members'] = () => {
+      if (!refuse) return {}
+      refuse = false
+      // Marta is a member by now, and the refusal reads the team again.
+      server.teams = [{ ...ALPHA, members: [...ALPHA.members, person('marta', 'HR', 'Марта Гай')] }]
+      throw httpError(400)
+    }
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(await box('sofiia'))
+    await user.click(submit())
+    await waitFor(() => expect(submit().textContent).toBe('Додати: 1'))
+    await user.click(submit())
+    await waitFor(() => expect(said()).toEqual(['Учасника додано']))
+    expect(writes().map(({ body }) => (body as { userId: string }).userId)).toEqual([
+      'marta',
+      'sofiia',
+    ])
+  })
+
+  it('an answer after the form was closed changes nothing in the form opened again', async () => {
+    let done = () => {}
+    server.answers['POST /teams/alpha/members'] = () =>
+      new Promise<void>((resolve) => (done = resolve))
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(submit())
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await waitFor(() => expect(screen.queryByTestId('team-add-member-dialog')).toBeNull())
+    await user.click(screen.getByTestId('team-add-member-button'))
+    await user.click(await box('sofiia'))
+    delete server.answers['POST /teams/alpha/members']
+    await act(async () => done())
+    await waitFor(() => expect(said()).toEqual(['Учасника додано']))
+    await settle()
+    expect(submit().textContent).toBe('Додати: 1')
+    await user.click(submit())
+    await waitFor(() => expect(screen.queryByTestId('team-add-member-dialog')).toBeNull())
+    expect(writes().map(({ body }) => (body as { userId: string }).userId)).toEqual([
+      'marta',
+      'sofiia',
+    ])
+  })
+
   it('nobody was added: the failure does not say that some were', async () => {
     server.answers['POST /teams/alpha/members'] = () => {
       throw httpError(400)
@@ -530,6 +579,19 @@ describe('«Прибрати з команди»', () => {
     )
     expect(screen.getByTestId('team-member-taras')).toBeTruthy()
     expect(said()).toEqual([])
+  })
+
+  it('a member who is gone already leaves the page after the refusal', async () => {
+    server.answers['DELETE /teams/alpha/members/taras'] = () => {
+      server.teams = [
+        { ...ALPHA, members: ALPHA.members.filter(({ userId }) => userId !== 'taras') },
+      ]
+      throw httpError(404, { code: 'TEAM_MEMBER_NOT_FOUND', message: 'gone', statusCode: 404 })
+    }
+    await openMember('taras')
+    await waitFor(() => expect(screen.queryByTestId('team-member-taras')).toBeNull())
+    expect(screen.getByTestId('team-member-oksana')).toBeTruthy()
+    expect(toast.error).toHaveBeenCalledOnce()
   })
 
   it('«Залишитися» sends nothing', async () => {
