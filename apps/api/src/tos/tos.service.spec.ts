@@ -39,35 +39,22 @@ function makeDb({
   versions = [makeVersion()],
   existingAcceptance,
   maxVersion = 1,
-  insertedAcceptance,
   insertedVersion,
-  // When set, INSERT ON CONFLICT returns [] (conflict suppressed), then findFirst returns this
-  conflictExistingAcceptance,
 }: {
   active?: ReturnType<typeof makeVersion> | null
   versions?: ReturnType<typeof makeVersion>[]
   existingAcceptance?: ReturnType<typeof makeAcceptance>
   maxVersion?: number
-  insertedAcceptance?: ReturnType<typeof makeAcceptance>
   insertedVersion?: ReturnType<typeof makeVersion>
-  conflictExistingAcceptance?: ReturnType<typeof makeAcceptance>
 } = {}) {
   const findActiveFirst = vi.fn().mockResolvedValue(active)
   const findVersionsMany = vi.fn().mockResolvedValue(versions)
   // Used for the conflict-path: findFirst after empty RETURNING
-  const findAcceptanceFirst = vi
-    .fn()
-    .mockResolvedValue(existingAcceptance ?? conflictExistingAcceptance)
+  const findAcceptanceFirst = vi.fn().mockResolvedValue(existingAcceptance)
 
-  const insertedAccRow = insertedAcceptance ?? makeAcceptance()
   const txVersionInsert = vi
     .fn()
     .mockResolvedValue([insertedVersion ?? makeVersion({ version: maxVersion + 1 })])
-
-  // acceptance insert with onConflictDoNothing: returns [] when conflictExistingAcceptance set
-  const acceptanceReturning = conflictExistingAcceptance
-    ? vi.fn().mockResolvedValue([]) // conflict path: empty RETURNING
-    : vi.fn().mockResolvedValue([insertedAccRow]) // happy path: row inserted
 
   return {
     db: {
@@ -75,16 +62,8 @@ function makeDb({
         tosVersions: { findFirst: findActiveFirst, findMany: findVersionsMany },
         tosAcceptances: { findFirst: findAcceptanceFirst },
       },
-      // acceptance INSERT (no transaction in new impl)
-      insert: vi.fn().mockReturnValue({
-        values: vi.fn().mockReturnValue({
-          onConflictDoNothing: vi.fn().mockReturnValue({
-            returning: acceptanceReturning,
-          }),
-          // for publish() path which doesn't use onConflictDoNothing
-          returning: vi.fn().mockResolvedValue([insertedAccRow]),
-        }),
-      }),
+      // Outside a transaction only the denial row of an impersonated request is written.
+      insert: vi.fn().mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) }),
       transaction: vi.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
         const tx = {
           select: vi.fn().mockReturnValue({
@@ -239,83 +218,49 @@ describe('TosService', () => {
   })
 
   describe('accept', () => {
-    it('throws when no active ToS exists', async () => {
-      const mockDb = makeDb({ active: null })
-      const service = new TosService(mockDb as unknown as DatabaseService)
-
-      await expect(
-        service.accept({
-          userId: 'senior-1',
-          ip: '127.0.0.1',
-          userAgent: 'vt',
-          impersonatorId: null,
-          openedByUserId: 'senior-1',
-          tosVersionId: undefined,
-        }),
-      ).rejects.toThrow()
-    })
-
-    it('inserts new acceptance with captured IP/UA (happy path)', async () => {
-      const inserted = makeAcceptance({
-        id: 'new-acceptance',
-        acceptedIp: '10.0.0.1',
-        acceptedUserAgent: 'curl',
-      })
-      const mockDb = makeDb({ insertedAcceptance: inserted })
-      const service = new TosService(mockDb as unknown as DatabaseService)
-
-      const result = await service.accept({
+    const own = { userId: 'senior-1', tosVersionId: 'tos-shown' }
+    const rendered = (where: SQL) => {
+      const { sql, params } = new PgDialect().sqlToQuery(where)
+      return { sql, params }
+    }
+    /**
+     * `shown`: what the locked read of that version finds while it is active; `rows`: what the
+     * insert returns.
+     */
+    const setup = (shown: object[], rows: object[], input = own) => {
+      const mockDb = makeDb({ existingAcceptance: makeAcceptance({ id: 'accepted-before' }) })
+      const lock = vi.fn().mockResolvedValue(shown)
+      const values = vi.fn(() => ({
+        onConflictDoNothing: () => ({ returning: () => Promise.resolve(rows) }),
+      }))
+      const where = vi.fn((_: SQL) => ({ for: lock }))
+      const select = vi.fn(() => ({ from: () => ({ where }) }))
+      const tx = {
+        select,
+        insert: () => ({ values }),
+      }
+      mockDb.db.transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx))
+      const running = new TosService(mockDb as unknown as DatabaseService).accept({
         userId: 'senior-1',
         ip: '10.0.0.1',
         userAgent: 'curl',
         impersonatorId: null,
-        openedByUserId: 'senior-1',
-        tosVersionId: undefined,
+        input,
       })
+      return { mockDb, select, where, lock, values, running }
+    }
 
-      expect(result.id).toBe('new-acceptance')
-      // Verify correct payload passed to insert
-      const insertCallValues = (mockDb.db.insert as ReturnType<typeof vi.fn>).mock.calls[0]
-      expect(insertCallValues).toBeDefined()
-    })
-
-    it('does NOT use a transaction for acceptance (atomic INSERT ON CONFLICT DO NOTHING)', async () => {
-      const inserted = makeAcceptance({ id: 'no-tx-acceptance' })
-      const mockDb = makeDb({ insertedAcceptance: inserted })
-      const service = new TosService(mockDb as unknown as DatabaseService)
-
-      await service.accept({
-        userId: 'senior-1',
-        ip: null,
-        userAgent: null,
-        impersonatorId: null,
-        openedByUserId: 'senior-1',
-        tosVersionId: undefined,
-      })
-
-      // accept() must not open a transaction — the whole point of ON CONFLICT DO NOTHING
-      // is to be a single atomic statement without a tx wrapper.
-      expect(mockDb.db.transaction).not.toHaveBeenCalled()
-    })
-
-    it('idempotent via ON CONFLICT: returns existing row when INSERT returns empty (race path)', async () => {
-      // Simulate a concurrent insert winning: RETURNING is empty, findFirst returns existing row
-      const existing = makeAcceptance({ id: 'already-accepted' })
-      const mockDb = makeDb({ conflictExistingAcceptance: existing })
-      const service = new TosService(mockDb as unknown as DatabaseService)
-
-      const result = await service.accept({
-        userId: 'senior-1',
-        ip: '127.0.0.1',
-        userAgent: 'ua',
-        impersonatorId: null,
-        openedByUserId: 'senior-1',
-        tosVersionId: undefined,
-      })
-
-      // Must return the existing row, NOT throw
-      expect(result.id).toBe('already-accepted')
-      // Must not have used a transaction
+    it('no active ToS: 404, nothing written', async () => {
+      const mockDb = makeDb({ active: null })
+      await expect(
+        new TosService(mockDb as unknown as DatabaseService).accept({
+          userId: 'senior-1',
+          ip: '127.0.0.1',
+          userAgent: 'vt',
+          impersonatorId: null,
+          input: own,
+        }),
+      ).rejects.toMatchObject({ status: 404 })
       expect(mockDb.db.transaction).not.toHaveBeenCalled()
     })
 
@@ -330,8 +275,7 @@ describe('TosService', () => {
             ip: '127.0.0.1',
             userAgent: 'vt',
             impersonatorId: 'admin-1',
-            openedByUserId: 'senior-1',
-            tosVersionId: undefined,
+            input: own,
           }),
           // task-i18n-stage2-task5: apiError() returns a plain HttpException,
           // not `instanceof ForbiddenException` — asserted by status below.
@@ -355,8 +299,7 @@ describe('TosService', () => {
             ip: '127.0.0.1',
             userAgent: 'vt',
             impersonatorId: 'admin-1',
-            openedByUserId: 'senior-1',
-            tosVersionId: undefined,
+            input: own,
           }),
         ).rejects.toMatchObject({
           status: 403,
@@ -372,66 +315,37 @@ describe('TosService', () => {
           ip: null,
           userAgent: null,
           impersonatorId: null,
-          openedByUserId: undefined,
-          tosVersionId: undefined,
+          input: undefined,
           ...extra,
         })
 
-      it.each(['senior-2', undefined])(
-        'opened by %s: 409 TOS_ACCEPT_ACCOUNT_CHANGED, nothing written',
-        async (openedByUserId) => {
+      it.each([{ ...own, userId: 'senior-2' }, undefined])(
+        'opened with %j: 409 TOS_ACCEPT_ACCOUNT_CHANGED, nothing written',
+        async (input) => {
           const mockDb = makeDb()
-          await expect(accept(mockDb, { openedByUserId })).rejects.toMatchObject({
+          await expect(accept(mockDb, { input })).rejects.toMatchObject({
             status: 409,
             response: expect.objectContaining({ code: 'TOS_ACCEPT_ACCOUNT_CHANGED' }),
           })
+          expect(mockDb.db.transaction).not.toHaveBeenCalled()
           expect(mockDb.db.insert).not.toHaveBeenCalled()
         },
       )
 
       it('the same account, in any letter case, is accepted', async () => {
-        const inserted = makeAcceptance({ id: 'new-acceptance' })
-        const mockDb = makeDb({ insertedAcceptance: inserted })
-        expect(await accept(mockDb, { openedByUserId: 'SENIOR-1' })).toEqual(inserted)
+        const row = makeAcceptance({ id: 'new-acceptance' })
+        const { running } = setup([{ id: 'tos-shown' }], [row], { ...own, userId: 'SENIOR-1' })
+        expect(await running).toEqual(row)
       })
 
       it('impersonation is refused first, whoever opened the wizard', async () => {
         await expect(
-          accept(makeDb(), { impersonatorId: 'admin-1', openedByUserId: 'senior-2' }),
+          accept(makeDb(), { impersonatorId: 'admin-1', input: { ...own, userId: 'senior-2' } }),
         ).rejects.toMatchObject({ status: 403 })
       })
     })
 
     describe('the version that was on the screen', () => {
-      const rendered = (where: SQL) => {
-        const { sql, params } = new PgDialect().sqlToQuery(where)
-        return { sql, params }
-      }
-      /** `shown`: what the locked read of that version finds while it is active. */
-      const setup = (shown: object[], rows: object[]) => {
-        const mockDb = makeDb({ existingAcceptance: makeAcceptance({ id: 'accepted-before' }) })
-        const lock = vi.fn().mockResolvedValue(shown)
-        const values = vi.fn(() => ({
-          onConflictDoNothing: () => ({ returning: () => Promise.resolve(rows) }),
-        }))
-        const where = vi.fn((_: SQL) => ({ for: lock }))
-        const select = vi.fn(() => ({ from: () => ({ where }) }))
-        const tx = {
-          select,
-          insert: () => ({ values }),
-        }
-        mockDb.db.transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx))
-        const running = new TosService(mockDb as unknown as DatabaseService).accept({
-          userId: 'senior-1',
-          ip: null,
-          userAgent: null,
-          impersonatorId: null,
-          openedByUserId: 'senior-1',
-          tosVersionId: 'tos-shown',
-        })
-        return { mockDb, select, where, lock, values, running }
-      }
-
       it('is the one that is recorded, under a lock that a publication waits for', async () => {
         const row = makeAcceptance({ id: 'new-acceptance' })
         const { mockDb, select, where, lock, values, running } = setup([{ id: 'tos-shown' }], [row])
@@ -443,7 +357,12 @@ describe('TosService', () => {
           params: ['tos-shown', true],
         })
         expect(lock).toHaveBeenCalledExactlyOnceWith('share')
-        expect(values).toHaveBeenCalledWith(expect.objectContaining({ tosVersionId: 'tos-shown' }))
+        expect(values).toHaveBeenCalledExactlyOnceWith({
+          userId: 'senior-1',
+          tosVersionId: 'tos-shown',
+          acceptedIp: '10.0.0.1',
+          acceptedUserAgent: 'curl',
+        })
         expect(mockDb.db.insert).not.toHaveBeenCalled()
       })
 
