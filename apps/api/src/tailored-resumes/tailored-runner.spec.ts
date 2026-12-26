@@ -67,17 +67,12 @@ type Readiness = Awaited<ReturnType<TailorWriterClient['readiness']>>
 const NOTES = ['Ran 40 deploys a week', 'Wrote Postgres migrations', 'Used React for dashboards']
 const BASE: ResumeContent = {
   ...EMPTY_RESUME_CONTENT,
-  headline: 'Senior Backend Engineer',
-  location: 'Lisbon, Portugal',
-  workFormat: 'remote',
   summary: 'Backend engineer who builds APIs.',
   skills: ['Postgres', 'TypeScript'],
-  experience: [
-    { company: 'Acme', role: 'Dev', location: null, period: 'Mar 2021 – Present', bullets: NOTES },
-  ],
+  experience: [{ company: 'Acme', role: 'Dev', period: 'Mar 2021 – Present', bullets: NOTES }],
   education: [{ institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' }],
   languages: [{ name: 'English', level: 'C1' }],
-} as unknown as ResumeContent
+}
 const prepared = (content: ResumeContent = BASE) => ({
   ...assemblePrepared({
     base: {

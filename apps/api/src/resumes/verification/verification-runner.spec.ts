@@ -578,11 +578,11 @@ describe('VerificationRunner.run', () => {
   })
 
   it('a visual failure keeps the gates of every earlier stage', async () => {
-    const finding = { check: 'overflow', page: 0, detail: 'x' }
+    const finding = { check: 'overflow' as const, page: 0, text: 'x' }
     world.vision = [
       { kind: 'ok', findings: [finding] },
       { kind: 'ok', findings: [finding] },
-    ] as unknown as VisualReply[]
+    ]
     const { run, log } = runner([...START, [{ key: null }], [{ id: RESUME }]])
     await run()
     const report = log.at(-1)?.set?.verificationReport as { gates: { gate: string }[] }

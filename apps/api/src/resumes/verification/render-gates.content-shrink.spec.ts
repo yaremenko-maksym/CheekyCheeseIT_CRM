@@ -31,28 +31,21 @@ const SPENT: ResumeLayoutOptions = {
 const bullets = (n: number) =>
   Array.from({ length: n }, (_, i) => `Shipped release number ${i + 1}`)
 
-const content = (n: number): ResumeContent =>
-  ({
-    headline: 'Senior Backend Engineer',
-    location: 'Lisbon, Portugal',
-    workFormat: 'remote',
-    summary: 'Backend engineer working with TypeScript.',
-    skills: ['TypeScript', 'NestJS'],
-    experience: [
-      {
-        company: 'Acme Corp',
-        role: 'Tech Lead',
-        location: null,
-        period: 'Mar 2021 – Present',
-        bullets: bullets(n),
-      },
-    ],
-    education: [
-      { institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' },
-    ],
-    languages: [{ name: 'English', level: 'C1' }],
-    links: [{ label: 'GitHub', url: 'https://github.com/janedoe-unit' }],
-  }) as unknown as ResumeContent
+const content = (n: number): ResumeContent => ({
+  summary: 'Backend engineer working with TypeScript.',
+  skills: ['TypeScript', 'NestJS'],
+  experience: [
+    {
+      company: 'Acme Corp',
+      role: 'Tech Lead',
+      period: 'Mar 2021 – Present',
+      bullets: bullets(n),
+    },
+  ],
+  education: [{ institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' }],
+  languages: [{ name: 'English', level: 'C1' }],
+  links: [{ label: 'GitHub', url: 'https://github.com/janedoe-unit' }],
+})
 
 const bulletCount = (c: ResumeContent) => c.experience.reduce((n, i) => n + i.bullets.length, 0)
 /** Drops the last bullet; the item keeps one. */

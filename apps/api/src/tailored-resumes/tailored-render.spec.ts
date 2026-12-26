@@ -12,6 +12,7 @@ import {
   splitPages,
 } from '../test/resume-run-fakes'
 import type { ResumeRenderInput } from '../resumes/resume-typst.service'
+import type { VisualCheck } from '../extraction-worker/visual-check'
 import type { VisualReply } from '../resumes/verification/inference-clients'
 import type { RenderDeps } from '../resumes/verification/render-gates'
 import { assemblePrepared } from './tailored-prepare'
@@ -24,28 +25,20 @@ import {
 } from './tailored-render'
 
 type Item = ResumeContent['experience'][number]
-const item = (company: string, bullets: string[]): Item =>
-  ({
-    company,
-    role: 'Dev',
-    location: null,
-    period: 'Mar 2021 – Present',
-    bullets,
-  }) as Item
-const withItems = (...items: Item[]): ResumeContent =>
-  ({
-    ...EMPTY_RESUME_CONTENT,
-    headline: 'Senior Backend Engineer',
-    location: 'Lisbon, Portugal',
-    workFormat: 'remote',
-    summary: 'Backend engineer who builds APIs.',
-    skills: ['Postgres', 'TypeScript'],
-    experience: items,
-    education: [
-      { institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' },
-    ],
-    languages: [{ name: 'English', level: 'C1' }],
-  }) as ResumeContent
+const item = (company: string, bullets: string[]): Item => ({
+  company,
+  role: 'Dev',
+  period: 'Mar 2021 – Present',
+  bullets,
+})
+const withItems = (...items: Item[]): ResumeContent => ({
+  ...EMPTY_RESUME_CONTENT,
+  summary: 'Backend engineer who builds APIs.',
+  skills: ['Postgres', 'TypeScript'],
+  experience: items,
+  education: [{ institution: 'Stanford University', degree: 'BSc Physics', period: '2010 – 2014' }],
+  languages: [{ name: 'English', level: 'C1' }],
+})
 const texts = (c: ResumeContent) => c.experience.map((i) => i.bullets)
 
 describe('constants', () => {
@@ -198,12 +191,11 @@ const SCORES = new Map([
   ['b6', 2],
 ])
 const bulletCount = (c: ResumeContent) => c.experience.reduce((n, i) => n + i.bullets.length, 0)
-const finding = (check: string, page: number) => ({ check, page, detail: 'model text' })
-const confirmed = (check: string): VisualReply[] =>
-  [
-    { kind: 'ok', findings: [finding(check, 0)] },
-    { kind: 'ok', findings: [finding(check, 0)] },
-  ] as unknown as VisualReply[]
+const finding = (check: VisualCheck, page: number) => ({ check, page, text: 'model text' })
+const confirmed = (check: VisualCheck): VisualReply[] => [
+  { kind: 'ok', findings: [finding(check, 0)] },
+  { kind: 'ok', findings: [finding(check, 0)] },
+]
 
 function deps(world: { pages?: (input: ResumeRenderInput) => number; vision?: VisualReply[] }) {
   const replies = [...(world.vision ?? [])]
@@ -266,14 +258,21 @@ describe('renderVerified', () => {
   })
 
   it('3 confirmed findings → passes on the 4th check', async () => {
-    const d = deps({ vision: [...confirmed('a'), ...confirmed('b'), ...confirmed('c')] })
+    const d = deps({
+      vision: [...confirmed('overflow'), ...confirmed('overlap'), ...confirmed('orphan')],
+    })
     const { visual } = await renderVerified(BASE, prepared(), SCORES, d)
     expect(visual.ok).toBe(true)
   })
 
   it('… 4th confirmed finding → LAYOUT_UNFIXABLE carrying the visual items; vision calls ≤ 8', async () => {
     const d = deps({
-      vision: [...confirmed('a'), ...confirmed('b'), ...confirmed('c'), ...confirmed('ragged')],
+      vision: [
+        ...confirmed('overflow'),
+        ...confirmed('overlap'),
+        ...confirmed('orphan'),
+        ...confirmed('ragged'),
+      ],
     })
     const err = await failure(renderVerified(BASE, prepared(), SCORES, d))
     expect(err.code).toBe('LAYOUT_UNFIXABLE')
