@@ -88,6 +88,7 @@ function ProfileCredentialRow({
     try {
       const password = await reveal.mutateAsync(credential.id)
       setPlaintext(password)
+      reveal.reset()
     } catch (err: unknown) {
       const status = getAxiosStatus(err)
       if (status === 403) setError(t`Немає доступу до цього пароля`)

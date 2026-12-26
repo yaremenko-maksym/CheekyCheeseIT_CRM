@@ -49,13 +49,14 @@ function renderProbe<TVariables>(
   arg: TVariables,
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
+  const view = render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
         <MutationProbe hook={hook} arg={arg} />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
+  return { ...view, qc }
 }
 
 beforeEach(async () => {
@@ -179,5 +180,23 @@ describe('useUpdateUserCredential', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти пароль. Спробуйте ще раз'),
     )
+  })
+})
+
+describe('the mutation cache after the form is gone', () => {
+  const data = { login: 'a', password: 'b' }
+  it.each([
+    ['create', () => useCreateCredential('proj-1'), { label: 'GitHub', ...data }],
+    ['update', () => useUpdateCredential('proj-1'), { id: 'cred-1', data }],
+    ['update of a user', () => useUpdateUserCredential('user-1'), { id: 'cred-1', data }],
+  ])('%s: keeps nothing', async (_name, hook, arg) => {
+    vi.mocked(api.post).mockRejectedValue({})
+    vi.mocked(api.patch).mockRejectedValue({})
+    const { qc, unmount } = renderProbe(hook as () => { mutate: (v: unknown) => void }, arg)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(qc.getMutationCache().getAll()).toHaveLength(1)
+    unmount()
+    await waitFor(() => expect(qc.getMutationCache().getAll()).toEqual([]))
   })
 })

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -52,6 +53,14 @@ describe.each(SECTIONS)('credential row (%s)', (_name, section) => {
     expect(await screen.findByRole('link')).toHaveAttribute('href', url)
     expect(screen.getByTestId('credential-link-icon')).toBeInTheDocument()
     expect(screen.queryByTitle(url)).not.toBeInTheDocument()
+  })
+
+  it('the revealed password is on the screen and not in the mutation cache', async () => {
+    const client = renderRow(section, null)
+    await userEvent.click(await screen.findByRole('button', { name: /^Показати пароль/ }))
+    expect(await screen.findByText('plain-text')).toBeInTheDocument()
+    await waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]))
+    expect(screen.getByText('plain-text')).toBeInTheDocument()
   })
 
   it.each(['mailto:a@example.com', 'ftp://example.com', 'example.com'])(
