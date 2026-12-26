@@ -277,7 +277,13 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     fireEvent.click(screen.getByTestId('pay-salary-cancel'))
     view.rerenderDialog(null)
     view.rerenderDialog(TX)
-    expect(screen.getByTestId('pay-salary-submit')).toBeDisabled()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'63'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Зберігається')).toBeInTheDocument()
+    expect(paySalaryMock).toHaveBeenCalledTimes(1)
   })
 
   it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {

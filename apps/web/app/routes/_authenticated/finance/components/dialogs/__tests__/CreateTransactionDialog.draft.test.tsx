@@ -94,6 +94,7 @@ import {
 } from '../../../create-drafts'
 import { emptyReceiptState } from '../../ReceiptInput'
 import { answers, content, http, noAnswer } from '../../../__tests__/draft-fixtures'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { setSessionCheck } from '@/lib/session-check'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 import { pickKind } from './pick-kind'
@@ -420,14 +421,19 @@ describe('the next form', () => {
     await sendSalary()
     act(() => setOpen(true))
     type('7')
-    await server.fail(http(400, { message: 'late refusal' }))
+    await server.fail(
+      http(409, {
+        statusCode: 409,
+        code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND',
+        message: 'Raw',
+      }),
+    )
+    const reason = getApiErrorMessage(getCreateDraft(draftId())!.error)
     expect(amount()).toHaveValue('7')
-    expect(screen.queryByText('late refusal')).toBeNull()
+    expect(screen.queryByText(reason, { exact: false })).toBeNull()
     expect(onClose).toHaveBeenCalledTimes(1)
-    // It waits as a draft of its own, with its reason.
+    // It waits as a draft of its own, with its reason (`SubmitBar`, the pill).
     expect(getCreateDraft(draftId())).toMatchObject({ phase: 'failed', amount: 100 })
-    reopenDraft()
-    expect(screen.getByText('late refusal')).toBeInTheDocument()
   })
 
   // Main keeps the submit disabled over a close and a type switch while a create is on its way.

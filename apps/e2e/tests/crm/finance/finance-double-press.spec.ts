@@ -549,13 +549,14 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     for (const wait of [0, 120, 300]) {
       patches.length = 0
       await page.getByTestId('finance-list-row').getByRole('button').nth(1).tap()
-      await page.getByTestId('row-action-more').tap()
+      const edit = page.getByTestId('row-action-edit')
+      await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+      if (!(await edit.isVisible())) await page.getByTestId('row-action-more').tap()
       await page.waitForTimeout(600)
-      await page.getByTestId('row-action-admin-edit').tap()
+      await edit.tap()
       await page.locator('#edit-notes').fill(`Новий опис ${wait}`)
       await page.getByTestId('admin-edit-save').tap()
       await expect(undo).toBeVisible()
-      await page.getByTestId('back-button').first().tap()
       await expect(page.getByTestId('transaction-detail-page')).toHaveCount(0)
       await (await tileOf(page, 2)).tap()
       await page.waitForTimeout(600)

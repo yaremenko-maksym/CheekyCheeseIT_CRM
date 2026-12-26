@@ -327,10 +327,7 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
         rows: [{ ...PAID, id: 'row' } as TransactionDto],
         sentAt: new Date(2026, 11, 20, 14, minute).getTime(),
         userId: 'adm',
-        error: Object.assign(new Error('x'), {
-          isAxiosError: true,
-          response: { status: 400, data: { message: 'Дата раніше за дату транзакції' } },
-        }),
+        error: new Error('Дата раніше за дату транзакції'),
         ...over,
       }),
     )

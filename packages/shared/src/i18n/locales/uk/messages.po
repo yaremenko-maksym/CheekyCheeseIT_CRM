@@ -4374,7 +4374,7 @@ msgstr "Тип оплати проєкту змінює лише адмініс�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
-msgstr "Ви увійшли як інший співробітник — створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
+msgstr "Ви увійшли як інший співробітник. Створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

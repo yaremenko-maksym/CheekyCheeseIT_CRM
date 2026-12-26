@@ -68,6 +68,7 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 
 import { toast } from 'sonner'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { setSessionCheck } from '@/lib/session-check'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { toldNow } from '@/test/told'
 import { getRowWrite, resetRowWrites } from '../../../row-writes'
@@ -269,6 +270,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
   resetRowWrites()
   resetRowFailures()
+  setSessionCheck({ knownUserId: () => ADMIN.id, confirmUserId: () => Promise.resolve(ADMIN.id) })
   answers.length = 0
   sent.length = 0
   vi.clearAllMocks()
