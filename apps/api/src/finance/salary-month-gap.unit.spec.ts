@@ -7,8 +7,7 @@
  * `createMonthlySalaries` (the cron) was the ONLY way to see who has a salary
  * this month, and it only ever wrote, never reported. That IS the RED state
  * these tests prove GREEN against: a missed/failed cron month had no way to
- * be observed. See salary-status.helper.spec.ts for the companion E-6 proof
- * (mySalaryStatus no longer collapsing two states into `null`).
+ * be observed.
  *
  * The population math (who is "expected") is deterministic JS over rows read
  * via the Drizzle relational-query API, the SAME shape income-compliance.unit
@@ -134,6 +133,16 @@ function makeService(data: StubData = {}): {
               : undefined,
           )
         },
+      },
+      users: {
+        findMany: async () =>
+          (data.hrAccountantEmployees ?? []).filter((u) => u.id === claimedReceiverId),
+      },
+      projectMembers: {
+        findMany: async () =>
+          (data.activeMembers ?? []).filter(
+            (m) => (m['user'] as { id: string } | null)?.id === claimedReceiverId,
+          ),
       },
     },
     insert: (table: unknown) => ({

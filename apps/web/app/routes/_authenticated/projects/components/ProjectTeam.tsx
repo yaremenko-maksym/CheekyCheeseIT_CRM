@@ -190,7 +190,7 @@ export function ProjectTeam({
     <>
       <Section
         testId="effective-team-card"
-        title={<Trans>Склад</Trans>}
+        title={<Trans>Поточний склад</Trans>}
         titleId={TEAM_HEADING_ID}
         action={
           canAdd ? (

@@ -108,8 +108,25 @@ describe('ProjectTransactions: the split of an income', () => {
       'Дохід проєкту = 1 000 USD',
       'Сеньйору, 26% = 260 USD',
       'Дропу, 5% = 50 USD',
-      'Двом партнерам, порівну = 345 + 345 USD',
+      'Залишок після часток = 690 USD',
     ])
+    // The manager may have a share of what is left: it promises no even halves.
+    expect(split).not.toHaveTextContent(/50 \/ 50|порівну/)
+    await screen.findByTestId('tx-row-t-1')
+  })
+
+  it.each([
+    [{ effectiveSeniorSharePercent: 35, effectiveSeniorShareSource: 'TEAM' as const }, '600 USD'],
+    [{ effectiveSeniorSharePercent: 0, effectiveSeniorShareSource: null }, '950 USD'],
+    [{ effectiveSeniorSharePercent: 12.5, effectiveDropSharePercent: 3 }, '845 USD'],
+    [{ effectiveSeniorSharePercent: 30, effectiveDropSharePercent: 10 }, '600 USD'],
+    [{ effectiveSeniorSharePercent: 40 }, '550 USD'],
+    // 876.544 shows as whole cents.
+    [{ effectiveSeniorSharePercent: 12.3456, effectiveDropSharePercent: 0 }, '876,54 USD'],
+    [{ effectiveSeniorSharePercent: 0, effectiveDropSharePercent: 0 }, '1 000 USD'],
+  ])('what is left after %o is one sum: %s', async (over, left) => {
+    setup({ ...drop, ...over })
+    expect(screen.getByTestId('dist-remainder').textContent.replace(/\s/g, ' ')).toBe(left)
     await screen.findByTestId('tx-row-t-1')
   })
 

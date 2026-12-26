@@ -6,13 +6,16 @@ export const EXAMPLE_INCOME = 1000
 export interface IncomeSplit {
   senior: number
   drop: number
-  /** Two partners take the rest in halves. An odd last millionth goes to the first. */
-  partners: [number, number]
+  /**
+   * One sum: how it is divided further depends on the share of the manager, which the project does
+   * not carry and the senior and the drop may not see.
+   */
+  rest: number
 }
 
 /**
  * How one income is divided on a project with a drop, by the same rounding the API books with.
- * The parts always add up to the income: the rest is counted in whole millionths.
+ * The parts always add up to the income: what is left is counted in whole millionths.
  */
 export function splitIncome(
   income: number,
@@ -23,6 +26,5 @@ export function splitIncome(
   const drop = roundShareAmount(income, dropPercent)
   const units = (value: number) => Math.round(value * MONEY_SCALE)
   const rest = units(income) - units(senior) - units(drop)
-  const second = Math.trunc(rest / 2)
-  return { senior, drop, partners: [(rest - second) / MONEY_SCALE, second / MONEY_SCALE] }
+  return { senior, drop, rest: rest / MONEY_SCALE }
 }

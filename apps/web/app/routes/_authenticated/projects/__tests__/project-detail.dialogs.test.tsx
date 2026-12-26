@@ -180,7 +180,7 @@ it('a member who is off the team leaves the focus on the heading of the team', a
   await userEvent.click(question.getByRole('button', { name: 'Прибрати' }))
   await gone('remove-member-dialog')
   await gone('remove-member-btn')
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Склад' })).toHaveFocus())
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Поточний склад' })).toHaveFocus())
 })
 
 it('the way back from the question keeps the focus on the button of the member', async () => {
@@ -227,7 +227,9 @@ describe('the drop of the project', () => {
     await userEvent.click(await screen.findByTestId('detach-drop-confirm-btn'))
     await gone('detach-drop-dialog')
     await gone('detach-drop-btn')
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Склад' })).toHaveFocus())
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Поточний склад' })).toHaveFocus(),
+    )
   })
 })
 

@@ -80,6 +80,7 @@ const DATA: Record<NewNotificationType, unknown> = {
   // fixture would exercise the "data didn't parse" fallback instead of `BODIES.INVOICE_SIGNED`.
   INVOICE_SIGNED: { counterpartyName: PERSON, amount: '1500.000000', currency: 'USDT' },
   INVOICE_SIGN_REQUIRED: { amount: '1500.000000', currency: 'USDT' },
+  SALARY_ACCRUAL_FAILED: { month: '2026-11', count: 2 },
   VACANCY_APPLICATION: { vacancyTitle: 'Senior Frontend Engineer' },
   SOURCE_HEALTH_ALERT: { sourceName: 'remotive_api', state: 'FAILING' },
   SOURCE_HEALTH_WEEKLY_REPORT: {
@@ -128,6 +129,7 @@ const SUBJECT_TYPE: Record<NewNotificationType, NotificationEmailSource['subject
   // U5a: no subject page exists yet (the source page is unit U7), so the button opens the CRM.
   SOURCE_HEALTH_ALERT: null,
   SOURCE_HEALTH_WEEKLY_REPORT: null,
+  SALARY_ACCRUAL_FAILED: null,
 }
 
 const SUBJECT_ID = '33333333-3333-4333-8333-333333333333'
@@ -140,6 +142,7 @@ const LINK: Partial<Record<NewNotificationType, string>> = {
   INVOICE_SIGNED: '/documents/tx-1',
   INVOICE_SIGN_REQUIRED: '/documents/tx-1',
   VACANCY_APPLICATION: '/vacancies/vac-1',
+  SALARY_ACCRUAL_FAILED: '/finance',
 }
 
 function sourceFor(type: NewNotificationType): NotificationEmailSource {
@@ -178,8 +181,8 @@ const CYRILLIC = /[А-Яа-яЁёІіЇїЄєҐґ]/
 // ---------------------------------------------------------------------------
 
 describe('структурные пины — маршрут и каркас не зависят от языка', () => {
-  it('ровно пятнадцать типов: шестнадцатый обязан упасть здесь, а не молча уйти без шаблона', () => {
-    expect(NEW_NOTIFICATION_TYPES).toHaveLength(15)
+  it('ровно шестнадцать типов: семнадцатый обязан упасть здесь, а не молча уйти без шаблона', () => {
+    expect(NEW_NOTIFICATION_TYPES).toHaveLength(16)
   })
 
   const HREF: Record<NewNotificationType, string> = {
@@ -198,6 +201,7 @@ describe('структурные пины — маршрут и каркас н�
     VACANCY_APPLICATION: `${FRONTEND}/vacancies/vac-1`,
     SOURCE_HEALTH_ALERT: `${FRONTEND}/`,
     SOURCE_HEALTH_WEEKLY_REPORT: `${FRONTEND}/`,
+    SALARY_ACCRUAL_FAILED: `${FRONTEND}/finance`,
   }
 
   describe.each(LOCALES)('%s', (locale) => {
@@ -407,6 +411,11 @@ const GOLDEN: Record<Locale, Golden> = {
       text: 'Джерело «remotive_api»: запити завершуються помилкою.\nДеталі — у CRM.',
       button: 'Відкрити CRM',
     },
+    SALARY_ACCRUAL_FAILED: {
+      subject: 'Зарплати не нараховано',
+      text: 'Після останньої автоматичної спроби частина людей залишилася без зарплати. Місяць і кількість — у CRM. Додайте ці зарплати вручну.',
+      button: 'Відкрити',
+    },
     SOURCE_HEALTH_WEEKLY_REPORT: {
       subject: 'Тижневий звіт джерел',
       text: 'Тиждень з 26 жовтня.\nremotive_api: справне; змін стану — 2; запусків — 140; свіжість: медіана 12 хв, 90-й перцентиль 95 хв; запитів — 150; отримано — 2.5 МБ.\njobicy_api: збої; змін стану — 1; запусків — 30; свіжість не вимірюється; запитів — 30; отримано — 0 МБ.',
@@ -483,6 +492,11 @@ const GOLDEN: Record<Locale, Golden> = {
       subject: 'Vacancy source failure: “remotive_api”',
       text: 'Source “remotive_api”: requests are failing.\nDetails are in the CRM.',
       button: 'Open the CRM',
+    },
+    SALARY_ACCRUAL_FAILED: {
+      subject: 'Salaries not created',
+      text: 'After the last automatic attempt some people still have no salary. The month and the number are in the CRM. Add these salaries by hand.',
+      button: 'Open',
     },
     SOURCE_HEALTH_WEEKLY_REPORT: {
       subject: 'Weekly source report',

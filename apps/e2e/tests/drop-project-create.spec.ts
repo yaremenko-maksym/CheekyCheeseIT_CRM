@@ -17,7 +17,7 @@
  *      - The detail page renders the «Drop-проект» badge.
  *      - The detail page renders the distribution breakdown (
  *        `data-testid="project-drop-distribution"`) with senior + drop +
- *        partner shares matching the canonical 26 / 5 / 50-50 split.
+ *        remainder amounts for a 20 / 5 split.
  *
  * Cleanup: cascade-archive the drop (removes the project too).
  */
@@ -118,10 +118,10 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       await expect(breakdown).toBeVisible({ timeout: 10_000 })
 
       // On a $1000 income: the drop-project senior override 20% -> $200, drop 5% -> $50,
-      // partners split the remaining $750 -> $375 each.
+      // $750 is left, shown as one sum.
       await expect(breakdown.getByTestId('dist-senior-share')).toContainText('200 USD')
       await expect(breakdown.getByTestId('dist-drop-share')).toContainText('50 USD')
-      await expect(breakdown.getByTestId('dist-partner-share')).toContainText('375 + 375 USD')
+      await expect(breakdown.getByTestId('dist-remainder')).toHaveText('750 USD')
 
       // Backend sanity (REST) — drop id matches.
       const projectRes = await page.request.get(`${REAL_API}/projects/${created.id}`)

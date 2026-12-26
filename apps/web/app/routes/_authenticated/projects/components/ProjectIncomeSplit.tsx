@@ -43,7 +43,7 @@ export function ProjectIncomeSplit({
   }
   const seniorPercent = seniorShareInForce(project).percent
   const dropPercent = dropShareInForce(project)
-  const { senior, drop, partners } = splitIncome(EXAMPLE_INCOME, seniorPercent, dropPercent)
+  const { senior, drop, rest } = splitIncome(EXAMPLE_INCOME, seniorPercent, dropPercent)
   const amount = (value: number) => formatNumber(value, locale, { maximumFractionDigits: 2 })
   return (
     <Section testId="project-drop-distribution" title={title}>
@@ -55,10 +55,8 @@ export function ProjectIncomeSplit({
         <SplitRow label={<Trans>Дропу, {dropPercent}%</Trans>}>
           <span data-testid="dist-drop-share">{amount(drop)} USD</span>
         </SplitRow>
-        <SplitRow label={<Trans>Двом партнерам, порівну</Trans>}>
-          <span data-testid="dist-partner-share">
-            {amount(partners[0])} + {amount(partners[1])} USD
-          </span>
+        <SplitRow label={<Trans>Залишок після часток</Trans>}>
+          <span data-testid="dist-remainder">{amount(rest)} USD</span>
         </SplitRow>
       </dl>
     </Section>

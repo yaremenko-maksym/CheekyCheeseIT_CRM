@@ -65,6 +65,7 @@ export const NOTIFICATION_TITLES: Record<NewNotificationType, string> = {
   // U5a: Ukrainian like the frozen three; the producer writes it straight into `title`.
   SOURCE_HEALTH_ALERT: 'Збій джерела вакансій',
   SOURCE_HEALTH_WEEKLY_REPORT: 'Тижневий звіт джерел',
+  SALARY_ACCRUAL_FAILED: 'Зарплати не нараховано',
 }
 
 /**
@@ -145,6 +146,10 @@ export const NOTIFICATION_TITLE_MESSAGES: Record<NewNotificationType, MessageDes
   SOURCE_HEALTH_WEEKLY_REPORT: /* i18n */ {
     id: 'notification.SOURCE_HEALTH_WEEKLY_REPORT.title',
     message: 'Тижневий звіт джерел',
+  },
+  SALARY_ACCRUAL_FAILED: /* i18n */ {
+    id: 'notification.SALARY_ACCRUAL_FAILED.title',
+    message: 'Зарплати не нараховано',
   },
 }
 
@@ -353,6 +358,10 @@ export const DETAIL_MESSAGES = {
     id: 'notification.SOURCE_HEALTH_WEEKLY_REPORT.detail',
     message: 'Тиждень з {weekStart}: джерел — {total}, зі зміною стану — {changed}',
   },
+  SALARY_ACCRUAL_FAILED: /* i18n */ {
+    id: 'notification.SALARY_ACCRUAL_FAILED.detail',
+    message: 'Без зарплати за {month} — {count}. Додайте вручну',
+  },
 } satisfies Record<string, MessageDescriptor>
 
 /**
@@ -418,6 +427,10 @@ export const ACTION_LABELS: Record<
   SOURCE_HEALTH_WEEKLY_REPORT: /* i18n */ {
     id: 'notification.action.SOURCE_HEALTH_WEEKLY_REPORT',
     message: 'Відкрити CRM',
+  },
+  SALARY_ACCRUAL_FAILED: /* i18n */ {
+    id: 'notification.action.SALARY_ACCRUAL_FAILED',
+    message: 'Відкрити фінанси',
   },
 }
 
