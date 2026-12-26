@@ -340,8 +340,8 @@ describe('accepting', () => {
     expect(asked('/onboarding/status')).toBe(0)
   })
 
-  // Main queues such a press and sends it after the reconnect. Here nobody agrees to a text later,
-  // away from the screen: the press is refused, and only another one sends.
+  // Nobody agrees to a text later, away from the screen: the press is refused, and only another one
+  // sends.
   describe('pressed offline', () => {
     const connection = (is: boolean) => {
       online(is)
