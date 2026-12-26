@@ -362,7 +362,7 @@ export function JobQueueCard({
       }}
       footer={
         card ? (
-          <div data-testid="job-queue-card-footer" className="flex w-full gap-2">
+          <div data-testid="job-queue-card-footer" className="flex w-full items-center gap-2">
             <OpenOriginalButton scope={scope} card={card} />
             <HideButton
               scope={scope}
