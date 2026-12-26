@@ -34,18 +34,7 @@ import { kyivToday } from '@crm/shared'
 
 vi.mock('@/lib/axios', () => ({
   api: {
-    get: vi.fn().mockImplementation((url: string) => {
-      if (url.startsWith('/users')) {
-        return Promise.resolve({
-          data: [
-            { id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' },
-            { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' },
-            { id: 'hr-id', displayName: 'HR Person', role: 'HR' },
-          ],
-        })
-      }
-      return Promise.resolve({ data: [] })
-    }),
+    get: vi.fn().mockResolvedValue({ data: [] }),
     post: vi.fn().mockResolvedValue({ data: {} }),
     patch: vi.fn().mockResolvedValue({ data: {} }),
   },
@@ -55,6 +44,11 @@ const paySalaryMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
+    getCashParties: () =>
+      Promise.resolve([
+        { id: 'maksym-id', displayName: 'Максим' },
+        { id: 'kostya-id', displayName: 'Костя' },
+      ]),
   },
 }))
 

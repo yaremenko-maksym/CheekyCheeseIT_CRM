@@ -571,11 +571,17 @@ describe.each(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'] as const)('the key o
 
 it('a salary with a taken key keeps it, as on main', async () => {
   const { send, fail } = answers()
-  const id = sendCreate('adm', content({ send }))
+  const refresh = vi.fn(() => Promise.resolve())
+  const id = sendCreate('adm', content({ send, refresh }))
   await fail(salaryConflict())
+  // Its row exists: the lists are read again, for the person to find it.
+  expect(refresh).toHaveBeenCalledTimes(1)
   sendCorrected(id, content({ send }))
   await settle()
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+  // A new form is another salary.
+  sendCreate('adm', content({ send }))
+  expect(send.mock.calls[2]).not.toEqual(send.mock.calls[0])
 })
 
 it('a lost salary whose key is taken is refused for good, under the same key', async () => {

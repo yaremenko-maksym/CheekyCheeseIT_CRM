@@ -159,7 +159,7 @@ export function DropBalanceCard({
 
             <Separator orientation="vertical" className="h-8" />
 
-            {/* В работе */}
+            {/* Incomes awaiting validation or payout */}
             <div className="flex flex-col items-center gap-0.5 flex-1">
               <div className="flex items-center gap-1">
                 <Clock className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
@@ -170,8 +170,8 @@ export function DropBalanceCard({
                   {pendingIncomesCount}
                 </span>
               </div>
-              <span className="text-xs text-muted-foreground">
-                <Trans>У роботі</Trans>
+              <span className="text-center text-xs text-muted-foreground">
+                <Trans>Очікують валідації або виплати</Trans>
               </span>
             </div>
 

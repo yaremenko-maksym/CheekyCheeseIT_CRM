@@ -19,11 +19,7 @@ vi.mock('@/context/auth', () => ({
 
 const FAKE_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20261201' }
 const KOSTYA = { id: 'kostya-id', displayName: 'Костя', role: 'ADMIN' }
-const defaultUsers = () => Promise.resolve({ data: [ADMIN, KOSTYA] })
-// Per-test override of the `/users` answer (error, pending, a list without the viewer).
-let usersResponse: () => Promise<unknown> = defaultUsers
 const getMock = vi.fn().mockImplementation((url: string) => {
-  if (url.startsWith('/users')) return usersResponse()
   if (url.startsWith('/finance/exchange-rate')) return Promise.resolve({ data: FAKE_RATES })
   return Promise.resolve({ data: [] })
 })
@@ -38,7 +34,10 @@ vi.mock('@/lib/axios', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const settleMock = vi.fn().mockResolvedValue({})
-const getCashPartiesMock = vi.fn().mockResolvedValue([{ id: 'maksym-id', displayName: 'Максим' }])
+const defaultParties = () => Promise.resolve([ADMIN, KOSTYA])
+// Per-test override of the cash-parties answer (error, pending, a list without the viewer).
+let partiesResponse: () => Promise<unknown> = defaultParties
+const getCashPartiesMock = vi.fn(() => partiesResponse())
 vi.mock('../../../api', () => ({
   financeApi: {
     settleSeniorPayoutFromTransaction: (...args: unknown[]) => settleMock(...args),
@@ -77,7 +76,8 @@ function renderDialog(tx: unknown) {
 beforeEach(async () => {
   await loadCatalog('uk')
   currentUser = MANAGER
-  usersResponse = defaultUsers
+  partiesResponse = defaultParties
+  getCashPartiesMock.mockClear()
   settleMock.mockClear()
   getMock.mockClear()
 })
@@ -303,7 +303,7 @@ describe('SettleSeniorPayoutDialog — ADMIN defaults to himself as payer', () =
 })
 
 // S1 fix round 2: the ADMIN default is only the card he can see. A failed, pending or foreign
-// `/users` list leaves no payer picked, so nothing is sent for a payer the UI never showed.
+// list leaves no payer picked, so nothing is sent for a payer the UI never showed.
 describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he sees', () => {
   const ADMIN_IOU = { ...SENIOR_IOU, receiverName: 'Senior Person', payKeepsReceipt: true }
 
@@ -311,10 +311,10 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     currentUser = ADMIN
   })
 
-  it('a closed dialog (no row) asks /users for nothing', async () => {
+  it('a closed dialog (no row) asks for no payer list', async () => {
     renderDialog(null)
     await new Promise((r) => setTimeout(r, 0))
-    expect(getMock.mock.calls.some(([url]) => String(url).startsWith('/users'))).toBe(false)
+    expect(getCashPartiesMock).not.toHaveBeenCalled()
   })
 
   async function expectBlocked() {
@@ -336,8 +336,8 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     )
   })
 
-  it('a failed /users list: load error, no card, submit sends nothing; a retry restores the default', async () => {
-    usersResponse = () => Promise.reject(new Error('network'))
+  it('a failed payer list: load error, no card, submit sends nothing; a retry restores the default', async () => {
+    partiesResponse = () => Promise.reject(new Error('network'))
     renderDialog(ADMIN_IOU)
     expect(await screen.findByTestId('settle-senior-payers-error')).toHaveTextContent(
       'Не вдалося завантажити список платників.',
@@ -345,7 +345,7 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     expect(screen.queryByTestId('settle-senior-account-admin-maksym-id')).not.toBeInTheDocument()
     await expectBlocked()
 
-    usersResponse = defaultUsers
+    partiesResponse = defaultParties
     fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
       'border-primary',
@@ -353,20 +353,20 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     expect(screen.queryByTestId('settle-senior-payers-error')).not.toBeInTheDocument()
   })
 
-  it('a /users list still loading: submit sends nothing', async () => {
-    usersResponse = () => new Promise(() => {})
+  it('a payer list still loading: submit sends nothing', async () => {
+    partiesResponse = () => new Promise(() => {})
     renderDialog(ADMIN_IOU)
     await screen.findByTestId('settle-senior-submit')
     await expectBlocked()
   })
 
   it('a payer-required error from a failed list goes once a retry loads it and his card is picked', async () => {
-    usersResponse = () => Promise.reject(new Error('network'))
+    partiesResponse = () => Promise.reject(new Error('network'))
     renderDialog(ADMIN_IOU)
     await screen.findByTestId('settle-senior-payers-error')
     await expectBlocked()
 
-    usersResponse = defaultUsers
+    partiesResponse = defaultParties
     fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId('settle-senior-account-admin-maksym-id')).toHaveClass(
       'border-primary',
@@ -375,8 +375,8 @@ describe('SettleSeniorPayoutDialog — ADMIN default follows the payer list he s
     expect(settleMock).not.toHaveBeenCalled()
   })
 
-  it('a /users list without him: nothing preselected, submit sends nothing', async () => {
-    usersResponse = () => Promise.resolve({ data: [KOSTYA] })
+  it('a payer list without him: nothing preselected, submit sends nothing', async () => {
+    partiesResponse = () => Promise.resolve([KOSTYA])
     renderDialog(ADMIN_IOU)
     expect(await screen.findByTestId('settle-senior-account-admin-kostya-id')).not.toHaveClass(
       'border-primary',

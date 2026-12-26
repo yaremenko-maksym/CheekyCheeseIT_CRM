@@ -266,7 +266,7 @@ export async function purgeStalePostings(db: DatabaseService, now: Date): Promis
   // A REJECTED suggestion cascades away with its posting (`ON DELETE
   // CASCADE`), so after 90 days the vacancy could be collected again, find no
   // suggestion row, and be offered to the same senior a second time — the
-  // exact "уже отклонённое не показывать повторно" promise, broken by the
+  // exact "never show a rejected one again" promise, broken by the
   // retention job rather than by the filter. Anything the senior has ANSWERED
   // (applied or rejected) is a decision we must not forget.
   //
