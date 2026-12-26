@@ -17,6 +17,7 @@ import { TransactionsController } from './transactions.controller'
 import { DatabaseService } from '../database/database.service'
 import { ZodExceptionFilter } from '../zod-exception.filter'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { waitUntilAllBlockedBy } from './__test-helpers__/real-locks'
 import { TransactionsService } from './transactions.service'
 import type { InvoicesService } from '../invoices/invoices.service'
 import { documents, projects, transactions, users } from '../database/schema'
@@ -689,24 +690,16 @@ describe.skipIf(!hasDatabaseUrl())(
       try {
         await holder.query('BEGIN')
         await holder.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [MANAGER_RECEIVER_ID])
-        const racing = Promise.all([
+        const racing = [
           post('/api/transactions/manager-payout', ADMIN, payload),
           post('/api/transactions/manager-payout', ADMIN, payload),
-        ])
-        let waiting = 0
-        for (let i = 0; i < 200 && waiting < 2; i++) {
-          await new Promise((r) => setTimeout(r, 25))
-          const { rows } = await holder.query<{ n: string }>(
-            `SELECT count(*) AS n FROM pg_stat_activity
-             WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))`,
-          )
-          waiting = Number(rows[0]!.n)
-        }
-        expect(waiting).toBe(2)
+        ]
+        await waitUntilAllBlockedBy(_testPool!, holder, racing)
         await holder.query('COMMIT')
-        answers = await racing
+        answers = await Promise.all(racing)
       } finally {
-        holder.release()
+        // Destroyed, not reused: a failed wait must not hand an open transaction to the pool.
+        holder.release(true)
       }
       expect(answers.map((a) => a.status)).toEqual([201, 201])
       const ids = answers.map((a) => (a.json as { id: string }).id)

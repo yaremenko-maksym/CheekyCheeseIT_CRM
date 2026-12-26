@@ -169,7 +169,7 @@ export function DropBalanceCard({
                 </span>
               </div>
               <span className="text-center text-xs text-muted-foreground">
-                <Trans>Очікують валідації або виплати</Trans>
+                <Trans>Доходи в роботі</Trans>
               </span>
             </div>
 

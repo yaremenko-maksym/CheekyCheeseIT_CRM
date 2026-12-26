@@ -659,13 +659,16 @@ describe('a failed create refreshes the lists when its row may exist', () => {
     ])
   })
 
-  it('a salary key conflict: the list and the summary', async () => {
+  it('a salary key conflict: the lists and the parts on record for the month', async () => {
     const err = failure(409, {
       statusCode: 409,
       code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
       message: 'Not saved',
     })
-    expect(await refreshedAfter(createSalary, err, { type: 'SALARY' })).toEqual(LISTS)
+    expect(await refreshedAfter(createSalary, err, { type: 'SALARY' })).toEqual([
+      ...LISTS,
+      { queryKey: ['finance', 'salary-parts'] },
+    ])
   })
 
   it('a type without a create key (manager payout) with a lost answer: the lists too', async () => {
