@@ -47,6 +47,15 @@ describe('hero amount', () => {
     expect(field()).not.toHaveAttribute('aria-describedby')
   })
 
+  it('the first press takes the whole amount, the next one is the browser’s (QA-M-4)', () => {
+    hero({ amount: '1060.5' })
+    expect(fireEvent.mouseDown(field())).toBe(false)
+    expect(field()).toHaveFocus()
+    const { selectionStart, selectionEnd } = field() as HTMLInputElement
+    expect([selectionStart, selectionEnd]).toEqual([0, 6])
+    expect(fireEvent.mouseDown(field())).toBe(true)
+  })
+
   it('Tab and Shift+Tab into a filled amount replace it, not add to it (QA-M-4)', async () => {
     const user = userEvent.setup()
     hero({ amount: '1060.5' })

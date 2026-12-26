@@ -73,3 +73,50 @@ describe('useListedDetail', () => {
     expect(foreign.result.current[2]).toBeNull()
   })
 })
+
+describe('useListedDetail: a row the address asks for', () => {
+  const show = (initial: { rows: Row[]; loading: boolean; isFetching: boolean }) =>
+    renderHook((p) => useListedDetail(p.rows, p.loading, undefined, 'a', p.isFetching), {
+      initialProps: initial,
+    })
+  const NONE = { rows: [] as Row[], loading: false, isFetching: false }
+
+  it('is missing only once the list is read to the end without it', () => {
+    const { result, rerender } = show({ rows: [], loading: true, isFetching: true })
+    expect(result.current[3].isMissing).toBe(false)
+    rerender({ ...NONE, isFetching: true })
+    expect(result.current[3].isMissing).toBe(false)
+    expect(result.current[2]).toBe('a')
+    rerender(NONE)
+    expect(result.current[3].isMissing).toBe(true)
+    expect(result.current[2]).toBeNull()
+  })
+
+  it('opens the row a cached list lacked and the new read brought', () => {
+    const { result, rerender } = show({ ...NONE, isFetching: true })
+    rerender({ ...NONE, rows: [{ id: 'a', status: 'PAID' }] })
+    expect(result.current[0]?.id).toBe('a')
+    expect(result.current[3].isMissing).toBe(false)
+  })
+
+  it('a row that was open and left the list is closed, not missing', () => {
+    const { result, rerender } = show({ ...NONE, rows: [{ id: 'a', status: 'PAID' }] })
+    rerender({ ...NONE, isFetching: true })
+    expect(result.current[2]).toBeNull()
+    expect(result.current[3].isMissing).toBe(false)
+  })
+
+  it('is forgotten on dismissal and when another row opens', () => {
+    const { result } = show(NONE)
+    act(() => result.current[3].forgetMissing())
+    expect(result.current[3].isMissing).toBe(false)
+    const other = show(NONE)
+    const b = { id: 'b', status: 'PAID' }
+    act(() => {
+      other.rerender({ ...NONE, rows: [b] })
+      other.result.current[1](b)
+    })
+    expect(other.result.current[0]).toEqual(b)
+    expect(other.result.current[3].isMissing).toBe(false)
+  })
+})

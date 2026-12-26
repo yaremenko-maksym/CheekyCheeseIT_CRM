@@ -1,6 +1,6 @@
 /** Phone / tablet list (§3.1, §3.2): day groups, chip row, match line and the §4 states. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { FinanceSearch } from '../../finance-search'
@@ -436,5 +436,21 @@ describe('a create on its way', () => {
     expect(row).toHaveAccessibleName(/, Зберігаємо$/)
     fireEvent.click(row!)
     expect(onDetail).toHaveBeenCalledWith(expect.objectContaining({ id: 'draft:d1' }))
+  })
+})
+
+describe('TransactionList: row menus on a tablet', () => {
+  it('shows a menu only when asked, and only on a row with something to do', () => {
+    const actionHandlers = { onValidate: vi.fn() } as unknown as NonNullable<
+      TransactionListProps['actionHandlers']
+    >
+    setup({ actionHandlers })
+    expect(screen.queryByTestId('tx-row-menu-b')).toBeNull()
+    cleanup()
+    setup({ actionHandlers, hasRowMenus: true })
+    expect(screen.getByTestId('tx-row-menu-b')).toBeInTheDocument()
+    cleanup()
+    setup({ hasRowMenus: true })
+    expect(screen.queryByTestId('tx-row-menu-b')).toBeNull()
   })
 })

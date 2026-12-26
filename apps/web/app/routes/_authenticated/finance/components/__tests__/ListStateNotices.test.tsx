@@ -6,6 +6,9 @@ import { renderToString } from 'react-dom/server'
 import {
   ColdOfflineState,
   LoadErrorState,
+  MissingDetailNotice,
+  RatesNotice,
+  ReadState,
   StaleDataNotice,
   dataStamp,
   useOnline,
@@ -122,5 +125,59 @@ describe('ListStateNotices edges (mutation round 2)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
     fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('RatesNotice and MissingDetailNotice', () => {
+  it('missing rates are a status with a retry', () => {
+    const onRetry = vi.fn()
+    wrap(<RatesNotice onRetry={onRetry} />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Курс недоступний. Суми показано у валюті транзакції.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('a transaction that cannot be opened is an alert the person puts away', () => {
+    const onDismiss = vi.fn()
+    wrap(<MissingDetailNotice onDismiss={onDismiss} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Транзакцію не знайдено. Її видалено, або у вас немає до неї доступу.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ReadState: one page says «no connection» once', () => {
+  const show = (over: { error?: boolean; isOfflineTold?: boolean }) =>
+    wrap(
+      <ReadState
+        loading={false}
+        error={false}
+        updatedAt={1}
+        onRetry={vi.fn()}
+        errorTitle="x"
+        skeleton={null}
+        {...over}
+      >
+        rows
+      </ReadState>,
+    )
+
+  it('offline: a list keeps its rows, and is silent when another list has said it', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const first = show({})
+    expect(screen.getByTestId('finance-offline-notice')).toBeInTheDocument()
+    first.unmount()
+    show({ isOfflineTold: true })
+    expect(screen.queryByTestId('finance-offline-notice')).toBeNull()
+    expect(screen.getByText('rows')).toBeInTheDocument()
+  })
+
+  it('online: its own failed read is still told', () => {
+    show({ isOfflineTold: true, error: true })
+    expect(screen.getByTestId('finance-refetch-failed')).toBeInTheDocument()
   })
 })

@@ -70,6 +70,13 @@ describe('SalaryList', () => {
     expect(rows[0]).toHaveTextContent('+2 150,00 USD')
   })
 
+  it('in English the paid date is day first, with a slash', async () => {
+    await loadCatalog('en')
+    setup()
+    expect(screen.getAllByTestId('salary-list-row')[1]).toHaveTextContent('05/11')
+    await loadCatalog('uk')
+  })
+
   it('shows the pill only when not paid, and the paid date otherwise', () => {
     setup()
     const [nov, oct] = screen.getAllByTestId('salary-list-row')

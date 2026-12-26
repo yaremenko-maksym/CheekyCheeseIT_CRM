@@ -38,7 +38,7 @@ export interface DeskTableProps {
   onMove: (tx: TransactionDto) => void
 }
 
-// Tracks (§3.3): Дата 72, Опис 340–420, Сума 168, Чек 56, Тип 96, Проєкт the rest (≥ 150), «…» 48.
+// Tracks (§3.3): Дата 72, Опис 280–420, Сума 190, Чек 56, Тип 168, Проєкт the rest, «…» 48.
 // The table container is a size container; a track shows only when the whole row of tracks to its
 // left plus itself fits (drop order: Проєкт, Тип, Чек), so surviving tracks keep their width.
 // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
@@ -207,7 +207,7 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, '@min-[930px]:w-[clamp(300px,31cqw,420px)]')}
+              className={cn(th, '@min-[930px]:w-[clamp(280px,29cqw,420px)]')}
               aria-sort={ariaSort('description')}
             >
               {header('description', t`Опис`)}
@@ -230,14 +230,14 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, SHOW_TYPE, 'w-44')}
+              className={cn(th, SHOW_TYPE, 'w-42 px-2')}
             >
               {t`Тип`}
             </th>
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, SHOW_PROJECT, 'min-w-[150px]')}
+              className={cn(th, SHOW_PROJECT, 'px-2')}
             >
               {t`Проєкт`}
             </th>
@@ -314,8 +314,9 @@ export function DeskTable({
                   ) : null}
                 </td>
                 <td className={td}>
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="min-w-0 break-words font-medium">
+                  {/* A status too long to stand beside the name goes under it, and the name keeps its width. */}
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                    <span className="min-w-0 flex-[1_1_7rem] break-words font-medium">
                       {/* SR-L-2: a row with no party and no project is titled by its type, never blank. */}
                       {counterpartyTitle(tx, role, currentUserId, company) ||
                         i18n._(TYPE_LABEL_MESSAGES[tx.type])}
@@ -343,13 +344,13 @@ export function DeskTable({
                 </td>
                 <td
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  className={cn('px-3 py-1 align-top', SHOW_TYPE, 'text-muted-foreground')}
+                  className={cn('px-2 py-1 align-top', SHOW_TYPE, 'text-muted-foreground')}
                 >
                   <span className={TWO_LINES}>{i18n._(TYPE_LABEL_MESSAGES[tx.type])}</span>
                 </td>
                 <td
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  className={cn('px-3 py-1 align-top', SHOW_PROJECT, 'text-muted-foreground')}
+                  className={cn('px-2 py-1 align-top', SHOW_PROJECT, 'text-muted-foreground')}
                 >
                   <span className={TWO_LINES}>{rowPlace(tx, locale) ?? t`Без проєкту`}</span>
                 </td>

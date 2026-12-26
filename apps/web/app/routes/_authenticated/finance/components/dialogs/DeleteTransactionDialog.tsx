@@ -129,7 +129,12 @@ export function DeleteTransactionDialog({
           />
         </CrmDialogBody>
         <WriteDialogFooter>
-          <Button variant="outline" size="sm" onClick={() => handleClose()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleClose()}
+            data-testid="delete-tx-cancel"
+          >
             {t`Скасувати`}
           </Button>
           <WriteButton

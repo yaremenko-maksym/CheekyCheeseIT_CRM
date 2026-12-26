@@ -37,6 +37,8 @@ describe('getRowActions — validate (ADMIN · SENIOR_INCOME · PENDING)', () =>
   const ok = tx({ type: 'SENIOR_INCOME', status: 'PENDING' })
   it('all true', () => expect(on(ok, 'ADMIN')).toContain('validate'))
   it('not ADMIN', () => expect(on(ok, 'SENIOR')).not.toContain('validate'))
+  it('DROP_INCOME: listed in the queue, no action of its own', () =>
+    expect(on({ ...ok, type: 'DROP_INCOME' }, 'ADMIN')).not.toContain('validate'))
   it('other type', () =>
     expect(on({ ...ok, type: 'ADMIN_INCOME' }, 'ADMIN')).not.toContain('validate'))
   it('other status', () =>

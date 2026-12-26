@@ -130,6 +130,13 @@ describe('/finance route options', () => {
 })
 
 describe('/finance URL and data', () => {
+  it('a wrong value in the address is dropped, not turned into an empty list', async () => {
+    rows.push(tx({}))
+    url.search = { type: 'NOPE', month: '2026-99' }
+    renderPage()
+    expect(await screen.findByTestId('tx-row-tx-1')).toBeInTheDocument()
+  })
+
   it('a search writes the URL with replace', async () => {
     rows.push(tx({}))
     renderPage()

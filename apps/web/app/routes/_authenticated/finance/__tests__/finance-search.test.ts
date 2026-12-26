@@ -149,7 +149,7 @@ describe('clearForEmptyState (A-11)', () => {
 })
 
 describe('isValidateQueueRow (M22)', () => {
-  it('matches a live pending SENIOR_INCOME only, the row that carries «Валідувати»', () => {
+  it('matches a live pending income of a SENIOR or a DROP, as the queue of the dialog counts it', () => {
     const row = tx({ type: 'SENIOR_INCOME', status: 'PENDING' })
     expect(isValidateQueueRow(row)).toBe(true)
     expect(isValidateQueueRow({ ...row, deletedAt: '2026-09-02T10:00:00.000Z' })).toBe(false)

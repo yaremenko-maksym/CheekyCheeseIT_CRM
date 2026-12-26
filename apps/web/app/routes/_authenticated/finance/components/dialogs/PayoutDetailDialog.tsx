@@ -66,7 +66,7 @@ export function PayoutDetailDialog({
         if (!v) handleClose()
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-xl" data-testid="payout-detail-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-xl" data-testid="payout-detail-dialog">
         <CrmDialogHeader>
           <DialogTitle className="flex items-center gap-2" data-testid="payout-detail-title">
             {state.isPaid ? t`Виплата (оплачена)` : t`Підтвердити виплату`}

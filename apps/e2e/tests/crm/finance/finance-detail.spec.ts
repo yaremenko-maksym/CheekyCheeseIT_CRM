@@ -47,9 +47,6 @@ function row(i: number, over: object = {}) {
 
 async function open(page: Page, rows: ReturnType<typeof row>[], path = '/finance') {
   await mockAuthAs(page, USERS.admin)
-  await page.route(new RegExp(`${API_RE}/finance/exchange-rate`), (r) =>
-    r.fulfill({ json: { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-11-28' } }),
-  )
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     jsonValid(r, transactionSchema.array(), rows),
   )
@@ -273,7 +270,8 @@ for (const width of [320, 375, 768])
     const letters = tops.map((top) =>
       parts.filter((part) => part.top === top).reduce((n, part) => n + part.text.length, 0),
     )
-    if (letters.length === 2) expect(Math.min(...letters)).toBeGreaterThanOrEqual(12)
+    // One line holds all 36 signs; of two, the shorter one holds 12 at least.
+    expect(Math.min(...letters)).toBeGreaterThanOrEqual(12)
   })
 
 test('375: Back and Forward of the browser close and open the detail, the filters stay', async ({

@@ -541,7 +541,7 @@ export function TransactionsTable({
           </span>
         }
       />
-      {cached && onRetry ? (
+      {cached && onRetry && (!online || (error && !loading)) ? (
         // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
         <div className="px-4 pt-2">
           <StaleDataNotice

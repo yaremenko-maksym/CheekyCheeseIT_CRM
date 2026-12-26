@@ -73,6 +73,9 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
+}))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -149,6 +152,7 @@ const UAH_DROP_TX = {
 
 beforeEach(async () => {
   resetRowWrites()
+  clearSnackbars()
   await loadCatalog('uk')
 })
 
@@ -396,6 +400,16 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     expect(message).toContain('USDT')
   })
 
+  it('an obligation with nothing left to pay is told as closed, with no amount', async () => {
+    renderDialog({ ...(TX as object), amount: '0' })
+    await pickPayer()
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() =>
+      expect(toldNow()).toEqual(['Зобов’язання закрито без розрахунку: Senior Person']),
+    )
+  })
+
   it('submitting a SENIOR settle still shows the original success toast', async () => {
     renderDialog(TX)
     await pickPayer()
@@ -577,7 +591,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     // Default: the obligation's own UAH → the obligation figure, unconverted.
     await waitFor(() =>
       expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue(
-        '4150.00',
+        '4150,00',
       ),
     )
     // USDT → 4150 UAH / 41.50 = 100 USDT.
@@ -941,7 +955,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     // STALE 'USDT' from the first tx → shows the USDT-CONVERTED figure, 100.00.
     await waitFor(() =>
       expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue(
-        '4150.00',
+        '4150,00',
       ),
     )
   })

@@ -87,6 +87,12 @@ async function openFinance(page: Page, tx: object, user: MockedUser = USERS.admi
   return sent
 }
 
+const fromMenu = (key: string) => async (page: Page) => {
+  await openDetail(page)
+  await page.getByTestId('row-action-more').tap()
+  return page.getByTestId(`row-action-${key}`)
+}
+
 const QUESTIONS: Question[] = [
   {
     name: 'edit',
@@ -144,6 +150,14 @@ const QUESTIONS: Question[] = [
     answer: 'confirm-payout-submit',
     back: 'confirm-payout-cancel',
   },
+  {
+    name: 'delete',
+    row: row({ ...JUNIOR, type: 'SALARY', status: 'PENDING', salaryMonth: '2026-11' }),
+    launcher: fromMenu('delete'),
+    question: 'delete-tx-reason-input',
+    answer: 'delete-tx-confirm-button',
+    back: 'delete-tx-cancel',
+  },
 ]
 
 for (const width of [320, 375])
@@ -188,6 +202,60 @@ for (const width of [320, 375])
         await expect.poll(() => sent.writes).toBe(1)
       })
   })
+
+const OWED = row({
+  type: 'SENIOR_INCOME',
+  status: 'VALIDATED',
+  receiverId: USERS.senior.id,
+  receiverName: USERS.senior.displayName,
+  receiverLabel: null,
+  projectId: '00000000-0000-4000-8000-0000000000aa',
+  projectName: 'Orbit',
+})
+
+test.describe('375, by touch: the window that asks the company for a payout', () => {
+  test.use({ viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true })
+  for (const [from, launcher] of [
+    ['the strip over the list', async (page: Page) => page.getByTestId('company-share-cta-button')],
+    ['the row', action('initiate')],
+  ] as const)
+    test(`opened from ${from}: the second tap on its last button sends nothing`, async ({
+      page,
+    }) => {
+      await openFinance(page, OWED, USERS.senior)
+      let requests = 0
+      await page.route(new RegExp(`${API_RE}/payout-requests$`), (r) => {
+        if (r.request().method() === 'POST') requests += 1
+        return r.abort()
+      })
+      const modal = page.getByTestId('company-share-payout-modal')
+      const send = page.getByTestId('company-share-create-payout')
+      await (await launcher(page)).tap()
+      await expect(modal).toBeVisible()
+      await page.waitForTimeout(700)
+      const spot = await middle(send)
+      await modal.getByTestId('dialog-close').tap()
+      await expect(modal).toHaveCount(0)
+      for (const wait of [100, 200, 300]) {
+        const button = await launcher(page)
+        await expect(button).toBeVisible()
+        await page.waitForTimeout(400)
+        await button.tap()
+        await page.waitForTimeout(wait)
+        await page.touchscreen.tap(...spot)
+        await page.waitForTimeout(600)
+        await expect(modal, `${wait} ms`).toBeVisible()
+        expect(requests, `${wait} ms`).toBe(0)
+        await modal.getByTestId('dialog-close').tap()
+        await expect(modal).toHaveCount(0)
+      }
+      // A press of its own counts.
+      await (await launcher(page)).tap()
+      await page.waitForTimeout(600)
+      await page.touchscreen.tap(...spot)
+      await expect.poll(() => requests).toBe(1)
+    })
+})
 
 for (const width of [1280, 1440])
   test.describe(`${width}, by mouse`, () => {
@@ -252,16 +320,7 @@ for (const width of [1280, 1440])
     })
 
     test('«Сплатити компанії» of a SENIOR', async ({ page }) => {
-      const tx = row({
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        receiverId: USERS.senior.id,
-        receiverName: USERS.senior.displayName,
-        receiverLabel: null,
-        projectId: '00000000-0000-4000-8000-0000000000aa',
-        projectName: 'Orbit',
-      })
-      await openFinance(page, tx, USERS.senior)
+      await openFinance(page, OWED, USERS.senior)
       const modal = page.getByTestId('company-share-payout-modal')
       for (const wait of [0, 200, 450]) {
         await press(page, page.getByRole('button', { name: 'Сплатити компанії' }).first(), wait)

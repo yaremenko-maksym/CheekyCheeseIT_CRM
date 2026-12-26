@@ -1,6 +1,7 @@
 /** `tValues` falls back to the source message; `safeToUsd` converts into USD. */
 import { describe, expect, it } from 'vitest'
-import { safeToUsd, tValues } from '../constants'
+import { amountInputText } from '@/lib/utils'
+import { fmtInUsd, safeToUsd, tValues } from '../constants'
 
 describe('constants helpers', () => {
   it('tValues renders the source message when the catalog lacks the id', () => {
@@ -12,5 +13,21 @@ describe('constants helpers', () => {
   it('safeToUsd converts a hryvnia amount into dollars', () => {
     const rates = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-12-01' }
     expect(safeToUsd(400, 'UAH', rates)).toBe(10)
+  })
+})
+
+describe('amounts as text', () => {
+  const rates = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-12-01' }
+
+  it('fmtInUsd names the dollars of another currency only, and only with a rate', () => {
+    expect(fmtInUsd(400, 'UAH', rates)?.replace(/\s/g, ' ')).toBe('10,00 USD')
+    expect(fmtInUsd(400, 'USD', rates)).toBeNull()
+    expect(fmtInUsd(400, 'USDT', rates)).toBeNull()
+    expect(fmtInUsd(400, 'UAH', undefined)).toBeNull()
+  })
+
+  it('amountInputText writes the decimal mark of the language', () => {
+    expect(amountInputText(1060.5, 'uk')).toBe('1060,50')
+    expect(amountInputText(1060.5, 'en')).toBe('1060.50')
   })
 })

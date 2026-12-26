@@ -319,6 +319,24 @@ describe('useReturnFocus: the opener is gone', () => {
     expect(el('#actions')).toHaveFocus()
   })
 
+  it('goes to the button that a menu with a name of its own says opened it', () => {
+    const trigger = button('menu')
+    trigger.id = 'opened-it'
+    const menu = document.createElement('div')
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('aria-labelledby', 'a-title')
+    menu.dataset.openedBy = 'opened-it'
+    const item = button('item')
+    menu.appendChild(item)
+    document.body.appendChild(menu)
+    const { result } = renderHook(() => useReturnFocus(undefined, undefined))
+    item.focus()
+    result.current.onOpenAutoFocus(new Event('focus', { cancelable: true }))
+    menu.remove()
+    result.current.onCloseAutoFocus(new Event('focus', { cancelable: true }))
+    expect(trigger).toHaveFocus()
+  })
+
   it('does not take focus back from a person who has moved on', async () => {
     document.body.innerHTML = page
     openFrom(inRow(1))()
