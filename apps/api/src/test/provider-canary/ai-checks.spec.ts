@@ -224,7 +224,6 @@ describe('openRouterCheck', () => {
       const result = await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
       return { asked, result }
     }
-    // The live entries carry more keys (provider_name and the rest): the optional one is the one used here.
     it.each([
       ['is gone (404)', reply(404, {})],
       ['is gone (400 naming the model)', reply(400, { error: { message: 'model not found' } })],
