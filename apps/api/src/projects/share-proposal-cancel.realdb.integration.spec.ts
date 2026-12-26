@@ -7,7 +7,7 @@
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())`; a set-but-unusable DATABASE_URL fails
  * `beforeAll` loudly.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -61,7 +61,18 @@ const SENIOR_ID = id(3)
 const OTHER_ID = id(4)
 const DROP_ID = id(5)
 const ADMIN_SENIOR_ID = id(6)
-const USER_IDS = [ADMIN_ID, OPERATOR_ID, SENIOR_ID, OTHER_ID, DROP_ID, ADMIN_SENIOR_ID]
+const MANAGER_ID = id(7)
+const OTHER_MANAGER_ID = id(8)
+const USER_IDS = [
+  ADMIN_ID,
+  OPERATOR_ID,
+  SENIOR_ID,
+  OTHER_ID,
+  DROP_ID,
+  ADMIN_SENIOR_ID,
+  MANAGER_ID,
+  OTHER_MANAGER_ID,
+]
 
 const P1 = id(11)
 const P2 = id(12)
@@ -268,6 +279,8 @@ describe.skipIf(!hasDatabaseUrl())(
           user(OTHER_ID, 'SENIOR'),
           user(DROP_ID, 'DROP'),
           user(ADMIN_SENIOR_ID, 'ADMIN'),
+          user(MANAGER_ID, 'MANAGER'),
+          user(OTHER_MANAGER_ID, 'MANAGER'),
         ])
       await db.insert(teams).values([
         { id: TEAM_ID, name: 'SPC senior team', type: 'SENIOR' },
@@ -775,15 +788,16 @@ describe.skipIf(!hasDatabaseUrl())(
       }
       /** `first` queues for the held row; `meanwhile` commits before it goes on. */
       async function overtake(
-        projectId: string,
+        heldId: string,
         first: () => Promise<unknown>,
         meanwhile: () => Promise<unknown>,
+        table: 'projects' | 'teams' = 'projects',
       ): Promise<string> {
         const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
         let started: Promise<string> | undefined
         await whileHolding(
-          'SELECT id FROM projects WHERE id = $1 FOR UPDATE',
-          [projectId],
+          `SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`,
+          [heldId],
           async (release) => {
             started = settle(first())
             await untilQueued(1)
@@ -1025,6 +1039,93 @@ describe.skipIf(!hasDatabaseUrl())(
             await expectPending(P_DROP2)
           },
         )
+      })
+
+      describe('drop archive by a MANAGER: the scope is checked again on the locked rows', () => {
+        const manager = session(MANAGER_ID, 'MANAGER')
+        const mine = { managerId: MANAGER_ID }
+
+        beforeEach(async () => {
+          await db
+            .update(teams)
+            .set(mine)
+            .where(inArray(teams.id, [TEAM_ID, DROP_TEAM_ID]))
+          await db.update(projects).set(mine).where(eq(projects.dropId, DROP_ID))
+          // A regular team of the same manager: archiving the person ends this membership.
+          await db.insert(teamMembers).values({ teamId: TEAM_ID, userId: DROP_ID })
+          await propose(P_DROP)
+        })
+
+        const expectNothingWritten = async () => {
+          expect((await person(DROP_ID)).archivedAt).toBeNull()
+          expect((await project(P_DROP)).archivedAt).toBeNull()
+          expect((await project(P_DROP2)).archivedAt).toBeNull()
+          await expectPending(P_DROP)
+          const liveTeams = await db
+            .select({ id: teams.id })
+            .from(teams)
+            .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
+            .where(
+              and(
+                eq(teamMembers.userId, DROP_ID),
+                isNull(teamMembers.leftAt),
+                isNull(teams.archivedAt),
+              ),
+            )
+            .orderBy(asc(teams.id))
+          expect(liveTeams).toEqual([{ id: TEAM_ID }, { id: DROP_TEAM_ID }])
+          expect(
+            await db.select().from(userAuditLog).where(eq(userAuditLog.targetId, DROP_ID)),
+          ).toEqual([])
+          expect(
+            await db
+              .select()
+              .from(teamAuditLog)
+              .where(inArray(teamAuditLog.targetId, [TEAM_ID, DROP_TEAM_ID])),
+          ).toEqual([])
+        }
+
+        it.each(DROP_DOORS)(
+          '$door, a project given to another manager meanwhile: refused, nothing written',
+          async ({ archive: fire }) => {
+            const result = await overtake(
+              P_DROP,
+              () => fire(manager),
+              () => svc.projectsService.update(P_DROP2, { managerId: OTHER_MANAGER_ID }, admin),
+            )
+
+            expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+            expect((await project(P_DROP2)).managerId).toBe(OTHER_MANAGER_ID)
+            await expectNothingWritten()
+          },
+        )
+
+        // Held on the regular team, which the archive leaves before it reads the projects of the drop.
+        it.each(DROP_DOORS.slice(0, 2))(
+          '$door, a project of another manager restored meanwhile: refused, nothing written',
+          async ({ archive: fire }) => {
+            await setProject(P_OLD, { dropId: DROP_ID, managerId: OTHER_MANAGER_ID })
+
+            const result = await overtake(
+              TEAM_ID,
+              () => fire(manager),
+              () => svc.archive.unarchive(P_OLD, admin),
+              'teams',
+            )
+
+            expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+            expect((await project(P_OLD)).archivedAt).toBeNull()
+            await expectNothingWritten()
+          },
+        )
+
+        it.each(DROP_DOORS)('$door, the scope unchanged: archived', async ({ archive: fire }) => {
+          await fire(manager)
+
+          expect((await person(DROP_ID)).archivedAt).not.toBeNull()
+          expect((await project(P_DROP2)).archivedAt).not.toBeNull()
+          await expectCancelled([P_DROP], MANAGER_ID)
+        })
       })
     })
   },

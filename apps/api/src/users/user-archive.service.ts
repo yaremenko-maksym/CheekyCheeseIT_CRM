@@ -247,7 +247,8 @@ export class UserArchiveService {
           // TeamsService.archiveDropTeam inside the same transaction.
           const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, actorId, now)
           if (dropTeamId) {
-            await this.teamsService.archiveDropTeam(dropTeamId, tx, id, undefined, operatorId)
+            // With the actor: a MANAGER's scope is checked again on the locked rows.
+            await this.teamsService.archiveDropTeam(dropTeamId, tx, id, actor, operatorId)
             await this.teamAuditLogService.record(
               {
                 actorId,
@@ -620,7 +621,8 @@ export class UserArchiveService {
    *
    * Returns `{ archivedProjects }`.
    * RBAC: ADMIN, or a MANAGER whose cascade stays in his scope (checked in the controller, and again
-   * here inside the transaction under the row lock: review round 1 on PR #1559, CR-M-2).
+   * here inside the transaction under the row lock: review round 1 on PR #1559, CR-M-2; and by
+   * `archiveDropTeam` on the locked team and projects).
    */
   async archiveDrop(dropId: string, actor: SessionUser): Promise<{ archivedProjects: number }> {
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
@@ -661,7 +663,7 @@ export class UserArchiveService {
             dropTeamId,
             tx,
             dropId,
-            undefined,
+            actor,
             effectiveActorId,
           )
         } else {

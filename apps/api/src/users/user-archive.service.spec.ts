@@ -423,7 +423,7 @@ describe('UserArchiveService.archive cascade', () => {
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', undefined, 'a1') // SO-R5-4
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', ADMIN_ACTOR, 'a1') // SO-R5-4
     // SPEC-R8-L-1: the drop's dirty mark after the drop-team cascade (team row, then advisory lock).
     expect(lastDirtyOrder()).toBeGreaterThan(
       teamsService.archiveDropTeam.mock.invocationCallOrder[0]!,
@@ -477,7 +477,7 @@ describe('UserArchiveService.archive cascade', () => {
     ])
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', undefined, 'a1') // SO-R5-4
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', ADMIN_ACTOR, 'a1') // SO-R5-4
   })
 })
 
@@ -920,11 +920,12 @@ describe('UserArchiveService.archiveDrop', () => {
       [[user('DROP')], [{ teamId: 't1' }], [{ teamId: 't-reg' }]],
       { archiveDropTeam: vi.fn().mockResolvedValue(result), returns: [[{ teamId: 't-reg' }]] },
     )
-    const out = await svc.archiveDrop('d1', { ...admin, impersonatorId: 'imp1' } as SessionUser)
+    const actor = { ...admin, impersonatorId: 'imp1' } as SessionUser
+    const out = await svc.archiveDrop('d1', actor)
     expect(out).toBe(result)
     expect(reads[1]).toEqual(DROP_TEAM_READ('d1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('d1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1', undefined, 'imp1') // SO-R5-4
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1', actor, 'imp1') // SO-R5-4
     expect(updates.map((u) => u.table)).toEqual([teamMembers, users])
     expect(updates[0]).toMatchObject({
       where: CLOSE_WHERE,
@@ -1048,7 +1049,7 @@ describe('UserArchiveService: pending share proposals', () => {
       't9',
       drop.tx,
       'u1',
-      undefined,
+      actor,
       'real-1',
     )
   })
