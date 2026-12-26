@@ -690,6 +690,22 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
       )
     })
 
+    it('names the replaced file by its id in the log, and deletes it by the full key', async () => {
+      const id = 'documents/RECEIPT/u-1/0e0b6c1a-1111-4222-8333-444455556666'
+      const h = makeHarness({
+        tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),
+        docs: {
+          'doc-new': receiptDoc('doc-new', owner.id),
+          'doc-old': receiptDoc('doc-old', owner.id, { s3Key: `${id}-Jane_Doe.pdf` }),
+        },
+      })
+      await call(h, { receiptDocumentId: 'doc-new' })
+      expect(h.deleteS3Keys.mock.calls[0]![0]).toBe(`${id}-Jane_Doe.pdf`)
+      expect(h.debug.mock.calls).toEqual([
+        [`receipt replace: old S3 key="${id}" scheduled for cleanup (post-commit)`],
+      ])
+    })
+
     it('UPDATE targets transactions, repeats REJECTED and the receipt it read, and returns only id', async () => {
       const h = makeHarness({
         tx: incomeRow(kind, { receiptDocumentId: 'doc-old', receiptExternalUrl: null }),

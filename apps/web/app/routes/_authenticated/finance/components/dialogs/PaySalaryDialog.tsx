@@ -14,6 +14,7 @@ import {
   transactionAmountError,
   transactionBusinessDay,
   formatDate,
+  formatMonthLabel,
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -338,7 +339,9 @@ export function PaySalaryDialog({
                 <span className="text-muted-foreground shrink-0">
                   <Trans>Місяць</Trans>
                 </span>
-                <span className="font-medium text-right">{tx.salaryMonth}</span>
+                <span className="font-medium text-right">
+                  {formatMonthLabel(tx.salaryMonth, locale)}
+                </span>
               </div>
             )}
             <div className="flex justify-between gap-3">

@@ -167,6 +167,12 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     paySalaryMock.mockClear()
   })
 
+  it('shows the salary month as a month name, not as the raw key', () => {
+    renderDialog()
+    expect(screen.getByText(/^травень 2026/)).toBeInTheDocument()
+    expect(screen.queryByText('2026-05')).not.toBeInTheDocument()
+  })
+
   it('renders every ADMIN partner as an account option, and no company account', async () => {
     renderDialog()
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()

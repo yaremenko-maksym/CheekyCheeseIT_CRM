@@ -8,7 +8,6 @@ import type { FinanceSummaryDto, SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import {
-  currencyEnum,
   pendingObligations,
   projects,
   transactions,
@@ -17,7 +16,6 @@ import {
   users,
 } from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { LedgerReadsBefore368 } from './__test-helpers__/ledger-reads-before-368'
 import { BalanceService } from './balance.service'
 import type { ExchangeRateResult, NbuCurrencyService } from './nbu-currency.service'
 import { periodMonthAtInsert } from './period-month.util'
@@ -29,10 +27,11 @@ import {
 } from './transaction-list-read.util'
 
 /**
- * Backlog 368: the balance, summary and list reads leave most of the ledger in the database. This
- * spec runs the reads as they were before (`LedgerReadsBefore368`) and as they are now on one
- * seeded ledger and compares every number. Everything happens inside one transaction that is
- * rolled back, so other specs neither change the ledger between two reads nor see these rows.
+ * Backlog 368: the balance, summary and list reads leave most of the ledger in the database. The
+ * summary and the balances are checked against small ledgers with totals computed by hand; the
+ * list filters in SQL against the same filters in TypeScript over a large random ledger.
+ * Everything happens inside one transaction that is rolled back, so other specs neither change the
+ * ledger between two reads nor see these rows.
  */
 
 const ROWS = 3000
@@ -47,40 +46,23 @@ function random(): number {
 }
 const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!
 
-// Around each month edge: the last and first hours in UTC and in Kyiv, summer and winter time.
-const MONTH_EDGES = [
-  '2026-05-31T20:59:59.999Z',
-  '2026-05-31T21:00:00.000Z',
-  '2026-05-31T23:59:59.999Z',
-  '2026-06-01T00:00:00.000Z',
-  '2026-11-30T00:00:00.000Z',
-  '2026-11-30T21:59:59.999Z',
-  '2026-11-30T22:00:00.000Z',
-  '2026-11-30T23:59:59.999Z',
-  '2026-12-01T00:00:00.000Z',
-].map((iso) => new Date(iso))
-
-const live: ExchangeRateResult = {
-  usdUah: '41.2345',
-  usdtUah: '41.2345',
-  eurUah: '47.8912',
+const rate = (usdUah: string, eurUah: string, stale = false): ExchangeRateResult => ({
+  usdUah,
+  usdtUah: usdUah,
+  eurUah,
   date: '20261225',
-  stale: false,
-}
-/** Another rate for each day; every fifth day is a stale stand-in. */
+  stale,
+})
+/** No row of the fixed ledger is priced at the live rate. */
+const live = rate('10', '30')
+const DAY_RATES = new Map([
+  ['20261116', rate('40', '44')], // 1 EUR = 1.1 USD
+  ['20261117', rate('40', '48')], // 1 EUR = 1.2 USD
+  ['20261118', rate('40', '40', true)],
+])
 const nbu = {
   getRates: async () => live,
-  getRatesForDays: async (days: readonly string[]) =>
-    new Map(
-      days.map((date) => {
-        const n = Number(date) % 97
-        const usdUah = (40 + n / 31).toFixed(4)
-        return [
-          date,
-          { usdUah, usdtUah: usdUah, eurUah: (46 + n / 29).toFixed(4), date, stale: n % 5 === 0 },
-        ]
-      }),
-    ),
+  getRatesForDays: async () => DAY_RATES,
 } as unknown as NbuCurrencyService
 
 const person = (role: SessionUser['role'], adminUntil: string | null = null) => ({
@@ -93,17 +75,11 @@ const person = (role: SessionUser['role'], adminUntil: string | null = null) => 
 const ADMIN = person('ADMIN')
 const FORMER_PARTNER = person('MANAGER', '2026-12-01')
 const MANAGER = person('MANAGER')
-const SENIORS = [person('SENIOR'), person('SENIOR')]
-const DROPS = [person('DROP'), person('DROP')]
-const PEOPLE = [
-  ADMIN,
-  FORMER_PARTNER,
-  MANAGER,
-  ...SENIORS,
-  ...DROPS,
-  person('JUNIOR'),
-  person('HR'),
-]
+const SENIORS = [person('SENIOR'), person('SENIOR')] as const
+const DROPS = [person('DROP'), person('DROP')] as const
+const JUNIOR = person('JUNIOR')
+const HR = person('HR')
+const PEOPLE = [ADMIN, FORMER_PARTNER, MANAGER, ...SENIORS, ...DROPS, JUNIOR, HR]
 const PROJECT_ID = randomUUID()
 
 const session = (who: (typeof PEOPLE)[number]): SessionUser => ({
@@ -117,42 +93,30 @@ const session = (who: (typeof PEOPLE)[number]): SessionUser => ({
   locale: 'uk',
 })
 
-function ledgerRow(i: number): typeof transactions.$inferInsert {
-  // Every type meets every status and every currency; the rest is random.
+type NewRow = typeof transactions.$inferInsert
+
+/** A row of the random ledger the list filters are checked on. */
+function ledgerRow(i: number): NewRow {
+  // Every type meets every status; the rest is random.
   const type = transactionTypeEnum.enumValues[i % transactionTypeEnum.enumValues.length]!
   const status = random() < 0.4 ? ('PAID' as const) : pick(transactionStatusEnum.enumValues)
   const senderId = pick([null, ...PEOPLE.map((p) => p.id)])
   const receiverId = pick([null, ...PEOPLE.map((p) => p.id)].filter((id) => !id || id !== senderId))
-  const txDate =
-    random() < 0.3
-      ? pick(MONTH_EDGES)
-      : new Date(Date.UTC(2026, Math.floor(random() * 12), 1 + Math.floor(random() * 28)))
+  const txDate = new Date(Date.UTC(2026, Math.floor(random() * 12), 1 + Math.floor(random() * 28)))
   const salaryMonth =
     type === 'SALARY' && random() < 0.8 ? pick(['2026-05', '2026-11', '2026-12']) : null
-  const settled = random() < 0.2
   return {
     id: randomUUID(),
     type,
     status,
-    amount: pick([
-      () => (random() * 9000).toFixed(6),
-      () => (random() * 9000).toFixed(2),
-      () => '0.000001',
-      () => '1234567.891234',
-    ])(),
-    currency: pick(currencyEnum.enumValues),
+    amount: '10',
+    currency: 'USD',
     senderId,
     receiverId,
     // The credited user is the receiver on most rows, another one or nobody on the rest.
     recipientId: random() < 0.6 ? receiverId : pick([null, ...PEOPLE.map((p) => p.id)]),
-    fundingSource: pick([null, null, 'COMPANY_ACCOUNT' as const, 'ADMIN_PERSONAL' as const]),
-    seniorSharePercent: pick([null, 26, 33, 40]),
     projectId: pick([null, PROJECT_ID]),
     managerId: pick([null, MANAGER.id, FORMER_PARTNER.id]),
-    ...(settled && {
-      settledAmount: (random() * 100).toFixed(6),
-      settledCurrency: 'USDT' as const,
-    }),
     salaryMonth,
     txDate,
     periodMonth: periodMonthAtInsert({ type, salaryMonth, txDate }),
@@ -162,14 +126,12 @@ function ledgerRow(i: number): typeof transactions.$inferInsert {
   }
 }
 
-describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory reads', () => {
+describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
   let pool: Pool
   let client: PoolClient
   let service: DatabaseService
-  let before: LedgerReadsBefore368
   let balances: BalanceService
   let summary: SummaryService
-  const ledger = Array.from({ length: ROWS }, (_, i) => ledgerRow(i))
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: process.env['DATABASE_URL'], max: 1 })
@@ -177,7 +139,6 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ')
     const db = drizzle(client, { schema })
     service = { db } as unknown as DatabaseService
-    before = new LedgerReadsBefore368(service, nbu)
     balances = new BalanceService(service, nbu)
     summary = new SummaryService(service, nbu)
 
@@ -190,22 +151,8 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       techStack: '',
       startDate: new Date('2026-01-01T00:00:00Z'),
       rate: 1,
-      seniorId: SENIORS[0]!.id,
+      seniorId: SENIORS[0].id,
     })
-    for (let from = 0; from < ROWS; from += 500) {
-      await db.insert(transactions).values(ledger.slice(from, from + 500))
-    }
-    // Half of the senior incomes close an obligation, so they are no income of the company.
-    const incomes = ledger.filter((tx) => tx.type === 'SENIOR_INCOME')
-    await db.insert(pendingObligations).values(
-      incomes.map((tx, i) => ({
-        creditorUserId: SENIORS[0]!.id,
-        debtorType: 'COMPANY' as const,
-        sourceTransactionId: tx.id!,
-        closingTransactionId: i % 2 === 0 ? tx.id! : null,
-        amount: '1',
-      })),
-    )
   }, 120_000)
 
   afterAll(async () => {
@@ -214,54 +161,24 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
     await pool?.end()
   })
 
-  it('the seeded ledger holds every type with every status, in every currency', () => {
-    const live = ledger.filter((tx) => !tx.deletedAt)
-    const pairs = new Set(live.map((tx) => `${tx.type} ${tx.status}`))
-    const priced = new Set(live.map((tx) => `${tx.type} ${tx.currency}`))
-    const types = transactionTypeEnum.enumValues.length
-    expect(pairs.size).toBe(types * transactionStatusEnum.enumValues.length)
-    expect(priced.size).toBe(types * currencyEnum.enumValues.length)
-  })
-
-  it('getSummary: every total, balance, count, month and stale mark', async () => {
-    const now = await summary.getSummary(session(ADMIN))
-    const then = await before.getSummary()
-    expect(now).toEqual(then)
-    // The compared answer is not an empty one.
-    expect(then.monthly.length).toBeGreaterThanOrEqual(12)
-    expect(then.totalIncome).toBeGreaterThan(0)
-    expect(then.adminBalances.map((a) => a.userId)).toEqual(
-      expect.arrayContaining([ADMIN.id, FORMER_PARTNER.id]),
-    )
-    expect(then.dropBalances.some((d) => d.balance !== 0 && d.pendingCount > 1)).toBe(true)
-  })
-
-  it('getSummary reads the USD and USDT rows folded, the others one by one', async () => {
-    const rows = await readSummaryLedger(service.db)
-    const folded = rows.filter((tx) => tx.currency === 'USD' || tx.currency === 'USDT')
-    const single = rows.filter((tx) => tx.currency !== 'USD' && tx.currency !== 'USDT')
-    expect(Math.max(...folded.map((tx) => tx.count))).toBeGreaterThan(1)
-    expect(new Set(single.map((tx) => tx.count))).toEqual(new Set([1]))
-  })
-
-  it.each(PEOPLE.map((who) => [who.displayName, who] as const))(
-    'balances and total earned of %s, in each currency',
-    async (_, who) => {
-      for (const currency of currencyEnum.enumValues) {
-        expect(await balances.getAdminBalance(who.id, currency)).toEqual(
-          await before.getAdminBalance(who.id, currency),
-        )
-        expect(await balances.getSeniorBalance(who.id, currency)).toEqual(
-          await before.getSeniorBalance(who.id, currency),
-        )
-        const earned = await before.getTotalEarned(who.id, currency)
-        expect(await balances.getTotalEarned(who.id, currency)).toEqual(earned)
-        expect(who === MANAGER || earned.totalEarned !== 0).toBe(true)
-      }
-    },
-  )
-
   describe('the transaction list', () => {
+    const ledger = Array.from({ length: ROWS }, (_, i) => ledgerRow(i))
+
+    beforeAll(async () => {
+      for (let from = 0; from < ROWS; from += 500) {
+        await service.db.insert(transactions).values(ledger.slice(from, from + 500))
+      }
+    }, 120_000)
+
+    it('the seeded ledger holds every type with every status', () => {
+      const pairs = new Set(
+        ledger.filter((tx) => !tx.deletedAt).map((tx) => `${tx.type} ${tx.status}`),
+      )
+      expect(pairs.size).toBe(
+        transactionTypeEnum.enumValues.length * transactionStatusEnum.enumValues.length,
+      )
+    })
+
     const FILTERS: Array<[string, TransactionListFilters]> = [
       ['no filter', {}],
       ['deleted rows', { includeDeleted: true }],
@@ -273,14 +190,14 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       ['a month a MANAGER reads', { month: '2026-12' }],
       ['a project', { projectId: PROJECT_ID.toUpperCase() }],
       ['a project id that is no uuid', { projectId: 'not-a-uuid' }],
-      ['a senior', { seniorId: SENIORS[0]!.id.toUpperCase() }],
+      ['a senior', { seniorId: SENIORS[0].id.toUpperCase() }],
       ['a senior id that is no uuid', { seniorId: 'not-a-uuid' }],
-      ['a party', { partyUserId: DROPS[0]!.id }],
-      ['three filters', { type: 'SALARY', status: 'PAID', partyUserId: SENIORS[1]!.id }],
+      ['a party', { partyUserId: DROPS[0].id }],
+      ['three filters', { type: 'SALARY', status: 'PAID', partyUserId: SENIORS[1].id }],
     ]
 
-    /** The list before 368: the same filters over every row the old WHERE let through. */
-    function listBefore(who: SessionUser, filters: TransactionListFilters) {
+    /** The list with no filter in SQL: the TypeScript filters over every row. */
+    function listFilteredInMemory(who: SessionUser, filters: TransactionListFilters) {
       const all = {
         query: {
           transactions: {
@@ -304,7 +221,7 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       async (_, who) => {
         for (const [name, filters] of FILTERS) {
           const now = await listTransactionsForViewer(service.db, session(who), filters)
-          expect(now, name).toEqual(await listBefore(session(who), filters))
+          expect(now, name).toEqual(await listFilteredInMemory(session(who), filters))
         }
       },
       60_000,
@@ -356,8 +273,7 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
         const answered = await listTransactionsForViewer(counting, session(ADMIN), filters)
         expect(read.at(-1), name).toBe(answered.length)
       }
-      const junior = PEOPLE.find((who) => who.role === 'JUNIOR')!
-      await listTransactionsForViewer(counting, session(junior))
+      await listTransactionsForViewer(counting, session(JUNIOR))
       expect(read.at(-1)).toBeLessThan(ROWS / 4)
     })
   })
@@ -366,9 +282,9 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
     // Temporary relations hide the real ones from this connection until the savepoint ends.
     beforeEach(async () => {
       await client.query('SAVEPOINT own_ledger')
-      await client.query(
-        'CREATE TEMP TABLE transactions (LIKE public.transactions INCLUDING DEFAULTS)',
-      )
+      for (const table of ['transactions', 'pending_obligations']) {
+        await client.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS)`)
+      }
       await client.query(
         'CREATE TEMP VIEW non_deleted_transactions AS SELECT * FROM transactions WHERE deleted_at IS NULL',
       )
@@ -377,42 +293,187 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       await client.query('ROLLBACK TO SAVEPOINT own_ledger')
     })
 
-    const viewers = PEOPLE.map((who) => session(who))
-    const compareReads = async () => {
-      // viewers[0] is the ADMIN, so this is the full summary and not the one of a MANAGER.
-      const now = (await summary.getSummary(viewers[0]!)) as FinanceSummaryDto
-      expect(now).toEqual(await before.getSummary())
-      for (const who of PEOPLE) {
-        expect(await balances.getAdminBalance(who.id, 'USD')).toEqual(
-          await before.getAdminBalance(who.id, 'USD'),
-        )
-        expect(await balances.getSeniorBalance(who.id, 'USD')).toEqual(
-          await before.getSeniorBalance(who.id, 'USD'),
-        )
-        expect(await balances.getTotalEarned(who.id, 'USD')).toEqual(
-          await before.getTotalEarned(who.id, 'USD'),
-        )
+    /** A PAID USD row of 10 November 2026, unless `tx` says otherwise. */
+    const row = (tx: Partial<NewRow> & Pick<NewRow, 'type' | 'amount'>) => {
+      const full = {
+        id: randomUUID(),
+        status: 'PAID' as const,
+        currency: 'USD' as const,
+        txDate: new Date('2026-11-10T00:00:00Z'),
+        createdBy: ADMIN.id,
+        ...tx,
       }
-      return now
+      return { ...full, periodMonth: periodMonthAtInsert(full) }
     }
 
-    it('empty: the same zeros, and an empty list', async () => {
-      const now = await compareReads()
-      expect(now).toMatchObject({ totalIncome: 0, monthly: [] })
-      expect(now.adminBalances.map((a) => a.userId)).toContain(ADMIN.id)
+    // viewers[0] is the ADMIN, so this is the full summary and not the one of a MANAGER.
+    const viewers = PEOPLE.map((who) => session(who))
+    const readSummary = async () => {
+      const { adminBalances, dropBalances, ...totals } = (await summary.getSummary(
+        viewers[0]!,
+      )) as FinanceSummaryDto
+      // The database can hold other partners and drops; their balances are 0 on this ledger.
+      const mine = new Map(
+        [...adminBalances, ...dropBalances].map((line) => [line.userId, line] as const),
+      )
+      return { totals, of: (who: { id: string }) => mine.get(who.id) }
+    }
+    const totalEarned = async (who: { id: string }) =>
+      (await balances.getTotalEarned(who.id)).totalEarned
+
+    it('a fixed ledger: every total, month, balance and count, computed by hand', async () => {
+      const day = (iso: string) => ({ txDate: new Date(iso) })
+      const toAdmin = { type: 'ADMIN_INCOME', receiverId: ADMIN.id } as const
+      const salary = { type: 'SALARY', currency: 'USDT', senderId: ADMIN.id } as const
+      const november = { ...salary, receiverId: JUNIOR.id, salaryMonth: '2026-11' }
+      const closing = row({ type: 'SENIOR_INCOME', amount: '500', receiverId: SENIORS[0].id })
+      const eur = [
+        row({ ...toAdmin, amount: '10', currency: 'EUR', ...day('2026-11-16T00:00:00Z') }), // 11 USD
+        row({ ...toAdmin, amount: '10', currency: 'EUR', ...day('2026-11-17T00:00:00Z') }), // 12 USD
+      ]
+      const own = [
+        ...eur,
+        row({ ...toAdmin, amount: '100.000001' }),
+        row({ ...toAdmin, amount: '200.000002' }),
+        // Income, but not in the hands of the partner.
+        row({ ...toAdmin, amount: '4', fundingSource: 'COMPANY_ACCOUNT' }),
+        // The period after the last legacy one: income, but not in the legacy holding.
+        row({ ...toAdmin, amount: '7', ...day('2026-12-01T00:00:00Z') }),
+        row({
+          type: 'SENIOR_INCOME',
+          amount: '1000',
+          receiverId: SENIORS[0].id,
+          seniorSharePercent: 26,
+        }),
+        // Alike but for the obligation it closes, so it is no income of the company.
+        closing,
+        row({ type: 'DROP_INCOME', amount: '300', senderId: ADMIN.id, recipientId: DROPS[1].id }),
+        // 10 USD at the stale rate of its day.
+        row({
+          type: 'EXPENSE',
+          amount: '400',
+          currency: 'UAH',
+          senderId: ADMIN.id,
+          ...day('2026-11-18T00:00:00Z'),
+        }),
+        // One salary period, paid in two months of UTC; the third row is already December in Kyiv.
+        row({ ...november, amount: '20' }),
+        row({ ...november, amount: '30', receiverId: HR.id }),
+        row({ ...november, amount: '3', ...day('2026-11-30T23:30:00Z') }),
+        row({ ...november, amount: '2', ...day('2026-12-01T00:00:00Z') }),
+        row({ ...november, amount: '40', ...day('2026-12-05T00:00:00Z') }),
+        row({ type: 'DIVIDEND_TO_ADMIN', amount: '15', recipientId: ADMIN.id }),
+        row({ type: 'PAYOUT_ADMIN', amount: '35', receiverId: FORMER_PARTNER.id }),
+        row({ type: 'PAYOUT_CONFIRMED', amount: '25', receiverId: FORMER_PARTNER.id }),
+        row({ type: 'PAYOUT_DROP', amount: '60', senderId: ADMIN.id, receiverId: DROPS[0].id }),
+        row({ type: 'PAYOUT_DROP', amount: '20', senderId: DROPS[0].id }),
+        ...(['PENDING', 'PENDING', 'VALIDATED'] as const).map((status) =>
+          row({ type: 'DROP_INCOME', amount: '1', status, receiverId: DROPS[0].id }),
+        ),
+        // No figure reads these two.
+        row({ ...november, amount: '8888', status: 'PENDING' }),
+        row({ ...toAdmin, amount: '9999', deletedAt: new Date('2026-12-20T00:00:00Z') }),
+      ]
+      await service.db.insert(transactions).values(own)
+      await service.db.insert(pendingObligations).values({
+        creditorUserId: SENIORS[0].id,
+        debtorType: 'COMPANY',
+        sourceTransactionId: randomUUID(),
+        closingTransactionId: closing.id,
+        amount: '500',
+      })
+
+      const { totals, of } = await readSummary()
+      expect(totals).toEqual({
+        // 11 + 12 + 300.000003 + 4 + 7 + 1000 + 300
+        totalIncome: 1634.000003,
+        totalExpenses: 10,
+        totalSalaries: 95,
+        netBalance: expect.closeTo(1529.000003, 6),
+        stale: true,
+        monthly: [
+          {
+            month: '2026-11',
+            income: 1627.000003,
+            expenses: 10,
+            salaries: 53,
+            profit: 1564.000003,
+            stale: true,
+          },
+          { month: '2026-12', income: 7, expenses: 0, salaries: 42, profit: -35, stale: false },
+        ],
+      })
+      // In: 11 + 12 + 300.000003. Out: expense 10, salaries 95, drop income 300, drop payout 60.
+      expect(of(ADMIN)).toMatchObject({ balance: -141.999997, stale: true })
+      expect(of(FORMER_PARTNER)).toMatchObject({ balance: 60, stale: false })
+      expect(of(DROPS[0])).toMatchObject({ balance: 40, pendingCount: 3, stale: false })
+      expect(of(DROPS[1])).toMatchObject({ balance: 0, pendingCount: 0, stale: false })
+
+      // The rows behind it: alike USD rows as one with their exact sum, EUR rows one by one.
+      const read = await readSummaryLedger(service.db)
+      expect(read.filter((tx) => tx.type === 'ADMIN_INCOME' && tx.count > 1)).toEqual([
+        expect.objectContaining({ id: '', currency: 'USD', amount: '300.000003', count: 2 }),
+      ])
+      const inEur = read.filter((tx) => tx.currency === 'EUR')
+      expect(inEur.map((tx) => [tx.id, tx.count]).sort()).toEqual(
+        eur.map((tx) => [tx.id, 1]).sort(),
+      )
+
+      expect(await balances.getAdminBalance(ADMIN.id)).toEqual({
+        balance: 335.000003,
+        currency: 'USD',
+        breakdown: { income: 330.000003, dividends: 15, expenses: 10 },
+        stale: true,
+      })
+      expect(await balances.getSeniorBalance(SENIORS[0].id)).toMatchObject({
+        balance: 760, // 26% of 1000, and the 500 whole
+        breakdown: { platform_income: 760 },
+        stale: false,
+      })
+      const earned = await Promise.all(PEOPLE.map(totalEarned))
+      expect(earned).toEqual([
+        15, // ADMIN: the dividend
+        35, // FORMER_PARTNER
+        0, // MANAGER
+        760, // SENIORS[0]: 26% of 1000, and the 500 whole
+        0, // SENIORS[1]
+        40, // DROPS[0]: 60 in, 20 out
+        300, // DROPS[1], as the recipient
+        65, // JUNIOR: 20 + 3 + 2 + 40
+        30, // HR
+      ])
+
+      const listed = await listTransactionsForViewer(service.db, viewers[0]!)
+      const liveIds = own.filter((tx) => !tx.deletedAt).map((tx) => tx.id)
+      expect(listed.map((tx) => tx.id).sort()).toEqual(liveIds.sort())
+    })
+
+    it('empty: zeros, and an empty list', async () => {
+      const { totals, of } = await readSummary()
+      expect(totals).toEqual({
+        totalIncome: 0,
+        totalExpenses: 0,
+        totalSalaries: 0,
+        netBalance: 0,
+        stale: false,
+        monthly: [],
+      })
+      expect(of(ADMIN)).toMatchObject({ balance: 0, stale: false })
+      expect(of(DROPS[0])).toMatchObject({ balance: 0, pendingCount: 0, stale: false })
       for (const who of viewers) {
+        expect((await balances.getAdminBalance(who.id)).balance).toBe(0)
+        expect((await balances.getSeniorBalance(who.id)).balance).toBe(0)
+        expect(await totalEarned(who)).toBe(0)
         expect(await listTransactionsForViewer(service.db, who)).toEqual([])
       }
     })
 
     // The column is NOT NULL today; the guard in `transactionBusinessMonth` must still name the row.
     it('rows without a date: never folded, and getSummary fails with the id of one', async () => {
-      const paid = ledger.find((tx) => tx.currency === 'USD' && tx.status === 'PAID')!
-      const ids = [randomUUID(), randomUUID()]
+      const own = [row({ type: 'EXPENSE', amount: '1' }), row({ type: 'EXPENSE', amount: '2' })]
+      const ids = own.map((tx) => tx.id)
       await client.query('ALTER TABLE transactions ALTER COLUMN tx_date DROP NOT NULL')
-      await service.db
-        .insert(transactions)
-        .values(ids.map((id) => ({ ...paid, id, deletedAt: null })))
+      await service.db.insert(transactions).values(own)
       expect((await readSummaryLedger(service.db)).map((tx) => tx.count)).toEqual([2])
 
       await client.query('UPDATE transactions SET tx_date = NULL')
@@ -424,19 +485,24 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
     })
 
     // `ck_transactions_sender_ne_receiver` refuses such a row today, so only this table can hold it.
-    it('self-transfers only: the same balances, and one list row for each', async () => {
-      const own = ledger
-        .filter((tx) => tx.senderId && !tx.deletedAt)
-        .slice(0, 400)
-        .map((tx) => ({ ...tx, receiverId: tx.senderId }))
-      await service.db.insert(transactions).values(own)
-      const now = await compareReads()
-      expect(now.monthly.length).toBeGreaterThan(0)
-      const listed = await listTransactionsForViewer(service.db, viewers[0]!)
-      expect(listed.map((tx) => tx.id).sort()).toEqual(own.map((tx) => tx.id).sort())
-      const junior = viewers.find((who) => who.role === 'JUNIOR')!
-      const his = await listTransactionsForViewer(service.db, junior)
-      expect(his).toHaveLength(own.filter((tx) => tx.senderId === junior.id).length)
+    it('self-transfers: each row is read once, on both sides of its person', async () => {
+      const self = (who: { id: string }) => ({ senderId: who.id, receiverId: who.id })
+      await service.db
+        .insert(transactions)
+        .values([
+          row({ type: 'ADMIN_INCOME', amount: '5', ...self(ADMIN) }),
+          row({ type: 'PAYOUT_DROP', amount: '10', ...self(DROPS[0]) }),
+          row({ type: 'SALARY', amount: '9', ...self(JUNIOR) }),
+        ])
+      const { totals, of } = await readSummary()
+      expect(totals).toMatchObject({ totalIncome: 5, totalSalaries: 9 })
+      expect(of(ADMIN)).toMatchObject({ balance: 0 })
+      expect(of(DROPS[0])).toMatchObject({ balance: 0 })
+      expect((await balances.getAdminBalance(ADMIN.id)).balance).toBe(5)
+      expect(await totalEarned(DROPS[0])).toBe(0)
+      expect(await totalEarned(JUNIOR)).toBe(9)
+      expect(await listTransactionsForViewer(service.db, viewers[0]!)).toHaveLength(3)
+      expect(await listTransactionsForViewer(service.db, session(JUNIOR))).toHaveLength(1)
     })
   })
 })
