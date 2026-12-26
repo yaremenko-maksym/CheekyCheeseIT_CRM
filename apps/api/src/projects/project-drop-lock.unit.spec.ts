@@ -247,6 +247,32 @@ describe('writeProjectUpdate', () => {
     expect(h.steps).toEqual(LOCK_PROJECT)
   })
 
+  describe('the `updatedAt` the form was opened with', () => {
+    const AT = '2026-12-25T10:00:00.123Z'
+    const stored = { ...ACTIVE_PROJECT, updatedAt: new Date(AT) }
+    const write = (h: ReturnType<typeof harness>, expected?: string) =>
+      writeProjectUpdate(h.db as never, project, { rate: 7 }, undefined, ADMIN, onDraft, expected)
+
+    it.each([
+      ['the stored one', AT],
+      ['none', undefined],
+    ])('%s: written', async (_l, expected) => {
+      const h = harness([stored])
+      await write(h, expected)
+      expect(h.steps).toEqual([...LOCK_PROJECT, ...WRITE])
+    })
+
+    it('an earlier one: 409 under the lock, nothing written', async () => {
+      const h = harness([stored])
+      await expect(write(h, '2026-12-25T09:59:59.000Z')).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.steps).toEqual(LOCK_PROJECT)
+      expect(markProjectEditDirty).not.toHaveBeenCalled()
+    })
+  })
+
   // The default is that of the drop the project has after the write, never of the row read earlier.
   describe('a drop share in the patch', () => {
     it.each([

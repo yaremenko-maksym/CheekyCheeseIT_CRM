@@ -137,7 +137,12 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
       updatedBy: 'ADMIN-1',
     })
     expect((insertCalls[0]!.values as { updatedAt: unknown }).updatedAt).toBeInstanceOf(Date)
-    expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 30 } }])
+    expect(setCalls).toEqual([
+      {
+        table: 'projects',
+        values: { seniorSharePercentOverride: 30, updatedAt: expect.any(Date) },
+      },
+    ])
   })
 
   it('updates (no insert) when a row exists; junior salary 0 is stringified, not nulled', async () => {
@@ -159,7 +164,10 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
       juniorSalaryOverride: '0',
       updatedBy: 'ADMIN-1',
     })
-    expect(setCalls[1]).toEqual({ table: 'projects', values: { seniorSharePercentOverride: 20 } })
+    expect(setCalls[1]).toEqual({
+      table: 'projects',
+      values: { seniorSharePercentOverride: 20, updatedAt: expect.any(Date) },
+    })
   })
 
   it('SO-1: omitted fields change nothing: the share is the projects row value, the junior salary is untouched', async () => {
@@ -206,7 +214,10 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
       seniorSharePercentOverride: null,
       juniorSalaryOverride: null,
     })
-    expect(setCalls[1]).toEqual({ table: 'projects', values: { seniorSharePercentOverride: null } })
+    expect(setCalls[1]).toEqual({
+      table: 'projects',
+      values: { seniorSharePercentOverride: null, updatedAt: expect.any(Date) },
+    })
   })
 })
 
@@ -337,7 +348,12 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
     const { db, setCalls } = makeDb({ project: { ...OWNED, managerId: 'mgr-2' } })
     const svc = new ProjectFinanceSettingsService(db as never)
     await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 40 }, user('ADMIN'))
-    expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 40 } }])
+    expect(setCalls).toEqual([
+      {
+        table: 'projects',
+        values: { seniorSharePercentOverride: 40, updatedAt: expect.any(Date) },
+      },
+    ])
   })
 })
 

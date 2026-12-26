@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { assertNotChangedSince } from '../common/expected-updated-at'
 import { getHrScope, hrScopeCoversProject } from '../common/hr-access.service'
 import { lockUserRowFirst } from '../common/lock-order'
 import { isExclusivelyMine } from '../common/manager-scope'
@@ -211,6 +212,7 @@ async function resetDropShareAtDefault(
  * Every edit runs under the project row lock, taken after the `users` rows of a new drop (ascending
  * id, CR-H-1 of #1712). Under it the project must still be in the scope of a MANAGER or an HR
  * (`assertStillInScope`, SR-H-2 of #1719), and what depends on the old row comes from the locked one.
+ * `expectedUpdatedAt`: the edit is refused when the locked row is newer than what the form was opened with.
  * When a drop change finds a DRAFT, `onDraftDropChange` gets the locked row, after the write.
  * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the
  * project. No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
@@ -223,6 +225,7 @@ export async function writeProjectUpdate(
   resolvedDropId: string | null | undefined,
   actor: Pick<SessionUser, 'id' | 'role' | 'impersonatorId'>,
   onDraftDropChange: (tx: DrizzleTx, before: ProjectRow) => Promise<void>,
+  expectedUpdatedAt?: string,
 ): Promise<{ before: ProjectRow; written: ProjectPatch }> {
   const { dropId, ...rest } = patch
   const updateData = dropId === project.dropId ? rest : patch
@@ -240,6 +243,7 @@ export async function writeProjectUpdate(
       const before = await lockProjectDecision(tx, project.id)
       if (!before) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
       await assertStillInScope(tx, before, actor)
+      assertNotChangedSince(before.updatedAt, expectedUpdatedAt)
       const { dropId: dropAfter } = { ...before, ...updateData }
       const written = await resetDropShareAtDefault(tx, updateData, dropAfter)
       await tx.update(projects).set(written).where(eq(projects.id, project.id))

@@ -631,6 +631,9 @@ export const updateProjectSchema = z
     notesGeneral: z.string().max(PROJECT_TEXT_MAX.notesGeneral).optional().nullable(),
     /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */
     managerId: z.string().uuid().nullable().optional(),
+    // The `updatedAt` of the project the form was opened with (the rate form). Sent: a change made
+    // since then answers 409. Left out: no check.
+    expectedUpdatedAt: z.string().datetime().optional(),
   })
   .superRefine(refineLogoXor)
 

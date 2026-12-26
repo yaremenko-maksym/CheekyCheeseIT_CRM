@@ -575,6 +575,7 @@ export class ProjectsService {
           resolvedDropId ?? null,
           currentUser.impersonatorId ?? currentUser.id,
         ),
+      data.expectedUpdatedAt,
     )
 
     // Audited before the proposal below: a refused proposal leaves this edit committed.
