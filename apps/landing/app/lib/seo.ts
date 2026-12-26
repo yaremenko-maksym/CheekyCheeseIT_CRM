@@ -370,10 +370,14 @@ const OCCUPATIONAL_CATEGORY = '15-1252.00'
  * (task-vacancy-i18n-jobposting: "пустых/выдуманных значений быть не должно").
  * `industry`/`occupationalCategory` are always present (derived/constant, see
  * above) since they carry no risk of being fabricated per-vacancy data.
+ *
+ * `pageUrl` — the page's own canonical (`buildVacancyCanonical`), so the
+ * structured data of a localized page names that page, not the `en` one.
  */
 export function buildJobPostingJsonLd(
   vacancy: PublicVacancyDetail,
   descriptionHtml: string,
+  pageUrl: string,
 ): JobPostingJsonLd {
   const remote = parseRemoteLocation(vacancy.location)
   const baseSalary = buildBaseSalary(vacancy)
@@ -391,7 +395,7 @@ export function buildJobPostingJsonLd(
     // `directApply` for.
     directApply: true,
     identifier: { '@type': 'PropertyValue', name: SITE_NAME, value: vacancy.slug },
-    url: canonicalUrl(`/careers/${vacancy.slug}`),
+    url: pageUrl,
     ...(remote ?? {}),
     industry: INDUSTRY_BY_DOMAIN[vacancy.domain],
     occupationalCategory: OCCUPATIONAL_CATEGORY,
@@ -418,22 +422,42 @@ export interface BreadcrumbListJsonLd {
   itemListElement: Array<{ '@type': 'ListItem'; position: number; name: string; item: string }>
 }
 
-/** `/careers/:slug` — Home → Careers → <Job Title> (owner decision 2026-07-24). */
+/**
+ * `/careers/:slug` — Home → Careers → <Job Title> (owner decision 2026-07-24).
+ * URLs follow the page's locale. `Home` stays English everywhere: the
+ * dictionaries have no such label.
+ */
 export function buildBreadcrumbListJsonLd(
-  vacancy: Pick<PublicVacancyDetail, 'title' | 'slug'>,
+  vacancy: Pick<PublicVacancyDetail, 'title'>,
+  {
+    locale,
+    careersLabel,
+    pageUrl,
+  }: {
+    locale: Locale
+    /** `Dictionary['nav']['careers']` of the page. */
+    careersLabel: string
+    /** The page's own canonical — see `buildJobPostingJsonLd`. */
+    pageUrl: string
+  },
 ): BreadcrumbListJsonLd {
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: canonicalUrl('/') },
-      { '@type': 'ListItem', position: 2, name: 'Careers', item: canonicalUrl('/careers') },
       {
         '@type': 'ListItem',
-        position: 3,
-        name: vacancy.title,
-        item: canonicalUrl(`/careers/${vacancy.slug}`),
+        position: 1,
+        name: 'Home',
+        item: canonicalUrl(localizedPath(locale, '/')),
       },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: careersLabel,
+        item: canonicalUrl(localizedPath(locale, '/careers')),
+      },
+      { '@type': 'ListItem', position: 3, name: vacancy.title, item: pageUrl },
     ],
   }
 }
@@ -444,15 +468,23 @@ export interface ItemListJsonLd {
   itemListElement: Array<{ '@type': 'ListItem'; position: number; url: string; name: string }>
 }
 
-/** `/careers` — the live PUBLISHED roles as a schema.org list (owner decision 2026-07-24). */
-export function buildItemListJsonLd(vacancies: PublicVacancy[]): ItemListJsonLd {
+/**
+ * `/careers` — the live PUBLISHED roles as a schema.org list (owner decision
+ * 2026-07-24). Each URL is that vacancy page's canonical for `locale`, so an
+ * untranslated vacancy points to its `en` page.
+ */
+export function buildItemListJsonLd(vacancies: PublicVacancy[], locale: Locale): ItemListJsonLd {
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     itemListElement: vacancies.map((vacancy, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      url: canonicalUrl(`/careers/${vacancy.slug}`),
+      url: buildVacancyCanonical(
+        locale,
+        `/careers/${vacancy.slug}`,
+        vacancy.isFallback ? [locale] : [],
+      ),
       name: vacancy.title,
     })),
   }
