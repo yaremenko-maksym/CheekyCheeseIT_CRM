@@ -25,6 +25,7 @@ import {
 import { managerPayableSalaryScope, managerReadScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
+import { kyivPeriodMonth } from './period-month.util'
 import {
   assertReceiptDocumentBindable,
   assertReceiptDocumentLive,
@@ -631,6 +632,7 @@ export class SalaryPaymentService {
    * error the cron's own try/catch already logged). A person with reason
    * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
    * never accrues a row without an amount (PR 5c owner decision).
+   * Finished months only, by the Kyiv calendar: the present month belongs to the cron.
    */
   async backfillSalaryMonth(
     currentUser: SessionUser,
@@ -638,6 +640,9 @@ export class SalaryPaymentService {
   ): Promise<SalaryMonthGapReportDto> {
     if (currentUser.role !== 'ADMIN') {
       throw apiError('FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+    if (month >= kyivPeriodMonth(new Date())) {
+      throw apiError('FINANCE_SALARY_MONTH_NOT_FINISHED', HttpStatus.BAD_REQUEST)
     }
     // security-review HIGH-1: pass the REAL actor — see createMonthlySalaries's
     // docblock for why this differs from the cron's unaudited "any admin" call.

@@ -261,6 +261,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD',
       message: 'Розрахунок можна датувати лише з грудня 2026 року.',
     },
+    FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE: /* i18n */ {
+      id: 'api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE',
+      message:
+        'Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для розрахунку з менеджером. Прибрати менеджера з розрахунку не можна.',
+    },
     FINANCE_MANAGER_CASH_ADMIN_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',
       message: 'Такий запис може внести лише адміністратор.',
@@ -568,6 +573,10 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN',
       message: 'Заповнити пропущені місяці зарплати може лише адміністратор',
+    },
+    FINANCE_SALARY_MONTH_NOT_FINISHED: /* i18n */ {
+      id: 'api-error.FINANCE_SALARY_MONTH_NOT_FINISHED',
+      message: 'Нарахувати зарплати можна лише за місяць, який уже завершився',
     },
     FINANCE_ADMIN_BALANCE_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_ADMIN_BALANCE_FORBIDDEN',
