@@ -235,7 +235,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
   })
 
   for (const width of [320, 340, 359, 375])
-    test(`${width}px: a name breaks only between its words, beside any balance`, async ({
+    test(`${width}px: a name breaks only between its words, the balance ends with the figures`, async ({
       asAdmin,
     }) => {
       await asAdmin.setViewportSize({ width, height: 900 })
@@ -252,6 +252,14 @@ test.describe('Partner accounts — ADMIN /stats', () => {
         await asAdmin.evaluate(() => document.fonts.ready)
         expect(await brokenWords(card.getByRole('heading'))).toEqual([])
         expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+        // Beside the name or under it, the balance ends where the figures below it end.
+        const right = async (part: Locator) => {
+          const box = (await part.boundingBox())!
+          return Math.round(box.x + box.width)
+        }
+        expect(await right(card.getByTestId(`partner-account-balance-${id}`))).toBe(
+          await right(card.locator('dl')),
+        )
       }
     })
 

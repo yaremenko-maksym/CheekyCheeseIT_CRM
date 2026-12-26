@@ -130,7 +130,7 @@ export function RowGrid({
           trailingWraps ? 'min-h-5' : 'h-5',
           'gap-2 justify-self-end whitespace-nowrap tabular-nums',
           besideAction ? 'shrink-0 @max-[540px]:order-2 @max-[540px]:ml-auto' : '[grid-area:trail]',
-          besideAction && trailingWraps && '@max-[540px]:shrink',
+          trailingWraps && '@max-[540px]:shrink',
           LINE2_TEXT,
         )}
       >

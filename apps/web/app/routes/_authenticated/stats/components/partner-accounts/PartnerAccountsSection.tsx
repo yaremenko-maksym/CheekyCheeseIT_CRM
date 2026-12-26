@@ -144,7 +144,7 @@ function balanceOf(account: PartnerAccountDto) {
   const s = partnerStatus(account)
   const balance = s.unknown ? null : account.balance
   return (
-    <span className="inline-flex flex-col items-end gap-0.5">
+    <span className="ml-auto inline-flex flex-col items-end gap-0.5">
       <PartnerBalanceFigure
         value={balance}
         approximate={s.stale}
