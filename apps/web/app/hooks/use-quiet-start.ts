@@ -43,7 +43,7 @@ export function useQuietStart(
     watch.current?.abort()
     const over = new AbortController()
     watch.current = over
-    const options = { capture: true, signal: over.signal }
+    const options = { capture: true, signal: over.signal } as const
     const early = markPresses(options)
     const box = lastQuietBox()
     const isOurs = (event: Event) => !isBeside || !!box?.contains(event.target as Node)
@@ -148,9 +148,8 @@ const SAME_PLACE = 40
 /** The dialog, the sheet or the menu a press is in; a popover, also one of a dialog, is none. */
 const boxOf = (target: EventTarget | null) => {
   if (!(target instanceof Element)) return null
-  const menu = target.closest<HTMLElement>('[role=menu]')
-  if (menu || target.closest('[data-radix-popper-content-wrapper]')) return menu
-  return target.closest<HTMLElement>('[role=dialog], [role=alertdialog]')
+  const isPopover = target.closest('[data-radix-popper-content-wrapper]')
+  return target.closest<HTMLElement>(isPopover ? '[role=menu]' : '[role=dialog], [role=alertdialog]')
 }
 
 /**

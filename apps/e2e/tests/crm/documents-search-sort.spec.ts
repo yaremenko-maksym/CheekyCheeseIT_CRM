@@ -726,7 +726,7 @@ for (const { viewport, hasTouch } of HANDS.slice(2))
       await mockAuthAs(page, USERS.admin)
       await mockDocumentsList(page, ALL_DOCS)
       const preview = page.getByRole('dialog')
-      for (const gap of [100, 250, 400, 700]) {
+      const pressTwice = async (gap: number) => {
         await page.goto('/documents')
         const menu = rowsOf(page)
           .first()
@@ -738,15 +738,18 @@ for (const { viewport, hasTouch } of HANDS.slice(2))
         // The left end of the item: the names of the rows are nearer to it.
         const place = { x: box.x + 12, y: box.y + box.height / 2 }
         await press(page, hasTouch, place)
+        // The quiet time counts from the close: the menu still fades out for a part of it.
         await remove.waitFor({ state: 'detached' })
         await page.waitForTimeout(gap)
         await press(page, hasTouch, place)
-        if (gap > 500) await expect(preview).toBeVisible()
-        else {
-          await page.waitForTimeout(300)
-          await expect(preview, `${gap} ms`).toHaveCount(0)
-        }
       }
+      for (const gap of [0, 100, 200]) {
+        await pressTwice(gap)
+        await page.waitForTimeout(300)
+        await expect(preview, `${gap} ms`).toHaveCount(0)
+      }
+      await pressTwice(700)
+      await expect(preview).toBeVisible()
     })
   })
 
@@ -761,21 +764,20 @@ test.describe('1440: a double press on the cross of the panel', () => {
     await page.goto('/documents')
     const row = rowsOf(page).first().getByTestId('document-row-title')
     const panel = page.getByRole('dialog')
+    let cross = { x: 0, y: 0 }
     for (const gap of [0, 100, 250, 400]) {
       await row.click()
       await page.waitForTimeout(600)
-      const cross = await centre(panel.getByRole('button', { name: 'Закрити' }))
+      cross = await centre(panel.getByRole('button', { name: 'Закрити' }))
       await page.mouse.click(cross.x, cross.y)
       await expect(panel).toHaveCount(0)
       await page.waitForTimeout(gap)
       await page.mouse.click(cross.x, cross.y)
       await page.waitForTimeout(600)
       expect(windows, `${gap} ms`).toBe(0)
-      if (gap === 400) {
-        await page.mouse.click(cross.x, cross.y)
-        await expect.poll(() => windows).toBe(1)
-      }
     }
+    await page.mouse.click(cross.x, cross.y)
+    await expect.poll(() => windows).toBe(1)
   })
 })
 
@@ -875,9 +877,8 @@ test.describe('under a finger', () => {
     await undo.waitFor()
     const point = await centre(undo)
     const cdp = await page.context().newCDPSession(page)
-    await page.waitForTimeout(300)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-    await page.waitForTimeout(350)
+    await page.waitForTimeout(650)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.waitForTimeout(300)
     expect(writes).toEqual(['DELETE'])

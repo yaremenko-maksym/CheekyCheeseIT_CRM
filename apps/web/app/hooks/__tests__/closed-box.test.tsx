@@ -103,6 +103,15 @@ describe.each(['dialog', 'alertdialog'])('after a press closed a %s', (role) => 
   })
 })
 
+it('a press that meets the document itself is no trouble', () => {
+  const failed = vi.fn((event: ErrorEvent) => event.preventDefault())
+  window.addEventListener('error', failed)
+  const pressDocument = () => document.dispatchEvent(new PointerEvent('pointerdown'))
+  expect(pressDocument).not.toThrow()
+  window.removeEventListener('error', failed)
+  expect(failed).not.toHaveBeenCalled()
+})
+
 it('after a press closed a menu the same place takes no press for a while', async () => {
   const page = (isOpen: boolean) => (
     <div {...listen}>
@@ -246,7 +255,7 @@ describe.each(['data-feedback', 'data-sonner-toast'])('a message with a button (
     expect(press(screen.getByText('page'))).toEqual([...PARTS])
   })
 
-  it.each([[PARTS], ...NO_START.map((parts) => [parts])])('later every press counts: %s', (parts) => {
+  it.each([PARTS, ...NO_START].map((parts) => ({ parts })))('later every press counts: $parts', ({ parts }) => {
     const undo = show(true)
     press(screen.getByText('saved'))
     now += QUIET_MS
