@@ -593,7 +593,7 @@ export function UserForm({
   const onContract = contractShown && !noTemplate
   const onResult = created !== null && !onContract
   // Somebody may have marked the contract ready meanwhile: then nothing in it is to change here.
-  const final = contract.data !== undefined && contract.data.status !== 'DRAFT' && !busy
+  const final = (contract.data?.status ?? 'DRAFT') !== 'DRAFT' && !busy
   // What comes in the place of «Створити» is not for the second press of a double one.
   useLayoutEffect(() => {
     if (isCreate && (onResult || shownFailure || final)) presses.changed()

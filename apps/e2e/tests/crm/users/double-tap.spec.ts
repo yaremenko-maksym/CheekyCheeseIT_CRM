@@ -316,6 +316,43 @@ for (const width of [320, 375]) {
   }
 }
 
+// On a slow phone the second finger is down before the first message has left.
+for (const [first, second] of [
+  [80, 80],
+  [80, 400],
+  [400, 400],
+] as const) {
+  test(`375 px, a slow phone: two taps of ${first} and ${second} ms on the lower of two undo messages undo one archive`, async ({
+    page,
+  }) => {
+    const { undone, undo } = await archiveTwo(page, 375)
+    const { x, y, width, height } = (await undo.last().boundingBox())!
+    const at = [{ x: x + width / 2, y: y + height / 2 }]
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 })
+    const sent: Promise<unknown>[] = []
+    // Not awaited one by one: fingers do not wait for the page to keep up.
+    const touch = (type: 'touchStart' | 'touchEnd') =>
+      sent.push(
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : at }),
+      )
+    touch('touchStart')
+    await page.waitForTimeout(first)
+    touch('touchEnd')
+    touch('touchStart')
+    await page.waitForTimeout(second)
+    touch('touchEnd')
+    await Promise.all(sent)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await expect(undo).toHaveCount(1)
+    await page.waitForTimeout(600)
+    expect(undone).toEqual([TWO[0]!.id])
+
+    await undo.tap()
+    await expect.poll(() => undone).toEqual(TWO.map(({ id }) => id))
+  })
+}
+
 /** The archive of the mock server: who is brought back is gone from its next answer. */
 async function mockArchive(page: Page) {
   const archived = ['Анна Архівна', 'Богдан Архівний', 'Віра Архівна'].map((displayName, at) => ({

@@ -52,13 +52,21 @@ vi.mock('@tanstack/react-router', async (original) => ({
   useNavigate: () => navigate,
 }))
 vi.mock('@/components/user-profile/contract/ContractEditor', () => ({
-  ContractEditor: (p: { value: string; onChange: (v: string) => void; readOnly: boolean }) => (
-    <textarea
-      data-testid="editor"
-      value={p.value}
-      readOnly={p.readOnly}
-      onChange={(e) => p.onChange(e.target.value)}
-    />
+  ContractEditor: (p: {
+    value: string
+    onChange: (v: string) => void
+    readOnly: boolean
+    frozenBanner?: string
+  }) => (
+    <>
+      <p>{p.frozenBanner}</p>
+      <textarea
+        data-testid="editor"
+        value={p.value}
+        readOnly={p.readOnly}
+        onChange={(e) => p.onChange(e.target.value)}
+      />
+    </>
   ),
 }))
 
