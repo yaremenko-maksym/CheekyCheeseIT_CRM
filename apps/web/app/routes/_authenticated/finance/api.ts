@@ -6,6 +6,7 @@ import {
   managerFinanceSummarySchema,
   partnerAccountsListSchema,
   salaryRecipientsResponseSchema,
+  salaryMonthGapReportSchema,
   salaryPartsResponseSchema,
   type IncomeComplianceOverviewDto,
 } from '@crm/shared'
@@ -32,6 +33,7 @@ import type {
   SettleSeniorPayoutDto,
   AttachReceiptDto,
   ReleaseOnChainHashDto,
+  TransactionManagerAttributionBody,
 } from '@crm/shared'
 
 // The API also returns user ids and a reference id; they are left out here because the
@@ -117,6 +119,21 @@ export const financeApi = {
     api
       .get<unknown>('/finance/salary-recipients')
       .then((r) => salaryRecipientsResponseSchema.parse(r.data)),
+
+  // ADMIN-only: the manager and percent snapshot of an unpaid junior salary or a manager settlement.
+  setManagerAttribution: (id: string, data: TransactionManagerAttributionBody) =>
+    api.patch<unknown>(`/transactions/${id}/manager-attribution`, data).then((r) => r.data),
+
+  // ADMIN-only: who has no salary accrued for the month, and the accrual run again for it.
+  getSalaryMonthGap: (month: string) =>
+    api
+      .get<unknown>('/finance/salary-month-gap', { params: { month } })
+      .then((r) => salaryMonthGapReportSchema.parse(r.data)),
+
+  backfillSalaryMonth: (month: string) =>
+    api
+      .post<unknown>('/finance/salary-month-backfill', { month })
+      .then((r) => salaryMonthGapReportSchema.parse(r.data)),
 
   // Manager-role plan PR 9: an ADMIN pays a MANAGER from own funds (ADMIN-only server-side).
   createManagerPayout: (data: CreateManagerPayoutDto) =>
