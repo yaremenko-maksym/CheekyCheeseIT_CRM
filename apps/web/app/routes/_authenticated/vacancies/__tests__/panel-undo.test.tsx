@@ -67,7 +67,7 @@ describe('the undo in the panel', () => {
     expect(line()).not.toHaveAttribute('data-shown')
     change()
     expect(region).toHaveTextContent('Статус відгуку змінено')
-    expect(line()).toHaveAttribute('data-shown')
+    expect(line()).toHaveAttribute('data-shown', '')
     act(() => inPanel()!.focus())
     fireEvent.click(inPanel()!)
     expect(undo).toHaveBeenCalledTimes(1)

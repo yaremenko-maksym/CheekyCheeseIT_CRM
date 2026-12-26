@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { focusPanel, PANEL_TITLE } from '../focus-panel'
+import { focusPanel } from '../focus-panel'
 
 const Panel = ({ state, form }: { state: 'open' | 'closed'; form?: boolean }) => (
   <div role="dialog" data-state={state}>
-    <h2 {...{ [PANEL_TITLE]: '' }} tabIndex={-1} data-testid={`title-${state}`}>
+    <h2 data-panel-title tabIndex={-1} data-testid={`title-${state}`}>
       Панель
     </h2>
     {form ? (

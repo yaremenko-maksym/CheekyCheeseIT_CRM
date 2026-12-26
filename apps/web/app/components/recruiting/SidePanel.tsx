@@ -9,7 +9,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
-import { focusPanel, openPanelTitle, PANEL_TITLE } from './focus-panel'
+import { focusPanel, openPanelTitle } from './focus-panel'
 
 /** From here a docked panel stands beside the page instead of over it. */
 export const DOCK_QUERY = '(min-width: 1440px)'
@@ -52,6 +52,7 @@ function useDock(docked: boolean) {
 
 /** In the bottom sheet, whose own first focus lets go once the focus is inside. */
 function FocusStart() {
+  // Stryker disable next-line ArrayDeclaration: equivalent, any constant list focuses once
   useEffect(focusPanel, [])
   return null
 }
@@ -99,7 +100,7 @@ export function SidePanel({
   const beside = useMediaQuery(DOCK_QUERY) && Boolean(docked)
   useDock(beside && open && !mobile)
   const heading = (
-    <span {...{ [PANEL_TITLE]: '' }} tabIndex={-1} className="outline-none">
+    <span data-panel-title tabIndex={-1} className="outline-none">
       {title}
     </span>
   )

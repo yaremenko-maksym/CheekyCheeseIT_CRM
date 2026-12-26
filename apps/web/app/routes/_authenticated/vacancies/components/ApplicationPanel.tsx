@@ -222,7 +222,9 @@ export function ApplicationPanel({
               label: i18n._(APPLICATION_STATUS_LABEL_MESSAGES[status]),
             }))}
             ariaLabel={t`Статус відгуку`}
-            itemClassName="pointer-coarse:min-h-11"
+            // On a phone thirds are too narrow for the longest word.
+            className="max-sm:grid-cols-[auto_auto_auto]!"
+            itemClassName="max-sm:px-2 pointer-coarse:min-h-11"
             testId={`candidate-status-${id}`}
           />
         </div>

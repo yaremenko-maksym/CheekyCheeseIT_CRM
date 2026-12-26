@@ -1,11 +1,8 @@
 import { useRef } from 'react'
 
-/** On the title of every `SidePanel`: it takes the focus, and marks the panel for `focusPanel`. */
-export const PANEL_TITLE = 'data-panel-title'
-
-/** The title of the panel that is open now. */
+/** The title of the `SidePanel` that is open now. */
 export const openPanelTitle = () =>
-  document.querySelector<HTMLElement>(`[role="dialog"][data-state="open"] [${PANEL_TITLE}]`)
+  document.querySelector<HTMLElement>('[role="dialog"][data-state="open"] [data-panel-title]')
 
 /** The first field of a form, the title of anything else; never the close button. */
 export function focusPanel(): void {

@@ -535,7 +535,13 @@ for (const width of [320, 768, 1280]) {
     const own = await serveApplications(page)
     await page.goto(`${DETAIL}?tab=applications`)
     await page.getByTestId(`candidate-open-${FIRST.id}`).click()
-    await page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`).click()
+    const viewed = page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`)
+    const beside = await viewed.evaluate((button) => {
+      const word = button.querySelector('span')!.getBoundingClientRect()
+      return word.left - button.getBoundingClientRect().left
+    })
+    expect(beside, 'the longest word has room in its button').toBeGreaterThanOrEqual(8)
+    await viewed.click()
     const line = page.getByTestId('application-undo')
     await expect(line).toContainText('Статус відгуку змінено')
     await expect(line).toBeInViewport({ ratio: 1 })
