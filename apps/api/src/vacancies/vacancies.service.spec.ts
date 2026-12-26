@@ -81,6 +81,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR: SessionUser = {
   id: 'hr-1',
@@ -90,6 +91,7 @@ const HR: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: 'senior-1',
@@ -99,6 +101,7 @@ const SENIOR: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 function makeRow(overrides: Partial<VacancyRow> = {}): VacancyRow {

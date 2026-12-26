@@ -237,7 +237,7 @@ describe.skipIf(!hasDatabaseUrl())('finance settings that race another write (re
       seniorId: SENIOR_ID,
       status: 'ACTIVE',
       startDate: new Date('2026-01-01'),
-      rate: '1000',
+      rate: 1000,
     })
   })
 

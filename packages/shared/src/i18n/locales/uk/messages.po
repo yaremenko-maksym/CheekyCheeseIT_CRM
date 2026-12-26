@@ -1261,6 +1261,10 @@ msgstr "Перегляд недоступний — помилка на нашо
 msgid "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 msgstr "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/BackdateReasonField.tsx
+msgid "Причина давньої дати"
+msgstr "Причина давньої дати"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати мову"
 msgstr "Додати мову"
@@ -9466,6 +9470,11 @@ msgstr "З’явилися оновлення."
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsToolbar.tsx
 msgid "{displayName} (адміністратор)"
 msgstr "{displayName} (адміністратор)"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть, чому дата така давня"
+msgstr "Вкажіть, чому дата така давня"
 
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"

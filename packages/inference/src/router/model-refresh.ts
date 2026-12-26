@@ -278,8 +278,9 @@ function geminiCandidates(
   s: RouteState,
   today: string,
 ): string[] {
+  const currentIds = new Set(current)
   const ids = listed
-    .filter((m) => !current.includes(m.id))
+    .filter((m) => !currentIds.has(m.id))
     // A held id with no reported context still comes due, or it would stay held for ever.
     .filter((m) => (m.context === undefined ? isBusyDead(s, m.id) : m.context >= routeWindow))
     .map((m) => m.id)
@@ -370,9 +371,9 @@ async function refreshProvider(
     ...(proofProbe ? { proofRetry: current.filter((m) => !isSpent(before, p, m, spentDay)) } : {}),
   })
 
-  const unprobed = eligible.filter(
-    (m) => candidates.includes(m) && !answers.some((a) => a.model === m),
-  ).length
+  const candidateIds = new Set(candidates)
+  const answeredIds = new Set(answers.map((a) => a.model))
+  const unprobed = eligible.filter((m) => candidateIds.has(m) && !answeredIds.has(m)).length
   // A heal and a start-up run probe few or none on purpose, so only the daily sweep says it.
   if (maxProbes === PROBE_CAP && unprobed > 0) {
     deps.onEvent({ type: 'MODEL_CANDIDATES_UNPROBED', provider: p, count: unprobed })

@@ -455,6 +455,8 @@ describe.skipIf(!hasDatabaseUrl())(
             payerAdminId: ADMIN2.id,
             currency: 'USD',
             txDate,
+            // The fixed days leave the backdating window as time goes on.
+            backdateReason: 'late statement',
             receiptExternalUrl: `https://drive.google.com/file/kyivfloor${txDate}`,
           },
           ADMIN,

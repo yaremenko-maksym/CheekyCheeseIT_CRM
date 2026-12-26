@@ -107,7 +107,7 @@ async function freshProject(overrides: {
     companyName: 'Pending Screen Test Co',
     domain: 'AI',
     startDate: new Date(),
-    rate: '1000',
+    rate: 1000,
     seniorId: overrides.seniorId,
     dropId: overrides.dropId ?? null,
     archivedAt: overrides.archivedAt ?? null,

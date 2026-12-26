@@ -152,13 +152,21 @@ function validEntries<T>(list: unknown[], schema: z.ZodType<T>): T[] {
 
 export const EMPTY_ROUTE_STATE: RouteState = { version: 1, spent: [], retired: [], providers: [] }
 
+/** One formatter per time zone: it costs far more to construct than to use, and callers loop. */
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+
 /**
  * The calendar day a provider's daily limits reset on: midnight Pacific for Gemini, UTC for Groq,
  * Cloudflare and OpenRouter (§5.1; OpenRouter's UTC reset is UNVERIFIED until the 5.4c-5 smoke, H.7).
  */
 export function providerDay(p: HostedProvider, nowMs: number): string {
   const timeZone = p === 'gemini' ? 'America/Los_Angeles' : 'UTC'
-  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(nowMs)
+  let format = dayFormats.get(timeZone)
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat('en-CA', { timeZone })
+    dayFormats.set(timeZone, format)
+  }
+  return format.format(nowMs)
 }
 
 export type StateEvent =
@@ -443,7 +451,10 @@ const CREDIT_UNTIL_PROOF: ReadonlySet<HostedProvider> = new Set(['openrouter'])
 /** Whether a `CREDIT` answer holds this provider until a keyed 2xx chat probe (§3.5). */
 export const isCreditHeldUntilProof = (p: HostedProvider): boolean => CREDIT_UNTIL_PROOF.has(p)
 
-/** Why a provider takes no request now, by its persisted bits, or null. */
+/**
+ * Why a provider takes no request now, by its persisted bits, or null. `AUTH` persists until its
+ * proof (5.4c-2b); `CREDIT` until the provider day turns or its proof.
+ */
 export type ProviderBlock = 'AUTH' | 'CREDIT' | 'FLAG_REJECTED' | 'SPENT_DAY'
 
 export function providerBlock(
@@ -459,11 +470,6 @@ export function providerBlock(
   // Before SPENT_DAY: a flag outlives the day, so a route the reset cannot revive is no spent limit.
   if (r.flagModel !== undefined) return 'FLAG_REJECTED'
   return (r.spentDay ?? '') >= today ? 'SPENT_DAY' : null
-}
-
-/** `AUTH` persists until its proof (5.4c-2b); `CREDIT` until the provider day turns or its proof. */
-export function isProviderBlocked(s: RouteState, p: HostedProvider, today: string): boolean {
-  return providerBlock(s, p, today) !== null
 }
 
 /** A persisted bit only a keyed 2xx chat probe clears (§3.2, §3.5). */
@@ -549,12 +555,6 @@ export const clearByProof =
         ...(flagModel !== undefined && model !== proofModel && { flagModel }),
       }
     })
-
-/** The only way back from `AUTH`: a keyed chat probe answered 2xx (§3.2). */
-export const clearAuth =
-  (p: HostedProvider) =>
-  (s: RouteState): RouteState =>
-    withProvider(s, p, (r) => ({ ...r, auth: false }))
 
 /** A provider's own successful refresh clears its retired entries, and only its own (SR-M-5). */
 export const clearRetired =

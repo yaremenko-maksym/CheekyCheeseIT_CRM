@@ -348,11 +348,13 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await balance()).toBeCloseTo(before + payable, 6)
     })
 
-    it('on-chain confirm stores the operator-selected payment date on the PAYOUT row', async () => {
+    // Backlog 329: the block dates a verified transfer; the date of the payer is not used, and a
+    // payment made before the PAYOUT business date keeps its true day.
+    it('on-chain confirm stores the Kyiv day of the block on the PAYOUT row', async () => {
       pinClock()
       const { requestId, payable } = await seedPayout(SENIOR, '1000', 26, {
         incomeTxDate: '2026-10-01',
-        payoutTxDate: '2026-10-02',
+        payoutTxDate: '2026-10-04',
       })
       const HASH = '0x' + 'e'.repeat(64)
       verifyScript.set(HASH, {
@@ -361,35 +363,15 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmed: true,
         confirmations: THRESHOLD,
         amountUsdt: payable,
+        minedAt: new Date('2026-10-02T21:30:00.000Z'),
       })
 
       await svc.payPayoutRequest(requestId, HASH, SENIOR, undefined, '2026-10-04')
       const payout = await dbSvc.db.query.transactions.findFirst({
         where: and(eq(transactions.type, 'PAYOUT'), eq(transactions.payoutRequestId, requestId)),
       })
-      expect(payout?.txDate?.toISOString().slice(0, 10)).toBe('2026-10-04')
-    })
-
-    it('on-chain confirm rejects a payment date before the PAYOUT business date', async () => {
-      pinClock()
-      const { requestId, payable } = await seedPayout(SENIOR, '1000', 26, {
-        incomeTxDate: '2026-10-01',
-        payoutTxDate: '2026-10-03',
-      })
-      const HASH = '0x' + 'f'.repeat(64)
-      verifyScript.set(HASH, {
-        found: true,
-        toMatches: true,
-        confirmed: true,
-        confirmations: THRESHOLD,
-        amountUsdt: payable,
-      })
-
-      await expect(
-        svc.payPayoutRequest(requestId, HASH, SENIOR, undefined, '2026-10-02'),
-      ).rejects.toMatchObject({
-        response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', statusCode: 400 },
-      })
+      expect(payout?.status).toBe('PAID')
+      expect(payout?.txDate?.toISOString().slice(0, 10)).toBe('2026-10-03')
     })
 
     // ── AC3: wrong recipient → NOT PAID, balance unchanged ──────────────────────
