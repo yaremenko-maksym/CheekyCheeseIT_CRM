@@ -217,6 +217,10 @@ msgstr "(team share)"
 msgid "{0, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}"
 msgstr "{0, plural, one {recipient} other {recipients}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
+msgid "Пошук"
+msgstr "Search"
+
 #: apps/web/app/lib/nav-model.ts
 msgid "Робота"
 msgstr "Work"

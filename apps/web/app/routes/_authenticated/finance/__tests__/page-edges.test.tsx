@@ -141,7 +141,7 @@ describe('/finance URL and data', () => {
   it('a search writes the URL with replace', async () => {
     rows.push(tx({}))
     renderPage()
-    const box = await screen.findByPlaceholderText('Пошук транзакцій')
+    const box = await screen.findByLabelText('Пошук транзакцій')
     fireEvent.change(box, { target: { value: 'abc' } })
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
@@ -372,7 +372,7 @@ describe('/finance docked Esc and the split pane', () => {
     renderPage()
     fireEvent.click(await screen.findByTestId('tx-row-a'))
     await screen.findByTestId('finance-detail-docked')
-    fireEvent.keyDown(screen.getByPlaceholderText('Пошук транзакцій'), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByLabelText('Пошук транзакцій'), { key: 'Escape' })
     expect(screen.getByTestId('finance-detail-docked')).toBeInTheDocument()
     fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'Enter' })
     fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'Escape' })
@@ -502,7 +502,7 @@ describe('/finance round-5 leftovers', () => {
     const { qc } = renderPage()
     fireEvent.click(await screen.findByTestId('tx-row-a'))
     await screen.findByTestId('finance-detail-docked')
-    const box = screen.getByPlaceholderText('Пошук транзакцій')
+    const box = screen.getByLabelText('Пошук транзакцій')
     box.focus()
     rows.splice(0, 1)
     await act(async () => {

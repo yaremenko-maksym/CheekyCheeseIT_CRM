@@ -217,6 +217,10 @@ msgstr "(частка команди)"
 msgid "{0, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}"
 msgstr "{0, plural, one {отримувач} few {отримувачі} many {отримувачів} other {отримувача}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
+msgid "Пошук"
+msgstr "Пошук"
+
 #: apps/web/app/lib/nav-model.ts
 msgid "Робота"
 msgstr "Робота"

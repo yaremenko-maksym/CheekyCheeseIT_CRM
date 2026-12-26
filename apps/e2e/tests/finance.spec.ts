@@ -409,9 +409,7 @@ test.describe('Finance — фильтры и поиск', () => {
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Дохід сеньйора')).first()).toBeVisible()
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Витрата')).first()).toBeVisible()
-    await asAdmin
-      .getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій'))
-      .fill(USERS.senior.displayName)
+    await asAdmin.getByLabel(assertInCatalog(uk, 'Пошук транзакцій')).fill(USERS.senior.displayName)
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Дохід сеньйора')).first()).toBeVisible()
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Витрата'))).not.toBeVisible()
   })
@@ -420,7 +418,7 @@ test.describe('Finance — фильтры и поиск', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій')).fill('zzznomatch')
+    await asAdmin.getByLabel(assertInCatalog(uk, 'Пошук транзакцій')).fill('zzznomatch')
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено'))).toBeVisible()
     // Only the search is active, so the way out is to clear it, not to reset filters.
     await expect(
@@ -434,7 +432,7 @@ test.describe('Finance — фильтры и поиск', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance?q=something&status=PAID')
-    const search = asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій'))
+    const search = asAdmin.getByLabel(assertInCatalog(uk, 'Пошук транзакцій'))
     await expect(search).toHaveValue('something')
     // Exact: the empty list below offers «Скинути фільтри» as well.
     const reset = asAdmin.getByRole('button', {

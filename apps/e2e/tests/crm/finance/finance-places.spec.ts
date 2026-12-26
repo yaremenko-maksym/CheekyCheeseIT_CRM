@@ -404,3 +404,30 @@ for (const width of [375, 1440])
     await page.waitForTimeout(400)
     expect(await box(date)).toEqual(before)
   })
+
+for (const locale of ['uk', 'en'] as const)
+  test(`1440, ${locale}: beside the docked form the hint of the search is whole, filtered too`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockAuthAs(page, { ...USERS.admin, locale } as typeof USERS.admin)
+    for (const filters of ['', '?type=SENIOR_PENDING_PAYOUT&status=PENDING_CASH_CONFIRM']) {
+      await page.goto(`/finance${filters}`)
+      await page.getByTestId('finance-create-transaction-button').click()
+      await expect(page.getByTestId('create-transaction-dialog')).toBeVisible()
+      const room = await page
+        .getByTestId('finance-toolbar')
+        .getByRole('searchbox')
+        .evaluate((el) => {
+          const input = el as HTMLInputElement
+          const style = getComputedStyle(input)
+          const pen = document.createElement('canvas').getContext('2d')!
+          pen.font = style.font
+          const text = pen.measureText(input.placeholder).width
+          const inside =
+            input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+          return text > 0 ? inside - text : -1
+        })
+      expect(room, filters).toBeGreaterThanOrEqual(0)
+    }
+  })

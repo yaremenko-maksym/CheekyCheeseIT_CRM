@@ -95,8 +95,10 @@ function FilterBar({
           // `q` is capped at 200 by the URL schema; a longer text would never filter (CR-FIN-L-2).
           maxLength={200}
           enterKeyHint="search"
-          className="pl-8 h-8 text-sm pointer-coarse:h-11 pointer-coarse:text-base"
-          placeholder={t`Пошук транзакцій`}
+          // The empty field keeps no room for the clear button: beside the docked panel it is 100 px at least.
+          className="pl-8 h-8 text-sm pointer-coarse:h-11 pointer-coarse:text-base [&:placeholder-shown::-webkit-search-cancel-button]:hidden"
+          aria-label={t`Пошук транзакцій`}
+          placeholder={t`Пошук`}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
         />

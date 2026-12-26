@@ -103,7 +103,7 @@ test.describe('Senior confirm-payout — manual confirmation (AC3)', () => {
       // payout off page 1. The table's own search matches the project name, and the suffix makes
       // that name unique, so the filter leaves only this test's rows.
       await page.goto('/finance')
-      await page.getByPlaceholder(assertInCatalog(uk, 'Пошук транзакцій')).fill(projectName)
+      await page.getByLabel(assertInCatalog(uk, 'Пошук транзакцій')).fill(projectName)
       await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })

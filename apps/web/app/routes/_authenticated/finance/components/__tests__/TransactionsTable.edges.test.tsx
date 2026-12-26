@@ -101,7 +101,7 @@ function setup(over: Partial<Props> = {}) {
     )
   return { ...p, rerender, onSearchChange: p.onSearchChange as ReturnType<typeof vi.fn> }
 }
-const box = () => screen.getByPlaceholderText('Пошук транзакцій') as HTMLInputElement
+const box = () => screen.getByLabelText('Пошук транзакцій') as HTMLInputElement
 const pause = () => new Promise((r) => setTimeout(r, 300))
 
 describe('TransactionsTable search (debounced)', () => {
