@@ -156,7 +156,10 @@ test('close saves at once and its undo publishes again', async ({ asAdmin: page 
   await expect(badge).toHaveText('Закрита')
   await page.getByRole('button', { name: 'Скасувати' }).click()
   await expect(badge).toHaveText('Опублікована')
-  expect(writes(server.sent)).toEqual(['PATCH {"status":"CLOSED"}', 'PATCH {"status":"PUBLISHED"}'])
+  // the badge does not wait for the server, and an undo reads the vacancy before it writes
+  await expect
+    .poll(() => writes(server.sent))
+    .toEqual(['PATCH {"status":"CLOSED"}', 'PATCH {"status":"PUBLISHED"}'])
 })
 
 test('an edit sends only the changed field', async ({ asAdmin: page }) => {

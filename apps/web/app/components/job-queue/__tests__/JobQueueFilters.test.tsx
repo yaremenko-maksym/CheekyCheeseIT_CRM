@@ -55,7 +55,9 @@ describe('JobQueueFilters', () => {
   ] as [JobQueueFilterValue, boolean][])(
     'the button stands out when %j is applied: %s',
     (value, on) => {
-      render(<JobQueueFilters value={value} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+      render(<JobQueueFilters value={value} onOpen={vi.fn()} onApply={vi.fn()} />, {
+        wrapper: I18nTestProvider,
+      })
       const button = screen.getByTestId('job-queue-filters-button')
       expect(button.classList.contains('text-primary')).toBe(on)
     },
@@ -102,7 +104,9 @@ describe('JobQueueFilters', () => {
   it('applies the picked selection only on «Застосувати»', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={onApply} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={onApply} />, {
+      wrapper: I18nTestProvider,
+    })
     await user.click(screen.getByTestId('job-queue-filters-button'))
     expect(screen.getByTestId('job-queue-filters-panel')).toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: 'Потребує розгляду' }))
@@ -119,7 +123,9 @@ describe('JobQueueFilters', () => {
 
   it('keeps Apply and Clear in the footer, outside the scrolled fields', async () => {
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={vi.fn()} />, {
+      wrapper: I18nTestProvider,
+    })
     await user.click(screen.getByTestId('job-queue-filters-button'))
     const body = screen.getByTestId('job-queue-filters-panel')
     const footer = screen.getByTestId('job-queue-filters-footer')
@@ -132,7 +138,9 @@ describe('JobQueueFilters', () => {
 
   it('the button says whether its panel is open', async () => {
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={vi.fn()} />, {
+      wrapper: I18nTestProvider,
+    })
     const button = screen.getByTestId('job-queue-filters-button')
     expect(button).toHaveAttribute('aria-expanded', 'false')
     await user.click(button)
@@ -158,7 +166,9 @@ describe('JobQueueFilters', () => {
 
   it('a chosen value carries a check: the colour is not the only cue', async () => {
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={vi.fn()} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={vi.fn()} />, {
+      wrapper: I18nTestProvider,
+    })
     await user.click(screen.getByTestId('job-queue-filters-button'))
     const dou = screen.getByRole('checkbox', { name: 'DOU' })
     // eslint-disable-next-line testing-library/no-node-access
@@ -176,7 +186,9 @@ describe('JobQueueFilters', () => {
     const onApply = vi.fn()
     const media = window.matchMedia
     installMatchMedia(1024)
-    render(<JobQueueFilters value={{}} onApply={onApply} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={onApply} />, {
+      wrapper: I18nTestProvider,
+    })
     await user.click(screen.getByTestId('job-queue-filters-button'))
     await user.click(screen.getByRole('checkbox', { name: 'DOU' }))
     try {
@@ -194,9 +206,12 @@ describe('JobQueueFilters', () => {
   it('unchecking the last value of a group drops the group', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{ eligibility: ['LEAD'] }} onApply={onApply} />, {
-      wrapper: I18nTestProvider,
-    })
+    render(
+      <JobQueueFilters value={{ eligibility: ['LEAD'] }} onOpen={vi.fn()} onApply={onApply} />,
+      {
+        wrapper: I18nTestProvider,
+      },
+    )
     await user.click(screen.getByTestId('job-queue-filters-button'))
     const lead = screen.getByRole('checkbox', { name: 'Збіг за стеком' })
     expect(lead).toBeChecked()
@@ -227,9 +242,16 @@ describe('JobQueueFilters', () => {
   it('unchecking one value keeps the rest of its group, and «Застосувати» closes the panel', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{ availability: ['OPEN', 'CLOSED'] }} onApply={onApply} />, {
-      wrapper: I18nTestProvider,
-    })
+    render(
+      <JobQueueFilters
+        value={{ availability: ['OPEN', 'CLOSED'] }}
+        onOpen={vi.fn()}
+        onApply={onApply}
+      />,
+      {
+        wrapper: I18nTestProvider,
+      },
+    )
     await user.click(screen.getByTestId('job-queue-filters-button'))
     await user.click(screen.getByRole('checkbox', { name: 'Відкрита' }))
     await user.click(screen.getByTestId('job-queue-filters-apply'))
@@ -240,7 +262,9 @@ describe('JobQueueFilters', () => {
   it('discards an unapplied draft when the panel closes', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={onApply} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={onApply} />, {
+      wrapper: I18nTestProvider,
+    })
     await user.click(screen.getByTestId('job-queue-filters-button'))
     await user.click(screen.getByRole('checkbox', { name: 'Закрита' }))
     expect(screen.getByRole('checkbox', { name: 'Закрита' })).toBeChecked()
@@ -262,7 +286,9 @@ describe('JobQueueFilters', () => {
   })
 
   it('shows no count when nothing is applied', () => {
-    render(<JobQueueFilters value={{}} onApply={() => {}} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={() => {}} />, {
+      wrapper: I18nTestProvider,
+    })
     expect(screen.getByTestId('job-queue-filters-button')).toHaveTextContent(/^Фільтри$/)
   })
 
@@ -273,9 +299,12 @@ describe('JobQueueFilters', () => {
       onApply: (next: JobQueueFilterValue) => void = vi.fn(),
     ) => {
       const user = userEvent.setup()
-      render(<JobQueueFilters value={value} onApply={onApply} seniors={seniors} />, {
-        wrapper: I18nTestProvider,
-      })
+      render(
+        <JobQueueFilters value={value} onOpen={vi.fn()} onApply={onApply} seniors={seniors} />,
+        {
+          wrapper: I18nTestProvider,
+        },
+      )
       await user.click(screen.getByTestId('job-queue-filters-button'))
       return user
     }
@@ -622,7 +651,9 @@ describe('JobQueueFilters salary (sources-17)', () => {
   it('shows currency and a monthly minimum only for «Зарплату вказано» alone, and applies them', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{}} onApply={onApply} />, { wrapper: I18nTestProvider })
+    render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={onApply} />, {
+      wrapper: I18nTestProvider,
+    })
     await user.click(screen.getByTestId('job-queue-filters-button'))
     expect(screen.getByRole('group', { name: 'Зарплата' })).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-filters-salary-currency')).toBeNull()
@@ -662,7 +693,11 @@ describe('JobQueueFilters salary (sources-17)', () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
     render(
-      <JobQueueFilters value={{ salary: ['STATED'], salaryCurrency: 'USD' }} onApply={onApply} />,
+      <JobQueueFilters
+        value={{ salary: ['STATED'], salaryCurrency: 'USD' }}
+        onOpen={vi.fn()}
+        onApply={onApply}
+      />,
       { wrapper: I18nTestProvider },
     )
     await user.click(screen.getByTestId('job-queue-filters-button'))
@@ -682,7 +717,11 @@ describe('JobQueueFilters salary (sources-17)', () => {
   it('a URL currency outside the list is shown as selected, not as «Будь-яка»', async () => {
     const user = userEvent.setup()
     render(
-      <JobQueueFilters value={{ salary: ['STATED'], salaryCurrency: 'CHF' }} onApply={vi.fn()} />,
+      <JobQueueFilters
+        value={{ salary: ['STATED'], salaryCurrency: 'CHF' }}
+        onOpen={vi.fn()}
+        onApply={vi.fn()}
+      />,
       { wrapper: I18nTestProvider },
     )
     await user.click(screen.getByTestId('job-queue-filters-button'))
@@ -694,7 +733,11 @@ describe('JobQueueFilters salary (sources-17)', () => {
   it('a listed URL currency is not duplicated', async () => {
     const user = userEvent.setup()
     render(
-      <JobQueueFilters value={{ salary: ['STATED'], salaryCurrency: 'EUR' }} onApply={vi.fn()} />,
+      <JobQueueFilters
+        value={{ salary: ['STATED'], salaryCurrency: 'EUR' }}
+        onOpen={vi.fn()}
+        onApply={vi.fn()}
+      />,
       { wrapper: I18nTestProvider },
     )
     await user.click(screen.getByTestId('job-queue-filters-button'))
@@ -736,7 +779,7 @@ describe('JobQueueFilters salary (sources-17)', () => {
 
   it('the currency select offers «Будь-яка» first', async () => {
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{ salary: ['STATED'] }} onApply={() => {}} />, {
+    render(<JobQueueFilters value={{ salary: ['STATED'] }} onOpen={vi.fn()} onApply={() => {}} />, {
       wrapper: I18nTestProvider,
     })
     await user.click(screen.getByTestId('job-queue-filters-button'))
@@ -755,7 +798,7 @@ describe('JobQueueFilters salary (sources-17)', () => {
   it('switching to another currency keeps the typed minimum', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
-    render(<JobQueueFilters value={{ salary: ['STATED'] }} onApply={onApply} />, {
+    render(<JobQueueFilters value={{ salary: ['STATED'] }} onOpen={vi.fn()} onApply={onApply} />, {
       wrapper: I18nTestProvider,
     })
     await user.click(screen.getByTestId('job-queue-filters-button'))
@@ -781,7 +824,11 @@ describe('JobQueueFilters salary (sources-17)', () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
     render(
-      <JobQueueFilters value={{ salary: ['STATED'], salaryCurrency: 'EUR' }} onApply={onApply} />,
+      <JobQueueFilters
+        value={{ salary: ['STATED'], salaryCurrency: 'EUR' }}
+        onOpen={vi.fn()}
+        onApply={onApply}
+      />,
       {
         wrapper: I18nTestProvider,
       },

@@ -13,9 +13,7 @@ const FIELDS =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'space-y-5 pb-2 [&_:is(input,[role=combobox])]:h-12 [&_:is(input,textarea,[role=combobox])]:rounded-[10px] [&_:is(input,textarea,[role=combobox])]:text-base max-lg:[&_button]:min-h-11 pointer-coarse:[&_button]:min-h-11'
 
-// Stryker disable next-line StringLiteral: the keys of the other system are never drawn where the tests run
-const APPLE_KEYS = '⌘↵'
-const SUBMIT_KEYS = IS_APPLE ? APPLE_KEYS : 'Ctrl ↵'
+const SUBMIT_KEYS = IS_APPLE ? '⌘↵' : 'Ctrl ↵'
 
 /**
  * A form in a `SidePanel` with its two buttons in the footer. It asks before unsaved text is lost, on

@@ -508,7 +508,7 @@ export function JobQueueFilters({
   seniors?: SeniorPicker | undefined
   /** The open card, which takes the place of the filters. */
   cardId?: string | undefined
-  onOpen?: (() => void) | undefined
+  onOpen: () => void
   onApply: (next: JobQueueFilterValue) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -534,7 +534,7 @@ export function JobQueueFilters({
           // every opening starts from what is applied; a choice that was not applied is dropped
           setDraft(draftOf(value))
           setOpen(true)
-          onOpen?.()
+          onOpen()
         }}
       >
         <SlidersHorizontal aria-hidden="true" className="size-4" />

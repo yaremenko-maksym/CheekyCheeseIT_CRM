@@ -159,12 +159,12 @@ describe('create', () => {
     expect(title).toHaveValue('Go Engineer')
   })
 
-  it.each(['metaKey', 'ctrlKey'])('%s and Enter in the title are left to the form', (key) => {
+  it('the title leaves the keys that send the form to the form', async () => {
     open(null)
-    const inTitle = vi.fn((event: KeyboardEvent) => event.defaultPrevented)
-    field('title').addEventListener('keydown', inTitle)
-    fireEvent.keyDown(field('title'), { key: 'Enter', [key]: true })
-    expect(inTitle).toHaveReturnedWith(false)
+    // `true`: nobody took the key; ⌘ is not the key of this system
+    expect(fireEvent.keyDown(field('title'), { key: 'Enter', metaKey: true })).toBe(true)
+    fireEvent.keyDown(field('title'), { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(field('title')).toHaveAttribute('aria-invalid', 'true'))
   })
 
   it('nothing goes out without a title or a salary, and the fields say why', async () => {

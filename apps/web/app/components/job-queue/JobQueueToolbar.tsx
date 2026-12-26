@@ -187,7 +187,7 @@ export function QueueFrame({
             onDraft={nothing}
             onSearch={nothing}
             onClear={search ? nothing : undefined}
-            filters={{ value, onApply: nothing }}
+            filters={{ value, onOpen: nothing, onApply: nothing }}
             sort={sort}
             onSort={nothing}
           />
