@@ -17,6 +17,7 @@
  */
 import { test, expect, REAL_API_BASE, SEED_EMAILS, loginViaApi } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { settled } from '../fixtures/settled'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -121,6 +122,7 @@ test.describe('Notification settings tab — responsive (AC6)', () => {
 
     for (const width of RESPONSIVE_WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
+      await settled(page)
       const noOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
       )
