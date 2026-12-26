@@ -9,11 +9,11 @@
    face isn't used anywhere above the fold). Variable fonts, latin + cyrillic
    subsets; `unicode-range` makes the browser fetch only what a page uses.
    Latin: extracted 1:1 from Google's own css2 API response for the exact
-   axes/weights we request. Cyrillic: Fontsource `cyrillic-wght-normal` (sources
-   + license: README, Perf). `font-weight`
-   ranges + `font-optical-sizing: auto` (browser default, latin Inter only —
-   JBM and the cyrillic Inter file have no opsz axis) cover the whole variable range without listing every
-   static weight. `font-display: swap` avoids invisible-text-on-load
+   axes/weights we request. Cyrillic: Fontsource subsets, Inter
+   `cyrillic-opsz-normal` and JBM `cyrillic-wght-normal` (sources + license:
+   README, Perf). `font-weight` ranges + `font-optical-sizing: auto` (browser
+   default; both Inter files have an opsz axis, JBM has none) cover the whole
+   variable range without listing every static weight. `font-display: swap` avoids invisible-text-on-load
    (matches Google's own default for these families). */
 @font-face {
   font-family: 'Inter';
