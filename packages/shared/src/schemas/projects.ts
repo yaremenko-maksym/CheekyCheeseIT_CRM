@@ -322,9 +322,9 @@ export const effectiveTeamSchema = z.object({
       role: z.literal('SENIOR'),
       /**
        * task-admin-as-senior: when the project's senior is an ADMIN user,
-       * non-privileged viewers (SENIOR/HR/DROP) must not navigate to the
-       * admin's profile (it returns 403 for them). Backend sets this to
-       * `false` for those viewers; ADMIN gets `true`.
+       * only an ADMIN may navigate to that profile (it returns 403 for
+       * everyone else). Backend sets this to `false` for every other viewer;
+       * ADMIN gets `true`.
        * Defaults to `true` for regular SENIOR-projects (backward-compat).
        */
       profileNavigable: z.boolean().default(true),

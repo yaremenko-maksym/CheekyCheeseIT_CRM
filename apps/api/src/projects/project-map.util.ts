@@ -123,7 +123,7 @@ export function mapProjectToDto(
 
   // task-admin-as-senior: when the project's senior is an ADMIN user,
   // only ADMIN viewers get the real seniorId (navigable profile).
-  // All other non-JUNIOR roles (SENIOR, HR, DROP) get seniorId=null — they see
+  // All other non-JUNIOR roles get seniorId=null — they see
   // the displayName but cannot navigate to the admin's profile (403 for them).
   // JUNIOR falls through to the existing null path regardless.
   const isPrivilegedViewer = viewerRole === 'ADMIN'
@@ -132,7 +132,7 @@ export function mapProjectToDto(
   // Effective seniorId for non-JUNIOR viewers:
   //   - Regular project (senior role ≠ ADMIN): real seniorId
   //   - Admin-project + privileged viewer (ADMIN): real seniorId
-  //   - Admin-project + non-privileged viewer (SENIOR/HR/DROP): null (no link)
+  //   - Admin-project + any other viewer: null (no link)
   const effectiveSeniorId: string | null = isJuniorViewer
     ? null
     : isAdminSenior && !isPrivilegedViewer

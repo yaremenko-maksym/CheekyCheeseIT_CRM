@@ -515,9 +515,8 @@ export const managerCreateUserSchema = z
  * Create-drop payload. Mirrors `createUserSchema` for SENIOR but adds the
  * `dropSharePercent` (default 5) and locks the role to DROP. The drop is
  * always paired with its drop-team at creation time (spec §5.1). HR is
- * required (≥1) per owner decision; `accountantId` is OPTIONAL (nullable) —
- * an accountant may not exist yet (e.g. 0 accountants in the workspace) and
- * a drop-team is a valid state without one, identical to `createTeamSchema`.
+ * required (≥1) per owner decision; `accountantId` belongs to a
+ * retired role: still accepted, read by nothing.
  */
 export const createDropSchema = z
   .object({
