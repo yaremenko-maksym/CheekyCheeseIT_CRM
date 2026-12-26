@@ -1,5 +1,6 @@
 import type { Role, SessionUser } from '@crm/shared'
 import type { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import { hasTeamEditForm } from './team-access.util'
 
 export type TeamWithMembers = typeof teams.$inferSelect & {
   members: Array<typeof teamMembers.$inferSelect & { user: typeof users.$inferSelect | null }>
@@ -173,11 +174,7 @@ export function mapTeam(
     id: team.id,
     name: team.name,
     type: team.type,
-    notes: team.notes ?? null,
-    // task-team-senior-share-override. Surfaced on the wire so the FE can
-    // render the override field in the edit dialog + the MyProjectShares
-    // source badge. NULL = no team override (resolver falls through).
-    seniorSharePercentOverride: team.seniorSharePercentOverride ?? null,
+    ...editFormFields(team, currentUser),
     archivedAt: team.archivedAt ? team.archivedAt.toISOString() : null,
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
@@ -201,6 +198,22 @@ export function mapTeam(
         .map((m) => mapRosterMember(m, isJuniorViewer)),
       ...filteredJuniorMembers,
     ],
+  }
+}
+
+/**
+ * The fields of the team edit form: they come with that form. `seniorSharePercentOverride`: null = no
+ * team override (the resolver falls through); on a drop-team it applies to the drop-projects routed
+ * through the team.
+ */
+export function editFormFields(
+  team: Pick<TeamWithMembers, 'members' | 'notes' | 'seniorSharePercentOverride'>,
+  viewer: SessionUser,
+): { notes?: string | null; seniorSharePercentOverride?: number | null } {
+  if (!hasTeamEditForm(team, viewer)) return {}
+  return {
+    notes: team.notes ?? null,
+    seniorSharePercentOverride: team.seniorSharePercentOverride ?? null,
   }
 }
 
@@ -230,11 +243,7 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
     id: team.id,
     name: team.name,
     type: team.type,
-    notes: team.notes ?? null,
-    // task-team-senior-share-override. Drop-team can also carry an
-    // override — applies to the drop-projects routed through this team
-    // (when the project has no project-level override).
-    seniorSharePercentOverride: team.seniorSharePercentOverride ?? null,
+    ...editFormFields(team, currentUser),
     archivedAt: team.archivedAt ? team.archivedAt.toISOString() : null,
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,

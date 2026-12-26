@@ -15,7 +15,7 @@ import { resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
-import { indexTeamProjects, mapTeam } from './team-mapping.util'
+import { editFormFields, indexTeamProjects, mapTeam } from './team-mapping.util'
 import { addTeamMembers, lockJoinedTeam, lockJoiningUsers } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
@@ -59,6 +59,21 @@ export type TeamResponse = Omit<
   typeof teams.$inferSelect,
   'managerSharePercentOverride' | 'telegram' | 'telegramChannel'
 >
+
+type EditFormColumn = 'notes' | 'seniorSharePercentOverride'
+
+/**
+ * The answer of a team write: the fields of the edit form come with that form. `members` is for an
+ * HR; no member row decides for an ADMIN or a MANAGER.
+ */
+function writeAnswer(
+  { notes, seniorSharePercentOverride, ...row }: TeamResponse,
+  viewer: SessionUser,
+  // Stryker disable next-line ArrayDeclaration: equivalent, the callers that rely on the default serve an ADMIN or a MANAGER, whose answer never reads `members`
+  members: Parameters<typeof editFormFields>[0]['members'] = [],
+): Omit<TeamResponse, EditFormColumn> & Partial<Pick<TeamResponse, EditFormColumn>> {
+  return { ...row, ...editFormFields({ notes, seniorSharePercentOverride, members }, viewer) }
+}
 
 @Injectable()
 export class TeamsService {
@@ -138,7 +153,7 @@ export class TeamsService {
       return inserted
     })
 
-    return team
+    return writeAnswer(team, currentUser)
   }
 
   /** Active HR users, id and name only: a SENIOR has no access to the user list. */
@@ -288,14 +303,13 @@ export class TeamsService {
     // The controller always calls updateTeamSchema.parse() which produces an
     // object that carries `seniorSharePercentOverride` as a key even when the
     // client body omitted it (zod .optional() yields `undefined`, not absent).
-    // Object.prototype.hasOwnProperty therefore always returns true, causing HR
-    // to receive 403 when editing only name/notes.  Fix: compare incoming value
-    // against the stored value and only block when it actually changes.
-    const incomingOverride =
-      extra !== undefined &&
-      Object.prototype.hasOwnProperty.call(extra, 'seniorSharePercentOverride')
-        ? (extra.seniorSharePercentOverride ?? null)
-        : undefined // key absent → no override intent
+    // `undefined` is no override intent; a sent value is compared with the
+    // stored one and blocked only when it actually changes.
+    const incomingOverride = extra?.seniorSharePercentOverride
+    // The share is a field of the team edit form: a MANAGER edits the team without it.
+    if (currentUser.role === 'MANAGER' && incomingOverride !== undefined) {
+      throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
 
     const storedOverride = team.seniorSharePercentOverride ?? null
     const overrideChanged = incomingOverride !== undefined && incomingOverride !== storedOverride
@@ -347,7 +361,7 @@ export class TeamsService {
       })
     }
 
-    return updated
+    return updated && writeAnswer(updated, currentUser, team.members)
   }
 
   /** Delegate: see `team-archive.util` (pair-cascade via UsersService.archive). */
@@ -635,7 +649,7 @@ export class TeamsService {
     teamId: string,
     newSeniorId: string,
     currentUser: SessionUser,
-  ): Promise<TeamResponse> {
+  ): Promise<ReturnType<typeof writeAnswer>> {
     const seniorRow = { role: users.role, archivedAt: users.archivedAt }
     const teamRow = { type: teams.type, archivedAt: teams.archivedAt, managerId: teams.managerId }
     const notActiveSenior = ([u]: { role: string; archivedAt: Date | null }[]): boolean =>
@@ -709,7 +723,7 @@ export class TeamsService {
         .returning(TEAM_RESPONSE_COLUMNS)
       // Old and new, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
       await markSeniorsDirty(tx, [...detachedSeniorIds, newSeniorId], 'senior.team')
-      return updated[0]!
+      return writeAnswer(updated[0]!, currentUser)
     })
     // Safety net only: the lock order above closes every known cycle (PR #1620 fix round 3), and
     // the specs pass without this. A deadlock that still gets through is a 409, never a 500.

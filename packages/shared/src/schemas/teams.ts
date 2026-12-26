@@ -38,6 +38,7 @@ export const teamSchema = z.object({
    * `'DROP'` for the drop-team (always paired with a DROP user).
    */
   type: teamTypeSchema.default('SENIOR'),
+  /** A field of the team edit form, as the share override below: it comes with that form. */
   notes: z.string().nullable().optional(),
   /**
    * Team-level senior share percent override (0-100, integer). NULL means
