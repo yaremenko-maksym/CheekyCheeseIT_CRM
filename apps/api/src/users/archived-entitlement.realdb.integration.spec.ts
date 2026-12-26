@@ -76,11 +76,10 @@ import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
-// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
-
 // ── Stable id namespace ae88- (archived-entitlement, backlog 88) ────────────
 const ADMIN_ID = 'ae880000-0000-4000-aa00-000000000001'
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: ADMIN_ID, role: 'ADMIN' } as const
 const ARCHIVED_JUNIOR_ID = 'ae880000-0000-4000-aa00-000000000002'
 const ACTIVE_JUNIOR_ID = 'ae880000-0000-4000-aa00-000000000003'
 const SENIOR_ID = 'ae880000-0000-4000-aa00-000000000004'
@@ -214,8 +213,12 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // is true — a working stub, not a placeholder, so a future
       // share-visible-viewer scenario here doesn't reproduce this round's CI
       // failure.
-      { getStatus: async () => 'NONE' as const } as never,
+      {
+        getStatus: async () => 'NONE' as const,
+        getStatusInTx: async () => 'NONE' as const,
+      } as never,
       makeNotificationsStub(),
+      { cancelPendingOfSeniorInTx: async () => undefined } as never,
     )
     ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
     projectsService = buildProjectsService(dbSvc, {
