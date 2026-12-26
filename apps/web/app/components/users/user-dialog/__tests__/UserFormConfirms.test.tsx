@@ -23,7 +23,8 @@ describe('LeaveConfirm', () => {
     [
       'unknown',
       KEEPS,
-      'Ще невідомо, чи створено a@example.com. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується.',
+      // The spaces are the test library's reading of `<wbr>`; a browser reads one word.
+      'Ще невідомо, чи створено a @example. com. Список оновиться, а над ним залишиться нагадування, доки це не з’ясується.',
     ],
     [
       'unsaved',

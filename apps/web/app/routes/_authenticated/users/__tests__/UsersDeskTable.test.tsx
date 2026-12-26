@@ -211,7 +211,7 @@ describe('desktop table: columns and row anatomy', () => {
     expect(name).not.toHaveAttribute('aria-describedby')
     expect(row().getByTestId('user-role')).toHaveTextContent(/^Джуніор$/)
     // The space is the test library's reading of `<wbr>`; a browser reads one word.
-    const mail = row().getByRole('link', { name: 'olena @example.com' })
+    const mail = row().getByRole('link', { name: 'olena @example. com' })
     expect(mail).toHaveAttribute('href', 'mailto:olena@example.com')
     expect(row().getByTestId('user-added')).toHaveTextContent(
       usersRelativeDate(user.createdAt, 'uk', 'щойно'),
@@ -228,7 +228,7 @@ describe('desktop table: columns and row anatomy', () => {
     setup({
       all: [makeUser({ telegram: '@olena_k' }), makeUser({ id: 'u-2', displayName: 'Інший' })],
     })
-    expect(row().getByRole('link', { name: '@olena_k' })).toHaveAttribute(
+    expect(row().getByRole('link', { name: '@olena_ k' })).toHaveAttribute(
       'href',
       'https://t.me/olena_k',
     )

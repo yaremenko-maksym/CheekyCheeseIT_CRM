@@ -15,6 +15,7 @@ import {
   PayoutNotCheckedError,
 } from '@/components/users/user-dialog/payout-check'
 import { LeaveConfirm, MoneyConfirm } from '@/components/users/user-dialog/UserFormConfirms'
+import { TOUCH_CONTROLS } from '@/components/users/section'
 import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { UserFormDialog } from '@/components/users/user-dialog/UserFormDialog'
 import { UserFormPanel } from '@/components/users/user-dialog/UserFormPanel'
@@ -255,7 +256,7 @@ export function SectionEditPanel({
         </FormAlert>
       ) : null}
       <FormIssuesContext value={pressed ? issues : {}}>
-        <HeldFieldset held={mutation.isPending} className="space-y-6">
+        <HeldFieldset held={mutation.isPending} className={`space-y-6 ${TOUCH_CONTROLS}`}>
           {children}
         </HeldFieldset>
       </FormIssuesContext>

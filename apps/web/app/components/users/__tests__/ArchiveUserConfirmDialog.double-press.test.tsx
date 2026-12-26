@@ -27,12 +27,13 @@ const show = () =>
         <ArchiveUserConfirmDialog
           user={HR}
           canRestore={() => true}
-          onClose={vi.fn()}
+          onClose={onClose}
           onReopen={vi.fn()}
         />
       </I18nTestProvider>
     </QueryClientProvider>,
   )
+const onClose = vi.fn()
 let now = 10_000
 
 function press(target: Element) {
@@ -47,6 +48,7 @@ describe.each([
   beforeEach(async () => {
     dropWrite('archive-u-1')
     now = 10_000
+    onClose.mockClear()
     vi.mocked(api.get).mockReset()
     vi.mocked(api.get).mockResolvedValue({
       data: PLAIN,
@@ -77,6 +79,18 @@ describe.each([
     await act(() => new Promise((done) => setTimeout(done, 30)))
     expect(api.delete).not.toHaveBeenCalled()
     now += 1
+    press(submit())
+    await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
+  })
+
+  it('a second press beside the question leaves the next one to its button', async () => {
+    // eslint-disable-next-line testing-library/no-node-access -- what lies beside the sheet has no role
+    const beside = screen.getByRole('alertdialog').parentElement!
+    now += 250
+    press(beside)
+    await act(() => new Promise((done) => setTimeout(done, 30)))
+    expect(onClose).not.toHaveBeenCalled()
+    now += 600
     press(submit())
     await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
   })

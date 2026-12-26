@@ -39,6 +39,10 @@ export function Section({
   )
 }
 
+/** 44 px controls on a phone and a tablet, whatever the shared component's own height is. */
+export const TOUCH_CONTROLS =
+  'max-lg:[&_input:not([type=range])]:h-11 max-lg:[&_[role=combobox]]:h-11 max-lg:[&_[role=radio]]:min-h-11'
+
 /** What a `Field` gives its control: the label, the hint and the error are tied to it. */
 export interface FieldControl {
   id: string

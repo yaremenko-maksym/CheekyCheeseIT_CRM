@@ -61,9 +61,9 @@ describe('CreateResult', () => {
     expect(heading).toHaveAttribute('tabindex', '-1')
   })
 
-  it('a long email breaks before «@» only', () => {
+  it('a long email breaks before «@» and after a dot only', () => {
     show({})
-    expect(screen.getByText(/daryna/).innerHTML).toBe('daryna<wbr>@example.com')
+    expect(screen.getByText(/daryna/).innerHTML).toBe('daryna<wbr>@example.<wbr>com')
   })
 
   it('a SENIOR: his share, and the drop team he joined', () => {

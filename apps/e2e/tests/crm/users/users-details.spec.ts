@@ -40,7 +40,7 @@ const lines = (at: Locator) =>
 const JUNIOR = USERS.junior
 const LONG = {
   ...JUNIOR,
-  email: 'oleksandra.verkhovenko-tkachenko@people.example.com',
+  email: 'oleksandra.verkhovenko@verkhovenko.people.example.com',
   telegram: '@oleksandra_verkhovenko_dev',
 }
 

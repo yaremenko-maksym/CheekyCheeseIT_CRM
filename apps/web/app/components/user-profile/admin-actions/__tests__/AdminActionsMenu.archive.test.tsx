@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const viewer = vi.hoisted(() => ({ role: 'ADMIN' }))
-const press = vi.hoisted(() => ({ ms: 0 }))
+const press = vi.hoisted(() => ({ ms: -Infinity }))
 vi.mock('@/lib/double-press', () => ({
   get DOUBLE_PRESS_MS() {
     return press.ms
@@ -69,7 +69,7 @@ beforeEach(async () => {
   dropWrite('restore-u-1')
   act(clearSnackbars)
   viewer.role = 'ADMIN'
-  press.ms = 0
+  press.ms = -Infinity
   vi.mocked(api.get).mockReset().mockResolvedValue({ data: PLAIN })
   vi.mocked(api.delete).mockReset().mockResolvedValue({ data: {} })
   vi.mocked(api.post).mockReset().mockResolvedValue({ data: {} })

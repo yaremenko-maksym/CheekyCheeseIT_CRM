@@ -16,7 +16,9 @@ const OPENED = { id: 'u1', paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x1' }
 const answer = (over: object) =>
   http.get.mockResolvedValue({ data: { user: { ...OPENED, ...over } } })
 
-beforeEach(() => http.get.mockReset())
+beforeEach(() => {
+  http.get.mockReset()
+})
 
 it('the same details pass; no value and an empty one are the same', async () => {
   answer({ walletUsdtLabel: '', bankUahIban: null, displayName: 'Інше імʼя' })

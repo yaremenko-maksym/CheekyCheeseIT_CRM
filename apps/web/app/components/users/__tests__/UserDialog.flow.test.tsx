@@ -36,7 +36,7 @@ const { session, navigate, toastSuccess, http, reloadGuard, blocker, sameUser } 
 )
 vi.mock('@/context/auth', () => ({ useAuth: () => session, isStillSignedInAs: sameUser }))
 /** Off but for the tests of it: the others answer a question as soon as it is there. */
-const pace = vi.hoisted(() => ({ ms: 0 }))
+const pace = vi.hoisted(() => ({ ms: -Infinity }))
 vi.mock('@/lib/double-press', () => ({
   get DOUBLE_PRESS_MS() {
     return pace.ms
@@ -154,7 +154,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  pace.ms = 0
+  pace.ms = -Infinity
   onlineManager.setOnline(true)
   vi.restoreAllMocks()
 })
@@ -200,7 +200,7 @@ async function fillJunior() {
   type('user-dialog-email', 'daryna@example.com')
   press('wizard-next-btn')
   expect(stepShown()).toBe('2')
-  if (pace.ms) afterDoublePress()
+  if (pace.ms > 0) afterDoublePress()
   press('wizard-next-btn')
   expect(stepShown()).toBe('3')
   type('user-dialog-legal-full-name', 'Ярошенко Дарина Іванівна')
@@ -211,7 +211,7 @@ async function fillJunior() {
 }
 async function createJunior() {
   await fillJunior()
-  if (pace.ms) afterDoublePress()
+  if (pace.ms > 0) afterDoublePress()
   press('user-dialog-submit')
 }
 
@@ -3030,6 +3030,9 @@ describe('a form closed with an unsettled write', () => {
     later()
     type('user-dialog-name', 'Олег Ткаченко')
     press('user-dialog-submit')
+    // The set goes out again, so the question shows the account it carries.
+    expect(await screen.findByTestId('money-change-bankUahIban')).toHaveTextContent('Не змінюється')
+    press('user-dialog-money-confirm-act')
     await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
     expect(http.patch.mock.calls[1]?.[1]).toMatchObject({ bankUahRecipient: 'Хтось Інший' })
   })

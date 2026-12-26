@@ -22,7 +22,7 @@ const { http, blocker, toastError, sameUser } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameUser }))
-const pace = vi.hoisted(() => ({ ms: 0 }))
+const pace = vi.hoisted(() => ({ ms: -Infinity }))
 vi.mock('@/lib/double-press', () => ({
   get DOUBLE_PRESS_MS() {
     return pace.ms
@@ -105,7 +105,7 @@ afterEach(() => {
   act(() => clearSnackbars())
   vi.useRealTimers()
   vi.restoreAllMocks()
-  pace.ms = 0
+  pace.ms = -Infinity
 })
 
 describe('contacts', () => {

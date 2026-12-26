@@ -223,7 +223,13 @@ test.describe('Users: the consequences are read before the answer', () => {
         await page.getByRole('menuitem', { name: archive }).click()
       } else {
         await page.goto('/users')
-        if (width < 1024) {
+        if (width === 768) {
+          await page
+            .getByTestId(`user-row-${id}`)
+            .getByRole('button', { name: /^Дії: / })
+            .click()
+          await page.getByRole('menuitem', { name: new RegExp(`^${archive}`) }).click()
+        } else if (width < 1024) {
           // A touch row opens its actions by a long press; the context-menu gesture is the same.
           await page.getByTestId(`user-row-${id}`).click({ button: 'right' })
           await page.getByRole('button', { name: new RegExp(`^${archive}`) }).click()

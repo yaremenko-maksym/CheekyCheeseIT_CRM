@@ -484,11 +484,11 @@ function ArchiveDialog({
     return (
       <>
         {/* React hands the presses inside of the sheet to what it was rendered in. */}
-        <div className="contents" {...(unread ? question.presses : undefined)}>
+        <div className="contents" {...(unread ? question.sheet : undefined)}>
           <BottomSheet
             role="alertdialog"
             open={open}
-            onOpenChange={handleClose}
+            onOpenChange={() => question.refused() || handleClose()}
             closeLabel={closeLabel}
             title={<Trans>Архівувати</Trans>}
             description={description}

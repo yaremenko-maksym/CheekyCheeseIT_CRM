@@ -64,11 +64,10 @@ import {
   type EditSubmit,
 } from './useUserDialogMutations'
 import { EmailConfirm, LeaveConfirm, MoneyConfirm, type LeaveReason } from './UserFormConfirms'
+import { TOUCH_CONTROLS } from '../section'
 import { UserFormPanel, type PanelAction } from './UserFormPanel'
 
-// 44 px controls on a phone and a tablet, whatever the shared component's own height is.
-const CONTROLS =
-  'min-w-0 space-y-6 max-lg:[&_input:not([type=range])]:h-11 max-lg:[&_[role=combobox]]:h-11 max-lg:[&_[role=radio]]:min-h-11'
+const CONTROLS = `min-w-0 space-y-6 ${TOUCH_CONTROLS}`
 
 /** What the server has, as far as this form knows: a change is judged against it (H-1). */
 interface Saved {

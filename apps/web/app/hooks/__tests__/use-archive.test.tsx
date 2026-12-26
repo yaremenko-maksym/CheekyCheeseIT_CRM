@@ -260,9 +260,8 @@ it('useUnarchiveEntity: two presses before the next render send one request', as
     button.click()
     button.click()
   })
-  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  await waitFor(() => expect(said()).toEqual(['Команду та сеньйора відновлено']))
   expect(api.post).toHaveBeenCalledTimes(1)
-  expect(toast.success).toHaveBeenCalledTimes(1)
 })
 
 describe('offline', () => {

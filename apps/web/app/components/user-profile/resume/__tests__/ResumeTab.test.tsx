@@ -27,7 +27,7 @@ import {
 } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-const pace = vi.hoisted(() => ({ ms: 0 }))
+const pace = vi.hoisted(() => ({ ms: -Infinity }))
 vi.mock('@/lib/double-press', () => ({
   get DOUBLE_PRESS_MS() {
     return pace.ms
@@ -766,7 +766,7 @@ describe('ResumeTab — deleting the resume', () => {
   it('a second press of the double one that asked erases nothing', () => {
     pace.ms = 500
     onTestFinished(() => {
-      pace.ms = 0
+      pace.ms = -Infinity
     })
     setData(FILLED)
     render(tab())

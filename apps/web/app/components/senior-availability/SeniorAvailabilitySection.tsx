@@ -41,6 +41,9 @@ export function SeniorAvailabilitySection({
   userId: string
   canEdit: boolean
 }) {
+  // The form stays open after a save: the second tap of a double one is no second save. It is held
+  // here, because a saved value draws the form anew.
+  const saves = useDoublePress()
   const query = useQuery({
     queryKey: availabilityKey(userId),
     queryFn: () =>
@@ -56,7 +59,12 @@ export function SeniorAvailabilitySection({
         {query.data !== undefined &&
           (canEdit ? (
             // keyed on the saved value: a fresh save re-seeds the draft instead of an effect
-            <AvailabilityForm key={JSON.stringify(query.data)} userId={userId} saved={query.data} />
+            <AvailabilityForm
+              key={JSON.stringify(query.data)}
+              userId={userId}
+              saved={query.data}
+              saves={saves}
+            />
           ) : (
             <CurrentAvailability saved={query.data} />
           ))}
@@ -93,20 +101,20 @@ function AvailabilitySkeleton({ form }: { form: boolean }) {
 function AvailabilityForm({
   userId,
   saved,
+  saves,
 }: {
   userId: string
   saved: SeniorAvailabilityDto | null
+  saves: ReturnType<typeof useDoublePress>
 }) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const section = useSectionSave()
   const target = `availability ${userId}`
-  // The form stays open after a save: the second tap of a double one is no second save.
-  const saves = useDoublePress()
   const put = async (body: SeniorAvailabilityDto) => {
     const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
-    qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
     saves.changed()
+    qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
   }
   const save = useOneAtATime(
     useMutation({

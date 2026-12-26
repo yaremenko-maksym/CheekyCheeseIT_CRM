@@ -3,8 +3,9 @@ import { i18n } from '@lingui/core'
 import { vi } from 'vitest'
 
 // A question ignores its answer for the time of a double press; tests answer at once. The guard
-// itself is tested in UserDialog.flow.test.tsx, with the real time.
-vi.mock('@/lib/double-press', () => ({ DOUBLE_PRESS_MS: 0 }))
+// itself is tested in UserDialog.flow.test.tsx, with the real time. Not 0: a press that is handled a
+// millisecond late would still be too soon.
+vi.mock('@/lib/double-press', () => ({ DOUBLE_PRESS_MS: -Infinity }))
 
 /**
  * fix-round 1 (PR #699). A growing set of test files call

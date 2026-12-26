@@ -17,7 +17,7 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 /** Off but for the test of it. */
-const pace = vi.hoisted(() => ({ ms: 0 }))
+const pace = vi.hoisted(() => ({ ms: -Infinity }))
 vi.mock('@/lib/double-press', () => ({
   get DOUBLE_PRESS_MS() {
     return pace.ms
@@ -151,7 +151,7 @@ async function addRoles(user: ReturnType<typeof userEvent.setup>, ...roles: stri
 
 beforeEach(async () => {
   vi.clearAllMocks()
-  pace.ms = 0
+  pace.ms = -Infinity
   const actual = await vi.importActual<typeof import('@crm/shared')>('@crm/shared')
   schemaSpy.mockImplementation(((p: unknown) => actual.hrCreateSeniorSchema.safeParse(p)) as never)
   await loadCatalog('uk')
@@ -523,7 +523,7 @@ describe('HrCreateSeniorDialog submit', () => {
     fireEvent.click(press)
     await act(async () => {})
     expect(mockedPost).not.toHaveBeenCalled()
-    pace.ms = 0
+    pace.ms = -Infinity
     fireEvent.click(press)
     await waitFor(() => expect(mockedPost).toHaveBeenCalledOnce())
   })

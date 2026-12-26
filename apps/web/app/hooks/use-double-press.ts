@@ -59,7 +59,22 @@ function startQuestion() {
   }
   return {
     shown: shown.changed,
-    presses,
+    /** For an element around a `BottomSheet`, whose backdrop is in the reach of the presses too. */
+    sheet: {
+      ...presses,
+      onClickCapture: (e: SyntheticEvent) => {
+        // The sheet listens for a press beside it on the pressed element, once. A click that does
+        // not get there leaves the listener for the next one, which would close the sheet.
+        if ((e.target as Element).closest('[role=dialog], [role=alertdialog]'))
+          presses.onClickCapture(e)
+        else early ??= shown.tooSoon(lateness(e))
+      },
+      onClick: () => {
+        early = null
+      },
+    },
+    /** Whether the click that asks to close the sheet is the rest of the press that opened it. */
+    refused: () => early === true && window.event?.type === 'click',
     guard: {
       ...presses,
       // Radix reports a touch when the finger is up: the press itself is `originalEvent`.
@@ -70,7 +85,7 @@ function startQuestion() {
   }
 }
 
-/** `guard` goes on the content of a Radix dialog; `presses` on an element around another sheet. */
+/** `guard` goes on the content of a Radix dialog; `sheet` and `refused` are for a `BottomSheet`. */
 export function useQuestion(open: boolean) {
   const [question] = useState(startQuestion)
   useLayoutEffect(() => {
