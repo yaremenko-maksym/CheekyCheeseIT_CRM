@@ -572,31 +572,37 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
     expect(updates.map((u) => u.table)).toEqual([users])
   })
 
-  // The non-DROP teams of their active memberships; the drop team is locked by `archiveDropTeam`.
-  const REGULAR_TEAMS_LOCK = (id: string): Read => ({
+  // The teams of the memberships the archive closes: every one of an HR; for a DROP all but the drop
+  // team, which `archiveDropTeam` locks.
+  const MINE = (n: number) =>
+    `"teams"."id" in (select "team_members"."team_id" from "team_members" where "team_members"."user_id" = $${n} and "team_members"."left_at" is null)`
+  const HR_TEAMS: Read = { fields: ['id'], where: MINE(1), params: ['u1'], order: [BY_ID] }
+  const DROP_TEAMS: Read = {
     fields: ['id'],
-    where:
-      '("teams"."type" <> $1 and "teams"."id" in (select "team_members"."team_id" from "team_members" where "team_members"."user_id" = $2 and "team_members"."left_at" is null))',
-    params: ['DROP', id],
+    where: `(${MINE(1)} and "teams"."type" <> $2)`,
+    params: ['u1', 'DROP'],
     order: [BY_ID],
-  })
+  }
   const LOCKED = [{ id: 't-reg' }]
   const DROP_ROWS = [[{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]]
   const LEAVERS = [
     {
       name: 'HR',
+      lock: HR_TEAMS,
       row: [user('HR')],
       rest: [[{ id: 'm1', teamId: 't-reg' }], [user('HR')]],
       fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
     },
     {
       name: 'DROP',
+      lock: DROP_TEAMS,
       row: [user('DROP')],
       rest: DROP_ROWS,
       fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
     },
     {
       name: 'DROP through archiveDrop',
+      lock: DROP_TEAMS,
       row: [user('DROP')],
       rest: DROP_ROWS,
       fire: (svc: UserArchiveService, as: WriteActor) => svc.archiveDrop('u1', as as SessionUser),
@@ -604,13 +610,13 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
   ]
 
   it.each(LEAVERS)(
-    '$name by a MANAGER: his regular teams FOR SHARE by ascending id, then the check, then the writes',
-    async ({ row, rest, fire }) => {
+    '$name by a MANAGER: the teams left FOR SHARE by ascending id, then the check, then the writes',
+    async ({ lock, row, rest, fire }) => {
       const { svc, tx, reads, forCalls, updates } = makeService([row, LOCKED, ...rest], {
         returns: [[{ teamId: 't-reg' }]],
       })
       await fire(svc, MANAGER_ACTOR)
-      expect(reads[1]).toEqual(REGULAR_TEAMS_LOCK('u1'))
+      expect(reads[1]).toEqual(lock)
       expect(forCalls).toEqual(['update', 'share'])
       expect(gate.mock.calls).toEqual([[{ db: tx }, 'm1', 'u1']])
       const checked = gate.mock.invocationCallOrder[0]!

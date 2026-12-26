@@ -1142,12 +1142,12 @@ describe.skipIf(!hasDatabaseUrl())(
         })
       })
 
-      describe('an HR or a DROP archived by a MANAGER: the scope holds on their locked regular teams', () => {
+      describe('an HR or a DROP archived by a MANAGER: the scope holds on the locked teams they leave', () => {
         const manager = session(MANAGER_ID, 'MANAGER')
         const mine = { managerId: MANAGER_ID }
         const regular = [TEAM_ID, TEAM_2_ID]
-        const give = () =>
-          svc.teamsService.update(TEAM_ID, 'SPC senior team', undefined, admin, {
+        const give = (teamId = TEAM_ID) =>
+          svc.teamsService.update(teamId, 'SPC given team', undefined, admin, {
             managerId: OTHER_MANAGER_ID,
           })
         const LEAVERS = [
@@ -1276,6 +1276,41 @@ describe.skipIf(!hasDatabaseUrl())(
 
           expect(result).toEqual(['ok', 'ok'])
           await expectArchived(leaver, ADMIN_ID)
+        })
+
+        describe('an HR on a drop team too: the archive closes that membership as well', () => {
+          const hr = { ...LEAVERS[0]!, dropTeam: true }
+
+          beforeEach(async () => {
+            await arrange(hr)
+            await db.insert(teamMembers).values({ teamId: DROP_TEAM_ID, userId: HR_ID })
+          })
+
+          it.each([
+            { change: 'given to another manager', fire: () => give(DROP_TEAM_ID) },
+            { change: 'archived', fire: () => svc.teamsService.archive(DROP_TEAM_ID, admin) },
+          ])('$change first: refused, nothing written', async ({ fire }) => {
+            const result = await race({ table: 'teams', id: DROP_TEAM_ID }, fire, () =>
+              hr.fire(manager),
+            )
+
+            expect(result).toEqual(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE'])
+            expect((await person(HR_ID)).archivedAt).toBeNull()
+            expect(await openTeams(HR_ID)).toEqual(TEAM_IDS)
+            expect(await removals(HR_ID)).toEqual([])
+          })
+
+          it('the archive holds it: another manager waits for it', async () => {
+            const result = await race(
+              { table: 'teams', id: TEAM_2_ID },
+              () => hr.fire(manager),
+              () => give(DROP_TEAM_ID),
+            )
+
+            expect(result).toEqual(['ok', 'ok'])
+            expect((await person(HR_ID)).archivedAt).not.toBeNull()
+            expect(await openTeams(HR_ID)).toEqual([])
+          })
         })
 
         // The drop's archive takes team, then proposal; the senior's takes proposal, then team.
