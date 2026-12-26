@@ -72,6 +72,7 @@ export function VariablesSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={<Trans>Власні змінні</Trans>}
+      quietStart
       footer={
         <Button
           type="button"

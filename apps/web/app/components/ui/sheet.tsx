@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
+import { QuietStart, useQuietStart } from '@/hooks/use-quiet-start'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 
 const Sheet = SheetPrimitive.Root
@@ -50,6 +51,8 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** Default `true`. `false` drops the built-in close control (e.g. while a write is in flight). */
   showCloseButton?: boolean | undefined
+  /** The press that opened it cannot press a control inside (`useQuietStart`). */
+  quietStart?: boolean | undefined
 }
 
 const SheetContent = React.forwardRef<
@@ -62,6 +65,7 @@ const SheetContent = React.forwardRef<
       className,
       children,
       showCloseButton = true,
+      quietStart = false,
       onOpenAutoFocus,
       onCloseAutoFocus,
       onInteractOutside,
@@ -71,18 +75,24 @@ const SheetContent = React.forwardRef<
   ) => {
     const { t } = useLingui()
     // A sheet opened by state (a table row's name button) returns focus there on close.
+    const quiet = useQuietStart(quietStart)
     const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
     return (
       <SheetPortal>
         <SheetOverlay />
         <SheetPrimitive.Content
           ref={ref}
-          className={cn(sheetVariants({ side }), className)}
+          className={cn(sheetVariants({ side }), quiet.className, className)}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
-          onInteractOutside={keepOpenOnToast(onInteractOutside)}
+          onInteractOutside={keepOpenOnToast((event) => {
+            if (quiet.isTooEarly(event)) event.preventDefault()
+            onInteractOutside?.(event)
+          })}
+          onKeyDownCapture={quiet.onKeyDownCapture}
           {...props}
         >
+          <QuietStart onAppear={quiet.open} />
           {showCloseButton ? (
             // 44 px hit area, icon centred where the 16 px icon used to sit.
             <SheetPrimitive.Close

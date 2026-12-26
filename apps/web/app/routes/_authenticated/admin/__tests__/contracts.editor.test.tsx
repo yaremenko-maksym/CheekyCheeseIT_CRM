@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setViewport } from '@/components/shell/__tests__/shell-test-utils'
 import { loadCatalog } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
+import { QUIET_MS } from '@/hooks/use-quiet-start'
 import {
   accept,
   api,
@@ -1063,7 +1064,10 @@ describe('the variables', () => {
     await show(1024)
     await text()
     fireEvent.click(screen.getByTestId('add-custom-variable-button'))
-    await userEvent.type(await screen.findByTestId('cv-key-input'), 'start')
+    const key = await screen.findByTestId('cv-key-input')
+    expect(screen.getByRole('dialog', { name: 'Нова змінна' })).toHaveClass('quiet-start')
+    await new Promise((later) => setTimeout(later, QUIET_MS))
+    await userEvent.type(key, 'start')
     const name = screen.getByTestId('cv-label-input')
     await userEvent.type(name, 'Початок')
     for (const width of [768, 1024, 375, 1024]) {
@@ -1121,6 +1125,7 @@ describe('the variables', () => {
     expect(screen.getByRole('button', { name: 'Попередній перегляд' })).toBeEnabled()
     fireEvent.click(screen.getByTestId('open-variables-button'))
     const panel = await screen.findByRole('dialog', { name: 'Змінні шаблону' })
+    expect(panel).toHaveClass('quiet-start')
     fireEvent.click(within(panel).getByTestId('insert-custom-var-city'))
     expect(view.dispatch).toHaveBeenCalledExactlyOnceWith({ insert: '{{city}}' })
     expect(view.focus).not.toHaveBeenCalled()
@@ -1232,7 +1237,7 @@ describe('on the phone', () => {
       ),
     ).toBeInTheDocument()
     fireEvent.click(button('Попередній перегляд'))
-    expect(await screen.findByTestId('preview-dialog')).toBeInTheDocument()
+    expect(await screen.findByTestId('preview-dialog')).toHaveClass('quiet-start')
   })
 
   it('a template of spaces only cannot be published from the variables either', async () => {
@@ -1298,6 +1303,7 @@ describe('on the phone', () => {
     await show(375)
     fireEvent.click(await screen.findByTestId('open-variables-button'))
     const sheet = await screen.findByRole('dialog', { name: 'Власні змінні' })
+    expect(sheet).toHaveClass('quiet-start')
     const send = within(sheet).getByTestId('phone-publish-button')
     expect(send).toBeDisabled()
 

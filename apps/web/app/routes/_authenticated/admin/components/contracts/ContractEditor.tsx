@@ -357,6 +357,7 @@ function SourceEditor({
         <ResponsiveSheet
           open={variablesOpen}
           onOpenChange={onVariablesClose}
+          quietStart
           title={<Trans>Змінні шаблону</Trans>}
         >
           {variables}

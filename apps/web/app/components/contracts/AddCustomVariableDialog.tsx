@@ -168,7 +168,11 @@ export function AddCustomVariableDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[460px]" data-testid="add-custom-variable-dialog">
+      <DialogContent
+        quietStart
+        className="sm:max-w-[460px]"
+        data-testid="add-custom-variable-dialog"
+      >
         <DialogHeader>
           <DialogTitle>
             <Trans>Нова змінна</Trans>

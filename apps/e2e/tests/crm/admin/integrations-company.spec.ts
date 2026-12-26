@@ -185,9 +185,10 @@ for (const width of [375, 1440]) {
     const menu = page.getByRole('button', { name: 'Дії з підключенням' }).first()
     await menu.focus()
     await page.keyboard.press('Enter')
-    await page
-      .getByRole(width < 640 ? 'button' : 'menuitem', { name: 'Замінити media token' })
-      .press('Enter')
+    const action = page.getByRole(width < 640 ? 'button' : 'menuitem', {
+      name: 'Замінити media token',
+    })
+    await (await takesPress(action)).press('Enter')
     const question = page.getByRole('alertdialog', { name: 'Замінити media token?' })
     const cancel = question.getByRole('button', { name: 'Скасувати' })
     await expect(cancel).toBeFocused()
@@ -353,6 +354,29 @@ for (const { viewport, hasTouch } of HANDS)
           writes,
         })
         await expect(page.getByRole('alert')).toHaveCount(0)
+      })
+
+    if (viewport.width < 640)
+      test('the sheet of actions', async ({ asAdmin: page }) => {
+        await serveConnections(page)
+        const writes: string[] = []
+        await page.route(`${CONNECTIONS_URL}/**`, (route) => {
+          writes.push(route.request().method())
+          return route.abort('connectionreset')
+        })
+        test.slow()
+        const sheet = page.getByRole('dialog', { name: CONNECTION.name })
+        await expectQuietStart(page, hasTouch, {
+          open: async () => {
+            await page.goto('/admin/integrations')
+            const menu = page.getByRole('button', { name: 'Дії з підключенням' }).first()
+            await menu.waitFor()
+            return centre(menu)
+          },
+          question: sheet,
+          answer: sheet.getByRole('button', { name: 'Вимкнути' }),
+          writes,
+        })
       })
 
     test('a press beside a form keeps the typed name, a slow second press answers', async ({

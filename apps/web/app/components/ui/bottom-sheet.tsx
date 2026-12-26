@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Drawer } from '@base-ui/react/drawer'
 import { useLingui } from '@lingui/react/macro'
 import { X } from 'lucide-react'
+import { QuietStart, useQuietStart } from '@/hooks/use-quiet-start'
 import { cn } from '@/lib/utils'
 
 type HeightDetent = 'half' | 'full'
@@ -67,6 +68,8 @@ export interface BottomSheetProps {
   detents?: SheetDetents | undefined
   /** `false` hides the close control; Escape, swipe-down and an outside press are refused. */
   dismissible?: boolean | undefined
+  /** The press that opened it cannot press a control inside (`useQuietStart`). */
+  quietStart?: boolean | undefined
   footer?: React.ReactNode | undefined
   children: React.ReactNode
 }
@@ -83,10 +86,12 @@ export function BottomSheet({
   description,
   detents = ['content'],
   dismissible = true,
+  quietStart = false,
   footer,
   children,
 }: BottomSheetProps): React.JSX.Element {
   const { t } = useLingui()
+  const quiet = useQuietStart(quietStart)
   const snapPoints =
     detents[0] === 'content'
       ? undefined
@@ -187,7 +192,10 @@ export function BottomSheet({
           // A Radix layer inside the sheet (date popover, select) dismissed itself on this Escape.
           (details.reason === 'escape-key' && details.event.defaultPrevented) ||
           (details.reason === 'outside-press' && layerAtPointerDown.current)
-        if (!nestedLayerDismiss && (next || dismissible)) {
+        const isTooEarly =
+          details.reason === 'outside-press' &&
+          quiet.isTooEarly(new CustomEvent('', { detail: { originalEvent: details.event } }))
+        if (!nestedLayerDismiss && !isTooEarly && (next || dismissible)) {
           onOpenChange(next)
           return
         }
@@ -239,8 +247,11 @@ export function BottomSheet({
                 'transition-transform duration-300 ease-out data-[swiping]:transition-none motion-reduce:transition-none',
                 // Stryker disable next-line StringLiteral: enter and exit slide only; happy-dom runs no transitions and Base UI never sets starting/ending style there.
                 'data-[ending-style]:[transform:translateY(100%)] data-[starting-style]:[transform:translateY(100%)]',
+                quiet.className,
               )}
+              onKeyDownCapture={quiet.onKeyDownCapture}
             >
+              <QuietStart onAppear={quiet.open} />
               <div className="flex min-h-0 flex-1 flex-col">
                 {/* Decorative: the close control and Escape are the accessible ways out. */}
                 <div aria-hidden className="flex h-6 shrink-0 items-center justify-center">

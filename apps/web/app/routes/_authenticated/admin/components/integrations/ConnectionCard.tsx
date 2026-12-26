@@ -68,6 +68,8 @@ function ConnectionMenu({
         {trigger}
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
+            // «Вимкнути» asks nothing, and the sheet can appear under the finger that opened it.
+            quietStart
             showCloseButton={false}
             className="top-auto bottom-[var(--modal-bottom)] translate-y-0 gap-0 rounded-t-xl p-0 pb-4"
             // The action starts from «…»: a dialog gives the focus back to where it was opened.
