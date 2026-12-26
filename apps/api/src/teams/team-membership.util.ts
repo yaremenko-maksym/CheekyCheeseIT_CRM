@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -455,8 +456,10 @@ export async function removeTeamMember(
   const now = new Date()
   // #1744 CR-M-1: the audit row needs the team row after the membership row, and the edit of a senior
   // (`reconcileSeniorTeamTx`) takes them the other way round.
+  const actorId = currentUser.impersonatorId ?? currentUser.id
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
+      if (removedRole === 'HR') await assertAnotherHrStays(tx, teamId, userId, actorId)
       const closed = await tx
         .update(teamMembers)
         .set({ leftAt: now })
@@ -475,7 +478,7 @@ export async function removeTeamMember(
       // doc for the full rationale.
       await deps.teamAuditLogService.record(
         {
-          actorId: currentUser.impersonatorId ?? currentUser.id,
+          actorId,
           targetId: teamId,
           action: 'team_member_removed',
           changes: {
@@ -489,6 +492,29 @@ export async function removeTeamMember(
       await markSeniorDirty(tx, userId, 'senior.team')
     }),
   )
+}
+
+/**
+ * The HR minimum of a team, counted under the lock of the team row, which is held until the COMMIT. The
+ * audit row names the actor, so his row is locked before the team (users first, then the team). An HR
+ * who already left is for the caller (404).
+ */
+async function assertAnotherHrStays(
+  tx: DrizzleTx,
+  teamId: string,
+  userId: string,
+  actorId: string,
+): Promise<void> {
+  await lockUserRowFirst(tx, actorId)
+  await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('no key update')
+  const [only, ...others] = await tx
+    .select({ userId: teamMembers.userId })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'HR')))
+  if (only?.userId === userId && others.length === 0) {
+    throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
+  }
 }
 
 /**

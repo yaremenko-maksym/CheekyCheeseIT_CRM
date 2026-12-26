@@ -836,6 +836,49 @@ describe('removeTeamMember', () => {
     expect(m.transaction).not.toHaveBeenCalled()
   })
 
+  describe('the HR minimum, counted again under the team lock', () => {
+    const two = team([
+      { userId: 'h1', role: 'HR' },
+      { userId: 'h2', role: 'HR' },
+    ])
+    const remove = (counted: { userId: string }[]) => {
+      const m = makeDeps({ team: two, txRows: [[], [], counted] })
+      return { m, done: removeTeamMember(m.deps, 'T1', 'h1', admin) }
+    }
+
+    it('he is the only one by then: 400, nothing written', async () => {
+      const { m, done } = remove([{ userId: 'h1' }])
+      await expect(done).rejects.toMatchObject(refusal(400, 'HR_REQUIRED_MINIMUM_ONE'))
+      expect(m.updates).toEqual([])
+      expect(m.record).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['another one stays', [{ userId: 'h1' }, { userId: 'h2' }]],
+      ['he already left and another one is there', [{ userId: 'h2' }]],
+      ['nobody is left', []],
+    ])('%s: the write runs', async (_name, counted) => {
+      const { m, done } = remove(counted)
+      await done
+      expect(m.updates).toHaveLength(1)
+    })
+
+    it('locks the actor, then the team, then counts the active HRs of the team', async () => {
+      const { m, done } = remove([{ userId: 'h1' }, { userId: 'h2' }])
+      await done
+      const [actor, lockedTeam, count] = m.txSelects
+      expect(actor).toMatchObject({ table: users, lock: 'key share' })
+      expect(render(actor!.where!).params).toEqual(['admin-1'])
+      expect(lockedTeam).toMatchObject({ table: teams, fields: ['id'], lock: 'no key update' })
+      expect(render(lockedTeam!.where!).params).toEqual(['T1'])
+      expect(count).toMatchObject({ table: teamMembers, fields: ['userId'], join: users })
+      expect(render(count!.where!)).toMatchObject({
+        sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
+        params: ['T1', 'HR'],
+      })
+    })
+  })
+
   it('removes an HR when a second ACTIVE HR remains (user-less rows tolerated)', async () => {
     const m = makeDeps({
       team: team([
@@ -861,6 +904,9 @@ describe('removeTeamMember', () => {
       impersonatorId: 'real-op',
     } as unknown as SessionUser
     await removeTeamMember(m.deps, 'T-5', 'j1', impersonated)
+
+    // The HR minimum and its locks are for an HR only.
+    expect(m.txSelects).toEqual([])
 
     expect(m.updates).toHaveLength(1)
     expect(m.updates[0]!.table).toBe(teamMembers)
