@@ -124,7 +124,7 @@ export function computeDropDistribution(
 
 /**
  * Per-DROP financial aggregate — single source of truth shared by the
- * ADMIN/MANAGER `getSummary` (full list of every drop) and the
+ * ADMIN `getSummary` (full list of every drop) and the
  * self-only `getDropSelfSummary` (one drop). Pure function over already
  * fetched transaction rows — no DB round-trips, no RBAC (callers gate).
  *

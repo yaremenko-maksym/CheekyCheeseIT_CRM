@@ -5,7 +5,7 @@ import { z } from 'zod'
 // ---------------------------------------------------------------------------
 //
 // Returned by `GET /api/finance/drop/me/summary` — DROP-only (every other role
-// gets 403). This is the drop-facing slice of the ADMIN/MANAGER
+// gets 403). This is the drop-facing slice of the ADMIN
 // `financeSummarySchema.dropBalances` aggregate, computed ONLY for the
 // authenticated drop. It NEVER carries any other drop's figures.
 //
@@ -440,7 +440,7 @@ export type IncomeComplianceRole = z.infer<typeof incomeComplianceRoleSchema>
 // type-aware classification in `getIncomeComplianceOverview`, security-review
 // PR #531 MED-2 — PENDING_PAYMENT is NOT exclusive to a booked obligation).
 // `pendingValidation` = has ONLY a self-declared PENDING income this month
-// (awaiting an ADMIN).`accrued` = has ONLY a company-booked obligation
+// (awaiting an ADMIN). `accrued` = has ONLY a company-booked obligation
 // (SENIOR_PENDING_PAYOUT/DROP_PENDING_PAYOUT — never a self-declare type)
 // still PENDING_PAYMENT this month (awaiting the COMPANY's payout — nothing for
 // this receiver to do). A project is `submitted`, OR `accrued`, OR

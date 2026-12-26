@@ -307,7 +307,7 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 //
 // Senior share from drop-projects is owed by **the COMPANY**, not the DROP:
 //
-//   debtorType='COMPANY': settling the drop's payout books the senior IOU
+//   debtorType='COMPANY': settling the drop's payout books the senior obligation
 //   against the company. Closed by ADMIN/MANAGER via
 //   /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
 //   — never by DROP.
@@ -371,7 +371,7 @@ export type SettleBySourceTransactionParamDto = z.infer<typeof settleBySourceTra
 //
 // task-remove-settle-currency (2026-07): the UI no longer lets the caller pick a
 // currency — every senior/drop obligation is denominated in USDT (see
-// transactions.service.ts createIous), and USD/USDT are treated 1:1 downstream
+// `bookAdminObligations`), and USD/USDT are treated 1:1 downstream
 // (convertToBase), so the choice was purely cosmetic. `currency` is now OPTIONAL:
 // when omitted the service defaults it to the obligation's own currency (always
 // USDT in practice). It stays in the schema (not removed) so legacy/defensive

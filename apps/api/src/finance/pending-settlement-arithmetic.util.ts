@@ -53,7 +53,7 @@ export function resolveSettleCurrency(args: {
 }): SettleCurrency {
   const { funding, isDropObligation } = args
   // task-remove-settle-currency: default is the OBLIGATION's own currency
-  // (always USDT for a senior/drop IOU — see admin-obligations.util.ts
+  // (always USDT for a senior/drop obligation — see admin-obligations.util.ts
   // bookAdminObligations). The settle dialog no longer sends a currency at all; this
   // is the value that ends up on the flipped row unless a caller explicitly
   // overrides it below (defensive/legacy path). Company-account removal S2:

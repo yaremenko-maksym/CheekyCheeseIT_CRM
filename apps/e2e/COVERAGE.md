@@ -103,13 +103,11 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## K. RBAC matrix smoke
 
-| Sub-area                                    | Spec  | Status                               |
-| ------------------------------------------- | ----- | ------------------------------------ |
-| `/api/balances/admin/:id`                   | _gap_ | ❌ → **`rbac-matrix-smoke.spec.ts`** |
-| `/api/payments/confirm-cash`                | _gap_ | ❌ same spec                         |
-| `/api/pending-settlements/admin`            | _gap_ | ❌ same spec                         |
-| `/api/pending-settlements/:id/settle-admin` | _gap_ | ❌ same spec                         |
-| `/api/payments/initiate-crypto`             | _gap_ | ❌ same spec                         |
+| Sub-area                                                                           | Spec  | Status                               |
+| ---------------------------------------------------------------------------------- | ----- | ------------------------------------ |
+| `/api/balances/admin/:id`                                                          | _gap_ | ❌ → **`rbac-matrix-smoke.spec.ts`** |
+| `/api/pending-settlements/admin`                                                   | _gap_ | ❌ same spec                         |
+| `/api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin` | _gap_ | ❌ same spec                         |
 
 ## L. Admin company details
 

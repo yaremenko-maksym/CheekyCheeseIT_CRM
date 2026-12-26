@@ -70,9 +70,9 @@ export const userProfileSchema = z.object({
    *
    * task-648-fix-round-2 (SR-bm-1): gated by `fields.sharePending`, NOT by
    * `fields.share` as this doc previously claimed. The two differ on purpose
-   * and the difference is the whole point of QA-HIGH-1: HR
-   * DOES get `fields.share` (payroll need-to-know for the ACTIVE percent) but
-   * must NOT learn that a change is even proposed. See
+   * (QA-HIGH-1): a pending change is a narrower surface than the ACTIVE
+   * percent. ADMIN (for another person) and the person themselves get both
+   * flags; every other viewer, HR included, gets neither. See
    * `UsersAccessService.getViewPermissions` and `UsersService.
    * buildProfileView`.
    *

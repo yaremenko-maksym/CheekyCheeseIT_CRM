@@ -122,10 +122,9 @@ export class UsersAccessService {
       // share change is a narrower surface than the ACTIVE share itself —
       // task file: "ожидающее значение — только ADMIN и сам синьор". ADMIN
       // proposed it (or is about to act on it), so ADMIN sees it for any
-      // non-self target; HR see the ACTIVE `share` value (payroll
-      // need-to-know) but must NOT learn a change is even proposed — see
-      // `fields.sharePending` staying unset (false) in their own branches
-      // below, and `buildProfileView`'s use of this flag instead of `share`.
+      // non-self target. HR gets neither flag: `fields.share` and
+      // `fields.sharePending` stay unset (false) in its branch below. See
+      // `buildProfileView`'s use of this flag instead of `share`.
       fields.sharePending = !isSelf && targetIsShareRole
       // task-manager-share-slider AC 3: a MANAGER's share of net profit, ADMIN only (#1578 SR-H-1).
       fields.managerShare = target.role === 'MANAGER'

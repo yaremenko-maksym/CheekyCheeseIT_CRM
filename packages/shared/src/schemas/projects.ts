@@ -65,13 +65,12 @@ export type ProjectStatus = z.infer<typeof projectStatusSchema>
  * task-drop-share-override-and-receiver (Part B / D1). Project payment type —
  * migrated from a free-text `varchar(100)` to a fixed enum. Drives the income
  * declaration gate: FOP/GIG projects let SENIOR/DROP declare their own income;
- * USDT projects only let ADMIN declare (with a receiver), and the company books
+ * USDT projects only let ADMIN / MANAGER declare (with a receiver), and the company books
  * obligations to senior/drop. UI labels are Ukrainian: FOP→'ФОП',
  * GIG_CONTRACT→'гіг-контракт', USDT→'USDT'.
  *
- * Field-scoped RBAC: only ADMIN may set it (service throws
- * ForbiddenException for HR/SENIOR/JUNIOR) — same pattern as
- * seniorSharePercentOverride. Masked to `null` for JUNIOR viewers (Q5).
+ * Field-scoped RBAC: only ADMIN may set it; every other role, MANAGER
+ * included, gets a 403. Masked to `null` for JUNIOR viewers (Q5).
  */
 export const PROJECT_PAYMENT_TYPES = ['FOP', 'GIG_CONTRACT', 'USDT'] as const
 export const projectPaymentTypeSchema = z.enum(PROJECT_PAYMENT_TYPES)
@@ -181,7 +180,7 @@ export const projectSchema = z.object({
   /**
    * task-drop-share-override-and-receiver (Part A). Per-project DROP share %
    * override (0-100). NULL = use the drop's global default. Editable only by
-   * ADMIN. Null for senior-only projects / JUNIOR viewers.
+   * ADMIN or MANAGER; every other role gets a 403. Null for senior-only projects / JUNIOR viewers.
    */
   dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
   /**
@@ -203,8 +202,8 @@ export const projectSchema = z.object({
    */
   effectiveDropShareSource: z.enum(['PROJECT', 'USER_DEFAULT']).nullable().optional(),
   /**
-   * Masked to `null` for JUNIOR viewers (finance data-hiding, RBAC A01).
-   * Non-null for all other roles (ADMIN / SENIOR / HR / DROP / MANAGER).
+   * Masked to `null` for JUNIOR and DROP viewers (finance data-hiding, RBAC
+   * A01); set for ADMIN / SENIOR / HR / MANAGER.
    */
   rate: z.number().nullable(),
   /**
@@ -214,7 +213,8 @@ export const projectSchema = z.object({
   currency: currencySchema.nullable(),
   // Per-project SENIOR share % override (0-100). NULL = use senior's
   // global default (see `seniorSharePercentDefault` below). Editable only
-  // by ADMIN (enforced in projects.service.ts).
+  // by ADMIN or MANAGER; every other role gets a 403 (enforced in
+  // projects.service.ts).
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable(),
   // Computed on the backend: snapshot of `users.seniorSharePercent` for the
   // project's senior. Used by the UI as a hint ("default X%") when the
@@ -574,8 +574,8 @@ export const createProjectSchema = z
     // DROP_PROJECT_SENIOR_SHARE_PERCENT; an explicit value (incl. null) wins.
     seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
     // task-drop-share-override-and-receiver (Part A). Per-project DROP share %
-    // override. Same field-scoped RBAC as seniorSharePercentOverride (only
-    // ADMIN — service throws for HR/SENIOR/JUNIOR). Applies only to
+    // override. Same field-scoped RBAC as seniorSharePercentOverride (ADMIN
+    // or MANAGER; every other role gets a 403). Applies only to
     // drop-projects; ignored (no drop) otherwise. `null`/absent = drop's global
     // default (`users.dropSharePercent` → 5).
     dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
@@ -610,12 +610,12 @@ export const updateProjectSchema = z
     dropId: z.string().uuid().nullable().optional(),
     rate: projectRateSchema.optional(),
     currency: currencySchema.optional(),
-    // Only ADMIN may include this field — service throws
-    // ForbiddenException for HR/SENIOR/JUNIOR if it is present (even null).
+    // Only ADMIN or MANAGER may include this field; every other role gets a
+    // 403 if it is present (even null).
     seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
     // task-drop-share-override-and-receiver (Part A). Per-project DROP share %
     // override. Field-scoped RBAC identical to seniorSharePercentOverride
-    // (ADMIN only). `null` clears (→ drop's global default),
+    // (ADMIN or MANAGER). `null` clears (→ drop's global default),
     // `number` sets, `undefined` (absent) = leave unchanged. Service applies
     // implicit-null-reset (value === effective drop default → stored as null).
     dropSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),

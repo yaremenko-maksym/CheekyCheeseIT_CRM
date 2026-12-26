@@ -78,7 +78,7 @@ export const createUsdtIncomeSchema = z
   .object({
     projectId: z.string().uuid(),
     // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments: hand-
-    // entered by the ADMIN declaring USDT income — floor added.
+    // entered by the ADMIN/MANAGER declaring USDT income — floor added.
     amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
     currency: z.literal('USDT'),
     receiverId: z.string().uuid(),
