@@ -1,6 +1,7 @@
 /**
- * "Download" of a document on the card, the row and in the details, against a mocked HTTP client:
- * which endpoint is asked, what is saved or opened, and that a failure says so.
+ * "Download" of a document on the card and in the details, against a mocked HTTP client: which
+ * endpoint is asked, what is saved or opened, and that a failure says so. The menu of a row and the
+ * preview of the documents screen: `documents/__tests__/DocumentsPage.preview.test.tsx`.
  */
 import { useState } from 'react'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
@@ -21,7 +22,7 @@ import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 // The preview panes load files too; they have their own tests.
 vi.mock('../pdf-preview', () => ({ PdfPreview: () => null }))
 vi.mock('../document-image', () => ({ DocumentImage: () => null }))
@@ -29,7 +30,6 @@ vi.mock('../document-image', () => ({ DocumentImage: () => null }))
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { DocumentCard } from '../document-card'
-import { DocumentRow } from '../document-row'
 import { DocumentDetailDialog } from '../document-detail-dialog'
 import { useDocumentDownload } from '@/hooks/use-document-download'
 
@@ -76,7 +76,6 @@ const pdf: Document = { ...image, originalName: 'Act.pdf', mimeType: 'applicatio
 
 const VIEWS = [
   ['card', 'document-download', (doc: Document) => <DocumentCard doc={doc} viewer={admin} />],
-  ['row', 'document-row-download', (doc: Document) => <DocumentRow doc={doc} viewer={admin} />],
   [
     'details',
     'document-detail-download',
@@ -336,7 +335,7 @@ it.each([
 )
 
 describe('the link the details ask for on their own does not hold a download', () => {
-  const [, detailsButton, details] = VIEWS[2]
+  const [, detailsButton, details] = VIEWS[1]
 
   afterEach(() => onlineManager.setOnline(true))
 
@@ -396,26 +395,33 @@ describe('the link the details ask for on their own does not hold a download', (
   })
 })
 
-it('a document restored from its details can be downloaded there', async () => {
-  const [, testId, details] = VIEWS[2]
-  get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
-  vi.mocked(api.post).mockRejectedValueOnce(new Error('500')).mockResolvedValue({ data: image })
-  const restore = await show(
-    details({ ...image, deletedAt: '2026-01-02T00:00:00.000Z' }),
-    'document-detail-restore',
-  )
-  await act(async () => fireEvent.click(restore))
-  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
-  expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
+it.each([
+  ['a refusal', Object.assign(new Error('403'), { response: { status: 403 } }), 'error'],
+  // It may be restored already, so the outcome is told as unknown.
+  ['no answer', new Error('500'), 'warning'],
+] as const)(
+  'a document restored from its details after %s can be downloaded there',
+  async (_name, failure, told) => {
+    const [, testId, details] = VIEWS[1]
+    get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
+    vi.mocked(api.post).mockRejectedValueOnce(failure).mockResolvedValue({ data: image })
+    const restore = await show(
+      details({ ...image, deletedAt: '2026-01-02T00:00:00.000Z' }),
+      'document-detail-restore',
+    )
+    await act(async () => fireEvent.click(restore))
+    await waitFor(() => expect(toast[told]).toHaveBeenCalledOnce())
+    expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
 
-  await act(async () => fireEvent.click(restore))
-  fireEvent.click(await screen.findByTestId(testId))
-  await waitFor(() => expect(open).toHaveBeenCalledOnce())
-  expect(restore).not.toBeInTheDocument()
-})
+    await act(async () => fireEvent.click(restore))
+    fireEvent.click(await screen.findByTestId(testId))
+    await waitFor(() => expect(open).toHaveBeenCalledOnce())
+    expect(restore).not.toBeInTheDocument()
+  },
+)
 
 it('archived again after a restore, it offers no download', async () => {
-  const [, testId] = VIEWS[2]
+  const [, testId] = VIEWS[1]
   vi.mocked(api.post).mockResolvedValue({ data: image })
   get.mockResolvedValue({ data: { url: 'https://files.test/scan', expiresAt: '' } })
   let setDoc: (doc: Document) => void = () => undefined
@@ -431,13 +437,11 @@ it('archived again after a restore, it offers no download', async () => {
   expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
 })
 
-it.each([VIEWS[0], VIEWS[1]])(
-  'the %s asks for no file before a click',
-  async (_name, testId, view) => {
-    await show(view(image), testId)
-    expect(get).not.toHaveBeenCalled()
-  },
-)
+it('the card asks for no file before a click', async () => {
+  const [, testId, view] = VIEWS[0]
+  await show(view(image), testId)
+  expect(get).not.toHaveBeenCalled()
+})
 
 it('without a document there is nothing to ask for', async () => {
   const { result } = renderHook(() => useDocumentDownload(null, ''), {
@@ -453,7 +457,7 @@ it('without a document there is nothing to ask for', async () => {
 })
 
 describe('details with a preview', () => {
-  const [, testId, details] = VIEWS[2]
+  const [, testId, details] = VIEWS[1]
 
   beforeEach(() => {
     get.mockResolvedValue({ data: { url: 'https://files.test/file', expiresAt: '' } })

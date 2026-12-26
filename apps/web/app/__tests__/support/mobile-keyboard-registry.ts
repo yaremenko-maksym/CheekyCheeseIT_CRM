@@ -270,9 +270,10 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   // `inputType="url"` is passed (currently just the vacancyUrl field).
   'app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx#2': 'URL',
 
-  // ---- routes/_authenticated/admin/integrations.index.tsx ----
-  'app/routes/_authenticated/admin/integrations.index.tsx#id:meeting-recorder-secret': 'PASSWORD',
-  'app/routes/_authenticated/admin/integrations.index.tsx#id:meeting-recorder-replace-secret':
+  // ---- routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx ----
+  'app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx#id:meeting-recorder-secret':
+    'PASSWORD',
+  'app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx#id:meeting-recorder-replace-secret':
     'PASSWORD',
 
   // ---- routes/_authenticated/vacancies/components/VacancyFormFields.tsx ----
@@ -369,6 +370,10 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Russian display label the admin types for a custom contract variable (e.g. "Город подписания") — free text, not an identifier.',
   'testid:cv-default-input':
     'Example default value for a custom contract variable — arbitrary free text (could be a city, a date spelled out, anything the template author wants).',
+
+  // ---- admin/components/contracts/VariablesSheet.tsx ----
+  'app/routes/_authenticated/admin/components/contracts/VariablesSheet.tsx#1':
+    'The display label or the default value of a custom contract variable: free text, as in AddCustomVariableDialog.',
 
   // ---- contracts/VariablesPanel.tsx ----
   'app/components/contracts/VariablesPanel.tsx#1':
@@ -527,10 +532,10 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx#1':
     'The local FieldRow Textarea — every textarea call site on this sheet is a free-text notes/description field by construction (the URL-capable one is the separate Input node, classified URL above).',
 
-  // ---- routes/_authenticated/admin/integrations.index.tsx ----
-  'app/routes/_authenticated/admin/integrations.index.tsx#id:meeting-recorder-name':
+  // ---- routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx ----
+  'app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx#id:meeting-recorder-name':
     'Free-text display name chosen by an admin to distinguish one recorder connection from another.',
-  'app/routes/_authenticated/admin/integrations.index.tsx#id:meeting-recorder-rename':
+  'app/routes/_authenticated/admin/components/integrations/ConnectionDialogs.tsx#id:meeting-recorder-rename':
     'Free-text replacement display name for an existing recorder connection.',
 
   // ---- vacancies — free-text title/description/SEO fields ----

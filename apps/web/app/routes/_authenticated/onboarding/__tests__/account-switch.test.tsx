@@ -14,7 +14,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { API_ERROR_MESSAGES } from '@crm/shared'
+import { API_ERROR_MESSAGES, CONTRACT_TEXT_HASH_HEADER } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { apiGet, apiPost } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
@@ -64,7 +64,10 @@ beforeEach(async () => {
     if (url === '/onboarding/status') return { data: { ...owes[cookie], contractReady: true } }
     if (url === '/tos/current') return { data: { id: 't', bodyMarkdown: 'Terms' } }
     if (config?.params?.userId !== cookie) return refused('CONTRACT_SIGN_ACCOUNT_CHANGED')
-    return { data: new Blob(['%PDF'], { type: cookie }), headers: {} }
+    return {
+      data: new Blob(['%PDF'], { type: cookie }),
+      headers: { [CONTRACT_TEXT_HASH_HEADER]: `hash-${cookie}` },
+    }
   })
   apiPost.mockImplementation(async (url: string, body: { userId?: string }) => {
     if (body.userId !== cookie)
@@ -131,11 +134,31 @@ async function openWizard(url = '/onboarding', purge = true) {
 
 const ANNAS = 'anna@test.com | Анна Перша | blob:anna'
 const BORYSS = 'borys@test.com | Борис Другий | blob:borys'
-const preview = (who: Account) =>
-  waitFor(() => expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`))
+const closePreview = async () => {
+  fireEvent.keyDown(screen.getByTestId('contract-preview-dialog'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByTitle(PREVIEW)).toBeNull())
+}
+/** The contract opens over the page, and the page is back when it is closed. */
+const preview = async (who: Account) => {
+  await waitFor(() => {
+    if (!screen.queryByTitle(PREVIEW)) fireEvent.click(screen.getByTestId('open-contract-button'))
+    expect(screen.getByTitle(PREVIEW)).toHaveAttribute('src', `blob:${who}`)
+  })
+  await closePreview()
+}
 const press = async (checkbox: string, button: string, clicks = 1) => {
-  fireEvent.click(await screen.findByTestId(checkbox))
-  await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+  const box = await screen.findByTestId(checkbox)
+  if (checkbox === 'confirm-checkbox') {
+    // the consent waits until the contract has been opened (owner, 2026-12-24)
+    await waitFor(() =>
+      expect(screen.getByTestId('open-contract-button')).not.toHaveAttribute('aria-busy'),
+    )
+    fireEvent.click(screen.getByTestId('open-contract-button'))
+    fireEvent.load(screen.getByTitle(PREVIEW))
+    await closePreview()
+  }
+  fireEvent.click(box)
+  await waitFor(() => expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false'))
   const target = screen.getByTestId(button)
   for (let i = 0; i < clicks; i++) fireEvent.click(target)
 }
@@ -232,8 +255,9 @@ it.each([
   await openWizard(url)
   apiPost.mockRejectedValueOnce(new Error('network'))
   await press(checkbox, button)
-  await waitFor(() => expect(toast.error).toHaveBeenCalled())
-  await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+  // the alert of the step says it, no longer a toast
+  await screen.findByTestId(/^(accept-tos|sign-contract)-error$/)
+  expect(screen.getByTestId(button)).toHaveAttribute('aria-disabled', 'false')
   fireEvent.click(screen.getByTestId(button))
   await waitFor(() => expect(sentTo(to)).toHaveLength(2))
 })
@@ -354,7 +378,8 @@ it('refused for newer terms: the old text goes at once, a failed load says so an
   apiPost.mockImplementationOnce(() => refused('TOS_VERSION_CHANGED'))
   await press('accept-tos-checkbox', 'accept-tos-button')
 
-  expect(await screen.findByText('Завантажуємо Умови використання…')).toBeInTheDocument()
+  // the redesign holds the place with a skeleton, no longer with a spinner and its text
+  expect(await screen.findByTestId('tos-step-loading')).toBeInTheDocument()
   expect(screen.queryByText('Old terms')).not.toBeInTheDocument()
   expect(screen.getByRole('main')).toHaveFocus()
 
@@ -388,7 +413,8 @@ it('the button keeps the focus while it sends and after a network error', async 
   expect(button).toHaveFocus()
 
   fail(new Error('network'))
-  await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'false'))
-  expect(toast.error).toHaveBeenCalled()
+  // the alert of the step says it, no longer a toast
+  await screen.findByTestId('accept-tos-error')
+  expect(button).toHaveAttribute('aria-disabled', 'false')
   expect(button).toHaveFocus()
 })

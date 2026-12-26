@@ -47,6 +47,17 @@ describe('keepOpenOnToast', () => {
     expect(pressOn(target()).keptOpen).toBe(false)
   })
 
+  it('keeps the dialog open while a question stands over it, and only then', () => {
+    const { page } = render()
+    const question = document.createElement('div')
+    question.setAttribute('role', 'alertdialog')
+    question.dataset.state = 'open'
+    document.body.append(question)
+    expect(pressOn(page).keptOpen).toBe(true)
+    question.dataset.state = 'closed'
+    expect(pressOn(page).keptOpen).toBe(false)
+  })
+
   it('works without a handler of the caller', () => {
     const { toast } = render()
     const event = new Event('outside', { cancelable: true })

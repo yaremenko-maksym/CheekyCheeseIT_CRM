@@ -59,6 +59,8 @@ export interface NavItem {
    */
   railLabel?: MessageDescriptor
   activeOptions?: { exact: boolean }
+  /** The lists inside the section; a record of one goes back to it, not to the root of the section. */
+  lists?: readonly FileRouteTypes['to'][]
 }
 
 // Ordered by group, then by position inside the group as drawn (desktop-sidebar-1440).
@@ -180,6 +182,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/admin',
     roles: navRolesFor('/admin'),
     group: 'system',
+    lists: ['/admin/contracts', '/admin/sources', '/admin/tos'],
   },
   {
     id: 'profile',
@@ -257,4 +260,21 @@ export function navItemForPath(pathname: string): NavItem | undefined {
     if (hit && (!best || item.to.length > best.to.length)) best = item
   }
   return best
+}
+
+/** The list a pushed screen goes back to without history, or undefined outside the nav. */
+export function parentForPath(
+  pathname: string,
+  role: Role | undefined,
+): FileRouteTypes['to'] | undefined {
+  const item = navItemForPath(pathname)
+  // Somebody's profile is no step under one's own: it belongs to the list of people the role has.
+  const people =
+    item?.id === 'profile'
+      ? NAV_ITEMS.find(
+          ({ id, roles }) => ['users', 'team'].includes(id) && roles.some((r) => r === role),
+        )
+      : undefined
+  const list = item?.lists?.find((to) => pathname.startsWith(`${to}/`))
+  return people?.to ?? list ?? item?.to
 }

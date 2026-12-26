@@ -423,3 +423,11 @@ describe('select-based ICU branches render truthfully for every value that actua
     }
   })
 })
+
+it.each(['DOCUMENT_CONTENT_UNRECOGNIZED', 'DOCUMENT_CONTENT_TYPE_MISMATCH'] as const)(
+  '%s, seen after an upload, has no dash between its sentences',
+  (code) => {
+    expect(API_ERROR_MESSAGES[code].message).not.toMatch(/[·—…]/)
+    expect(API_ERROR_FALLBACK_EN[code]).not.toMatch(/[·—…]/)
+  },
+)

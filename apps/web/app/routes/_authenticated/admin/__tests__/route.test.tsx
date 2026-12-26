@@ -1,247 +1,402 @@
 /**
- * routes/_authenticated/admin/route.tsx — unit tests for `AdminTemplatesRoot`
- * (the ADMIN tab-bar shell that wraps `/admin/*` — contracts / ToS /
- * company / login-as).
- *
- * task-i18n-stage3a (Task 1), fix-round 2 (MUT-1/MUT-2). This file had
- * ZERO tests before this round — flagged in "Remaining gap, itemized"
- * (0 survived / 29 no-coverage on a scoped `mutation:changed` run) as
- * pre-existing debt from Steps 1-7.
+ * The admin layout: a link strip from 640 px, a list of sections on the phone. Who may open it is
+ * pinned in `route.access.test.tsx`.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render as rtlRender, screen, waitFor, type RenderOptions } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  isRedirect,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { installMatchMedia, setViewport } from '@/components/shell/__tests__/shell-test-utils'
 
-function render(ui: ReactElement, options?: RenderOptions) {
-  return rtlRender(ui, { wrapper: I18nTestProvider, ...options })
+const auth = vi.hoisted(() => ({
+  value: { user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false } as Record<string, unknown>,
+  changed: () => {},
+}))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => {
+    const [, render] = useState(0)
+    auth.changed = () => render((n) => n + 1)
+    return auth.value
+  },
+}))
+
+import { Route } from '../route'
+import { Route as IndexRoute } from '../index'
+
+const scrollIntoView = vi.fn()
+const mounts = vi.fn()
+/** There is no layout here: a test reports the new width of the strip itself. */
+const resized = { observed: [] as Element[], stopped: 0, report: () => {} }
+
+const LABELS = [
+  ['contracts', 'Контракти'],
+  ['company', 'Реквізити компанії'],
+  ['tos', 'Умови використання'],
+  ['login-as', 'Увійти як'],
+  ['integrations', 'Інтеграції'],
+  ['sources', 'Джерела'],
+] as const
+
+function Body({ path }: { path: string }) {
+  mounts(path)
+  return (
+    <div>
+      {/* Every section draws its own h2; the layout must not add a second one. */}
+      <h2>own heading</h2>
+      <p>{path}</p>
+    </div>
+  )
 }
 
+async function open(path: string, width: number, ready = 'admin-content', load = true) {
+  installMatchMedia(width)
+  const root = createRootRoute({ component: Outlet })
+  const admin = createRoute({
+    getParentRoute: () => root,
+    path: '/admin',
+    component: Route.options.component!,
+  })
+  const child = (sub: string) =>
+    createRoute({
+      getParentRoute: () => admin,
+      path: sub,
+      component: () => <Body path={sub} />,
+    })
+  const router = createRouter({
+    routeTree: root.addChildren([
+      createRoute({
+        getParentRoute: () => root,
+        path: '/',
+        component: () => <p data-testid="home" />,
+      }),
+      admin.addChildren([
+        createRoute({
+          getParentRoute: () => admin,
+          path: '/',
+          beforeLoad: IndexRoute.options.beforeLoad as never,
+          component: IndexRoute.options.component!,
+        }) as never,
+        ...LABELS.map(([value]) => child(`/${value}`)),
+        child('/contracts/$role'),
+        child('/tos/new'),
+        child('/sources/$sourceId'),
+      ]),
+    ]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  })
+  if (load) await router.load()
+  render(<RouterProvider router={router as never} />, { wrapper: I18nTestProvider })
+  await screen.findByTestId(ready)
+  return { router, user: userEvent.setup() }
+}
+
+/** Long enough for a late focus. */
+const settle = () => act(() => new Promise((done) => setTimeout(done, 20)))
+const strip = () => screen.getByRole('navigation', { name: 'Розділи адміністратора' })
+const active = () =>
+  within(strip())
+    .getAllByRole('link')
+    .filter((link) => link.getAttribute('aria-current') === 'page')
+    .map((link) => link.textContent)
+
 beforeEach(async () => {
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  auth.value = { user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false }
+  Element.prototype.scrollIntoView = scrollIntoView
+  resized.observed = []
+  resized.stopped = 0
+  resized.report = () => {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(report: () => void) {
+        resized.report = report
+      }
+      observe = (element: Element) => void resized.observed.push(element)
+      disconnect = () => void (resized.stopped += 1)
+    },
+  )
   await loadCatalog('uk')
 })
 
-const navigateMock = vi.fn()
-let routerLocationPathname = '/admin/contracts'
+afterEach(() => vi.unstubAllGlobals())
 
-vi.mock('@tanstack/react-router', async () => {
-  const actual =
-    await vi.importActual<typeof import('@tanstack/react-router')>('@tanstack/react-router')
-  return {
-    ...actual,
-    useNavigate: () => navigateMock,
-    useRouterState: () => ({ pathname: routerLocationPathname }),
-    Outlet: () => <div data-testid="mock-admin-outlet" />,
-  }
-})
+describe('the strip, from 640 px', () => {
+  it.each([640, 1024])('at %i px: six real links in the order of the sections', async (width) => {
+    await open('/admin/contracts', width)
 
-vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}))
-
-const useAuthMock = vi.fn()
-vi.mock('@/context/auth', () => ({
-  useAuth: () => useAuthMock(),
-}))
-
-import { toast } from 'sonner'
-import { Route } from '../route'
-
-const AdminTemplatesRoot = Route.options.component!
-
-const ADMIN_USER = { id: 'admin-1', role: 'ADMIN' as const }
-const SENIOR_USER = { id: 'senior-1', role: 'SENIOR' as const }
-
-describe('AdminTemplatesRoot — loading / RBAC redirect', () => {
-  beforeEach(() => {
-    navigateMock.mockClear()
-    routerLocationPathname = '/admin/contracts'
-  })
-
-  it('renders skeletons while auth is loading, no tab nav yet', () => {
-    useAuthMock.mockReturnValue({ user: null, isLoading: true })
-    render(<AdminTemplatesRoot />)
-
-    expect(screen.queryByTestId('admin-tabs-nav')).not.toBeInTheDocument()
-  })
-
-  it('redirects to /login when there is no user (not just loading)', async () => {
-    useAuthMock.mockReturnValue({ user: null, isLoading: false })
-    render(<AdminTemplatesRoot />)
-
-    await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith({ to: '/login' })
-    })
-  })
-
-  // MUT-1: `toast.error(t\`Розділ доступний лише для ролі «${roleLabel}»\`)`
-  // — StringLiteral AND the useRoleLabel('ADMIN') StringLiteral argument.
-  it('non-ADMIN user is redirected to / with a catalog toast naming the required role', async () => {
-    useAuthMock.mockReturnValue({ user: SENIOR_USER, isLoading: false })
-    render(<AdminTemplatesRoot />)
-
-    await waitFor(() => {
-      expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
-    })
-    expect(toast.error).toHaveBeenCalledWith('Розділ доступний лише для ролі «Адміністратор»')
-  })
-
-  it('renders nothing (null) for a non-ADMIN user — no tab nav, no outlet', () => {
-    useAuthMock.mockReturnValue({ user: SENIOR_USER, isLoading: false })
-    const { container } = render(<AdminTemplatesRoot />)
-
-    expect(container).toBeEmptyDOMElement()
-  })
-})
-
-describe('AdminTemplatesRoot — ADMIN tab bar', () => {
-  beforeEach(() => {
-    navigateMock.mockClear()
-    routerLocationPathname = '/admin/contracts'
-    useAuthMock.mockReturnValue({ user: ADMIN_USER, isLoading: false })
-  })
-
-  it('renders all ADMIN_TABS with their catalog labels (visible text, not just aria-label) + a11y nav landmark', () => {
-    render(<AdminTemplatesRoot />)
-
-    const nav = screen.getByTestId('admin-tabs-nav')
-    expect(nav).toHaveAttribute('aria-label', 'Розділи адміністратора')
-    // MUT-1: `label` and `ariaLabel` are two SEPARATE `t\`...\`` calls per
-    // tab — `getByRole(..., { name })` resolves via `aria-label` alone
-    // (AnimatedTabs sets it unconditionally), so it cannot tell a mutated
-    // `label` (empty visible text, intact aria-label) from the real thing.
-    // `toHaveTextContent` reads the actual rendered `<span>` instead.
-    expect(screen.getByRole('button', { name: 'Контракти' })).toHaveTextContent('Контракти')
-    expect(screen.getByRole('button', { name: 'Умови використання' })).toHaveTextContent(
-      'Умови використання',
+    expect(strip()).toHaveAttribute('data-testid', 'admin-tabs-nav')
+    const links = within(strip()).getAllByRole('link')
+    expect(links.map((link) => [link.getAttribute('href'), link.textContent])).toEqual(
+      LABELS.map(([value, label]) => [`/admin/${value}`, label]),
     )
-    // The company-account tab was removed with the company account itself.
-    expect(screen.queryByRole('button', { name: 'Компанія' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Реквізити компанії' })).toHaveTextContent(
-      'Реквізити компанії',
-    )
-    expect(screen.getByRole('button', { name: 'Увійти як' })).toHaveTextContent('Увійти як')
-    expect(screen.getByRole('button', { name: 'Інтеграції' })).toHaveTextContent('Інтеграції')
-    // U7: the «Джерела» tab carries a distinct aria-label («Джерела вакансій») from its
-    // visible text («Джерела») — assert both so a mutated label or ariaLabel fails.
-    expect(screen.getByRole('button', { name: 'Джерела вакансій' })).toHaveTextContent('Джерела')
+    for (const [value, label] of LABELS)
+      expect(screen.getByTestId(`admin-templates-tab-${value}`)).toHaveTextContent(label)
+    // The hidden second copy of the links is gone.
+    expect(screen.getAllByRole('link')).toHaveLength(LABELS.length)
   })
 
-  it('puts the company details tab right after the contract templates tab', () => {
-    render(<AdminTemplatesRoot />)
+  it('names the sources link in full for a screen reader, starting with what it shows', async () => {
+    await open('/admin/contracts', 1024)
 
-    const names = screen.getAllByRole('button').map((button) => button.textContent)
-    expect(names.slice(0, 2)).toEqual(['Контракти', 'Реквізити компанії'])
-    expect(screen.getByTestId('admin-templates-tab-company')).toHaveAttribute(
-      'href',
-      '/admin/company',
-    )
+    expect(screen.getByRole('link', { name: 'Джерела вакансій' })).toHaveTextContent('Джерела')
   })
 
-  it('renders the Outlet for child routes', () => {
-    render(<AdminTemplatesRoot />)
-    expect(screen.getByTestId('mock-admin-outlet')).toBeInTheDocument()
-  })
-
-  // MUT-1: each tab's OWN `value` string, observed through the real
-  // onChange → navigate wiring (AnimatedTabs calls `onChange(tab.value)` on
-  // click) — a mutated `value: ''` would navigate to `/admin/` instead of
-  // the real path.
   it.each([
-    ['contracts', 'Контракти'],
-    ['company', 'Реквізити компанії'],
-    ['tos', 'Умови використання'],
-    ['login-as', 'Увійти як'],
-    ['integrations', 'Інтеграції'],
-    ['sources', 'Джерела вакансій'],
-  ])('clicking the %s tab navigates to /admin/%s', async (value, label) => {
-    const user = userEvent.setup()
-    render(<AdminTemplatesRoot />)
-
-    await user.click(screen.getByRole('button', { name: label }))
-    expect(navigateMock).toHaveBeenCalledWith({ to: `/admin/${value}` })
-  })
-
-  // MUT-1: `ADMIN_TABS.find((tab) => location.pathname.startsWith(\`/admin/${tab.value}\`))
-  // ?.value ?? 'contracts'` — the ACTIVE tab (AnimatedTabs' own
-  // `text-primary-foreground` class, applied to exactly one button) is
-  // derived from the current path. Exercising three non-default paths (not
-  // just 'contracts', where several of the mutants below coincide with the
-  // real result) is what actually distinguishes each mutator:
-  //   - `??` → `&&`: for a truthy match (e.g. 'tos'), `&&` evaluates to the
-  //     FALLBACK operand instead of the match — always resolves 'contracts'.
-  //   - the `.find()` predicate replaced by `() => undefined`: `.find()`
-  //     never matches anything — same always-'contracts' effect.
-  //   - `startsWith` → `endsWith`: identical result on an EXACT path match
-  //     (both true) — needs a NESTED path (below) to differ.
-  it.each([
+    ['/admin/contracts', 'Контракти'],
+    ['/admin/contracts/senior', 'Контракти'],
     ['/admin/company', 'Реквізити компанії'],
     ['/admin/tos', 'Умови використання'],
+    ['/admin/tos/new', 'Умови використання'],
     ['/admin/login-as', 'Увійти як'],
     ['/admin/integrations', 'Інтеграції'],
-  ])(
-    'marks the tab matching %s as active (text-primary-foreground), others not',
-    (path, activeLabel) => {
-      routerLocationPathname = path
-      render(<AdminTemplatesRoot />)
+    ['/admin/sources', 'Джерела'],
+    ['/admin/sources/source-1', 'Джерела'],
+  ])('%s marks only «%s» and brings it into view', async (path, label) => {
+    await open(path, 1024)
 
-      expect(screen.getByRole('button', { name: activeLabel })).toHaveClass(
-        'text-primary-foreground',
-      )
-      for (const label of ['Контракти', 'Умови використання', 'Увійти як', 'Інтеграції']) {
-        if (label === activeLabel) continue
-        expect(screen.getByRole('button', { name: label })).not.toHaveClass(
-          'text-primary-foreground',
-        )
-      }
+    expect(active()).toEqual([label])
+    expect(scrollIntoView.mock.contexts).toEqual([
+      within(strip()).getByText(label, { exact: true }),
+    ])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+  })
+
+  it('a narrower strip brings the open section into view again; the section stays mounted', async () => {
+    const { user } = await open('/admin/contracts', 1440)
+    await user.click(screen.getByTestId('admin-templates-tab-sources'))
+    await screen.findByText('/sources')
+    mounts.mockClear()
+    scrollIntoView.mockClear()
+
+    act(() => resized.report())
+    expect(scrollIntoView.mock.contexts).toEqual([
+      screen.getByTestId('admin-templates-tab-sources'),
+    ])
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+    expect(resized.observed.at(-1)).toBe(strip())
+    expect(mounts).not.toHaveBeenCalled()
+
+    act(() => setViewport(375))
+    expect(resized.stopped).toBe(resized.observed.length)
+  })
+
+  it('a link opens its section and moves the focus to its heading', async () => {
+    const { router, user } = await open('/admin/contracts', 1024)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    screen.getByTestId('admin-content').scrollTop = 300
+
+    await user.click(screen.getByTestId('admin-templates-tab-login-as'))
+    expect(await screen.findByText('/login-as')).toBeInTheDocument()
+
+    expect(router.state.location.pathname).toBe('/admin/login-as')
+    expect(active()).toEqual(['Увійти як'])
+    const heading = screen.getByRole('heading', { level: 2, name: 'own heading' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(heading).toHaveAttribute('tabindex', '-1')
+    // One box scrolls every section; the next one starts at its top.
+    expect(screen.getByTestId('admin-content').scrollTop).toBe(0)
+    // The page must not jump to the heading.
+    expect(focus.mock.contexts.at(-1)).toBe(heading)
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+      screen.getByTestId('admin-templates-tab-login-as'),
+    )
+  })
+
+  it('a section that names itself gets the focus on its own heading', async () => {
+    const { user } = await open('/admin/contracts', 1024)
+
+    await user.click(screen.getByTestId('admin-templates-tab-company'))
+    await waitFor(() => expect(screen.getByText('own heading')).toHaveFocus())
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+  })
+
+  it('leaves the focus alone on the first load', async () => {
+    await open('/admin/company', 1024)
+
+    expect(document.body).toHaveFocus()
+  })
+
+  it('draws the layout before the router has finished its first load', async () => {
+    await open('/admin/company', 1024, 'admin-content', false)
+    expect(await screen.findByText('own heading')).toBeInTheDocument()
+    await settle()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('leaves the strip where it was scrolled while the section stays the same', async () => {
+    const { router } = await open('/admin/tos', 1024)
+    scrollIntoView.mockClear()
+    await act(() => router.navigate({ to: '/admin/tos', search: { v: 2 } } as never))
+    await settle()
+    expect(router.state.location.href).toBe('/admin/tos?v=2')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('leaves the focus alone when the session is known only after the page has loaded', async () => {
+    const { user, ...session } = auth.value
+    auth.value = { user: null, isLoading: true }
+    await open('/admin/company', 1024, 'admin-loading')
+    await settle()
+    auth.value = { ...session, user }
+    act(() => auth.changed())
+    await screen.findByText('own heading')
+    await settle()
+    expect(document.body).toHaveFocus()
+  })
+
+  it('leaves the focus alone when the person comes from another page', async () => {
+    const { router } = await open('/', 1024, 'home')
+
+    await act(() => router.navigate({ to: '/admin/company' }))
+    await screen.findByText('own heading')
+    await settle()
+    expect(document.body).toHaveFocus()
+  })
+
+  it.each([
+    '/admin/contracts',
+    '/admin/company',
+    '/admin/tos',
+    '/admin/login-as',
+    '/admin/integrations',
+    '/admin/sources',
+    '/admin/tos/new',
+    '/admin/contracts/hr',
+  ])('%s keeps its own heading only', async (path) => {
+    await open(path, 1024)
+
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'own heading',
+    ])
+    expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).toHaveClass('sr-only')
+  })
+
+  it('/admin opens the contracts, and has no list of sections', async () => {
+    const { router } = await open('/admin', 640)
+
+    expect(router.state.location.pathname).toBe('/admin/contracts')
+    expect(screen.queryByTestId('admin-hub')).not.toBeInTheDocument()
+    expect(screen.getByTestId('admin-content')).toHaveClass('overflow-y-auto', 'px-4')
+  })
+
+  it('/admin is redirected before anything is drawn, and never on the phone', () => {
+    const beforeLoad = IndexRoute.options.beforeLoad as () => void
+    installMatchMedia(640)
+    let thrown: unknown
+    try {
+      beforeLoad()
+    } catch (error) {
+      thrown = error
+    }
+    expect(isRedirect(thrown)).toBe(true)
+    installMatchMedia(375)
+    expect(beforeLoad).not.toThrow()
+  })
+})
+
+describe('the list of sections, on the phone', () => {
+  it('/admin stays and lists every section in two groups', async () => {
+    const { router } = await open('/admin', 375)
+
+    expect(router.state.location.pathname).toBe('/admin')
+    expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).not.toHaveClass('sr-only')
+    const group = (name: string) =>
+      within(screen.getByRole('region', { name }))
+        .getAllByRole('link')
+        .map((link) => [link.getAttribute('href'), link.textContent])
+    expect(group('Документи')).toEqual([
+      ['/admin/contracts', 'КонтрактиШаблони договорів за ролями'],
+      ['/admin/tos', 'Умови використанняВерсії та публікація'],
+    ])
+    expect(group('Налаштування')).toEqual([
+      ['/admin/company', 'Реквізити компаніїНазва, адреса й дані для контрактів'],
+      ['/admin/login-as', 'Увійти якПерегляд CRM очима користувача'],
+      ['/admin/integrations', 'ІнтеграціїПідключені сервіси'],
+      ['/admin/sources', 'ДжерелаДжерела вакансій'],
+    ])
+    expect(strip()).toHaveAttribute('data-testid', 'admin-hub')
+    expect(screen.queryByTestId('admin-tabs-nav')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    // The rows go from edge to edge.
+    expect(screen.getByTestId('admin-content')).not.toHaveClass('px-4')
+  })
+
+  it('a row opens its section, back returns to the list; the focus follows', async () => {
+    const { router, user } = await open('/admin', 375)
+
+    await user.click(screen.getByRole('link', { name: /Увійти як/ }))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 2, name: 'own heading' })).toHaveFocus(),
+    )
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+
+    act(() => router.history.back())
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Адмін' })).toHaveFocus(),
+    )
+    expect(router.state.location.pathname).toBe('/admin')
+  })
+
+  // The bar of the shell shows the name and the way back.
+  it.each(LABELS.map(([value]) => value))(
+    '/admin/%s has one name for a screen reader and no row of its own above it',
+    async (value) => {
+      await open(`/admin/${value}`, 375)
+
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(screen.getByTestId('admin-content')).toHaveClass('px-4')
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
     },
   )
+})
 
-  // MUT-1: `startsWith` vs `endsWith` — a path ending in "contracts"
-  // itself (an exact `/admin/contracts`) satisfies BOTH, and the fallback
-  // ('contracts') masks the difference on any nested path that happens to
-  // fall back to the SAME default tab. Real nested route `tos.new.tsx`
-  // (`/admin/tos/new`) is what actually distinguishes them: under
-  // `startsWith`, "tos" stays active; under `endsWith` (mutant), NO tab's
-  // `/admin/<value>` matches the END of `/admin/tos/new` at all, so the
-  // mutant falls all the way through to the 'contracts' default instead —
-  // a different, observable tab.
-  it('marks "Умови використання" active for the real nested route /admin/tos/new (startsWith, not endsWith)', () => {
-    routerLocationPathname = '/admin/tos/new'
-    render(<AdminTemplatesRoot />)
+describe('crossing 640 px', () => {
+  it('swaps the navigation and keeps the open section mounted', async () => {
+    await open('/admin/sources', 375)
+    const body = screen.getByText('/sources')
+    mounts.mockClear()
 
-    expect(screen.getByRole('button', { name: 'Умови використання' })).toHaveClass(
-      'text-primary-foreground',
-    )
+    act(() => setViewport(768))
+    expect(strip()).toHaveAttribute('data-testid', 'admin-tabs-nav')
+
+    act(() => setViewport(375))
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.getByText('/sources')).toBe(body)
   })
 
-  // MUT-1: the `?? 'contracts'` fallback itself — a pathname matching NONE
-  // of the tab values must still highlight "Контракти" as active, not
-  // leave every tab un-highlighted (the `'contracts'` → `''` mutant: no tab
-  // has `value === ''`, so NO button would carry the active class).
-  it('falls back to "Контракти" as the active tab when the pathname matches none of the tab values', () => {
-    routerLocationPathname = '/admin/unknown-subroute'
-    render(<AdminTemplatesRoot />)
+  it('the list has no place on a wide screen: the contracts open instead', async () => {
+    const { router } = await open('/admin', 375)
+    const error = vi.spyOn(console, 'error')
 
-    expect(screen.getByRole('button', { name: 'Контракти' })).toHaveClass('text-primary-foreground')
+    act(() => setViewport(1024))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/contracts'))
+    // Replaced, so «back» does not land on the list and bounce forward again.
+    expect(router.history.length).toBe(1)
+    // The strip is there for a moment with no open section.
+    expect(error).not.toHaveBeenCalled()
   })
+})
 
-  // MUT-1: the hidden E2E-compat links — each carries its OWN catalog
-  // string as its data-testid target text. UX-L-1 (fix-round 3): the `tos`
-  // link used to carry a hardcoded English literal ("Terms of Service")
-  // even in the uk locale — same msgid as the visible pill now.
-  it('renders the hidden E2E-testid-compat links with their catalog text', () => {
-    render(<AdminTemplatesRoot />)
+describe('loading', () => {
+  it('shows a skeleton only', async () => {
+    auth.value = { user: null, isLoading: true }
+    await open('/admin/contracts', 1024, 'admin-loading')
 
-    expect(screen.getByTestId('admin-templates-tab-contracts')).toHaveTextContent('Контракти')
-    expect(screen.getByTestId('admin-templates-tab-tos')).toHaveTextContent('Умови використання')
-    expect(screen.getByTestId('admin-templates-tab-login-as')).toHaveTextContent('Увійти як')
-    expect(screen.getByTestId('admin-templates-tab-integrations')).toHaveTextContent('Інтеграції')
-    expect(screen.getByTestId('admin-templates-tab-sources')).toHaveTextContent('Джерела')
-    expect(screen.getByTestId('admin-templates-tab-company')).toHaveTextContent(
-      'Реквізити компанії',
-    )
-    expect(screen.queryByTestId('admin-templates-tab-wallet')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.queryByText('/contracts')).not.toBeInTheDocument()
   })
 })

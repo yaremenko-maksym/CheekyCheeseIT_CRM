@@ -98,7 +98,7 @@ export function dismissFeedback(id: string): void {
   commit(queue.filter((e) => e.id !== id))
 }
 
-/** Drops every toast (tests). */
+/** Drops every toast: the session changed, or a test ends. */
 export function clearSnackbars(): void {
   // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
   commit([])

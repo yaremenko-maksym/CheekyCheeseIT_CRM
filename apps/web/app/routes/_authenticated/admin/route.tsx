@@ -1,41 +1,23 @@
 import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useEffect } from 'react'
-import { useLingui } from '@lingui/react/macro'
+import { useEffect, useRef } from 'react'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
+import { useDeviceClass } from '@/hooks/use-device-class'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
-import { PageHeader } from '@/components/crm/StickyPageHeader'
-import { AnimatedTabs } from '@/components/ui/animated-tabs'
 import { useRoleLabel } from '@/components/ui/role-select'
+import { AdminStrip } from './components/AdminStrip'
 
 export const Route = createFileRoute('/_authenticated/admin')({
-  component: AdminTemplatesRoot,
+  component: AdminLayout,
 })
 
-function AdminTemplatesRoot() {
+function AdminLayout() {
   const { user, isLoading } = useAuth()
   const navigate = useNavigate()
-  const location = useRouterState({ select: (s) => s.location })
   const { t } = useLingui()
   const roleLabel = useRoleLabel('ADMIN')
-
-  // `AnimatedTabs`' `label`/`ariaLabel` are plain `string` props (not
-  // `MessageDescriptor`) — resolved here, at render time, instead of as a
-  // module-level constant (Global Constraints: `t` cannot run at module
-  // load).
-  const ADMIN_TABS = [
-    { value: 'contracts', label: t`Контракти`, ariaLabel: t`Контракти` },
-    { value: 'company', label: t`Реквізити компанії`, ariaLabel: t`Реквізити компанії` },
-    { value: 'tos', label: t`Умови використання`, ariaLabel: t`Умови використання` },
-    { value: 'login-as', label: t`Увійти як`, ariaLabel: t`Увійти як` },
-    { value: 'integrations', label: t`Інтеграції`, ariaLabel: t`Інтеграції` },
-    { value: 'sources', label: t`Джерела`, ariaLabel: t`Джерела вакансій` },
-  ]
-
-  // Derive active tab from pathname: /admin/contracts → 'contracts'
-  const activeTab =
-    ADMIN_TABS.find((tab) => location.pathname.startsWith(`/admin/${tab.value}`))?.value ??
-    'contracts'
 
   // RBAC: non-ADMIN → redirect to dashboard (/) + toast
   useEffect(() => {
@@ -49,70 +31,71 @@ function AdminTemplatesRoot() {
       void navigate({ to: '/' })
     }
     // `t`/`roleLabel` deliberately omitted from deps — both read the CURRENT
-    // locale on every call (see `i18n._()` singleton note in
-    // TosPdfPreview.tsx); including them would just re-run this redirect
+    // locale on every call (`i18n` is one object, changed in place); including them would just re-run this redirect
     // check on every locale switch for no behavioral difference.
   }, [user, isLoading, navigate])
 
   if (isLoading) {
     return (
-      <div className="flex flex-col h-full">
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
-          <div className="space-y-4">
-            <Skeleton className="h-8 w-64" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-64 w-full" />
-          </div>
-        </div>
+      <div data-testid="admin-loading" className="space-y-4 px-4 pt-4 pb-6 sm:px-6">
+        <Skeleton className="h-8 w-64 max-w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-64 w-full" />
       </div>
     )
   }
 
   if (!user || user.role !== 'ADMIN') return null
 
-  return (
-    <div className="flex flex-col h-full">
-      <PageHeader>
-        {/* Animated tab navigation — pill animation via motion */}
-        <div
-          className="mt-2 overflow-x-auto [&_button]:min-h-11 lg:[&_button]:min-h-0"
-          role="navigation"
-          aria-label={t`Розділи адміністратора`}
-          data-testid="admin-tabs-nav"
-        >
-          <AnimatedTabs
-            tabs={ADMIN_TABS}
-            value={activeTab}
-            onChange={(value) => {
-              void navigate({ to: `/admin/${value}` as '/admin/contracts' })
-            }}
-          />
-          {/* Hidden links preserve data-testid compatibility for any E2E that targets tabs */}
-          <span className="sr-only">
-            <a data-testid="admin-templates-tab-contracts" href="/admin/contracts">
-              {t`Контракти`}
-            </a>
-            <a data-testid="admin-templates-tab-company" href="/admin/company">
-              {t`Реквізити компанії`}
-            </a>
-            <a data-testid="admin-templates-tab-tos" href="/admin/tos">
-              {t`Умови використання`}
-            </a>
-            <a data-testid="admin-templates-tab-login-as" href="/admin/login-as">
-              {t`Увійти як`}
-            </a>
-            <a data-testid="admin-templates-tab-integrations" href="/admin/integrations">
-              {t`Інтеграції`}
-            </a>
-            <a data-testid="admin-templates-tab-sources" href="/admin/sources">
-              {t`Джерела`}
-            </a>
-          </span>
-        </div>
-      </PageHeader>
+  return <AdminSections />
+}
 
-      {/* Child route content scrolls here */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
+function AdminSections() {
+  const phone = useDeviceClass() === 'mobile'
+  const root = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const shownPath = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
+  const hub = pathname === '/admin'
+
+  // A new section is drawn: the focus goes to its heading, or to the page name while it loads.
+  const focusedFor = useRef(shownPath)
+  useEffect(() => {
+    const from = focusedFor.current
+    focusedFor.current = shownPath
+    if (from === shownPath || !from?.startsWith('/admin')) return
+    // One scroll box holds every section: the next one starts at its top.
+    content.current!.scrollTop = 0
+    const heading = (content.current!.querySelector('h1, h2') ??
+      root.current!.querySelector('h1')) as HTMLElement
+    heading.tabIndex = -1
+    heading.focus({ preventScroll: true })
+  }, [shownPath])
+
+  return (
+    // The shell leaves 16 px above the tab bar: here the scroll box reaches it, so a bar can stand on it.
+    <div
+      ref={root}
+      className="flex h-full flex-col max-sm:-mb-4 max-sm:h-[calc(100%+1rem)] max-sm:shrink-0"
+    >
+      {phone && hub ? null : (
+        <h1 className="sr-only">
+          <Trans>Адмін</Trans>
+        </h1>
+      )}
+      {phone ? null : <AdminStrip />}
+      {/* One outlet for every width: crossing a breakpoint must not load the section again. */}
+      <div
+        ref={content}
+        data-testid="admin-content"
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto [&_h2]:outline-none',
+          phone && hub
+            ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'pb-4'
+            : 'px-4 pt-2 pb-6 sm:px-6 sm:pt-4',
+        )}
+      >
         <Outlet />
       </div>
     </div>

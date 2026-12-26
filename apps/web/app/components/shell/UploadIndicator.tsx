@@ -20,7 +20,6 @@ const PILL_SHORT = msg`{n, plural, one {# файл} few {# файли} many {# �
 const PILL_FAILED = msg`{n, plural, one {# файл не завантажено} few {# файли не завантажено} many {# файлів не завантажено} other {# файлу не завантажено}}`
 const SR_STARTED = msg`{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}`
 const SR_FAILED = msg`{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}`
-const SR_DONE = msg`Файли завантажено`
 
 const isRunning = (j: UploadJob) => j.state === 'uploading'
 
@@ -29,7 +28,7 @@ const isRunning = (j: UploadJob) => j.state === 'uploading'
  * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
  * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
  * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: bottom-right, 24 px
- * from both edges, 420 wide.
+ * from both edges, 420 wide; above the buttons of a panel docked there (`--dock-footer`).
  */
 export function UploadIndicator() {
   const { i18n } = useLingui()
@@ -53,7 +52,7 @@ export function UploadIndicator() {
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
         'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
-        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom)+var(--dock-footer,0px))] sm:left-auto sm:w-[420px] sm:items-end',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
@@ -157,6 +156,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   return (
     <div
       role="group"
+      data-feedback
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -349,7 +349,8 @@ function UploadRow({ job }: { job: UploadJob }) {
 }
 
 /**
- * The hidden status line: once when a batch starts, then only finished / failed (§5 «Uploads»).
+ * The hidden status line: once when a batch starts, then only what failed. That a file is there is
+ * said by the message of its own upload.
  * Per-percent progress is never announced.
  */
 function useUploadAnnouncement(jobs: UploadJob[], announce: (text: string) => void): void {
@@ -362,7 +363,7 @@ function useUploadAnnouncement(jobs: UploadJob[], announce: (text: string) => vo
     const before = wasRunning.current
     wasRunning.current = runningCount
     if (before === 0 && runningCount > 0) announce(i18n._(SR_STARTED.id, { n: runningCount }))
-    else if (before > 0 && runningCount === 0)
-      announce(failedCount > 0 ? i18n._(SR_FAILED.id, { n: failedCount }) : i18n._(SR_DONE))
+    else if (before > 0 && runningCount === 0 && failedCount > 0)
+      announce(i18n._(SR_FAILED.id, { n: failedCount }))
   }, [runningCount, failedCount, i18n, announce])
 }

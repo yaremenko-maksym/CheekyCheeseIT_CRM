@@ -1,5 +1,7 @@
-import { diffLines } from 'diff'
 import { Trans } from '@lingui/react/macro'
+import { diffText } from '@/lib/text-diff'
+
+const whole = (value: string, added: boolean) => ({ value, added, removed: !added })
 
 interface MarkdownDiffProps {
   oldText: string
@@ -7,32 +9,40 @@ interface MarkdownDiffProps {
 }
 
 export function MarkdownDiff({ oldText, newText }: MarkdownDiffProps) {
-  const oldTrimmed = oldText.trim()
-  const newTrimmed = newText.trim()
-
-  if (oldTrimmed === newTrimmed) {
+  if (oldText === newText) {
     return (
       <div
         className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground"
         data-testid="markdown-diff-empty"
       >
-        <Trans>Змін немає — вміст ідентичний поточній версії.</Trans>
+        <Trans>Змін немає. Вміст такий самий, як у поточній версії.</Trans>
       </div>
     )
   }
 
-  if (oldTrimmed === '') {
+  if (oldText === '') {
     return (
       <div
         className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground"
         data-testid="markdown-diff-initial"
       >
-        <Trans>Перша публікація — весь вміст буде додано як новий.</Trans>
+        <Trans>Перша публікація: весь вміст буде додано як новий.</Trans>
       </div>
     )
   }
 
-  const parts = diffLines(oldTrimmed, newTrimmed)
+  const parts = diffText(oldText, newText) ?? [whole(oldText, false), whole(newText, true)]
+
+  if (!parts.some((part) => part.added || part.removed)) {
+    return (
+      <div
+        className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground"
+        data-testid="markdown-diff-endings"
+      >
+        <Trans>Змінено лише кінці рядків, текст той самий.</Trans>
+      </div>
+    )
+  }
 
   return (
     <div

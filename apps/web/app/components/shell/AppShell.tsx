@@ -96,7 +96,8 @@ export function AppShell({
           {/* Hidden, not unmounted: a cancelled navigation returns to the page as it was. */}
           <div
             hidden={showSkeleton}
-            className="mx-auto flex h-full w-full min-w-0 max-w-6xl flex-col"
+            // A page with a panel beside it needs the width the panel has left.
+            className="mx-auto flex h-full w-full min-w-0 max-w-6xl flex-col min-[90rem]:has-[[data-beside-panel]]:max-w-none"
             data-testid="app-page"
           >
             {children}

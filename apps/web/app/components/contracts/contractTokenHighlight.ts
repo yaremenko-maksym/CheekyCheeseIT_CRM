@@ -3,9 +3,10 @@
  *
  * Uses MatchDecorator (auto-updates on doc change) to mark each token
  * with a CSS class based on its category:
- *   - cm-token-custom   → registered custom variable  (green)
- *   - cm-token-system   → known system variable       (blue)
- *   - cm-token-unknown  → unregistered / typo token   (amber/warning)
+ *   - cm-token-custom   → registered custom variable
+ *   - cm-token-system   → known system variable
+ *   - cm-token-unknown  → unregistered / typo token, underlined
+ * The colours are those of the same marks in `MarkdownText`.
  *
  * The caller re-creates the extension whenever customVariables change
  * (stable reference via useMemo in the component).
@@ -72,12 +73,8 @@ export function injectTokenHighlightStyles() {
   stylesInjected = true
   const style = document.createElement('style')
   style.textContent = `
-    .cm-token-custom  { background: rgba(34,197,94,0.18); border-radius: 3px; color: #16a34a; }
-    .cm-token-system  { background: rgba(59,130,246,0.15); border-radius: 3px; color: #2563eb; }
-    .cm-token-unknown { background: rgba(245,158,11,0.18); border-radius: 3px; color: #d97706; }
-    .dark .cm-token-custom  { color: #4ade80; }
-    .dark .cm-token-system  { color: #60a5fa; }
-    .dark .cm-token-unknown { color: #fbbf24; }
+    .cm-token-custom, .cm-token-system { background: color-mix(in oklab, var(--primary) 15%, transparent); border-radius: 3px; color: var(--primary); }
+    .cm-token-unknown { color: var(--primary); text-decoration: underline wavy; text-underline-offset: 3px; }
   `
   document.head.appendChild(style)
 }

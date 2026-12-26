@@ -35,16 +35,16 @@ function renderPreview(props: PdfPreviewProps) {
 describe.each([
   {
     locale: 'uk' as const,
-    loading: 'Завантаження PDF…',
-    error: 'Не вдалося завантажити PDF — спробуйте відкрити файл ще раз',
+    loading: 'Завантаження PDF',
+    error: 'Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз',
     iframeTitle: 'Попередній перегляд: document.pdf',
     blocked: 'Браузер заблокував вбудований перегляд PDF',
     download: 'Завантажити PDF',
   },
   {
     locale: 'en' as const,
-    loading: 'Loading PDF…',
-    error: 'Couldn’t load the PDF — try opening the file again',
+    loading: 'Loading PDF',
+    error: 'Could not load the PDF. Try opening the file again',
     iframeTitle: 'Preview: document.pdf',
     blocked: 'Your browser blocked the built-in PDF viewer',
     download: 'Download PDF',
@@ -121,13 +121,13 @@ describe.each([
 })
 
 const UK = {
-  loading: 'Завантаження PDF…',
+  loading: 'Завантаження PDF',
   iframeTitle: 'Попередній перегляд: document.pdf',
   blocked: 'Браузер заблокував вбудований перегляд PDF',
   iosCopy: 'Вбудований перегляд PDF недоступний на цьому пристрої',
   open: 'Відкрити PDF',
   download: 'Завантажити PDF',
-  error: 'Не вдалося завантажити PDF — спробуйте відкрити файл ще раз',
+  error: 'Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз',
 }
 
 function stubDevice(kind: 'iphone' | 'desktop') {
@@ -170,6 +170,15 @@ describe('PdfPreview on iOS', () => {
   it('uses a custom testId for the open button', () => {
     renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, testId: 'custom' })
     expect(screen.getByTestId('custom-open')).toHaveAttribute('href', 'blob:x')
+  })
+
+  it('the link that opens the document says that it was seen; the caller has the download', () => {
+    const onSeen = vi.fn()
+    renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, onSeen })
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('link', { name: UK.open }))
+    expect(onSeen).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
   it('both buttons are >= 44px touch targets (lg, min-h-11, full width on mobile)', () => {
@@ -229,6 +238,54 @@ describe('PdfPreview on desktop (state matrix)', () => {
     expect(screen.queryByText(UK.loading)).toBeNull()
     expect(screen.getByTitle(UK.iframeTitle)).not.toHaveClass('invisible')
     expect(screen.queryByText(UK.blocked)).toBeNull()
+  })
+
+  const SEEN = { blobUrl: 'blob:x', isLoading: false, hasError: false }
+
+  it('says once shown that the document was seen: not while it loads', () => {
+    const onSeen = vi.fn()
+    renderPreview({ ...SEEN, onSeen })
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.load(screen.getByTitle(UK.iframeTitle))
+    expect(onSeen).toHaveBeenCalledTimes(1)
+  })
+
+  it('a document that failed was not seen', () => {
+    const onSeen = vi.fn()
+    renderPreview({ ...SEEN, hasError: true, onSeen })
+    expect(screen.getByText(UK.error)).toBeInTheDocument()
+    expect(onSeen).not.toHaveBeenCalled()
+  })
+
+  it('one that was not shown in time was not seen; the caller has the download', () => {
+    const onSeen = vi.fn()
+    renderPreview({ ...SEEN, onSeen })
+    act(() => vi.advanceTimersByTime(3000))
+    expect(screen.getByText(UK.blocked)).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(onSeen).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [false, true],
+    [true, false],
+    [undefined, false],
+  ])('pdfViewerEnabled %s: links at once for a caller that has to know: %s', (enabled, links) => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      userAgent: 'x',
+      platform: 'x',
+      maxTouchPoints: 0,
+      pdfViewerEnabled: enabled,
+    })
+    const { unmount } = renderPreview({ ...SEEN, onSeen: vi.fn() })
+    expect(screen.queryByText(UK.blocked) !== null).toBe(links)
+    expect(screen.queryByTitle(UK.iframeTitle) === null).toBe(links)
+    expect(screen.queryByText(UK.loading) === null).toBe(links)
+    unmount()
+    // everybody else keeps the frame
+    renderPreview(SEEN)
+    expect(screen.getByTitle(UK.iframeTitle)).toBeInTheDocument()
   })
 
   it('F-12: uses custom label prop for iframe title and aria-label when provided', () => {
@@ -367,4 +424,15 @@ describe('SW cache: контракт не попадает в media-cache', () =
     const apiUrl = new URL('http://localhost:3001/api/documents/123/download')
     expect(mediaUrlPattern(apiUrl, 'GET', '')).toBe(false)
   })
+})
+
+it('a caller that does not ask whether it was seen gets a preview that loads', async () => {
+  await loadCatalog('uk')
+  const failed = vi.fn()
+  window.addEventListener('error', failed)
+  renderPreview({ blobUrl: 'blob:x', isLoading: false, hasError: false, label: 'Перегляд' })
+  fireEvent.load(screen.getByTitle('Перегляд'))
+  window.removeEventListener('error', failed)
+  expect(failed).not.toHaveBeenCalled()
+  expect(screen.queryByText(/^Завантаження PDF/)).not.toBeInTheDocument()
 })

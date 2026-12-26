@@ -14,7 +14,6 @@ import type { DocumentCategory } from '@crm/shared'
 import { loadCatalog } from '@/test/i18n'
 import {
   CATEGORY_LABEL_MESSAGES,
-  CATEGORY_LABEL_MESSAGES_LOWER,
   DOCUMENT_STATUS_MESSAGES,
   DELETE_CONFIRM_MESSAGES,
   DELETE_UNAVAILABLE_MESSAGES,
@@ -35,16 +34,6 @@ const CATEGORY_EXPECTED: Record<DocumentCategory, [uk: string, en: string]> = {
   AVATAR: ['Аватар', 'Avatar'],
   LOGO: ['Логотип', 'Logo'],
   INVOICE: ['Рахунок', 'Invoice'],
-}
-
-const CATEGORY_LOWER_EXPECTED: Record<DocumentCategory, [uk: string, en: string]> = {
-  RESUME: ['резюме', 'resume'],
-  SCAN: ['скан', 'scan'],
-  CONTRACT: ['договір', 'contract'],
-  RECEIPT: ['чек', 'receipt'],
-  AVATAR: ['аватар', 'avatar'],
-  LOGO: ['логотип', 'logo'],
-  INVOICE: ['рахунок', 'invoice'],
 }
 
 const STATUS_EXPECTED: Record<DocumentStatusMessageKey, [uk: string, en: string]> = {
@@ -97,37 +86,6 @@ describe('CATEGORY_LABEL_MESSAGES — every DocumentCategory, uk + en, no raw en
     await loadCatalog('uk')
     expect(i18n._(CATEGORY_LABEL_MESSAGES.INVOICE)).toBe('Рахунок')
     expect(i18n._(CATEGORY_LABEL_MESSAGES.INVOICE)).not.toMatch(/Інвойс/i)
-  })
-})
-
-describe('CATEGORY_LABEL_MESSAGES_LOWER — every DocumentCategory, uk + en', () => {
-  it('uk', async () => {
-    await loadCatalog('uk')
-    for (const [cat, [uk]] of Object.entries(CATEGORY_LOWER_EXPECTED) as [
-      DocumentCategory,
-      [string, string],
-    ][]) {
-      expect(i18n._(CATEGORY_LABEL_MESSAGES_LOWER[cat])).toBe(uk)
-    }
-  })
-
-  it('en', async () => {
-    await loadCatalog('en')
-    for (const [cat, [, en]] of Object.entries(CATEGORY_LOWER_EXPECTED) as [
-      DocumentCategory,
-      [string, string],
-    ][]) {
-      expect(i18n._(CATEGORY_LABEL_MESSAGES_LOWER[cat])).toBe(en)
-    }
-  })
-
-  it('is never derived by .toLowerCase() on CATEGORY_LABEL_MESSAGES — every entry differs in source, not just casing rules', async () => {
-    await loadCatalog('uk')
-    for (const cat of Object.keys(CATEGORY_LABEL_MESSAGES) as DocumentCategory[]) {
-      const upper = i18n._(CATEGORY_LABEL_MESSAGES[cat])
-      const lower = i18n._(CATEGORY_LABEL_MESSAGES_LOWER[cat])
-      expect(lower).toBe(upper.toLowerCase())
-    }
   })
 })
 

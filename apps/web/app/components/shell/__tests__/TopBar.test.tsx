@@ -20,9 +20,13 @@ const PATHS = [
   '/finance',
   '/projects',
   '/projects/$projectId',
+  '/admin',
+  '/admin/tos',
+  '/admin/tos/new',
   '/profile',
   '/elsewhere',
   '/elsewhere/$id',
+  '/elsewhere/new',
 ]
 
 function renderVariant(
@@ -87,6 +91,23 @@ describe('TopBar — standalone back button on a tab root shows only when there 
     expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
   })
 
+  it('standalone + history, on an admin page with a link back of its own → no back button', async () => {
+    standalone = true
+    renderVariant('tablet', ['/', '/admin/tos/new'])
+    await screen.findByText('/admin/tos/new', { selector: 'p' })
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull()
+  })
+
+  it.each([
+    ['a tab root of the admin', '/admin/tos', '/admin/tos'],
+    ['a pushed page outside the menu', '/elsewhere/7', '/elsewhere/$id'],
+  ])('standalone + history on a tablet, %s → back button', async (_name, address, route) => {
+    standalone = true
+    renderVariant('tablet', ['/', address])
+    await screen.findByText(route, { selector: 'p' })
+    expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
+  })
+
   it('standalone without history → no back button', async () => {
     standalone = true
     renderBar(['/finance'])
@@ -104,6 +125,14 @@ describe('TopBar — standalone back button on a tab root shows only when there 
     renderBar(['/projects/42'])
     await screen.findByText('/projects/$projectId', { selector: 'p' })
     expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
+  })
+
+  it('a page for a new thing is a pushed screen too', async () => {
+    renderBar(['/elsewhere', '/elsewhere/new'])
+    await screen.findByText('/elsewhere/new', { selector: 'p' })
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    expect(await screen.findByText('/elsewhere', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull()
   })
 
   it('titles the bar with the nav label of the route', async () => {
@@ -203,10 +232,14 @@ describe('TopBar — variants, slots and back navigation', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 
-  it('back on a pushed screen without history goes to its section root', async () => {
-    const { router } = renderVariant('mobile', ['/projects/42'])
+  it.each([
+    ['/projects/42', '/projects'],
+    // A list of a section, not the root of the section.
+    ['/admin/tos/new', '/admin/tos'],
+  ])('back on a pushed screen without history goes up: %s', async (from, to) => {
+    const { router } = renderVariant('mobile', [from])
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/projects'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(to))
   })
 
   it('back on a pushed screen outside the nav, without history, stays put', async () => {

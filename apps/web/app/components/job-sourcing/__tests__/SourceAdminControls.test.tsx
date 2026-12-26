@@ -4,7 +4,14 @@
  */
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -14,8 +21,15 @@ import { api } from '@/lib/axios'
 import { jobSourceHealthQueryKey } from '@/hooks/use-job-source-admin'
 import { SourceEnableHint, SourceEnableSwitch, SourceResetFailures } from '../SourceAdminControls'
 
+// Real people answer later; a case about the first half second turns the rule on.
+const quiet = vi.hoisted(() => ({ on: false }))
+vi.mock('@/hooks/use-quiet-start', async (load) => {
+  const real = await load<typeof import('@/hooks/use-quiet-start')>()
+  return { ...real, useQuietStart: (isQuiet: boolean) => real.useQuietStart(isQuiet && quiet.on) }
+})
+
 vi.mock('@/lib/axios', () => ({ api: { patch: vi.fn(), post: vi.fn() } }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const ID = '11111111-1111-4111-8111-111111111111'
 // REMOTIVE_API's display name (`sourceLabel`) plus the row's short id: the accessible name of both
@@ -225,6 +239,24 @@ describe('SourceEnableSwitch', () => {
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
 
+  it.each([undefined, 503])('a lost answer (%s) is told as unknown', async (status) => {
+    vi.mocked(api.patch).mockRejectedValue({
+      isAxiosError: true,
+      ...(status ? { response: { status, data: {} } } : {}),
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    render(<SourceEnableSwitch source={row({ enabled: false })} />, qc)
+    await userEvent.click(screen.getByRole('switch', { name: SOURCE }))
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+        'We don’t know whether the source was changed. Check it in the list',
+      ),
+    )
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: jobSourceHealthQueryKey })
+  })
+
   it('names the source in its accessible name and shows the state as text', () => {
     const { unmount } = render(<SourceEnableSwitch source={row({ enabled: true })} />)
     expect(screen.getByRole('switch', { name: SOURCE })).toHaveAttribute('aria-checked', 'true')
@@ -252,6 +284,26 @@ describe('SourceEnableSwitch', () => {
 
 describe('SourceResetFailures', () => {
   const TRIGGER = `Reset failures: ${SOURCE}`
+
+  it('a press beside the form keeps it open with the typed reason', async () => {
+    render(<SourceResetFailures source={row({ consecutiveFailures: 3 })} />)
+    await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+    await userEvent.type(screen.getByRole('textbox'), 'because')
+    await act(() => new Promise((done) => setTimeout(done, 5)))
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+    expect(screen.getByRole('textbox')).toHaveValue('because')
+  })
+
+  it('a press just after the form appeared closes nothing', async () => {
+    quiet.on = true
+    render(<SourceResetFailures source={row({ consecutiveFailures: 3 })} />)
+    fireEvent.click(screen.getByRole('button', { name: TRIGGER }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    quiet.on = false
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+  })
 
   beforeEach(async () => {
     vi.clearAllMocks()
@@ -343,18 +395,117 @@ describe('SourceResetFailures', () => {
     expect(screen.getByRole('textbox')).toHaveValue('')
   })
 
-  it('does not submit a blank reason, even when the form is submitted directly', async () => {
+  it('stays open while the reset runs, says so, and has no way out but its answer', async () => {
+    let settle!: (value: unknown) => void
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (settle = resolve)) as never)
+    const submit = await openWithReason()
+    const dialog = screen.getByRole('dialog')
+    // Two answers, as in the other dialogs of the admin: no cross in the corner.
+    expect(within(dialog).getAllByRole('button')).toHaveLength(2)
+    expect(within(dialog).getByRole('status')).toBeEmptyDOMElement()
+    await userEvent.click(submit)
+    await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent('Resetting'))
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(dialog).toBeInTheDocument()
+    await act(async () => settle({ data: undefined }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+  })
+
+  it.each([true, false])(
+    'the failures go away (dialog open: %s) and come back: no dialog by itself, no old reason',
+    async (stays) => {
+      const { rerender } = render(<SourceResetFailures source={row({ consecutiveFailures: 2 })} />)
+      await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+      await userEvent.type(screen.getByRole('textbox'), 'old reason')
+      if (!stays) await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      rerender(<SourceResetFailures source={row()} />)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      rerender(<SourceResetFailures source={row({ consecutiveFailures: 1 })} />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+      expect(screen.getByRole('textbox')).toHaveValue('')
+    },
+  )
+
+  it('Cancel closes the dialog and sends nothing', async () => {
+    await openWithReason()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  const openWithReason = async () => {
     render(<SourceResetFailures source={row({ consecutiveFailures: 2 })} />)
     await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
-    await userEvent.type(screen.getByRole('textbox'), '   ')
+    await userEvent.type(screen.getByRole('textbox'), 'provider fixed its side')
+    return screen.getByRole('button', { name: 'Reset' })
+  }
 
-    // A submit event on the textarea bubbles to the enclosing form, where React's onSubmit listens.
-    fireEvent.submit(screen.getByRole('textbox'))
-    // A mutation that ran anyway would fail its schema parse asynchronously: let that settle first.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  it('sends one request for two submits and keeps the button, its label and the focus', async () => {
+    let settle!: (value: unknown) => void
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => (settle = resolve)) as never)
+    const submit = await openWithReason()
+    expect(submit).not.toHaveAttribute('aria-disabled')
+    expect(submit).not.toHaveAttribute('aria-busy')
+    submit.focus()
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    expect(submit).toHaveTextContent('Reset')
+    expect(submit).toHaveFocus()
+    expect(screen.getByRole('textbox')).toHaveAttribute('readonly')
+    fireEvent.click(submit)
+    await act(async () => settle({ data: undefined }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
 
+  it.each([undefined, 503])(
+    'tells an answer that never came (%s) as unknown, closes and forgets the reason',
+    async (status) => {
+      vi.mocked(api.post).mockRejectedValue({
+        isAxiosError: true,
+        ...(status ? { response: { status, data: {} } } : {}),
+      })
+      const submit = await openWithReason()
+      await userEvent.click(submit)
+      await waitFor(() =>
+        expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+          'We don’t know whether the failures were reset. Check the state of the source',
+        ),
+      )
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(api.post).toHaveBeenCalledTimes(1)
+      // Else it would come back by itself, with the old reason, when the source fails again.
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await userEvent.click(screen.getByRole('button', { name: TRIGGER }))
+      expect(screen.getByRole('textbox')).toHaveValue('')
+    },
+  )
+
+  it('sends no reset offline', async () => {
+    const submit = await openWithReason()
+    vi.stubGlobal('navigator', { ...navigator, onLine: false })
+    fireEvent.click(submit)
+    vi.unstubAllGlobals()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(OFFLINE))
     expect(api.post).not.toHaveBeenCalled()
-    expect(toast.error).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
+  })
+})
+
+const OFFLINE = 'No connection, so nothing was sent. Try again when it is back'
+
+describe('SourceEnableSwitch offline', () => {
+  it('sends nothing and says so', async () => {
+    vi.clearAllMocks()
+    await loadCatalog('en')
+    render(<SourceEnableSwitch source={row({ enabled: true })} />)
+    vi.stubGlobal('navigator', { ...navigator, onLine: false })
+    fireEvent.click(screen.getByRole('switch'))
+    vi.unstubAllGlobals()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(OFFLINE)
+    expect(api.patch).not.toHaveBeenCalled()
   })
 })

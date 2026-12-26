@@ -12,7 +12,7 @@
  *   - Если iframe не загрузился за 3 секунды — показывает кнопку «Завантажити PDF» (ссылка с `download`).
  *   - hasError → показывает состояние ошибки.
  */
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { AlertTriangle, Download, ExternalLink, FileText, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,8 @@ export interface PdfPreviewProps {
   isLoading: boolean
   /** True if the fetch failed. */
   hasError: boolean
+  /** Said instead of the usual text, with `hasError`. */
+  errorText?: ReactNode
   /** Имя файла для download-атрибута кнопки «Завантажити PDF». */
   filename?: string
   /** Accessible label / title for the preview iframe (defaults to `Попередній перегляд: ${filename}`). */
@@ -33,20 +35,29 @@ export interface PdfPreviewProps {
   className?: string
   /** data-testid для Playwright E2E. */
   testId?: string
+  /**
+   * For a caller that has to know: the document was on the screen, or was opened by its link. The
+   * frame is not trusted then in a browser without a PDF viewer (it loads a placeholder), and the
+   * download is the caller's, so that there is one.
+   */
+  onSeen?: () => void
 }
 
 export function PdfPreview({
   blobUrl,
   isLoading,
   hasError,
+  errorText,
   filename = 'document.pdf',
   label,
   className,
   testId = 'document-pdf-preview',
+  onSeen,
 }: PdfPreviewProps) {
   const { t } = useLingui()
   // iOS WebKit fires iframe onLoad for blob PDFs but paints nothing → skip the iframe.
   const [isIos] = useState(detectIos)
+  const noViewer = onSeen !== undefined && navigator.pdfViewerEnabled === false
   const [iframeReady, setIframeReady] = useState(false)
   const [iframeFallback, setIframeFallback] = useState(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -84,10 +95,11 @@ export function PdfPreview({
   }, [timeoutRefStable])
 
   const showLoader =
-    isLoading || (blobUrl !== null && !iframeReady && !iframeFallback && !hasError && !isIos)
-  const showIframe = blobUrl !== null && !hasError && !iframeFallback && !isIos
+    isLoading ||
+    (blobUrl !== null && !iframeReady && !iframeFallback && !hasError && !isIos && !noViewer)
+  const showIframe = blobUrl !== null && !hasError && !iframeFallback && !isIos && !noViewer
   // Stryker disable next-line ConditionalExpression: equivalent mutant, the JSX below re-checks `blobUrl` (also narrows the type for href)
-  const showFallback = blobUrl !== null && !hasError && (iframeFallback || isIos)
+  const showFallback = blobUrl !== null && !hasError && (iframeFallback || isIos || noViewer)
 
   return (
     <div
@@ -102,7 +114,7 @@ export function PdfPreview({
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-muted/80">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground motion-reduce:animate-none" />
           <p className="text-sm text-muted-foreground">
-            <Trans>Завантаження PDF…</Trans>
+            <Trans>Завантаження PDF</Trans>
           </p>
         </div>
       )}
@@ -118,6 +130,7 @@ export function PdfPreview({
           onLoad={() => {
             if (timeoutRef.current) clearTimeout(timeoutRef.current)
             setIframeReady(true)
+            onSeen?.()
           }}
           onError={() => {
             if (timeoutRef.current) clearTimeout(timeoutRef.current)
@@ -144,23 +157,26 @@ export function PdfPreview({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid={`${testId}-open`}
+                onClick={onSeen}
               >
                 <ExternalLink className="mr-1.5 h-4 w-4" />
                 <Trans>Відкрити PDF</Trans>
               </a>
             </Button>
           )}
-          <Button
-            size={isIos ? 'lg' : 'sm'}
-            variant="outline"
-            className={isIos ? 'min-h-11 w-full sm:w-auto' : undefined}
-            asChild
-          >
-            <a href={blobUrl} download={filename} target="_blank" rel="noopener noreferrer">
-              <Download className="mr-1.5 h-4 w-4" />
-              <Trans>Завантажити PDF</Trans>
-            </a>
-          </Button>
+          {onSeen ? null : (
+            <Button
+              size={isIos ? 'lg' : 'sm'}
+              variant="outline"
+              className={isIos ? 'min-h-11 w-full sm:w-auto' : undefined}
+              asChild
+            >
+              <a href={blobUrl} download={filename} target="_blank" rel="noopener noreferrer">
+                <Download className="mr-1.5 h-4 w-4" />
+                <Trans>Завантажити PDF</Trans>
+              </a>
+            </Button>
+          )}
         </div>
       )}
 
@@ -178,8 +194,8 @@ export function PdfPreview({
           data-testid={`${testId}-error`}
         >
           <AlertTriangle className="h-8 w-8 text-destructive/60" />
-          <p className="text-sm text-balance text-muted-foreground">
-            <Trans>Не вдалося завантажити PDF — спробуйте відкрити файл ще раз</Trans>
+          <p role="alert" className="text-sm text-balance text-muted-foreground">
+            {errorText ?? <Trans>Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз</Trans>}
           </p>
         </div>
       )}

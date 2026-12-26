@@ -77,6 +77,9 @@ const NO_LIMIT_METER: NonNullable<JobSourceDto['meter']> = {
 
 let listed: JobSourceDto[] = []
 
+/** The server said no and gave no code. An error without a status never got an answer. */
+const REFUSED = { isAxiosError: true, message: 'x', response: { status: 409, data: {} } }
+
 function renderPanel(props: { canView?: boolean; collapsible?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -1099,7 +1102,7 @@ describe('AC5 — a refused enable', () => {
         },
       },
     ],
-    ['a server failure', new Error('500')],
+    ['a server failure', REFUSED],
   ])(
     'a blocked source refused for %s shows that error, not the readiness reason',
     async (_name, error) => {
@@ -1178,7 +1181,7 @@ describe('AC5 — a refused enable', () => {
 
   it('falls back to the server answer when the source states no readiness reason', async () => {
     listed = [source({ enabled: false })]
-    const error = new Error('409')
+    const error = REFUSED
     vi.mocked(api.patch).mockRejectedValue(error)
     renderPanel()
     const toggle = await screen.findByRole('switch', { name: 'DOU' })
@@ -1262,7 +1265,7 @@ describe('AC5 — a refused enable', () => {
   })
 
   it('a failed DISABLE is not worded as an enable failure', async () => {
-    vi.mocked(api.patch).mockRejectedValue(new Error('500'))
+    vi.mocked(api.patch).mockRejectedValue(REFUSED)
     renderPanel()
     const toggle = await screen.findByRole('switch', { name: 'DOU' })
 
@@ -1277,7 +1280,7 @@ describe('AC5 — a refused enable', () => {
 
   it('clears the note on the next attempt', async () => {
     listed = [blocked()]
-    vi.mocked(api.patch).mockRejectedValueOnce(new Error('409'))
+    vi.mocked(api.patch).mockRejectedValueOnce(REFUSED)
     vi.mocked(api.patch).mockReturnValueOnce(new Promise(() => {}) as never)
     renderPanel()
     const toggle = await screen.findByRole('switch', { name: 'DOU' })
@@ -1989,5 +1992,37 @@ describe('Backlog 418 / 412 / 420 / 477 — the card names each limit and the ef
     expect(screen.getByTestId('job-source-trigger')).toHaveTextContent(
       /^Збір запускається за розкладом і кнопкою$/,
     )
+  })
+})
+
+describe('a switch without an answer', () => {
+  const UNKNOWN = 'Невідомо, чи стан джерела змінено. Перевірте його у списку'
+
+  it.each([
+    ['a lost answer', new Error('Network Error')],
+    ['a server failure', { isAxiosError: true, message: 'x', response: { status: 502, data: {} } }],
+  ])('%s: the card does not know, and reads the state again', async (_name, error) => {
+    vi.mocked(api.patch).mockRejectedValue(error)
+    renderPanel()
+    const toggle = await screen.findByRole('switch', { name: 'DOU' })
+    const before = sourceGets()
+    // The server had switched it.
+    listed = [source({ enabled: false })]
+    fireEvent.click(toggle)
+    expect(await screen.findByText(UNKNOWN)).toHaveAttribute('role', 'alert')
+    expect(screen.queryByTestId('job-source-enable-failure')).toBeNull()
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
+    expect(sourceGets()).toBe(before + 1)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('offline nothing is sent and nothing is called unknown', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderPanel()
+    fireEvent.click(await screen.findByRole('switch', { name: 'DOU' }))
+    await act(() => new Promise((done) => setTimeout(done)))
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(screen.queryByText(UNKNOWN)).toBeNull()
+    vi.restoreAllMocks()
   })
 })
