@@ -61,8 +61,10 @@ only changes the order of the models, so its line never changes the result by it
 
 There is one model line for each vendor asked, so a run where every model failed can print many lines. A
 `timeout` result can print them too: before each model the check stops once two chat calls no longer fit
-into its 440 s limit, and it keeps the lines of the models already asked. A `timeout` with no model line
-means the catalogue or the list read used the time.
+into its 440 s limit, and it keeps the lines of the models already asked. A `timeout` with only a `catalog` line
+means the catalogue read timed out. A `timeout` with no line at all means the runner's own timer cut the
+attempt (or an abort error escaped the check), which should not happen: some call did not stop at its
+limit.
 
 The table below is for `catalog` and model steps. For `step=zdr` read this instead: `200` means the list
 came back unusable: not JSON, `data` not an array, no entry of a non-empty list fits the shape, or a body over the 4 MiB cap (the list is about 1.3 MB today), not a
