@@ -160,6 +160,19 @@ describe('ManagerAttributionDialog', () => {
     expect(setManagerAttribution).not.toHaveBeenCalled()
   })
 
+  it('a refused save moves the focus to the field that blocks it (CR-L-20)', async () => {
+    renderDialog(SALARY)
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    await waitFor(() => expect(trigger).toBeEnabled())
+    fireEvent.click(save())
+    await waitFor(() => expect(trigger).toHaveFocus())
+    await fill('101')
+    // The closed list gives the focus back a moment later; a person presses the button after that.
+    await waitFor(() => expect(trigger).toHaveFocus())
+    fireEvent.click(save())
+    await waitFor(() => expect(screen.getByTestId(PERCENT)).toHaveFocus())
+  })
+
   it.each(['', '101', '12.5', '-1', 'abc'])('refuses the percent %j', async (percent) => {
     renderDialog(SALARY)
     await fill(percent)

@@ -10,6 +10,7 @@ import {
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Button } from '@/components/ui/button'
@@ -104,7 +105,10 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
 
   const submit = () => {
     setSubmitted(true)
-    if (!choice || (!noManager && percent === null)) return
+    if (!choice || (!noManager && percent === null)) {
+      focusFirstInvalidInDialog()
+      return
+    }
     save.mutate(
       noManager
         ? { managerId: null, managerSharePercent: null }
