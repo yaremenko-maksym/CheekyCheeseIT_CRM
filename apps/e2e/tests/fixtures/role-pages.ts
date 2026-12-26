@@ -23,7 +23,7 @@ import { vacancySchema } from '../../../../packages/shared/src/schemas/vacancies
 import { jobSource, MOCK_IDS, mockJobQueue, mockJobSources } from '../../fixtures/job-queue'
 import type { ShellRole } from '../../fixtures/shell-destinations'
 import { mockAuthAs } from './mock-auth'
-import { USERS, type MockUser } from './mock-data'
+import { PROJECTS, USERS, type MockUser } from './mock-data'
 import { MOCK_TRANSACTION } from './mock-routes-finance'
 import { mockDocument } from './mock-routes-misc'
 import { API_RE, jsonValid } from './route-helpers'
@@ -44,7 +44,7 @@ export const ROLE_USERS: Record<ShellRole, MockUser> = {
   } as unknown as MockUser,
 }
 
-const PROJECT_ID = 'd1000000-0000-4000-8000-000000000001'
+export const PROJECT_ID = 'd1000000-0000-4000-8000-000000000001'
 const DOCUMENT_ID = 'd5000000-0000-4000-8000-0000000000f1'
 const VACANCY_ID = 'f1000000-0000-4000-8000-000000000001'
 const T0 = '2026-11-10T09:00:00.000Z'
@@ -293,13 +293,22 @@ function contentOf(app: Locator, role: ShellRole, path: string): Locator {
     '/job-queue': app.getByTestId(`job-queue-row-${MOCK_IDS.opportunity}`),
     '/admin': app.getByTestId('contract-template-card-senior'),
     '/profile': app.getByTestId('locale-switcher-wrapper'),
+    // pages that no menu links to (`a11y-pages.spec.ts`), as ADMIN
+    '/admin/integrations': app.getByText('Підключень Meeting Recorder поки немає'),
+    '/admin/login-as': app.getByTestId(`login-as-row-${USERS.senior.id}`),
+    '/interviews/unmatched': app.getByText('Неприв’язаних записів немає'),
+    [`/profile/${USERS.senior.id}`]: app.getByTestId('senior-availability-save'),
+    [`/projects/${PROJECT_ID}`]: app.getByRole('heading', {
+      level: 1,
+      name: PROJECTS[0]!.companyName,
+    }),
   }
   const locator = content[path]
   if (!locator) throw new Error(`role-pages.ts: contentOf() names no content for ${path}`)
   return locator.filter({ visible: true }).first()
 }
 
-/** Opens a shell destination as `role` (after `mockRolePages`) and waits for its loaded content. */
+/** Opens a page that `contentOf` names, as `role` (after `mockRolePages`) and waits for its loaded content. */
 export async function openRolePage(page: Page, role: ShellRole, path: string): Promise<void> {
   await page.goto(path)
   const app = page.locator('#app-content')

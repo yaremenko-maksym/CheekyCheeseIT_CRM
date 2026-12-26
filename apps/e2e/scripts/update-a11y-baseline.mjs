@@ -27,24 +27,28 @@ const parts = mkdtempSync(join(tmpdir(), 'a11y-parts-'))
 // shell to start, and a shell splits the --grep value.
 const cli = createRequire(import.meta.url).resolve('@playwright/test/cli')
 const args = [cli, 'test', 'tests/a11y-pages.spec.ts', '--project=chromium']
-const run = spawnSync(process.execPath, [...args, '--grep', 'axe on every shell page'], {
-  cwd: e2eRoot,
-  stdio: 'inherit',
-  env: { ...process.env, A11Y_PARTS_DIR: parts },
-})
-if (run.status !== 0) {
-  console.error('a11y:baseline: the run failed, the baseline is unchanged', run.error ?? '')
-  process.exit(1)
-}
-
 /** `<path> @<width>` -> role -> its counts */
 const pages = {}
-for (const file of readdirSync(parts).sort()) {
-  const { key, role, counts } = JSON.parse(readFileSync(join(parts, file), 'utf8'))
-  const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : 1)))
-  pages[key] = { ...pages[key], [role]: sorted }
+// No process.exit inside: it would skip the `finally`.
+try {
+  const run = spawnSync(process.execPath, [...args, '--grep', 'axe on every shell page'], {
+    cwd: e2eRoot,
+    stdio: 'inherit',
+    env: { ...process.env, A11Y_PARTS_DIR: parts },
+  })
+  if (run.status !== 0) {
+    throw new Error('a11y:baseline: the run failed, the baseline is unchanged', {
+      cause: run.error,
+    })
+  }
+  for (const file of readdirSync(parts).sort()) {
+    const { key, role, counts } = JSON.parse(readFileSync(join(parts, file), 'utf8'))
+    const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : 1)))
+    pages[key] = { ...pages[key], [role]: sorted }
+  }
+} finally {
+  rmSync(parts, { recursive: true, force: true })
 }
-rmSync(parts, { recursive: true })
 
 const baseline = {}
 for (const key of Object.keys(pages).sort()) {
