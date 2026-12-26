@@ -317,19 +317,13 @@ for (const [sourceType, name, most] of [
 test('from 1024 px every state of the queue stands in the bordered area of the rows', async ({
   asHr: page,
 }) => {
-  await serve(page)
-  let failed = false
-  await page.route(new RegExp(`${API_RE}/job-queue(\\?|$)`), (route) =>
-    failed
-      ? route.fulfill({ status: 500, json: serverFailure(500) })
-      : jsonValid(route, jobQueueListResponseSchema, listResponse([])),
-  )
-  for (const [path, testId] of [
-    ['/job-queue', 'job-queue-empty'],
-    ['/job-queue?search=nothing', 'job-queue-filtered-empty'],
-    ['/job-queue', 'job-queue-error'],
+  const failure = { status: 500, body: serverFailure(500) }
+  for (const [path, testId, list] of [
+    ['/job-queue', 'job-queue-empty', listResponse([])],
+    ['/job-queue?search=nothing', 'job-queue-filtered-empty', listResponse([])],
+    ['/job-queue', 'job-queue-error', failure],
   ] as const) {
-    failed = testId === 'job-queue-error'
+    await mockJobQueue(page, { list: [list] })
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(path)
     const block = page.getByTestId(testId)
