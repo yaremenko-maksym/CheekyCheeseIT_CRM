@@ -51,7 +51,7 @@ it.each([
   expect(render(<TelegramText>{name}</TelegramText>).container.innerHTML).toBe(html)
 })
 
-it('the avatar is a button for its owner only', async () => {
+it('names the role; the avatar is a button for its owner only', async () => {
   const onAvatarClick = vi.fn()
   const user = {
     displayName: 'Олег Ткач',
@@ -65,6 +65,7 @@ it('the avatar is a button for its owner only', async () => {
     </QueryClientProvider>
   )
   const view = render(<ProfileIdentity user={user} onAvatarClick={onAvatarClick} />, { wrapper })
+  expect(screen.getByText('Джуніор')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Змінити аватар' }))
   expect(onAvatarClick).toHaveBeenCalledTimes(1)
   view.rerender(<ProfileIdentity user={user} />)

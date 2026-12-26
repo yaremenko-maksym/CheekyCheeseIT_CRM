@@ -150,6 +150,16 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     expect(body).not.toHaveClass('h-72')
   })
 
+  it('a failure keeps the room, and the box grows upwards: its buttons stay where they are', async () => {
+    ;(api.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network Error'))
+    renderDialog(makeUser({}))
+    await screen.findByTestId('archive-impact-error')
+    expect(screen.getByTestId('archive-body')).toHaveClass('min-h-[min(18rem,calc(90dvh-13rem))]')
+    const box = screen.getByTestId('archive-confirm-dialog')
+    expect(box).toHaveClass('translate-y-[calc(var(--half)_-_100%)]')
+    expect(box).not.toHaveClass('translate-y-[-50%]')
+  })
+
   it('SPEC-H-1: the sr-only accessible description names the user being archived', async () => {
     // CI Mutation Gate (@crm/web) survivor, PR #718 round C (COPY-L-4):
     // round C replaced the static `<Trans>Архівування користувача</Trans>`
@@ -425,7 +435,9 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     await user.click(screen.getByTestId('archive-confirm-submit'))
 
     const alert = await screen.findByTestId('archive-failed')
-    expect(alert).toHaveTextContent('Не вдалося архівувати користувача. Спробуйте ще раз')
+    expect(alert).toHaveTextContent(
+      'Не вдалося архівувати користувача. Спробуйте ще раз трохи пізніше.',
+    )
     expect(alert).toHaveTextContent('Нічого не змінено. Введене ім’я залишилось.')
     expect(alert).toHaveFocus()
     expect(screen.getByTestId('archive-confirm-name-input')).toHaveValue('Oleksiy Kovalenko')
@@ -841,7 +853,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByText('open'))
     const input = await screen.findByTestId('archive-confirm-name-input')
     expect(input).toHaveFocus()
-    expect(input).not.toHaveClass('h-11')
+    expect(input).toHaveClass('h-11', 'lg:pointer-fine:h-9')
   })
 
   it('consequences that need a scroll are read from their top: the field does not take the focus', async () => {
@@ -1523,6 +1535,26 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       )
       expect(check()).toHaveTextContent('Перевірити')
       expect(check()).not.toHaveAttribute('aria-disabled')
+    })
+
+    it('a list without the person is no failure: it says what is known, and can be asked again', async () => {
+      const alert = await lost()
+      get.mockResolvedValue({ data: [] })
+      fireEvent.click(check())
+      await vi.waitFor(() =>
+        expect(alert).toHaveTextContent(
+          'Цієї людини вже немає у списку. Результат не підтверджено.',
+        ),
+      )
+      expect(alert).not.toHaveTextContent('Перевірка не вдалася')
+      expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
+      expect(del).toHaveBeenCalledTimes(1)
+
+      get.mockRejectedValue(new Error('Network Error'))
+      fireEvent.click(check())
+      await vi.waitFor(() =>
+        expect(alert).toHaveTextContent('Перевірка не вдалася. Спробуйте ще раз.'),
+      )
     })
 
     it('closed it stays a question; once hidden, the next open starts afresh', async () => {

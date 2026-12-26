@@ -406,11 +406,11 @@ describe('what the server has now', () => {
     expect(client.getQueryData(['users-admin', { archived: 'all' }])).toBeUndefined()
   })
 
-  it('whether a user is archived; one who is not there is no answer', async () => {
+  it('whether a user is archived; of one who is not there it says neither', async () => {
     get.mockResolvedValue({ data: rows })
     const client = new QueryClient()
     expect(await store.readArchived(client, 'u-1')).toBe(true)
     expect(await store.readArchived(client, 'u-2')).toBe(false)
-    await expect(store.readArchived(client, 'u-3')).rejects.toThrow('user not in the list')
+    expect(await store.readArchived(client, 'u-3')).toBeNull()
   })
 })

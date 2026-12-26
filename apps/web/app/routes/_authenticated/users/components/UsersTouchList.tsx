@@ -194,16 +194,23 @@ export function usersStateKind(args: {
   return args.search.status === 'archived' ? 'empty-archive' : 'empty'
 }
 
-/** The count line of the list: the filtered share, the archive size or the plain total. */
+/**
+ * The count line of the list: the filtered share, the archive size or the plain total. Who was
+ * brought back keeps the row in the archive, but is not one of the archived.
+ */
 export function useUsersCount(
   users: readonly UserProfileDto[] | undefined,
   filtered: readonly UserProfileDto[],
   search: UsersSearch,
+  restored: ReadonlySet<string>,
 ): string {
   const { t, i18n } = useLingui()
   if (!users) return ''
-  if (hasActiveFilters(search)) return t`${filtered.length} з ${users.length}`
-  if (search.status === 'archived') return t`${filtered.length} в архіві`
+  const archive = search.status === 'archived'
+  const count = (rows: readonly UserProfileDto[]) =>
+    archive ? rows.filter(({ id }) => !restored.has(id)).length : rows.length
+  if (hasActiveFilters(search)) return t`${count(filtered)} з ${count(users)}`
+  if (archive) return t`${count(filtered)} в архіві`
   if (filtered.length === 0) return ''
   return i18n._(USERS_COUNT.id, { n: filtered.length })
 }
@@ -373,7 +380,7 @@ export function UsersTouchList({
   const sortDir = sortParts(search.sort).dir
   const SortIcon = sortDir === 'asc' ? ArrowUp : ArrowDown
 
-  const countLine = useUsersCount(users, filtered, search)
+  const countLine = useUsersCount(users, filtered, search, restored)
 
   // The large-title subtitle (spec §2.2): the active total, the filtered share of it, or the count line.
   const subtitle = (): string => {
@@ -611,7 +618,7 @@ export function UsersTouchList({
             data-testid="users-offline-line"
             className="mx-4 flex items-start gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm"
           >
-            <WifiOff aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <WifiOff aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
             <Trans>Немає з’єднання. Показано збережені дані.</Trans>
           </p>
         )}

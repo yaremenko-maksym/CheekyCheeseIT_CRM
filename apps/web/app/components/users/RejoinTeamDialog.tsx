@@ -111,7 +111,10 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
         if (isUnknownOutcome(err)) section.sayUnknown()
         else {
           toast.error(
-            getApiErrorMessage(err, t`Не вдалося приєднатися до команди. Спробуйте ще раз`),
+            getApiErrorMessage(
+              err,
+              t`Не вдалося приєднатися до команди. Спробуйте ще раз трохи пізніше.`,
+            ),
           )
           // The team may have been taken or archived since the list was read, and the save has asked
           // for the list again. After a lost answer the choice stays: it may have been carried out.

@@ -108,7 +108,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       await screen.findByText('Olena HR')
       fireEvent.click(screen.getByTestId('rejoin-team-submit'))
     }
-    const FAILED = 'Не вдалося приєднатися до команди. Спробуйте ще раз'
+    const FAILED = 'Не вдалося приєднатися до команди. Спробуйте ще раз трохи пізніше.'
 
     it('offline: refused at once, and nothing goes after the connection is back', async () => {
       const { qc, onClose } = renderDialog()

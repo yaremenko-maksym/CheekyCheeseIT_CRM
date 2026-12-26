@@ -82,7 +82,10 @@ export function ContactsSection({ form }: ContactsSectionProps) {
                   onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
                   onBlur={field.handleBlur}
                   // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: cosmetic error-border class on the phone wrapper; the error text and validity are asserted, the Tailwind class string is not observable in jsdom
-                  className={cn('max-lg:[&_button]:h-11', err && '[&_input]:border-destructive')}
+                  className={cn(
+                    'max-lg:[&_button]:h-11 pointer-coarse:[&_button]:h-11',
+                    err && '[&_input]:border-destructive',
+                  )}
                 />
               )}
             </Field>

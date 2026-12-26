@@ -30,14 +30,29 @@ export function useDoublePress() {
   return presses
 }
 
+const RELEASES = ['pointerup', 'pointercancel', 'keyup'] as const
+/** The click of a press comes right with its release. */
+const CLICK_MS = 100
+
 function startQuestion() {
   const shown = startPresses()
   /** Whether the press that is under way began too soon; `null`: nothing is pressed. */
   let early: boolean | null = null
+  let releases = new AbortController()
+  let over: ReturnType<typeof setTimeout> | undefined
   /** For the time of one click beside the sheet: it is too soon to close anything. */
   let refused = false
   const begin = (e: SyntheticEvent) => {
+    clearTimeout(over)
+    releases.abort()
+    releases = new AbortController()
     early = shown.tooSoon(lateness(e))
+    // Tab or a scroll ends without a click: a later click that comes alone is not a part of it.
+    const release = () => {
+      over = setTimeout(() => (early = null), CLICK_MS)
+    }
+    for (const type of RELEASES)
+      document.addEventListener(type, release, { capture: true, signal: releases.signal })
   }
   const presses = {
     onPointerDownCapture: begin,

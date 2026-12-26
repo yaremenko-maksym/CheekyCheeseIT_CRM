@@ -1294,10 +1294,6 @@ msgstr "External vacancy queue"
 msgid "Перегляд недоступний — помилка на нашому боці, спробуйте пізніше"
 msgstr "Preview unavailable — an error on our side, try again later"
 
-#: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
-msgid "Не вдалося отримати пароль. Спробуйте ще раз"
-msgstr "Could not get the password. Try again"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 msgstr "{remainingCount, plural, one {transaction left in the queue} other {transactions left in the queue}}"
@@ -6385,6 +6381,10 @@ msgstr "Choose members to add to the project."
 msgid "Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом."
 msgstr "Write only the number, for example 1000.50 or 1 000.50: no minus or currency. Separate thousands with a space."
 
+#: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
+msgid "Пишемо текст, звіряємо з фактами, збираємо PDF, перевіряємо для ATS і візуально"
+msgstr "Writing the text, checking the facts, building the PDF, running the ATS and visual checks"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Аналізуємо вакансію…"
 msgstr "Analysing the job…"
@@ -6703,6 +6703,10 @@ msgstr "You have unsaved changes"
 msgid "Додати HR"
 msgstr "Add HR"
 
+#: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
+msgid "Не вдалося отримати пароль. Спробуйте ще раз трохи пізніше."
+msgstr "Could not get the password. Try again a little later."
+
 #. placeholder {0}: impact.membersAffected
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "{0, plural, one {# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується.} few {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} many {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} other {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.}}"
@@ -6729,10 +6733,6 @@ msgstr "Active projects"
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 msgid "Виплата в USDT (підтверджено вручну)"
 msgstr "USDT payout (confirmed manually)"
-
-#: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
-msgid "Пишемо текст, звіряємо з фактами, збираємо PDF, ATS-перевірка, візуальна перевірка"
-msgstr "Writing the text, checking against the facts, building the PDF, ATS check, visual check"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Потрібне посилання https:// без логіна й пароля."
@@ -8879,10 +8879,6 @@ msgstr "Could not cancel the proposal"
 msgid "{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}"
 msgstr "{n, plural, one {# file failed to upload} other {# files failed to upload}}"
 
-#: apps/web/app/components/users/user-dialog/FormFailures.tsx
-msgid "Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть вручну."
-msgstr "The fields show the current values from the server. Your value is under each changed field. Check them and save manually."
-
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Мій баланс (частка)"
 msgstr "My balance (share)"
@@ -10244,6 +10240,10 @@ msgstr "It looks like the file has no text layer (a scan or an image). Paste the
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
 msgstr "Profile avatar"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Не вдалося приєднатися до команди. Спробуйте ще раз трохи пізніше."
+msgstr "Could not join the team. Try again a little later."
 
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Порівняти"
@@ -12130,10 +12130,6 @@ msgstr "{label}: {used} / {total, plural, one {# record} other {# records}}"
 msgid "Підписано"
 msgstr "Signed"
 
-#: apps/web/app/components/users/user-dialog/FormFailures.tsx
-msgid "Нічого не надіслано. Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть вручну."
-msgstr "Nothing was sent. The fields show the current values from the server. Your value is under each changed field. Check them and save again."
-
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "У профілі: {profileValue}"
 msgstr "Profile: {profileValue}"
@@ -12535,6 +12531,10 @@ msgstr "This link doesn't work. Open the link from the latest email — if there
 msgid "Це посилання відкривається без входу в CRM. За QR-кодом на роздруківці будь-хто може перевірити PDF."
 msgstr "This link opens without signing in. Anyone can use the QR code on the printout to verify the PDF."
 
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть."
+msgstr "The fields show the current values from the server. Your value is under each changed field. Check them and save."
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Компанію не вказано"
@@ -12912,10 +12912,6 @@ msgstr "Why it matches"
 msgid "Документи"
 msgstr "Documents"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-msgid "Не вдалося приєднатися до команди. Спробуйте ще раз"
-msgstr "Could not join the team. Try again"
-
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -13063,6 +13059,10 @@ msgstr "Add to the project"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Ваша частка"
 msgstr "Your share"
+
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "Не вдалося архівувати користувача. Спробуйте ще раз трохи пізніше."
+msgstr "Could not archive the user. Try again a little later."
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Хто подав: {who} · {when}"
@@ -13229,7 +13229,7 @@ msgstr "The vacancy has expired at the source"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Цей текст змінила людина, перевірку фактів для нього не запускали."
-msgstr "A person edited this text, the fact check did not run on it."
+msgstr "A person edited this text, so the fact check did not run on it."
 
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "немає перевіреного зразка відповіді"
@@ -13688,6 +13688,10 @@ msgstr "FOP (UAH), account in a Ukrainian bank"
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "Очистити пошук"
 msgstr "Clear search"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Нічого не надіслано. Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть."
+msgstr "Nothing was sent. The fields show the current values from the server. Your value is under each changed field. Check them and save."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Ці записи належать до листопада 2026 або раніше, але внесені з 1 грудня. Вони змінюють попередній баланс."
@@ -14316,7 +14320,7 @@ msgstr "Change the search or reset the filter."
 #: apps/web/app/components/user-profile/ProfileStates.tsx
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 msgid "Не вдалося завантажити профіль"
-msgstr "Couldn’t load the profile"
+msgstr "Could not load the profile"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Оберіть нового сеньйора"
@@ -15569,7 +15573,7 @@ msgstr "Reject the proposal"
 msgid "{count, plural, one {Враховано # запис, внесений з 1 грудня} few {Враховано # записи, внесені з 1 грудня} many {Враховано # записів, внесених з 1 грудня} other {Враховано # запису, внесеного з 1 грудня}}"
 msgstr "{count, plural, one {Includes # entry booked on or after 1 December} other {Includes # entries booked on or after 1 December}}"
 
-#. placeholder {0}: filtered.length
+#. placeholder {0}: count(filtered)
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "{0} в архіві"
 msgstr "{0} archived"
@@ -15985,8 +15989,8 @@ msgstr "Resume"
 msgid "Шукаємо…"
 msgstr "Searching…"
 
-#. placeholder {0}: filtered.length
-#. placeholder {1}: users.length
+#. placeholder {0}: count(filtered)
+#. placeholder {1}: count(users)
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
 msgid "{0} з {1}"
 msgstr "{0} of {1}"
@@ -16232,7 +16236,7 @@ msgstr "{0, plural, one {# HR on the team stays an active member and keeps getti
 
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "<0>{name}</0>: профіль піде в архів. Вхід у CRM для цього облікового запису буде закрито."
-msgstr "<0>{name}</0>: the profile goes to the archive. This account will lose CRM access."
+msgstr "<0>{name}</0>: the profile goes to the archive. This account will no longer be able to sign in to the CRM."
 
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Юридичне ПІБ"
@@ -16262,10 +16266,6 @@ msgstr "PNG, JPEG, WebP — up to {MAX_MB} MB. The file is uploaded to secure st
 #: apps/web/app/components/user-profile/SectionEdit.tsx
 msgid "Змінити контакти"
 msgstr "Edit contacts"
-
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "Не вдалося архівувати користувача. Спробуйте ще раз"
-msgstr "Could not archive the user. Try again"
 
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
@@ -16918,6 +16918,10 @@ msgstr "Paid"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Сервіс генерації тимчасово недоступний. Спробуйте пізніше."
 msgstr "The generation service is temporarily unavailable. Try again later."
+
+#: apps/web/app/components/users/UserWriteBanners.tsx
+msgid "Цієї людини вже немає у списку. Результат не підтверджено."
+msgstr "This person is no longer in the list. The outcome is not confirmed."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід сеньйора з проєкту"

@@ -165,6 +165,8 @@ export function TeamsPage({
         failed: isError || retrying,
       })
   const rows = teams ? filtered : null
+  // A team that was brought back keeps its row in the archive, but is not one of the archived.
+  const count = (some: readonly TeamDto[]) => some.filter(({ id }) => !restored.has(id)).length
 
   return (
     <div className="flex h-full flex-col max-lg:overflow-y-auto">
@@ -192,8 +194,8 @@ export function TeamsPage({
             if (patch.status) trackFeatureClick('team-filter-change')
             onSearchChange(patch, opts)
           }}
-          total={teams?.length}
-          shown={filtered.length}
+          total={teams && count(teams)}
+          shown={count(filtered)}
           stale={teams && isError ? teamsQuery : null}
           create={desktop ? null : create}
         />

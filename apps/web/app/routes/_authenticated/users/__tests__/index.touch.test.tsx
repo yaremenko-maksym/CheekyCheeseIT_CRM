@@ -1453,5 +1453,49 @@ describe('a person brought back from the archive', () => {
     expect(restoreIn('b')).toBeNull()
     expect(row('a')).not.toHaveTextContent('Відновлено')
     expect(restoreIn('a')).not.toBeNull()
+    expect(screen.getByTestId('users-count')).toHaveTextContent(/^2 в архіві$/)
+
+    // Somebody archived the same person again.
+    apiGet.mockResolvedValue({
+      data: archived.map((one) =>
+        one.id === 'b' ? { ...one, archivedAt: '2026-12-02T10:00:00.000Z' } : one,
+      ),
+    })
+    await act(async () => {
+      await qc.invalidateQueries()
+      await new Promise((drawn) => setTimeout(drawn))
+    })
+    expect(order()).toEqual(before)
+    expect(row('b')).not.toHaveTextContent('Відновлено')
+    expect(restoreIn('b')).not.toBeNull()
+    expect(screen.getByTestId('users-count')).toHaveTextContent(/^3 в архіві$/)
+  })
+
+  it.each([
+    // The actions of a phone row are behind it, under a swipe or a long press.
+    [375, 0],
+    [768, 1],
+    [1440, 2],
+  ])('%i px, among all: the row stays and has its %i buttons', async (px, buttons) => {
+    apiGet.mockResolvedValue({ data: archived })
+    address.search = { status: 'all' }
+    const qc = renderRoute(px)
+    await screen.findByTestId('user-row-b')
+    const before = order()
+    const [, asked] = askUnarchive.mock.calls.findLast(([id]) => id === 'b')!
+    act(() => (asked as { onRestored: () => void }).onRestored())
+    expect(row('b')).toHaveTextContent('Відновлено')
+
+    apiGet.mockResolvedValue({
+      data: archived.map((one) => (one.id === 'b' ? { ...one, archivedAt: null } : one)),
+    })
+    await act(async () => {
+      await qc.invalidateQueries()
+      await new Promise((drawn) => setTimeout(drawn, 20))
+    })
+    expect(order()).toEqual(before)
+    expect(row('b')).not.toHaveTextContent('Відновлено')
+    expect(restoreIn('b')).toBeNull()
+    expect(within(row('b')).queryAllByRole('button')).toHaveLength(buttons)
   })
 })

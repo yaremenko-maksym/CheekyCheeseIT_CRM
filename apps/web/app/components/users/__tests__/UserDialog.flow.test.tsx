@@ -222,12 +222,12 @@ const reachable = (testId: string) =>
   )
 
 describe('create steps', () => {
-  it('every control is a finger target below the desktop', () => {
+  it.each(['max-lg', 'pointer-coarse'])('every control is a finger target: %s', (where) => {
     open()
     expect(screen.getAllByRole('group')[0]).toHaveClass(
-      'max-lg:[&_input:not([type=range])]:h-11',
-      'max-lg:[&_[role=combobox]]:h-11',
-      'max-lg:[&_[role=radio]]:min-h-11',
+      `${where}:[&_input:not([type=range])]:h-11`,
+      `${where}:[&_[role=combobox]]:h-11`,
+      `${where}:[&_[role=radio]]:min-h-11`,
     )
   })
 
@@ -967,6 +967,12 @@ describe('the contract of the created user', () => {
     expect(screen.getByTestId('user-create-done')).toBeInTheDocument()
     expect(screen.queryByTestId('user-create-add-contract')).toBeNull()
     expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
+  })
+
+  it('a contract that is no draft any more is only read', async () => {
+    contractAnswer = async () => ({ data: { ...CONTRACT, status: 'READY_TO_SIGN' } })
+    await onContract()
+    expect(await screen.findByTestId('editor')).toHaveAttribute('readonly')
   })
 
   it('a contract that did not load can be asked for again', async () => {

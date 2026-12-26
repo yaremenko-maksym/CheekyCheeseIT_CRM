@@ -150,7 +150,11 @@ function UsersPageContent({
     rows: users,
     restored,
     onRestored,
-  } = useRestoredRows(data, JSON.stringify([search.status, search.role, search.q, search.sort]))
+  } = useRestoredRows(
+    data,
+    JSON.stringify([search.status, search.role, search.q, search.sort]),
+    search.status === 'all',
+  )
 
   const filtered = useMemo(
     () =>

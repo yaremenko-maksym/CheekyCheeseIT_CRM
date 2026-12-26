@@ -124,7 +124,7 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                                 spellCheck={false}
                                 className={cn(
                                   // Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
-                                  'field-sizing-content min-h-9 py-1.5 text-base break-all max-lg:min-h-11 max-lg:py-2.5 md:text-sm',
+                                  'field-sizing-content min-h-9 py-1.5 text-base break-all max-lg:min-h-11 max-lg:py-2.5 pointer-coarse:min-h-11 pointer-coarse:py-2.5 md:text-sm',
                                   err && 'border-destructive focus-visible:ring-destructive/30',
                                 )}
                                 data-testid="user-dialog-wallet"

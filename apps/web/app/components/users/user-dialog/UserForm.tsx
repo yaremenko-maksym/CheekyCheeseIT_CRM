@@ -745,7 +745,8 @@ export function UserForm({
                   loadFailed={contract.isError}
                   onRetry={() => void contract.refetch()}
                   onBodyChange={setTypedContract}
-                  readOnly={busy || unsure}
+                  // Somebody may have marked it ready meanwhile: then its text is not to change.
+                  readOnly={busy || unsure || contract.data?.status !== 'DRAFT'}
                 />
               </>
             ) : (

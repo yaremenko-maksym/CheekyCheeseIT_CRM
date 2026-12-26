@@ -690,6 +690,15 @@ describe('requisites', () => {
     )
   })
 
+  it('a too long label is refused in the form and asks nothing', async () => {
+    open('requisites')
+    type(/^Мітка гаманця/, 'а'.repeat(101))
+    await save()
+    expect(screen.queryByTestId('user-dialog-money-confirm')).not.toBeInTheDocument()
+    expect(screen.getByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
+  })
+
   it('a wrong address names the field and asks nothing', async () => {
     open('requisites')
     type(/^Гаманець USDT/, '0x1')

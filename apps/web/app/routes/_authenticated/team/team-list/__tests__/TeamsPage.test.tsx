@@ -463,6 +463,24 @@ describe('a team brought back beside the list of archived ones', () => {
     expect(await card('old')).toHaveTextContent('Відновлено')
     expect(await card('old')).not.toHaveTextContent('В архіві')
     expect(await card('next')).toHaveTextContent('В архіві')
+    expect(screen.getByTestId('teams-count')).toHaveTextContent(/^1 команда$/)
+
+    // Somebody archived the same team again.
+    replies['/teams?archived=true'] = [{ ...OLD, archivedAt: new Date('2026-12-25') }, NEXT]
+    await again(client)
+    expect(await card('old')).toHaveTextContent('В архіві')
+    expect(screen.getByTestId('teams-count')).toHaveTextContent(/^2 команди$/)
+  })
+
+  it('among all the teams its row is an ordinary active one', async () => {
+    replies['/teams?archived=all'] = [OLD, NEXT]
+    const { client } = renderPage({ from: { status: 'all' }, selectedId: 'old' })
+    await card('old')
+    replies['/teams?archived=all'] = [{ ...OLD, archivedAt: null }, NEXT]
+    await again(client)
+    expect(names()).toEqual(['Дельта', 'Епсилон'])
+    expect(await card('old')).not.toHaveTextContent('Відновлено')
+    expect(await card('old')).not.toHaveTextContent('В архіві')
   })
 
   it('a team that is not open beside the list leaves as before', async () => {

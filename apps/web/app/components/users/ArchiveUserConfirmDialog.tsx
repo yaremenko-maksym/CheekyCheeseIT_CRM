@@ -39,6 +39,7 @@ import { useQuestion } from '@/hooks/use-double-press'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { NEVER_PARKED } from '@/lib/never-parked'
+import { NotListed } from './UserWriteBanners'
 import { FormAlert } from './user-dialog/FormAlert'
 import { LeaveConfirm } from './user-dialog/UserFormConfirms'
 
@@ -144,11 +145,6 @@ function ArchiveDialog({
   } = useQuery({ ...impactQuery, enabled: open })
   const userImpact = isUserArchiveImpact(impact) ? impact : null
   const plain = userImpact !== null && isPlainUserArchive(userImpact)
-  // Consequences that come late are a new question under the same finger.
-  const told = open && userImpact !== null
-  useLayoutEffect(() => {
-    if (told) question.shown()
-  }, [told, question])
 
   // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
   const mutationKey = ['user-archive', user.id]
@@ -212,7 +208,11 @@ function ArchiveDialog({
           state: 'unknown',
           onCheck: async () => {
             const done = await readArchived(queryClient, user.id)
-            return () => (done ? archived(sent) : fail(sent.shown))
+            return () => {
+              if (done === null) patchWrite(writeId, { notListed: true })
+              else if (done) archived(sent)
+              else fail(sent.shown)
+            }
           },
         })
       } else fail(sent.shown)
@@ -304,6 +304,11 @@ function ArchiveDialog({
   const loading = isPending || (fetchStatus !== 'idle' && mutation.isIdle)
   const failed = isError || mutation.data === 'unchecked'
   const ready = userImpact !== null && fetchStatus === 'idle' && !failed
+  // Consequences that come late, or in the place of others, are a new question under the same finger.
+  const told = open && !loading && !failed ? userImpact : null
+  useLayoutEffect(() => {
+    if (told) question.shown()
+  }, [told, question])
   const confirmed = plain || typed.trim() === user.displayName.trim()
   const blocked = !ready || !confirmed
   const submit = () => {
@@ -324,7 +329,9 @@ function ArchiveDialog({
       testId="archive-unknown"
       title={<Trans>Невідомо, чи користувача архівовано</Trans>}
     >
-      {write.checkFailed ? (
+      {write.notListed ? (
+        <NotListed />
+      ) : write.checkFailed ? (
         <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
       ) : (
         <Trans>
@@ -336,7 +343,7 @@ function ArchiveDialog({
     <FormAlert
       key={mutation.submittedAt}
       testId="archive-failed"
-      title={<Trans>Не вдалося архівувати користувача. Спробуйте ще раз</Trans>}
+      title={<Trans>Не вдалося архівувати користувача. Спробуйте ще раз трохи пізніше.</Trans>}
     >
       {getApiErrorMessage(
         hasNoAnswer(mutation.error) ? null : mutation.error,
@@ -406,7 +413,7 @@ function ArchiveDialog({
             id={nameId}
             // On a phone the keyboard would cover the impact: it is read first, then tapped.
             ref={phone ? undefined : focusInView}
-            className={cn(phone && 'h-11 scroll-mb-14')}
+            className={cn('h-11 lg:pointer-fine:h-9', phone && 'scroll-mb-14')}
             data-testid="archive-confirm-name-input"
             value={typed}
             readOnly={mutation.isPending || unknown}
@@ -520,6 +527,9 @@ function ArchiveDialog({
           role="alertdialog"
           maxWidth="sm:max-w-[520px]"
           data-testid="archive-confirm-dialog"
+          // Its lower edge stays where the loading box has it, 31rem high and centred: longer
+          // consequences make the box grow upwards, so no button moves under the pointer.
+          className="[--half:min(15.5rem,45dvh,calc(var(--modal-height)/2_-_0.5rem))] max-h-[calc(var(--modal-center-y)_+_var(--half)_-_1rem)] translate-y-[calc(var(--half)_-_100%)]"
           {...(unread ? question.guard : undefined)}
         >
           <CrmDialogHeader>
@@ -528,12 +538,11 @@ function ArchiveDialog({
             </DialogTitle>
             <DialogDescription className="sr-only">{description}</DialogDescription>
           </CrmDialogHeader>
-          {/* Room for most consequences before they arrive, so the buttons seldom move; longer ones
-            make the box grow. A short window takes it from the body, never from the buttons. */}
+          {/* Room for most consequences, kept through a failure too: the retry fills it again. A
+            short window takes it from the body, never from the buttons. */}
           <CrmDialogBody
             data-testid="archive-body"
-            // Without consequences there is nothing to keep the room for.
-            className={cn('flex-initial pb-2', !failed && 'min-h-[min(18rem,calc(90dvh-13rem))]')}
+            className="min-h-[min(18rem,calc(90dvh-13rem))] flex-initial pb-2"
           >
             {body}
           </CrmDialogBody>

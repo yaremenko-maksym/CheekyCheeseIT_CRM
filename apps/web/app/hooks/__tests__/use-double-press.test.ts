@@ -1,6 +1,7 @@
-import { createEvent, fireEvent, renderHook } from '@testing-library/react'
+import { createEvent, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { useDoublePress } from '../use-double-press'
+import { useDoublePress, useQuestionGuard } from '../use-double-press'
 
 vi.mock('@/lib/double-press', () => ({ DOUBLE_PRESS_MS: 500 }))
 afterEach(() => vi.restoreAllMocks())
@@ -41,4 +42,29 @@ it('a press counts from the moment it was made, however late the page hears it',
   }
   button.remove()
   expect(seen).toEqual([true, false])
+})
+
+// A screen reader clicks without a press before it.
+it.each([
+  ['Tab', (on: Element) => fireEvent.keyDown(on, { key: 'Tab' }), 'keyup'],
+  ['a scroll', (on: Element) => fireEvent.pointerDown(on), 'pointercancel'],
+  ['a press that ends elsewhere', (on: Element) => fireEvent.pointerDown(on), 'pointerup'],
+])('%s in the first half second does not refuse a later click', async (_, start, release) => {
+  let now = 10_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const answered = vi.fn()
+  function Question() {
+    const { onInteractOutside: _outside, ...guard } = useQuestionGuard(true)
+    return createElement('div', guard, createElement('button', { onClick: answered }))
+  }
+  render(createElement(Question))
+  const button = screen.getByRole('button')
+  now = 10_100
+  start(button)
+  fireEvent(document, new Event(release))
+  await new Promise((over) => setTimeout(over, 120))
+  now = 11_000
+  fireEvent.click(button)
+  expect(answered).toHaveBeenCalledOnce()
 })

@@ -1,6 +1,6 @@
 /** The press that opened the question may be the first of a double one, on a phone too. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { UserProfileDto } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -20,19 +20,21 @@ const HR = { id: 'u-1', role: 'HR', displayName: 'Ірина Мельник' } a
 const realMatchMedia = window.matchMedia
 const submit = () => screen.getByTestId('archive-confirm-submit')
 const PLAIN = { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] }
-const show = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
+const show = () => render(<Page user={HR} client={new QueryClient()} />)
+function Page({ user, client }: { user: UserProfileDto | null; client: QueryClient }) {
+  return (
+    <QueryClientProvider client={client}>
       <I18nTestProvider>
         <ArchiveUserConfirmDialog
-          user={HR}
+          user={user}
           canRestore={() => true}
           onClose={onClose}
           onReopen={vi.fn()}
         />
       </I18nTestProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+}
 const onClose = vi.fn()
 let now = 10_000
 
@@ -112,6 +114,30 @@ describe.each([
     expect(api.delete).not.toHaveBeenCalled()
     now += 1
     press(submit())
+    await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
+  })
+
+  it('opened again for the same person, it counts from the new consequences too', async () => {
+    dropWrite('archive-u-1')
+    cleanup()
+    const client = new QueryClient()
+    const { rerender } = render(<Page user={HR} client={client} />)
+    await screen.findByTestId('archive-plain-confirm')
+    rerender(<Page user={null} client={client} />)
+    let late!: (answer: unknown) => void
+    vi.mocked(api.get).mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+    rerender(<Page user={HR} client={client} />)
+    await screen.findByTestId('archive-impact-loading')
+    now += 2_000
+    await act(async () => late({ data: PLAIN }))
+    const question = within(await screen.findByRole('alertdialog'))
+    await question.findByTestId('archive-plain-confirm')
+    now += 499
+    press(question.getByTestId('archive-confirm-submit'))
+    await act(() => new Promise((done) => setTimeout(done, 30)))
+    expect(api.delete).not.toHaveBeenCalled()
+    now += 1
+    press(question.getByTestId('archive-confirm-submit'))
     await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
   })
 })

@@ -244,7 +244,7 @@ export function ResumeVerificationProgress({
             <Trans>Перевірка</Trans>
             <span className="block text-xs text-muted-foreground">
               <Trans>
-                Пишемо текст, звіряємо з фактами, збираємо PDF, ATS-перевірка, візуальна перевірка
+                Пишемо текст, звіряємо з фактами, збираємо PDF, перевіряємо для ATS і візуально
               </Trans>
             </span>
           </Stage>

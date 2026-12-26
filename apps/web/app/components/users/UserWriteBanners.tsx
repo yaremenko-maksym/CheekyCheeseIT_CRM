@@ -28,6 +28,10 @@ export async function checkArchiveWrite(
 ): Promise<() => void> {
   const archived = await readArchived(queryClient, userId)
   return () => {
+    if (archived === null) {
+      patchWrite(id, { notListed: true })
+      return
+    }
     if (archived !== (kind === 'archive')) {
       patchWrite(id, { state: 'failed' })
       return
@@ -121,8 +125,14 @@ export function WriteTitle({ write, name }: { write: Write; name: string }) {
   return <Trans>Не вдалося позначити контракт готовим до підписання: {name}</Trans>
 }
 
+/** What a check found that got a list without the person. */
+export function NotListed() {
+  return <Trans>Цієї людини вже немає у списку. Результат не підтверджено.</Trans>
+}
+
 export function WriteDetail({ write }: { write: Write }) {
-  const { kind, state, reloaded, checkFailed, stillRunning, onOpen } = write
+  const { kind, state, reloaded, checkFailed, notListed, stillRunning, onOpen } = write
+  if (notListed) return <NotListed />
   if (checkFailed) return <Trans>Перевірка не вдалася. Спробуйте ще раз.</Trans>
   if (stillRunning && state === 'unknown') {
     return <Trans>Сервер ще може обробляти запит. Перевірте ще раз за хвилину.</Trans>

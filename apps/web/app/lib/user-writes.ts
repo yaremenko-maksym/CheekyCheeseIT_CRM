@@ -40,6 +40,8 @@ export interface Write {
   reloaded?: boolean
   checking?: boolean
   checkFailed?: boolean
+  /** The check of an archive or a restore got a list without that person: it proves neither. */
+  notListed?: boolean
   /** A check found nothing saved, but too early to believe it. */
   stillRunning?: boolean
   /** Opens the container again, with what was typed. */
@@ -178,7 +180,7 @@ export function detachWrite(id: string): void {
 export async function checkWrite(id: string): Promise<void> {
   const write = findWrite(id)
   if (!write?.onCheck || write.checking) return
-  patchWrite(id, { checking: true, checkFailed: false })
+  patchWrite(id, { checking: true, checkFailed: false, notListed: false })
   try {
     const settle = await write.onCheck()
     if (!findWrite(id)) return
@@ -261,9 +263,11 @@ export async function readAllUsers(queryClient: QueryClient): Promise<UserProfil
   return data
 }
 
-/** Whether a user is archived now; rejects without an answer. */
-export async function readArchived(queryClient: QueryClient, userId: string): Promise<boolean> {
+/** Whether a user is archived now; `null`: not in the list any more. Rejects without an answer. */
+export async function readArchived(
+  queryClient: QueryClient,
+  userId: string,
+): Promise<boolean | null> {
   const user = (await readAllUsers(queryClient)).find((one) => one.id === userId)
-  if (!user) throw new Error('user not in the list')
-  return Boolean(user.archivedAt)
+  return user ? Boolean(user.archivedAt) : null
 }

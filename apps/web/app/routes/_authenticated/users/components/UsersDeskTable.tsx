@@ -547,7 +547,7 @@ export function UsersDeskTable({
   const sort = SORTS.find((s) => s.value === sortValue) ?? SORTS[0]!
   const descending = sortValue.startsWith('-')
   const sortedBy = (descending ? sortValue.slice(1) : sortValue) as UsersSortKey
-  const countLine = useUsersCount(users, filtered, search)
+  const countLine = useUsersCount(users, filtered, search, restored)
   const stateKind = usersStateKind({ users, filtered, search, online, failed })
   // «Архівовано» is a column of the status, never of the rows that came back: «Архів» and «Усі»
   // have it (also when every returned user is active), so loading, loaded, empty and failed states
