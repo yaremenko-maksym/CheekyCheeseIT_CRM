@@ -90,6 +90,8 @@ test('an upload that failed says so and is repeated; the slot keeps its place', 
       const y = (id: string) => el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().y
       return Math.round(y('receipt-block') - y('amount-currency-amount-input'))
     })
+  // The fallback font is half a pixel higher; the place is asked once the page has its own.
+  await page.evaluate(() => document.fonts.ready.then(() => {}))
   const before = await top()
   await pickPhoto(page)
   await expect(sheet(page).getByTestId('create-transaction-error-receipt')).toBeVisible()

@@ -147,7 +147,15 @@ for (const width of [320, 375])
     await expect(button).toHaveCount(1)
     const [b, tabs] = [await box(button), await box(page.locator('[data-shell-tab-bar]'))]
     expect(b.height).toBeGreaterThanOrEqual(44)
-    expect(b.width).toBe(width - 32)
+    // The page may scroll beside a bar that takes room (Linux) or over one that does not (macOS).
+    const scrollbar = await button.evaluate((el) => {
+      let taken = 0
+      for (let up = el.parentElement; up; up = up.parentElement)
+        if (/auto|scroll/.test(getComputedStyle(up).overflowY))
+          taken = Math.max(taken, up.offsetWidth - up.clientWidth)
+      return taken
+    })
+    expect(b.width).toBe(width - 32 - scrollbar)
     expect(b.y + b.height).toBeLessThanOrEqual(tabs.y)
     await page.getByTestId('finance-list-row').last().scrollIntoViewIfNeeded()
     expect((await box(button)).y).toBe(b.y)

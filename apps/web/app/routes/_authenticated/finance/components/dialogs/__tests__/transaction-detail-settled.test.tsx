@@ -627,10 +627,11 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(await screen.findByText('Курс (USD)')).toBeInTheDocument()
   })
 
-  it('the footer ID line shows the full tx id, wrapping, with no «…» cut (SOL-L-1)', async () => {
+  it('the ID line shows the full tx id, breaks after a hyphen only, with no «…» cut (SOL-L-1)', async () => {
     renderDetail(TX, 'ADMIN')
-    const line = await screen.findByText(`ID: ${TX.id}`)
-    expect(line).toHaveClass('break-all')
+    const line = await screen.findByTestId('detail-id')
+    expect(line).toHaveTextContent(`ID: ${TX.id}`)
+    expect(line).toContainHTML('-<wbr>')
     expect(screen.queryByText(/…/)).not.toBeInTheDocument()
   })
 
