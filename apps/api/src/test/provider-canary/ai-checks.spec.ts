@@ -39,14 +39,39 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
     ).toEqual(['vendor/model:free'])
   })
 
-  it('picks at most three, each once', () => {
-    const ids = ['d', 'b', 'a', 'c'].map((n) => `vendor-${n}/${n}:free`)
+  it('picks every vendor of the catalogue once, with no cap', () => {
+    const ids = ['d', 'b', 'a', 'c', 'e', 'f'].map((n) => `vendor-${n}/${n}:free`)
     expect(
       pickFreeModels(
         ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx })),
         NONE,
       ),
-    ).toEqual(['vendor-a/a:free', 'vendor-b/b:free', 'vendor-c/c:free'])
+    ).toEqual(['a', 'b', 'c', 'd', 'e', 'f'].map((n) => `vendor-${n}/${n}:free`))
+  })
+
+  it('a "~" alias is the same vendor as its plain id: ~z-ai/x:free and z-ai/y:free give one model', () => {
+    const picked = pickFreeModels(
+      [
+        { id: '~z-ai/x:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'z-ai/y:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'liquid/c:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+      ],
+      NONE,
+    )
+    expect(picked).toHaveLength(2)
+    expect(picked).toContain('liquid/c:free')
+    expect(picked.filter((id) => id.includes('z-ai/'))).toHaveLength(1)
+  })
+
+  it('the one-per-vendor rule holds across the two groups for a "~" alias too', () => {
+    const picked = pickFreeModels(
+      [
+        { id: '~z-ai/x:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+        { id: 'z-ai/y:free', promptPriceUsdPerMTok: 0, contextTokens: ctx },
+      ],
+      new Set(['z-ai/y:free']),
+    )
+    expect(picked).toEqual(['z-ai/y:free'])
   })
 
   it('picks each vendor once: two google models, one liquid, one nvidia give google, liquid, nvidia', () => {
@@ -122,14 +147,14 @@ describe('pickFreeModels (fail closed: never a paid model)', () => {
     ).toEqual(['google/b:free', 'liquid/c:free'])
   })
 
-  it('MAX_FREE_MODELS holds across the two groups: two listed and one unlisted, the fourth is dropped', () => {
+  it('both groups are picked in full, the listed one first: two listed and two unlisted give all four', () => {
     const ids = ['p1', 'p2', 'p3', 'p4'].map((n) => `${n}/x:free`)
     expect(
       pickFreeModels(
         ids.map((id) => ({ id, promptPriceUsdPerMTok: 0, contextTokens: ctx })),
         new Set(['p3/x:free', 'p4/x:free']),
       ),
-    ).toEqual(['p3/x:free', 'p4/x:free', 'p1/x:free'])
+    ).toEqual(['p3/x:free', 'p4/x:free', 'p1/x:free', 'p2/x:free'])
   })
 
   it('a listed model that is paid, not :free, or not in the catalogue is never picked', () => {
@@ -236,24 +261,29 @@ describe('openRouterCheck', () => {
 
   describe('with four free models listed', () => {
     const free = (name: string) => `vendor-${name}/${name}:free`
-    const listed = {
-      data: ['a', 'b', 'c', 'd'].map((name) => ({
+    const listOf = (names: string[]) => ({
+      data: names.map((name) => ({
         id: free(name),
         context_length: 200_000,
         pricing: { prompt: '0' },
       })),
-    }
+    })
+    const listed = listOf(['a', 'b', 'c', 'd'])
     const good = reply(200, chat(JSON.stringify({ extractionVersion: '1', records: [record] })))
 
     /**
      * Runs one attempt; `answer` gives each model's chat reply, `zdr` the endpoint list read.
      * Returns the models asked, in order.
      */
-    const attempt = async (answer: (model: string) => Reply, zdr: ZdrRead = () => emptyList()) => {
+    const attempt = async (
+      answer: (model: string) => Reply,
+      zdr: ZdrRead = () => emptyList(),
+      list: unknown = listed,
+    ) => {
       const asked: string[] = []
       const fetchImpl: FetchLike = async (url, init) => {
         if (url === ZDR_URL) return zdr(init)
-        if (url.includes('/models')) return reply(200, listed)
+        if (url.includes('/models')) return reply(200, list)
         const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
         asked.push(model)
         return answer(model)
@@ -279,9 +309,9 @@ describe('openRouterCheck', () => {
       expect(asked).toEqual([free('a'), free('b')])
     })
 
-    it('all of them dead is red with the last class, after three models', async () => {
+    it('all of them dead is red with the last class, after every model, one step line each', async () => {
       const { asked, result } = await attempt((model) =>
-        model === free('c') ? reply(429, {}) : reply(503, {}),
+        model === free('d') ? reply(429, {}) : reply(503, {}),
       )
       expect(result).toEqual({
         outcome: 'failed',
@@ -289,10 +319,99 @@ describe('openRouterCheck', () => {
         steps: [
           { step: free('a'), status: 503 },
           { step: free('b'), status: 503 },
-          { step: free('c'), status: 429 },
+          { step: free('c'), status: 503 },
+          { step: free('d'), status: 429 },
         ],
       })
-      expect(asked).toEqual([free('a'), free('b'), free('c')])
+      expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
+    })
+
+    // Each model answers 503 after 50 s. The last model may start at 315 s (440 - 2 x 60 - 5), with
+    // 125 s left exactly. The deadline counts from the start of `run`, so the catalogue read is part of it.
+    it.each([
+      [
+        'no time spent on the catalogue: starts at 0, 50 ... 300 s, the eighth would at 350 s',
+        0,
+        7,
+      ],
+      ['a catalogue read of 55 s: starts at 55 ... 305 s, the seventh would at 355 s', 55_000, 6],
+      ['a catalogue read of 15 s: the seventh starts at 315 s, exactly 125 s left', 15_000, 7],
+    ])(
+      'slow models, %s: timeout before the limit, with its step lines, and nothing asked after it returned',
+      async (_, catalogMs, models) => {
+        vi.useFakeTimers()
+        try {
+          const asked: string[] = []
+          const fetchImpl: FetchLike = async (url, init) => {
+            if (url === ZDR_URL) return emptyList()
+            if (url.includes('/models')) {
+              await new Promise((resolve) => setTimeout(resolve, catalogMs))
+              return reply(200, listOf('abcdefghij'.split('')))
+            }
+            const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
+            asked.push(model)
+            await new Promise((resolve) => setTimeout(resolve, 50_000))
+            return reply(503, {})
+          }
+          const started = Date.now()
+          let returnedAt = Number.POSITIVE_INFINITY
+          const running = openRouterCheck({ fetchImpl })
+            .run({ OPENROUTER_API_KEY: KEY })
+            .then((r) => {
+              returnedAt = Date.now() - started
+              return r
+            })
+          await vi.advanceTimersByTimeAsync(500_000)
+          const result = await running
+          const askedWhenReturned = asked.length
+          expect(result).toEqual({
+            outcome: 'failed',
+            failure: 'timeout',
+            steps: 'abcdefghij'
+              .slice(0, models)
+              .split('')
+              .map((n) => ({ step: free(n), status: 503 })),
+          })
+          expect(askedWhenReturned).toBe(models)
+          await vi.runAllTimersAsync()
+          expect(asked).toHaveLength(askedWhenReturned)
+          expect(returnedAt).toBeLessThan(440_000)
+        } finally {
+          vi.useRealTimers()
+        }
+      },
+    )
+
+    it('the fifth vendor is the first that answers: the check is ok, and the sixth is not asked', async () => {
+      const dead: Record<string, Reply> = {
+        [free('a')]: reply(404, {}),
+        [free('b')]: reply(429, {}),
+        [free('c')]: reply(503, {}),
+        [free('d')]: reply(400, {}),
+      }
+      const { asked, result } = await attempt(
+        (model) => dead[model] ?? good,
+        () => emptyList(),
+        listOf(['a', 'b', 'c', 'd', 'e', 'f']),
+      )
+      expect(result).toEqual({ outcome: 'ok', count: 1 })
+      expect(asked).toEqual(['a', 'b', 'c', 'd', 'e'].map(free))
+    })
+
+    it.each<[string, (model: string) => Reply]>([
+      ['a 400 that does not name the model', () => reply(400, {})],
+      ['an answer outside the schema', () => reply(200, chat('{"records":"nope"}'))],
+      [
+        'a network error',
+        () => {
+          throw new TypeError('fetch failed')
+        },
+      ],
+    ])('%s on the first model moves on to the second, which answers: ok', async (_, dead) => {
+      const { asked, result } = await attempt((model) => (model === free('a') ? dead(model) : good))
+      expect(result).toEqual({ outcome: 'ok', count: 1 })
+      expect(asked.at(-1)).toBe(free('b'))
+      expect(asked).not.toContain(free('c'))
     })
 
     it('a refused key after a dead model is rejected, on the second model', async () => {
@@ -310,16 +429,16 @@ describe('openRouterCheck', () => {
       expect(asked).toEqual([free('a'), free('b')])
     })
 
-    it('a network error on the first model is provider_error after one call', async () => {
+    it('a network error on every model is provider_error, with one step line per model', async () => {
       const { asked, result } = await attempt(() => {
         throw new TypeError('fetch failed')
       })
       expect(result).toEqual({
         outcome: 'failed',
         failure: 'provider_error',
-        steps: [{ step: free('a'), status: 0 }],
+        steps: ['a', 'b', 'c', 'd'].map((n) => ({ step: free(n), status: 0 })),
       })
-      expect(asked).toEqual([free('a')])
+      expect(asked).toEqual(['a', 'b', 'c', 'd'].map(free))
     })
 
     it('a model the list keeps without data is asked first, though it sorts last', async () => {
@@ -364,9 +483,10 @@ describe('openRouterCheck', () => {
             { step: free('a'), status: 503 },
             { step: free('b'), status: 503 },
             { step: free('c'), status: 503 },
+            { step: free('d'), status: 503 },
           ],
         })
-        expect(asked).toEqual([free('a'), free('b'), free('c')])
+        expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
       },
     )
 
@@ -407,6 +527,7 @@ describe('openRouterCheck', () => {
         { step: free('a'), status: 503 },
         { step: free('b'), status: 503 },
         { step: free('c'), status: 503 },
+        { step: free('d'), status: 503 },
       ],
     }
 
@@ -421,7 +542,7 @@ describe('openRouterCheck', () => {
           ),
       )
       expect(result).toEqual(listGivenUp)
-      expect(asked).toEqual([free('a'), free('b'), free('c')])
+      expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
     })
 
     it('a list read whose body hangs is given up at 15 s, and the check goes on in today’s order', async () => {
@@ -430,7 +551,7 @@ describe('openRouterCheck', () => {
         return { status: 200, body: new ReadableStream<Uint8Array>(), text: async () => '' }
       })
       expect(result).toEqual(listGivenUp)
-      expect(asked).toEqual([free('a'), free('b'), free('c')])
+      expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
     })
 
     it('one malformed entry does not void the list: the good entry is asked first', async () => {
@@ -465,9 +586,10 @@ describe('openRouterCheck', () => {
           { step: free('a'), status: 404 },
           { step: free('b'), status: 404 },
           { step: free('c'), status: 404 },
+          { step: free('d'), status: 404 },
         ],
       })
-      expect(asked).toEqual([free('a'), free('b'), free('c')])
+      expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
     })
 
     it.each([
@@ -481,6 +603,20 @@ describe('openRouterCheck', () => {
         1,
         403,
       ],
+    ])(
+      '%s stops at once: rejected, no other model is asked',
+      async (_, answer, failure, calls, status) => {
+        const { asked, result } = await attempt(() => answer)
+        expect(result).toEqual({
+          outcome: 'failed',
+          failure,
+          steps: [{ step: free('a'), status }],
+        })
+        expect(asked).toEqual(Array.from({ length: calls }, () => free('a')))
+      },
+    )
+
+    it.each<[string, Reply, string, number, number]>([
       ['a 400 that does not name the model', reply(400, {}), 'provider_error', 1, 400],
       [
         'an answer outside the schema',
@@ -489,15 +625,18 @@ describe('openRouterCheck', () => {
         2,
         200,
       ],
-    ])('%s never moves on to another model', async (_, answer, failure, calls, status) => {
-      const { asked, result } = await attempt(() => answer)
-      expect(result).toEqual({
-        outcome: 'failed',
-        failure,
-        steps: [{ step: free('a'), status }],
-      })
-      expect(asked).toEqual(Array.from({ length: calls }, () => free('a')))
-    })
+    ])(
+      '%s on every model is red with its class, after every model',
+      async (_, answer, failure, calls, status) => {
+        const { asked, result } = await attempt(() => answer)
+        expect(result).toEqual({
+          outcome: 'failed',
+          failure,
+          steps: ['a', 'b', 'c', 'd'].map((n) => ({ step: free(n), status })),
+        })
+        expect(asked).toHaveLength(4 * calls)
+      },
+    )
   })
 
   it('a rate-limited catalog read is rate_limited', async () => {
@@ -569,18 +708,24 @@ describe('openRouterCheck', () => {
       ])
     })
 
-    it('a chat 400 prints the model with 400', async () => {
+    it('a chat 400 on every model prints each model with 400', async () => {
       expect(await linesOf(three, () => reply(400, {}))).toEqual([
         'provider=openrouter step=alpha/a:free status=400',
+        'provider=openrouter step=beta/b:free status=400',
+        'provider=openrouter step=gamma/c:free status=400',
       ])
     })
 
-    it('a network error prints status 0', async () => {
+    it('a network error on every model prints status 0 for each', async () => {
       expect(
         await linesOf(three, () => {
           throw new TypeError('fetch failed')
         }),
-      ).toEqual(['provider=openrouter step=alpha/a:free status=0'])
+      ).toEqual([
+        'provider=openrouter step=alpha/a:free status=0',
+        'provider=openrouter step=beta/b:free status=0',
+        'provider=openrouter step=gamma/c:free status=0',
+      ])
     })
 
     it('a model that failed before a model that passed prints nothing: the check is ok', async () => {
