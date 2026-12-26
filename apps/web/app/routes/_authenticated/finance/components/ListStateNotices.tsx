@@ -95,6 +95,24 @@ export function RatesNotice({ onRetry }: { onRetry: () => void }) {
   )
 }
 
+/** The address asks for a transaction this person cannot open; the list stands under the notice. */
+export function MissingDetailNotice({ onDismiss }: { onDismiss: () => void }) {
+  const { t } = useLingui()
+  return (
+    <div className="shrink-0 px-4 pt-4 sm:px-6">
+      <div role="alert" data-testid="finance-detail-missing" className={NOTICE}>
+        <span className="flex items-start gap-2">
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-400" />
+          {t`Транзакцію не знайдено. Її видалено, або у вас немає до неї доступу.`}
+        </span>
+        <Button variant="outline" className="h-11 shrink-0" onClick={onDismiss}>
+          {t`Зрозуміло`}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 /** A list with no rows to show: the icon stands beside the text, right under the toolbar. */
 export function ListState({
   icon: Icon,

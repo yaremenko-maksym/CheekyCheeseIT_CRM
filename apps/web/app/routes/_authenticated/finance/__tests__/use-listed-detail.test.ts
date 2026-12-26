@@ -53,4 +53,23 @@ describe('useListedDetail', () => {
     rerender({ r: [] })
     expect(onGone).toHaveBeenCalledTimes(1)
   })
+
+  it('opens the detail an address asks for once its row is listed; a foreign id opens nothing', () => {
+    const rows: Row[] = [{ id: 'a', status: 'PENDING' }]
+    const start = (id: string) =>
+      renderHook(
+        ({ r, loading }: { r: Row[]; loading: boolean }) =>
+          useListedDetail(r, loading, undefined, id),
+        { initialProps: { r: [] as Row[], loading: true } },
+      )
+    const known = start('a')
+    expect(known.result.current[0]).toBeNull()
+    expect(known.result.current[2]).toBe('a')
+    known.rerender({ r: rows, loading: false })
+    expect(known.result.current[0]?.id).toBe('a')
+    const foreign = start('z')
+    foreign.rerender({ r: rows, loading: false })
+    expect(foreign.result.current[0]).toBeNull()
+    expect(foreign.result.current[2]).toBeNull()
+  })
 })

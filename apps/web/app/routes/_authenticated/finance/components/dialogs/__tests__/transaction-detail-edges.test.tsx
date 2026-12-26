@@ -116,7 +116,7 @@ describe('TransactionDetailDialog edges', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['transaction', 'u-2'] })
   })
 
-  it('while the fresh detail loads, the type rows wait behind the skeleton', async () => {
+  it('while the fresh detail loads, the rows of the list already stand in the card', async () => {
     const row = tx({})
     serve(row)
     apiGet.mockImplementation((url: string) =>
@@ -130,7 +130,7 @@ describe('TransactionDetailDialog edges', () => {
       { wrapper: I18nTestProvider },
     )
     await screen.findByRole('dialog')
-    expect(screen.queryByText('Категорія')).toBeNull()
+    expect(screen.getByText('Категорія')).toBeInTheDocument()
   })
 
   it('once the detail is loaded, the type rows show', async () => {
@@ -168,11 +168,11 @@ describe('TransactionDetailPane receipt', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={qc}>
-        <TransactionDetailPane onAttachReceipt={onAttachReceipt} tx={row} />
+        <TransactionDetailPane actions={{ onAttachReceipt }} tx={row} />
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
-    fireEvent.click(await screen.findByTestId('detail-attach-receipt'))
+    fireEvent.click(await screen.findByTestId('row-action-receipt'))
     expect(onAttachReceipt).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('dialog')).toBeNull()
   })

@@ -1,8 +1,9 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, type KeyboardEvent } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { TransactionDetailPane } from './dialogs/TransactionDetailDialog'
+import type { RowActionHandlers } from './RowActionButtons'
 
 /** OP-20 / P4: the panel docks, non-modal, only from 1440; at 1024–1439 it is a modal overlay. */
 export const DOCK_QUERY = '(min-width: 1440px)'
@@ -12,9 +13,8 @@ export interface DeskDetailPanelProps {
   /** ≥ 1440: a 480 px column beside the table; else a 420 px overlay from the right. */
   docked: boolean
   onClose: () => void
-  /** The row's gated actions, in the pane's pinned footer (§3.3 «same field set and actions»). */
-  actions?: (tx: TransactionDto) => ReactNode
-  onAttachReceipt: (tx: TransactionDto) => void
+  /** The row's gated actions, in the header and the pinned footer (§3.3 «same field set and actions»). */
+  actions?: RowActionHandlers
 }
 
 /**
@@ -22,13 +22,7 @@ export interface DeskDetailPanelProps {
  * (the caller wires that); `Esc` inside the panel closes it. Overlay: scrim, focus trap, `Esc` or
  * the scrim closes it and Radix returns focus to the row that opened it.
  */
-export function DeskDetailPanel({
-  tx,
-  docked,
-  onClose,
-  actions,
-  onAttachReceipt,
-}: DeskDetailPanelProps) {
+export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPanelProps) {
   const { t } = useLingui()
   // Stryker disable next-line BooleanLiteral: every opening of the overlay sets it again.
   const closedHere = useRef(false)
@@ -39,13 +33,7 @@ export function DeskDetailPanel({
   }
 
   const pane = (
-    <TransactionDetailPane
-      key={tx.id}
-      tx={tx}
-      onClose={close}
-      onAttachReceipt={onAttachReceipt}
-      {...(actions ? { actions } : {})}
-    />
+    <TransactionDetailPane key={tx.id} tx={tx} onClose={close} {...(actions ? { actions } : {})} />
   )
 
   if (docked) {
@@ -60,7 +48,7 @@ export function DeskDetailPanel({
       <aside
         aria-labelledby="transaction-detail-pane-title"
         data-testid="finance-detail-docked"
-        className="w-[480px] shrink-0 overflow-y-auto border-l border-border bg-background"
+        className="w-[480px] shrink-0 overflow-y-auto border-l border-border bg-background [scrollbar-gutter:stable]"
         onKeyDown={onKeyDown}
       >
         {pane}
@@ -85,7 +73,7 @@ export function DeskDetailPanel({
         onCloseAutoFocus={(e) => {
           if (closedHere.current) e.preventDefault()
         }}
-        className="w-[420px] gap-0 overflow-y-auto p-0 sm:max-w-[420px]"
+        className="w-[420px] gap-0 overflow-y-auto bg-background p-0 [scrollbar-gutter:stable] sm:max-w-[420px]"
         // §3.3 detail-1024: the scrim dims the table, it does not blur it.
         overlayClassName="backdrop-blur-none"
       >

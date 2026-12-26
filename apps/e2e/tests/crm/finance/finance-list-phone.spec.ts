@@ -109,7 +109,9 @@ for (const size of [
   })
 }
 
-test('375: the detail of a salary keeps its actions in three rows of 44 px', async ({ page }) => {
+test('375: the detail of a salary keeps the money below and the rest above, 44 px each', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await openList(page, [
     row(1, {
@@ -123,14 +125,17 @@ test('375: the detail of a salary keeps its actions in three rows of 44 px', asy
   ])
   await page.getByTestId('finance-list-row').getByRole('button').first().click()
   const actions = page.getByTestId('row-action-buttons')
-  await expect(actions.getByRole('button')).toHaveCount(3)
+  await expect(actions.getByRole('button')).toHaveCount(2)
   // Polled: the sheet opens with a scale animation, and a box measured inside it is smaller.
   for (const button of await actions.getByRole('button').all())
     await expect.poll(async () => (await box(button)).height).toBeGreaterThanOrEqual(44)
-  // The receipt is offered once: in these actions, not in the body as well.
+  // The receipt is offered once, in its own section.
+  await expect(page.getByTestId('row-action-receipt')).toHaveCount(1)
   await expect(page.getByTestId('detail-attach-receipt')).toHaveCount(0)
-  await actions.getByTestId('row-action-more').click()
-  await expect(page.getByRole('menuitem')).toHaveCount(3)
-  await page.getByTestId('row-action-edit').click()
+  const header = page.getByTestId('detail-header')
+  await header.getByTestId('row-action-more').click()
+  await expect(page.getByRole('menuitem')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await header.getByTestId('row-action-edit').click()
   await expect(page.getByTestId('admin-edit-save')).toBeVisible()
 })

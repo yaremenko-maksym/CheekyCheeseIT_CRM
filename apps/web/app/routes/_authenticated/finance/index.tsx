@@ -19,7 +19,8 @@ import type { ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
 import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
 import { TransactionList } from './components/TransactionList'
-import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
+import { MissingDetailNotice } from './components/ListStateNotices'
+import type { RowActionHandlers } from './components/RowActionButtons'
 import { PullToRefresh } from '@/components/ui/pull-to-refresh'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { PANE_QUERY, useMediaQuery } from '@/hooks/use-media-query'
@@ -68,6 +69,7 @@ import { LostSendsDialog } from './components/LostSendsDialog'
 import { draftIdOfRow } from './draft-view'
 import { useSheetRequest } from './create-drafts'
 import { useDraftRows, useOpenSavedRow } from './use-draft-rows'
+import { useDetailAddress } from './use-detail-address'
 import { useListedDetail } from './use-listed-detail'
 import { settleRowWrites } from './row-writes'
 
@@ -251,7 +253,14 @@ function FinancePage() {
   // CR-FIN-M-1: the detail keeps an id and reads the current row, so docked / split actions refresh it.
   // SOL2-M-2: a row that left the list (deleted from the panel) closes it with the same fallback,
   // only when the unmount dropped focus to <body>.
-  const [detailTx, setDetailTx] = useListedDetail(transactions, txLoading, focusAfterDroppedDetail)
+  // A list that failed to load says nothing about the row: the detail an address asks for waits.
+  const [detailTx, setDetailTx, detailId, { isMissing, forgetMissing }] = useListedDetail(
+    transactions,
+    txLoading || txError,
+    focusAfterDroppedDetail,
+    urlSearch.tx ?? null,
+    txFetching,
+  )
   const { rows: listedRows, onOpen: openRow } = useDraftRows(transactions, search, setDetailTx)
   const docked = useMediaQuery(DOCK_QUERY)
   const isCreateWanted = useSheetRequest() !== null || showCreate
@@ -352,6 +361,17 @@ function FinancePage() {
   // Shell v2 §3: from 900 px the tablet shows the detail beside the list (ADMIN / SENIOR only).
   const wide = useMediaQuery(PANE_QUERY)
   const split = device === 'tablet' && wide
+  // HR and JUNIOR keep one pane at every width of a tablet (§3.2).
+  const isDetailPage = touchList && (!split || isHr || isJunior)
+  useDetailAddress({
+    id: detailId,
+    open: (id) => setDetailTx(id === null ? null : { id }),
+    search: urlSearch,
+    isPage: isDetailPage,
+  })
+  const isDetailPending =
+    isDetailPage && detailId !== null && detailTx === null && (txLoading || txFetching)
+  const missingNotice = isMissing ? <MissingDetailNotice onDismiss={forgetMissing} /> : null
   // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
   // One panel at a time: the form stands in the place of the detail.
   const deskDetail = !touchList && !isBesideForm ? detailTx : null
@@ -382,12 +402,21 @@ function FinancePage() {
   // shows only their own incomes/payments via self-scoped API endpoints.
   // Must return BEFORE loading transactions — DROP doesn't use the shared
   // transactions query (different data shape + API path).
-  if (isDrop) return <DropFinancePage search={search} onSearchChange={onSearchChange} />
+  if (isDrop)
+    return (
+      <div className="flex h-full flex-col">
+        {missingNotice}
+        <div className="min-h-0 flex-1">
+          <DropFinancePage search={search} onSearchChange={onSearchChange} />
+        </div>
+      </div>
+    )
 
   // HR / JUNIOR on phone and tablet: one salary card, one pane at every tablet width (§3.2, §5).
   if ((isHr || isJunior) && touchList) {
     return (
       <div className="flex h-full flex-col" data-testid="finance-page">
+        {missingNotice}
         <div className="min-h-0 flex-1 overflow-y-auto pt-4">
           <SalaryList
             rows={transactions.filter((t) => t.type === 'SALARY' && t.receiverId === userId)}
@@ -399,7 +428,11 @@ function FinancePage() {
             showProject={isJunior}
           />
         </div>
-        <TransactionDetailDialog tx={detailTx} onClose={() => setDetailTx(null)} />
+        <TransactionDetailDialog
+          tx={detailTx}
+          isPending={isDetailPending}
+          onClose={() => setDetailTx(null)}
+        />
       </div>
     )
   }
@@ -408,6 +441,7 @@ function FinancePage() {
   if (isHr || isJunior) {
     return (
       <div className="flex flex-col h-full" data-testid="finance-page">
+        {missingNotice}
         <div
           className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
           style={{ scrollbarGutter: 'stable' }}
@@ -444,9 +478,6 @@ function FinancePage() {
     ...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {}),
     ...(isAdmin ? { onRestore: setRestoreTx } : {}),
   }
-  const renderRowActions = (handlers: RowActionHandlers) => (row: TransactionDto) => (
-    <RowActionButtons tx={row} role={role} currentUserId={userId} folded={isPhone} {...handlers} />
-  )
 
   // task-company-share-cta. SENIOR only — task boundary excludes ADMIN here since /finance's
   // `transactions` query is UNSCOPED for them (would otherwise show every senior's share).
@@ -544,6 +575,7 @@ function FinancePage() {
           </div>
         </StickyPageHeader>
       )}
+      {missingNotice}
 
       {/* Desktop ≥ 1440: the docked panel sits beside the page column and narrows it (§3.3). */}
       <div
@@ -611,8 +643,7 @@ function FinancePage() {
                     <TransactionDetailPane
                       key={detailTx.id}
                       tx={detailTx}
-                      actions={renderRowActions(rowActionHandlers)}
-                      onAttachReceipt={openEditOf('receipt')}
+                      actions={rowActionHandlers}
                     />
                   ) : null
                 }
@@ -749,14 +780,11 @@ function FinancePage() {
             <ConfirmPayoutDialog tx={confirmPayoutTx} onClose={() => setConfirmPayoutTx(null)} />
             <TransactionDetailDialog
               tx={touchList && !split ? detailTx : null}
+              isPending={isDetailPending}
               onClose={() => setDetailTx(null)}
-              {...(touchList
-                ? {
-                    // §3.4: on phone and tablet the row's actions live in its detail. Opening an
-                    // action closes the detail so the two modals never stack.
-                    actions: renderRowActions(closeDetailThen(rowActionHandlers)),
-                  }
-                : {})}
+              // §3.4: on phone and tablet the row's actions live in its detail. Opening an action
+              // closes the detail so the two modals never stack.
+              actions={closeDetailThen(rowActionHandlers)}
             />
             {/* task-receipts-frontend: attach / replace from a row or its detail. */}
             <AttachReceiptSheet
@@ -782,13 +810,7 @@ function FinancePage() {
           docked={docked}
           onClose={closeDeskDetail}
           // Docked is not modal, so an action keeps it open; the overlay closes before its dialog.
-          actions={renderRowActions(
-            docked ? rowActionHandlers : closeDetailThen(rowActionHandlers),
-          )}
-          onAttachReceipt={(tx) => {
-            if (!docked) setDetailTx(null)
-            openEditOf('receipt')(tx)
-          }}
+          actions={docked ? rowActionHandlers : closeDetailThen(rowActionHandlers)}
         />
       </div>
       {/* D-8: on the phone it is docked above the tab bar, so no amount rests under it. */}

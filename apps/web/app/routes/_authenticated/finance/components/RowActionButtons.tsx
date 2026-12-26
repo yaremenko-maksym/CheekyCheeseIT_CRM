@@ -45,12 +45,6 @@ export interface RowActionHandlers {
   onAttachReceipt?: (tx: TransactionDto) => void
 }
 
-interface RowActionButtonsProps extends RowActionHandlers {
-  tx: TransactionDto
-  role: string
-  currentUserId: string | null | undefined
-}
-
 /**
  * `primary` = the row's money action (key `A`), `secondary` = its other §1.2 actions, `tool` =
  * receipt and edit (key `E`), `destructive` = delete, always last (P11: one order everywhere).
@@ -200,7 +194,7 @@ export function buildRowActionItems(
   return items
 }
 
-function ActionMenuItem({
+export function ActionMenuItem({
   item,
   testId,
   hint,
@@ -233,88 +227,10 @@ function ActionMenuItem({
   )
 }
 
-/** As many full-width buttons as a phone footer holds without pushing the details out of view. */
-const MAX_BUTTONS = 3
-
-/**
- * The row's actions on phone and tablet (§3.4: «detail buttons»), from the same gates as the
- * desktop menu. `folded` (phone): past three, the money action and the receipt stay buttons and
- * the rarer ones go into «Інші дії».
- */
-export function RowActionButtons({
-  tx,
-  role,
-  currentUserId,
-  folded = false,
-  ...h
-}: RowActionButtonsProps & { folded?: boolean }) {
-  const { t, i18n } = useLingui()
-  const write = useRowWrite(tx.id)
-  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d), write)
-  if (items.length === 0) return null
-  const held = items.find((i) => i.disabledReason)?.disabledReason
-  const isFolded = folded && items.length > MAX_BUTTONS
-  const isButton = (i: RowActionItem) => !isFolded || i.kind === 'primary' || i.key === 'receipt'
-  const rare = items.filter((i) => !isButton(i))
-  return (
-    <div
-      data-testid="row-action-buttons"
-      className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end"
-    >
-      {items.filter(isButton).map((item) => (
-        <Button
-          key={item.key}
-          type="button"
-          variant={
-            item.kind === 'primary'
-              ? // Stryker disable next-line StringLiteral: cva maps an empty variant to its default variant, 'default', so the two render the same
-                'default'
-              : item.kind === 'destructive'
-                ? 'destructive'
-                : 'outline'
-          }
-          className="h-11 w-full sm:w-auto aria-disabled:opacity-50"
-          data-testid={`row-action-${item.key}`}
-          onClick={item.run}
-          aria-disabled={item.disabledReason ? true : undefined}
-          aria-describedby={item.disabledReason ? `row-action-held-${tx.id}` : undefined}
-        >
-          {item.label}
-        </Button>
-      ))}
-      {rare.length > 0 ? (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 w-full"
-              data-testid="row-action-more"
-            >
-              <MoreHorizontal aria-hidden="true" />
-              {t`Інші дії`}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-60 data-[state=closed]:hidden">
-            {rare.map((item) => (
-              <ActionMenuItem key={item.key} item={item} testId={`row-action-${item.key}`} />
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-      {held ? (
-        <p
-          id={`row-action-held-${tx.id}`}
-          className="text-xs text-muted-foreground sm:basis-full sm:text-right"
-        >
-          {held}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-interface RowActionMenuProps extends RowActionButtonsProps {
+interface RowActionMenuProps extends RowActionHandlers {
+  tx: TransactionDto
+  role: string
+  currentUserId: string | null | undefined
   /** «Відкрити» (`Enter`): opens the side panel. */
   onOpen: (tx: TransactionDto) => void
   className?: string

@@ -556,12 +556,9 @@ describe('/finance dialogs close', () => {
     expect(await screen.findByTestId('row-action-restore')).toBeInTheDocument()
   })
 
-  it.each([
-    ['mobile', 1],
-    ['tablet', 0],
-  ] as const)(
-    '%s: a salary with five actions has %i «Інші дії» in its detail',
-    async (at, menus) => {
+  it.each(['mobile', 'tablet'] as const)(
+    '%s: a salary with five actions keeps the rare ones behind one «Інші дії»',
+    async (at) => {
       device.current = at
       rows.push(tx({ type: 'SALARY', status: 'PENDING', receiverId: 'u2', salaryMonth: '2026-11' }))
       renderPage()
@@ -569,7 +566,7 @@ describe('/finance dialogs close', () => {
         within(await screen.findByTestId('finance-list-row')).getAllByRole('button')[0]!,
       )
       expect(await screen.findByTestId('row-action-salary')).toBeInTheDocument()
-      expect(screen.queryAllByTestId('row-action-more')).toHaveLength(menus)
+      expect(screen.queryAllByTestId('row-action-more')).toHaveLength(1)
     },
   )
 

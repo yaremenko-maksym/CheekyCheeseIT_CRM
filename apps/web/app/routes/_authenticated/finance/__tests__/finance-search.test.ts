@@ -436,3 +436,11 @@ describe('finance-search edges (mutation round 2)', () => {
     expect(applyFinanceSearch(many, {}, ctx).showPager).toBe(true)
   })
 })
+
+describe('the address of a transaction', () => {
+  it('keeps a whole id and drops anything else', () => {
+    const tx = '00000000-0000-4000-8000-000000000001'
+    expect(parseFinanceSearch({ tx })).toEqual({ tx })
+    expect(parseFinanceSearch({ tx: 'x' })).toEqual({})
+  })
+})

@@ -78,8 +78,10 @@ function renderDetail(tx: TransactionDto, role: string) {
 describe('TransactionDetailDialog — SENIOR_INCOME person row (SO3-L-1)', () => {
   it('ADMIN-shaped row (receiver present): the senior row is shown with his name', async () => {
     renderDetail(ADMIN_SHAPED, 'ADMIN')
-    expect(await screen.findByText('Проєкт А')).toBeInTheDocument()
-    expect(screen.getByText('Сеньйор')).toBeInTheDocument()
+    await screen.findByText('Дата')
+    expect(screen.getByText('Проєкт')).toBeInTheDocument()
+    expect(screen.getAllByText('Проєкт А').length).toBeGreaterThan(0)
+    expect(screen.getByText('Отримувач')).toBeInTheDocument()
     expect(screen.getAllByText('Іван Петренко').length).toBeGreaterThan(0)
   })
 
@@ -88,8 +90,10 @@ describe('TransactionDetailDialog — SENIOR_INCOME person row (SO3-L-1)', () =>
       { ...ADMIN_SHAPED, receiverId: null, receiverName: null } as unknown as TransactionDto,
       'MANAGER',
     )
-    expect(await screen.findByText('Проєкт А')).toBeInTheDocument()
-    expect(screen.queryByText('Сеньйор')).toBeNull()
+    await screen.findByText('Дата')
+    expect(screen.getByText('Проєкт')).toBeInTheDocument()
+    expect(screen.getAllByText('Проєкт А').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Отримувач')).toBeNull()
   })
 })
 

@@ -767,10 +767,8 @@ test.describe('Transaction receipts — регрессия истории', () =
     await expect(
       page.getByRole('heading', { name: assertInCatalog(uk, 'Деталі транзакції') }),
     ).toBeVisible()
-    await expect(page.getByTestId('receipt-panel-empty')).toBeVisible()
-    await expect(page.getByText(assertInCatalog(uk, 'Немає прикріпленого чека'))).toBeVisible()
     // Privileged viewer (ADMIN) + no receipt yet → the attach entry-point is
-    // offered, proving the empty-state doesn't dead-end the flow.
-    await expect(page.getByTestId('detail-attach-receipt')).toBeVisible()
+    // the empty state itself, so it doesn't dead-end the flow.
+    await expect(page.getByTestId('row-action-receipt')).toBeVisible()
   })
 })
